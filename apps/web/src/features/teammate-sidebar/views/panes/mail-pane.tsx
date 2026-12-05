@@ -1,22 +1,24 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import { thrownResultErrorHasCode } from '@core/util/result';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope-simple.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
+import WarningIcon from '@icon/system/regular/warning.svg';
 import {
-  useTeamAgentMailboxQuery,
-  useTeamAgentMailMessageQuery,
-  useTeamAgentMailQuery,
-} from '@queries/team-agents/oversight';
-import type { TeamAgentMailboxFailure } from '@service-auth/generated/schemas/teamAgentMailboxFailure';
+  useTeamAgentMailbox,
+  useTeamAgentMailMessage,
+} from '@queries/team-agents/mail';
 import type {
-  TeamAgent,
-  TeamAgentMailSummary,
-} from '@service-auth/team-agents';
+  TeamAgentMail,
+  TeamAgentMailRow,
+} from '@queries/team-agents/mail-model';
+import type { TeamAgent } from '@service-auth/team-agents';
+import type { TeamAgentMailboxFailure } from '@service-storage/graphql/generated/graphql';
 import { Button, CopyButton, Item } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { MailBody } from '../../components/mail-body';
+import type { MailBodyContent } from '../../core/mail-body';
 import { retryWhen } from '../../core/mailbox-setup';
 import {
   PaneError,
@@ -27,14 +29,14 @@ import {
 
 function failureReason(reason: TeamAgentMailboxFailure): string {
   return match(reason)
-    .with('mailbox_limit', () => t('teammateSidebar.mailFailureLimit'))
-    .with('provider_unavailable', () =>
+    .with('MAILBOX_LIMIT', () => t('teammateSidebar.mailFailureLimit'))
+    .with('PROVIDER_UNAVAILABLE', () =>
       t('teammateSidebar.mailFailureUnavailable')
     )
-    .with('rejected', () => t('teammateSidebar.mailFailureRejected'))
-    .with('key_refused', () => t('teammateSidebar.mailFailureKey'))
-    .with('teammates_off', () => t('teammateSidebar.mailFailureOff'))
-    .with('internal', () => t('teammateSidebar.mailFailureInternal'))
+    .with('REJECTED', () => t('teammateSidebar.mailFailureRejected'))
+    .with('KEY_REFUSED', () => t('teammateSidebar.mailFailureKey'))
+    .with('TEAMMATES_OFF', () => t('teammateSidebar.mailFailureOff'))
+    .with('INTERNAL', () => t('teammateSidebar.mailFailureInternal'))
     .exhaustive(() => t('teammateSidebar.mailFailureInternal'));
 }
 
@@ -49,20 +51,58 @@ function formatMailTime(value: string | null | undefined): string {
 }
 
 /**
+ * Where a send the agent made stands, when it is not simply sent: a queued
+ * send says when it goes out, a refused one that it never did.
+ */
+function sendStatus(message: TeamAgentMailRow): string | undefined {
+  return match(message.sendState)
+    .with('QUEUED', () =>
+      t('teammateSidebar.mailQueued', {
+        time: formatMailTime(message.sendAt),
+      })
+    )
+    .with('FAILED', () => t('teammateSidebar.mailNotSent'))
+    .otherwise(() => undefined);
+}
+
+/** The provider's verdict is advisory; only a strong match is worth a warning. */
+function InjectionWarning(props: { message: TeamAgentMailRow }) {
+  return (
+    <Show when={props.message.injectionRisk === 'HIGH'}>
+      <span
+        data-teammate-mail-injection-risk
+        class="flex items-center gap-1 text-xs text-warning-ink"
+      >
+        <WarningIcon class="size-3.5 shrink-0" />
+        {t('teammateSidebar.mailInjectionRisk')}
+      </span>
+    </Show>
+  );
+}
+
+/** The one place a read's message becomes the body the pane shows. */
+function mailBody(message: TeamAgentMail): MailBodyContent {
+  return {
+    html: message.htmlBody,
+    replylessHtml: message.replylessHtmlBody,
+    text: message.textBody,
+  };
+}
+
+/**
  * The teammate's own mailbox, read-only: its address, its recent mail, and
- * one message at a time. The mail is the agent's own and untrusted, so it
- * shows as plain text.
+ * one message at a time. The mail is the agent's own and untrusted: an HTML
+ * body goes through the email renderer with remote images blocked.
  */
 export function MailPane(props: { agent: TeamAgent }) {
-  const agentUserId = () => props.agent.userId;
-  const mailbox = useTeamAgentMailboxQuery(agentUserId);
-  // Read alongside the address, not after it: one round trip, not two.
-  const mail = useTeamAgentMailQuery(agentUserId);
+  // The address and the first page of mail come in one read.
+  const { query: mailbox } = useTeamAgentMailbox(() => props.agent.userId);
   const [openId, setOpenId] = createSignal<string>();
-  const address = () => (mailbox.isSuccess ? mailbox.data.address : undefined);
+  const current = () => mailbox.data ?? undefined;
+  const address = () => current()?.address ?? undefined;
   const failedSetup = () => {
-    const setup = mailbox.isSuccess ? mailbox.data.setup : undefined;
-    return setup?.state === 'failed' ? setup : undefined;
+    const setup = current()?.setup;
+    return setup?.state === 'FAILED' ? setup : undefined;
   };
 
   return (
@@ -71,19 +111,15 @@ export function MailPane(props: { agent: TeamAgent }) {
         <Match when={mailbox.isPending}>
           <PaneLoading rows={3} />
         </Match>
-        <Match
-          when={
-            mailbox.isError &&
-            thrownResultErrorHasCode(mailbox.error, 'FORBIDDEN')
-          }
-        >
-          <PaneMessage title={t('teammateSidebar.adminsOnly')} />
-        </Match>
-        <Match when={mailbox.isError}>
+        <Match when={!current() && mailbox.isError}>
           <PaneError
             title={t('teammateSidebar.mailFailed')}
             onRetry={() => mailbox.refetch()}
           />
+        </Match>
+        {/* The server answers null to anyone but the team's owner and admins. */}
+        <Match when={mailbox.data === null}>
+          <PaneMessage title={t('teammateSidebar.adminsOnly')} />
         </Match>
         <Match when={!address() && failedSetup()}>
           {(failed) => (
@@ -92,8 +128,12 @@ export function MailPane(props: { agent: TeamAgent }) {
                 name: props.agent.name,
               })}
               description={t('teammateSidebar.mailSetupRetry', {
-                reason: failureReason(failed().reason),
-                when: retryWhen(failed().retry_at, new Date(), formatLocale()),
+                reason: failureReason(failed().reason ?? 'INTERNAL'),
+                when: retryWhen(
+                  failed().retryAt ?? '',
+                  new Date(),
+                  formatLocale()
+                ),
               })}
             />
           )}
@@ -106,7 +146,7 @@ export function MailPane(props: { agent: TeamAgent }) {
           />
         </Match>
         <Match when={address()}>
-          {(current) => (
+          {(shown) => (
             <>
               <PaneHeading title={t('teammateSidebar.mail')} />
               <div class="flex items-center gap-2 px-4 pb-3">
@@ -114,7 +154,7 @@ export function MailPane(props: { agent: TeamAgent }) {
                   <span class="text-xs text-ink-muted">
                     {t('teammateSidebar.mailAddress')}
                   </span>
-                  <MailAddress address={current()} />
+                  <MailAddress address={shown()} />
                 </div>
                 <CopyButton
                   size="icon-sm"
@@ -122,10 +162,10 @@ export function MailPane(props: { agent: TeamAgent }) {
                   aria-label={t('teammateSidebar.copyAddress')}
                   tooltip={t('teammateSidebar.copyAddress')}
                   icon={<CopyIcon class="size-4" />}
-                  onClick={() => navigator.clipboard.writeText(current())}
+                  onClick={() => navigator.clipboard.writeText(shown())}
                 />
               </div>
-              <Show when={mailbox.isSuccess && mailbox.data.notice}>
+              <Show when={current()?.notice}>
                 {(notice) => (
                   <p class="px-4 pb-3 text-xs text-ink-muted">{notice()}</p>
                 )}
@@ -133,11 +173,10 @@ export function MailPane(props: { agent: TeamAgent }) {
               {/* The address stays on top while a message is open. */}
               <Show
                 when={openId()}
-                fallback={<MailList mail={mail} onOpen={setOpenId} />}
+                fallback={<MailList mail={mailbox} onOpen={setOpenId} />}
               >
                 {(messageId) => (
                   <MailMessage
-                    agentUserId={agentUserId()}
                     messageId={messageId()}
                     onBack={() => setOpenId(undefined)}
                   />
@@ -172,14 +211,11 @@ function MailAddress(props: { address: string }) {
 }
 
 function MailList(props: {
-  mail: ReturnType<typeof useTeamAgentMailQuery>;
+  mail: ReturnType<typeof useTeamAgentMailbox>['query'];
   onOpen: (messageId: string) => void;
 }) {
   const mail = props.mail;
-  const messages = (): TeamAgentMailSummary[] =>
-    mail.isPending
-      ? []
-      : (mail.data?.pages ?? []).flatMap((page) => page.messages);
+  const messages = (): TeamAgentMailRow[] => mail.data?.messages ?? [];
 
   return (
     <Switch>
@@ -222,7 +258,7 @@ function MailList(props: {
                 >
                   <Item.Icon>
                     <Show
-                      when={message.direction === 'outbound'}
+                      when={message.direction === 'OUTBOUND'}
                       fallback={<EnvelopeIcon class="text-ink-muted" />}
                     >
                       <PaperPlaneIcon
@@ -234,12 +270,12 @@ function MailList(props: {
                   <Item.Content class="gap-0">
                     <div class="flex min-w-0 items-baseline gap-2">
                       <Item.Title class="min-w-0 flex-1 truncate font-normal">
-                        {message.direction === 'outbound'
+                        {message.direction === 'OUTBOUND'
                           ? message.to.join(', ')
                           : message.from}
                       </Item.Title>
                       <span class="shrink-0 text-xs text-ink-muted tabular-nums">
-                        {formatMailTime(message.createdAt)}
+                        {formatMailTime(message.at)}
                       </span>
                     </div>
                     <Item.Description class="truncate text-ink">
@@ -250,6 +286,17 @@ function MailList(props: {
                         {message.preview}
                       </Item.Description>
                     </Show>
+                    <Show when={sendStatus(message)}>
+                      {(status) => (
+                        <Item.Description
+                          data-teammate-mail-send-status
+                          class="truncate text-xs text-ink-muted"
+                        >
+                          {status()}
+                        </Item.Description>
+                      )}
+                    </Show>
+                    <InjectionWarning message={message} />
                   </Item.Content>
                 </Item>
               </li>
@@ -273,15 +320,8 @@ function MailList(props: {
   );
 }
 
-function MailMessage(props: {
-  agentUserId: string;
-  messageId: string;
-  onBack: () => void;
-}) {
-  const message = useTeamAgentMailMessageQuery(
-    () => props.agentUserId,
-    () => props.messageId
-  );
+function MailMessage(props: { messageId: string; onBack: () => void }) {
+  const message = useTeamAgentMailMessage(() => props.messageId);
 
   return (
     <div data-teammate-mail-message class="flex min-h-0 flex-col">
@@ -295,13 +335,16 @@ function MailMessage(props: {
         <Match when={message.isPending}>
           <PaneLoading rows={3} />
         </Match>
-        <Match when={message.isError}>
+        <Match when={message.isError && !message.data}>
           <PaneError
             title={t('teammateSidebar.mailFailed')}
             onRetry={() => message.refetch()}
           />
         </Match>
-        <Match when={message.isSuccess && message.data}>
+        <Match when={message.data === null}>
+          <PaneMessage title={t('teammateSidebar.mailGone')} />
+        </Match>
+        <Match when={message.data}>
           {(current) => (
             <article class="flex flex-col gap-3 px-4 pt-2 pb-4">
               <h3 class="text-base font-semibold text-ink">
@@ -314,16 +357,25 @@ function MailMessage(props: {
                 <dd class="min-w-0 break-all text-ink">
                   {current().to.join(', ')}
                 </dd>
-                <Show when={current().createdAt}>
+                <Show when={current().at}>
                   <dt class="sr-only">{t('teammateSidebar.mailDate')}</dt>
                   <dd class="col-span-2 text-ink-muted">
-                    {formatMailTime(current().createdAt)}
+                    {formatMailTime(current().at)}
                   </dd>
                 </Show>
+                <Show when={sendStatus(current())}>
+                  {(status) => (
+                    <dd
+                      data-teammate-mail-send-status
+                      class="col-span-2 text-ink-muted"
+                    >
+                      {status()}
+                    </dd>
+                  )}
+                </Show>
               </dl>
-              <p class="whitespace-pre-wrap wrap-anywhere text-sm text-ink">
-                {current().textBody ?? ''}
-              </p>
+              <InjectionWarning message={current()} />
+              <MailBody body={mailBody(current())} />
             </article>
           )}
         </Match>

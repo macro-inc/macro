@@ -29,6 +29,7 @@ struct StubRepo {
     association: Option<crate::domain::association::CrmRecordAssociation>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
     contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
+    linkedin_writes: Arc<Mutex<Vec<Option<String>>>>,
 }
 
 impl EmailPrivacyRepository for StubRepo {
@@ -418,6 +419,20 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
+    async fn set_contact_linkedin(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
+        _include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        self.linkedin_writes
+            .lock()
+            .unwrap()
+            .push(linkedin_url.map(str::to_owned));
+        Ok(())
+    }
+
     async fn update_contact(
         &self,
         _team_id: &uuid::Uuid,
@@ -497,10 +512,30 @@ impl CompaniesRepository for StubRepo {
     async fn get_contact_for_team(
         &self,
         _team_id: &uuid::Uuid,
-        _contact_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
         _include_hidden: bool,
     ) -> Result<Option<CrmContact>, CrmError> {
-        unimplemented!()
+        let now = chrono::Utc::now();
+        Ok(Some(CrmContact {
+            id: *contact_id,
+            company_id: None,
+            email: None,
+            name: None,
+            linkedin_url: self
+                .linkedin_writes
+                .lock()
+                .unwrap()
+                .last()
+                .cloned()
+                .flatten(),
+            hidden: false,
+            first_interaction: now,
+            last_interaction: now,
+            created_at: now,
+            updated_at: now,
+            emails: Vec::new(),
+            company_domain_emails: Vec::new(),
+        }))
     }
 
     async fn get_contact_detail_for_team(
@@ -1206,6 +1241,43 @@ async fn set_contact_name_rejects_overlong_name() {
 }
 
 #[tokio::test]
+async fn set_contact_linkedin_stores_the_profile_link_it_was_given() {
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = contact_receipt();
+
+    let contact = svc
+        .set_contact_linkedin(&access, Some(" linkedin.com/in/ada-l/?trk=x "))
+        .await
+        .unwrap();
+    assert_eq!(
+        contact.linkedin_url.as_deref(),
+        Some("https://www.linkedin.com/in/ada-l")
+    );
+    let cleared = svc.set_contact_linkedin(&access, None).await.unwrap();
+    assert_eq!(cleared.linkedin_url, None);
+    assert_eq!(
+        *repo.linkedin_writes.lock().unwrap(),
+        vec![Some("https://www.linkedin.com/in/ada-l".to_owned()), None]
+    );
+}
+
+#[tokio::test]
+async fn set_contact_linkedin_refuses_other_links_without_writing() {
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = contact_receipt();
+    for url in ["", "example.net/in/ada", "linkedin.com/company/acme"] {
+        let err = svc
+            .set_contact_linkedin(&access, Some(url))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "url {url:?}");
+    }
+    assert!(repo.linkedin_writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn create_contact_rejects_blank_name() {
     let access = company_receipt();
     for name in ["", "   ", "\t\n"] {
@@ -1299,17 +1371,19 @@ async fn set_email_sync_requires_admin_role() {
 
 #[tokio::test]
 async fn set_company_hidden_requires_admin_role() {
-    let err = service()
-        .set_company_hidden(&company_edit_receipt_with_role(TeamRole::Member), true)
-        .await
-        .unwrap_err();
-    assert!(matches!(err, CrmError::AdminRoleRequired));
-
-    for role in [TeamRole::Admin, TeamRole::Owner] {
-        service()
-            .set_company_hidden(&company_edit_receipt_with_role(role), true)
+    for hidden in [true, false] {
+        let err = service()
+            .set_company_hidden(&company_edit_receipt_with_role(TeamRole::Member), hidden)
             .await
-            .unwrap();
+            .unwrap_err();
+        assert!(matches!(err, CrmError::AdminRoleRequired));
+
+        for role in [TeamRole::Admin, TeamRole::Owner] {
+            service()
+                .set_company_hidden(&company_edit_receipt_with_role(role), hidden)
+                .await
+                .unwrap();
+        }
     }
 }
 

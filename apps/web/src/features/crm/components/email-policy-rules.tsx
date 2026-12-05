@@ -51,7 +51,7 @@ function ruleDisplay(rule: EmailRuleSet['include'][number]) {
     .with({ kind: 'address' }, (r) => ({
       kind: t('crm.policyAddress'),
       value: r.address,
-      description: t('crm.policyAddressDescription'),
+      description: undefined,
       id: undefined,
     }))
     .with({ kind: 'contact' }, (r) => ({
@@ -107,14 +107,16 @@ export function EmailPolicyRules(props: {
                     </span>
                   }
                   description={
-                    <>
-                      {row().description}
-                      <Show when={row().id && !name()}>
-                        <span class="block">
-                          {t('crm.policyUnavailableRecord')}
-                        </span>
-                      </Show>
-                    </>
+                    row().description || (row().id && !name()) ? (
+                      <>
+                        {row().description}
+                        <Show when={row().id && !name()}>
+                          <span class="block">
+                            {t('crm.policyUnavailableRecord')}
+                          </span>
+                        </Show>
+                      </>
+                    ) : undefined
                   }
                 >
                   <span class="whitespace-nowrap text-xs text-ink-muted pt-1">

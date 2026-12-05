@@ -24,6 +24,7 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { throwOnErr } from '@core/util/result';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { useWholeDayDates, wholeDayZone } from '@property/utils/whole-day';
 import { queryClient } from '@queries/client';
 import {
   getGraphqlSoupCacheHost,
@@ -73,11 +74,16 @@ import { ProjectsList } from './views/projects-list';
 export function createProjectsContext(): ProjectsContext {
   const userId = useUserId();
   const startDates = useFeatureFlag(enableTaskStartDate);
+  const wholeDays = useWholeDayDates();
   const templates = useProjectTemplates();
   return {
     ...createProjectSources(
       initiativeClient,
-      { client: getGraphqlSoupClient, cacheHost: getGraphqlSoupCacheHost },
+      {
+        client: getGraphqlSoupClient,
+        cacheHost: getGraphqlSoupCacheHost,
+        wholeDayZone: () => wholeDayZone(wholeDays()),
+      },
       queryClient,
       userId,
       undefined,

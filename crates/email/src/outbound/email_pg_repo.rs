@@ -14,7 +14,7 @@ use crate::domain::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -26,7 +26,7 @@ mod client_id_mapping;
 mod connection;
 mod contact;
 mod db_types;
-mod draft;
+pub(crate) mod draft;
 mod draft_attachments;
 mod draft_resolution;
 #[cfg(feature = "mailbox")]
@@ -36,7 +36,7 @@ mod email_filter;
 mod followup;
 mod label;
 mod link;
-mod mailbox_action;
+pub(super) mod mailbox_action;
 mod message;
 #[cfg(feature = "mailbox")]
 mod message_source;
@@ -128,6 +128,7 @@ impl From<PreviewReadError> for EmailErr {
 pub struct EmailPgRepo {
     pool: PgPool,
     rule_discovery: Option<Arc<RuleDiscoveryPort>>,
+    action_chunking: crate::domain::models::mailbox_action::MailboxActionChunking,
 }
 
 impl EmailPgRepo {
@@ -135,7 +136,17 @@ impl EmailPgRepo {
         EmailPgRepo {
             pool,
             rule_discovery: None,
+            action_chunking: Default::default(),
         }
+    }
+
+    /// Inject the default-off organization chunking switch from composition.
+    pub fn with_action_chunking(
+        mut self,
+        switch: crate::domain::models::mailbox_action::MailboxActionChunking,
+    ) -> Self {
+        self.action_chunking = switch;
+        self
     }
 
     /// Configure the owning CRM domain's discovery in composition. Selected
@@ -188,7 +199,7 @@ impl EmailUserRepo for EmailPgRepo {
     ) -> Result<Vec<EmailInboxDetails>, EmailErr> {
         link::inbox_details_for_macro_id(&self.pool, &macro_id)
             .await
-            .map_err(|error| EmailErr::RepoErr(error.into()))
+            .map_err(EmailErr::RepoErr)
     }
 }
 
@@ -253,9 +264,16 @@ impl EmailRepo for EmailPgRepo {
         action: &crate::domain::models::mailbox_action::MailboxAction,
         targets: &[crate::domain::models::mailbox_action::MailboxActionTarget],
     ) -> Result<Uuid, EmailErr> {
-        mailbox_action::enqueue(&self.pool, link_id, actor, action, targets)
-            .await
-            .map_err(repo_error)
+        mailbox_action::enqueue(
+            &self.pool,
+            link_id,
+            actor,
+            action,
+            targets,
+            self.action_chunking.enabled(),
+        )
+        .await
+        .map_err(repo_error)
     }
     type Err = sqlx::Error;
 
@@ -463,6 +481,14 @@ impl EmailRepo for EmailPgRepo {
         message::get_simple_message(&self.pool, message_id, link_ids).await
     }
 
+    async fn unsent_draft_ids(
+        &self,
+        message_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Self::Err> {
+        message::unsent_draft_ids(&self.pool, message_ids, link_ids).await
+    }
+
     async fn message_id_for_client_draft_id(
         &self,
         client_id: Uuid,
@@ -539,6 +565,19 @@ impl EmailRepo for EmailPgRepo {
             .map_err(contended)
     }
 
+    async fn insert_macro_reply_draft(
+        &self,
+        input: &ResolvedDraftInput,
+        contacts: &UpsertedContacts,
+        link_id: Uuid,
+        new_thread: Option<ThreadRow>,
+        origin: &crate::domain::draft_reply::MacroDraftOrigin,
+    ) -> Result<crate::domain::draft_reply::MacroDraftInsert, EmailErr> {
+        draft::insert_macro_reply_draft(&self.pool, input, contacts, link_id, new_thread, origin)
+            .await
+            .map_err(contended)
+    }
+
     async fn get_label_by_id(
         &self,
         label_id: Uuid,
@@ -592,6 +631,15 @@ impl EmailRepo for EmailPgRepo {
             write_id,
         )
         .await
+    }
+
+    async fn stage_gmail_folder_move(
+        &self,
+        thread_id: Uuid,
+        link_id: Uuid,
+        folder_move: crate::domain::models::mailbox_action::GmailFolderMove,
+    ) -> Result<Option<Vec<crate::domain::models::StagedGmailLabelWrite>>, Self::Err> {
+        label::stage_gmail_folder_move(&self.pool, thread_id, link_id, folder_move).await
     }
 
     async fn revert_staged_label_change(

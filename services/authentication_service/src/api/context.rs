@@ -245,9 +245,35 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
 pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOversight<
     team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     feature_flags::outbound::posthog::PostHogFeatureFlags,
-    crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
-    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
+    team_agents::outbound::email_service_mail::EmailServiceMailReader,
+    team_agents::outbound::billing_model_costs::BillingAgentModelCosts<
+        ai_billing::outbound::PgUsageReader,
+    >,
 >;
+
+/// An agent teammate's read of its own costs.
+pub(crate) type TeamAgentOwnCostsType = team_agents::domain::own_costs::AgentOwnCosts<
+    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    agent_credentials::rollout::PgAgentCreators,
+    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    team_agents::outbound::billing_model_costs::BillingAgentModelCosts<
+        ai_billing::outbound::PgUsageReader,
+    >,
+>;
+
+/// An agent teammate's read of its owner's time zone.
+pub(crate) type TeamAgentOwnerTimeZoneType =
+    team_agents::domain::owner_time_zone::AgentOwnerTimeZones<
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+        team_agents::outbound::team_membership::TeamsMembership<TeamsServiceType>,
+        agent_credentials::rollout::PgAgentCreators,
+        feature_flags::outbound::posthog::PostHogFeatureFlags,
+        team_agents::outbound::calendar_time_zones::CalendarTimeZones<
+            calendar_events::domain::service::CalendarService<
+                calendar_events::outbound::pg::PgCalendarRepository,
+            >,
+        >,
+    >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
     favorites::outbound::pg_favorites_repo::PgFavoritesRepo,
@@ -351,9 +377,22 @@ pub(crate) struct ApiContext {
     pub team_agents_service: Arc<TeamAgentsServiceType>,
     /// Team admins' read-only view of an agent teammate's mail and costs.
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
+    /// An agent teammate's read of its own costs.
+    pub team_agent_own_costs: Arc<TeamAgentOwnCostsType>,
+    /// An agent teammate's read of its owner's time zone.
+    pub team_agent_owner_time_zone: Arc<TeamAgentOwnerTimeZoneType>,
+    /// The address shown beside each account's name: an agent teammate's
+    /// mailbox address, never its placeholder.
+    pub shown_emails: Arc<
+        crate::domain::shown_emails::ShownEmails<
+            agent_mailbox::outbound::pg::PgAgentMailboxRepository,
+        >,
+    >,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,
+    /// User-specific availability for the IMAP provider in the inbox chooser.
+    pub email_connection_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
     /// Whether Gmail link consent requests the Google Calendar scope.
     pub calendar_scope_enabled: bool,
     /// Google's OAuth authorization endpoint, where a Gmail link sends the browser.

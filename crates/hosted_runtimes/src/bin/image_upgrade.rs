@@ -11,8 +11,10 @@
 //!   --upgrade-id <id> --timeout-minutes 120
 //! ```
 //!
-//! `start` prints the upgrade id. `wait` prints every change and exits 0 once
-//! the upgrade is done with no computer rolled back, 1 otherwise.
+//! `--every-agent-computer` in place of `--computers` moves every agent
+//! computer in the environment. `start` prints the upgrade id. `wait` prints
+//! every change and exits 0 once the upgrade is done with no computer rolled
+//! back, 1 otherwise.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -53,8 +55,15 @@ enum Command {
         #[arg(long)]
         manifest: PathBuf,
         /// Computer ids, comma-separated, in the order they move.
-        #[arg(long, value_delimiter = ',', required = true)]
+        #[arg(
+            long,
+            value_delimiter = ',',
+            required_unless_present = "every_agent_computer"
+        )]
         computers: Vec<ComputerId>,
+        /// Move every agent computer in the environment, oldest first.
+        #[arg(long, conflicts_with = "computers")]
+        every_agent_computer: bool,
         #[arg(long, default_value_t = 1)]
         batch_size: u8,
         #[arg(long, default_value_t = 30)]
@@ -103,6 +112,7 @@ async fn main() -> Result<(), Report> {
             target,
             manifest,
             computers,
+            every_agent_computer,
             batch_size,
             idle_wait_minutes,
             reconnect_timeout_minutes,
@@ -110,6 +120,15 @@ async fn main() -> Result<(), Report> {
         } => {
             let manifest: Manifest = serde_json::from_slice(&std::fs::read(&manifest)?)?;
             let repo = repo(&target).await?;
+            let computers = if every_agent_computer {
+                let every = repo.agent_computers().await?;
+                if every.is_empty() {
+                    return Err(rootcause::report!("there is no agent computer to upgrade"));
+                }
+                every
+            } else {
+                computers
+            };
             let request = NewImageUpgrade {
                 image: manifest.image,
                 sources: manifest.sources,

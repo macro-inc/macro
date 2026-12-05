@@ -23,6 +23,9 @@ use crate::domain::models::{
     HostRegistration, NewReservation, Reservation, Reserved,
 };
 
+mod hosts;
+pub use hosts::{HostAdminRepo, HostSettingsWrite};
+
 mod overcommit;
 pub use overcommit::{
     ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
@@ -33,7 +36,7 @@ mod release_channels;
 pub use release_channels::{ChannelResult, ReleaseChannels};
 
 mod runtime_releases;
-pub use runtime_releases::RuntimeReleaseCatalog;
+pub use runtime_releases::{BundleUrls, RuntimeReleaseCatalog};
 
 mod usage;
 pub use usage::UsageHistory;
@@ -81,6 +84,11 @@ pub trait FleetError: std::error::Error + Send + Sync + 'static {
     /// True when retrying the same request cannot succeed, such as a
     /// request the fleet rejected as invalid.
     fn is_permanent(&self) -> bool;
+    /// True when the instance exists but does not run now (hibernated,
+    /// paused or stopped), so a program can't be run in it.
+    fn is_not_running(&self) -> bool {
+        false
+    }
 }
 
 /// An effect waiting in the outbox.
@@ -171,6 +179,23 @@ pub trait ComputerRepo: Send + Sync + 'static {
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<Self::EnrollmentGuard, Self::Err>> + Send;
+
+    /// Store the hash of generation `generation`'s guest claim secret,
+    /// replacing an unclaimed earlier issue of it. Called under the
+    /// enrollment guard.
+    fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Revoke every guest credential of the computer and drop its unclaimed
+    /// secrets, so nothing of a destroyed computer can dial or claim again.
+    fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Under the host lock: return what `reservation.purchase_key` already
     /// led to, or hold the purchase's units on the host, among those whose
@@ -713,6 +738,19 @@ pub trait Harnesses: Send + Sync + 'static {
         computer_id: ComputerId,
         generation: crate::domain::enrollment::EnrollmentGeneration,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Hand the agent teammate of `computer_id` its environment again, issued
+    /// afresh for its running guest (`generation`), down macrod's socket on
+    /// `harness_id` ([`agent_redelivery`](crate::domain::agent_redelivery)).
+    /// Waits for the replica holding that socket: whether it sent it, or
+    /// that another redelivery of the computer is under way. Carries no
+    /// credential.
+    fn redeliver_agent(
+        &self,
+        harness_id: HarnessId,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+    ) -> impl Future<Output = Result<crate::domain::agent_redelivery::RedeliveryHandOff, Self::Err>> + Send;
 
     /// Give the team a coding agent on the computer's harness, created by the
     /// buyer. Skips when an agent is already bound to the harness.

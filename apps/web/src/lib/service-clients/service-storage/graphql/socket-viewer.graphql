@@ -1,0 +1,7 @@
+# The account the Soup websocket is authenticated as, read over that socket on
+# every connect (graphql-soup-socket-identity.ts).
+query SocketViewer {
+	user {
+		id
+	}
+}

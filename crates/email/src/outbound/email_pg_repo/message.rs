@@ -8,7 +8,7 @@ use crate::domain::{
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use super::db_types::{
@@ -90,7 +90,7 @@ pub(super) async fn recipients_by_message_ids(
         JOIN email_message_recipients mr ON m.id = mr.message_id
         JOIN email_contacts c ON mr.contact_id = c.id
         WHERE m.id = ANY($1)
-        ORDER BY mr.message_id, mr.recipient_type
+        ORDER BY mr.message_id, mr.recipient_type, mr.contact_id
         "#,
         message_ids,
     )
@@ -375,11 +375,38 @@ pub(crate) async fn get_simple_message(
     Ok(row.map(SimpleMessageInfo::from))
 }
 
+/// Those of `message_ids` that are unsent drafts in one of `link_ids`.
+#[tracing::instrument(err, skip_all, fields(email.messages = message_ids.len()))]
+pub(crate) async fn unsent_draft_ids(
+    pool: &PgPool,
+    message_ids: &[Uuid],
+    link_ids: &[Uuid],
+) -> Result<HashSet<Uuid>, sqlx::Error> {
+    if message_ids.is_empty() || link_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ids = sqlx::query_scalar!(
+        r#"
+        SELECT m.id
+        FROM email_messages m
+        WHERE m.id = ANY($1)
+          AND m.link_id = ANY($2)
+          AND m.is_draft
+          AND NOT m.is_sent
+        "#,
+        message_ids,
+        link_ids,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
 /// Find an existing draft that replies to the given message, identified by
 /// the "Macro-In-Reply-To" header value.
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip(executor), err)]
 pub(crate) async fn get_draft_replying_to(
-    pool: &PgPool,
+    executor: impl sqlx::PgExecutor<'_>,
     link_id: Uuid,
     replying_to_id: Uuid,
 ) -> Result<Option<SimpleMessageInfo>, sqlx::Error> {
@@ -414,7 +441,7 @@ pub(crate) async fn get_draft_replying_to(
         link_id,
         replying_to_id,
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     Ok(row.map(SimpleMessageInfo::from))
@@ -438,12 +465,37 @@ pub(crate) async fn delete_draft_message(
 ) -> Result<Option<DraftDeletion>, sqlx::Error> {
     let mut tx = super::begin(pool).await?;
 
-    let outlook = sqlx::query!(r#"
-        SELECT l.id,l.sync_generation FROM email_links l JOIN email_messages m ON m.link_id = l.id
-        WHERE m.id = $1 AND m.thread_id = $2 AND l.id = ANY($3) AND l.provider = 'OUTLOOK'
-            AND ($4::text = l.macro_id OR EXISTS (SELECT 1 FROM macro_user_links u WHERE u.link_id = l.id AND u.primary_macro_id = $4))
-        FOR SHARE OF l
-    "#,message_id,thread_db_id,link_ids,actor).fetch_optional(&mut *tx).await?;
+    let outlook = sqlx::query!(
+        r#"
+        SELECT
+            l.id,
+            l.sync_generation
+        FROM
+            email_links l
+            JOIN email_messages m ON m.link_id = l.id
+        WHERE
+            m.id = $1
+            AND m.thread_id = $2
+            AND l.id = ANY ($3)
+            AND l.provider IN ('OUTLOOK', 'IMAP')
+            AND ($4::text = l.macro_id
+                OR EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        macro_user_links u
+                    WHERE
+                        u.link_id = l.id
+                        AND u.primary_macro_id = $4))
+            FOR SHARE OF l
+        "#,
+        message_id,
+        thread_db_id,
+        link_ids,
+        actor,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
 
     // Sender migration must not delete a draft whose delivery was committed
     // after the service's initial validation. Match the shared lock order.

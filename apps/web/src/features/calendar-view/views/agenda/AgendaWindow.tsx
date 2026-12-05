@@ -1,7 +1,22 @@
 import { AgendaDayHeader } from '@app/features/calendar/components/agenda/AgendaDayHeader';
+import { AgendaSessionRow } from '@app/features/calendar/components/agenda/AgendaSessionRow';
 import { AgendaSkeletonRows } from '@app/features/calendar/components/agenda/AgendaSkeleton';
+import { AgendaTaskRow } from '@app/features/calendar/components/agenda/AgendaTaskRow';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
+import {
+  isSessionDayItem,
+  sessionDayItem,
+} from '@app/features/calendar/core/calendar-session';
+import {
+  isTaskDayItem,
+  taskDayItem,
+} from '@app/features/calendar/core/calendar-task';
 import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
+import {
+  type CalendarTaskFlags,
+  useCalendarTaskFlags,
+} from '@app/features/calendar/hooks/use-calendar-task-flags';
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useTeamOooEvents } from '@app/features/calendar/hooks/use-team-ooo';
 import {
   agendaEventsByDay,
@@ -11,14 +26,31 @@ import {
 } from '@app/features/calendar/primitives/agenda-window';
 import type { CalendarWeekStart } from '@app/features/calendar/types';
 import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
+import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { mergeCalendarOverlays } from '@app/features/calendar-team/core/merge';
+import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
 import { formatLocale, t } from '@app/lib/i18n';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
 import { Key } from '@solid-primitives/keyed';
 import { addDays, eachDayOfInterval } from 'date-fns';
-import { createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js';
-import type { AgendaGrouping } from '../../primitives/create-agenda-grouping';
+import {
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
+import type {
+  AgendaGrouping,
+  AgendaItem,
+} from '../../primitives/create-agenda-grouping';
+import {
+  CalendarSessions,
+  type CalendarSessionsHandle,
+} from '../calendar-sessions';
 import { AgendaOccurrence } from './AgendaOccurrence';
 
 /** One bounded source window; stable day containers keep late data from resetting the list. */
@@ -71,14 +103,27 @@ function AgendaWindowBody(props: {
     isSourceVisible: view.isSourceVisible,
     refetchOnWindowFocus: () => props.active,
   });
-  const failed = () => data.occurrencesQuery.isError || team.isError();
   usePending(
     'calendar.agenda.overlay',
     () => queryWindow() !== undefined && team.isPending()
   );
-  const visibleEvents = createMemo(() =>
-    mergeCalendarOverlays(data.visibleEvents(), team.events())
-  );
+  const tasks = useCalendarTaskFlags({
+    range: queryWindow,
+    surface: () => 'agenda',
+    isActive: () => true,
+  });
+  const failed = () =>
+    data.occurrencesQuery.isError || team.isError() || tasks.failed();
+  const sessionsEnabled = useCalendarSessionsFlag();
+  const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
+  const visibleEvents = createMemo((): AgendaItem[] => [
+    ...mergeCalendarOverlays(data.visibleEvents(), team.events()),
+    ...tasks.tasks().flatMap((task) => {
+      const item = taskDayItem(task);
+      return item ? [item] : [];
+    }),
+    ...(sessions()?.binding.blocks.map(sessionDayItem) ?? []),
+  ]);
   const days = createMemo(() =>
     eachDayOfInterval({ start: window().start, end: addDays(window().end, -1) })
   );
@@ -98,6 +143,7 @@ function AgendaWindowBody(props: {
       complete:
         !data.isLoading() &&
         !team.isPending() &&
+        !tasks.pending() &&
         !failed() &&
         queryWindow()?.start.getTime() === window().start.getTime() &&
         queryWindow()?.end.getTime() === window().end.getTime(),
@@ -111,6 +157,17 @@ function AgendaWindowBody(props: {
         date: window().start.toLocaleDateString(formatLocale()),
       })}
     >
+      <Show when={sessionsEnabled()}>
+        <TimeTrackingProvider>
+          <CalendarSessions
+            range={queryWindow}
+            isActive={() => true}
+            surface="agenda"
+            timeFormat={() => view.displaySettings.timeFormat}
+            onHandle={setSessions}
+          />
+        </TimeTrackingProvider>
+      </Show>
       <For each={days()}>
         {(day) => {
           const group = () =>
@@ -145,7 +202,7 @@ function AgendaWindowBody(props: {
                       <Match
                         when={
                           data.isLoading() ||
-                          (team.isPending() &&
+                          ((team.isPending() || tasks.pending()) &&
                             !entry().events.length &&
                             !failed())
                         }
@@ -154,7 +211,13 @@ function AgendaWindowBody(props: {
                       </Match>
                       <Match when={entry().events.length > 0 || failed()}>
                         <Key each={entry().events} by="id">
-                          {(event) => <AgendaOccurrence event={event()} />}
+                          {(item) => (
+                            <AgendaItemRow
+                              item={item()}
+                              tasks={tasks}
+                              sessions={sessions()}
+                            />
+                          )}
                         </Key>
                         <Show when={failed()}>
                           <p
@@ -174,5 +237,54 @@ function AgendaWindowBody(props: {
         }}
       </For>
     </section>
+  );
+}
+
+function AgendaItemRow(props: {
+  item: AgendaItem;
+  tasks: CalendarTaskFlags;
+  sessions: CalendarSessionsHandle | undefined;
+}) {
+  const view = useCalendarView();
+  const due = () =>
+    isTaskDayItem<CalendarTaskItem>(props.item) ? props.item : undefined;
+  const session = () => (isSessionDayItem(props.item) ? props.item : undefined);
+  const occurrence = () =>
+    isTaskDayItem(props.item) || isSessionDayItem(props.item)
+      ? undefined
+      : props.item;
+  return (
+    <Switch>
+      <Match when={due()}>
+        {(due) => (
+          <AgendaTaskRow
+            task={due().task}
+            overdue={props.tasks.isOverdue(due().task)}
+            canComplete={props.tasks.canComplete(due().task)}
+            onComplete={() => props.tasks.complete(due().task)}
+            onOpen={() => props.tasks.open(due().task)}
+          />
+        )}
+      </Match>
+      <Match when={session()}>
+        {(session) => (
+          <Show when={props.sessions?.binding}>
+            {(binding) => (
+              <AgendaSessionRow
+                block={session().block}
+                timeFormat={view.displaySettings.timeFormat}
+                canComplete={binding().canComplete(session().id)}
+                onComplete={() => binding().complete(session().id)}
+                timerSeconds={binding().timerSeconds(session().id)}
+                onSelect={(row) => binding().select(session().id, row)}
+              />
+            )}
+          </Show>
+        )}
+      </Match>
+      <Match when={occurrence()}>
+        {(occurrence) => <AgendaOccurrence event={occurrence()} />}
+      </Match>
+    </Switch>
   );
 }

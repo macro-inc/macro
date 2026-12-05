@@ -380,6 +380,9 @@ impl From<SolverError> for RecognizeOutcome {
         match error {
             SolverError::Unsolvable | SolverError::TimedOut => Self::Unrecognized,
             SolverError::Vendor(kind) => Self::VendorError { kind },
+            SolverError::Unreachable => Self::VendorError {
+                kind: VendorErrorKind::Unavailable,
+            },
         }
     }
 }
@@ -585,9 +588,9 @@ async fn run_recognition<Solver: CaptchaSolver>(
             Err(_) => return unanswered(out_of_time, Some(task_id)),
             Ok(Ok(Polled::Pending)) => {}
             Ok(Ok(Polled::Ready(answer))) => return recognized(task, task_id, answer),
-            Ok(Err(SolverError::Vendor(
-                VendorErrorKind::RateLimited | VendorErrorKind::Unavailable,
-            ))) => {}
+            Ok(Err(
+                SolverError::Unreachable | SolverError::Vendor(VendorErrorKind::RateLimited),
+            )) => {}
             Ok(Err(error)) => return unanswered(error.into(), Some(task_id)),
         }
     }

@@ -101,6 +101,32 @@ it('keeps a reply suggestion’s draft with its preview, who wrote and since whe
   });
 });
 
+it('shows a reply whose draft was deleted or sent as one without a draft', () => {
+  const reply = (unsent?: boolean) =>
+    toSuggestion({
+      ...WIRE,
+      state: 'proposed',
+      status: 'open',
+      run: null,
+      kind: 'entity',
+      action: 'reply',
+      from: 'Priya Shah',
+      draft: {
+        entityType: 'email_thread',
+        entityId: 'thread-1',
+        partId: 'draft-1',
+        preview: 'Approved, thanks.',
+        ...(unsent === undefined ? {} : { unsent }),
+      },
+    });
+
+  expect(reply(false)).not.toHaveProperty('draft');
+  expect(reply(false)).toMatchObject({ kind: 'entity', from: 'Priya Shah' });
+  expect(reply(true)).toHaveProperty('draft.partId', 'draft-1');
+  // A server that doesn't say yet.
+  expect(reply()).toHaveProperty('draft.partId', 'draft-1');
+});
+
 it('leaves out a suggestion whose status the feed never shows', () => {
   expect(toSuggestion({ ...WIRE, status: 'closed' })).toBeUndefined();
 });

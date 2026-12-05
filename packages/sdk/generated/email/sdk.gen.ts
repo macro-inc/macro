@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AddDraftAttachmentData, AddDraftAttachmentErrors, AddDraftAttachmentResponses, AddForwardedAttachmentData, AddForwardedAttachmentErrors, AddForwardedAttachmentResponses, AddRemoveLabelData, AddRemoveLabelErrors, AddRemoveLabelResponses, AddRemoveThreadLabelData, AddRemoveThreadLabelErrors, AddRemoveThreadLabelResponses, ArchiveThreadData, ArchiveThreadErrors, ArchiveThreadResponses, ArchiveThreadsData, ArchiveThreadsErrors, ArchiveThreadsResponses, BlockSenderData, BlockSenderErrors, BlockSenderResponses, CancelAgentMailboxQueuedSendData, CancelAgentMailboxQueuedSendErrors, CancelAgentMailboxQueuedSendResponses, CancelBackfillGmailData, CancelBackfillGmailErrors, CancelBackfillGmailResponses, CompleteDraftAttachmentData, CompleteDraftAttachmentErrors, CompleteDraftAttachmentResponses, CopyThreadCalendarInvitationData, CopyThreadCalendarInvitationErrors, CopyThreadCalendarInvitationResponses, CreateDraftData, CreateDraftErrors, CreateDraftResponses, CreateLabelData, CreateLabelErrors, CreateLabelResponses, DeleteDraftData, DeleteDraftErrors, DeleteDraftResponses, DeleteEmailFilterData, DeleteEmailFilterErrors, DeleteEmailFilterResponses, DeleteLabelData, DeleteLabelErrors, DeleteLabelResponses, DeleteLinkData, DeleteLinkErrors, DeleteLinkResponses, DeleteScheduledDraftData, DeleteScheduledDraftErrors, DeleteScheduledDraftResponses, DisableLinkCalendarData, DisableLinkCalendarErrors, DisableLinkCalendarResponses, DisableSyncData, DisableSyncErrors, DisableSyncResponses, ForwardCalendarEventData, ForwardCalendarEventErrors, ForwardCalendarEventResponses, GetAgentMailboxData, GetAgentMailboxErrors, GetAgentMailboxResponses, GetAgentMailboxSendCapsData, GetAgentMailboxSendCapsErrors, GetAgentMailboxSendCapsResponses, GetAttachmentData, GetAttachmentDocumentIdData, GetAttachmentDocumentIdErrors, GetAttachmentDocumentIdResponses, GetAttachmentErrors, GetAttachmentResponses, GetBackfillGmailActiveData, GetBackfillGmailActiveErrors, GetBackfillGmailActiveResponses, GetBackfillGmailData, GetBackfillGmailErrors, GetBackfillGmailResponses, GetMessageData, GetMessageEmlData, GetMessageEmlErrors, GetMessageEmlResponses, GetMessageErrors, GetMessageResponses, GetMessagesBatchData, GetMessagesBatchErrors, GetMessagesBatchResponses, GetReadReceiptPixelData, GetReadReceiptPixelResponses, GetScheduledMessagesData, GetScheduledMessagesErrors, GetScheduledMessagesResponses, GetThreadCalendarInvitationsData, GetThreadCalendarInvitationsErrors, GetThreadCalendarInvitationsResponses, GetThreadData, GetThreadErrors, GetThreadMessagesHandlerData, GetThreadMessagesHandlerErrors, GetThreadMessagesHandlerResponses, GetThreadReadReceiptsData, GetThreadReadReceiptsErrors, GetThreadReadReceiptsResponses, GetThreadResponses, HealthCheckLinksData, HealthCheckLinksErrors, HealthCheckLinksResponses, HealthHandlerData, HealthHandlerResponses, InitUserData, InitUserErrors, InitUserResponses, ListAgentMailboxArrivalsData, ListAgentMailboxArrivalsErrors, ListAgentMailboxArrivalsResponses, ListAgentMailboxMessagesData, ListAgentMailboxMessagesErrors, ListAgentMailboxMessagesResponses, ListBackfillGmailData, ListBackfillGmailErrors, ListBackfillGmailResponses, ListBlockedSendersData, ListBlockedSendersErrors, ListBlockedSendersResponses, ListContactsData, ListContactsErrors, ListContactsResponses, ListEmailFiltersData, ListEmailFiltersErrors, ListEmailFiltersResponses, ListLabelsData, ListLabelsErrors, ListLabelsResponses, ListLinksData, ListLinksErrors, ListLinksResponses, MailboxSettingsOperationsData, MailboxSettingsOperationsResponses, MessageOperationStatusData, MessageOperationStatusErrors, MessageOperationStatusResponses, PatchSettingsData, PatchSettingsErrors, PatchSettingsResponses, PreviewsInboxCursorData, PreviewsInboxCursorErrors, PreviewsInboxCursorResponses, ReadAgentMailboxMessageData, ReadAgentMailboxMessageErrors, ReadAgentMailboxMessageResponses, RecoverDraftTransferData, RecoverDraftTransferErrors, RecoverDraftTransferResponses, RemoveDraftAttachmentData, RemoveDraftAttachmentErrors, RemoveDraftAttachmentResponses, RemoveForwardedAttachmentData, RemoveForwardedAttachmentErrors, RemoveForwardedAttachmentResponses, ReplyAgentMailboxMessageData, ReplyAgentMailboxMessageErrors, ReplyAgentMailboxMessageResponses, ResolveMessageOperationData, ResolveMessageOperationErrors, ResolveMessageOperationResponses, ResyncLinkData, ResyncLinkErrors, ResyncLinkResponses, SendAgentMailboxMessageData, SendAgentMailboxMessageErrors, SendAgentMailboxMessageResponses, SendMessageData, SendMessageErrors, SendMessageResponses, ThreadOperationsData, ThreadOperationsErrors, ThreadOperationsResponses, ThreadSeenData, ThreadSeenErrors, ThreadSeenResponses, TransferDraftData, TransferDraftErrors, TransferDraftResponses, UnblockSenderData, UnblockSenderErrors, UnblockSenderResponses, UpdateThreadProjectData, UpdateThreadProjectErrors, UpdateThreadProjectResponses, UpdateThreadStateData, UpdateThreadStateErrors, UpdateThreadStateResponses, UpsertEmailFilterData, UpsertEmailFilterErrors, UpsertEmailFilterResponses, UpsertScheduledMessageData, UpsertScheduledMessageErrors, UpsertScheduledMessageResponses } from './types.gen.js';
+import type { AddDraftAttachmentData, AddDraftAttachmentErrors, AddDraftAttachmentResponses, AddForwardedAttachmentData, AddForwardedAttachmentErrors, AddForwardedAttachmentResponses, AddRemoveLabelData, AddRemoveLabelErrors, AddRemoveLabelResponses, AddRemoveThreadLabelData, AddRemoveThreadLabelErrors, AddRemoveThreadLabelResponses, ArchiveThreadData, ArchiveThreadErrors, ArchiveThreadResponses, ArchiveThreadsData, ArchiveThreadsErrors, ArchiveThreadsResponses, BlockSenderData, BlockSenderErrors, BlockSenderResponses, CancelAgentMailboxQueuedSendData, CancelAgentMailboxQueuedSendErrors, CancelAgentMailboxQueuedSendResponses, CancelBackfillGmailData, CancelBackfillGmailErrors, CancelBackfillGmailResponses, CompleteDraftAttachmentData, CompleteDraftAttachmentErrors, CompleteDraftAttachmentResponses, CopyThreadCalendarInvitationData, CopyThreadCalendarInvitationErrors, CopyThreadCalendarInvitationResponses, CreateDraftData, CreateDraftErrors, CreateDraftResponses, CreateLabelData, CreateLabelErrors, CreateLabelResponses, DeleteDraftData, DeleteDraftErrors, DeleteDraftResponses, DeleteEmailFilterData, DeleteEmailFilterErrors, DeleteEmailFilterResponses, DeleteLabelData, DeleteLabelErrors, DeleteLabelResponses, DeleteLinkData, DeleteLinkErrors, DeleteLinkResponses, DeleteScheduledDraftData, DeleteScheduledDraftErrors, DeleteScheduledDraftResponses, DisableLinkCalendarData, DisableLinkCalendarErrors, DisableLinkCalendarResponses, DisableSyncData, DisableSyncErrors, DisableSyncResponses, DraftReplyData, DraftReplyErrors, DraftReplyOriginsData, DraftReplyOriginsErrors, DraftReplyOriginsResponses, DraftReplyResponses, ForwardCalendarEventData, ForwardCalendarEventErrors, ForwardCalendarEventResponses, GetAgentMailboxData, GetAgentMailboxErrors, GetAgentMailboxResponses, GetAgentMailboxSendCapsData, GetAgentMailboxSendCapsErrors, GetAgentMailboxSendCapsResponses, GetAttachmentData, GetAttachmentDocumentIdData, GetAttachmentDocumentIdErrors, GetAttachmentDocumentIdResponses, GetAttachmentErrors, GetAttachmentResponses, GetBackfillGmailActiveData, GetBackfillGmailActiveErrors, GetBackfillGmailActiveResponses, GetBackfillGmailData, GetBackfillGmailErrors, GetBackfillGmailResponses, GetDraftReplySettingsData, GetDraftReplySettingsErrors, GetDraftReplySettingsResponses, GetImapMailboxSettingsData, GetImapMailboxSettingsErrors, GetImapMailboxSettingsResponses, GetMessageData, GetMessageEmlData, GetMessageEmlErrors, GetMessageEmlResponses, GetMessageErrors, GetMessageResponses, GetMessagesBatchData, GetMessagesBatchErrors, GetMessagesBatchResponses, GetReadReceiptPixelData, GetReadReceiptPixelResponses, GetScheduledMessagesData, GetScheduledMessagesErrors, GetScheduledMessagesResponses, GetThreadCalendarInvitationsData, GetThreadCalendarInvitationsErrors, GetThreadCalendarInvitationsResponses, GetThreadData, GetThreadErrors, GetThreadMessagesHandlerData, GetThreadMessagesHandlerErrors, GetThreadMessagesHandlerResponses, GetThreadReadReceiptsData, GetThreadReadReceiptsErrors, GetThreadReadReceiptsResponses, GetThreadResponses, HealthCheckLinksData, HealthCheckLinksErrors, HealthCheckLinksResponses, HealthHandlerData, HealthHandlerResponses, ImapConnectData, ImapConnectErrors, ImapConnectResponses, ImapDiscoverData, ImapDiscoverErrors, ImapDiscoverResponses, ImapSuggestionData, ImapSuggestionErrors, ImapSuggestionResponses, InitUserData, InitUserErrors, InitUserResponses, ListAgentMailboxArrivalsData, ListAgentMailboxArrivalsErrors, ListAgentMailboxArrivalsResponses, ListAgentMailboxMessagesData, ListAgentMailboxMessagesErrors, ListAgentMailboxMessagesResponses, ListBackfillGmailData, ListBackfillGmailErrors, ListBackfillGmailResponses, ListBlockedSendersData, ListBlockedSendersErrors, ListBlockedSendersResponses, ListContactsData, ListContactsErrors, ListContactsResponses, ListEmailFiltersData, ListEmailFiltersErrors, ListEmailFiltersResponses, ListLabelsData, ListLabelsErrors, ListLabelsResponses, ListLinksData, ListLinksErrors, ListLinksResponses, MailboxSettingsOperationsData, MailboxSettingsOperationsResponses, MessageOperationStatusData, MessageOperationStatusErrors, MessageOperationStatusResponses, PatchSettingsData, PatchSettingsErrors, PatchSettingsResponses, PreviewsInboxCursorData, PreviewsInboxCursorErrors, PreviewsInboxCursorResponses, PutDraftReplySettingsData, PutDraftReplySettingsErrors, PutDraftReplySettingsResponses, ReadAgentMailboxMessageData, ReadAgentMailboxMessageErrors, ReadAgentMailboxMessageResponses, RecoverDraftTransferData, RecoverDraftTransferErrors, RecoverDraftTransferResponses, RemoveDraftAttachmentData, RemoveDraftAttachmentErrors, RemoveDraftAttachmentResponses, RemoveForwardedAttachmentData, RemoveForwardedAttachmentErrors, RemoveForwardedAttachmentResponses, ReplyAgentMailboxMessageData, ReplyAgentMailboxMessageErrors, ReplyAgentMailboxMessageResponses, ResolveMessageOperationData, ResolveMessageOperationErrors, ResolveMessageOperationResponses, ResyncLinkData, ResyncLinkErrors, ResyncLinkResponses, SendAgentMailboxMessageData, SendAgentMailboxMessageErrors, SendAgentMailboxMessageResponses, SendMessageData, SendMessageErrors, SendMessageResponses, ThreadOperationsData, ThreadOperationsErrors, ThreadOperationsResponses, ThreadSeenData, ThreadSeenErrors, ThreadSeenResponses, TransferDraftData, TransferDraftErrors, TransferDraftResponses, UnblockSenderData, UnblockSenderErrors, UnblockSenderResponses, UpdateImapMailboxSettingsData, UpdateImapMailboxSettingsErrors, UpdateImapMailboxSettingsResponses, UpdateThreadProjectData, UpdateThreadProjectErrors, UpdateThreadProjectResponses, UpdateThreadStateData, UpdateThreadStateErrors, UpdateThreadStateResponses, UpsertEmailFilterData, UpsertEmailFilterErrors, UpsertEmailFilterResponses, UpsertScheduledMessageData, UpsertScheduledMessageErrors, UpsertScheduledMessageResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -252,6 +252,27 @@ export class Sdk extends HeyApiClient {
         });
     }
 
+    /**
+     * The caller's Draft reply settings.
+     */
+    public getDraftReplySettings<ThrowOnError extends boolean = false>(options?: Options<GetDraftReplySettingsData, ThrowOnError>): RequestResult<GetDraftReplySettingsResponses, GetDraftReplySettingsErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<GetDraftReplySettingsResponses, GetDraftReplySettingsErrors, ThrowOnError>({ url: '/email/draft-reply/settings', ...options });
+    }
+
+    /**
+     * Replace the caller's Draft reply settings.
+     */
+    public putDraftReplySettings<ThrowOnError extends boolean = false>(options: Options<PutDraftReplySettingsData, ThrowOnError>): RequestResult<PutDraftReplySettingsResponses, PutDraftReplySettingsErrors, ThrowOnError> {
+        return (options.client ?? this.client).put<PutDraftReplySettingsResponses, PutDraftReplySettingsErrors, ThrowOnError>({
+            url: '/email/draft-reply/settings',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
     public recoverDraftTransfer<ThrowOnError extends boolean = false>(options: Options<RecoverDraftTransferData, ThrowOnError>): RequestResult<RecoverDraftTransferResponses, RecoverDraftTransferErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RecoverDraftTransferResponses, RecoverDraftTransferErrors, ThrowOnError>({ url: '/email/draft-transfers/{id}/recover', ...options });
     }
@@ -472,6 +493,25 @@ export class Sdk extends HeyApiClient {
         return (options?.client ?? this.client).post<HealthCheckLinksResponses, HealthCheckLinksErrors, ThrowOnError>({ url: '/email/links/health-check', ...options });
     }
 
+    public imapConnect<ThrowOnError extends boolean = false>(options: Options<ImapConnectData, ThrowOnError>): RequestResult<ImapConnectResponses, ImapConnectErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ImapConnectResponses, ImapConnectErrors, ThrowOnError>({
+            url: '/email/links/imap',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    public imapDiscover<ThrowOnError extends boolean = false>(options?: Options<ImapDiscoverData, ThrowOnError>): RequestResult<ImapDiscoverResponses, ImapDiscoverErrors, ThrowOnError> {
+        return (options?.client ?? this.client).post<ImapDiscoverResponses, ImapDiscoverErrors, ThrowOnError>({ url: '/email/links/imap/discover', ...options });
+    }
+
+    public imapSuggestion<ThrowOnError extends boolean = false>(options?: Options<ImapSuggestionData, ThrowOnError>): RequestResult<ImapSuggestionResponses, ImapSuggestionErrors, ThrowOnError> {
+        return (options?.client ?? this.client).get<ImapSuggestionResponses, ImapSuggestionErrors, ThrowOnError>({ url: '/email/links/suggestion', ...options });
+    }
+
     /**
      * Removes a linked inbox.
      *
@@ -496,6 +536,21 @@ export class Sdk extends HeyApiClient {
      */
     public disableLinkCalendar<ThrowOnError extends boolean = false>(options: Options<DisableLinkCalendarData, ThrowOnError>): RequestResult<DisableLinkCalendarResponses, DisableLinkCalendarErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DisableLinkCalendarResponses, DisableLinkCalendarErrors, ThrowOnError>({ url: '/email/links/{link_id}/calendar', ...options });
+    }
+
+    public getImapMailboxSettings<ThrowOnError extends boolean = false>(options: Options<GetImapMailboxSettingsData, ThrowOnError>): RequestResult<GetImapMailboxSettingsResponses, GetImapMailboxSettingsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetImapMailboxSettingsResponses, GetImapMailboxSettingsErrors, ThrowOnError>({ url: '/email/links/{link_id}/imap/settings', ...options });
+    }
+
+    public updateImapMailboxSettings<ThrowOnError extends boolean = false>(options: Options<UpdateImapMailboxSettingsData, ThrowOnError>): RequestResult<UpdateImapMailboxSettingsResponses, UpdateImapMailboxSettingsErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<UpdateImapMailboxSettingsResponses, UpdateImapMailboxSettingsErrors, ThrowOnError>({
+            url: '/email/links/{link_id}/imap/settings',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
     }
 
     /**
@@ -683,6 +738,22 @@ export class Sdk extends HeyApiClient {
 
     public getThreadCalendarInvitations<ThrowOnError extends boolean = false>(options: Options<GetThreadCalendarInvitationsData, ThrowOnError>): RequestResult<GetThreadCalendarInvitationsResponses, GetThreadCalendarInvitationsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetThreadCalendarInvitationsResponses, GetThreadCalendarInvitationsErrors, ThrowOnError>({ url: '/email/threads/{thread_id}/calendar-invitations', ...options });
+    }
+
+    /**
+     * Write a reply draft to the latest message of one of the caller's own
+     * threads, on the model their setting names, unless that message already has
+     * a reply draft.
+     */
+    public draftReply<ThrowOnError extends boolean = false>(options: Options<DraftReplyData, ThrowOnError>): RequestResult<DraftReplyResponses, DraftReplyErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<DraftReplyResponses, DraftReplyErrors, ThrowOnError>({ url: '/email/threads/{thread_id}/draft-reply', ...options });
+    }
+
+    /**
+     * The reply drafts Macro wrote in one of the caller's threads.
+     */
+    public draftReplyOrigins<ThrowOnError extends boolean = false>(options: Options<DraftReplyOriginsData, ThrowOnError>): RequestResult<DraftReplyOriginsResponses, DraftReplyOriginsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<DraftReplyOriginsResponses, DraftReplyOriginsErrors, ThrowOnError>({ url: '/email/threads/{thread_id}/draft-reply/origins', ...options });
     }
 
     /**

@@ -20,6 +20,7 @@ fn timer_started_at(started_at: DateTime<Utc>) -> RunningTimer {
         id: Uuid::from_u128(0x71),
         task_id: "task-1".to_string(),
         started_at,
+        planned_session_id: None,
     }
 }
 

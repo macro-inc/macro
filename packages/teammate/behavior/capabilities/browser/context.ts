@@ -8,7 +8,7 @@
  * span, in the agent's process.
  */
 
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
@@ -16,6 +16,7 @@ import { type Page, chromium as playwright } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import { output } from '../../context/shell.ts';
 import type { Side } from '../../context/side.ts';
 import type {
   SecretFieldName,
@@ -24,6 +25,7 @@ import type {
   StoreSecret,
 } from '../../contracts.ts';
 import { screenPorts } from '../screen/context.ts';
+import { behaviorSettingsPorts } from '../settings/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -34,8 +36,13 @@ import { type Step, type Stepped, step } from './browse.ts';
 import { type Busy, busyMarker, unmarked } from './busy.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
+import { type BrowserExit, exitReader } from './exit.ts';
 import { writeField } from './fast/platform.ts';
 import { browserSession } from './session.ts';
+import { screenArgv } from './shot.ts';
+
+/** The longest a screen capture may take: one frame of a local display is well under a second. */
+const screenCaptureTimeoutMs = 10_000;
 
 /** A connection of a script's own to the current tab, for `withPage`. */
 export type Attached = {
@@ -73,6 +80,8 @@ export type BrowserPorts = {
   readonly driving: DriverPorts;
   /** Marks the browser busy while a use runs, so the image doesn't restart it under the agent. */
   readonly busy: Busy;
+  /** Which network the browser runs on now (`exit.ts`); none when unknown. */
+  readonly exit: () => Promise<BrowserExit | undefined>;
   /** Stores a field's value in the vault, read in the agent's process: the value never comes back. */
   readonly save: (input: SaveToVault) => Promise<Saved>;
 };
@@ -165,6 +174,7 @@ const busyOf = (base: Base, directory: string | undefined): Busy =>
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
   const busy = busyOf(base, config.busy);
+  const exit = exitReader(config.network);
   const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
@@ -201,6 +211,7 @@ const makePorts = (base: Base): BrowserPorts => {
     },
     driving,
     busy,
+    exit,
   };
   if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
@@ -233,12 +244,40 @@ const makePorts = (base: Base): BrowserPorts => {
     writes: [config.screenshots, base.config.root],
     reads: [base.config.root, config.downloads, config.screenshots],
   };
+  // A frame of the display, through a file of its own: the shell returns
+  // output as text, which a PNG isn't.
+  const captureScreen = async (): Promise<Uint8Array> => {
+    const display = process.env.DISPLAY;
+    if (display === undefined || display === '')
+      throw new Error('there is no screen to capture: DISPLAY is not set');
+    await mkdir(config.frames, { recursive: true });
+    const file = base.join(config.frames, `${crypto.randomUUID()}.png`);
+    try {
+      await output(
+        base.shell,
+        screenArgv(config.screenGrabber, display, file),
+        { timeoutMs: screenCaptureTimeoutMs }
+      );
+      return await readFile(file);
+    } finally {
+      await rm(file, { force: true });
+    }
+  };
+  // Read at each typing, so a changed setting holds from the next field on.
+  const behaviorSettings = behaviorSettingsPorts({
+    disk: base.disk,
+    root: base.config.root,
+    join: base.join,
+  });
   const session = browserSession({
     endpoint: config.endpoint,
     downloads: config.downloads,
     snapshots: config.snapshots,
     join: base.join,
     places,
+    captureScreen,
+    keyDelayMs: async () =>
+      (await behaviorSettings.read()).settings.typingKeyDelayMs,
   });
   const guarded = (action: Step, parent?: string) =>
     busy.hold(() =>
@@ -251,6 +290,7 @@ const makePorts = (base: Base): BrowserPorts => {
           },
           trace: base.trace,
           places,
+          exit,
         },
         action,
         parent

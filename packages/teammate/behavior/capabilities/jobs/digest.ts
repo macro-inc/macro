@@ -51,7 +51,8 @@ export type Report = z.infer<typeof Report>;
 
 /**
  * How a run ended. `blocked` frees the slot until someone answers; `lost`
- * was a restart; `paused` was the payer out of AI credits.
+ * was a restart; `paused` was the payer out of AI credits; `cancelled` was
+ * the job called off (`cancelJob`).
  */
 export const RunOutcome = z.enum([
   'done',
@@ -60,6 +61,7 @@ export const RunOutcome = z.enum([
   'blocked',
   'lost',
   'paused',
+  'cancelled',
 ]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
@@ -99,6 +101,24 @@ export const Waiting = z.enum([
   'held',
 ]);
 export type Waiting = z.infer<typeof Waiting>;
+
+/** Who called a job off: its owner (or whoever asked for it), the agent itself, or someone on a call. */
+export const CancelledBy = z.enum(['owner', 'agent', 'call']);
+export type CancelledBy = z.infer<typeof CancelledBy>;
+
+/**
+ * Why a job is called off. `note`: for `call`, who on the call asked, by
+ * display name (never an id); otherwise why, in a few words.
+ */
+export const CancelReason = z.object({
+  by: CancelledBy,
+  note: z.string().optional(),
+});
+export type CancelReason = z.infer<typeof CancelReason>;
+
+/** A cancel as the job keeps it: the reason, and when it was asked for. */
+export const Cancel = CancelReason.extend({ at: z.string() });
+export type Cancel = z.infer<typeof Cancel>;
 
 export const Status = z.enum([
   'queued',
@@ -140,8 +160,18 @@ export const Digest = z.object({
   run: Run.optional(),
   /** Open while the job waits on a person. */
   blocker: Blocker.optional(),
+  /**
+   * The blocker the latest answer resumed the job from: a run that finds the
+   * message wasn't about it can wait on it again (`stillWaiting`).
+   */
+  answeredBlocker: Blocker.optional(),
   /** When its run was refused for AI credits: only while paused. */
   pausedAt: z.string().optional(),
+  /**
+   * Called off: set as the cancel is asked for, so a run still ending, or a
+   * restart that cut it off, ends the job cancelled instead of going on.
+   */
+  cancel: Cancel.optional(),
   /** The messages that answered a blocker, oldest first. */
   answers: z
     .array(z.object({ messageId: z.string(), at: z.string() }))
@@ -425,10 +455,11 @@ export const finalOf = (digest: Digest): Report | undefined =>
   digest.reports.find(({ kind }) => kind === 'final');
 
 /**
- * How a run that has ended leaves the job: its final word decides; without
- * one, an open blocker that was posted where someone asked means it waits on
- * a person; otherwise it failed, and the agent's process says so for it
- * (`fallback`).
+ * How a run that has ended leaves the job: its final word decides, even
+ * over a cancel asked for while it was ending (the run finished first);
+ * without one, a cancel ends it cancelled; an open blocker that was posted
+ * where someone asked means it waits on a person; otherwise it failed, and
+ * the agent's process says so for it (`fallback`).
  */
 export const endingOf = (
   digest: Digest,
@@ -436,6 +467,7 @@ export const endingOf = (
 ): Exclude<RunOutcome, 'lost'> => {
   const final = finalOf(digest);
   if (final !== undefined) return final.outcome ?? 'done';
+  if (digest.cancel !== undefined) return 'cancelled';
   // Waiting is only for a blocker someone saw and can answer: one nobody
   // was told of would wait forever, so the run failed and says so.
   if (digest.blocker?.messageId !== undefined && digest.asker !== undefined)
@@ -443,18 +475,29 @@ export const endingOf = (
   return woke === 'done' ? 'failed' : woke;
 };
 
-/** Whether an answer came in after the open blocker was posted (while the run was still ending). */
+/**
+ * Whether an answer came in after the open blocker was posted (while the run
+ * was still ending). A blocker the run said still stands waits on its post
+ * from before the run: the answer that started the run isn't one.
+ */
 export const answeredSinceBlocker = (digest: Digest): boolean => {
   const blocker = digest.blocker;
   if (blocker === undefined) return false;
+  const started = digest.run?.startedAt;
   return digest.answers.some(
-    ({ at: when }) => Temporal.Instant.compare(at(when), at(blocker.at)) >= 0
+    ({ at: when }) =>
+      Temporal.Instant.compare(at(when), at(blocker.at)) >= 0 &&
+      (started === undefined ||
+        Temporal.Instant.compare(at(when), at(started)) > 0)
   );
 };
 
 /** Whether the agent's process must post the final word for a run ending this way. */
 export const needsFallback = (digest: Digest, outcome: RunOutcome): boolean =>
-  finalOf(digest) === undefined && outcome !== 'blocked' && outcome !== 'lost';
+  finalOf(digest) === undefined &&
+  outcome !== 'blocked' &&
+  outcome !== 'lost' &&
+  outcome !== 'cancelled';
 
 /** The run ended. The slot is free again. */
 export const ended = (
@@ -466,17 +509,30 @@ export const ended = (
   expect(digest, 'running');
   // Answered while the run was still ending: no wait, back in its place.
   const answered = outcome === 'blocked' && answeredSinceBlocker(digest);
-  const status: Status =
-    outcome === 'done'
-      ? 'done'
-      : outcome === 'blocked'
-        ? answered
-          ? 'queued'
-          : 'blocked'
-        : 'failed';
-  const { blocker: _, ...unblocked } = digest;
+  const status: Status = match(outcome)
+    .with('done', () => 'done' as const)
+    .with('blocked', () => (answered ? 'queued' : 'blocked'))
+    .with('cancelled', () => 'cancelled' as const)
+    .with('failed', 'timed_out', 'paused', () => 'failed' as const)
+    .exhaustive();
+  // The blocker an answer resumes it from is the one open now; a job that
+  // waits or finishes keeps none, so a later run never goes back to an old one.
+  const { blocker, answeredBlocker: _, ...rest } = digest;
+  const kept = {
+    ...rest,
+    ...(answered
+      ? blocker === undefined
+        ? {}
+        : { answeredBlocker: blocker }
+      : blocker === undefined
+        ? {}
+        : { blocker }),
+  };
+  // A run that finished first keeps its own end: a cancel asked for as it
+  // ended came too late, and leaves no trace.
+  const { cancel: __, ...uncancelled } = kept;
   return {
-    ...(answered ? unblocked : digest),
+    ...(outcome === 'cancelled' ? kept : uncancelled),
     status,
     ...(digest.run === undefined
       ? {}
@@ -531,11 +587,52 @@ export const resumed = (
   now: Temporal.Instant
 ): Digest => {
   expect(digest, 'blocked');
-  const { blocker: _, ...rest } = digest;
+  const { blocker, answeredBlocker: _, ...rest } = digest;
   return {
     ...rest,
     status: 'queued',
+    ...(blocker === undefined ? {} : { answeredBlocker: blocker }),
     answers: [...digest.answers, { messageId, at: iso(now) }],
+    updatedAt: iso(now),
+  };
+};
+
+/**
+ * Whether the run may say the blocker the job was resumed from still stands:
+ * there is one, and the run has reported nothing since the answer.
+ */
+export const mayStandAgain = (digest: Digest): boolean => {
+  const since = digest.answers.at(-1)?.at;
+  if (digest.answeredBlocker === undefined || since === undefined) return false;
+  return !digest.reports.some(
+    ({ at: when }) => Temporal.Instant.compare(at(when), at(since)) > 0
+  );
+};
+
+/**
+ * The run says the blocker the job was resumed from still stands: it is put
+ * on record unsaid, in its own words, and the job waits on its post again.
+ */
+export const standsAgain = (
+  digest: Digest,
+  reportedAt: string,
+  now: Temporal.Instant
+): Digest => {
+  const blocker = digest.answeredBlocker;
+  if (blocker === undefined) return digest;
+  const { answeredBlocker: _, ...rest } = digest;
+  return {
+    ...rest,
+    reports: [
+      ...digest.reports,
+      {
+        kind: 'blocker',
+        text: blocker.text,
+        at: reportedAt,
+        delivery: { status: 'coalesced' },
+      },
+    ],
+    blocker,
     updatedAt: iso(now),
   };
 };
@@ -594,10 +691,45 @@ export const answeredWhileRunning = (
   };
 };
 
-/** The owner called it off. */
-export const cancelled = (digest: Digest, now: Temporal.Instant): Digest => {
+/**
+ * A cancel asked for while a run is going: kept on the job, so the run's
+ * end makes it cancelled. The first one asked for stands.
+ */
+export const cancelAsked = (
+  digest: Digest,
+  reason: CancelReason,
+  now: Temporal.Instant
+): Digest => {
+  expect(digest, 'running');
+  if (digest.cancel !== undefined) return digest;
+  return {
+    ...digest,
+    cancel: { ...reason, at: iso(now) },
+    updatedAt: iso(now),
+  };
+};
+
+/**
+ * Called off with no run of it going (queued, blocked, paused, or a run a
+ * restart cut off): it is over at once and never runs. What it waited on
+ * goes with it.
+ */
+export const cancelled = (
+  digest: Digest,
+  reason: CancelReason,
+  now: Temporal.Instant
+): Digest => {
   if (finished(digest)) return digest;
-  return { ...digest, status: 'cancelled', updatedAt: iso(now) };
+  const { blocker: _, waiting: __, pausedAt: ___, ...rest } = digest;
+  return {
+    ...rest,
+    status: 'cancelled',
+    cancel: digest.cancel ?? { ...reason, at: iso(now) },
+    ...(digest.status !== 'running' || digest.run === undefined
+      ? {}
+      : { run: { ...digest.run, endedAt: iso(now), outcome: 'cancelled' } }),
+    updatedAt: iso(now),
+  };
 };
 
 /** A message that may answer a blocked job. */

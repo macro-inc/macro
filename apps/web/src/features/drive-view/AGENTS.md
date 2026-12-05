@@ -1,78 +1,47 @@
 # drive-view
 
-## What it is
-
-The Drive workspace (`/app/drive`) for browsing, organizing, searching,
-previewing, sharing, and recovering files, documents, databases, forms, and
-folders. The redesigned desktop and touch workspace is gated behind the
-`enableDriveRedesign` (`enable-drive-redesign`) feature flag while keeping the
-legacy workspace intact when the flag is off.
+The Drive workspace (`/app/drive`): browse, organize, search, preview, share,
+and recover items. The redesign is gated by `enable-drive-redesign`; the legacy
+workspace stays when it is off. Not here: Soup transport (`lib/queries/soup`),
+the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 
 ## Start here
 
-- `drive-view.tsx`: composition root, shared `DriveProvider`, and feature-flag
-  switch into `DriveRedesignEntry` vs legacy `DriveWorkspace`.
-- `drive-redesign-entry.tsx`: single FE-70 device switch (`isTouchDevice()`)
-  between `views/redesign/drive-redesign-workspace.tsx` (desktop) and
-  `views/mobile/drive-redesign-mobile.tsx` (touch).
-- `core/`: pure models for folder/file ordering, Browse vs All files filtering,
-  time buckets, extension-preserving rename ranges, Miller column paths, undo
-  entries, Trash hierarchy summaries, filter presets and the folder
-  eligibility rule the list and provenance reads share (`drive-filters.ts`),
-  optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
-  provenance partitioning (`drive-share-provenance.ts`).
-- `primitives/`: reactive view preferences, inline edit coordination, undo
-  manager, optimistic folder controller (`drive-optimistic-folders.ts`), Ask AI
-  pending state (`drive-ask-ai.ts`), and agent teammate lookup
-  (`use-drive-agents.ts`).
-- `drive-redesign-host.ts`: the redesign's writes. Move, Trash, Duplicate,
-  Undo (keyboard and toast), and Ask AI each run as one `drive.*`
-  interaction trace (`driveOperation`) that also times the reads after the
-  write. Trash reads only the folder tree and Trash again: `trashEntity`
-  already updated the Soup lists from the write's cache effects (FE-58).
-- `views/redesign/drive-filter-bar.tsx`,
-  `components/redesign/share-provenance-badge.tsx`, and
-  `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
-  Type / People / Modified / Source (and, when tags exist, Tags on desktop)
-  filter bars, Shared with me scope switcher
-  (`All` / `Shared directly` / `Team & Channels`), and provenance badges for
-  desktop and touch.
-- `queries/`: Drive data sources, per-folder live contents adapter
-  (`drive-folder-contents.ts`), paginated Trash adapter (`drive-trash.ts`), and
-  batched viewer-relative share provenance lookup
-  (`drive-share-provenance.ts`).
-- `views/shared/use-drive-display-items.ts`: unified display model shared by
-  desktop and touch views without crossing the FE-70 boundary.
-
-## Scope
-
-- Owns: Drive browsing UI, folder hierarchy presentation, view modes
-  (List/Grid/Columns), inline rename/create, undoable moves/trash, Starred &
-  Trash tabs.
-- Not here: GraphQL Soup list transport (`apps/web/src/lib/queries/soup/`),
-  on-device GraphQL cache (`apps/web/src/lib/graphql-cache/`), Projects
-  workspace (`apps/web/src/features/projects/`).
-
-## Checks
-
-- Unit tests: `bun run test --maxWorkers=2 src/features/drive-view/` (from `apps/web`)
-- Backend-free browser suite:
-  `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-  (from `apps/web`)
-- Static & code rules: `just check`
+- `drive-view.tsx`: composition root and the redesign/legacy switch;
+  `drive-redesign-entry.tsx`: the one `isTouchDevice()` switch.
+- `core/`: pure models (ordering, `drive-filters.ts`, optimistic folders,
+  Trash, share provenance, machine definitions); `primitives/`: preferences,
+  inline edit, undo, Ask AI, browse state, `createDriveActiveSelection`.
+- `drive-redesign-host.ts`: traced writes (`driveOperation`) for Move, Trash,
+  Duplicate, Undo, and Ask AI.
+- `views/shared/use-drive-display-items.ts`: the shared display model.
 
 ## Gotchas
 
-- `SoupEntityContextMenu` sets `h-full` on its trigger by default; pass
-  `as="div" class="h-auto"` when wrapping stacked list rows inside a scroller.
-- `<Tooltip>` renders an `inline-flex` trigger (`min-width: auto`); pass
-  `class="min-w-0 max-w-full"` or `class="min-w-0 flex-1"` around truncated text
-  so long filenames ellipsize cleanly instead of overflowing sibling columns.
-- Files in `views/mobile/` must obey FE-70 (`tsx-mobile-view-closed`): no
-  `isTouchDevice`, no `touch:`/`not-touch:` modifiers, and shared view helpers
-  must live in `views/shared/` or `components/`.
+- Model modes with lifecycles (writes in flight, timers) as `@macro-inc/machine`
+  machines, never interdependent booleans. Keep typed text outside machine
+  states; keep selection in the view (`registerSelection`), never in context.
+- `trashEntity` updates Soup lists through cache effects: Trash refetches only
+  the folder tree and the Trash list.
+- Shared with me's All tab runs one Soup query per share source: key section
+  loops by bucket (`sharedBuckets`), never group objects, or paging remounts.
+- `SoupEntityContextMenu` defaults to `h-full`: pass `as="div" class="h-auto"`
+  on stacked rows and `class="grid min-w-0"` on grid cards. `<Tooltip>` is
+  `inline-flex`; wrap truncated names in `min-w-0 max-w-full` or `min-w-0
+  flex-1`.
+- `ViewShell.Content` is a block box: give it `class="flex flex-col"` when its
+  children are `min-h-0 flex-1` scrollers, or they grow, never scroll, and the
+  frame clips them.
+- The browser fixture stubs `GlobalAppStateProvider` and `MutationUndoProvider`,
+  which `SoupEntityActionsMenu` needs.
 
-## Related
+## Checks
 
-- Rules: `.agents/rules/web/mobile.md` · `.agents/rules/web/design-system.md` ·
-  Docs: `docs/agent-guide/files.md`
+From `apps/web`:
+
+- `bun run test --maxWorkers=2 src/features/drive-view/`
+- `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
+  (the `phone-webkit` project needs `bunx playwright install webkit` or
+  `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`; `--project chromium` skips it)
+
+Docs: `docs/agent-guide/files.md`.

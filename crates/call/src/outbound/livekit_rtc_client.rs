@@ -578,10 +578,14 @@ impl CallRtcClient for LivekitRtcClient {
     }
 
     #[tracing::instrument(err, skip(self))]
-    async fn announce_recording_stopped(&self, room_name: &str) -> anyhow::Result<()> {
+    async fn announce_recording_stopped(
+        &self,
+        room_name: &str,
+        resume_failed: bool,
+    ) -> anyhow::Result<()> {
         ignore_not_found(
             self.room_client
-                .update_room_metadata(room_name, RECORDING_STOPPED_ROOM_METADATA)
+                .update_room_metadata(room_name, &recording_stopped_room_metadata(resume_failed))
                 .await
                 .map(drop),
         )
@@ -707,9 +711,16 @@ fn is_egress_already_ended(error: &ServiceError) -> bool {
 }
 
 /// Room metadata that tells every client in the room, including guests and
-/// whoever connects later, that the recording stopped. Call rooms carry no
-/// other metadata. The web app reads `recordingStopped`.
-const RECORDING_STOPPED_ROOM_METADATA: &str = r#"{"recordingStopped":true}"#;
+/// whoever connects later, that the recording stopped, and whether a resume
+/// that failed stopped it, which the owner's client tells them. Call rooms
+/// carry no other metadata. The web app reads both keys.
+fn recording_stopped_room_metadata(resume_failed: bool) -> String {
+    serde_json::json!({
+        "recordingStopped": true,
+        "resumeFailed": resume_failed,
+    })
+    .to_string()
+}
 
 /// Room metadata that tells every client in the room that the recording
 /// resumed, and whether someone who never agreed to be recorded must agree

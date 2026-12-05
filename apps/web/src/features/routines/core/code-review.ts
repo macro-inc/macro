@@ -3,6 +3,7 @@ import {
   type CodeStepDraft,
   codeSteps as codeStepsOf,
   programSteps,
+  stepsFromWire,
 } from './routine-steps';
 
 /** One way a routine's code was brought to a new SDK, as the scheduler lists it. */
@@ -31,8 +32,24 @@ export function taskSdk(task: RoutineTask): string | undefined {
   return 'steps' in task ? (task.sdk ?? undefined) : undefined;
 }
 
-function codeSteps(task: RoutineTask | null | undefined): CodeStepDraft[] {
-  return codeStepsOf((task && programSteps(task)) ?? []);
+/**
+ * Every code step a task holds, its sub-routines' after its own, each
+ * titled as the owner finds it.
+ */
+function codeSteps(
+  task: RoutineTask | null | undefined
+): Pick<CodeStepDraft, 'title' | 'source'>[] {
+  const own = codeStepsOf((task && programSteps(task)) ?? []);
+  const definitions = task && 'steps' in task ? (task.sub_routines ?? []) : [];
+  return [
+    ...own,
+    ...definitions.flatMap((definition) =>
+      codeStepsOf(stepsFromWire(definition.steps) ?? []).map((step) => ({
+        title: `${definition.name} · ${step.title}`,
+        source: step.source,
+      }))
+    ),
+  ];
 }
 
 /**
@@ -48,7 +65,8 @@ export function pendingCodeReview(
   if (latest?.outcome !== 'needs_update' || latest.toSdk === sdk) return;
   const proposed = codeSteps(latest.task);
   const before = codeSteps(latest.previousTask);
-  // Steps line up in program order; an update never adds or removes one.
+  // Steps line up in program order, sub-routines' after the routine's; an
+  // update never adds or removes one.
   const changes = proposed.flatMap((step, index) => {
     const previous = before[index];
     return previous && previous.source !== step.source

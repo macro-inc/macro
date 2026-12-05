@@ -9,6 +9,7 @@ import {
   attachmentsOf,
   groupMentions,
   mentionPerson,
+  mentionRows,
   paste,
   personMentions,
   reachUploadStorage,
@@ -25,6 +26,7 @@ import {
   test,
 } from './harness/fixtures';
 import { Conversation } from './harness/messages';
+import type { Person, PersonKey } from './harness/people';
 import { findConversations } from './harness/sidebar';
 
 // If this fails, a person who starts writing, looks at another channel and
@@ -235,6 +237,25 @@ test.describe('on a phone', () => {
       .click();
     await expect(view.replyComposer(root.id)).toHaveText('half a reply');
   });
+
+  // If this fails, on a phone the @ menu shows no one, or only a DM, for a
+  // person who is not in the channel, with nothing to say why.
+  test('CMP-18 on a phone, typing the name of someone outside the channel says only participants can be mentioned', async ({
+    page,
+    ada,
+    people,
+  }) => {
+    const channel = await ada.createChannel({ members: [people.ben] });
+    const dm = await ada.directMessage(people.cy);
+    await ada.post(dm.id, 'a word before the channel');
+    const view = new ChannelView(page, channel.id);
+    await view.open();
+    // The composer is folded until it is tapped.
+    await page
+      .getByRole('button', { name: `Type @ to share with #${channel.name}` })
+      .click();
+    await expectOnlyParticipantsExplained(view, people);
+  });
 });
 
 // If this fails, a person has to click back into the composer after every
@@ -295,6 +316,53 @@ test('CMP-05 a person picked from the @ menu is named in the message for both pe
       people.ben.userId
     );
   }
+});
+
+// If this fails, a person typing the name of someone who is not in the
+// channel finds no one under People, perhaps only that person's DM, a
+// conversation, with nothing to say why.
+test('CMP-17 typing the name of someone outside the channel says only participants can be mentioned', async ({
+  page,
+  ada,
+  people,
+}) => {
+  const channel = await ada.createChannel({ members: [people.ben] });
+  const dm = await ada.directMessage(people.cy);
+  await ada.post(dm.id, 'a word before the channel');
+  const view = new ChannelView(page, channel.id);
+  await view.open();
+
+  await expectOnlyParticipantsExplained(view, people);
+});
+
+// If this fails, a member typed in the @ menu before the channel's members
+// have loaded is missing from it, with nothing to say they are coming.
+test("CMP-19 the @ menu waits for the channel's members instead of listing no one", async ({
+  page,
+  ada,
+  people,
+}) => {
+  const channel = await ada.createChannel({ members: [people.ben] });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/channels/${channel.id}/participants`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const view = new ChannelView(page, channel.id);
+  await view.open();
+
+  await view.composerText.click();
+  await page.keyboard.type(`@${people.ben.firstName}`);
+  await expect(
+    page.getByRole('status', { name: 'Loading people' })
+  ).toBeVisible();
+  release();
+  await expect(
+    mentionRows(page, 'user').filter({ hasText: people.ben.email })
+  ).toBeVisible();
 });
 
 // If this fails, @here cannot be chosen, or is sent as plain text that
@@ -521,3 +589,29 @@ test('CMP-12 a message of 2,499 characters is sent whole', async ({
   }
   await expect(view.composerText).toHaveText('');
 });
+
+/**
+ * Types `@` and Ben's name, then Cy's instead, in Ada's composer in a channel
+ * of Ada and Ben, Ada having a DM with Cy: Ben is offered, and for Cy People
+ * says only participants can be mentioned, rather than going missing.
+ */
+async function expectOnlyParticipantsExplained(
+  view: ChannelView,
+  people: Record<PersonKey, Person>
+): Promise<void> {
+  const { page } = view;
+  const note = page.getByRole('note').filter({
+    hasText: 'Only participants can be mentioned here',
+  });
+  await view.composerText.click();
+  await page.keyboard.type(`@${people.ben.firstName}`);
+  await expect(
+    mentionRows(page, 'user').filter({ hasText: people.ben.email })
+  ).toBeVisible();
+  await expect(note).toHaveCount(0);
+  for (const _ of people.ben.firstName) await page.keyboard.press('Backspace');
+
+  await page.keyboard.type(people.cy.firstName);
+  await expect(note).toBeVisible();
+  await expect(mentionRows(page, 'user')).toHaveCount(0);
+}

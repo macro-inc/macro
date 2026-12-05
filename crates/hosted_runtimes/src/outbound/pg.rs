@@ -28,6 +28,9 @@ mod admission;
 mod apply;
 mod effect_signals;
 pub use effect_signals::PgEffectSignals;
+mod guest_commands;
+mod guests;
+pub use guests::PgGuests;
 mod hosts;
 mod image_upgrades;
 mod moves;
@@ -205,6 +208,25 @@ impl ComputerRepo for PgComputerRepo {
             .execute(&mut *guard)
             .await?;
         Ok(guard)
+    }
+
+    #[tracing::instrument(skip(self, secret_hash), err)]
+    async fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> Result<(), PgComputerError> {
+        self.insert_guest_secret(computer_id, generation, secret_hash)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<(), PgComputerError> {
+        self.revoke_guests(computer_id).await
     }
 
     #[tracing::instrument(skip(self, reservation), fields(computer_id = %reservation.id), err)]
@@ -567,8 +589,17 @@ impl ComputerRepo for PgComputerRepo {
         computer_id: ComputerId,
         image: &GuestImage,
     ) -> Result<(), PgComputerError> {
+        // A new image boots its own runtime (the guest resets its runtime
+        // selection when the system image changes), so the release last
+        // applied no longer runs.
         sqlx::query!(
-            "UPDATE hosted_runtime SET image = $2 WHERE id = $1",
+            r#"
+            UPDATE hosted_runtime
+            SET image = $2,
+                runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
+                                       ELSE runtime_version END
+            WHERE id = $1
+            "#,
             computer_id.as_uuid(),
             image.as_str(),
         )

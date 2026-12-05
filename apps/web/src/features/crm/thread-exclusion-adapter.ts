@@ -13,8 +13,6 @@ import {
   createThreadExclusionQuery,
 } from './queries/email-privacy';
 
-export { ThreadExclusionButton } from './components/thread-exclusion-button';
-
 /** Thread-menu wiring shares privacy mutations and CRM refresh with settings. */
 export function useThreadExclusionAction(
   threadId: Accessor<string>,
@@ -80,12 +78,11 @@ export function useThreadExclusionAction(
           excluded: exclude,
         },
         {
-          onSuccess: () =>
-            toast.success(
-              exclude
-                ? t('crm.privacyThreadExcluded')
-                : t('crm.privacyThreadIncluded')
-            ),
+          // Including a thread again shows in the menu; excluding it says
+          // what that means.
+          onSuccess: () => {
+            if (exclude) toast.success(t('crm.privacyThreadExcluded'));
+          },
         }
       );
     },

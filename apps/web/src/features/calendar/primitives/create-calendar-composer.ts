@@ -32,6 +32,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const isEdit = () => options.isEdit ?? false;
   const calendarFirstSync = () => options.calendarFirstSync === true;
+  const showsCalendarChoice = () =>
+    !calendarFirstSync() && options.calendarChoiceHidden !== true;
   const formIsDisabled = () => options.pending || options.disabled === true;
   const fieldIsReadOnly = (field: keyof EventEditorDisabledFields) =>
     options.disabledFields?.[field] === true;
@@ -295,6 +297,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     resetDetails,
     isEdit,
     calendarFirstSync,
+    showsCalendarChoice,
     formIsDisabled,
     fieldIsReadOnly,
     fieldIsDisabled,

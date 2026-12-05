@@ -23,8 +23,8 @@ Their isolation and threat model is in
   `hosted_runtime.state` (`state.phase.phase`). The host is a column and a
   `Computer` field, not part of the phase.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
-  host): it paged, and `OperatorRetry` (the harness's
-  `POST /internal/computers/{id}/retry`) restarts it; one that gave up only because its agent
+  host): it paged, and `OperatorRetry` (the control plane's
+  `computers retry`) restarts it; one that gave up only because its agent
   never reported online, with macrod still connected, is `Running` again at once,
   with the agent handed over anew on that connection. A give-up stops
   nothing, so a sign of life ends one whose cause can pass (`Failure::ended_by`):
@@ -452,6 +452,10 @@ holding macrod's socket issues the agent's environment through its
 agent's key) and sends it down that socket as `ToRuntimeMessage::ApplyAgent`,
 with the setup `traceparent` the agent's start joins.
 Each macrod connection hands it over again until the agent reports online.
+After that, only an operator's redelivery (`hosted_runtimes::domain::agent_redelivery`,
+`teammates_admin computers redeliver`) hands a running agent its environment
+again, issued with team_agents' `redeliver_enrollment`, which keeps the
+agent's previous key until it reports online with the new one.
 team_agents reads an agent computer's roster state with
 `ComputerService::status_for_roster` (answered on a detached fleet too) and
 releases it with `request_release` when the agent is removed: normal release

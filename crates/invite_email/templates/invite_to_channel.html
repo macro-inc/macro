@@ -175,7 +175,7 @@
                   <strong>#{{ channel_name }}</strong> on Macro.
                   {% endif %}
                 </p>
-                {% if let Some(content) = message_content %}
+                {% if let Some(content) = self.message_text() %}
                 <table
                   role="presentation"
                   width="100%"

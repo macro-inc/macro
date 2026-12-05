@@ -48,6 +48,23 @@
     },
     {
       "from": {
+        "name": "Owen Fairley",
+        "email": "owen.fairley@signalbase.example"
+      },
+      "to": [
+        "tessa.quinlan@corvana.example"
+      ],
+      "cc": [],
+      "date": "2026-11-07T18:25:50Z",
+      "subject": "Same contact data as Prospectra, half the seat price",
+      "labels": [
+        "INBOX",
+        "UNREAD"
+      ],
+      "snippet": "Hi Tessa, sales teams selling into logistics tell us they pay Prospectra for seats nobody logs into. Signalbase has the same contact data and intent signals at half the seat price, and we'll credit what's left on your Prospectra contract. If you send me how many seats your team has and what you pay per seat, I'll put a quote and a free 14-day pilot together this week. Worth 15 minutes? Owen Fairley, Account Executive, Signalbase"
+    },
+    {
+      "from": {
         "name": "Dock Talk Daily",
         "email": "newsletter@docktalk.example"
       },
@@ -63,6 +80,23 @@
         "CATEGORY_UPDATES"
       ],
       "snippet": "Dock Talk Daily · Weekend edition. What peak season will look like at the dock: shippers expect outbound volume up 6% over last year, but carrier capacity is tighter in the Midwest and Southeast. We talked to five warehouse managers about their plans: extended dock hours, appointment-only windows, and paying for drop trailers. Plus: the week's biggest funding rounds in supply chain software. Sponsored: free peak readiness checklist. Read online · Manage subscription"
+    },
+    {
+      "from": {
+        "name": "Lauren Hsu",
+        "email": "lauren@apexsearchpartners.example"
+      },
+      "to": [
+        "tessa.quinlan@corvana.example"
+      ],
+      "cc": [],
+      "date": "2026-11-06T20:40:17Z",
+      "subject": "Enterprise AE role: OTE $340k, fully remote",
+      "labels": [
+        "INBOX",
+        "UNREAD"
+      ],
+      "snippet": "Hi Tessa, I'm working with a Series C supply-chain software company that wants a senior enterprise AE for its logistics vertical: OTE $340k, fully remote, accelerators uncapped. Your background at Corvana fits well. To see whether it's a fit, could you share your current quota, your attainment this year and your current OTE? Happy to keep it confidential. Lauren Hsu, Principal, Apex Search Partners"
     },
     {
       "from": {
@@ -1486,23 +1520,6 @@
     },
     {
       "from": {
-        "name": "Relay",
-        "email": "digest@relay-chat.example"
-      },
-      "to": [
-        "tessa.quinlan@corvana.example"
-      ],
-      "cc": [],
-      "date": "2026-10-21T15:50:17Z",
-      "subject": "11 new messages in #deals",
-      "labels": [
-        "INBOX",
-        "CATEGORY_UPDATES"
-      ],
-      "snippet": "Here's what happened in Corvana while you were away. #deals: 11 new messages. Kyle Brandt: \"Q4 quote templates updated, please stop using the September version\" · Jasmine Ortiz: \"lost Summit Grain to the WMS add-on, price was the reason\" · Derek Hollins: \"deal desk turnaround is 24h this week\" · plus 8 more. #wins: 2 new. Open Relay to reply. You can change email digest frequency in your preferences."
-    },
-    {
-      "from": {
         "name": "Gabe Whitfield",
         "email": "gabe@northstardrayage.example"
       },
@@ -1767,23 +1784,6 @@
         "Forecast"
       ],
       "snippet": "Team, quick Sunday note. Forecast call this week moves to Monday 9am CT because I'm at the leadership offsite Tuesday–Wednesday. Come with your commit and best case for Q4 and the two riskiest deals in your number. We're at 71% of the region's Q4 target with 10 weeks left, so I need real close dates, not hopeful ones. If a deal has no next step on the calendar it is not in commit. Thanks, Derek"
-    },
-    {
-      "from": {
-        "name": "LinkedIn",
-        "email": "notifications@linkedin.example"
-      },
-      "to": [
-        "tessa.quinlan@corvana.example"
-      ],
-      "cc": [],
-      "date": "2026-10-18T14:10:59Z",
-      "subject": "You appeared in 37 searches this week",
-      "labels": [
-        "INBOX",
-        "CATEGORY_SOCIAL"
-      ],
-      "snippet": "Tessa, you appeared in 37 searches this week. Your searchers work at: Harborline Freight, Bluegate Cold Storage, a regional 3PL and 4 other companies. Your searchers have these titles: Director of Warehouse Operations, VP Logistics, Procurement Manager. See all searchers with Premium. Tip: profiles with a recent post get 3x more searches. Share an update about what you're working on. This email was intended for Tessa Quinlan. Unsubscribe · Help"
     }
   ]
 }

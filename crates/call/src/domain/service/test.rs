@@ -7,17 +7,19 @@ use chrono::{DateTime, Utc};
 use connection::domain::models::{ConnectionError, InvalidationEvent};
 use connection::domain::ports::ConnectionService;
 use entity_access::domain::models::{
-    EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
+    EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_access::domain::ports::NoOpEntityAccessService;
 use entity_mutation::{DeleteEntityPermanently, UpdateEntitySharePolicy};
 use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_permissions::share_permission::UpdateSharePermissionRequestV2;
 use models_permissions::share_permission::access_level::AccessLevel;
 use models_permissions::share_permission::team_share::{
     TeamShareFacts, TeamShareGrant, TeamShareLevel,
+};
+use models_permissions::share_permission::{
+    LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2,
 };
 use notification::domain::models::apple::VoipPushPayload;
 use notification::domain::service::NotificationIngress;
@@ -34,6 +36,8 @@ mod meeting_participants;
 mod meeting_startup;
 mod orphan_rooms;
 mod recording;
+#[cfg(feature = "outbound")]
+mod scheduled_meeting_sessions;
 
 use crate::domain::meetings::GuestId;
 use crate::domain::models::{
@@ -278,7 +282,11 @@ impl CallRtcClient for MockRtcClient {
         unreachable!("stop_transcription not exercised by these tests")
     }
 
-    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+    async fn announce_recording_stopped(
+        &self,
+        _room_name: &str,
+        _resume_failed: bool,
+    ) -> anyhow::Result<()> {
         unreachable!("announce_recording_stopped not exercised by these tests")
     }
 
@@ -535,8 +543,13 @@ fn started_event_call(created_by: &str) -> Call {
     }
 }
 
-/// Answer a started call's check that its recording wasn't stopped meanwhile.
+/// Let a started call hold its recording while its first agent is
+/// dispatched, and answer that the owner never stopped it.
 pub(super) fn allow_live_recording(repo: &mut MockCallRepository) {
+    repo.expect_claim_recording_change()
+        .returning(|_| Box::pin(async { Ok(Some(started_event_timestamp())) }));
+    repo.expect_release_recording_change()
+        .returning(|_, _| Box::pin(async { Ok(()) }));
     repo.expect_get_call_recording()
         .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default().into())) }));
 }
@@ -695,7 +708,7 @@ fn build_get_or_create_service_with_rtc<B: MacroEventBroker + Clone, Cn: Connect
     recording_enabled: bool,
 ) -> BaseGetOrCreateCallService<Cn, B> {
     repo.expect_archive_call_if_program_only()
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     let service: BaseGetOrCreateCallService<Cn> = CallServiceImpl::new(
         repo,
         rtc_client,
@@ -737,7 +750,7 @@ async fn get_or_create_call(
         background_repo
             .expect_attach_meeting_recording()
             .times(1)
-            .returning(|_, _| Box::pin(async { Ok(true) }));
+            .returning(|_, _, _| Box::pin(async { Ok(true) }));
         background_repo
             .expect_get_call_by_id()
             .times(1)
@@ -1097,7 +1110,7 @@ async fn join_while_in_other_call(
     Vec<(String, String)>,
 ) {
     repo.expect_archive_call_if_program_only()
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     let rtc_client = MockRtcClient::new();
     let removed = rtc_client.removed.clone();
     let service: BaseGetOrCreateCallService<StubConnectionService> = CallServiceImpl::new(
@@ -1135,9 +1148,9 @@ async fn joining_a_call_switches_the_user_out_of_their_other_call() {
 async fn switching_out_as_the_last_participant_archives_the_other_call() {
     let mut repo = switching_repo(0);
     repo.expect_archive_call_if_empty()
-        .withf(|call_id| *call_id == SWITCHED_FROM_CALL_ID)
+        .withf(|call_id, _| *call_id == SWITCHED_FROM_CALL_ID)
         .times(1)
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
 
     let (response, _) = join_while_in_other_call(repo).await;
 
@@ -1186,7 +1199,7 @@ fn reconcile_repo(joined: DateTime<Utc>) -> MockCallRepository {
 
 async fn reconcile(mut repo: MockCallRepository, rtc_client: MockRtcClient) {
     repo.expect_archive_call_if_program_only()
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     let service: BaseGetOrCreateCallService<StubConnectionService> = CallServiceImpl::new(
         repo,
         rtc_client,
@@ -1224,9 +1237,9 @@ async fn reconcile_marks_disconnected_people_left_and_archives_the_empty_call() 
         .times(1)
         .returning(|_| Box::pin(async { Ok(0) }));
     repo.expect_archive_call_if_empty()
-        .withf(|call_id| *call_id == RECONCILED_CALL_ID)
+        .withf(|call_id, _| *call_id == RECONCILED_CALL_ID)
         .times(1)
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
 
     // Only the transcription agent is left in the room.
     reconcile(
@@ -1312,7 +1325,7 @@ fn archived_call_for_event(
         started_at: archived_event_started_at(),
         ended_at: archived_event_ended_at(),
         duration_ms: 183_000,
-        has_recording,
+        egress_id: has_recording.then(|| "archived-egress".to_string()),
         recording_ready: false,
         participants: participants.iter().map(ToString::to_string).collect(),
     }
@@ -1394,7 +1407,7 @@ fn build_webhook_service_with_connection<Cn: ConnectionService>(
     event_broker: RecordingEventBroker,
 ) -> impl CallService + messages::domain::service::guest_chat::GuestCallAuthorizer {
     repo.expect_archive_call_if_program_only()
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     let service: BaseWebhookCallService<Cn> = CallServiceImpl::new(
         repo,
         rtc_client,
@@ -1486,7 +1499,7 @@ async fn participant_left_publishes_last_participant_archived_event() {
         });
     repo.expect_archive_call_if_empty()
         .times(1)
-        .return_once(move |call_id| {
+        .return_once(move |call_id, _| {
             assert_eq!(*call_id, ARCHIVED_EVENT_CALL_ID);
             Box::pin(async move { Ok(Some(archived_call)) })
         });
@@ -1540,7 +1553,7 @@ async fn room_finished_publishes_room_finished_archived_event() {
         });
     repo.expect_archive_call()
         .times(1)
-        .return_once(move |call_id| {
+        .return_once(move |call_id, _| {
             assert_eq!(*call_id, ARCHIVED_EVENT_CALL_ID);
             Box::pin(async move { Ok(archived_call) })
         });
@@ -1571,7 +1584,7 @@ async fn failed_archive_does_not_publish_archived_event() {
     repo.expect_get_call_by_room_name()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(active_call)) }));
-    repo.expect_archive_call().times(1).returning(|_| {
+    repo.expect_archive_call().times(1).returning(|_, _| {
         Box::pin(async { Err(CallError::Internal(anyhow::anyhow!("archive failed"))) })
     });
 
@@ -1599,7 +1612,7 @@ async fn malformed_archived_creator_skips_event_without_undoing_archival() {
         .return_once(move |_| Box::pin(async move { Ok(Some(active_call)) }));
     repo.expect_archive_call()
         .times(1)
-        .return_once(move |_| Box::pin(async move { Ok(archived_call) }));
+        .return_once(move |_, _| Box::pin(async move { Ok(archived_call) }));
 
     let rtc_client = webhook_rtc_client("room_finished", None);
     let event_broker = RecordingEventBroker::default();
@@ -1749,23 +1762,17 @@ fn assert_recording_ready_event(event_broker: &RecordingEventBroker) {
 async fn archived_egress_ended_publishes_recording_ready_event() {
     let mut repo = MockCallRepository::new();
     allow_no_recording_part(&mut repo);
-    repo.expect_get_call_record_by_egress_id()
+    repo.expect_set_recording_key_by_egress_id()
         .times(1)
-        .returning(|egress_id| {
+        .returning(|egress_id, recording_key| {
             assert_eq!(egress_id, RECORDING_READY_EGRESS_ID);
+            assert_eq!(recording_key, RECORDING_READY_KEY);
             Box::pin(async {
                 Ok(Some((
                     ARCHIVED_EVENT_CALL_ID,
                     Some(ARCHIVED_EVENT_CHANNEL_ID),
                 )))
             })
-        });
-    repo.expect_set_recording_key()
-        .times(1)
-        .returning(|call_id, recording_key| {
-            assert_eq!(*call_id, ARCHIVED_EVENT_CALL_ID);
-            assert_eq!(recording_key, RECORDING_READY_KEY);
-            Box::pin(async { Ok(()) })
         });
     let rtc_client = egress_ended_rtc_client(
         Some(RECORDING_READY_EGRESS_ID),
@@ -1786,9 +1793,9 @@ async fn archived_egress_ended_publishes_recording_ready_event() {
 async fn active_egress_ended_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
     allow_no_recording_part(&mut repo);
-    repo.expect_get_call_record_by_egress_id()
+    repo.expect_set_recording_key_by_egress_id()
         .times(1)
-        .returning(|egress_id| {
+        .returning(|egress_id, _| {
             assert_eq!(egress_id, RECORDING_READY_EGRESS_ID);
             Box::pin(async { Ok(None) })
         });
@@ -1838,9 +1845,9 @@ async fn egress_ended_with_missing_fields_does_not_publish_recording_ready_event
 async fn unknown_egress_ended_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
     allow_no_recording_part(&mut repo);
-    repo.expect_get_call_record_by_egress_id()
+    repo.expect_set_recording_key_by_egress_id()
         .times(1)
-        .returning(|_| Box::pin(async { Ok(None) }));
+        .returning(|_, _| Box::pin(async { Ok(None) }));
     repo.expect_set_active_call_recording_key()
         .times(1)
         .returning(|_, _| Box::pin(async { Ok(false) }));
@@ -1863,17 +1870,7 @@ async fn unknown_egress_ended_does_not_publish_recording_ready_event() {
 async fn failed_recording_key_persistence_does_not_publish_recording_ready_event() {
     let mut repo = MockCallRepository::new();
     allow_no_recording_part(&mut repo);
-    repo.expect_get_call_record_by_egress_id()
-        .times(1)
-        .returning(|_| {
-            Box::pin(async {
-                Ok(Some((
-                    ARCHIVED_EVENT_CALL_ID,
-                    Some(ARCHIVED_EVENT_CHANNEL_ID),
-                )))
-            })
-        });
-    repo.expect_set_recording_key()
+    repo.expect_set_recording_key_by_egress_id()
         .times(1)
         .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("recording key write failed")) }));
     let rtc_client = egress_ended_rtc_client(
@@ -1930,6 +1927,7 @@ fn call_record_for_mutation() -> CallRecord {
         guests: Vec::new(),
         transcript: Vec::new(),
         source: None,
+        imported: false,
     }
 }
 
@@ -2790,6 +2788,39 @@ async fn standalone_call_team_memory_can_be_explicitly_cleared_live_and_archived
     }
 }
 
+/// An imported call (Granola and others) has no channel either, but it is its
+/// importer's to share: the team-memory refusal is for standalone Macro calls.
+fn imported_record() -> CallRecord {
+    let mut record = standalone_record(false);
+    record.imported = true;
+    record
+}
+
+#[tokio::test]
+async fn creator_shares_an_imported_call_with_the_team() {
+    for request in [
+        team_edit(Some(team_share_request(Some(AccessLevel::View))), None),
+        team_edit(None, Some(true)),
+    ] {
+        let repo = mock_team_share_repo(
+            team_share_facts(),
+            imported_record(),
+            Some(TeamShareLevel::View),
+        );
+        let events = RecordingEventBroker::default();
+        let service = build_mutation_service(repo, events.clone());
+
+        service
+            .edit_call_record(creator_mutation_receipt(), request)
+            .await
+            .expect("the importer may share an imported call with the team");
+        let published = events.events();
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].envelope["metadata"]["share_with_team"], true);
+        assert!(published[0].envelope["metadata"]["channel_id"].is_null());
+    }
+}
+
 #[tokio::test]
 async fn standalone_team_memory_toggle_cannot_enable_but_can_clear_old_intent() {
     for old_intent in [true, false] {
@@ -2866,7 +2897,7 @@ async fn graphql_team_sharing_still_rejects_active_calls() {
 
 fn mock_delete_repo(
     record: Option<CallRecord>,
-    delete_result: anyhow::Result<Option<DeletedCallRecordStorageKeys>>,
+    delete_result: Result<Option<DeletedCallRecordStorageKeys>, CallError>,
 ) -> MockCallRepository {
     let mut repo = MockCallRepository::new();
     repo.expect_get_call_record_by_call_id()
@@ -2919,7 +2950,7 @@ async fn no_op_delete_call_record_does_not_publish_deleted_event() {
 async fn failed_delete_call_record_does_not_publish_deleted_event() {
     let repo = mock_delete_repo(
         Some(call_record_for_mutation()),
-        Err(anyhow::anyhow!("delete failed")),
+        Err(CallError::Internal(anyhow::anyhow!("delete failed"))),
     );
     let event_broker = RecordingEventBroker::default();
     let service = build_mutation_service(repo, event_broker.clone());
@@ -3089,6 +3120,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
             sequence_num: 1,
         }],
         source: None,
+        imported: false,
     }
 }
 
@@ -3116,8 +3148,9 @@ fn mock_summarization_repo(
     if let Some(summary_persisted) = summary_persisted {
         repo.expect_insert_call_summary()
             .times(1)
-            .returning(move |call_id, summary| {
+            .returning(move |call_id, ended_at, summary| {
                 assert_eq!(*call_id, SUMMARIZED_EVENT_CALL_ID);
+                assert_eq!(Some(ended_at), summarized_call_record(None).ended_at);
                 assert_eq!(summary, SUMMARIZED_EVENT_SUMMARY);
                 Box::pin(async move { Ok(summary_persisted) })
             });
@@ -3272,16 +3305,19 @@ async fn summarize_call_publishes_record_summarized_event() {
     assert!(no_summary_broker.events().is_empty());
     assert_eq!(no_summary_summarizer.name_calls(), 0);
 
-    let (deleted_record_broker, _) = run_direct_summarization(
+    // The record was deleted, or a resumed meeting's later session merged
+    // into it, while the summary was generated.
+    let (changed_record_broker, changed_record_summarizer) = run_direct_summarization(
         None,
         Some(SUMMARIZED_EVENT_SUMMARY),
         Some(false),
         GeneratedNameResult::Generated,
-        NamePersistence::Persisted(false),
+        NamePersistence::NotAttempted,
         RecordingEventBroker::default(),
     )
     .await;
-    assert!(deleted_record_broker.events().is_empty());
+    assert!(changed_record_broker.events().is_empty());
+    assert_eq!(changed_record_summarizer.name_calls(), 0);
 
     let failing_broker = RecordingEventBroker::failing();
     let (observed_failing_broker, _) = run_direct_summarization(
@@ -3402,6 +3438,8 @@ async fn summarized_event_reports_ai_name_persistence() {
 
 #[cfg(feature = "outbound")]
 const CALL1: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_0000000ca110);
+/// The RTC room of `CALL1`'s live session in the `call_repo` fixture.
+const CALL1_ROOM: &str = "00000000-0000-0000-0000-000000000c01";
 #[cfg(feature = "outbound")]
 const MACRO_USER_A: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaa1);
 #[cfg(feature = "outbound")]
@@ -4077,6 +4115,7 @@ async fn enroll_stable_speaker_voices_links_all_voices_for_consistent_diarized_s
         call_repo
             .create_transcript_segment(
                 &CALL1,
+                CALL1_ROOM,
                 &TranscriptSegmentRequest {
                     segment_id: segment_id.to_string(),
                     speaker_id: speaker_id.to_string(),
@@ -4093,7 +4132,7 @@ async fn enroll_stable_speaker_voices_links_all_voices_for_consistent_diarized_s
             .await?;
     }
 
-    let archived = call_repo.archive_call(&CALL1).await?;
+    let archived = call_repo.archive_call(&CALL1, CALL1_ROOM).await?;
 
     super::enroll_stable_speaker_voices_for_call_record(&call_repo, &voice_repo, archived.call_id)
         .await;
@@ -4483,7 +4522,7 @@ async fn mixed_call_archives_only_after_both_users_and_guests_leave() {
         });
     repo.expect_archive_call_if_empty()
         .times(1)
-        .return_once(move |_| Box::pin(async move { Ok(Some(archived)) }));
+        .return_once(move |_, _| Box::pin(async move { Ok(Some(archived)) }));
 
     let user_left = CallWebhookEvent {
         event: "participant_left".to_string(),
@@ -4587,7 +4626,7 @@ async fn last_guest_leaving_archives_call_and_stops_recording() {
         .returning(|_| Box::pin(async { Ok(0) }));
     repo.expect_archive_call_if_empty()
         .times(1)
-        .return_once(move |_| Box::pin(async move { Ok(Some(archived)) }));
+        .return_once(move |_, _| Box::pin(async move { Ok(Some(archived)) }));
     let mut rtc = MockCallRtcClient::new();
     rtc.expect_verify_access_token()
         .times(1)
@@ -4810,4 +4849,68 @@ fn native_call_fallback_persists_only_users_with_unhandled_platforms() {
 pub(super) fn allow_no_recording_part(repo: &mut MockCallRepository) {
     repo.expect_set_recording_part_key()
         .returning(|_, _| Box::pin(async { Ok(None) }));
+}
+
+#[tokio::test]
+async fn owner_reads_saved_policy_without_loading_call_contents() {
+    let policy = SharePermissionV2 {
+        id: "policy-1".into(),
+        owner: "macro|owner@example.com".into(),
+        link_share: Some(LinkShare::Team),
+        link_share_access_level: Some(AccessLevel::View),
+        team_share_access_level: None,
+        channel_share_permissions: Some(vec![]),
+    };
+    let expected = policy.clone();
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_share_permissions()
+        .with(mockall::predicate::eq(MUTATED_EVENT_CALL_ID))
+        .once()
+        .returning(move |_| {
+            let policy = policy.clone();
+            Box::pin(async move { Ok(Some(policy)) })
+        });
+    let service = build_mutation_service(repo, RecordingEventBroker::default());
+    let receipt = EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_authenticated_user(
+        user("owner@example.com"),
+        &MUTATED_EVENT_CALL_ID.to_string(),
+        EntityType::Call,
+    );
+    assert_eq!(
+        service.get_call_share_permissions(receipt).await.unwrap(),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn share_permissions_refuse_a_receipt_for_another_entity_type() {
+    let service =
+        build_mutation_service(MockCallRepository::new(), RecordingEventBroker::default());
+    let receipt = EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_authenticated_user(
+        user("owner@example.com"),
+        &MUTATED_EVENT_CALL_ID.to_string(),
+        EntityType::Document,
+    );
+    assert!(matches!(
+        service.get_call_share_permissions(receipt).await,
+        Err(CallError::Internal(_))
+    ));
+}
+
+#[tokio::test]
+async fn missing_call_policy_is_not_an_empty_private_policy() {
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_share_permissions()
+        .once()
+        .returning(|_| Box::pin(async { Ok(None) }));
+    let service = build_mutation_service(repo, RecordingEventBroker::default());
+    let receipt = EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_authenticated_user(
+        user("owner@example.com"),
+        &MUTATED_EVENT_CALL_ID.to_string(),
+        EntityType::Call,
+    );
+    assert!(matches!(
+        service.get_call_share_permissions(receipt).await,
+        Err(CallError::NotFound(_))
+    ));
 }

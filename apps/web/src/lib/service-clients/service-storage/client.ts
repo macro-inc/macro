@@ -149,6 +149,7 @@ import type { MergeBlock } from './generated/schemas/mergeBlock';
 import type { MergeErrorResponse } from './generated/schemas/mergeErrorResponse';
 import type { MergePreview } from './generated/schemas/mergePreview';
 import type { MergePreviewRequest } from './generated/schemas/mergePreviewRequest';
+import type { OutsideTeamPeopleResponse } from './generated/schemas/outsideTeamPeopleResponse';
 import type { PairingDetails } from './generated/schemas/pairingDetails';
 import type { PatchChannelRequest } from './generated/schemas/patchChannelRequest';
 import type { PatchHarnessRequest } from './generated/schemas/patchHarnessRequest';
@@ -165,6 +166,7 @@ import type { SearchContactsResponse } from './generated/schemas/searchContactsR
 import type { SetChannelPictureRequest } from './generated/schemas/setChannelPictureRequest';
 import type { SetContactCompanyRequest } from './generated/schemas/setContactCompanyRequest';
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
+import type { SetContactLinkedinRequest } from './generated/schemas/setContactLinkedinRequest';
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
@@ -1939,6 +1941,22 @@ export const storageServiceClient = {
     );
   },
 
+  /** People outside the caller's team who can open a task or project. */
+  async getOutsideTeamPeople({
+    entityType,
+    entityId,
+  }: {
+    entityType: 'document' | 'initiative';
+    entityId: string;
+  }): Promise<
+    Result<OutsideTeamPeopleResponse, ResultError<FetchWithTokenErrorCode>[]>
+  > {
+    return await dssFetch<OutsideTeamPeopleResponse>(
+      `/entity/${entityType}/${encodeURIComponent(entityId)}/outside_team_people`,
+      { method: 'GET' }
+    );
+  },
+
   async getForeignEntity({
     id,
   }: {
@@ -2721,11 +2739,14 @@ export const storageServiceClient = {
       { method: 'GET' }
     );
   },
-  async getCompanyByDomain({ domain }: GetCompanyByDomainParams) {
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
     const query = new URLSearchParams({ domain });
     return await dssFetch<GetCompanyByDomainResponse>(
       `/crm/companies/by-domain?${query.toString()}`,
-      { method: 'GET' }
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({
@@ -2825,6 +2846,25 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+  },
+  async setContactLinkedin({
+    contactId,
+    ...body
+  }: { contactId: string } & SetContactLinkedinRequest) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: contactEditErrorHandler,
+      }
+    );
+  },
+  async removeContactLinkedin({ contactId }: { contactId: string }) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      { method: 'DELETE', errorResponseHandler: contactEditErrorHandler }
+    );
   },
   async setContactEmail({
     contactId,
@@ -2932,6 +2972,12 @@ export const storageServiceClient = {
     return await dssFetch<CrmTeamSettingsResponse>('/crm/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
+    });
+  },
+  async getCrmTeamStages() {
+    return await dssFetch<CrmStagesResponse>('/crm/stages', {
+      method: 'GET',
+      cache: 'no-store',
     });
   },
   async replaceCrmTeamStages(body: ReplaceCrmStagesRequest) {

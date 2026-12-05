@@ -1,0 +1,62 @@
+# Vault item metadata, read through the normalized cache. PasswordVault,
+# PasswordItem and PasswordFolder are entities keyed by `__typename:id` (the
+# cache's presence-of-id policy), so every list and detail read here shares
+# one record per item. Values are never in the schema. The vault sits under
+# `user`, whose `id` tags each result with the viewer that read it.
+#
+# Never select `grants` or `agentAccess` across a list: each is a per-item
+# read on the server. Select them on `item(id)` only.
+
+fragment PasswordItemListFields on PasswordItem {
+	__typename
+	id
+	vaultId
+	name
+	kind
+	url
+	folderId
+	favorite
+	hasTotp
+	creatorId
+	updatedAt
+}
+
+# One page of items an agent request can be answered with, each saying whether
+# answering with it shares it with the agent now (`canGrantToAgent`) or sends
+# it to its reviewers. Not filtered by `grantableToAgent`, since both kinds of
+# item can answer a request (and with that filter every item would say true).
+query PasswordAgentPickerItems(
+	$vaultId: ID!
+	$agentId: ID!
+	$filter: PasswordItemFilter!
+	$limit: Int!
+) {
+	user {
+		id
+		passwordVault(id: $vaultId) {
+			__typename
+			id
+			items(filter: $filter, limit: $limit) {
+				items {
+					...PasswordItemListFields
+					canGrantToAgent(agentId: $agentId)
+				}
+				nextCursor
+			}
+		}
+	}
+}
+
+# One item's metadata, as the viewer sees it; null when gone or hidden.
+query PasswordVaultItem($vaultId: ID!, $itemId: ID!) {
+	user {
+		id
+		passwordVault(id: $vaultId) {
+			__typename
+			id
+			item(id: $itemId) {
+				...PasswordItemListFields
+			}
+		}
+	}
+}

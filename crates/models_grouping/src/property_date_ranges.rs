@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
 /// Maximum number of date ranges in one grouping request.
@@ -28,6 +29,12 @@ pub struct PropertyDateRanges {
     pub ranges: Vec<PropertyDateRange>,
     /// Caller-supplied group key for entities with no date value.
     pub missing_value_bucket_key: String,
+    /// The viewer's time zone, which the ranges were drawn in. A date
+    /// without a time stored at 00:00 UTC is that calendar day, so it falls
+    /// in the range holding the day's midnight in this zone; every other
+    /// value, and every value when this is absent, by its instant.
+    #[serde(skip)]
+    pub whole_days_in: Option<Tz>,
 }
 
 /// Why a date-range grouping configuration cannot partition all values.

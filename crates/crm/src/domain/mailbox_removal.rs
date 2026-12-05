@@ -163,6 +163,16 @@ pub struct RemovalCommitted {
     pub replayed: bool,
 }
 
+/// How many records a removal moved to the Trash: none when it took nothing
+/// or failed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TrashedCounts {
+    /// Companies.
+    pub companies: u32,
+    /// People.
+    pub contacts: u32,
+}
+
 /// Who acts on a team's removals.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemovalScope {

@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CallRecord } from '@service-call/client';
-import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { type Accessor, createMemo, type Signal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import {
   seekDedupeKey,
@@ -33,7 +33,9 @@ type RecordingTimelineState = {
  */
 export function createRecordingTimeline(
   record: Accessor<CallRecord>,
-  videoRef: Accessor<HTMLVideoElement | undefined>
+  videoRef: Accessor<HTMLVideoElement | undefined>,
+  /** Which part plays, shared with what else follows it (Download). */
+  [partPosition, setPartPosition]: Signal<number>
 ) {
   const [state, setState] = createStore<RecordingTimelineState>({
     playbackSeconds: 0,
@@ -48,7 +50,6 @@ export function createRecordingTimeline(
   let lastVideoSeekBumpAtMs = 0;
 
   const parts = createMemo(() => playableParts(record()));
-  const [partPosition, setPartPosition] = createSignal(0);
   const activePart = (): PlayablePart | undefined =>
     parts()[Math.min(partPosition(), parts().length - 1)];
   // Seconds to seek to once the next part's file has loaded.

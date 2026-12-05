@@ -1,12 +1,17 @@
 import accountManager from './en/account-manager';
 import agentAutoArchive from './en/agent-auto-archive';
+import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
+import agentNotificationSettings from './en/agent-notification-settings';
+import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
+import bookingPage from './en/booking-page';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
 import calls from './en/calls';
@@ -24,11 +29,14 @@ import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import drive from './en/drive';
+import emailConnect from './en/email-connect';
+import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
+import imap from './en/imap';
 import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
@@ -43,10 +51,12 @@ import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
 import routineMenu from './en/routine-menu';
 import routineSuggestions from './en/routine-suggestions';
+import routineTemplates from './en/routine-templates';
 import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
 import searchResults from './en/search-results';
+import settingsAgents from './en/settings-agents';
 import settingsBilling from './en/settings-billing';
 import settingsDownloads from './en/settings-downloads';
 import settingsEmail from './en/settings-email';
@@ -61,6 +71,7 @@ import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
 import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
+import teammatePeople from './en/teammate-people';
 import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
@@ -74,9 +85,14 @@ import viewMenus from './en/view-menus';
 export default {
   agentCreator,
   agentAutoArchive,
+  agentNotificationSettings,
+  agentCards,
   appearance,
+  bookingPage,
   agentControls,
+  aiUsage,
   agentNavigation,
+  agentRequests,
   agentScreen,
   accountManager,
   agentSetup,
@@ -99,11 +115,14 @@ export default {
   databaseAnswers,
   dictation,
   drive,
+  emailConnect,
+  emailEmpty,
   emailThread,
   emailViews,
   entityActions,
   entityIcons,
   importJobs,
+  imap,
   suggestions,
   localRuntime,
   markdownEditor,
@@ -116,9 +135,11 @@ export default {
   routineDrafts,
   routineFilters,
   routineMenu,
+  routineTemplates,
   routineSuggestions,
   planRaise,
   routinesList,
+  settingsAgents,
   settingsBilling,
   settingsEmail,
   runtimeSharing,
@@ -135,6 +156,7 @@ export default {
   teamAgents,
   teamJoin,
   teamMembers,
+  teammatePeople,
   teammateSidebar,
   timeTracking,
   tutorials,

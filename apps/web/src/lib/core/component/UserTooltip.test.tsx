@@ -62,6 +62,8 @@ vi.mock('@core/context/user', () => ({
 }));
 
 vi.mock('@core/user', () => ({
+  getShownEmailFor: (_id: string | undefined, email?: string) =>
+    email || undefined,
   useIsConnectedSecondaryInbox: () => () => false,
 }));
 

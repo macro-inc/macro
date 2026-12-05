@@ -45,7 +45,9 @@ the right side of a bar at one height: detail headers use `sm`/`icon-sm` segment
 (32px). New and Search retain `md` sizing. Inside an `@container/split-header`
 600px or narrower (the `@max-[600px]/split-header` rule header actions share),
 New drops its label and keeps its icon, its caret when it opens a menu, its name
-and its tooltip. The open Search field narrows, down
+and its tooltip. A fully visible New label has no default label-only hint;
+explicit contextual hints and shortcuts remain. Breadcrumb name tooltips appear
+only when their text is truncated. The open Search field narrows, down
 to its 96px minimum, before the header's actions would push its end and its
 close button out of view; check a narrowed pane (Customers or Tasks at 760px,
 or beside a docked sidebar) with the field open. A block whose split header is
@@ -246,6 +248,17 @@ radio defaults stay 16px; compact list controls stay 14px. Switch toolbar and
 settings sizes retain their existing geometry. Native keyboard behavior, form
 values, labels, disabled/read-only state, and surrounding row hit targets stay
 unchanged. See the [selection-control API contract](../../.agents/rules/web/ui-primitives.md#selection-controls).
+
+## List selection toolbar
+
+A list's selection shows the shared selection toolbar
+(`EntitySelectionToolbarModal`) in its split: the count, Actions, and Clear
+with its close button. When Clear, the close button, or Escape pressed on one
+of them takes the toolbar away, focus returns to the list at its highlighted
+row, so the list's keys and Tab carry on from there. A selection cleared while
+focus is elsewhere (the Actions menu, a button beside the list) leaves focus
+where it is. Every list that shows the toolbar passes its list element as
+`list`.
 
 ## Recipient suggestions
 

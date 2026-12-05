@@ -42,6 +42,10 @@ macro_env_var::env_vars!(
     pub struct LivekitApiKey;
     /// LiveKit project secret; never leaves the speech gateway.
     pub struct LivekitApiSecret;
+    /// The teammates control plane's operator key: the only credential
+    /// `POST /internal/admin` accepts. Held by this service, the deploy
+    /// workflows and operators; no other service has it.
+    pub struct TeammatesOperatorKey;
     /// CapSolver account key `/brain/captcha` solves with; never leaves the
     /// gateway. Required and non-blank: agent teammates can always solve.
     pub struct CapsolverApiKey;
@@ -220,6 +224,8 @@ pub struct Config {
     pub google_generative_ai_api_key: GoogleGenerativeAiApiKey,
     /// CapSolver key for agent teammates' CAPTCHA solves.
     pub capsolver_api_key: CapsolverApiKey,
+    /// The teammates control plane's operator key.
+    pub teammates_operator_key: TeammatesOperatorKey,
     /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
     #[macro_config_default(false)]
     pub enable_gemini_4_models: bool,
@@ -305,6 +311,12 @@ pub struct Config {
     /// harness that cannot store a patch cannot show a session's changes,
     /// and that is worth failing at boot rather than on the first capture.
     pub agent_session_changes_bucket: String,
+    /// S3 bucket holding the teammate runtime release catalog and bundles
+    /// under `agent-runtime-bundles/`. The release rollout pass reads release
+    /// records from it and presigns bundle downloads for guests. Required in
+    /// every environment: with no release channel rows nothing is read, but
+    /// a harness that could not roll a channel out is worth failing at boot.
+    pub teammate_runtime_bucket: String,
     /// S3 bucket of pull request patches, owned by document-storage-service and
     /// shared with it, so a session capture reuses the patch a pull request
     /// viewer stored for the same base and head.

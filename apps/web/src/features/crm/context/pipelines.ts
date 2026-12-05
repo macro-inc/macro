@@ -15,6 +15,8 @@ export type PipelinesSource = {
   pipelines: Accessor<Pipeline[]>;
   loading: Accessor<boolean>;
   error: Accessor<boolean>;
+  /** When the listed pipelines were read from the server; unset until the server has returned a list. */
+  readAt: Accessor<number | undefined>;
   refresh(): Promise<void>;
   create(input: NewPipeline): Promise<Pipeline>;
   rename(id: string, name: string): Promise<void>;
@@ -27,6 +29,8 @@ export type LastPipeline = {
   known: Accessor<boolean>;
   id: Accessor<string | undefined>;
   remember(id: string): void;
+  /** Drops the memory, for a pipeline the viewer can no longer open. */
+  forget(): void;
 };
 
 /** Reads and writes one pipeline's entries in bulk, for CSV import and export. */

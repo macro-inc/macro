@@ -4,7 +4,10 @@ import { createMemo } from 'solid-js';
 import type { ActiveFilterChip } from '../../components/redesign/active-filter-chips';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
-import type { DriveFolderMetadata } from '../../context/drive-source';
+import type {
+  DriveFolderMetadata,
+  DriveSharedSection,
+} from '../../context/drive-source';
 import { driveFolderFilter } from '../../core/drive-filters';
 import {
   countDirectSubfolders,
@@ -16,8 +19,11 @@ import {
 import {
   DRIVE_SHARE_SOURCE_FACET_ID,
   driveShareScopeFromFacet,
+  isDirectShareProvenance,
   matchesDriveShareScope,
   partitionSharedByProvenance,
+  partitionSharedBySection,
+  type SharedSectionBucketId,
 } from '../../core/drive-share-provenance';
 import { useDriveFilters } from '../../filters/use-drive-filters';
 
@@ -26,6 +32,13 @@ export type DriveDisplayRow = {
   entity: EntityData;
   isFolder: boolean;
   subfolderCount: number;
+};
+
+/** A Shared with me (All) section and, when it pages on its own, its pages. */
+export type DriveSharedGroup = {
+  bucket: SharedSectionBucketId;
+  items: DriveDisplayRow[];
+  section?: DriveSharedSection;
 };
 
 export function folderToProjectEntity(
@@ -305,18 +318,79 @@ export function useDriveDisplayItems() {
     isScopedShared() && (shareProvenance?.hasError() ?? false);
   const refreshShareProvenance = () => shareProvenance?.refresh();
 
-  const sharedGroups = createMemo(() => {
+  // The All tab's sections. Each section's documents, databases and forms
+  // come from its own server query, which pages on its own; shared folders,
+  // listed from the folder tree, join theirs once their provenance arrives.
+  // A text search has no share-source filter, so its results are sorted by
+  // provenance and shown in sections once any has arrived.
+  const sharedGroups = createMemo<{
+    groups: DriveSharedGroup[];
+    sectioned: boolean;
+  }>(() => {
     if (!isSharedTab() || shareScope() !== 'all') {
-      return { groups: [], hasResolvedProvenance: false };
+      return { groups: [], sectioned: false };
     }
-    return partitionSharedByProvenance(items(), (row) =>
-      shareProvenance?.get(row.entity)
+    const sections = source.sharedSections?.();
+    if (!sections) {
+      const partitioned = partitionSharedByProvenance(items(), (row) =>
+        shareProvenance?.get(row.entity)
+      );
+      return {
+        groups: partitioned.groups,
+        sectioned: partitioned.hasResolvedProvenance,
+      };
+    }
+    const sectionOf = (row: DriveDisplayRow): SharedSectionBucketId => {
+      if (!row.isFolder) {
+        const listed = sections.find((section) => section.has(row.id));
+        if (listed) return listed.scope;
+      }
+      const provenance = shareProvenance?.get(row.entity);
+      if (!provenance) return 'pending';
+      return isDirectShareProvenance(provenance) ? 'direct' : 'team_or_channel';
+    };
+    const groups = partitionSharedBySection(items(), sectionOf).flatMap(
+      (group): DriveSharedGroup[] => {
+        const section = sections.find((entry) => entry.scope === group.bucket);
+        // A section with nothing listed and nothing left to load is hidden;
+        // one whose read failed stays, with its Try again.
+        if (
+          section &&
+          group.items.length === 0 &&
+          !section.hasMore() &&
+          !section.isLoading() &&
+          !section.failed()
+        )
+          return [];
+        return [{ ...group, section }];
+      }
     );
+    return { groups, sectioned: true };
   });
+
+  // Sections keyed by bucket, so a section stays mounted as its rows change.
+  const sharedBuckets = createMemo(
+    () => sharedGroups().groups.map((group) => group.bucket),
+    [],
+    {
+      equals: (previous, next) =>
+        previous.length === next.length &&
+        previous.every((bucket, index) => bucket === next[index]),
+    }
+  );
+  const sharedGroup = (bucket: SharedSectionBucketId) =>
+    sharedGroups().groups.find((group) => group.bucket === bucket);
+  // Sections that page on their own show their own Load more instead of the
+  // list's.
+  const pagesBySection = () =>
+    sharedGroups().sectioned && Boolean(source.sharedSections?.());
 
   return {
     items,
     sharedGroups,
+    sharedBuckets,
+    sharedGroup,
+    pagesBySection,
     shareScope,
     isAwaitingShareProvenance,
     shareProvenanceFailed,
