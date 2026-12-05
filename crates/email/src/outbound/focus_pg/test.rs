@@ -3424,8 +3424,7 @@ async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_latest_ma
     .await?;
     assert!(!ruled_out_again().await?);
 
-    // Without that recipient, and with more recent recipients than a page
-    // may look up in it: left to the service, never ruled out unread.
+    // Without that recipient: ruled out again.
     sqlx::query!(
         "DELETE FROM email_message_recipients r
          USING email_contacts c
@@ -3435,17 +3434,143 @@ async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_latest_ma
     .execute(&pool)
     .await?;
     assert!(ruled_out_again().await?);
-    sqlx::query!("DELETE FROM email_thread_focus_checks")
-        .execute(&pool)
-        .await?;
-    let many = OwnerRecipients {
-        contact_ids: (0..=WIDE_PROBES)
+
+    // A copy of it just after it, and more recent recipients than a page may
+    // look up in both: the page judges the first and ends before the second,
+    // which the next page judges, never ruled out unread nor left unjudged.
+    const COPY: Uuid = uuid::uuid!("00000000-0000-0000-0000-00000000f3c8");
+    sqlx::query!(
+        "INSERT INTO email_threads
+         SELECT (jsonb_populate_record(
+             NULL::email_threads,
+             to_jsonb(t) || jsonb_build_object(
+                 'id', $2::uuid,
+                 'latest_inbound_message_ts', t.latest_inbound_message_ts - INTERVAL '1 second'
+             )
+         )).*
+         FROM email_threads t WHERE t.id = $1",
+        NOISE,
+        COPY,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_messages
+         SELECT (jsonb_populate_record(
+             NULL::email_messages,
+             to_jsonb(m) || jsonb_build_object(
+                 'id', ('1' || substr(m.id::text, 2))::uuid,
+                 'provider_id', '1' || substr(m.id::text, 2),
+                 'thread_id', $2::uuid
+             )
+         )).*
+         FROM email_messages m WHERE m.thread_id = $1",
+        NOISE,
+        COPY,
+    )
+    .execute(&pool)
+    .await?;
+    let wrote_in_copy = sqlx::query_scalar!(
+        "INSERT INTO email_contacts (id, link_id, email_address)
+         VALUES ('00000000-0000-0000-0000-0000000d0fff', '00000000-0000-0000-0000-000000000f01',
+                 'late@numbers.example')
+         RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await?;
+    let many = |last: Option<Uuid>| OwnerRecipients {
+        contact_ids: (0..WIDE_PROBES)
             .map(|_| macro_uuid::generate_uuid_v7())
+            .chain(last)
             .collect(),
         read_at: Utc::now(),
     };
-    let (threads, _) = walk_with_recipients(&repo, since, Some(many)).await?;
-    assert!(threads.contains(&NOISE));
+    let checked = |thread_id: Uuid| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar!(
+                r#"SELECT EXISTS (
+                       SELECT 1 FROM email_thread_focus_checks WHERE thread_id = $1
+                   ) AS "checked!""#,
+                thread_id,
+            )
+            .fetch_one(&pool)
+            .await
+        }
+    };
+    assert!(ruled_out_again().await?);
+    sqlx::query!("DELETE FROM email_thread_focus_checks")
+        .execute(&pool)
+        .await?;
+    let first = repo
+        .stale_threads(&StaleQuery {
+            link_id: OWNER_LINK,
+            phase: StalePhase::Received,
+            since,
+            mail_since: None,
+            after: None,
+            limit: 250,
+            recipients: Some(many(None)),
+        })
+        .await?;
+    assert_eq!(
+        first.next.map(|next| next.thread_id),
+        Some(NOISE),
+        "the page ends before the thread it deferred"
+    );
+    assert!(checked(NOISE).await? && !checked(COPY).await?);
+    let (threads, _) = walk_with_recipients(&repo, since, Some(many(None))).await?;
+    assert!(!threads.contains(&NOISE) && !threads.contains(&COPY));
+    assert!(checked(COPY).await?);
+
+    // One of them wrote in the copy alone: the copy is kept once judged.
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id, provider_id, is_sent, is_draft,
+                                     from_contact_id, internal_date_ts)
+         VALUES ('00000000-0000-0000-0000-0000000e0fff', $1,
+                 '00000000-0000-0000-0000-000000000f01', 'late-1', false, false, $2,
+                 NOW() - INTERVAL '10 days')",
+        COPY,
+        wrote_in_copy,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("DELETE FROM email_thread_focus_checks")
+        .execute(&pool)
+        .await?;
+    let (threads, _) = walk_with_recipients(&repo, since, Some(many(Some(wrote_in_copy)))).await?;
+    assert!(threads.contains(&COPY) && !threads.contains(&NOISE));
+
+    // Who wrote in it only drafts, more than a lookup reads: kept rather
+    // than read on.
+    sqlx::query!(
+        "UPDATE email_messages SET is_draft = true WHERE id = '00000000-0000-0000-0000-0000000e0fff'"
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("DELETE FROM email_thread_focus_checks")
+        .execute(&pool)
+        .await?;
+    let (threads, _) = walk_with_recipients(&repo, since, Some(many(Some(wrote_in_copy)))).await?;
+    assert!(!threads.contains(&COPY));
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id, provider_id, is_sent, is_draft,
+                                     from_contact_id, internal_date_ts)
+         SELECT ('00000000-0000-0000-0000-00000e1' || lpad(to_hex(g), 5, '0'))::uuid, $1,
+                '00000000-0000-0000-0000-000000000f01', 'late-draft-' || g, false, true, $2,
+                NOW() - INTERVAL '10 days'
+         FROM generate_series(1, $3::int) g",
+        COPY,
+        wrote_in_copy,
+        i32::try_from(THREAD_PROBE_LIMIT)?,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("DELETE FROM email_thread_focus_checks")
+        .execute(&pool)
+        .await?;
+    let (threads, _) = walk_with_recipients(&repo, since, Some(many(Some(wrote_in_copy)))).await?;
+    assert!(threads.contains(&COPY) && !threads.contains(&NOISE));
     Ok(())
 }
 
