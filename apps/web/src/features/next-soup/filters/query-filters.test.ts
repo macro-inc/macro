@@ -1,7 +1,11 @@
 import type { EntityData } from '@entity';
-import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import { createMemo, createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
+import { TASK_STATUS_FILTERS } from './configs/task';
 import { queryStateFrom } from './filter-store';
 import { createQueryStore } from './filter-store/query-store';
 import type { Query } from './filter-store/types';
@@ -202,6 +206,120 @@ describe('entityMatchesQuery', () => {
         },
         new Map()
       )
+    ).toBe(false);
+  });
+  it('filters custom backlog statuses by category and Duplicate by exact status', () => {
+    const backlog = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-backlog'
+    );
+    const duplicate = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-duplicate'
+    );
+    const canceled = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-canceled'
+    );
+    const completed = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-completed'
+    );
+    if (!backlog || !duplicate || !canceled || !completed)
+      throw new Error('Missing task status filter');
+
+    const backlogTask = documentItem('backlog-task', {
+      fileType: 'md',
+      subType: { type: 'task' },
+      properties: [
+        {
+          definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+          value: { type: 'SelectOption', value: ['custom-backlog'] },
+        },
+      ],
+    });
+    const duplicateTask = documentItem('duplicate-task', {
+      fileType: 'md',
+      subType: { type: 'task' },
+      properties: [
+        {
+          definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+          value: {
+            type: 'SelectOption',
+            value: [PROPERTY_OPTION_IDS.STATUS.DUPLICATE],
+          },
+        },
+      ],
+    });
+    const canceledTask = documentItem('canceled-task', {
+      fileType: 'md',
+      subType: { type: 'task' },
+      properties: [
+        {
+          definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+          value: { type: 'SelectOption', value: ['custom-canceled'] },
+        },
+      ],
+    });
+    const categories = new Map([
+      ['custom-backlog', 'backlog' as const],
+      ['custom-canceled', 'canceled' as const],
+    ]);
+    const backlogQuery = {
+      include: { subType: ['task'] },
+      ...(typeof backlog.query === 'function'
+        ? backlog.query({})
+        : backlog.query),
+    };
+    const duplicateFilterQuery =
+      typeof duplicate.query === 'function'
+        ? duplicate.query({})
+        : duplicate.query;
+    const duplicateQuery: Query = {
+      ...duplicateFilterQuery,
+      include: {
+        ...duplicateFilterQuery.include,
+        subType: ['task'],
+      },
+    };
+    const canceledQuery = {
+      include: { subType: ['task'] },
+      ...(typeof canceled.query === 'function'
+        ? canceled.query({})
+        : canceled.query),
+    };
+
+    expect(entityMatchesQuery(backlogTask, backlogQuery, categories)).toBe(
+      true
+    );
+    expect(entityMatchesQuery(duplicateTask, backlogQuery, categories)).toBe(
+      false
+    );
+    expect(entityMatchesQuery(duplicateTask, duplicateQuery, categories)).toBe(
+      true
+    );
+    expect(entityMatchesQuery(canceledTask, duplicateQuery, categories)).toBe(
+      false
+    );
+    expect(entityMatchesQuery(duplicateTask, canceledQuery, categories)).toBe(
+      true
+    );
+    expect(entityMatchesQuery(canceledTask, canceledQuery, categories)).toBe(
+      true
+    );
+    expect(
+      backlog.predicate(backlogTask, { taskStatusCategories: categories })
+    ).toBe(true);
+    expect(
+      duplicate.predicate(duplicateTask, { taskStatusCategories: categories })
+    ).toBe(true);
+    expect(
+      duplicate.predicate(canceledTask, {
+        taskStatusCategories: categories,
+        taskStatusQuery: canceledQuery,
+      })
+    ).toBe(false);
+    expect(
+      canceled.predicate(duplicateTask, { taskStatusCategories: categories })
+    ).toBe(true);
+    expect(
+      completed.predicate(duplicateTask, { taskStatusCategories: categories })
     ).toBe(false);
   });
   it('rechecks status admission when only category intent changes', () => {

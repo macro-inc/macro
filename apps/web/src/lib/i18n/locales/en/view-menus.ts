@@ -121,6 +121,7 @@ export default {
   images: 'Images',
   documents: 'Documents',
   hasCalendarInvite: 'Has Calendar Invite',
+  backlog: 'Backlog',
   notStarted: 'Not Started',
   inProgress: 'In Progress',
   inReview: 'In Review',

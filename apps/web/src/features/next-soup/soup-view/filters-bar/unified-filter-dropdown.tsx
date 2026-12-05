@@ -251,6 +251,18 @@ const TASKS_FILTER_CATEGORIES: FilterCategory[] = [
     },
     options: [
       {
+        id: 'task-backlog',
+        get label() {
+          return t('viewMenus.backlog');
+        },
+        icon: () => (
+          <PropertyValueIcon
+            optionId={PROPERTY_OPTION_IDS.STATUS.BACKLOG}
+            class="size-3.5"
+          />
+        ),
+      },
+      {
         id: 'task-not-started',
         get label() {
           return t('viewMenus.notStarted');
@@ -306,6 +318,18 @@ const TASKS_FILTER_CATEGORIES: FilterCategory[] = [
         icon: () => (
           <PropertyValueIcon
             optionId={PROPERTY_OPTION_IDS.STATUS.CANCELED}
+            class="size-3.5"
+          />
+        ),
+      },
+      {
+        id: 'task-duplicate',
+        get label() {
+          return t('viewMenus.duplicate');
+        },
+        icon: () => (
+          <PropertyValueIcon
+            optionId={PROPERTY_OPTION_IDS.STATUS.DUPLICATE}
             class="size-3.5"
           />
         ),

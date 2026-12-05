@@ -2,7 +2,11 @@ import {
   isTaskEntity,
   type TaskEntityWithProperties,
 } from '@entity/types/entity';
-import { getTaskAssigneeIds } from '@entity/utils/task-properties';
+import {
+  getStatusCategory,
+  getTaskAssigneeIds,
+  getTaskStatusOptionId,
+} from '@entity/utils/task-properties';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
@@ -66,6 +70,13 @@ const priorityFilter = <TId extends string>(
     },
   });
 
+const taskBacklogFilter = statusFilter(
+  'task-backlog',
+  'backlog',
+  (entity, categories) =>
+    isTaskEntity(entity) && getStatusCategory(entity, categories) === 'backlog'
+);
+
 const taskNotStartedFilter = statusFilter(
   'task-not-started',
   'unstarted',
@@ -96,6 +107,24 @@ const taskCanceledFilter = statusFilter(
   isCanceled
 );
 
+const taskDuplicateFilter = config({
+  id: 'task-duplicate',
+  predicate: (entity) =>
+    isTaskEntity(entity) &&
+    getTaskStatusOptionId(entity) === PROPERTY_OPTION_IDS.STATUS.DUPLICATE,
+  query: {
+    include: {
+      properties: [
+        propFilter(
+          SYSTEM_PROPERTY_IDS.STATUS,
+          'select',
+          PROPERTY_OPTION_IDS.STATUS.DUPLICATE
+        ),
+      ],
+    },
+  },
+});
+
 export const activeTaskFilter = config({
   id: 'active-task',
   predicate: (e, ctx) =>
@@ -109,11 +138,13 @@ export const activeTaskFilter = config({
 });
 
 export const TASK_STATUS_FILTERS = [
+  taskBacklogFilter,
   taskNotStartedFilter,
   taskInProgressFilter,
   taskInReviewFilter,
   taskCompletedFilter,
   taskCanceledFilter,
+  taskDuplicateFilter,
 ] as const;
 
 const taskUrgentFilter = priorityFilter(
