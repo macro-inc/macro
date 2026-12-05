@@ -214,6 +214,51 @@ impl AgentRemovals for Removals {
     }
 }
 
+/// The service that owns accounts: `OWNER` is `role` of `TEAM`, and an
+/// invite as them creates `AGENT` there.
+struct Invites {
+    world: Arc<World>,
+    role: TeamRole,
+}
+
+impl AgentInvites for Invites {
+    async fn owner_team(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<Option<OwnerTeam>, TeamAgentError> {
+        Ok((owner.as_ref() == OWNER).then_some(OwnerTeam {
+            team_id: TEAM,
+            role: self.role,
+        }))
+    }
+    async fn invite(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        request: CreateTeamAgent,
+    ) -> Result<TeamAgent, AgentInviteError> {
+        self.world.journal.lock().unwrap().push(format!(
+            "invite as {} {} {:?} {}",
+            agent_credentials::telemetry_id(owner.as_ref()),
+            request.name,
+            request.job_description,
+            request.purchase_key
+        ));
+        Ok(TeamAgent {
+            user_id: user(AGENT),
+            team_id: TEAM,
+            name: request.name,
+            job_description: request.job_description,
+            personality: request.personality,
+            created_by: Some(owner.clone().into_owned()),
+            computer_id: Some(computer()),
+            status: TeamAgentStatus::Provisioning,
+            activity: None,
+            portrait: None,
+            created_at: Utc.with_ymd_and_hms(2026, 12, 5, 0, 0, 0).unwrap(),
+        })
+    }
+}
+
 /// A mailbox that is being made.
 struct Mail;
 
@@ -370,12 +415,21 @@ impl ComputerOperations for Operator {
     }
 }
 
-type Admin = AgentAdmin<Agents, Machines, Removals, Mail, Pool, Operator>;
+type Admin = AgentAdmin<Agents, Machines, Invites, Removals, Mail, Pool, Operator>;
 
 fn admin(world: &Arc<World>, found: WakeFound) -> Admin {
+    admin_with_owner_as(world, found, TeamRole::Owner)
+}
+
+/// [`admin`], where `OWNER` is `role` of `TEAM`.
+fn admin_with_owner_as(world: &Arc<World>, found: WakeFound, role: TeamRole) -> Admin {
     AgentAdmin {
         repository: Agents(Arc::clone(world)),
         computers: Machines(Arc::clone(world)),
+        invites: Invites {
+            world: Arc::clone(world),
+            role,
+        },
         removals: Removals(Arc::clone(world)),
         mail: Mail,
         pool: Arc::new(Pool),
@@ -537,15 +591,160 @@ async fn a_removal_needs_the_typed_id() {
 }
 
 #[test]
-fn only_a_removal_gives_the_audit_log_a_reason() {
+fn a_creation_and_a_removal_give_the_audit_log_a_reason() {
     let removal = remove(running(), computer().to_string(), false);
+    let creation = create(None, OWNER, false);
     let restart = AgentCommand::Restart {
         agent: by_computer(),
         confirm: computer().to_string(),
     };
 
     assert_eq!(removal.reason(), Some("seatEnded"));
+    assert_eq!(creation.reason(), Some("recreate"));
     assert_eq!(restart.reason(), None);
+}
+
+fn create(team: Option<Uuid>, confirm: &str, dry_run: bool) -> AgentCommand {
+    create_for(OWNER, "operator-1", team, confirm, dry_run)
+}
+
+fn create_for(
+    owner: &str,
+    purchase_key: &str,
+    team: Option<Uuid>,
+    confirm: &str,
+    dry_run: bool,
+) -> AgentCommand {
+    AgentCommand::Create {
+        owner: owner.to_owned(),
+        team,
+        name: "Ada".to_owned(),
+        job_description: "Triage the inbox".to_owned(),
+        reason: CreationReason::Recreate,
+        purchase_key: purchase_key.to_owned(),
+        confirm: confirm.to_owned(),
+        dry_run,
+    }
+}
+
+#[tokio::test]
+async fn a_dry_run_creation_answers_the_owners_team_and_invites_nobody() {
+    let world = World::new(ComputerState::Ready);
+
+    let outcome = admin(&world, WakeFound::Awake)
+        .run(create(Some(TEAM), OWNER, true))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        outcome,
+        AgentOutcome::WouldCreate {
+            plan: CreationPlan {
+                team_id: TEAM,
+                name: "Ada".to_owned(),
+                purchase_key: "operator-1".to_owned(),
+            }
+        }
+    );
+    assert!(world.journal().is_empty());
+}
+
+#[tokio::test]
+async fn a_creation_sends_the_owners_invite_as_them() {
+    let world = World::new(ComputerState::Ready);
+
+    let outcome = admin(&world, WakeFound::Awake)
+        .run(create(None, OWNER, false))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        world.journal(),
+        vec![format!(
+            "invite as {} Ada \"Triage the inbox\" operator-1",
+            agent_credentials::telemetry_id(OWNER)
+        )]
+    );
+    let AgentOutcome::Created { agent } = outcome else {
+        panic!("not created: {outcome:?}");
+    };
+    assert_eq!(agent.id, agent_credentials::telemetry_id(AGENT));
+    assert_eq!(agent.team_id, TEAM);
+    assert_eq!(agent.computer, Some(computer()));
+    assert_eq!(agent.status, TeamAgentStatus::Provisioning);
+    assert_eq!(agent.purchase_key, "operator-1");
+    let shown = serde_json::to_string(&agent).unwrap();
+    assert!(!shown.contains('@'), "{shown}");
+}
+
+#[tokio::test]
+async fn a_creation_needs_the_owners_typed_user_id() {
+    let world = World::new(ComputerState::Ready);
+
+    let error = admin(&world, WakeFound::Awake)
+        .run(create(None, "macro|someone@example.com", false))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AgentAdminError::Unconfirmed), "{error}");
+    assert!(world.journal().is_empty());
+}
+
+#[tokio::test]
+async fn a_creation_for_another_team_than_the_owners_is_refused() {
+    let world = World::new(ComputerState::Ready);
+    let other = Uuid::from_u128(0xbb);
+
+    let error = admin(&world, WakeFound::Awake)
+        .run(create(Some(other), OWNER, false))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, AgentAdminError::OtherTeam(team) if team == TEAM));
+    assert!(world.journal().is_empty());
+}
+
+#[tokio::test]
+async fn a_creation_for_a_member_or_a_teamless_owner_is_refused() {
+    let world = World::new(ComputerState::Ready);
+
+    let member = admin_with_owner_as(&world, WakeFound::Awake, TeamRole::Member)
+        .run(create(None, OWNER, true))
+        .await
+        .unwrap_err();
+    let teamless = admin(&world, WakeFound::Awake)
+        .run(create_for(
+            "macro|nobody@example.com",
+            "operator-1",
+            None,
+            "macro|nobody@example.com",
+            true,
+        ))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(member, AgentAdminError::OwnerNotAdmin), "{member}");
+    assert!(
+        matches!(teamless, AgentAdminError::OwnerWithoutTeam),
+        "{teamless}"
+    );
+    assert!(world.journal().is_empty());
+}
+
+#[tokio::test]
+async fn a_creation_the_invite_would_refuse_is_refused_before_it_is_sent() {
+    let world = World::new(ComputerState::Ready);
+
+    let error = admin(&world, WakeFound::Awake)
+        .run(create_for(OWNER, "has space", None, OWNER, false))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, AgentAdminError::Invite(AgentInviteError::Invalid(_))),
+        "{error}"
+    );
+    assert!(world.journal().is_empty());
 }
 
 #[tokio::test]

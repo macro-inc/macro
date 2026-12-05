@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use axum::Router;
+use entity_access::domain::ports::EntityAccessService;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
 use hosted_runtimes::domain::computer_admin::ComputerAdmin;
 use hosted_runtimes::domain::host_admin::HostAdmin;
@@ -34,6 +35,7 @@ use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorK
 use teammates_control::outbound::PgAdminAudit;
 use teammates_control::outbound::mail::EmailServiceMail;
 
+use crate::agent_invites::AuthAgentInvites;
 use crate::agent_removals::AuthAgentRemovals;
 use crate::browser_proxies::BrowserProxies;
 use crate::browser_proxies::agent_computers;
@@ -42,11 +44,12 @@ use crate::config::Config;
 
 /// `/internal/admin`, `/internal/release-channels*`, and
 /// `/internal/runtime-updates*` when `operator` is present.
-pub(crate) async fn router<Auth: MacroAuthorizationService>(
+pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccessService>(
     config: &Config,
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
     proxies: Arc<BrowserProxies>,
+    access: Arc<Access>,
     authorization_state: MacroAuthorizationState<Auth>,
 ) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
@@ -70,6 +73,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             .with_agents(AgentAdmin {
                 repository: PgTeamAgentsRepo::new(pool.clone()),
                 computers: agent_computers(pool),
+                invites: AuthAgentInvites::new(&config.authentication_service_secret_key, access)?,
                 removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
                 mail: EmailServiceMailReader::new(
                     &EmailServiceUrl::new()?,
