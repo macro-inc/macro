@@ -1,7 +1,8 @@
-//! Per-account ownership, classified reconnects and tracked optional watcher sockets.
+//! Per-account ownership and classified reconnects. One socket IDLEs on Inbox;
+//! every other folder is covered by the STATUS poll and its full-scan timer.
 use super::*;
 use std::time::Duration;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
 /// STATUS pass over every folder; each folder's own full-scan timer decides
@@ -10,8 +11,7 @@ const FOLDER_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 const UNREADABLE_CONFIRMATION: Duration = Duration::from_secs(30);
 
-/// Why an owned account woke: a watched folder changed (that folder's pass), or
-/// anything else (every folder).
+/// A pending wake of an owned account; every wake checks every folder.
 #[derive(Default)]
 pub(super) struct AccountWake {
     notify: tokio::sync::Notify,
@@ -21,10 +21,6 @@ impl AccountWake {
     /// Check every folder.
     pub(super) fn all(&self) {
         self.request(SyncScope::All);
-    }
-    /// Check one folder.
-    pub(super) fn folder(&self, id: FolderId) {
-        self.request(SyncScope::Folders { ids: vec![id] });
     }
     fn request(&self, scope: SyncScope) {
         if let Ok(mut pending) = self.scope.lock() {
@@ -54,12 +50,6 @@ impl AccountWake {
     }
 }
 
-struct AccountWatchers {
-    tasks: TaskTracker,
-    stopped: CancellationToken,
-    current: Option<super::watchers::Watcher>,
-}
-
 impl Engine {
     /// Wake an owned account after a fenced configuration or provider notification.
     pub(crate) fn wake_account(&self, link: Uuid) {
@@ -69,7 +59,7 @@ impl Engine {
             wake.all();
         }
     }
-    /// Own a primary and optional watcher until shutdown or permanent credential refusal.
+    /// Own the account's connection until shutdown or permanent credential refusal.
     pub(crate) async fn run_account(
         &self,
         binding: Binding,
@@ -81,22 +71,10 @@ impl Engine {
             .lock()
             .map_err(|_| Error::ConnectionUnavailable)?
             .insert(binding.link_id, (owner, wake.clone()));
-        let mut watchers = AccountWatchers {
-            tasks: TaskTracker::new(),
-            stopped: cancellation.child_token(),
-            current: None,
-        };
         let lifetime = cancellation.child_token();
         let hints_changed = Arc::new(tokio::sync::Notify::new());
         let result = {
-            let work = self.account_loop(
-                binding,
-                owner,
-                &lifetime,
-                &wake,
-                &hints_changed,
-                &mut watchers,
-            );
+            let work = self.account_loop(binding, owner, &lifetime, &wake, &hints_changed);
             let hints = self.retry_host_hints(binding, owner, &lifetime, &hints_changed);
             tokio::pin!(work, hints);
             tokio::select! {
@@ -114,22 +92,12 @@ impl Engine {
                 }
             }
         };
-        watchers.stopped.cancel();
-        if let Some(watcher) = &watchers.current {
-            watcher.stop.cancel();
-        }
-        watchers.tasks.close();
-        let drained = tokio::time::timeout(Duration::from_secs(10), watchers.tasks.wait()).await;
         if let Ok(mut wakeups) = self.wakeups.lock()
             && wakeups
                 .get(&binding.link_id)
                 .is_some_and(|(stored, _)| *stored == owner)
         {
             wakeups.remove(&binding.link_id);
-        }
-        // On a failed drain leave the owner lease in place until expiry rather than permit overlapping sockets.
-        if drained.is_err() {
-            return Err(Error::ConnectionUnavailable);
         }
         self.transport.disconnect(binding).await?;
         let released = self.repository.release_owner(binding, owner).await;
@@ -145,7 +113,6 @@ impl Engine {
         cancellation: &CancellationToken,
         wake: &Arc<AccountWake>,
         hints_changed: &Arc<tokio::sync::Notify>,
-        watchers: &mut AccountWatchers,
     ) -> Result<(), Error> {
         let mut failures = 0u32;
         let mut credential_refusals = 0u8;
@@ -204,15 +171,6 @@ impl Engine {
                     .cipher
                     .decrypt(binding.link_id, &user_id, &ciphertext)
                     .await?;
-                self.refresh_watcher(
-                    binding,
-                    owner,
-                    wake,
-                    &watchers.tasks,
-                    &watchers.stopped,
-                    &mut watchers.current,
-                )
-                .await?;
                 let committed = self.repository.read_scoped(binding, StateSelection::Catalog)
                     .await?.state.folders.into_values().collect::<Vec<_>>();
                 idled = crate::domain::folder_health::idle_target(&committed).map(|f| f.folder.id.clone());

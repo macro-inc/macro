@@ -296,17 +296,8 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
 }
 
 #[test]
-fn a_watched_folder_wake_scopes_the_pass_and_any_other_wake_checks_every_folder() {
+fn every_wake_checks_every_folder() {
     let wake = super::super::actor::AccountWake::default();
-    wake.folder("b".into());
-    wake.folder("a".into());
-    assert_eq!(
-        wake.take(),
-        SyncScope::Folders {
-            ids: vec!["a".into(), "b".into()]
-        }
-    );
-    wake.folder("a".into());
     wake.all();
     assert_eq!(wake.take(), SyncScope::All);
     assert_eq!(

@@ -17,9 +17,6 @@ pub struct FolderPreferences {
     pub role_overrides: BTreeMap<FolderId, FolderRole>,
     /// Folders that should be listed without syncing their messages.
     pub excluded_folder_ids: BTreeSet<FolderId>,
-    /// At most one extra included folder may hold a live IDLE watcher.
-    #[serde(default)]
-    pub watched_folder_ids: BTreeSet<FolderId>,
 }
 
 impl FolderPreferences {
@@ -30,8 +27,6 @@ impl FolderPreferences {
         self.role_overrides
             .retain(|id, _| ids.contains(id.as_str()));
         self.excluded_folder_ids
-            .retain(|id| ids.contains(id.as_str()));
-        self.watched_folder_ids
             .retain(|id| ids.contains(id.as_str()));
     }
 
@@ -88,8 +83,6 @@ pub struct FolderSetting {
     pub role_override: Option<FolderRole>,
     /// Whether the user has excluded this folder from message sync.
     pub excluded: bool,
-    /// Whether this folder is selected for a dedicated watch.
-    pub watched: bool,
 }
 
 /// Sanitized owner-only mailbox configuration. Endpoint has no password field.
@@ -132,7 +125,6 @@ impl AccountMailSettings {
                 let effective_role = prefs.role(&folder);
                 let excluded = !prefs.syncs(folder.id.as_str());
                 let role_override = prefs.role_overrides.get(&folder.id).copied();
-                let watched = prefs.watched_folder_ids.contains(&folder.id);
                 FolderSetting {
                     monitored: entry.monitored,
                     id: folder.id,
@@ -141,7 +133,6 @@ impl AccountMailSettings {
                     effective_role,
                     role_override,
                     excluded,
-                    watched,
                 }
             })
             .collect();
@@ -169,10 +160,6 @@ pub struct UpdateFolderSettings {
     /// Empty set re-enables all folders.
     #[schema(value_type = BTreeSet<String>)]
     pub excluded_folder_ids: BTreeSet<FolderId>,
-    /// At most one extra included folder may hold a live IDLE watcher.
-    #[serde(default)]
-    #[schema(value_type = BTreeSet<String>)]
-    pub watched_folder_ids: BTreeSet<FolderId>,
 }
 
 impl UpdateFolderSettings {
@@ -182,7 +169,6 @@ impl UpdateFolderSettings {
         if self.expected_revision < 0
             || self.role_overrides.len() > catalog.len()
             || self.excluded_folder_ids.len() > catalog.len()
-            || self.watched_folder_ids.len() > 1
         {
             return Err(Error::Invalid);
         }
@@ -201,18 +187,6 @@ impl UpdateFolderSettings {
             if catalog
                 .get(id.as_str())
                 .is_none_or(|folder| folder.role == FolderRole::Inbox)
-            {
-                return Err(Error::Invalid);
-            }
-        }
-        for id in &self.watched_folder_ids {
-            if self.excluded_folder_ids.contains(id)
-                || catalog.get(id.as_str()).is_none_or(|folder| {
-                    matches!(
-                        configured_role(folder, &self.role_overrides),
-                        FolderRole::Inbox | FolderRole::Drafts
-                    )
-                })
             {
                 return Err(Error::Invalid);
             }

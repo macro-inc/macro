@@ -43,8 +43,7 @@ impl SettingsRepository for PgRepository {
             SELECT
                 folder_preferences_revision,
                 folder_role_overrides,
-                excluded_folder_ids,
-                watched_folder_ids
+                excluded_folder_ids
             FROM
                 imap_accounts
             WHERE
@@ -65,8 +64,6 @@ impl SettingsRepository for PgRepository {
             role_overrides: serde_json::from_value(row.folder_role_overrides)
                 .map_err(corrupt_state)?,
             excluded_folder_ids: serde_json::from_value(row.excluded_folder_ids)
-                .map_err(corrupt_state)?,
-            watched_folder_ids: serde_json::from_value(row.watched_folder_ids)
                 .map_err(corrupt_state)?,
         })
     }
@@ -113,8 +110,6 @@ impl SettingsRepository for PgRepository {
         let roles = serde_json::to_value(&change.role_overrides).map_err(|_| Error::Invalid)?;
         let exclusions =
             serde_json::to_value(&change.excluded_folder_ids).map_err(|_| Error::Invalid)?;
-        let watches =
-            serde_json::to_value(&change.watched_folder_ids).map_err(|_| Error::Invalid)?;
         // Sync fences its snapshot on the preference revision. A settings
         // edit is independent of in-flight commands and their write lease.
         sqlx::query_scalar!(
@@ -126,7 +121,6 @@ impl SettingsRepository for PgRepository {
                     folder_preferences_revision = folder_preferences_revision + 1,
                     folder_role_overrides = $5,
                     excluded_folder_ids = $6,
-                    watched_folder_ids = $7,
                     updated_at = now()
                 FROM
                     imap_current_links l
@@ -155,7 +149,6 @@ impl SettingsRepository for PgRepository {
             change.expected_revision,
             roles,
             exclusions,
-            watches,
         )
         .fetch_optional(&self.pool)
         .await

@@ -84,17 +84,16 @@ fn cap_preserves_roles_and_owner_priority_regardless_of_server_listing_order() {
     catalog[238].0.role = FolderRole::Trash;
     catalog[237].0.role = FolderRole::Drafts;
     let mut prefs = FolderPreferences::default();
-    prefs.watched_folder_ids.insert("236".into());
     prefs
         .role_overrides
         .insert("235".into(), FolderRole::Archive);
     prefs.excluded_folder_ids.insert("001".into());
     let selected = monitored_ids(&catalog, &prefs);
     assert_eq!(selected.len(), MAX_MONITORED_FOLDERS);
-    for id in ["239", "238", "236", "235", "000"] {
+    for id in ["239", "238", "235", "000"] {
         assert!(selected.contains(id));
     }
-    for id in ["237", "001", "234"] {
+    for id in ["237", "001", "234", "236"] {
         assert!(!selected.contains(id));
     }
     catalog.reverse();

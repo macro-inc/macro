@@ -498,7 +498,6 @@ async fn submission_after_smtp_data(pool: sqlx::PgPool, during_data: DuringSmtpD
                     expected_revision: before.revision,
                     role_overrides: BTreeMap::new(),
                     excluded_folder_ids: Default::default(),
-                    watched_folder_ids: Default::default(),
                 },
             )
             .await

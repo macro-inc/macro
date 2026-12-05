@@ -185,14 +185,12 @@ pub(super) fn monitored_ids(
         }
         let rank = if role == FolderRole::Inbox {
             0
-        } else if prefs.watched_folder_ids.contains(&folder.id) {
-            1
         } else if role != FolderRole::Other {
-            2
+            1
         } else if prefs.role_overrides.contains_key(&folder.id) {
-            3
+            2
         } else {
-            4
+            3
         };
         candidates.push((rank, path, &folder.id));
     }

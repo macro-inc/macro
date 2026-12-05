@@ -40,6 +40,7 @@ and test fixtures are in the
   original TLS hostname. Local endpoint maps are local-environment only.
 - Keep sync decisions in the pure `sync_core` and every pass bounded (window,
   folder, round and transfer budgets); UIDs only, checkpoint SELECT counters.
-- Fence watches, role updates and server info to the current owner and both
+- Only Inbox is IDLE-watched; other folders rely on the STATUS poll and their
+  full-scan timers. Fence role updates and server info to the current owner and both
   generations. Spare sockets belong to one link and both generations.
 - RFC 7162 `MODIFIED` on STORE means Conflict even when the tagged status is OK.

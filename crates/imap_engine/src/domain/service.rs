@@ -1013,7 +1013,6 @@ mod scheduler;
 mod send;
 mod sync;
 pub(crate) mod verification;
-mod watchers;
 use sync::changes;
 pub use verification::VerificationScopeKey;
 

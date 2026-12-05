@@ -1031,7 +1031,6 @@ async fn owner_settings_survive_refusal_and_reconnect_fences_stale_edit(pool: Pg
         expected_revision: 0,
         role_overrides: Default::default(),
         excluded_folder_ids: Default::default(),
-        watched_folder_ids: Default::default(),
     };
     assert_eq!(repo.update(binding, &prefs).await.unwrap(), 1);
     assert_eq!(repo.save_health(&mut limited).await, Err(Error::Conflict));

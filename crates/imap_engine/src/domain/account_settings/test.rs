@@ -20,7 +20,6 @@ fn cannot_remap_hide_or_use_another_accounts_inbox() {
         let change = UpdateFolderSettings {
             expected_revision: 0,
             role_overrides: BTreeMap::new(),
-            watched_folder_ids: BTreeSet::new(),
             excluded_folder_ids: BTreeSet::from([excluded.into()]),
         };
         assert_eq!(change.validate(&f), Err(Error::Invalid));
@@ -28,7 +27,6 @@ fn cannot_remap_hide_or_use_another_accounts_inbox() {
     let change = UpdateFolderSettings {
         expected_revision: 0,
         role_overrides: BTreeMap::from([("client".into(), FolderRole::Inbox)]),
-        watched_folder_ids: BTreeSet::new(),
         excluded_folder_ids: BTreeSet::new(),
     };
     assert_eq!(change.validate(&f), Err(Error::Invalid));
@@ -51,30 +49,6 @@ fn routing_override_displaces_default_and_leaves_inbox_active() {
         prefs.role(&folder("inbox", FolderRole::Inbox)),
         FolderRole::Inbox
     );
-}
-
-#[test]
-fn extra_watch_requires_one_known_included_non_inbox_folder() {
-    let folders = [
-        folder("inbox", FolderRole::Inbox),
-        folder("archive", FolderRole::Archive),
-        folder("custom", FolderRole::Other),
-        folder("drafts", FolderRole::Drafts),
-    ];
-    let mut change = UpdateFolderSettings {
-        expected_revision: 3,
-        role_overrides: BTreeMap::new(),
-        excluded_folder_ids: BTreeSet::new(),
-        watched_folder_ids: BTreeSet::from(["archive".into()]),
-    };
-    assert!(change.validate(&folders).is_ok());
-    change.watched_folder_ids.insert("custom".into());
-    assert_eq!(change.validate(&folders), Err(Error::Invalid));
-    for rejected in ["inbox", "unknown", "custom", "drafts"] {
-        change.excluded_folder_ids.insert("custom".into());
-        change.watched_folder_ids = BTreeSet::from([rejected.into()]);
-        assert_eq!(change.validate(&folders), Err(Error::Invalid));
-    }
 }
 
 #[test]
@@ -147,8 +121,7 @@ fn legacy_folder_settings_default_to_monitored() {
         "detectedRole": "other",
         "effectiveRole": "other",
         "roleOverride": null,
-        "excluded": false,
-        "watched": false
+        "excluded": false
     }
     );
     assert!(
