@@ -3,7 +3,13 @@ import ShieldCheckIcon from '@icon/system/regular/shield-check.svg';
 import { Button, Card, Item } from '@ui';
 import { For, Show } from 'solid-js';
 import type { ShowPermissionsRow } from '../core/model';
-import { levelName, stateName, targetAction, targetEntity } from './wording';
+import {
+  levelName,
+  stateName,
+  targetAction,
+  targetEntity,
+  targetMethod,
+} from './wording';
 
 /**
  * The agent's current permissions for what it asked about (a ShowPermissions
@@ -65,12 +71,25 @@ export function ShowPermissionsCard(props: {
               <div role="row" class="contents" data-state={row.state}>
                 <span
                   role="cell"
-                  class="min-w-0 truncate border-t border-edge-muted py-1.5"
+                  class="flex min-w-0 flex-col border-t border-edge-muted py-1.5"
                 >
-                  {targetEntity(row.target, row.methods?.[0]?.entityLabel)}
+                  <span class="truncate">
+                    {targetEntity(
+                      row.target,
+                      row.methods?.[0]?.entityLabel,
+                      row.methods?.[0]
+                    )}
+                  </span>
+                  <Show when={targetMethod(row.target, row.methods?.[0])}>
+                    {(key) => (
+                      <code class="truncate text-xs text-ink-muted">
+                        {key()}
+                      </code>
+                    )}
+                  </Show>
                 </span>
                 <span role="cell" class="border-t border-edge-muted py-1.5">
-                  {targetAction(row.target)}
+                  {targetAction(row.target, row.methods?.[0])}
                 </span>
                 <span
                   role="cell"

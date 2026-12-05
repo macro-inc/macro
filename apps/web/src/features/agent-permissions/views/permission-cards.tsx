@@ -24,6 +24,7 @@ import { alreadyAllowedKinds, isProposalApplied } from '../core/permissions';
 import {
   useAgentPolicyQuery,
   useApplyPolicyEntriesMutation,
+  usePermissionCatalogQuery,
 } from '../queries/policy';
 import { useAgentPermissionsFlag } from '../use-agent-permissions-flag';
 import {
@@ -92,6 +93,18 @@ export function PermissionProposal(props: {
     () => flag() && props.canAnswer && props.result.proposed.length > 0
   );
   const apply = useApplyPolicyEntriesMutation();
+  // Names a single-method row by its entity and kind, once the catalog loads.
+  const hasMethodRow = () =>
+    props.result.proposed.some((change) => 'method' in change.target);
+  const catalogQuery = usePermissionCatalogQuery(hasMethodRow);
+  const methodLabel = (method: string) => {
+    if (!catalogQuery.isSuccess) return undefined;
+    for (const entity of catalogQuery.data.entities) {
+      const found = entity.methods.find((entry) => entry.method === method);
+      if (found) return { entityLabel: entity.label, kind: found.kind };
+    }
+    return undefined;
+  };
   const [denied, setDenied] = createSignal(false);
   const policy = () => (policyQuery.isSuccess ? policyQuery.data : undefined);
 
@@ -149,6 +162,7 @@ export function PermissionProposal(props: {
       onApply={onApply}
       onDeny={() => setDenied(true)}
       onEditPermissions={edit()}
+      methodLabel={methodLabel}
     />
   );
 }

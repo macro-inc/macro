@@ -6,6 +6,9 @@ import {
   markedSegments,
   methodsTitle,
   proposalQuestion,
+  targetAction,
+  targetEntity,
+  targetMethod,
 } from './wording';
 
 const READ_CRM: MethodInfo = {
@@ -123,5 +126,22 @@ describe('proposalQuestion', () => {
     ]);
     expect(highlighted(segments)).toEqual([]);
     expect(segments).toHaveLength(1);
+  });
+});
+
+describe('single-method rows', () => {
+  const target = { method: 'Task.delete' };
+  const label = { entityLabel: 'Tasks', kind: 'delete' as const };
+
+  it('name the entity and action from the catalog, with the key as detail', () => {
+    expect(targetEntity(target, undefined, label)).toBe('Tasks');
+    expect(targetAction(target, label)).toBe('Delete');
+    expect(targetMethod(target, label)).toBe('Task.delete');
+  });
+
+  it('fall back to the key before the catalog loads', () => {
+    expect(targetEntity(target)).toBe('Task.delete');
+    expect(targetAction(target)).toBe('');
+    expect(targetMethod(target)).toBeUndefined();
   });
 });

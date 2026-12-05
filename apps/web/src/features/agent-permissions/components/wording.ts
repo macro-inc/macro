@@ -231,15 +231,39 @@ export function levelName(
 }
 
 /** A target's entity column: its label, "All" for a kind, else the method. */
-export function targetEntity(target: PermissionTarget, label?: string): string {
-  if ('method' in target) return target.method;
+/** What the catalog says of a single method, for its table row. */
+export type MethodLabel = { entityLabel: string; kind: PermissionKind };
+
+/**
+ * A target's entity column: the entity's label, "All entities" for a kind,
+ * and for a single method its entity's label when known (the key goes
+ * beside it, `targetMethod`), else the key.
+ */
+export function targetEntity(
+  target: PermissionTarget,
+  label?: string,
+  method?: MethodLabel
+): string {
+  if ('method' in target) return method?.entityLabel ?? target.method;
   if ('entity' in target) return label ?? humanizeEntity(target.entity);
   return t('agentPermissionsChat.allEntities');
 }
 
-/** A target's action column: its kind, or nothing for a single method. */
-export function targetAction(target: PermissionTarget): string {
-  return 'kind' in target ? kindName(target.kind) : '';
+/** A target's action column: its kind, or a single method's when known. */
+export function targetAction(
+  target: PermissionTarget,
+  method?: MethodLabel
+): string {
+  if ('kind' in target) return kindName(target.kind);
+  return method ? kindName(method.kind) : '';
+}
+
+/** A single method's key, shown under its entity once that is named. */
+export function targetMethod(
+  target: PermissionTarget,
+  method?: MethodLabel
+): string | undefined {
+  return 'method' in target && method ? target.method : undefined;
 }
 
 /** "Tasks · Write", "Send", or the method key, for a one-line mention. */
