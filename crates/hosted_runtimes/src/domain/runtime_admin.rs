@@ -5,7 +5,7 @@
 //!
 //! The desired runtime is the default release channel's target, of any
 //! major (the channel's major moves with it; a brain that can't run a
-//! release is refused by the guest updater, exit 6), rolled to every
+//! release is refused by the guest daemon, `incompatible`), rolled to every
 //! computer at once: [`RuntimeAdmin`] keeps that channel's settings at
 //! [`all_at_once`] whenever it sets the target, and creates the channel on
 //! the first [`RuntimeCommand::SetDesired`]. The rollout pass
@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
-use crate::domain::ports::{ReleaseChannels, RuntimeReleaseCatalog};
+use crate::domain::ports::{BundleUrls, ReleaseChannels, RuntimeReleaseCatalog};
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PromoteRefusal, ReleaseChannel,
     ReleaseChannelError, RuntimeMajor,
@@ -48,7 +48,7 @@ pub const DEFAULT_CHANNEL: &str = "default";
 pub enum RuntimeChoice {
     /// The newest release of any major, prereleases excluded, now and (once
     /// the rollout follows it) as each newer one is released. A brain that
-    /// can't run a release is refused by the guest updater (exit 6).
+    /// can't run a release is refused by the guest daemon (`incompatible`).
     Newest,
     /// This release, until it is set again.
     Version {
@@ -301,6 +301,32 @@ where
         .ok_or(RuntimeAdminError::Refused(PromoteRefusal::NotReleased(
             version,
         )))
+}
+
+/// The desired release's bundle, downloadable for
+/// [`BUNDLE_URL_LIFETIME`](crate::domain::release_rollout::BUNDLE_URL_LIFETIME):
+/// what a computer's guest installs (`runtime.install`) when it has no
+/// runtime, before its agent first starts. `None` before a desired runtime
+/// is set.
+pub async fn desired_bundle<Channels, Catalog>(
+    channels: &Channels,
+    catalog: &Catalog,
+) -> RuntimeAdminResult<Option<RuntimeBundle>, Channels::Err>
+where
+    Channels: ReleaseChannels,
+    Catalog: RuntimeReleaseCatalog + BundleUrls,
+{
+    let Some(release) = desired_release(channels, catalog).await? else {
+        return Ok(None);
+    };
+    let url = catalog
+        .bundle_url(
+            &release,
+            crate::domain::release_rollout::BUNDLE_URL_LIFETIME,
+        )
+        .await
+        .map_err(RuntimeAdminError::Catalog)?;
+    Ok(Some(release.bundle(url)))
 }
 
 /// The runtime commands over channel storage, the release catalog and,

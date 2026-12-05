@@ -305,15 +305,16 @@ impl GuestStore for PgGuests {
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), PgComputerError> {
-        sqlx::query!(
+    ) -> Result<bool, PgComputerError> {
+        let forgotten = sqlx::query!(
             "DELETE FROM hosted_runtime_guest_connection WHERE computer_id = $1 AND connection_id = $2",
             computer_id.as_uuid(),
             connection.as_uuid(),
         )
         .execute(&self.pool)
-        .await?;
-        Ok(())
+        .await?
+        .rows_affected();
+        Ok(forgotten > 0)
     }
 }
 

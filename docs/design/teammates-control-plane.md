@@ -35,7 +35,7 @@ What changes control-plane state today outside the service that owns it.
 | Release channels | `teammates_admin channels` | already internal routes; run with `doppler run --config dev` | — | `Runtime::SetDesired` over the default channel, set to all at once |
 | Proxies, redeliver | `teammates_admin` `proxies`, `computers` | already internal routes; run with `doppler run --config dev` | — | moved onto `/internal/admin` |
 | Rollout gate | `crates/hosted_runtimes/src/outbound/rollout_allowlist.rs` | env switch (`COMPUTERS_ROLLOUT_ALLOWLIST`, refused in prod) | which teams get computers | out of scope here (product rollout, not control plane); noted |
-| Image runtime pin | `nix/macro-box/image-runtime.json` | committed file | runtime baked into an image | stays: a build input, not environment state |
+| Image runtime pin | `nix/macro-box/image-runtime.json` | committed file | runtime baked into an image | gone at the guest cut-over: a guest with no runtime installs the desired one |
 | Stale doc | `agent-teammates-prod.md` (`image_upgrades_allowed`) | doc | — | fixed in #13418 |
 
 Read-only hand SQL in the prod runbook (host, computer and agent counts)
@@ -266,7 +266,8 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 
 ## The teammate guest daemon
 
-Status: proposed (2026-12-05). The control plane above is how operators reach
+Status: built through the cut-over (2026-12-05); steps 7 and 8 remain.
+The control plane above is how operators reach
 the harness; this is how the harness reaches an agent teammate's computer.
 
 ### Why
@@ -397,7 +398,7 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   - The harness routes commands through the existing runtime bus to the replica holding the
     socket, as `DeliverAgent` is routed today.
   - Heartbeats both ways every `GUEST_HEARTBEAT` (15 s). A socket silent for `GUEST_GRACE`
-    (`MACROD_GRACE`'s 3 min, carried over) is a miss, as macrod's is now.
+    (`DAEMON_GRACE`, 3 min) is a miss, as macrod's is now.
 - **Nothing local.** The daemon serves no local socket or port, so the agent and its tools
   can't talk to it.
   - Its state and credential are under paths the agent sandbox masks.
@@ -506,7 +507,8 @@ but no agent computer depends on it.
 7. `screen`, `clipboard` and `home` commands; the exec scripts go.
 8. `browser.lease`; `agent-browser-net` and the browser network key go.
 9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
-   agent-only paths in the harness.
+   agent-only paths in the harness. (Done with the cut-over, but for macrod's own
+   `ApplyAgent` handling and the unclaimed harness pairing an agent's enrollment still carries.)
 
 ### As built: the guest's runtime commands (step 4, guest side, dark)
 
@@ -604,6 +606,68 @@ but no agent computer depends on it.
   `/run/macrod/agent-traceparent`. The cut-over decides whether the deliver
   envelope's `traceparent` takes its place. The inbox and apply units stay until
   step 9. Verified by `macro-box-guest`: a deliver, a refusal and a remove.
+
+### As built: the cut-over (step 6, with step 9's deletions)
+
+Agent computers run no macrod. The harness reaches them only through the
+daemon's socket, and fleet exec only for the screen, the clipboard, harnessd
+sign-ins and restarting the daemon.
+
+- **The image.** `macrod-enroll`, `macrod` and `harnessd` are wanted only by a
+  person's computer, and skip themselves on an agent's (the host service's
+  enrollment restart and DockerFleet's create retry still name them).
+  `teammate-guest.service` is on for every agent (no enable option) and skips
+  itself on a person's. `macro-agent` wants and is ordered after it, so its
+  `ExecStartPre` (`guest recover-runtime`) has run; it does not require it, so a
+  daemon restart leaves the agent running. Deleted: `files/agent-runtime-update`,
+  `agent-runtime-files.py`, the `macro-agent-runtime-{update,recover,boot}` units,
+  `_agent-inbox.nix` (`macro-agent-apply`, the inbox), `test-docker-agent-inbox.sh`,
+  `_image-runtime.nix`, `image-runtime.json` and the `macro.box.agent.runtime` pin.
+- **No image runtime.** `macro-agent` starts only once a runtime is selected
+  (`/home/.macro-agent-runtime/current`). A changed image still resets the
+  selection at boot, now to none, as `record_image` clears `runtime_version`. A
+  hello that names no runtime is a guest that needs one: the replica holding its
+  socket sends `runtime.install` of the environment's desired runtime
+  (`runtime_admin::desired_bundle`, the default channel's target) under a lock on
+  that socket, and the agent's hand-off waits for it. `runtime.install` answers
+  `applied` for the version already selected, and restarts the agent once it
+  selects one (`agent.env`'s condition keeps it down until delivered). The
+  release rollout then records the version when the guest answers an update to
+  the runtime it runs.
+- **Presence.** An admitted socket applies `GuestConnected`; its close applies
+  `GuestDisconnected` only when the socket was still its computer's (`disconnected`
+  says so), so a replaced socket is no miss. They share macrod's transitions:
+  `daemon_connected`, `daemon_misses`, the `daemon_missing` timer, `DAEMON_GRACE`
+  and `RestartDaemon` (two migrations rename the stored timer kind, state keys
+  and queued effects, with no aliases; temporary triggers rewrite the previous
+  release's writes during the deploy, dropped the release after), which restarts `teammate-guest.service` on an agent's computer
+  and `macrod.service` on a person's over fleet root exec. The page still logs
+  `computer needs an operator`. A macrod connecting on an agent's computer
+  changes nothing. `AgentUnsupported` and the apply-agent accept are gone.
+- **Delivery.** `Effect::DeliverAgent` publishes a hand-off naming the computer.
+  The replica holding its socket issues the environment (kept per socket, so a
+  repeated hand-off re-sends the same key), installs the first runtime if
+  needed, and sends `agent.deliver` through `GuestCommands`
+  (`AgentEnrollment::deliver_command` splits the browser network's key and
+  addresses from the agent's file). An operator's redelivery answers whether the
+  guest installed it. The harness no longer sends macrod `ApplyAgent`; the
+  protocol message and macrod's handling stay for now (person computers' macrod
+  is untouched).
+- **Runtime updates.** The operator's updates (the CLI's and the rollout's) go
+  through `GuestSocketRuntimeUpdate` (`HostFleets::with_guest_commands`); the
+  fleet-exec updater and its nom parser are gone, and so is DockerFleet's root
+  exec.
+- **Enrollment.** On a claim the daemon writes the enrollment's runtime bucket
+  origin (`/var/lib/macrod/runtime-bucket-url`) before storing its credential.
+  It writes no `telemetry.env`: only macrod read it; the daemon exports from its
+  stored deployment and the agent from `agent.env`.
+- **The setup trace.** The first `agent.deliver` per boot writes its envelope's
+  `traceparent` to `/run/macrod/agent-traceparent`, which `start-agent` reads as
+  `macro-agent-apply`'s copy was.
+- **Image upgrades.** The daemon's credential and generation live on the data
+  disk, so the new image's daemon reconnects with them; no generation bump is
+  needed. A computer from before the cut-over has no daemon state and is
+  recreated, per "No compatibility".
 
 ## Related
 

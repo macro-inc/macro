@@ -463,7 +463,7 @@ async fn a_replaced_timer_does_not_fire(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(due.len(), 1);
-    assert_eq!(due[0].kind, TimerKind::MacrodMissing);
+    assert_eq!(due[0].kind, TimerKind::DaemonMissing);
 
     let mut stale = due[0].clone();
     stale.fire_at -= Duration::seconds(1);

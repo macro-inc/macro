@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT fire_at FROM hosted_runtime_timer WHERE computer_id = $1 AND kind = 'macrod_missing'",
+  "query": "SELECT fire_at FROM hosted_runtime_timer WHERE computer_id = $1 AND kind = 'daemon_missing'",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "adb66f586a701f982d98b2f67a13008902ef99296242307e3ddccb1fda834b77"
+  "hash": "60573716d4e648aae0ea8b2189ab1d70427a175f3842f335b5d16356bb83e56e"
 }
