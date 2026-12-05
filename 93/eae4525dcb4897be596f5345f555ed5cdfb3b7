@@ -1,0 +1,54 @@
+tooling/xtask/crates/xtask_workflows/src/workflows/pr_ci.rs
+  s_2726fb4a6cbd79::t_8530544ee25f08 227-231
+  s_2726fb4a6cbd79::t_9936a721d74594 35-41,44-45
+  s_2726fb4a6cbd79::t_c1167d06bb31ec 232-233
+tooling/xtask/crates/xtask_workflows/src/workflows/actions.rs
+  s_b8056f265a3576::t_539784ca0a7f2c 3840-3866
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_check.rs
+  s_2726fb4a6cbd79::t_9936a721d74594 11-13,89-91
+  s_b8056f265a3576::t_5b01373e0c4f75 1-10,14-44,47-77,79-88,92
+  s_b8056f265a3576::t_7070d734afa788 45-46,78
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_nightly.rs
+  s_2726fb4a6cbd79::t_9936a721d74594 19-24,47-50
+  s_b8056f265a3576::t_5b01373e0c4f75 1-13,15-18,25-46,51-54,56-68,70-76,78-79
+  s_b8056f265a3576::t_8c33db739af003 14,55,69,77
+tooling/xtask/crates/xtask_workflows/src/workflows.rs
+  s_b8056f265a3576::t_5b01373e0c4f75 204-213
+  s_2726fb4a6cbd79::t_a1eb96c2c32fcf 16-17
+.github/workflows/agent_language_check.yml
+  s_b8056f265a3576::t_539784ca0a7f2c 1-384
+  s_b8056f265a3576::t_334c682f173e9c 385-681
+.github/workflows/pr-ci.yml
+  s_2726fb4a6cbd79::t_8472801a6c3b40 37,642-645,770-776,805
+.github/workflows/agent_language_nightly.yml
+  s_b8056f265a3576::t_539784ca0a7f2c 1-1725
+  s_b8056f265a3576::t_b8a7b48a8c10ed 1726-2022
+tooling/just/agent_language.just
+  s_b8056f265a3576::t_46cf986d9b5736 14-27
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_b8056f265a3576::t_983bb90800c729 10-13,212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "93eae4525dcb4897be596f5345f555ed5cdfb3b7",
+  "prompts": {},
+  "sessions": {
+    "s_2726fb4a6cbd79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e6dc23b-bd12-455e-ad96-2cb0f560ccac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
