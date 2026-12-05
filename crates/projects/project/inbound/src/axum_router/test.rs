@@ -996,7 +996,7 @@ fn build_activity_router() -> axum::Router {
         Arc::new(project_core::history::InitiativeHistory::new(
             FakeActivityReads,
             access.clone(),
-            Arc::new(::activity::domain::property_visibility::NoActivityPropertyVisibility),
+            Arc::new(::activity_core::property_visibility::NoActivityPropertyVisibility),
         )),
         access,
         MacroAuthorizationState::new(Arc::new(FakeAuthorizationService)),

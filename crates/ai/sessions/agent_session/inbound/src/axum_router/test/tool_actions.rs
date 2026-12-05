@@ -406,7 +406,7 @@ async fn session_activity_requires_view_access_and_valid_pagination_before_readi
                     access_level: level,
                 }),
                 MacroAuthorizationState::new(Arc::new(auth)),
-                Arc::new(::activity::domain::property_visibility::NoActivityPropertyVisibility),
+                Arc::new(::activity_core::property_visibility::NoActivityPropertyVisibility),
             )),
         );
         let request = Request::builder()
