@@ -220,9 +220,9 @@ readable fallback until association succeeds. Bcc belongs in the SMTP envelope
 and must not be exposed in delivered MIME.
 
 The owner settings surface exposes sanitized endpoints, detected folder roles,
-manual role overrides, exclusions and one optional extra watched folder. The
+manual role overrides and exclusions. The
 catalog retains up to 1,000 listed folders. Ordinary accounts monitor up to 200
-eligible folders, prioritizing Inbox, watched folders and routing roles. Settings
+eligible folders, prioritizing Inbox and routing roles. Settings
 show the monitoring choice from the latest completed pass alongside the owner's
 current exclusions. Changes
 use optimistic revision checks. INBOX cannot be excluded or reassigned. Another
@@ -270,8 +270,8 @@ does not provision or enable production.
 | `pubsub_workers` | scheduler, account actors, IDLE, ingestion and import reads, drafts and Submit | up to 10, one held by LISTEN once it serves an account | workers' tracker: draft unit drain 90 s, ECS stop timeout 120 s |
 
 Each pubsub worker task owns at most `AccountCapacity` accounts (150), each
-with one sync connection and an optional IDLE watch, as the separate service
-did; the API holds no account connections.
+with one sync connection that IDLEs on Inbox; the API holds no account
+connections.
 
 [The protocol lab](../../docker/imap-lab/AGENTS.md) supplies independent Dovecot,
 SMTP capture and optional Stalwart fixtures. The Rust engine tests exercise
@@ -341,8 +341,7 @@ and permits durable progress for large initial imports.
 Graceful shutdown cancels provider work, drains command cleanup and releases
 the owner lease before a replacement starts. A crash cannot perform that cleanup:
 its command and owner fences remain until their five- and six-minute expiries.
-A failed watcher drain also retains ownership until expiry to avoid overlapping
-sockets. The real-Postgres restart regression cancels a stalled round and proves
+The real-Postgres restart regression cancels a stalled round and proves
 a replacement reaches provider work without waiting for lease expiry.
 
 Transient owner-heartbeat errors leave the current round running and retry at
@@ -413,22 +412,19 @@ Before arming IDLE, the actor reads its committed catalog state without holding
 an account command lease or database connection across provider IO. The transport
 compares SELECT's UIDVALIDITY, UIDNEXT, message count and CONDSTORE watermark with
 that physical folder baseline. Gmail watches compare the All Mail feed rather
-than its filtered derived-feed counts; an extra derived-feed watcher compares
-physical watermarks while skipping its filtered count. Excluded folders do not repeatedly compare
+than its filtered derived-feed counts. Excluded folders do not repeatedly compare
 a deliberately stale snapshot. A changed status returns immediately for a new
 sync. Unsolicited changes received before the IDLE continuation are consumed too,
 closing both delivery windows around IDLE setup.
 
-Planned primary and extra-folder IDLE renewals re-arm the cheap SELECT/watch
-without a scan. An IDLE change wakes only the IDLE'd folder's pass (Gmail: All
-Mail); a watched folder's change wakes only that folder. Configuration wakes,
+Only Inbox is watched with IDLE; there is no other watched folder. Planned IDLE
+renewals re-arm the cheap SELECT/watch without a scan. An IDLE change wakes only
+the Inbox pass (Gmail: All Mail). Configuration wakes,
 manual sync and a five-minute timer run a STATUS pass over every scanned folder;
 each folder's own jittered full-scan timer decides whether it is also compared in
 full. Host interval learning observes only completed IDLE intervals and
 disconnects after the server arms IDLE. Connection setup failures leave it
-unchanged. Three completed intervals can relax a learned short interval. Watcher
-setup reads only the scoped catalog, without a command lease or a second
-discovery/login session. Without IDLE, SELECT comparison runs every thirty seconds
+unchanged. Three completed intervals can relax a learned short interval. Without IDLE, SELECT comparison runs every thirty seconds
 and uses HIGHESTMODSEQ when CONDSTORE is advertised. Without CONDSTORE, remote
 read/unread and flagged changes wait for that folder's full scan, 24 to 36 minutes
 after the last one; new mail and expunges are still seen through UIDNEXT and counts.
@@ -436,8 +432,7 @@ after the last one; new mail and expunges are still seen through UIDNEXT and cou
 Each replica owns at most 150 actors and admits at most 25 new actors per
 thirty-second scheduler tick, retaining its already-owned bindings. Per-host
 watch admission is separately capped at 150 of the connector's 200 sockets,
-leaving 50 available to commands and verification. A primary or extra watch
-without a slot uses the cheap SELECT comparison every thirty seconds and
+leaving 50 available to commands and verification. A watch without a slot uses the cheap SELECT comparison every thirty seconds and
 retries IDLE admission next round; new mail can take up to thirty seconds under
 host saturation. Poll sockets close before the wait and do not occupy the
 reserve as idle cached connections. These limits are local to each replica.
@@ -645,6 +640,33 @@ changes before recommending reconnect; never replay user credentials.
 The changed reconnect-health and scheduler queries have measured plans on
 110,000 synthetic links/accounts and 22,000 live owners.
 
+## Rollout and rollback floor
+
+The IMAP rollout baseline (`feat(email): IMAP rollout baseline for links and
+lifecycle effects of unknown providers`, merged to main first) is the floor
+every binary that reads shared email rows must run before the first IMAP link
+exists, and the lowest code any service may roll back to while IMAP rows exist.
+In those binaries, queries that pick among or sweep across a user's links read
+only providers they decode, the lifecycle claim leases only effect kinds it
+understands, and a mailbox delete waits for any pending effect of a kind it
+does not know. Deploy order:
+
+1. Merge and deploy the baseline everywhere: email_service API and pubsub
+   workers, the email refresh Lambda, document storage (DSS), calendar_service,
+   contacts_service and agent_harness.
+2. Deploy this stack. Its own link queries read `GMAIL`, `OUTLOOK` and `IMAP`
+   (calendar reads stay on Gmail and Outlook: an IMAP inbox has no calendar) and
+   its lifecycle claim knows `disconnect_imap`, so a later provider or effect
+   kind meets the same guard.
+3. Offer IMAP enrollment only after step 2 runs everywhere.
+
+Mailbox work a binary cannot decode is deferred unchanged rather than
+quarantined, and projection per-entity FIFO holds only once every worker runs
+the new claim (see the
+[mailbox worker architecture](email-backend.md#imap-integration)). The engine
+requires `IMAP_CREDENTIAL_KMS_KEY_ID` at startup, but validates the key only
+when IMAP is used: a wrong alias or KMS outage fails IMAP work, not the deploy.
+
 ## Legacy mailbox-work provider routing
 
 Work provider columns use constant Outlook defaults without rewriting existing
@@ -685,8 +707,7 @@ The earliest pending time persists in the small account JSON state, so a new act
 does not reset the alert age. Legacy rows without it use the current actor's age
 until the next durable change. Routine ownership loss stops delivery cleanly.
 Shutdown drains the bounded callback and fenced save. Hint retries read
-only the account scalars. They and optional folder watchers check the
-owner lease without extending it.
+only the account scalars and check the owner lease without extending it.
 
 Notifications carry an optional engine revision. The host records the last health
 revision under its sync and grant generations and ignores reordered older health
@@ -723,12 +744,19 @@ from the repository configuration are:
 | Email API | 1/10 | 1/10 | 3/20 | 3 desired, up to 10 | 60 desired, 200 maximum |
 | Pubsub worker shared | 1/10 | 1/10 | 3/15 | 8 | 120 |
 | Pubsub worker backfill | 1/50 | 1/30 | 3/25 | 8 | 200 |
-| IMAP engine, including LISTEN | 0/10 | 0/10 | 0/10 | 1 | 10 |
+| IMAP engine in the API, including LISTEN | 0/10 | 0/10 | 0/10 | 3 desired, up to 10 | 30 desired, 100 maximum |
+| IMAP engine in the pubsub workers | 0/10 | 0/10 | 0/10 | 8 | 80 |
+| Focus worker (no engine) | 1/5 | 1/5 | 1/5 | 1 | 5 |
 
-The API and worker pools connect eagerly and retain their existing SQLx defaults
+Each API and pubsub process runs its own engine on its own pool. The API and
+worker pools connect eagerly and retain their existing SQLx defaults
 (600-second idle timeout and 1,800-second maximum lifetime). The engine connects
-lazily with a ten-second idle timeout. The subtotal is 390 connections at desired replicas or 530 at the API scaling
-maximum. Other Macro services use the same database and are outside this subtotal.
+lazily with a ten-second idle timeout. The email-service subtotal is
+3 × 30 + 8 × 50 = 490 connections at desired replicas, or 10 × 30 + 8 × 50 = 700
+at the API scaling maximum (110 and 180 more than before the engine moved in
+process), plus 5 for the focus worker. A rolling deploy runs old and new tasks
+together: with both revisions at their maximum, these pools can reach 1,400.
+Other Macro services use the same database and are outside this subtotal.
 
 Claims capture the current notification revision. Successful commits and local
 error releases cannot consume a newer wake. Startup catch-up always bumps the
@@ -789,6 +817,59 @@ and `stalwart-bob@example.net` use `lab-mail-pass`; these are synthetic local
 fixtures. No ACME or public DNS changes are requested. Configuration and mail
 persist in task-owned volumes; rerunning setup preserves them.
 
+## Host integration
+
+- **email_service.** `api/imap.rs` serves connection suggestion, discovery and
+  IMAP linking under `/email/links`; `outbound/imap_connection.rs` stores
+  retry-safe promotion attempts and commits each nonce claim before the engine
+  call. `outbound/email_api/imap.rs` implements the mailbox, command,
+  attachment and draft ports over the engine's typed ports, passing its
+  `OperationClass` on every call. `composition/imap.rs` builds one engine per
+  process on its own small pool and injects `ImapProviderHints`;
+  `pubsub_workers` runs it (`ImapRuntime::run`) on the workers' tracker and
+  shutdown, the API only calls it. `outbound/imap_notifier.rs` hands durable
+  hints to `ImapNotificationService` and acknowledges only what committed.
+  `shutdown.rs` derives every pubsub drain from the 120 s ECS stop timeout
+  (SMTP < draft unit < worker drain, then the broker drain). Startup needs
+  `IMAP_CREDENTIAL_KMS_KEY_ID`. Only a typed engine `SendUnavailable` proves no
+  message was submitted; Submit is idempotent, so a delivery left Submitting,
+  or answered `ShuttingDown` or `Conflict`, is submitted again and the engine
+  returns any outcome it committed. Never infer non-delivery from a missing
+  Sent copy or a remote draft.
+- **models_email.** `UserProvider` includes IMAP; `uses_mailbox_framework`
+  separates durable organization and draft work from Gmail's queue operations.
+  `SendRejectionReason` is the shared closed non-submission fact, independent
+  of provider adapters. `SubmissionRefusal` carries a closed command phase,
+  reply class and optional recipient position in the frozen To/Cc/Bcc order.
+  `MailboxIssue` is sync health independent of authentication, with a generic
+  unknown fallback at deployed boundaries; API links expose it without widening
+  the database row. Recent-mail responses keep healthy messages and a typed
+  `unreadable_mailboxes` list that older responses default to empty.
+- **email_db_client.** All three provider variants decode explicitly. Inbox
+  details carry the nullable `mailbox_issue` and the `unreadable_messages`
+  count, left-joined from `email_imap_link_state` (no row reads as no issue and
+  zero). Recipient reads order by message, `recipient_type` and `contact_id`,
+  matching the frozen draft aggregates that SMTP refusal positions rely on.
+- **contacts and GraphQL.** Contact lists include `imap`; apply the additive
+  IMAP inbox-list constraint migration and update every contacts reader
+  (including document storage) before IMAP list-aware producers run.
+  `GraphqlEmailProvider` includes IMAP, and `send_refusal` exposes phase, class
+  and recipient position; regenerate SDL when extending it and keep older
+  operation queries valid.
+- **email_api_client.** `SendRejected` means definite non-submission, including
+  a typed connection failure before any message-body byte; never derive it from
+  a generic outage, timeout, malformed success or a negative reply after DATA.
+  `SendRequest::build_mime` accepts bracketed or bare reply and reference IDs
+  and keeps the outgoing Message-ID bare. `ContentTooLarge` stays distinct from
+  transient faults and is a coded 413 at public download boundaries.
+- **agent_correlation.** Agent programs may not enroll IMAP or run explicit
+  discovery, which send credentials or the address to remote servers; owner
+  folder preferences and internal sync wakeups remain nonsending operations.
+- **Schema.** The IMAP migrations add the `IMAP` provider value in its own file
+  (so later files can use it), then the engine's tables and the shared queue
+  columns, then concurrent indexes, each in its own file. Contact-list paging
+  uses `contact_inbox_members_imap_idx` for IMAP member pages.
+
 ## Engine invariants
 
 The rules below were the engine's agent guide; `crates/imap_engine/AGENTS.md`
@@ -814,7 +895,7 @@ source.
 ### Invariants
 - Retain the original IMAP wire path for commands. The localized role resolver decodes
   modified UTF-7 for display and ranks explicit SPECIAL-USE flags above detected names.
-- Fence optional watches, exclusions, role updates and server information to the
+- Fence the Inbox watch, exclusions, role updates and server information to the
   current owner and both link generations. Reconnect advances the preference revision.
 - A persisted Unknown submission is never dispatched again. Commit it through
   the `SubmissionFence` immediately before the DATA terminator, never earlier:
