@@ -123,7 +123,6 @@ render(
                 created: [],
                 structureChanged: false,
                 changedSlides: 'Slide 4 (id 259) ...',
-                imagesShownOnce: 0,
               },
             }}
             renderContext={renderContext}
