@@ -234,8 +234,11 @@ async fn with_no_turn_to_ask_in_nobody_is_asked() {
 fn the_widest_programs_the_size_cap_admits_analyze_quickly() {
     let max = code_execution::domain::Limits::default().max_source_bytes;
     let fill = |item: &dyn Fn(usize) -> String, open: &str, close: &str| {
-        let head = format!("export async function main({{ macro }}: CodeContext) {{\n  const wide = {open}");
-        let tail = format!("{close};\n  return {{ data: await macro.tasks.byId('t').name() }};\n}}\n");
+        let head = format!(
+            "export async function main({{ macro }}: CodeContext) {{\n  const wide = {open}"
+        );
+        let tail =
+            format!("{close};\n  return {{ data: await macro.tasks.byId('t').name() }};\n}}\n");
         let mut body = String::new();
         let mut index = 0;
         while head.len() + body.len() + tail.len() + 24 < max {

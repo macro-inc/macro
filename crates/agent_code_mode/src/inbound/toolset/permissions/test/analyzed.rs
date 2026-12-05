@@ -67,3 +67,16 @@ fn every_inlined_guidance_program_is_analyzed() {
     }
     assert!(programs >= 4);
 }
+
+/// The compose-routines skill's example imports a type from the SDK, which
+/// the language refuses (E-IMPORT); the permissions turn's copy drops the
+/// line and keeps the program.
+#[test]
+fn inlined_guidance_drops_sdk_type_imports() {
+    use crate::domain::{GuideHost, inline_guides};
+    let original = inline_guides(GuideHost::Code);
+    assert!(original.contains("import type { RoutineOptions } from '@macro-inc/sdk';"));
+    let rewritten = super::super::in_language(original);
+    assert!(!rewritten.contains("from '@macro-inc/sdk'"));
+    assert!(rewritten.contains("const routine: RoutineOptions = {"));
+}
