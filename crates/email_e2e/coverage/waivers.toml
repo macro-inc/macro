@@ -365,3 +365,23 @@ owner = "calendar"
 [[intermittent_bug]]
 scenario = "state_writes outlook_a_thread_can_be_archived_while_a_reply_is_sending"
 reason = "state-update-races-send: the change answers 500 about one run in twenty, when the reply's row changes between reading the messages to move and queueing the move"
+
+[[deferred]]
+entry = "http POST /email/threads/{thread_id}/draft-reply"
+reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
+
+[[deferred]]
+entry = "http POST /internal/threads/{thread_id}/draft-reply"
+reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
+
+[[deferred]]
+entry = "http GET /email/threads/{thread_id}/draft-reply/origins"
+reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
+
+[[deferred]]
+entry = "http GET /email/draft-reply/settings"
+reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
+
+[[deferred]]
+entry = "http PUT /email/draft-reply/settings"
+reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
