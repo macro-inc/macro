@@ -83,8 +83,8 @@ async function screen(page: Page, x: number, y: number) {
 async function typeInto(page: Page, shape: typeof TITLE, text: string) {
   const at = await screen(page, shape.x + shape.w / 2, shape.y + shape.h / 2);
   await page.mouse.dblclick(at.x, at.y);
-  // The caret is a zero-width line, which Playwright never calls visible.
-  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // A double-click starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');
