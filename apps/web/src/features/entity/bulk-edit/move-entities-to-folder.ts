@@ -29,28 +29,32 @@ export function createMoveEntitiesToFolder(source: string) {
         name: entity.name || entity.id,
       }));
       const { id } = folder;
+      let queued: boolean;
       try {
-        if (id === null)
-          await remove.mutateAsync({ entities: named, parentSpan: span });
-        else
-          await move.mutateAsync({
-            entities: named,
-            project: { id, name: folder.name },
-            parentSpan: span,
-          });
+        ({ queued } =
+          id === null
+            ? await remove.mutateAsync({ entities: named, parentSpan: span })
+            : await move.mutateAsync({
+                entities: named,
+                project: { id, name: folder.name },
+                parentSpan: span,
+              }));
       } catch (error) {
         span.setAttr('move.outcome', 'failed');
         span.error(error);
         throw error;
       }
       span.setAttr('move.outcome', 'moved');
-      // An open file's menus read its folder from its metadata.
-      await recordDocumentFolderMove(
-        entities.flatMap((entity) =>
-          entity.type === 'document' ? [entity.id] : []
-        ),
-        folder
-      );
+      span.setAttr('move.queued', queued);
+      // An open file's menus read its folder from its metadata. A queued move
+      // can still be rejected, so those menus wait for the server's answer.
+      if (!queued)
+        await recordDocumentFolderMove(
+          entities.flatMap((entity) =>
+            entity.type === 'document' ? [entity.id] : []
+          ),
+          folder
+        );
 
       for (const entity of entities) {
         analytics.track('update_entity', {

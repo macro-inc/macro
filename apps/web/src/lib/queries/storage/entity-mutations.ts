@@ -168,6 +168,10 @@ export async function moveEntity(
   refreshAfterWrite(result);
 }
 
+/**
+ * `queued` says the durable queue holds the move: it hasn't committed and
+ * can still be rejected.
+ */
 export async function moveEntities(
   inputs: MoveEntityInput[],
   admissionTraceparent?: string,
@@ -223,7 +227,7 @@ export async function moveEntities(
         fireAndForget(refreshActiveGraphqlFoldersQueries(trace), 'folder-move');
     }
   }
-  return result.results;
+  return { results: result.results, queued: result.queued };
 }
 
 /** `trace` parents the list reads that follow the write. */

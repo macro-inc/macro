@@ -65,7 +65,8 @@ function loadedDocumentMetadataQueryOptions(loaded: DocumentMetadata) {
 /**
  * Metadata a load already read, kept current: while no fresher copy is
  * cached it is shown without asking again, and it is read again when a write
- * marks it stale. A folder move this client makes is written in directly.
+ * marks it stale. A committed folder move this client makes is written in
+ * directly.
  */
 export function useLiveDocumentMetadata(
   loaded: Accessor<DocumentMetadata>
@@ -77,10 +78,10 @@ export function useLiveDocumentMetadata(
 }
 
 /**
- * Writes a folder move this client made into the moved documents' cached
- * metadata. A read the move's invalidation started is dropped: a queued move
- * settles before it commits, so that read can still see the old folder. A
- * first read, with nothing cached to write into, keeps running.
+ * Writes a committed folder move this client made into the moved documents'
+ * cached metadata. A read already running is dropped, since it may have
+ * started before the move committed. A first read, with nothing cached to
+ * write into, keeps running.
  */
 export async function recordDocumentFolderMove(
   documentIds: readonly string[],
