@@ -52,6 +52,8 @@ pub enum AuditRecord {
         target: Option<String>,
         /// Why, for the commands that say.
         reason: Option<&'static str>,
+        /// It only checked and answered what it would do.
+        dry_run: bool,
     },
     /// How a command ended: `ok` or the `AdminError` kind.
     Finished {
