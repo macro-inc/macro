@@ -33,6 +33,11 @@ resolution and tighten-only in `src/domain/resolve.rs`.
   repoints by reference and deletes the left policy if nothing else uses it.
 - Macro has two bot ids; `MACRO_AI_BOT_ID` resolves through
   `MACRO_NEW_BOT_ID`'s row.
+- `inbound::handle_check` (mounted on DSS's `/documents`) refuses a
+  permission-gated run's request through a `Document`/`Task`/`Spreadsheet`
+  handle whose class isn't the document's real type (GRAMMAR Q4; switch
+  `domain::handle::HANDLE_TYPE_POLICY`). It trusts only the signed
+  `permission_gated` claim, never the handle header alone.
 - Targets are stored as `(target_type, target)` text keyed on catalog names:
   an SDK rename orphans a method entry, and the renamed method falls back to
   its entity × kind and kind entries (what to do instead is open).

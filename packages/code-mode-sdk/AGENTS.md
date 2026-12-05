@@ -30,6 +30,9 @@ From this directory, after `bun install --frozen-lockfile` at the root and in
 - Every entity needs exactly one `@routing` sentence ("Use when …; not …"), and
   every tag must sit inside an entity, or generation fails. `@agent` blocks form
   its guide (`packages/sdk-docs/src/render.ts`).
+- The bundle's entry is generated: `src/index.ts` plus `sdkReceivers`, the
+  class behind each kind-table receiver (`buildKindTable(...).runtime`),
+  which code execution's runtime backstop wraps.
 - `sdk-types.json` is what programs type-check against; Handlebars stays out of
   the routine fingerprint. Whole-program `@agent` examples are fenced
   `typescript`, typed with `CodeContext`, and checked by `crates/agent_code_mode`.
