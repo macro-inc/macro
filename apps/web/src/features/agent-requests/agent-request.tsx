@@ -8,14 +8,12 @@ import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { getBotDisplayName } from '@queries/messages/message-sender';
 import { useCurrentTeamQuery } from '@queries/team/teams';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
-import { passwordKeys } from '../passwords/queries/keys';
-import {
-  createPasswordSource,
-  passwordItemsQueryOptions,
-} from '../passwords/queries/source';
+import { createPasswordSource } from '../passwords/queries/source';
+import { readVaultList } from '../passwords/queries/vault-metadata';
 import {
   type AgentRequestsContext,
   AgentRequestsProvider,
@@ -28,6 +26,10 @@ import {
   createCredentialRequestClient,
   credentialRequestQueryOptions,
 } from './queries/credential-requests';
+import {
+  createItemNameQuery,
+  createPickerItemsQuery,
+} from './queries/vault-items';
 import { AgentRequestCard } from './views/agent-request-card';
 import { MobileAgentRequestCard } from './views/mobile/agent-request-card';
 
@@ -51,7 +53,7 @@ function read<T>(query: {
 
 /**
  * The viewer's vault scope, keyed as Passwords keys it (account, sign-in
- * session and team) so the item list shares the vault's cache entry.
+ * session and team).
  */
 function useViewerScope() {
   const account = useQueryAccount();
@@ -111,13 +113,11 @@ function createAppAgentRequestsContext(
       );
       return () => read(query);
     },
-    createVaultItems(enabled) {
-      const query = useQuery(() => ({
-        ...passwordItemsQueryOptions(scope.key, vault),
-        enabled: enabled(),
-      }));
-      return () => read(query);
-    },
+    // A team's vault id is its team's id.
+    createPickerItems: (query) =>
+      createPickerItemsQuery(getGraphqlSoupClient(), scope.teamId, query),
+    createItemName: (itemId) =>
+      createItemNameQuery(getGraphqlSoupClient(), scope.teamId, itemId),
     async answer(requestId, itemId) {
       const result = await requests.answer(requestId, itemId);
       settle(requestId, result);
@@ -131,9 +131,10 @@ function createAppAgentRequestsContext(
     async createItem(draft, operationId) {
       const saved = await vault.save(undefined, undefined, draft, operationId);
       if (saved.isErr()) return err('failed' as const);
-      await queryClient.invalidateQueries({
-        queryKey: passwordKeys.items(scope.key).queryKey,
-      });
+      // The save answered over REST: put the new item's metadata in the
+      // cache, and read the vault list for its new member, which the live
+      // updates would bring only while they are connected.
+      await readVaultList(getGraphqlSoupClient(), scope.teamId);
       return ok({ id: saved.value.id, name: saved.value.name });
     },
     async setTotp(itemId, key) {
@@ -163,7 +164,8 @@ function createWaitingContext(): AgentRequestsContext {
   const loading = (): Read<never> => ({ t: 'loading' });
   return {
     createRequestState: () => loading,
-    createVaultItems: () => loading,
+    createPickerItems: () => loading,
+    createItemName: () => () => undefined,
     answer: async () => err('failed'),
     decline: async () => err('failed'),
     createItem: async () => err('failed'),

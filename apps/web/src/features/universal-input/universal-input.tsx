@@ -20,6 +20,7 @@ import { DraftEditor } from './components/draft-editor';
 import type { InputSession } from './context/input-session';
 import { emptyDraft, fieldsSchema } from './core/input';
 import { createInferenceSource } from './inference';
+import { followDraftEdits } from './primitives/follow-draft-edits';
 import {
   createUniversalInput,
   type UniversalInputController,
@@ -68,12 +69,13 @@ function InputContent(props: {
   const inference = createInferenceSource(
     actions.taskDefinitions,
     surface,
-    telemetry.parent
+    telemetry.parent,
+    actions.eventTimeZone
   );
   onCleanup(inference.dispose);
   const controller = createUniversalInput({
     ...inference,
-    initialDraft: { ...emptyDraft(), text: session.text },
+    initialDraft: session.draft ?? { ...emptyDraft(), text: session.text },
     ...actions,
     observe: telemetry.observe,
     submit: (input) => telemetry.run(() => actions.submit(input)),
@@ -86,9 +88,14 @@ function InputContent(props: {
     },
   });
   setState(controller);
+  const onDraftEdit = followDraftEdits(controller, {
+    restored: session.draft !== undefined,
+    onTextChange: (text, edit) => session.onTextChange(text, edit),
+  });
   createEffect(controller.observeReady);
   createEffect(() => session.onSendingChange?.(controller.sending()));
   onCleanup(() => session.onSendingChange?.(false));
+  createEffect(() => session.onDraftChange?.(controller.draft()));
   createEffect(
     on(
       () => session.text,
@@ -130,12 +137,9 @@ function InputContent(props: {
             config={editor}
             text={controller.draft().text}
             disabled={controller.sending()}
-            onChange={(text) => {
-              if (controller.sending()) return;
-              controller.setText(text);
-              session.onTextChange(text);
-            }}
+            onChange={onDraftEdit}
             initialSelection={session.selection}
+            registerEscape={session.registerEscape}
             onSubmit={() =>
               fireAndForget(controller.submit(), 'universal-input')
             }

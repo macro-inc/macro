@@ -23,7 +23,8 @@ export function AgendaSessionRow(props: {
   timerSeconds?: number;
   onSelect: (element: HTMLElement) => void;
 }) {
-  const title = () => props.block.task?.title || t('calendar.untitledTask');
+  const title = () =>
+    props.block.task?.title || t('calendar.agendaUntitledTask');
   return (
     <div
       class="flex w-full max-w-2xl items-start gap-3 px-5 py-1"

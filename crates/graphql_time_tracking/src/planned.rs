@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use crate::{
     GraphqlTimeEntry, TimeTrackingGraphqlContext, bad_input, graphql_error,
-    inputs::{parse_date, parse_instant},
+    inputs::{parse_date, parse_instant, parse_optional_instant},
     objects::load_task,
 };
 
@@ -140,6 +140,7 @@ impl LogPlannedSessionInput {
 fn session_page_request(
     limit: Option<i32>,
     after: Option<&str>,
+    from: Option<&str>,
 ) -> async_graphql::Result<PlannedSessionPageRequest> {
     let limit = graphql_common::parse_limit(
         limit,
@@ -154,6 +155,7 @@ fn session_page_request(
                     .map_err(|_| bad_input("after is not a cursor this field returned"))
             })
             .transpose()?,
+        from: parse_optional_instant(from, "from")?,
     })
 }
 
@@ -354,8 +356,9 @@ pub async fn resolve_task_planned_sessions<E: SoupEntityEdges>(
     task_id: ID,
     limit: Option<i32>,
     after: Option<String>,
+    from: Option<String>,
 ) -> async_graphql::Result<GraphqlPlannedSessionPage<E>> {
-    let page = session_page_request(limit, after.as_deref())?;
+    let page = session_page_request(limit, after.as_deref(), from.as_deref())?;
     let listed = ctx
         .data::<TimeTrackingGraphqlContext>()?
         .0

@@ -245,6 +245,7 @@ fn build() -> Job {
             Step::new("Build the rollout CLI")
                 .run(include_str!("scripts/build_rollout_cli.sh"))
                 .id(BUILD_CLI.id())
+                .add_env(("CLI_PACKAGE", "hosted_runtimes"))
                 .add_env(("CLI_BIN", "image-upgrade"))
                 .add_env(("CLI_FEATURE", "image-upgrade-cli"))
                 .shell("bash"),

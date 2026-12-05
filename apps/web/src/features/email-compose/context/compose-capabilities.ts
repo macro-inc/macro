@@ -267,7 +267,11 @@ export interface EmailDelivery {
   queueActive?: (inboxId?: string) => boolean;
   /** Persisted locks, scoped to the composing surface's owner. */
   sendLocked?: (draftId: string | undefined) => boolean;
-  /** Durable sends on their way; cancelled, failed and scheduled sends are excluded. */
+  /**
+   * Durable sends on their way; cancelled, failed and scheduled sends are
+   * excluded. A send that leaves the queue before it was read delivered stays
+   * until a status check answers, and once more if it was delivered.
+   */
   outgoing?: () => OutgoingEmail[];
   /** Reports each change until the send is sent, fails, is cancelled, or leaves this device. */
   watchSend?(
@@ -377,6 +381,11 @@ export interface EmailComposeFeedback {
       options?: ComposeNoticeOptions
     ): number | undefined;
     alert(message: string, options?: ComposeNoticeOptions): number | undefined;
+    /** Work in progress, such as a send under way. */
+    loading(
+      message: string,
+      options?: ComposeNoticeOptions
+    ): number | undefined;
     dismiss(id: number): void;
   };
   /** A modal notice with a single acknowledgement; resolves when dismissed. */

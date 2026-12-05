@@ -69,25 +69,40 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
     let reading = ActivityLine::try_new("Reading the inbox").unwrap();
 
     let first = store
-        .write(&bot, &reading, ActivityKind::Working)
+        .write(&bot, &reading, ActivityKind::Working, None)
         .await
         .unwrap()
         .unwrap();
     let same = store
-        .write(&bot, &reading, ActivityKind::Working)
+        .write(&bot, &reading, ActivityKind::Working, None)
         .await
         .unwrap();
     let idle = store
-        .write(&bot, &reading, ActivityKind::Idle)
+        .write(&bot, &reading, ActivityKind::Idle, None)
         .await
         .unwrap()
         .unwrap();
 
+    let until = DateTime::parse_from_rfc3339("2026-12-04T10:10:00Z")
+        .unwrap()
+        .to_utc();
+    let listening = store
+        .write(&bot, &reading, ActivityKind::Idle, Some(until))
+        .await
+        .unwrap()
+        .unwrap();
+    let still_listening = store
+        .write(&bot, &reading, ActivityKind::Idle, Some(until))
+        .await
+        .unwrap();
+
+    assert_eq!(listening.listening_until, Some(until));
+    assert_eq!(still_listening, None);
     assert_eq!(first.line, reading);
     assert_eq!(first.kind, ActivityKind::Working);
     assert_eq!(same, None);
     assert_eq!(idle.kind, ActivityKind::Idle);
-    assert_eq!(store.read(&bot).await.unwrap(), Some(idle.clone()));
+    assert_eq!(store.read(&bot).await.unwrap(), Some(listening.clone()));
     // Notifications arrive in commit order: the unchanged write sent none.
     assert_eq!(
         heard.recv().await.unwrap(),
@@ -102,6 +117,14 @@ async fn a_line_is_written_and_announced_only_when_it_changed(pool: PgPool) {
         ActivityEvent::Changed(ActivityChange {
             user_id: bot.clone(),
             activity: idle,
+            traceparent: None,
+        })
+    );
+    assert_eq!(
+        heard.recv().await.unwrap(),
+        ActivityEvent::Changed(ActivityChange {
+            user_id: bot.clone(),
+            activity: listening,
             traceparent: None,
         })
     );
@@ -126,6 +149,7 @@ async fn the_team_agent_carries_its_last_line_until_its_seat_is_removed(pool: Pg
             &bot,
             &ActivityLine::try_new("Solving a CAPTCHA").unwrap(),
             ActivityKind::Working,
+            None,
         )
         .await
         .unwrap();
@@ -171,6 +195,7 @@ async fn a_listener_that_loses_its_connection_says_to_resync_and_hears_changes_a
             &bot,
             &ActivityLine::try_new("Back at it").unwrap(),
             ActivityKind::Working,
+            None,
         )
         .await
         .unwrap()

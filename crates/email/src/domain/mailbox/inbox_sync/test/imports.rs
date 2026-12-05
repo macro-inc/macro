@@ -962,3 +962,78 @@ async fn a_resync_that_gives_its_thread_a_label_reports_it_instead_of_a_reindex(
     );
     assert_eq!(published[0]["metadata"]["origin"], "provider_sync");
 }
+
+fn carrying(
+    labels: &[&str],
+    stored_catalog: &[&str],
+    thread_exists: bool,
+) -> (
+    InboxSyncService<fakes::Fake, fakes::Fake, fakes::Fake, fakes::Fake, fakes::Fake>,
+    fakes::Fake,
+) {
+    let (svc, fake) = setup();
+    {
+        let mut s = fake.0.lock().unwrap();
+        let mut message = received_message(LINK, THREAD);
+        message.labels = labels
+            .iter()
+            .map(|id| super::fakes::label(id).into())
+            .collect();
+        s.import.thread_exists = thread_exists;
+        s.import.fetched = Ok(Some(MessageWithCalendarParts {
+            message: message.clone(),
+            calendar_parts: vec![],
+        }));
+        s.import.thread_messages = Ok(vec![MessageWithCalendarParts {
+            message,
+            calendar_parts: vec![],
+        }]);
+        s.import.catalog = stored_catalog
+            .iter()
+            .map(|id| super::fakes::label(id).into())
+            .collect();
+        s.import.provider_catalog = Ok(vec![super::fakes::label("Label_new").into()]);
+    }
+    (svc, fake)
+}
+
+// When this fails, a message carrying a label made in Gmail since the last
+// catalog refresh is stored without that label.
+#[tokio::test]
+async fn a_message_with_a_label_the_stored_catalog_lacks_reads_gmails_catalog_before_it_is_stored()
+{
+    for thread_exists in [true, false] {
+        let (svc, fake) = carrying(&["INBOX", "Label_new"], &["INBOX"], thread_exists);
+        assert!(matches!(
+            svc.process(Ok(input(operation()))).await,
+            InboxSyncDisposition::DoneDelete
+        ));
+        let names = names(&fake.calls());
+        let stored = if thread_exists {
+            "insert_message"
+        } else {
+            "insert_thread"
+        };
+        let catalog = names.iter().position(|name| *name == "upsert_catalog");
+        let insert = names.iter().position(|name| *name == stored);
+        assert!(
+            catalog.is_some() && catalog < insert,
+            "thread_exists={thread_exists}: {names:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_message_with_known_or_system_labels_never_reads_gmails_catalog() {
+    for (labels, stored) in [
+        (&["INBOX", "Label_new"][..], &["INBOX", "Label_new"][..]),
+        (&["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"][..], &[][..]),
+    ] {
+        let (svc, fake) = carrying(labels, stored, true);
+        assert!(matches!(
+            svc.process(Ok(input(operation()))).await,
+            InboxSyncDisposition::DoneDelete
+        ));
+        assert!(!names(&fake.calls()).contains(&"provider_catalog"));
+    }
+}

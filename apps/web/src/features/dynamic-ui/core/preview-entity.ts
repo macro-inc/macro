@@ -47,3 +47,17 @@ export function previewEntity(entity: EntityRef): ItemEntity | undefined {
   if (type === 'channel') return { type, id: entity.id };
   return { type, id: entity.id };
 }
+
+/** A channel message (or a thread, by its root message) and its channel. */
+export type MessageTarget = { channelId: string; messageId: string };
+
+/**
+ * The message a ref names, when it names one with its channel: an items list
+ * shows such a ref as a message row rather than an unavailable one.
+ */
+export function messageTarget(entity: EntityRef): MessageTarget | undefined {
+  const preview = previewEntity(entity);
+  return preview?.type === 'channel' && preview.messageId
+    ? { channelId: preview.id, messageId: preview.messageId }
+    : undefined;
+}

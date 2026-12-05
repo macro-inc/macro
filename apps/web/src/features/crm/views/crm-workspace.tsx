@@ -19,9 +19,7 @@ import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-prese
 import { MobileFilterDrawer } from '@app/features/next-soup/soup-view/filters-bar/mobile-filter-drawer';
 import { SoupActiveFiltersBar } from '@app/features/next-soup/soup-view/filters-bar/soup-active-filters-bar';
 import { SoupFiltersBar } from '@app/features/next-soup/soup-view/filters-bar/soup-filters-bar';
-import { SoupViewContextGroup } from '@app/features/next-soup/soup-view/filters-bar/soup-view-context-group';
 import { SoupViewContextSort } from '@app/features/next-soup/soup-view/filters-bar/soup-view-context-sort';
-import { UnifiedFilterDropdown } from '@app/features/next-soup/soup-view/filters-bar/unified-filter-dropdown';
 import { useFilterRefinements } from '@app/features/next-soup/soup-view/filters-bar/use-filter-refinements';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -36,7 +34,7 @@ import {
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button, ButtonGroup, cn, Tooltip } from '@ui';
+import { Button, ButtonGroup, cn } from '@ui';
 import { Result } from 'neverthrow';
 import {
   createEffect,
@@ -77,7 +75,7 @@ import { CrmImport } from './import-companies';
 import { CrmItemDetail } from './item-detail';
 import { PipelineView } from './pipeline';
 import { CrmRecordDetail } from './record-detail';
-import { CompanyDisplayMenu, CompanyViewsMenu } from './saved-views-menu';
+import { CompanyViewsMenu } from './saved-views-menu';
 import {
   useCrmLists,
   useCurrentTeamQuery,
@@ -87,15 +85,14 @@ import {
 const CRM_ASIDE_PREFERENCE = 'crm';
 /**
  * What the desktop list header gives up, in order, when its actions would
- * overflow it: the view options, the Visibility label, Visibility itself, the
- * filters, then the title (the rail still marks the view). Create and Search
- * always stay.
+ * overflow it: the view options, the Visibility label, Visibility itself,
+ * then the title (the rail still marks the view). Create and Search always
+ * stay.
  */
 const HEADER_COLLAPSE_ORDER = [
   'viewOptions',
   'visibilityLabel',
   'visibility',
-  'filters',
   'title',
 ] as const;
 /** Where CRM saved a collapsed sidebar before it used the shell's preference. */
@@ -437,7 +434,6 @@ export function CrmWorkspaceView(props: {
         activeTab: id,
         filters,
         clientFilters: preset?.clientFilters,
-        groupBy: preset?.groupBy,
       },
       { keepSort: true }
     );
@@ -702,20 +698,6 @@ export function CrmWorkspaceView(props: {
                         <div
                           class={cn(
                             'contents',
-                            headerCollapsed('filters') && 'hidden'
-                          )}
-                        >
-                          <HeaderActionGroup label="Company filters" size="md">
-                            <UnifiedFilterDropdown
-                              grouped
-                              hideLabel
-                              variant="ghost"
-                            />
-                          </HeaderActionGroup>
-                        </div>
-                        <div
-                          class={cn(
-                            'contents',
                             headerCollapsed('viewOptions') && 'hidden'
                           )}
                         >
@@ -724,12 +706,6 @@ export function CrmWorkspaceView(props: {
                             size="md"
                           >
                             <SoupViewContextSort grouped />
-                            <SoupViewContextGroup
-                              grouped
-                              hideLabel
-                              variant="ghost"
-                            />
-                            <CompanyDisplayMenu grouped />
                             <Suspense>
                               <CompanyViewsMenu grouped hideLabel />
                             </Suspense>
@@ -804,17 +780,15 @@ export function CrmWorkspaceView(props: {
             <>
               <div class="flex h-12 min-w-0 shrink-0 items-center gap-3 px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2">
                 <CrmNavigationControls />
-                <Tooltip label="Back">
-                  <Button
-                    aria-label="Close settings"
-                    tooltip="Close settings"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={settings.close}
-                  >
-                    <ArrowLeftIcon class="size-4" />
-                  </Button>
-                </Tooltip>
+                <Button
+                  aria-label="Close settings"
+                  tooltip="Close settings"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={settings.close}
+                >
+                  <ArrowLeftIcon class="size-4" />
+                </Button>
                 <ViewSidebar.Title caret={false} class="h-7 flex-1">
                   Settings
                 </ViewSidebar.Title>

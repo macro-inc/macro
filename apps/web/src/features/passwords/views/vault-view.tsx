@@ -537,7 +537,7 @@ export function createFocusSelection(
   createEffect(() => {
     const current = focus();
     if (!current || current.focusRequestId === handledFocus) return;
-    if (!vault.items.isSuccess) return;
+    if (!vault.availableItems()) return;
     handledFocus = current.focusRequestId;
     const item = vault.loadedItems().find(({ id }) => id === current.itemId);
     if (item) vault.select(item);
@@ -602,8 +602,7 @@ export function VaultView(props: {
       });
     });
   });
-  usePending('passwords.items', () => vault.items.isLoading);
-  usePending('passwords.folders', () => vault.folders.isLoading);
+  usePending('passwords.vault', vault.listLoading);
 
   const destination = () => {
     const id = destinationFolder(vault.filter());
@@ -857,13 +856,13 @@ export function VaultView(props: {
                     />
                   </div>
                 </Match>
-                <Match when={vault.items.isPending}>
+                <Match when={vault.itemsPending()}>
                   <ViewSkeleton.Rows
                     label={t('passwords.loading')}
                     class="px-2"
                   />
                 </Match>
-                <Match when={vault.items.isError && !vault.items.data}>
+                <Match when={vault.itemsFailed()}>
                   <div class="flex flex-col items-start gap-2 p-4">
                     <p role="alert" class="text-sm">
                       {t('passwords.failed')}
@@ -871,7 +870,9 @@ export function VaultView(props: {
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => vault.items.refetch()}
+                      onClick={() =>
+                        fireAndForget(vault.refreshList(), 'passwords')
+                      }
                     >
                       {t('passwords.retry')}
                     </Button>
@@ -958,9 +959,7 @@ export function VaultView(props: {
         <ImportDialog
           items={vault.availableItems}
           folders={vault.loadedFolders}
-          refresh={async () => {
-            await Promise.all([vault.items.refetch(), vault.folders.refetch()]);
-          }}
+          refresh={vault.refreshList}
           onOpenFolder={(folderId) => {
             setImporting(false);
             selectFilter(folderId ? `folder:${folderId}` : 'all');

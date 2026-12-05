@@ -22,6 +22,14 @@ export default {
   recent: 'Recent',
   settings: 'Settings',
 
+  // A view's own navigation: the sidebar toggle, and back to the list
+  showSidebar: 'Show sidebar',
+  hideSidebar: 'Hide sidebar',
+  showNavigation: 'Show navigation',
+  hideNavigation: 'Hide navigation',
+  sidebar: 'Sidebar',
+  backToList: 'Back',
+
   // Go-to shortcuts
   goTo: 'Go to {{label}}',
   goToPage: 'Go to page',
@@ -60,7 +68,7 @@ export default {
   // Customize sidebar
   customizeSidebar: 'Customize sidebar',
   customizeSidebarDescription:
-    'Choose which apps appear in the sidebar and drag to reorder them. Home always stays first.',
+    'Choose which apps appear in the sidebar and drag to reorder them. Macro opens to the top app.',
   moveItemUp: 'Move {{label}} up',
   moveItemDown: 'Move {{label}} down',
   dragToReorder: 'Drag to reorder',

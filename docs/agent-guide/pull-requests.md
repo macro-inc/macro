@@ -204,8 +204,11 @@ submitted reviews override requests from those IDs. Older rows fill missing
 stored fields on their next sync. Read-time linked Macro users are not stored in
 Soup metadata and are not fetched through a second PR-record cache.
 
-Native stack metadata remains a provider-authorized service read, not client-written
-Soup metadata. Source-scoped Macro IDs and provider identities remain available in
-the service contract. Native stack updates revalidate live GitHub reads in the same
-repository. Derived branch-chain discovery remains absent because stored head/base
-fields have no traversal indexes.
+Native stack metadata is stored during GitHub sync and arrives with the Soup PR
+record; opening a PR does not fetch its stack from GitHub. The shared PR row stores
+provider identities, order, titles and states. Soup hydration resolves Macro IDs
+only within the record's source. Changed membership is published for affected PRs,
+including departed members, while unavailable provider reads retain stored facts.
+The PR page reads this server-owned field without a separate stack query. Derived
+branch-chain discovery remains absent because stored head/base fields have no
+traversal indexes.
