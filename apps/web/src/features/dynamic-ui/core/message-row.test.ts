@@ -81,6 +81,9 @@ describe('messageRow', () => {
     expect(snippetOf('static/audio')).toBe('Sent a voice memo');
     expect(snippetOf('document')).toBe('Sent a file');
     expect(snippetOf('static/image', 'document')).toBe('Sent 2 attachments');
+    // A shared channel or company isn't a file: it is only an attachment.
+    expect(snippetOf('crm_company')).toBe('Sent an attachment');
+    expect(snippetOf('static/image', 'channel')).toBe('Sent an attachment');
   });
 
   it('names the channel before the message itself loads', () => {

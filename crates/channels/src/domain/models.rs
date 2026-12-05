@@ -195,8 +195,11 @@ pub enum AttachmentKind {
     Video,
     /// A recorded voice memo (`static/audio`).
     VoiceMemo,
-    /// Anything else attached, such as an uploaded file or a document.
+    /// An uploaded file or a document (`document`).
     File,
+    /// Anything else shared as an attachment, such as a channel or a company.
+    /// A notification names it only as an attachment.
+    Other,
 }
 
 impl AttachmentKind {
@@ -206,7 +209,8 @@ impl AttachmentKind {
             Some(MessageReferenceKind::StaticImage) => Self::Image,
             Some(MessageReferenceKind::StaticVideo) => Self::Video,
             Some(MessageReferenceKind::StaticAudio) => Self::VoiceMemo,
-            _ => Self::File,
+            Some(MessageReferenceKind::Document) => Self::File,
+            _ => Self::Other,
         }
     }
 }

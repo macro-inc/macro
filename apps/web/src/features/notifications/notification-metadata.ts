@@ -53,19 +53,26 @@ const attachmentKindNames = (kind: MessageAttachmentKind) =>
     .exhaustive(() => ['a file', 'files'] as const);
 
 /**
- * What a message's attachments are, as a notification about it names them.
- * The notification service maps a message's attachments the same way.
+ * What a message's attachments are, as a notification about it names them, or
+ * null when one is something it can't name (a shared channel or company): the
+ * notification then says only that the message sent an attachment. The
+ * notification service maps a message's attachments the same way.
  */
 export function messageAttachmentKinds(
   attachments: readonly { entity_type: string }[]
-): MessageAttachmentKind[] {
-  return attachments.map(({ entity_type }) =>
-    match(entity_type)
+): MessageAttachmentKind[] | null {
+  const kinds: MessageAttachmentKind[] = [];
+  for (const { entity_type } of attachments) {
+    const kind = match(entity_type)
       .with('static/image', () => 'image' as const)
       .with('static/video', () => 'video' as const)
       .with('static/audio', () => 'voiceMemo' as const)
-      .otherwise(() => 'file' as const)
-  );
+      .with('document', () => 'file' as const)
+      .otherwise(() => undefined);
+    if (!kind) return null;
+    kinds.push(kind);
+  }
+  return kinds;
 }
 
 /** A channel message as its notification records it. */

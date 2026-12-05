@@ -263,15 +263,18 @@ fn secondary_channel_thread_entity(
     })
 }
 
-/// What a notification says a message attached.
-fn notified_attachment_kinds(kinds: &[AttachmentKind]) -> Vec<MessageAttachmentKind> {
+/// What a notification says a message attached, or `None` when it attached
+/// something it can't name (a shared channel or company): the notification
+/// then says only that the message sent an attachment.
+fn notified_attachment_kinds(kinds: &[AttachmentKind]) -> Option<Vec<MessageAttachmentKind>> {
     kinds
         .iter()
         .map(|kind| match kind {
-            AttachmentKind::Image => MessageAttachmentKind::Image,
-            AttachmentKind::Video => MessageAttachmentKind::Video,
-            AttachmentKind::VoiceMemo => MessageAttachmentKind::VoiceMemo,
-            AttachmentKind::File => MessageAttachmentKind::File,
+            AttachmentKind::Image => Some(MessageAttachmentKind::Image),
+            AttachmentKind::Video => Some(MessageAttachmentKind::Video),
+            AttachmentKind::VoiceMemo => Some(MessageAttachmentKind::VoiceMemo),
+            AttachmentKind::File => Some(MessageAttachmentKind::File),
+            AttachmentKind::Other => None,
         })
         .collect()
 }
@@ -281,7 +284,7 @@ fn to_channel_mention_metadata(mention: ChannelMentionNotification) -> ChannelMe
         message_content: mention.message_content,
         message_id: mention.message_id.to_string(),
         has_attachments: !mention.attachment_kinds.is_empty(),
-        attachment_kinds: Some(notified_attachment_kinds(&mention.attachment_kinds)),
+        attachment_kinds: notified_attachment_kinds(&mention.attachment_kinds),
         thread_id: mention.thread_id.map(|thread_id| thread_id.to_string()),
         sender_display_name: mention.sender.display_name().map(ToOwned::to_owned),
         common: to_common_metadata(mention.metadata),
@@ -412,9 +415,7 @@ where
                                 sender_display_name: sender.display_name().map(ToOwned::to_owned),
                                 message_content,
                                 has_attachments: !attachment_kinds.is_empty(),
-                                attachment_kinds: Some(notified_attachment_kinds(
-                                    &attachment_kinds,
-                                )),
+                                attachment_kinds: notified_attachment_kinds(&attachment_kinds),
                                 thread_parent_sender_id,
                                 common: to_common_metadata(metadata),
                                 sender_profile_picture_url,
@@ -453,9 +454,7 @@ where
                                 sender_display_name: sender.display_name().map(ToOwned::to_owned),
                                 message_content,
                                 has_attachments: !attachment_kinds.is_empty(),
-                                attachment_kinds: Some(notified_attachment_kinds(
-                                    &attachment_kinds,
-                                )),
+                                attachment_kinds: notified_attachment_kinds(&attachment_kinds),
                                 common: to_common_metadata(metadata),
                                 sender_profile_picture_url,
                             },

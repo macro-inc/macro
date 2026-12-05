@@ -94,7 +94,9 @@ as false, so its empty text stayed an empty row.
 ## Fix
 
 `channels` records each attachment's kind (image, video, voice memo, file) on
-the message event and the notification's `attachment_kinds`. Pushes, the
+the message event and the notification's `attachment_kinds`, and leaves the
+kinds out when the message shares something that isn't a file, such as a
+channel or a company. Pushes, the
 digest (`format_body`), inbox rows, Home cards and message snippets say what
 was sent ("Sent an image", "Sent 3 images", "Sent a video", "Sent 2
 attachments"). A notification without kinds says "Sent an attachment" when its

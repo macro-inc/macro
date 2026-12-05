@@ -49,8 +49,8 @@ import UserPlusIcon from '@icon/system/regular/user-plus.svg?component-solid';
 import { formatCalendarReminderTime } from '@notifications';
 import { channelPlace } from '@notifications/channel-place';
 import {
-  attachmentsPhrase,
   messageAttachmentKinds,
+  onlyAttachmentsSent,
   pingedBy,
   pingPlace,
   reactionText,
@@ -865,9 +865,10 @@ function threadCardText(item: InboxCardDisplayItem): {
   const metadata = item.notification?.notification_metadata;
   const location = channelLocation(item.entity);
 
-  const rootAttachments = attachmentsPhrase(
-    messageAttachmentKinds(item.entity.attachments)
-  );
+  const rootAttachments = onlyAttachmentsSent({
+    hasAttachments: item.entity.attachments.length > 0,
+    attachmentKinds: messageAttachmentKinds(item.entity.attachments),
+  });
 
   let content: string | undefined;
   let context: string | undefined;

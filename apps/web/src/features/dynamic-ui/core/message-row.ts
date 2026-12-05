@@ -63,6 +63,7 @@ export function messageRow(
       createdAt: message.created_at,
       snippet: channelMessagePreview({
         messageContent: message.content,
+        hasAttachments: message.attachments.length > 0,
         attachmentKinds: messageAttachmentKinds(message.attachments),
       }),
       threadId:

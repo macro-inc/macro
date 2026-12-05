@@ -39,15 +39,16 @@ fn reference_lookup_types_include_email_aliases_for_threads() {
 }
 
 #[test]
-fn attachment_kinds_name_media_and_call_anything_else_a_file() {
+fn attachment_kinds_name_media_and_files_and_nothing_else() {
     assert_eq!(AttachmentKind::of("static/image"), AttachmentKind::Image);
     assert_eq!(AttachmentKind::of("static/video"), AttachmentKind::Video);
     assert_eq!(
         AttachmentKind::of("static/audio"),
         AttachmentKind::VoiceMemo
     );
-    for other in ["document", "project", "something/new"] {
-        assert_eq!(AttachmentKind::of(other), AttachmentKind::File, "{other}");
+    assert_eq!(AttachmentKind::of("document"), AttachmentKind::File);
+    for other in ["channel", "project", "crm_company", "something/new"] {
+        assert_eq!(AttachmentKind::of(other), AttachmentKind::Other, "{other}");
     }
 }
 
