@@ -1379,11 +1379,11 @@ jobs:
           # cache_wasm_version <commit>: the `version` of the client cache wasm package
           # at that commit ("none" before the package existed).
           cache_wasm_version() {
-            # Older commits use the package name in either of the former client groups.
-            local previous=${CACHE_WASM_MANIFEST/cache_wasm/cache-wasm}
+            # Older commits have it in a former client group, under the package name.
             { git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
-              || git show "$1:$previous" 2>/dev/null \
-              || git show "$1:${previous/clients/client}" 2>/dev/null; } \
+              || git show "$1:crates/clients/cache_wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/clients/cache-wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/client/cache-wasm/Cargo.toml" 2>/dev/null; } \
               | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none
           }
 
@@ -1567,11 +1567,11 @@ jobs:
           # cache_wasm_version <commit>: the `version` of the client cache wasm package
           # at that commit ("none" before the package existed).
           cache_wasm_version() {
-            # Older commits use the package name in either of the former client groups.
-            local previous=${CACHE_WASM_MANIFEST/cache_wasm/cache-wasm}
+            # Older commits have it in a former client group, under the package name.
             { git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
-              || git show "$1:$previous" 2>/dev/null \
-              || git show "$1:${previous/clients/client}" 2>/dev/null; } \
+              || git show "$1:crates/clients/cache_wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/clients/cache-wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/client/cache-wasm/Cargo.toml" 2>/dev/null; } \
               | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none
           }
 

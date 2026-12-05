@@ -23,14 +23,12 @@ import { pathToFileURL } from 'node:url';
 
 export const tauriPath = 'apps/web/tauri';
 export const cacheWasmManifest = 'crates/local_cache/cache_wasm/Cargo.toml';
-const previousCacheWasmManifest = cacheWasmManifest.replace(
-  'cache_wasm',
-  'cache-wasm'
-);
+// Where the manifest lived before (the base branch may still have it there).
 const cacheWasmManifests = [
   cacheWasmManifest,
-  previousCacheWasmManifest,
-  previousCacheWasmManifest.replace('/clients/', '/client/'),
+  'crates/clients/cache_wasm/Cargo.toml',
+  'crates/clients/cache-wasm/Cargo.toml',
+  'crates/client/cache-wasm/Cargo.toml',
 ];
 export const androidExclude =
   /(^|\/)(ios|macos|linux|windows|apple)([_./-]|$)|(^|\/)desktop([./-]|$)|\.(ios|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix\//;

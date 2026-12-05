@@ -296,7 +296,7 @@ describe('PR Android version enforcement', () => {
       );
       commit();
       const base = git('rev-parse', 'HEAD');
-      mkdirSync(join(cwd, 'crates', 'clients'), { recursive: true });
+      mkdirSync(join(cwd, 'crates', 'local_cache'), { recursive: true });
       git('mv', previousDir, 'crates/local_cache/cache_wasm');
       commit();
       expect(checkAndroidVersion({ cwd, base })).toContain(
