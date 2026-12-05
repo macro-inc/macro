@@ -34,6 +34,11 @@ pub const ACCESS_CACHE_TTL: Duration = Duration::from_secs(5);
 /// listing the entity's accessors.
 pub const EXACT_CHECK_MAX: usize = 8;
 
+/// Waits between attempts to resolve an audience; one more attempt than
+/// waits. A lookup that still fails is never read as "nobody": callers close
+/// the streams that would have received the event, so clients resume.
+const RESOLVE_RETRY_BACKOFF: [Duration; 2] = [Duration::from_millis(50), Duration::from_millis(250)];
+
 /// Cache size past which expired entries are swept on insert.
 const SWEEP_THRESHOLD: usize = 10_000;
 
@@ -286,6 +291,29 @@ where
             accessor_count: memo.accessor_count,
             cache_hit: memo.cache_hit,
         })
+    }
+
+    /// [`Self::resolve`], retried with a short backoff
+    /// ([`RESOLVE_RETRY_BACKOFF`]) while its lookups fail. The last error is
+    /// returned when every attempt fails.
+    pub async fn resolve_retrying(
+        &self,
+        audience: &Audience,
+        candidates: &[Candidate<'_>],
+    ) -> Result<Resolution, Report> {
+        let mut waits = RESOLVE_RETRY_BACKOFF.iter();
+        loop {
+            match self.resolve(audience, candidates).await {
+                Ok(resolution) => return Ok(resolution),
+                Err(error) => match waits.next() {
+                    Some(wait) => {
+                        tracing::warn!(error = ?error, retry_in_ms = wait.as_millis(), "failed to resolve an event's audience; retrying");
+                        tokio::time::sleep(*wait).await;
+                    }
+                    None => return Err(error),
+                },
+            }
+        }
     }
 
     /// Choose, once per entity in the audience, between exact checks and the

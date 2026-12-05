@@ -174,7 +174,11 @@ where
                     preview: matched.preview,
                 })
                 .collect();
-            let admitted = match self.resolver.resolve(&public.audience, &candidates).await {
+            let admitted = match self
+                .resolver
+                .resolve_retrying(&public.audience, &candidates)
+                .await
+            {
                 Ok(resolution) => {
                     if let Some(count) = resolution.accessor_count {
                         span.record("accessor_count", count);
@@ -185,13 +189,19 @@ where
                     resolution.admitted
                 }
                 Err(error) => {
-                    // Nobody can be shown to be in the audience: drop the
-                    // event for this resolution. The streams stay open.
+                    // Nobody can be shown to be in the audience, or out of
+                    // it. A stream never stays open past an event it may have
+                    // missed: each one that could have received it closes as
+                    // lagged, and a resuming client replays it, with access
+                    // resolved again then.
                     tracing::error!(
                         error = ?error,
                         streams = matches.len(),
-                        "failed to resolve an event's audience; dropping the event"
+                        "failed to resolve an event's audience; closing the streams it may reach"
                     );
+                    for matched in &matches {
+                        self.registry.close(matched.id, CloseReason::Lagged);
+                    }
                     span.record("delivered", 0);
                     return;
                 }

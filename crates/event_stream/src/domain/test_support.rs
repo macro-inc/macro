@@ -44,6 +44,8 @@ pub const CHANNEL: &str = "0193b3a0-0000-7000-8000-0000000c4a11";
 pub struct AccessState {
     pub accessors: HashMap<(EntityType, String), Vec<String>>,
     pub fail: bool,
+    /// Fail this many more lookups, then answer.
+    pub fail_times: usize,
 }
 
 #[derive(Clone, Default)]
@@ -78,7 +80,12 @@ impl FakeAccess {
     }
 
     fn check(&self) -> Result<(), AccessLookupError> {
-        if self.state.lock().unwrap().fail {
+        let mut state = self.state.lock().unwrap();
+        if state.fail_times > 0 {
+            state.fail_times -= 1;
+            return Err(AccessLookupError::Failed(rootcause::report!("access blip")));
+        }
+        if state.fail {
             return Err(AccessLookupError::Failed(rootcause::report!("access down")));
         }
         Ok(())

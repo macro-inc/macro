@@ -61,8 +61,10 @@ turns it into an `event: heartbeat` on every stream.
 - Metrics (`src/metrics.rs`, global OTel meter): `events.stream.open`,
   `events.stream.closes{reason}`, `events.stream.fan_out_lag`,
   `events.log.append_lag`, `events.stream.tail_gaps`. No ids as attributes.
-- An audience resolution error drops that event for those streams; it never
-  closes them. Upstream is at most once (no outbox); SSE is at least once
+- An audience lookup that fails is retried twice (50 ms, 250 ms); if it
+  still fails, every stream the event may reach (and a replaying stream)
+  closes as `lagged` instead of skipping it, so resuming clients replay it.
+  Upstream is at most once (no outbox); SSE is at least once
   within the replay window when the client resumes with its cursor.
 - `channel.participant_removed` is `Entity` only (unchanged behaviour of a
   stable event): the removed user no longer has access, so neither streams nor

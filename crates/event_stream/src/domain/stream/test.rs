@@ -101,6 +101,32 @@ async fn replay_resolves_access_at_replay_time() {
     assert_eq!(next_id(&mut stream).await, None);
 }
 
+/// A replayed event whose access cannot be resolved closes the stream as
+/// lagged at the event before it, never skipping it: the client resumes from
+/// its last cursor and gets the event once access answers.
+#[tokio::test(start_paused = true)]
+async fn replay_closes_as_lagged_when_access_cannot_be_resolved() {
+    let (harness, reader) = flagged();
+    let start = harness.publish(doc_event("document.created")).await;
+    harness.publish(doc_event("document.updated")).await;
+    harness.access.state.lock().unwrap().fail = true;
+
+    let mut stream = harness
+        .open(
+            person(&reader),
+            WebhookScope::User,
+            filter(&["document.updated"]),
+            Some(start.to_string()),
+        )
+        .await
+        .unwrap();
+
+    match stream.next_now().await {
+        Some(StreamItem::Control(ControlEvent::Lagged { .. })) => {}
+        other => panic!("expected a lagged close, got {other:?}"),
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_cursor_older_than_the_window_is_refused() {
     let (harness, reader) = flagged();

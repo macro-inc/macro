@@ -664,14 +664,16 @@ where
         let admitted = match self
             .service
             .resolver
-            .resolve(&public.audience, &[candidate])
+            .resolve_retrying(&public.audience, &[candidate])
             .await
         {
             Ok(resolution) => resolution.admitted.first().copied().unwrap_or(false),
             Err(error) => {
-                // As at fan-out: the event is dropped, the stream continues.
-                tracing::error!(error = ?error, stream.id = self.id, "failed to resolve access during replay; dropping the event");
-                false
+                // As at fan-out: never continue past an event the stream may
+                // have missed. It closes as lagged, before this entry, so a
+                // resuming client replays it.
+                tracing::error!(error = ?error, stream.id = self.id, "failed to resolve access during replay; closing the stream");
+                return Err(Stop::Closed(CloseReason::Lagged));
             }
         };
         Ok(admitted.then(|| Delivery {

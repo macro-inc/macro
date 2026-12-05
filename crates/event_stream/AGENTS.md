@@ -37,4 +37,5 @@ ship `Preview`. Access-changing events return an `Invalidation`
 - The writer's kill switch stops every live stream (agent triggers, DMs, mail
   included); webhooks are unaffected.
 - Link-share viewers are never in an audience; a bot listens as its acting
-  user. An audience resolution error drops the event, never the stream.
+  user. A failed audience lookup is retried, then closes the streams it may
+  reach as `lagged`; never skip an event on an open stream.

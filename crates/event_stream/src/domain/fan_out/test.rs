@@ -707,15 +707,39 @@ async fn an_event_no_stream_filters_for_costs_no_access_lookup() {
     assert_eq!(harness.access.exact_calls.load(Ordering::SeqCst), 0);
 }
 
+/// A lookup that keeps failing never reads as "nobody": every stream the
+/// event may reach closes as lagged, flagged or not, so a resuming client
+/// replays it with access resolved again. Streams it could not reach stay.
 #[tokio::test(start_paused = true)]
-async fn a_failed_access_lookup_drops_the_event_and_keeps_the_stream() {
+async fn a_failed_access_lookup_closes_the_streams_it_may_reach() {
     let harness = Harness::default();
     let listener = user("listener@example.com");
+    let flagged = user("flagged@example.com");
+    let bystander = user("bystander@example.com");
+    harness.preview.enable(&flagged);
     let mut stream = harness
         .open(
             person(&listener),
             WebhookScope::User,
             filter(&["message.posted"]),
+            None,
+        )
+        .await
+        .unwrap();
+    let mut flagged_stream = harness
+        .open(
+            person(&flagged),
+            WebhookScope::User,
+            filter(&["message.posted"]),
+            None,
+        )
+        .await
+        .unwrap();
+    let mut other_stream = harness
+        .open(
+            person(&bystander),
+            WebhookScope::User,
+            filter(&["document.created"]),
             None,
         )
         .await
@@ -729,22 +753,65 @@ async fn a_failed_access_lookup_drops_the_event_and_keeps_the_stream() {
         ))
         .await;
 
-    assert_eq!(stream.next_event_name().await, None);
+    assert_eq!(
+        stream.next_event_name().await.as_deref(),
+        Some("control:lagged")
+    );
+    assert_eq!(
+        flagged_stream.next_event_name().await.as_deref(),
+        Some("control:lagged")
+    );
+    assert_eq!(other_stream.next_event_name().await, None);
 
+    // The unmatched stream stays open and hears what it filters for.
     harness.access.state.lock().unwrap().fail = false;
     harness
         .access
+        .grant(EntityType::Document, DOC, bystander.as_ref());
+    harness
+        .publish(public(
+            event("document.created", "document", DOC),
+            entity(EntityType::Document, DOC),
+        ))
+        .await;
+    assert_eq!(
+        other_stream.next_event_name().await.as_deref(),
+        Some("document.created")
+    );
+}
+
+/// A lookup that fails briefly and then answers is retried: the event is
+/// delivered and the stream stays open.
+#[tokio::test(start_paused = true)]
+async fn a_transient_access_failure_is_retried_and_delivers() {
+    let harness = Harness::default();
+    let listener = user("listener@example.com");
+    harness
+        .access
         .grant(EntityType::Channel, CHANNEL, listener.as_ref());
+    let mut stream = harness
+        .open(
+            person(&listener),
+            WebhookScope::User,
+            filter(&["message.posted"]),
+            None,
+        )
+        .await
+        .unwrap();
+    harness.access.state.lock().unwrap().fail_times = 2;
+
     harness
         .publish(public(
             event("message.posted", "channel", CHANNEL),
             entity(EntityType::Channel, CHANNEL),
         ))
         .await;
+
     assert_eq!(
         stream.next_event_name().await.as_deref(),
         Some("message.posted")
     );
+    assert_eq!(harness.access.state.lock().unwrap().fail_times, 0);
 }
 
 #[tokio::test(start_paused = true)]

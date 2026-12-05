@@ -61,9 +61,10 @@ delivers. Subscribers are:
   (`resolve_audience_and_enqueue` in `crates/webhook/src/domain/ingestion.rs`).
 
 A lookup that cannot answer (an unsupported entity type) admits nobody
-(`crates/event_stream/src/domain/access.rs`), and a resolution error drops
-that event for those subscribers without closing their streams
-(`crates/event_stream/src/domain/fan_out.rs`).
+(`crates/event_stream/src/domain/access.rs`). A lookup that fails is retried
+briefly (`resolve_retrying`); if it still fails, every stream the event may
+reach closes as `lagged` rather than skip it, so a resuming client replays it
+(`crates/event_stream/src/domain/fan_out.rs`, and replay in `stream.rs`).
 
 ### Link-share viewers are excluded
 
