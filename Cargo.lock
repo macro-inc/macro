@@ -1009,7 +1009,6 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
- "teammates_control",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
