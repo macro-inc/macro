@@ -16,7 +16,6 @@ use super::{
     },
     ports::{WebhookError, WebhookRepo, WebhookService, WebhookValidationClient},
 };
-use crate::ingestion::NoPreview;
 use chrono::Utc;
 use event_stream_core::ports::PreviewFlag;
 use macro_event_broker_core::MacroEventBroker;
@@ -27,6 +26,16 @@ use url::Url;
 const MAX_NAME_LEN: usize = 128;
 const MAX_NAMESPACE_LEN: usize = 128;
 const VALIDATION_EVENT_NAME: &str = "webhook.validation.test";
+
+/// A [`PreviewFlag`] no user has.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoPreview;
+
+impl PreviewFlag for NoPreview {
+    async fn enabled_for(&self, _user: &MacroUserIdStr<'static>) -> bool {
+        false
+    }
+}
 
 /// Webhook service implementation.
 #[derive(Debug)]
