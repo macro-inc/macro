@@ -387,9 +387,7 @@ export function createDriveShareProvenanceSource(options: {
       // A missing edge settles the row only in a whole answer, and clears
       // its label: an error can null the edge of a row that was shared.
       settled = result.error
-        ? new Set(
-            [...answered].flatMap(([key, entry]) => (entry ? [key] : []))
-          )
+        ? new Set([...answered].flatMap(([key, entry]) => (entry ? [key] : [])))
         : new Set(batch.map((entry) => entry.key));
       setAnswers((previous) => {
         const next = new Map(previous);

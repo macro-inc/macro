@@ -212,11 +212,14 @@ const teamLabel = (id: string, teamName: string): DriveShareProvenance => ({
 
 describe('createDriveShareProvenanceSource, from the cache', () => {
   it('shows cached answers at once and the server answer when it lands', async () => {
-    const view = setup(databases(2), read, async () =>
-      new Map([
-        ['database:db-0', teamLabel('db-0', 'Cached')],
-        ['database:db-1', null],
-      ])
+    const view = setup(
+      databases(2),
+      read,
+      async () =>
+        new Map([
+          ['database:db-0', teamLabel('db-0', 'Cached')],
+          ['database:db-1', null],
+        ])
     );
     await settle();
     // Both rows have an answer, so nothing waits on the server read.
@@ -259,8 +262,10 @@ describe('createDriveShareProvenanceSource, from the cache', () => {
   });
 
   it('waits only on rows the cache has no answer for', async () => {
-    const view = setup(databases(2), read, async () =>
-      new Map([['database:db-0', null]])
+    const view = setup(
+      databases(2),
+      read,
+      async () => new Map([['database:db-0', null]])
     );
     await settle();
     expect(view.source.isLoading()).toBe(true);
