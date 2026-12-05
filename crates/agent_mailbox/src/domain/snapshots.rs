@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::domain::models::{AgentMailboxError, MailMessage, ProviderMessageId};
 use crate::domain::ports::{
-    AgentDirectory, AgentMailboxRepository, ChannelParticipants, MailProvider,
+    AgentDirectory, AgentMailboxRepository, ChannelParticipants, MailChanges, MailProvider,
     MailSnapshotRepository, OwnMail, TeammatesRollout,
 };
 use crate::domain::service::AgentMailboxService;
@@ -303,13 +303,14 @@ where
     }
 }
 
-impl<Repository, Provider, Directory, Rollout> OwnMail
-    for AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes> OwnMail
+    for AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     async fn read_own_message(
         &self,
