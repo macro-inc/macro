@@ -624,7 +624,8 @@ existing workspace intact when the flag is off.
   ranked list of every folder you own or that is shared with you, and Esc or
   the button brings the sidebar back. A folder that shares its name with
   another shows its parent path, or its owner (**My folders** for yours) when
-  it is top-level; hovering or focusing a nested folder shows its full path.
+  it is top-level. Hovering or focusing a nested folder shows its full path
+  when the row doesn't show all of it.
   **Search Drive** is the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
