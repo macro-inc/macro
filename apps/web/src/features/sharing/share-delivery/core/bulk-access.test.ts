@@ -1,0 +1,374 @@
+import { err, ok } from 'neverthrow';
+import { describe, expect, it } from 'vitest';
+import {
+  type AccessItem,
+  type AccessOutcome,
+  failedItems,
+  foldAccessRetry,
+  type ItemAccess,
+  type ItemAccessChange,
+  planAccessChange,
+  readItemAccess,
+  recipientKey,
+  summarizeAccess,
+  summarizeAccessChange,
+} from './bulk-access';
+import { type ChannelAccessLevel, itemKey, type ShareKind } from './share-item';
+
+const OWNER = 'macro|owner@example.com';
+
+const access = (overrides: Partial<ItemAccess> = {}): ItemAccess => ({
+  channels: new Map(),
+  people: new Map(),
+  link: undefined,
+  team: false,
+  ...overrides,
+});
+
+const loaded = (
+  id: string,
+  overrides: Partial<ItemAccess> = {},
+  kind: ShareKind = 'document'
+): AccessItem => ({
+  kind,
+  id,
+  name: id,
+  state: { t: 'loaded', access: access(overrides) },
+});
+
+const notOwned = (id: string): AccessItem => ({
+  kind: 'document',
+  id,
+  name: id,
+  state: { t: 'not-owner' },
+});
+
+const channels = (
+  ...entries: [string, ChannelAccessLevel][]
+): ReadonlyMap<string, ChannelAccessLevel> => new Map(entries);
+
+const key = (id: string, kind: ShareKind = 'document') => itemKey({ kind, id });
+
+describe('readItemAccess', () => {
+  it('keeps channels, direct grants, link and team access', () => {
+    const read = readItemAccess(
+      'document',
+      {
+        channelSharePermissions: [
+          { channel_id: 'team-channel', access_level: 'edit' },
+          { channel_id: 'dm', access_level: 'view' },
+        ],
+        linkShare: 'PUBLIC',
+        teamShareAccessLevel: 'comment',
+      },
+      [{ userId: 'macro|guest@example.com', accessLevel: 'comment' }],
+      OWNER
+    );
+
+    expect(read).toEqual(
+      access({
+        channels: channels(['team-channel', 'edit'], ['dm', 'view']),
+        people: new Map([['macro|guest@example.com', 'comment']]),
+        link: 'PUBLIC',
+        team: true,
+      })
+    );
+  });
+
+  it('never lists the owner as a person with access', () => {
+    const read = readItemAccess(
+      'document',
+      null,
+      [
+        { userId: OWNER, accessLevel: 'owner' },
+        { userId: OWNER, accessLevel: 'edit' },
+      ],
+      OWNER
+    );
+
+    expect(read.people.size).toBe(0);
+  });
+
+  it('ignores settings the kind cannot change here', () => {
+    const policy = {
+      channelSharePermissions: [{ channel_id: 'c1', access_level: 'view' }],
+      linkShare: 'PUBLIC',
+      teamShareAccessLevel: 'view',
+    };
+    const grants = [{ userId: 'macro|guest@example.com', accessLevel: 'view' }];
+
+    expect(readItemAccess('project', policy, grants, OWNER).link).toBe(
+      undefined
+    );
+    expect(readItemAccess('email', policy, grants, OWNER)).toMatchObject({
+      link: undefined,
+      team: false,
+    });
+    const form = readItemAccess('form', policy, grants, OWNER);
+    expect(form.channels.size).toBe(1);
+    expect(form.people.size).toBe(0);
+  });
+
+  it('treats no team level as team access off', () => {
+    expect(
+      readItemAccess('document', { teamShareAccessLevel: null }, [], OWNER).team
+    ).toBe(false);
+  });
+});
+
+describe('summarizeAccess', () => {
+  it('reports a recipient and link scope shared by every item', () => {
+    const shared = {
+      channels: channels(['c1', 'edit']),
+      link: 'PUBLIC' as const,
+    };
+    const summary = summarizeAccess([
+      loaded('a', shared),
+      loaded('b', shared),
+      loaded('c', shared),
+    ]);
+
+    expect(summary).toMatchObject({ total: 3, loaded: 3, loading: false });
+    expect(summary.recipients).toEqual([
+      {
+        recipient: { t: 'channel', id: 'c1' },
+        key: recipientKey({ t: 'channel', id: 'c1' }),
+        items: [key('a'), key('b'), key('c')],
+        level: 'edit',
+      },
+    ]);
+    expect(summary.link).toEqual({
+      applicable: 3,
+      on: [key('a'), key('b'), key('c')],
+      scope: 'PUBLIC',
+    });
+    expect(summary.team).toEqual({ applicable: 3, on: [] });
+    expect(summary.shared).toEqual([key('a'), key('b'), key('c')]);
+  });
+
+  it('counts a recipient on 3 of 5 items, most widely shared first', () => {
+    const summary = summarizeAccess([
+      loaded('a', { channels: channels(['c1', 'view']), link: 'PUBLIC' }),
+      loaded('b', {
+        channels: channels(['c1', 'edit'], ['c2', 'view']),
+        link: 'TEAM',
+      }),
+      loaded('c', { channels: channels(['c1', 'view']), team: true }),
+      loaded('d'),
+      loaded('e', { people: new Map([['macro|guest@example.com', 'view']]) }),
+    ]);
+
+    expect(
+      summary.recipients.map(({ recipient, items, level }) => ({
+        recipient,
+        count: items.length,
+        level,
+      }))
+    ).toEqual([
+      { recipient: { t: 'channel', id: 'c1' }, count: 3, level: 'mixed' },
+      { recipient: { t: 'channel', id: 'c2' }, count: 1, level: 'view' },
+      {
+        recipient: { t: 'person', id: 'macro|guest@example.com' },
+        count: 1,
+        level: 'view',
+      },
+    ]);
+    expect(summary.link).toEqual({
+      applicable: 5,
+      on: [key('a'), key('b')],
+      scope: 'mixed',
+    });
+    expect(summary.team).toEqual({ applicable: 5, on: [key('c')] });
+    expect(summary.shared).toEqual([key('a'), key('b'), key('c'), key('e')]);
+  });
+
+  it('leaves items the viewer cannot change out of every count', () => {
+    const items = [
+      loaded('a', { channels: channels(['c1', 'view']), link: 'PUBLIC' }),
+      notOwned('b'),
+      loaded('c', { channels: channels(['c1', 'view']) }),
+      notOwned('d'),
+      loaded('e'),
+    ];
+    const summary = summarizeAccess(items);
+
+    expect(summary.total).toBe(5);
+    expect(summary.loaded).toBe(3);
+    expect(summary.locked.map(({ id }) => id)).toEqual(['b', 'd']);
+    expect(summary.recipients[0]?.items).toEqual([key('a'), key('c')]);
+    expect(summary.link.applicable).toBe(3);
+    expect(
+      planAccessChange(items, { t: 'restrict' }).map(({ item }) => item.id)
+    ).toEqual(['a', 'c']);
+  });
+
+  it('counts only kinds with link or team sharing as applicable', () => {
+    const summary = summarizeAccess([
+      loaded('doc', { link: 'TEAM', team: true }),
+      loaded('folder', {}, 'project'),
+      loaded('thread', {}, 'email'),
+    ]);
+
+    expect(summary.link.applicable).toBe(1);
+    expect(summary.team.applicable).toBe(2);
+  });
+
+  it('reports items still loading, unreadable or unsupported', () => {
+    const summary = summarizeAccess([
+      { kind: 'document', id: 'a', name: 'a', state: { t: 'loading' } },
+      { kind: 'document', id: 'b', name: 'b', state: { t: 'failed' } },
+      { kind: 'foreign', id: 'c', name: 'c', state: { t: 'unsupported' } },
+    ]);
+
+    expect(summary.loading).toBe(true);
+    expect(summary.loaded).toBe(0);
+    expect(summary.failed.map(({ id }) => id)).toEqual(['b']);
+    expect(summary.locked.map(({ id }) => id)).toEqual(['c']);
+  });
+});
+
+describe('planAccessChange', () => {
+  const items = [
+    loaded('a', {
+      channels: channels(['c1', 'view'], ['c2', 'edit']),
+      people: new Map([['macro|guest@example.com', 'view']]),
+      link: 'PUBLIC',
+      team: true,
+    }),
+    loaded('b', { channels: channels(['c2', 'view']) }),
+    loaded('c'),
+  ];
+
+  it('removes a recipient only from the items that have it', () => {
+    expect(
+      planAccessChange(items, {
+        t: 'remove',
+        recipient: { t: 'channel', id: 'c2' },
+      })
+    ).toEqual([
+      {
+        item: { kind: 'document', id: 'a' },
+        name: 'a',
+        channels: ['c2'],
+        people: [],
+        linkOff: false,
+        teamOff: false,
+      },
+      {
+        item: { kind: 'document', id: 'b' },
+        name: 'b',
+        channels: ['c2'],
+        people: [],
+        linkOff: false,
+        teamOff: false,
+      },
+    ]);
+  });
+
+  it('removes a person granted directly', () => {
+    const [change, ...rest] = planAccessChange(items, {
+      t: 'remove',
+      recipient: { t: 'person', id: 'macro|guest@example.com' },
+    });
+
+    expect(rest).toEqual([]);
+    expect(change).toMatchObject({
+      item: { id: 'a' },
+      channels: [],
+      people: ['macro|guest@example.com'],
+    });
+  });
+
+  it('turns off link and team sharing only where it is on', () => {
+    expect(planAccessChange(items, { t: 'link-off' })).toEqual([
+      expect.objectContaining({ name: 'a', linkOff: true, teamOff: false }),
+    ]);
+    expect(planAccessChange(items, { t: 'team-off' })).toEqual([
+      expect.objectContaining({ name: 'a', linkOff: false, teamOff: true }),
+    ]);
+  });
+
+  it('restricts every item to its owner', () => {
+    expect(planAccessChange(items, { t: 'restrict' })).toEqual([
+      {
+        item: { kind: 'document', id: 'a' },
+        name: 'a',
+        channels: ['c1', 'c2'],
+        people: ['macro|guest@example.com'],
+        linkOff: true,
+        teamOff: true,
+      },
+      expect.objectContaining({ name: 'b', channels: ['c2'] }),
+    ]);
+  });
+
+  it('limits a retry to the items it names', () => {
+    expect(
+      planAccessChange(items, { t: 'restrict' }, new Set([key('b')])).map(
+        ({ name }) => name
+      )
+    ).toEqual(['b']);
+  });
+});
+
+describe('summarizeAccessChange', () => {
+  const change = (id: string): ItemAccessChange => ({
+    item: { kind: 'document', id },
+    name: id,
+    channels: ['c1'],
+    people: [],
+    linkOff: false,
+    teamOff: false,
+  });
+  const action = {
+    t: 'remove',
+    recipient: { t: 'channel', id: 'c1' },
+  } as const;
+
+  it('separates the items that changed from those that failed', () => {
+    const outcome = summarizeAccessChange(action, [
+      { change: change('a'), result: ok(undefined) },
+      { change: change('b'), result: err({ kind: 'not-allowed' }) },
+      { change: change('c'), result: ok(undefined) },
+    ]);
+
+    expect(outcome.attempted).toBe(3);
+    expect(outcome.changed.map(({ name }) => name)).toEqual(['a', 'c']);
+    expect(outcome.failed).toEqual([
+      { change: change('b'), error: { kind: 'not-allowed' } },
+    ]);
+    expect(failedItems(outcome)).toEqual(new Set([key('b')]));
+  });
+
+  it('folds a retry into the attempt it retries', () => {
+    const first: AccessOutcome = summarizeAccessChange(action, [
+      { change: change('a'), result: ok(undefined) },
+      { change: change('b'), result: err({ kind: 'failed' }) },
+      { change: change('c'), result: err({ kind: 'failed' }) },
+      { change: change('d'), result: err({ kind: 'failed' }) },
+      { change: change('e'), result: err({ kind: 'failed' }) },
+    ]);
+    // Read again: `d` lost the channel after all, `e` could not be read.
+    const items = [
+      loaded('b', { channels: channels(['c1', 'view']) }),
+      loaded('c', { channels: channels(['c1', 'view']) }),
+      loaded('d'),
+      { kind: 'document', id: 'e', name: 'e', state: { t: 'failed' } },
+    ] satisfies AccessItem[];
+    const plan = planAccessChange(items, action, failedItems(first));
+    expect(plan.map(({ name }) => name)).toEqual(['b', 'c']);
+
+    const retry = foldAccessRetry(
+      first,
+      [
+        { change: change('b'), result: ok(undefined) },
+        { change: change('c'), result: err({ kind: 'failed' }) },
+      ],
+      items
+    );
+
+    expect(retry.attempted).toBe(5);
+    expect(retry.changed.map(({ name }) => name)).toEqual(['a', 'd', 'b']);
+    expect(retry.failed.map(({ change }) => change.name)).toEqual(['e', 'c']);
+  });
+});

@@ -1,0 +1,330 @@
+import type { ShareItemType } from '@core/component/TopBar/linkShare';
+import type { ResultError } from '@core/util/result';
+import { throwOnErr } from '@core/util/result';
+import { accessRequestKeys } from '@queries/access-requests/keys';
+import {
+  accessRequestsClient,
+  invalidateAccessRequests,
+} from '@queries/access-requests/requests';
+import { updateAgentSessionSharePermissions } from '@queries/agent-session/share-permissions';
+import { setCallRecordTeamShareCache } from '@queries/call/call';
+import { queryClient } from '@queries/client';
+import {
+  shareChannelNamesQueryOptions,
+  sharePermissionsQueryOptions,
+} from '@queries/share/share-permissions';
+import { updateDatabaseSharePermissions } from '@queries/storage/databases';
+import { updateEntitySharePolicy } from '@queries/storage/entity-mutations';
+import { updateFormSharePermissions } from '@queries/storage/forms';
+import type { ShareEntity } from '@service-storage/generated/schemas/shareEntity';
+import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
+import { useQueries, useQuery } from '@tanstack/solid-query';
+import { err, ok, type Result, ResultAsync } from 'neverthrow';
+import { type Accessor, createMemo } from 'solid-js';
+import {
+  type AccessChangeError,
+  type AccessItem,
+  accessControls,
+  hasAccessControls,
+  type ItemAccessChange,
+  type ItemAccessState,
+  readItemAccess,
+  type SharePolicyRead,
+} from '../core/bulk-access';
+import {
+  type ItemKey,
+  itemKey,
+  type ShareItemRef,
+  type ShareKind,
+} from '../core/share-item';
+import { refused } from './channel-access';
+
+const SHARE_ITEM_TYPES = {
+  document: 'document',
+  chat: 'chat',
+  project: 'project',
+  email: 'email',
+  agent_session: 'agent_session',
+  database: 'database',
+  initiative: 'initiative',
+  call: 'call',
+  form: 'form',
+  crm_pipeline: 'crm_pipeline',
+  foreign: undefined,
+} as const satisfies Record<ShareKind, ShareItemType | undefined>;
+
+// Where people granted access directly, as by an approved request, are kept.
+const DIRECT_ACCESS_ENTITIES = {
+  document: 'document',
+  chat: 'chat',
+  project: 'project',
+  email: 'email_thread',
+  agent_session: 'agent_session',
+  database: 'database',
+  call: 'call',
+  initiative: undefined,
+  form: undefined,
+  crm_pipeline: undefined,
+  foreign: undefined,
+} as const satisfies Record<ShareKind, ShareEntity['entityType'] | undefined>;
+
+function directAccessEntity(item: ShareItemRef): ShareEntity | undefined {
+  const entityType: ShareEntity['entityType'] | undefined =
+    DIRECT_ACCESS_ENTITIES[item.kind];
+  return entityType && { entityType, entityId: item.id };
+}
+
+/** The people granted `target` directly; the access-requests rows read the same cache. */
+function directAccessQueryOptions(target: ShareEntity) {
+  return {
+    queryKey: accessRequestKeys.entity(target.entityType, target.entityId)._ctx
+      .grants.queryKey,
+    queryFn: () => throwOnErr(() => accessRequestsClient.grants(target)),
+    throwOnError: false,
+  };
+}
+
+function policyQueryOptions(item: ShareItemRef, type: ShareItemType) {
+  return {
+    ...sharePermissionsQueryOptions(item.id, type),
+    throwOnError: false,
+  };
+}
+
+export type AccessTarget = ShareItemRef & {
+  readonly name: string;
+  /** Only an item's owner changes who has it. */
+  readonly owned: boolean;
+};
+
+type PolicyRead = ShareItemRef & { readonly type: ShareItemType };
+type GrantsRead = ShareItemRef & { readonly entity: ShareEntity };
+
+/** Each target's current access, read from the caches its Share dialog reads. */
+export function useItemAccess(
+  targets: Accessor<readonly AccessTarget[]>,
+  viewerId: Accessor<string | undefined>
+): Accessor<readonly AccessItem[]> {
+  const readable = createMemo(() =>
+    targets().filter(({ owned, kind }) => owned && hasAccessControls(kind))
+  );
+  const policyReads = createMemo(() =>
+    readable().flatMap((target): PolicyRead[] => {
+      const type: ShareItemType | undefined = SHARE_ITEM_TYPES[target.kind];
+      return type ? [{ kind: target.kind, id: target.id, type }] : [];
+    })
+  );
+  const grantReads = createMemo(() =>
+    readable().flatMap((target): GrantsRead[] => {
+      const entity = accessControls(target.kind).people
+        ? directAccessEntity(target)
+        : undefined;
+      return entity ? [{ kind: target.kind, id: target.id, entity }] : [];
+    })
+  );
+  const policies = useQueries(() => ({
+    queries: policyReads().map((read) => policyQueryOptions(read, read.type)),
+  }));
+  const grants = useQueries(() => ({
+    queries: grantReads().map((read) => directAccessQueryOptions(read.entity)),
+  }));
+
+  return createMemo(() => {
+    const policyAt = indexByKey(policyReads());
+    const grantsAt = indexByKey(grantReads());
+    const owner = viewerId() ?? '';
+    return targets().map((target): AccessItem => {
+      const key = itemKey(target);
+      const policy = queryAt(policies, policyAt.get(key));
+      const grant = queryAt(grants, grantsAt.get(key));
+      const state = ((): ItemAccessState => {
+        if (!hasAccessControls(target.kind)) return { t: 'unsupported' };
+        if (!target.owned) return { t: 'not-owner' };
+        if (!policy || policy.isError || grant?.isError) return { t: 'failed' };
+        if (!policy.isSuccess || (grant && !grant.isSuccess))
+          return { t: 'loading' };
+        const read: SharePolicyRead | null | undefined = policy.data;
+        return {
+          t: 'loaded',
+          access: readItemAccess(target.kind, read, grant?.data, owner),
+        };
+      })();
+      return { kind: target.kind, id: target.id, name: target.name, state };
+    });
+  });
+}
+
+function indexByKey(reads: readonly ShareItemRef[]): Map<ItemKey, number> {
+  return new Map(reads.map((read, index) => [itemKey(read), index]));
+}
+
+function queryAt<Query>(
+  queries: readonly Query[],
+  index: number | undefined
+): Query | undefined {
+  return index === undefined ? undefined : queries[index];
+}
+
+// The database client returns neverthrow's ResultAsync, whose `then` does not
+// satisfy TypeScript's PromiseLike. Both await to a Result.
+type PolicyClient = (
+  id: string,
+  request: UpdateSharePermissionRequestV2
+) =>
+  | Promise<Result<unknown, readonly ResultError[]>>
+  | ResultAsync<unknown, readonly ResultError[]>;
+
+// The same writes the item's own Share dialog makes.
+const POLICY_CLIENTS = {
+  document: (id, request) => updateEntitySharePolicy('document', id, request),
+  chat: (id, request) => updateEntitySharePolicy('chat', id, request),
+  project: (id, request) => updateEntitySharePolicy('project', id, request),
+  email: (id, request) => updateEntitySharePolicy('email', id, request),
+  call: (id, request) => updateEntitySharePolicy('call', id, request),
+  agent_session: (id, request) =>
+    updateAgentSessionSharePermissions(id, request),
+  database: (id, request) => updateDatabaseSharePermissions({ id, ...request }),
+  form: (id, request) =>
+    updateFormSharePermissions({
+      id,
+      channelSharePermissions: request.channelSharePermissions,
+    }),
+  initiative: undefined,
+  crm_pipeline: undefined,
+  foreign: undefined,
+} satisfies Record<ShareKind, PolicyClient | undefined>;
+
+/** One request for the channels, link and team parts of a change; none when it has none. */
+function policyRequest(
+  change: ItemAccessChange
+): UpdateSharePermissionRequestV2 | undefined {
+  if (change.channels.length === 0 && !change.linkOff && !change.teamOff)
+    return undefined;
+  return {
+    ...(change.channels.length > 0 && {
+      channelSharePermissions: change.channels.map((channelId) => ({
+        operation: 'remove' as const,
+        channelId,
+      })),
+    }),
+    // Null turns a setting off; leaving it out keeps it.
+    ...(change.linkOff && { linkShare: null, linkShareAccessLevel: null }),
+    ...(change.teamOff && { teamShareAccessLevel: null }),
+  };
+}
+
+type Write = () =>
+  | Promise<Result<unknown, readonly ResultError[]>>
+  | ResultAsync<unknown, readonly ResultError[]>;
+
+const tryWrite = ResultAsync.fromThrowable(
+  async (run: Write) => await run(),
+  (thrown): AccessChangeError => {
+    console.error('Failed to change access', thrown);
+    return { kind: 'failed' };
+  }
+);
+
+function write(run: Write): ResultAsync<void, AccessChangeError> {
+  return tryWrite(run).andThen((result) =>
+    result
+      .map(() => undefined)
+      .mapErr((errors): AccessChangeError => {
+        console.error('Failed to change access', errors);
+        return refused(errors) ? { kind: 'not-allowed' } : { kind: 'failed' };
+      })
+  );
+}
+
+const NOTHING_TO_WRITE = ok<void, AccessChangeError>(undefined);
+
+/** Applies one item's change: its policy in one request, each person's grant in one. */
+export async function applyItemAccessChange(
+  change: ItemAccessChange
+): Promise<Result<void, AccessChangeError>> {
+  const { item } = change;
+  const request = policyRequest(change);
+  const client: PolicyClient | undefined = POLICY_CLIENTS[item.kind];
+  const entity = directAccessEntity(item);
+  if ((request && !client) || (change.people.length > 0 && !entity))
+    return err({ kind: 'failed' });
+
+  const [policy, ...grants] = await Promise.all([
+    request && client
+      ? write(() => client(item.id, request))
+      : NOTHING_TO_WRITE,
+    ...(entity
+      ? change.people.map((userId) =>
+          write(() => accessRequestsClient.setGrant(entity, userId, null))
+        )
+      : []),
+  ]);
+  // A call's own record shows its team access.
+  if (change.teamOff && item.kind === 'call' && policy.isOk())
+    setCallRecordTeamShareCache(item.id, false);
+  const errors = [policy, ...grants].flatMap((result) =>
+    result.isErr() ? [result.error] : []
+  );
+  if (errors.length === 0) return ok(undefined);
+  return err(
+    errors.some(({ kind }) => kind === 'not-allowed')
+      ? { kind: 'not-allowed' }
+      : { kind: 'failed' }
+  );
+}
+
+/**
+ * Reads the items' access again and settles once the reads do. A read already
+ * running may have started before the change, so it is cancelled first.
+ */
+export async function refreshItemAccess(items: readonly ShareItemRef[]) {
+  await Promise.all(
+    items.map(async (item) => {
+      const type: ShareItemType | undefined = SHARE_ITEM_TYPES[item.kind];
+      const entity = directAccessEntity(item);
+      await Promise.all([
+        type && refetchPolicy(item, type),
+        entity && invalidateAccessRequests(entity),
+      ]);
+    })
+  );
+}
+
+async function refetchPolicy(item: ShareItemRef, type: ShareItemType) {
+  const { queryKey } = sharePermissionsQueryOptions(item.id, type);
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
+}
+
+export type ChannelLabel = {
+  readonly name: string;
+  readonly direct: boolean;
+};
+
+/** What each channel is called, from the read the Share dialog's roster makes. */
+export function useChannelLabels(
+  channelIds: Accessor<readonly string[]>
+): Accessor<ReadonlyMap<string, ChannelLabel>> {
+  const ids = createMemo(() => [...channelIds()].sort(), [], {
+    equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+  });
+  const names = useQuery(() => shareChannelNamesQueryOptions(ids()));
+  return createMemo(() => {
+    const previews = names.isSuccess ? names.data.previews : [];
+    return new Map(
+      previews.flatMap((preview): [string, ChannelLabel][] =>
+        preview.type === 'access'
+          ? [
+              [
+                preview.channel_id,
+                {
+                  name: preview.channel_name,
+                  direct: preview.channel_type === 'direct_message',
+                },
+              ],
+            ]
+          : []
+      )
+    );
+  });
+}

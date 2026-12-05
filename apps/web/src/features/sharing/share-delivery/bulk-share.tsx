@@ -10,9 +10,26 @@ import { ShareRecipientField } from '@core/component/ShareRecipientField';
 import { refetchDocumentShareButtonResource } from '@core/component/TopBar/ShareButton';
 import { itemToBlockName } from '@core/constant/allBlocks';
 import { useUserId } from '@core/context/user';
+import { getDisplayName } from '@core/user';
+import { tryMacroId } from '@core/user/macroId';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
-import { createMemo } from 'solid-js';
+import { OwnerLabel } from '@entity/owner/owner-display';
+import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
+import { BulkAccess, ChannelRecipientLabel } from './components/bulk-access';
+import type { Recipient } from './core/bulk-access';
+import {
+  type BulkAccess as BulkAccessState,
+  createBulkAccess,
+} from './primitives/create-bulk-access';
+import {
+  type AccessTarget,
+  applyItemAccessChange,
+  refreshItemAccess,
+  useChannelLabels,
+  useItemAccess,
+} from './queries/item-access';
 import {
   type RecipientOption,
   toShareItem,
@@ -29,8 +46,9 @@ export function BulkShare(props: {
   ref?: (handle: BulkShareHandle) => void;
 }) {
   const viewerId = useUserId();
+  const shareable = createMemo(() => props.entities.filter(isShareableEntity));
   const items = createMemo(() =>
-    props.entities.filter(isShareableEntity).map((entity) =>
+    shareable().map((entity) =>
       toShareItem({
         id: entity.id,
         kind: entity.type,
@@ -41,6 +59,44 @@ export function BulkShare(props: {
     )
   );
   const form = useShareForm(items, { location: 'bulk_share' });
+  const accessTargets = createMemo(() =>
+    shareable().map(
+      (entity): AccessTarget => ({
+        kind: entity.type,
+        id: entity.id,
+        name: entity.name,
+        owned: entity.ownerId === viewerId(),
+      })
+    )
+  );
+  const access = useBulkAccess(accessTargets, viewerId);
+  const channels = useChannelLabels(() =>
+    access
+      .summary()
+      .recipients.flatMap(({ recipient }) =>
+        recipient.t === 'channel' ? [recipient.id] : []
+      )
+  );
+  const accessRecipientName = (recipient: Recipient) =>
+    match(recipient)
+      .with(
+        { t: 'channel' },
+        ({ id }) => channels().get(id)?.name || 'Conversation'
+      )
+      .with({ t: 'person' }, ({ id }) => getDisplayName(tryMacroId(id)) || id)
+      .exhaustive();
+  const accessRecipientLabel = (recipient: Recipient) =>
+    match(recipient)
+      .with({ t: 'channel' }, ({ id }) => (
+        <ChannelRecipientLabel
+          name={accessRecipientName(recipient)}
+          direct={channels().get(id)?.direct ?? false}
+        />
+      ))
+      .with({ t: 'person' }, ({ id }) => (
+        <OwnerLabel ownerId={id} suppressClick showTooltip={false} />
+      ))
+      .exhaustive();
   const mentions = createMentionsTracker();
   const trackMentions =
     (change: (mention: ItemMention) => void) => (mention: ItemMention) => {
@@ -77,8 +133,37 @@ export function BulkShare(props: {
       onFinish={props.onFinish}
       onCancel={props.onCancel}
       ref={props.ref}
+      access={
+        <BulkAccess
+          summary={access.summary()}
+          status={access.status()}
+          locked={form.locked()}
+          recipientLabel={accessRecipientLabel}
+          recipientName={accessRecipientName}
+          onRun={(action) => fireAndForget(access.run(action), 'bulk-share')}
+          onRetry={() => fireAndForget(access.retry(), 'bulk-share')}
+        />
+      }
+      accessChanged={access.changed}
     />
   );
+}
+
+/** Who has each selected item, and the actions that take access away. */
+function useBulkAccess(
+  targets: Accessor<readonly AccessTarget[]>,
+  viewerId: Accessor<string | undefined>
+): BulkAccessState {
+  return createBulkAccess(useItemAccess(targets, viewerId), {
+    // The active span does not survive an `await`; each request starts
+    // before its first one.
+    apply: (change, span) => span.run(() => applyItemAccessChange(change)),
+    refresh: async (items, span) => {
+      await span.run(() => refreshItemAccess(items));
+      // Open items' Share buttons read their own copies.
+      refetchDocumentShareButtonResource();
+    },
+  });
 }
 
 function recipientName(recipient: RecipientOption): string {

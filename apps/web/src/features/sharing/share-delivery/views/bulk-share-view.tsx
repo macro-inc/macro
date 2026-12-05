@@ -15,7 +15,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PaperPlaneTilt from '@icon/system/regular/paper-plane-tilt.svg';
 import { Button, Dialog, Hotkey } from '@ui';
-import { type JSX, onMount, Show } from 'solid-js';
+import { children, type JSX, onMount, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ShareNotices, ShareReport } from '../components/share-status';
 import type { PickedRecipient, ShareTarget } from '../core/delivery-plan';
@@ -38,8 +38,13 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
   onFinish: () => void;
   onCancel: () => void;
   ref?: (handle: BulkShareHandle) => void;
+  /** Who has the items now, with controls that take access away. */
+  access?: JSX.Element;
+  /** Whether access changed, so closing finishes the bulk edit. */
+  accessChanged?: () => boolean;
 }) {
   const [attachHotkeys, scopeId] = useHotkeyDOMScope('bulk-share', true);
+  const access = children(() => props.access);
   const report = () =>
     match(props.form.status())
       .with({ t: 'editing' }, () => undefined)
@@ -51,7 +56,9 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
   const canShare = () =>
     props.form.recipients().length > 0 && props.form.sendable() && !sending();
   const dismiss = () =>
-    report()?.anyDelivered ? props.onFinish() : props.onCancel();
+    report()?.anyDelivered || props.accessChanged?.()
+      ? props.onFinish()
+      : props.onCancel();
   const title = () => `Share ${props.count} items`;
 
   const targetName = (target: ShareTarget) => {
@@ -172,6 +179,9 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
               focusMessage={props.focusMessage}
             />
           </div>
+          <Show when={access()}>
+            <div class="mt-2 border-t border-edge-muted">{access()}</div>
+          </Show>
         </>
       }
     >
@@ -241,6 +251,7 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
           />
         </div>
       </ShareCard>
+      {access()}
     </Show>
   );
 }
