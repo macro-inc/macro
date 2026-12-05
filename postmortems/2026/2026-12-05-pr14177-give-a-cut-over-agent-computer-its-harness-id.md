@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14177
 title: "fix(teammates): give a cut-over agent computer the harness id its captcha take-over link needs"
 date: 2026-12-05
 area: "teammates"
@@ -37,7 +37,7 @@ source: written
 
 # fix(teammates): give a cut-over agent computer the harness id its captcha take-over link needs
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14177](https://github.com/macro-inc/macro/pull/14177).
 
 ## Symptom
 
