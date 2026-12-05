@@ -73,7 +73,11 @@ permissions turn `tools/list` shows the `{sdk, module?, timeout_ms?}`
 answers on the card in Macro; a request with a progress token gets a progress
 notification every 15 s while it waits, and the run deadline starts after the
 hold. With no turn to ask in, an asked program is refused, naming its methods
-and saying the person can allow them in Macro. Callers without a session (OAuth,
+and saying the person can allow them in Macro. Such a session is taught the SDK
+language everywhere: the handshake sends `code_mode_permissions_instructions.md`,
+`DescribeCodeTools` is the language one (topics language, errors, module, examples)
+with `main({macro, module})` texts, and `ExecuteCode`'s description carries the
+language's rules. Callers without a session (OAuth,
 API keys, ChatGPT) are never gated and see exactly what they did, pinned by
 `services/agent_harness_service/src/public_mcp/tool_service/test/code_mode/flag_off_typescript.json`.
 

@@ -159,13 +159,30 @@ impl<Context> AuthenticatedToolService<Context> {
     /// The server instructions for a mode, the same for every handshake
     /// (`initialize`, `server/discover`). They name only the tools
     /// `tool_definitions_for` lists in that mode.
-    fn instructions(&self, mode: ToolMode) -> String {
+    fn instructions(&self, mode: ToolMode, kind: CodeModeKind) -> String {
         let base_url = self.item_base_url.trim_end_matches('/');
-        let surface = match (mode, &self.code_mode) {
-            (ToolMode::Code, Some(_)) => include_str!("code_mode_instructions.md"),
+        let surface = match (mode, &self.code_mode, kind) {
+            (ToolMode::Code, Some(_), CodeModeKind::TypeScript) => {
+                include_str!("code_mode_instructions.md")
+            }
+            // A managed session on a permissions turn writes the SDK language.
+            (ToolMode::Code, Some(_), CodeModeKind::Permissions) => {
+                include_str!("code_mode_permissions_instructions.md")
+            }
             _ => include_str!("direct_tools_instructions.md"),
         };
         format!("{}\n\n{}", surface.trim(), mcp_instructions(base_url))
+    }
+
+    /// The instructions a handshake gets: by the caller's mode, and for a
+    /// managed session on a permissions turn, the SDK language's.
+    async fn handshake_instructions(&self, extensions: &rmcp::model::Extensions) -> String {
+        let mode = self.tool_mode(extensions);
+        let kind = match (mode, &self.code_mode) {
+            (ToolMode::Code, Some(code_mode)) => code_mode_kind(code_mode, extensions).await,
+            _ => CodeModeKind::TypeScript,
+        };
+        self.instructions(mode, kind)
     }
 
     fn authenticated_user_id(
@@ -289,7 +306,7 @@ where
             ]);
         // The direct tools' text. What a caller is told comes from
         // `instructions`, in `initialize` and `discover`, by the caller's mode.
-        info.instructions = Some(self.instructions(ToolMode::Standard));
+        info.instructions = Some(self.instructions(ToolMode::Standard, CodeModeKind::TypeScript));
         info
     }
 
@@ -314,7 +331,7 @@ where
             context.peer.set_peer_info(request);
         }
         let mut info = self.get_info();
-        info.instructions = Some(self.instructions(self.tool_mode(&context.extensions)));
+        info.instructions = Some(self.handshake_instructions(&context.extensions).await);
         Ok(info)
     }
 
@@ -351,7 +368,7 @@ where
             );
         }
         let mut info = self.get_info();
-        info.instructions = Some(self.instructions(self.tool_mode(&context.extensions)));
+        info.instructions = Some(self.handshake_instructions(&context.extensions).await);
         let mut result =
             DiscoverResult::from_server_info(self.supported_protocol_versions().into_owned(), info);
         // The instructions depend on who is asking (rmcp's default too; kept

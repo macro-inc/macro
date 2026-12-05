@@ -212,7 +212,13 @@ async fn describe(
     tool: LanguageDescribeCodeTools,
 ) -> Result<LanguageToolsDescription, CodeModeError> {
     let user = MacroUserIdStr::parse_from_str("macro|fixture@example.com").unwrap();
-    tool.describe(&user, None, &CancellationToken::new()).await
+    tool.describe(
+        crate::inbound::toolset::CodeHost::Session,
+        &user,
+        None,
+        &CancellationToken::new(),
+    )
+    .await
 }
 
 #[tokio::test]

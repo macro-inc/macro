@@ -3,10 +3,8 @@
 //! `{sdk, module?}`, gated like the session's own, beside the same discovery
 //! tools. Clients with no session never see it.
 
-use super::{
-    DescribeCodeTools, NEVER_GUESS, PROGRAM, RUNTIME, ReadCodeDocs, UserCodeModeToolContext,
-    default_timeout, tool_error,
-};
+use super::permissions::{LanguageDescribeCodeTools, PROGRAM, RUNTIME};
+use super::{NEVER_GUESS, ReadCodeDocs, UserCodeModeToolContext, default_timeout, tool_error};
 use crate::domain::{CodeModeKind, Program, ProgramRequest, SdkProgram, UserExecutionReceipt};
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
@@ -25,7 +23,7 @@ pub fn user_session_toolset(kind: CodeModeKind) -> AsyncToolCollection<UserCodeM
         CodeModeKind::TypeScript => super::user_toolset(),
         CodeModeKind::Permissions => AsyncToolCollection::new()
             .add_tool::<UserPermissionsExecuteCode, UserCodeModeToolContext>()
-            .add_tool::<DescribeCodeTools, UserCodeModeToolContext>()
+            .add_tool::<LanguageDescribeCodeTools, UserCodeModeToolContext>()
             .add_tool::<ReadCodeDocs, UserCodeModeToolContext>(),
     }
 }

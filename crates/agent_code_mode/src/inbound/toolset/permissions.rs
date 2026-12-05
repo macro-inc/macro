@@ -31,13 +31,18 @@ use std::sync::LazyLock;
 const EXECUTE_CODE: &str = include_str!("permissions/execute_code.md");
 /// Main's `shared/program.md`, with the language's loops in place of
 /// "ordinary TypeScript".
-const PROGRAM: &str = include_str!("permissions/program.md");
+pub(super) const PROGRAM: &str = include_str!("permissions/program.md");
 /// Main's `shared/runtime.md`, with the module's imports and network.
-const RUNTIME: &str = include_str!("permissions/runtime.md");
+pub(super) const RUNTIME: &str = include_str!("permissions/runtime.md");
 /// The SDK overview `DescribeCodeTools` returns.
 const OVERVIEW: &str = include_str!("permissions/overview.md");
 /// How to discover the SDK and the language's guides.
 const DISCOVERY: &str = include_str!("permissions/discovery.md");
+/// The overview for a public-MCP run, whose `main` receives only `macro`
+/// and `module`, with no session journal.
+const USER_OVERVIEW: &str = include_str!("permissions/user_overview.md");
+/// Discovery for a public-MCP run.
+const USER_DISCOVERY: &str = include_str!("permissions/user_discovery.md");
 /// The search guide's program, in the language, for the one the SDK's
 /// `search` guidance carries (it tests a field with `in`).
 const SEARCH_EXAMPLE: &str = include_str!("permissions/guides/search_example.md");
@@ -286,6 +291,7 @@ pub struct LanguageDescribeCodeTools {
 impl LanguageDescribeCodeTools {
     async fn describe(
         &self,
+        host: super::CodeHost,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
         cognition: Option<&std::sync::Arc<dyn cognition::domain::Cognition>>,
         cancel: &tokio_util::sync::CancellationToken,
@@ -317,7 +323,11 @@ impl LanguageDescribeCodeTools {
         });
         Ok(LanguageToolsDescription {
             task_documentation,
-            sdk_guide: OVERVIEW.into(),
+            sdk_guide: match host {
+                super::CodeHost::Session => OVERVIEW,
+                super::CodeHost::User => USER_OVERVIEW,
+            }
+            .into(),
             guides: self
                 .topics
                 .iter()
@@ -326,7 +336,11 @@ impl LanguageDescribeCodeTools {
                     markdown: topic.markdown().into(),
                 })
                 .collect(),
-            instructions: DISCOVERY.into(),
+            instructions: match host {
+                super::CodeHost::Session => DISCOVERY,
+                super::CodeHost::User => USER_DISCOVERY,
+            }
+            .into(),
             tools,
         })
     }
@@ -346,6 +360,29 @@ impl AsyncTool<CodeModeToolContext> for LanguageDescribeCodeTools {
         request: RequestContext,
     ) -> ToolResult<Self::Output> {
         self.describe(
+            super::CodeHost::Session,
+            &request.user_id,
+            context.cognition.as_ref(),
+            &request.cancel,
+        )
+        .await
+        .map_err(tool_error)
+    }
+}
+
+/// The public MCP's language discovery, for a run attributed to a managed
+/// session on a permissions turn.
+#[async_trait]
+impl AsyncTool<super::UserCodeModeToolContext> for LanguageDescribeCodeTools {
+    type Output = LanguageToolsDescription;
+
+    async fn call(
+        &self,
+        context: ServiceContext<super::UserCodeModeToolContext>,
+        request: RequestContext,
+    ) -> ToolResult<Self::Output> {
+        self.describe(
+            super::CodeHost::User,
             &request.user_id,
             context.cognition.as_ref(),
             &request.cancel,
