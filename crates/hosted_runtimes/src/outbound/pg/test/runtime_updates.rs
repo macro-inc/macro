@@ -742,7 +742,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
         ),
         vec![ChannelComputer {
             id: first,
-            runtime_version: None,
+            running: None,
             ready: true,
             driven: true,
             held_since: None,
@@ -756,7 +756,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             .unwrap(),
         vec![ChannelComputer {
             id: second,
-            runtime_version: None,
+            running: None,
             ready: false,
             driven: true,
             held_since: None,
@@ -768,20 +768,41 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     // canary's only computer sleeps, so it has none.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&canary, false, &release, None, &[microvm])
+            .rollout_pending(
+                &canary,
+                false,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     on_release(&pool, first, &release).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -797,7 +818,14 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     .unwrap();
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -830,13 +858,27 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
     // after it.
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, held_since, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                held_since,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -897,7 +939,14 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(3, "refused", true).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -905,7 +954,14 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(4, "refused", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -915,14 +971,28 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
     finished(5, "busy", false).await;
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     finished(6, "incompatible", false).await;
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -1029,13 +1099,27 @@ async fn a_stuck_update_that_later_needs_an_operator_stays_one_hold(pool: PgPool
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, Some(resumed_at), &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                Some(resumed_at),
+                &[microvm]
+            )
             .await
             .unwrap()
     );
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -1068,7 +1152,14 @@ async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
 
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[microvm])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm]
+            )
             .await
             .unwrap()
     );
@@ -1171,7 +1262,14 @@ async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(po
     );
     assert!(
         !channels
-            .rollout_pending(&stable, true, &release, None, &[elsewhere])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[elsewhere]
+            )
             .await
             .unwrap()
     );
@@ -1197,7 +1295,14 @@ async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(po
     );
     assert!(
         channels
-            .rollout_pending(&stable, true, &release, None, &[home])
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[home]
+            )
             .await
             .unwrap()
     );
@@ -1346,12 +1451,31 @@ async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPoo
     );
 }
 
-/// Record `computer` as running `release`, as an applied update of it does.
+/// The bundle these tests publish as `release`.
+fn release_bundle(release: &semver::Version) -> crate::domain::runtime_update::BundleIdentity {
+    crate::domain::runtime_update::BundleIdentity {
+        commit: format!(
+            "{:0>40}",
+            format!("{}{}{}", release.major, release.minor, release.patch)
+        ),
+        digest: "b".repeat(64),
+    }
+}
+
+/// Record `computer` as running `release`'s bundle, as an applied update of
+/// it does.
 async fn on_release(pool: &PgPool, computer: ComputerId, release: &semver::Version) {
+    let bundle = release_bundle(release);
     sqlx::query!(
-        "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
+        r#"
+        UPDATE hosted_runtime
+        SET runtime_version = $2, runtime_bundle = $3, runtime_digest = $4
+        WHERE id = $1
+        "#,
         computer.as_uuid(),
         release.to_string(),
+        bundle.commit,
+        bundle.digest,
     )
     .execute(pool)
     .await

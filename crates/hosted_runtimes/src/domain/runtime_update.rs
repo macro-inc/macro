@@ -22,6 +22,37 @@ mod test;
 /// failed rollback, and would record a false multi-day downtime.
 pub const BACK_ONLINE_WINDOW: Duration = Duration::minutes(30);
 
+/// A runtime bundle by what it is: the source commit it was built from and
+/// the digest of its archive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BundleIdentity {
+    /// The commit on `main` it was built from (40 hex digits).
+    pub commit: String,
+    /// The SHA-256 of its `runtime.tar.zst`, lowercase hex.
+    pub digest: String,
+}
+
+impl BundleIdentity {
+    /// The identity of `bundle`.
+    pub fn of(bundle: &RuntimeBundle) -> Self {
+        Self {
+            commit: bundle.version.clone(),
+            digest: bundle.digest.clone(),
+        }
+    }
+}
+
+/// What a computer runs, when the control plane knows: the bundle an
+/// applied install or update put there, and the release it was, if it was
+/// one (an operator's bundle need not be).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningRuntime {
+    /// The bundle.
+    pub bundle: BundleIdentity,
+    /// The release the bundle was installed as.
+    pub release: Option<semver::Version>,
+}
+
 /// Terminal outcome. A guest's refusal names its reason
 /// ([`RuntimeUpdateResult::refusal`]); the rest of its diagnostics are on its
 /// `teammates.guest.runtime.update` span and in its service journal.

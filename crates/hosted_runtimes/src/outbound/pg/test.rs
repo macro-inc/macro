@@ -773,36 +773,114 @@ fn only_a_pool_timeout_is_unavailable_storage() {
     assert!(!missing.is_storage_unavailable());
 }
 
-/// A guest's first install is recorded as the computer's release only while
-/// it records none: an update's outcome is never overwritten.
+/// A guest's first install is recorded as what the computer runs (bundle
+/// and release) only while it records nothing: an update's outcome is never
+/// overwritten. A new image makes it unknown again.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_first_runtime_is_recorded_only_while_the_computer_records_none(pool: PgPool) {
+    use crate::domain::computer_admin::ComputerRuntimeVersions;
+    use crate::domain::runtime_update::{BundleIdentity, RunningRuntime};
+
     insert_team(&pool).await;
     let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let computer = bought(&repo, 1).await;
-    let recorded = || async {
-        sqlx::query_scalar!(
-            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
-            computer.id.as_uuid()
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap()
+    let installed = |commit: char, release: u64| RunningRuntime {
+        bundle: BundleIdentity {
+            commit: commit.to_string().repeat(40),
+            digest: "b".repeat(64),
+        },
+        release: Some(semver::Version::new(4, 0, release)),
     };
 
     assert!(
-        repo.record_first_runtime(computer.id, &semver::Version::new(4, 0, 31))
+        repo.record_first_runtime(computer.id, &installed('a', 31))
             .await
             .unwrap()
     );
-    assert_eq!(recorded().await.as_deref(), Some("4.0.31"));
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed('a', 31))
+    );
 
     assert!(
         !repo
-            .record_first_runtime(computer.id, &semver::Version::new(4, 0, 32))
+            .record_first_runtime(computer.id, &installed('c', 32))
             .await
             .unwrap()
     );
-    assert_eq!(recorded().await.as_deref(), Some("4.0.31"));
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed('a', 31))
+    );
+
+    repo.record_image(
+        computer.id,
+        &crate::domain::image::GuestImage::try_new("macro-box-agent/2026-12-06a").unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
+}
+
+/// While the previous release still runs, its writes of the release or the
+/// image (which never name the bundle) make what the computer runs unknown
+/// rather than leave the old bundle standing; the new writes keep theirs.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_of_the_release_without_the_bundle_makes_it_unknown(pool: PgPool) {
+    use crate::domain::computer_admin::ComputerRuntimeVersions;
+    use crate::domain::runtime_update::{BundleIdentity, RunningRuntime};
+
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let installed = RunningRuntime {
+        bundle: BundleIdentity {
+            commit: "a".repeat(40),
+            digest: "b".repeat(64),
+        },
+        release: Some(semver::Version::new(4, 0, 31)),
+    };
+    let previous_release_write = |sql: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(sql)
+                .bind(computer.id.as_uuid())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+
+    assert!(
+        repo.record_first_runtime(computer.id, &installed)
+            .await
+            .unwrap()
+    );
+    // An unrelated write keeps it.
+    previous_release_write("UPDATE hosted_runtime SET name = name WHERE id = $1").await;
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed.clone())
+    );
+
+    // The previous release's applied update records only its release.
+    previous_release_write("UPDATE hosted_runtime SET runtime_version = '4.0.32' WHERE id = $1")
+        .await;
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
+
+    // Its image change, likewise.
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_bundle = 'c', runtime_digest = 'd' WHERE id = $1",
+        computer.id.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    previous_release_write(
+        "UPDATE hosted_runtime SET image = 'macro-box-agent/2026-12-06b' WHERE id = $1",
+    )
+    .await;
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
 }

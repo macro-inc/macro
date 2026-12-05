@@ -473,6 +473,48 @@ async fn a_computer_in_use_waits_and_is_skipped_at_the_deadline_never_forced() {
 }
 
 #[tokio::test]
+async fn a_computer_whose_daemon_is_gone_is_upgraded_but_one_in_use_still_waits() {
+    let busy_id = ComputerId::new_from_uuid(Uuid::from_u128(2));
+    let operator = upgrade_operator(vec![busy_id]).await;
+    let idle = running(&operator, 1).await;
+    let busy = running(&operator, 2).await;
+    for id in [idle, busy] {
+        operator
+            .repo
+            .computers
+            .lock()
+            .unwrap()
+            .get_mut(&id)
+            .unwrap()
+            .state
+            .daemon_connected = false;
+    }
+    operator
+        .start_image_upgrade(&request(vec![idle, busy], 2))
+        .await
+        .unwrap()
+        .unwrap();
+    stage_and_roll(&operator).await;
+
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("replace {idle} {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(state_of(&operator, idle), ComputerUpgradeState::Verifying);
+    assert_eq!(state_of(&operator, busy), ComputerUpgradeState::Waiting);
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("replace {busy} {NEW_IMAGE}")),
+        0
+    );
+}
+
+#[tokio::test]
 async fn a_golden_still_building_leaves_the_computer_waiting() {
     let operator = upgrade_operator(vec![]).await;
     let id = running(&operator, 1).await;

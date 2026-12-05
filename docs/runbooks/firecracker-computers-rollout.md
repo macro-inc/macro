@@ -250,7 +250,8 @@ not acted on yet. An
 update's own `applied` (the guest daemon saw the new runtime start and its chat
 answer) is what passes a batch. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
-`hosted_runtime.runtime_version` records the release last applied to it.
+`hosted_runtime.runtime_bundle` and `runtime_digest` record the bundle last
+applied to it, and `runtime_version` the release that bundle was, if any.
 No migration seeds a channel: until an environment creates one, nothing
 rolls. The harness's release rollout pass rolls each channel out (below);
 it runs the same code in every environment, and the channel rows are the
@@ -318,15 +319,17 @@ changed. For each unpaused channel:
    computer not on the target, or an unsettled update) decides whether the pass reads the channel's computers at all (`idle`
    when not).
 3. Its computers are the agent computers pinned to it, or for the default
-   channel also those with no channel, except released ones. A computer's
-   `runtime_version` is written with the outcome of the update that applied
-   it (any channel's, or the CLI's, which records none) or with the guest's
-   applied first install (`runtime.install`), and cleared when
+   channel also those with no channel, except released ones. What a computer
+   runs (its bundle, and the release it was) is written with the outcome of
+   the update that applied it (any channel's, or the CLI's, whose bundle need
+   be no release) or with the guest's applied first install
+   (`runtime.install`), and cleared when
    its image changes, when a rollback fails, or when a lease takes over an
    update whose earlier lease may have reached the guest: the rollout then
    rolls its release to it again, which a guest already on it answers at
-   once. Each running computer whose `runtime_version`
-   differs gets an
+   once. Each running computer whose bundle is not the release's
+   (`sourceSha` and `digest`, whatever release name it was recorded under)
+   gets an
    `agent_runtime_update` row tagged with the channel, the release version
    and its batch, for the release's bundle (`sourceSha`, `digest`, a
    presigned URL of `agent-runtime-bundles/<sha>/runtime.tar.zst` asked to
@@ -351,11 +354,11 @@ changed. For each unpaused channel:
    control plane refused because the computer slept before its claim is
    marked deferred (`deferred_at`): no try toward skipping the computer,
    but once it runs it still waits out the busy backoff.
-6. Outcomes: `applied` records the computer's `runtime_version`. `busy`,
+6. Outcomes: `applied` records the computer's bundle and release. `busy`,
    `expired` and `refused` retry the computer in its batch after 5
    minutes, doubling per consecutive failure to an hour; after 3 guest
    refusals in a row the computer is skipped for the release. A computer
-   whose `runtime_version` is the release is done whatever its last try
+   that runs the release's bundle is done whatever its last try
    said (one refused while its first install landed is not retried).
    `incompatible` skips it at once. A skip is counted `excluded`
    and logged once (`release rollout skips a computer for this release`,

@@ -536,4 +536,6 @@ Never delete a host's durable disk or its pool: it holds every computer.
   daemons (about 9 minutes) each computer pages `computer needs an operator`
   and has its daemon restarted, which cannot help: keep the gap short. Roll
   the image as an upgrade, not a recreate, so `/home` and the daemon's
-  credential stay.
+  credential stay. An image upgrade needs no connected daemon (it replaces
+  the refused one); it still waits for an idle computer, with no turn or open
+  screen, before the idle deadline.

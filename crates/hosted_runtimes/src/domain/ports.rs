@@ -306,14 +306,14 @@ pub trait ComputerRepo: Send + Sync + 'static {
         image: &GuestImage,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Record `release` as the runtime a computer's guest installed before
-    /// its agent first started, so the release rollout counts it on the
-    /// release. Only while it records none: an update's outcome is never
+    /// Record `installed` as what a computer's guest installed before its
+    /// agent first started, so the release rollout counts it on its
+    /// bundle. Only while it records nothing: an update's outcome is never
     /// overwritten. True when it was recorded.
     fn record_first_runtime(
         &self,
         computer_id: ComputerId,
-        release: &semver::Version,
+        installed: &crate::domain::runtime_update::RunningRuntime,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Record the coding agent the computer came with.
