@@ -168,13 +168,15 @@ export const enableAgentTeammates = defineFlag({
 });
 
 /**
- * The teammate sidebar's People pane, a mock over invented people until
- * teammates expose their relationship records. Never on outside dev builds.
+ * The teammate sidebar's People pane: who an agent teammate knows, read from
+ * its computer through the harness for its owner. The harness checks the
+ * same key (`crates/feature_flags`) and answers 404 when it is off.
  */
-export const ENABLE_TEAMMATE_PEOPLE = defineFlag({
+export const enableTeammatePeople = defineFlag({
+  key: 'enable-teammate-people',
   env: 'ENABLE_TEAMMATE_PEOPLE',
-  default: DEV_MODE_ENV,
-}).enabled;
+  default: DEV_MODE_ENV || undefined,
+});
 
 /**
  * Auto in the agent composer's mode switch: the agent harness picks Chat or
