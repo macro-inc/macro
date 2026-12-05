@@ -7,7 +7,10 @@
  * section's new text, and its cached prompt stays.
  */
 import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
-import { currentTime } from '../../prompt/current-time.ts';
+import {
+  currentTime,
+  currentTimeUnavailable,
+} from '../../prompt/current-time.ts';
 
 /** Where the time comes from: the clock, and the owner's zone as Macro answers it (`context/owner-time-zone.ts`). */
 export type Now = {
@@ -24,13 +27,16 @@ export const currentTimeHook =
   ({ now, ownerZone, askOwner }: Now): ExtensionFactory =>
   (pi) => {
     pi.on('before_agent_start', async ({ systemPromptOptions }) => {
-      // A zone that can't be read leaves the time in place: a throw here
-      // would drop the section from a session under way.
-      const zone = await ownerZone().catch(() => undefined);
-      systemPromptOptions.sections[timeSection] = currentTime(
-        now(),
-        zone,
-        askOwner
+      // A zone that can't be read leaves the time in UTC alone, never the
+      // ask: only Macro answering that it knows none means unknown. A throw
+      // here would drop the section from a session under way.
+      const answer = await ownerZone().then(
+        (zone) => ({ zone }),
+        () => undefined
       );
+      systemPromptOptions.sections[timeSection] =
+        answer === undefined
+          ? currentTimeUnavailable(now())
+          : currentTime(now(), answer.zone, askOwner);
     });
   };

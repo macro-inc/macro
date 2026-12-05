@@ -42,3 +42,5 @@ legacy), list-aware writes on the global `contacts-list-writes`.
 - Plan pins at 100k rows: `src/outbound/repository/directory/test/plans.rs`
   and `cargo test -p contacts --all-features '::case_lookup::' --
   --test-threads=2 --nocapture`.
+- Decode backfill inbox providers through `InboxProvider`; an IMAP owner must not
+  stop later owners from being backfilled.

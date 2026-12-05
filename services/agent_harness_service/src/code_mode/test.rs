@@ -362,6 +362,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.initUser",
         "email.patchSettings",
         "email.putDraftReplySettings",
+        // Owner-only folder preferences, like sync/settings above; no mail is sent.
+        "email.updateImapMailboxSettings",
         "email.resyncLink",
         "email.updateThreadProject",
         "email.updateThreadState",

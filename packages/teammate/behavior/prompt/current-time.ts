@@ -42,3 +42,11 @@ export const currentTime = (
     });
   return fill(askOwner ? unknownText : utcText, { utc });
 };
+
+/**
+ * The time section while Macro can't be read for the owner's zone (and no
+ * earlier answer is known): the time in UTC alone. That isn't Macro saying it
+ * knows none, so nobody is asked for it.
+ */
+export const currentTimeUnavailable = (now: Temporal.Instant): string =>
+  fill(utcText, { utc: spelled(now, 'UTC') });

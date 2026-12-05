@@ -23,6 +23,9 @@ use crate::domain::models::{
     HostRegistration, NewReservation, Reservation, Reserved,
 };
 
+mod hosts;
+pub use hosts::{HostAdminRepo, HostSettingsWrite};
+
 mod overcommit;
 pub use overcommit::{
     ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,

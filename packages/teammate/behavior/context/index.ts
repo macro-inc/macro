@@ -497,6 +497,7 @@ export const base = (
     file: zoneFile,
     disk,
     now: () => performance.now(),
+    trace,
   });
   const config = makeConfig({
     root,
