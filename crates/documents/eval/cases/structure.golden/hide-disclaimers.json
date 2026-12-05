@@ -1,0 +1,31 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "DescribeEditOperations",
+      "input": {
+        "operations": [
+          "setSlideHidden"
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "operations": [
+          {
+            "op": "setSlideHidden",
+            "fields": "{\"slide\": 263, \"hidden\": true}"
+          }
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    }
+  ]
+}

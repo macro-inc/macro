@@ -13,13 +13,13 @@
         "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
         "operations": [
           {
-            "op": "deleteSlide",
-            "slide": 263
+            "slide": 263,
+            "op": "deleteSlide"
           },
           {
-            "to": 2,
             "op": "moveSlide",
-            "slide": 262
+            "slide": 262,
+            "to": 2
           }
         ]
       }
