@@ -1,0 +1,36 @@
+rules/ast-grep-tests/rust-connect-public-client-test.yml
+  s_7b1372dab473ae::t_9e6ef94df6fde0 1-17
+tooling/xtask/crates/xtask_deps/src/boundary/test.rs
+  s_7b1372dab473ae::t_9e6ef94df6fde0 1-39
+rules/ast-grep/rust-connect-public-client.yml
+  s_7b1372dab473ae::t_9e6ef94df6fde0 1-21
+tooling/xtask/crates/xtask_deps/src/boundary.rs
+  s_7b1372dab473ae::t_9e6ef94df6fde0 1-7,9-70
+  s_b463fef64282d1::t_5f7a1f6762c336 8
+tooling/xtask/crates/xtask_deps/src/main.rs
+  s_7b1372dab473ae::t_9e6ef94df6fde0 1-2,17,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9cd0eba93c85d19ad7a6f8c61ea31034d945c6f0",
+  "prompts": {},
+  "sessions": {
+    "s_7b1372dab473ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0866e2b-8eb5-410c-a6e4-047cfbd15abb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
