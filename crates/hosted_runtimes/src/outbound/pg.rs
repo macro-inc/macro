@@ -608,6 +608,21 @@ impl ComputerRepo for PgComputerRepo {
         Ok(())
     }
 
+    async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> Result<bool, PgComputerError> {
+        let recorded = sqlx::query!(
+            "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1 AND runtime_version IS NULL",
+            computer_id.as_uuid(),
+            release.to_string(),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(recorded.rows_affected() == 1)
+    }
+
     async fn set_default_agent(
         &self,
         computer_id: ComputerId,

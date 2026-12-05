@@ -303,6 +303,15 @@ where
         )))
 }
 
+/// The desired release and its bundle.
+#[derive(Debug, Clone)]
+pub struct DesiredBundle {
+    /// The release, which the computer records once its guest installs it.
+    pub release: Version,
+    /// What its guest downloads.
+    pub bundle: RuntimeBundle,
+}
+
 /// The desired release's bundle, downloadable for
 /// [`BUNDLE_URL_LIFETIME`](crate::domain::release_rollout::BUNDLE_URL_LIFETIME):
 /// what a computer's guest installs (`runtime.install`) when it has no
@@ -311,7 +320,7 @@ where
 pub async fn desired_bundle<Channels, Catalog>(
     channels: &Channels,
     catalog: &Catalog,
-) -> RuntimeAdminResult<Option<RuntimeBundle>, Channels::Err>
+) -> RuntimeAdminResult<Option<DesiredBundle>, Channels::Err>
 where
     Channels: ReleaseChannels,
     Catalog: RuntimeReleaseCatalog + BundleUrls,
@@ -326,7 +335,10 @@ where
         )
         .await
         .map_err(RuntimeAdminError::Catalog)?;
-    Ok(Some(release.bundle(url)))
+    Ok(Some(DesiredBundle {
+        release: release.version().clone(),
+        bundle: release.bundle(url),
+    }))
 }
 
 /// The runtime commands over channel storage, the release catalog and,

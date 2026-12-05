@@ -56,7 +56,8 @@ use hosted_runtimes::domain::guest::{
     HELLO_DEADLINE, HarnessReplica, LiveGuest, admit_hello,
 };
 use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome};
+use hosted_runtimes::domain::runtime_admin::DesiredBundle;
+use hosted_runtimes::domain::runtime_update::RuntimeUpdateOutcome;
 use teammate_guest_protocol::command::{
     AgentOutcome, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };
@@ -228,14 +229,36 @@ pub(crate) trait GuestPresenceEvents: Send + Sync {
     fn disconnected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()>;
 }
 
-/// The environment's desired runtime bundle, which a guest with no runtime
-/// installs; `None` before one is set.
-pub(crate) type DesiredRuntime = Arc<
+/// The environment's desired release and its bundle; `None` before one is
+/// set.
+pub(crate) type DesiredBundleOf = Arc<
     dyn Fn()
-            -> futures::future::BoxFuture<'static, Result<Option<RuntimeBundle>, rootcause::Report>>
+            -> futures::future::BoxFuture<'static, Result<Option<DesiredBundle>, rootcause::Report>>
         + Send
         + Sync,
 >;
+
+/// Record that a computer's guest installed a release as its first runtime;
+/// whether it was recorded.
+pub(crate) type RecordFirstRuntime = Arc<
+    dyn Fn(
+            ComputerId,
+            semver::Version,
+        ) -> futures::future::BoxFuture<'static, Result<bool, rootcause::Report>>
+        + Send
+        + Sync,
+>;
+
+/// The runtime a guest with none installs, and where its install is
+/// recorded.
+#[derive(Clone)]
+pub(crate) struct DesiredRuntime {
+    /// What a guest with no runtime installs.
+    pub bundle: DesiredBundleOf,
+    /// Records an applied install, so the release rollout counts the
+    /// computer on its release rather than sending it the same release again.
+    pub installed: RecordFirstRuntime,
+}
 
 /// A socket's deadlines: the protocol's, or a test's shorter ones.
 #[derive(Debug, Clone, Copy)]
@@ -825,7 +848,9 @@ pub(crate) async fn ensure_runtime<CommandStore: GuestCommandStore, Bus: GuestCo
         "teammates.guest.first_runtime",
         computer_id = %computer_id,
         version = tracing::field::Empty,
+        release = tracing::field::Empty,
         outcome = tracing::field::Empty,
+        recorded = tracing::field::Empty,
     );
     *installed = install_desired_runtime(commands, computer_id, desired)
         .instrument(span)
@@ -843,8 +868,8 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
         span.record("outcome", "no_fleet");
         return false;
     };
-    let bundle = match desired().await {
-        Ok(Some(bundle)) => bundle,
+    let DesiredBundle { release, bundle } = match (desired.bundle)().await {
+        Ok(Some(desired)) => desired,
         Ok(None) => {
             span.record("outcome", "no_desired_runtime");
             tracing::error!(%computer_id, "a guest has no runtime and this environment sets none to install");
@@ -857,6 +882,7 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
         }
     };
     span.record("version", bundle.version.as_str());
+    span.record("release", release.to_string());
 
     let envelope = Envelope {
         id: uuid::Uuid::now_v7(),
@@ -871,6 +897,17 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
             let outcome: RuntimeUpdateOutcome = result.into();
             span.record("outcome", outcome.as_ref());
             if result == GuestRuntimeOutcome::Applied {
+                // The guest runs it either way; an unrecorded install only
+                // costs a release rollout update to the same release.
+                match (desired.installed)(computer_id, release).await {
+                    Ok(recorded) => {
+                        span.record("recorded", recorded);
+                    }
+                    Err(error) => {
+                        span.record("recorded", false);
+                        tracing::warn!(%computer_id, error = ?error, "could not record a guest's first runtime");
+                    }
+                }
                 return true;
             }
             tracing::error!(%computer_id, outcome = outcome.as_ref(), "a guest could not install its first runtime");

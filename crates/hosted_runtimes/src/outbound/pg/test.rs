@@ -772,3 +772,37 @@ fn only_a_pool_timeout_is_unavailable_storage() {
     assert!(timed_out.is_storage_unavailable());
     assert!(!missing.is_storage_unavailable());
 }
+
+/// A guest's first install is recorded as the computer's release only while
+/// it records none: an update's outcome is never overwritten.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_first_runtime_is_recorded_only_while_the_computer_records_none(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let recorded = || async {
+        sqlx::query_scalar!(
+            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
+            computer.id.as_uuid()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    assert!(
+        repo.record_first_runtime(computer.id, &semver::Version::new(4, 0, 31))
+            .await
+            .unwrap()
+    );
+    assert_eq!(recorded().await.as_deref(), Some("4.0.31"));
+
+    assert!(
+        !repo
+            .record_first_runtime(computer.id, &semver::Version::new(4, 0, 32))
+            .await
+            .unwrap()
+    );
+    assert_eq!(recorded().await.as_deref(), Some("4.0.31"));
+}

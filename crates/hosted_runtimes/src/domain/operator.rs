@@ -338,6 +338,30 @@ where
             .map(|_| ())
     }
 
+    /// `computer_id`'s guest installed `release` as its first runtime,
+    /// before its agent first started: record it as the computer's release,
+    /// so the release rollout doesn't send it the same release again.
+    /// Whether it was recorded (not when the computer already records one).
+    #[tracing::instrument(
+        name = "computer.guest.first_runtime_recorded",
+        skip(self),
+        fields(computer_id = %computer_id, release = %release, recorded = tracing::field::Empty),
+        err
+    )]
+    pub async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> Result<bool, ComputerError> {
+        let recorded = self
+            .repo
+            .record_first_runtime(computer_id, release)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("recorded", recorded);
+        Ok(recorded)
+    }
+
     /// Apply a connection `event`, mark the computer enrolled and remove its
     /// one-time enrollment; whether this was its first connection.
     async fn record_connected(

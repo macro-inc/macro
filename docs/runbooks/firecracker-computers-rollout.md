@@ -320,7 +320,8 @@ changed. For each unpaused channel:
 3. Its computers are the agent computers pinned to it, or for the default
    channel also those with no channel, except released ones. A computer's
    `runtime_version` is written with the outcome of the update that applied
-   it (any channel's, or the CLI's, which records none), and cleared when
+   it (any channel's, or the CLI's, which records none) or with the guest's
+   applied first install (`runtime.install`), and cleared when
    its image changes, when a rollback fails, or when a lease takes over an
    update whose earlier lease may have reached the guest: the rollout then
    rolls its release to it again, which a guest already on it answers at

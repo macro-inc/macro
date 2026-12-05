@@ -152,6 +152,9 @@ pub struct FakeRepo {
     /// Computers whose runtime release was forgotten, in order: what an
     /// earlier lease of an update left them running is unknown.
     pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
+    /// The release each computer's guest installed before its agent first
+    /// started.
+    pub first_runtimes: Mutex<HashMap<ComputerId, semver::Version>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -615,6 +618,20 @@ impl ComputerRepo for FakeRepo {
             computer.image = Some(image.clone());
         }
         Ok(())
+    }
+
+    async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> Result<bool, FakeError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut first = self.first_runtimes.lock().unwrap();
+        if first.contains_key(&computer_id) {
+            return Ok(false);
+        }
+        first.insert(computer_id, release.clone());
+        Ok(true)
     }
 
     async fn set_default_agent(

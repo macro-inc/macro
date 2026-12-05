@@ -1804,7 +1804,9 @@ pub async fn run() -> anyhow::Result<()> {
     };
     // The runtime a guest with none installs, where this service drives a fleet.
     let guest_desired_runtime = match &computer_operator {
-        Some(_) => Some(computers::desired_runtime(&config, &pool).await),
+        Some(operator) => {
+            Some(computers::desired_runtime(&config, &pool, Arc::clone(operator)).await)
+        }
         None => None,
     };
     let guest_routes = computers::guest::router(computers::guest::GuestRoutes {

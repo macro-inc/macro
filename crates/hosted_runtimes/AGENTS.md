@@ -31,7 +31,7 @@ channels, the release rollout and runtime updates.
   land on `admitting` hosts; agents worker needs `COMPUTERS_AGENT_EFFECTS=true`.
 - Root exec only restarts a daemon; runtime updates use the guest socket.
 - `runtime_version` is written only with the outcome that applied it
-  (`finish_runtime_update`, same transaction, computer row first) and cleared
+  (`finish_runtime_update`, or `record_first_runtime` while NULL) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target;
