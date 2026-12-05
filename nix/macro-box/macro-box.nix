@@ -117,8 +117,8 @@ in
       packages = lib.optionalAttrs (system == "x86_64-linux") {
         macro-box-claude-code = box.claudeCode;
         macro-box-claude-agent-acp = box.claudeAgentAcp;
-        # This tree's runtime, which main releases; images carry a pinned
-        # release instead (_image-runtime.nix).
+        # This tree's runtime, which main releases; images carry none (the
+        # teammate guest daemon installs the environment's desired release).
         macro-agent-runtime = import ./_agent-runtime.nix { inherit (container) pkgs; };
         macro-box-computer-use-linux = box.agent.computerUse.package;
         macro-box-docker = dockerImage "macro-box" container;
@@ -165,6 +165,7 @@ in
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
           runtime = self'.packages.macro-agent-runtime;
         };
         macro-box-desktop = import ./_desktop-test.nix {
@@ -178,6 +179,7 @@ in
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
         };
         macro-box-home = import ./_home-test.nix {
           inherit pkgs;
@@ -190,6 +192,7 @@ in
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
           homeManager = inputs.home-manager;
         };
         macro-box-guest = import ./_guest-daemon-test.nix {
@@ -215,9 +218,10 @@ in
           };
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
         };
         macro-box-claude-wrapper = import ./_claude-wrapper-test.nix { inherit pkgs; };
-        # start-agent's boot (lock adoption, rollback) and agent-stopped's
+        # start-agent's boot (runtime selection, rollback) and agent-stopped's
         # failure count, against local git repositories; and
         # macro-agent-people on this tree's runtime.
         macro-box-boot =
@@ -238,20 +242,6 @@ in
               bash ${./files}/test-agent-people.sh \
                 ${lib.getExe (import ./_agent-bun.nix { inherit pkgs; })} \
                 ${self'.packages.macro-agent-runtime}
-              touch $out
-            '';
-        # The image's pinned runtime (not this tree's, which the VM test
-        # boots) reads agent.json as the harness seeds it from this tree's
-        # starter, as the model migration leaves it, and with a key a newer
-        # harness adds.
-        macro-box-image-runtime-settings =
-          pkgs.runCommand "macro-box-image-runtime-settings" { }
-            ''
-              export HOME=$TMPDIR
-              ${lib.getExe (import ./_agent-bun.nix { inherit pkgs; })} \
-                ${./files/test-image-runtime-settings.ts} \
-                ${agentContainer.config.macro.box.agent.runtime}/node_modules/@macro-inc/teammate \
-                ${../../packages/starter-agent}
               touch $out
             '';
         macro-box-agent-xgate = pkgs.runCommand "macro-box-agent-xgate" {

@@ -34,6 +34,7 @@ pub(in crate::guest) fn agent_environment(directory: &Path, unit: FakeUnit) -> A
             browser_network: directory.join("browser-network.env"),
             user: owner.uid(),
             group: owner.gid(),
+            setup_traceparent: directory.join("run/agent-traceparent"),
         },
         Box::new(unit),
     )
@@ -280,10 +281,50 @@ fn a_file_that_cannot_be_written_fails_and_leaves_nothing_staged() {
             browser_network: absent.join("browser-network.env"),
             user: 0,
             group: 0,
+            setup_traceparent: absent.join("agent-traceparent"),
         },
         Box::new(FakeUnit::default()),
     );
     let outcome = agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")], &[]));
     assert_eq!(outcome, AgentOutcome::Failed {});
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn the_first_setup_trace_of_a_boot_is_left_for_the_agent() {
+    let directory = tempfile::tempdir().unwrap();
+    let agent = agent_environment(directory.path(), FakeUnit::default());
+    let trace = directory.path().join("run/agent-traceparent");
+
+    // Not a traceparent: nothing is written.
+    agent.record_setup_trace(Some("00-abc; rm -rf /"));
+    agent.record_setup_trace(Some(
+        "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+    ));
+    agent.record_setup_trace(None);
+    assert!(!trace.exists());
+
+    agent.record_setup_trace(Some(
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    ));
+    assert_eq!(
+        std::fs::read_to_string(&trace).unwrap(),
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\n"
+    );
+    assert_eq!(mode(&trace), 0o644);
+
+    // A redelivery's fresh trace changes nothing, and leaves nothing staged.
+    agent.record_setup_trace(Some(
+        "00-11111111111111111111111111111111-2222222222222222-01",
+    ));
+    assert_eq!(
+        std::fs::read_to_string(&trace).unwrap(),
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\n"
+    );
+    assert_eq!(
+        std::fs::read_dir(directory.path().join("run"))
+            .unwrap()
+            .count(),
+        1
+    );
 }

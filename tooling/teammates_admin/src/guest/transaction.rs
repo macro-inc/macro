@@ -1,8 +1,7 @@
-//! The guest's runtime transaction, in the daemon: [`RustTransaction`]. It
-//! keeps the image's `macro-agent-runtime-update`
-//! (`nix/macro-box/files/agent-runtime-update`) semantics and its files, so
-//! the two exclude each other through the same lock until the cut-over
-//! deletes the script:
+//! The guest's runtime transaction, in the daemon: [`RustTransaction`].
+//! The image carries no runtime: `runtime.install` selects a computer's
+//! first (and again after an image change resets it), and an update
+//! replaces it:
 //!
 //! - download only from the enrollment's runtime bucket, check the digest,
 //!   extract into a staged bundle;
@@ -16,8 +15,8 @@
 //!
 //! A journal records an owned transaction, so one interrupted (the daemon
 //! killed or the guest crashed) is reconciled by [`RustTransaction::recover`]
-//! before the daemon starts, as `macro-agent-runtime-boot` and
-//! `macro-agent-runtime-recover` do for the script.
+//! before the daemon serves (its unit's `ExecStartPre`, which the agent's
+//! unit is ordered after).
 //!
 //! Everything the agent can write (its checkout, receipts and restart
 //! marker) is read as the agent in a sandboxed transient unit
@@ -52,7 +51,7 @@ use agent::{DrainReceipt, ReadyReceipt, compatible_package, parse_head, trimmed}
 use bundles::{Bundles, Journal, JournalPhase, Selection};
 pub(crate) use system::TransactionConfig;
 
-/// The transaction's paths, as `_agent.nix` gives them to the script.
+/// The transaction's paths, as `_agent.nix` gives them.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Paths {
@@ -67,8 +66,6 @@ pub(crate) struct Paths {
     pub bundle_origin: PathBuf,
     /// The running system, whose change resets the selection.
     pub image_system: PathBuf,
-    /// The image's own runtime.
-    pub image_runtime: PathBuf,
     /// The agent service's cgroup.
     pub agent_cgroup: PathBuf,
     /// The agent's checkout.
@@ -91,7 +88,7 @@ pub(crate) struct TransactionTiming {
 }
 
 impl TransactionTiming {
-    /// The script's.
+    /// Within the agent unit's own start and stop timeouts.
     pub const DEFAULT: Self = Self {
         drain: Duration::from_secs(45),
         ready: Duration::from_secs(195),
@@ -233,7 +230,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
                         span.record("image_changed", changed);
                     }
                     Err(error) => {
-                        tracing::error!(error = %error, "the image's runtime state could not be initialized");
+                        tracing::error!(error = %error, "the image the selection was made on could not be recorded");
                     }
                 }
             }
@@ -603,22 +600,12 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload>
             )));
         }
 
-        // An image whose runtime is a published release ships its identity:
-        // asked for that release, a computer still on its image already runs it.
         let identity = format!("{}:{}", version.as_str(), bundle.digest);
-        let image_identity = std::fs::read_to_string(self.paths.image_runtime.join("identity"));
-        if *previous == Selection::Image
-            && image_identity.is_ok_and(|image| trimmed(&image) == identity)
-        {
-            tracing::info!("the requested runtime is the image's own");
-            return Ok(());
-        }
-
         self.stage(bundle, version, &identity)
             .await
             .map_err(Unowned)?;
         let candidate = self.paths.bundles.join(version.as_str());
-        let runtimes = [candidate.as_path(), self.paths.image_runtime.as_path()];
+        let runtimes = [candidate.as_path()];
         self.verify_live_and_last_good(&head, &runtimes)
             .await
             .map_err(Unowned)?;
@@ -828,7 +815,7 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
     fn selected(&self) -> Option<String> {
         match self.bundles.selection() {
             Ok(Selection::Bundle(version)) => Some(version.as_str().to_owned()),
-            Ok(Selection::Image) => None,
+            Ok(Selection::None) => None,
             Err(_) => {
                 tracing::warn!("the runtime selection names no bundle version");
                 None
@@ -853,9 +840,16 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
                 return finished(stop.result, None);
             }
         };
-        let Ok(previous) = self.bundles.selection() else {
-            span.record("reason", "the runtime selection names no bundle version");
-            return finished(GuestRuntimeOutcome::Refused, None);
+        let previous = match self.bundles.selection() {
+            Ok(Selection::None) => {
+                span.record("reason", "no runtime is installed: install one instead");
+                return finished(GuestRuntimeOutcome::Refused, None);
+            }
+            Ok(previous) => previous,
+            Err(_) => {
+                span.record("reason", "the runtime selection names no bundle version");
+                return finished(GuestRuntimeOutcome::Refused, None);
+            }
         };
         span.record("from_version", previous.to_string());
         let _ = progress.send(RuntimeUpdateProgress::Replacing {
@@ -895,24 +889,24 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
             Ok(version) => version,
             Err(reason) => return stop(reason),
         };
+        // Asked again for the runtime it installed (a lost outcome looks
+        // like one never sent): done, even once the agent runs on it.
+        let identity = format!("{}:{}", version.as_str(), bundle.digest);
+        let selection = self.bundles.selection();
+        if let Ok(Selection::Bundle(selected)) = &selection
+            && *selected == version
+        {
+            return match self.bundles.identity(&Selection::Bundle(selected.clone())) {
+                Ok(staged) if staged == identity => finished(GuestRuntimeOutcome::Applied, None),
+                _ => stop(refused("version already staged with a different digest")),
+            };
+        }
         // A running agent's runtime is replaced by an update, which drains it.
         if self.service.running().await {
             return stop(refused("the agent is running: update its runtime instead"));
         }
-        let identity = format!("{}:{}", version.as_str(), bundle.digest);
-        match self.bundles.selection() {
-            Ok(Selection::Image) => {}
-            Ok(Selection::Bundle(selected)) if selected == version => {
-                return match self.bundles.identity(&Selection::Bundle(selected)) {
-                    Ok(staged) if staged == identity => {
-                        finished(GuestRuntimeOutcome::Applied, None)
-                    }
-                    _ => stop(refused("version already staged with a different digest")),
-                };
-            }
-            Ok(Selection::Bundle(_)) | Err(_) => {
-                return stop(refused("a runtime is already installed: update it instead"));
-            }
+        if !matches!(selection, Ok(Selection::None)) {
+            return stop(refused("a runtime is already installed: update it instead"));
         }
 
         if let Err(reason) = self.stage(bundle, &version, &identity).await {
@@ -932,9 +926,16 @@ impl<Service: AgentService, View: AgentView, Download: BundleDownload> RuntimeTr
                 return stop(reason);
             }
         }
-        match self.bundles.select(&Selection::Bundle(version)) {
-            Ok(()) => finished(GuestRuntimeOutcome::Applied, None),
-            Err(_) => stop(refused("the runtime could not be selected")),
+        if self.bundles.select(&Selection::Bundle(version)).is_err() {
+            return stop(refused("the runtime could not be selected"));
         }
+        // The agent's unit waits for a selection: start it now. Without its
+        // environment yet, its other condition keeps it down until
+        // `agent.deliver` writes one. A failed start leaves the selection
+        // for systemd's next start.
+        if !self.service.restart().await {
+            tracing::warn!("the agent did not start on its first runtime");
+        }
+        finished(GuestRuntimeOutcome::Applied, None)
     }
 }
