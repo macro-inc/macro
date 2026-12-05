@@ -358,10 +358,19 @@ impl PptxDocument {
         self.editor.save().map_err(js_err)
     }
 
-    /// Font families the document asked for that are not available (JSON array).
+    /// Font families the document asked for that are not available (JSON
+    /// array); families the document embeds are available.
     #[wasm_bindgen(js_name = missingFonts)]
     pub fn missing_fonts(&self) -> Result<String, JsError> {
-        FONTS.with(|f| to_json(&f.borrow().missing_families()))
+        FONTS.with(|f| to_json(&self.editor.presentation().missing_fonts(&f.borrow())))
+    }
+
+    /// The fonts the document embeds, with whether each is drawn (JSON
+    /// array of `{typeface, slot, part, status}`).
+    #[wasm_bindgen(js_name = embeddedFonts)]
+    pub fn embedded_fonts(&mut self) -> Result<String, JsError> {
+        let fonts = self.pres().embedded_fonts().map_err(js_err)?;
+        to_json(&*fonts)
     }
 
     /// Copies shapes of slide `index` (`ids`: JSON array of shape ids) as a

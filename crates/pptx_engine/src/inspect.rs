@@ -780,6 +780,8 @@ impl Presentation {
         index: usize,
         fonts: &FontDb,
     ) -> Result<SlideOutline> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let page = self.page(index)?;
         let ctx = self.page_context(index)?;
         let walk = WalkCtx {
@@ -938,6 +940,8 @@ impl Presentation {
         cell: Option<CellRef>,
         fonts: &FontDb,
     ) -> Result<Option<TextLayoutInfo>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         if let Some(cell) = cell {
             return self.cell_text_layout(index, shape, cell, fonts);
         }
