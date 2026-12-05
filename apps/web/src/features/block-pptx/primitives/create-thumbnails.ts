@@ -1,6 +1,9 @@
 /**
  * Slide thumbnails, rendered in the background (never ahead of the slide on
- * screen) and re-rendered when a slide's version changes.
+ * screen) and re-rendered when a slide's version changes. A rail that reports
+ * which thumbnails are near its viewport (`setNearView`) gets only those
+ * rendered; the others wait until they scroll near, and queued renders of
+ * thumbnails that scrolled away are dropped.
  */
 
 import type { SlideOutline } from '@core/pptx-engine/types';
@@ -28,6 +31,13 @@ export function createThumbnails(options: {
     new Map()
   );
 
+  /**
+   * Slides a rail watches, and whether each is near its viewport. Slides no
+   * rail watches (the master pane's pages) render whenever they are asked for.
+   */
+  const near = new Map<number, boolean>();
+  const nearView = (id: number) => near.get(id) !== false;
+
   const update = (id: number, entry: Entry) =>
     setEntries((m) => {
       const next = new Map(m);
@@ -38,6 +48,7 @@ export function createThumbnails(options: {
     });
 
   function request(slide: SlideOutline) {
+    if (!nearView(slide.id)) return;
     const version = options.session.slideVersion(slide.id);
     const entry = entries().get(slide.id);
     const width = options.width();
@@ -53,7 +64,9 @@ export function createThumbnails(options: {
       pending: true,
     });
     const wanted = () =>
-      options.session.outline()?.slides.some((s) => s.id === slide.id) ?? false;
+      nearView(slide.id) &&
+      (options.session.outline()?.slides.some((s) => s.id === slide.id) ??
+        false);
     void options.queue
       .background(async () => {
         // The slide may have moved since it was queued.
@@ -96,6 +109,22 @@ export function createThumbnails(options: {
   });
 
   return {
+    /**
+     * Reports whether a rail's thumbnail of a slide is near its viewport;
+     * `undefined` when no rail shows the slide any more.
+     */
+    setNearView(slideId: number, isNear: boolean | undefined) {
+      if (isNear === undefined) {
+        near.delete(slideId);
+        return;
+      }
+      near.set(slideId, isNear);
+      if (!isNear) return;
+      const slide = options.session
+        .outline()
+        ?.slides.find((s) => s.id === slideId);
+      if (slide) request(slide);
+    },
     /** The latest thumbnail of a slide; requests a fresh one when stale. */
     thumbnail(slide: SlideOutline): ImageBitmap | undefined {
       const entry = entries().get(slide.id);
