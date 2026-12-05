@@ -1,0 +1,23 @@
+connect/tooling/import/records/denylist.txt
+  s_ff57d7599db574::t_c3efaff08be23d 3-11
+connect/tooling/import/records/roles.txt
+  s_ff57d7599db574::t_c3efaff08be23d 6-19
+connect/tooling/import/records/redact.tsv
+  s_ff57d7599db574::t_c3efaff08be23d 9-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0cc4a067e84b2affee6ce0e31a12ca82daba10b",
+  "prompts": {},
+  "sessions": {
+    "s_ff57d7599db574": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f17ceb-8914-438d-b76b-0e9fbf427ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
