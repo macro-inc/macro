@@ -18,39 +18,46 @@ const LIST_ID = 'pptx-font-size-list';
 export function FontSizePicker(props: {
   value?: number;
   disabled?: boolean;
-  /** Applies a size; settles once applied (it then refocuses the text). */
-  onPick: (size: number) => Promise<unknown>;
+  /**
+   * Applies a size; settles once applied. It hands the keyboard back to the
+   * text unless `keepFocus` (an arrow step, so the next arrow steps again).
+   */
+  onPick: (size: number, keepFocus: boolean) => Promise<unknown>;
 }) {
   const [open, setOpen] = createSignal(false);
+  // The size the arrows asked for last, until it is applied: fast steps go
+  // on from it, not from a selection the engine hasn't caught up with yet.
+  const [pending, setPending] = createSignal<number>();
   let input!: HTMLInputElement;
-  const shown = createMemo(() =>
-    props.value === undefined ? '' : String(Math.round(props.value * 10) / 10)
-  );
+  const shown = createMemo(() => {
+    const size = pending() ?? props.value;
+    return size === undefined ? '' : String(Math.round(size * 10) / 10);
+  });
   const commit = () => {
     const text = input.value.trim();
     const n = Number.parseFloat(text);
     if (text !== shown() && Number.isFinite(n) && n >= 1 && n <= 4000)
-      fireAndForget(props.onPick(Math.round(n * 2) / 2), 'pptx-font-size');
+      fireAndForget(
+        props.onPick(Math.round(n * 2) / 2, false),
+        'pptx-font-size'
+      );
     else input.value = shown();
   };
   const pick = (size: number) => {
     setOpen(false);
     input.value = String(size);
-    fireAndForget(props.onPick(size), 'pptx-font-size');
+    fireAndForget(props.onPick(size, false), 'pptx-font-size');
   };
-  // Applying a size hands the keyboard back to the text; an arrow step
-  // keeps it here, so the next arrow steps again.
-  let stepping = false;
-  const step = async (size: number) => {
-    stepping = true;
-    input.value = String(size);
-    try {
-      await props.onPick(size);
-    } finally {
-      stepping = false;
-    }
-    input.focus();
+  const step = async (direction: 1 | -1) => {
+    const from =
+      pending() ??
+      (Number.parseFloat(input.value) || props.value || FONT_SIZES[0]);
+    const next = stepFontSize(from, direction);
+    setPending(next);
+    input.value = String(next);
     input.select();
+    await props.onPick(next, true);
+    if (pending() === next) setPending(undefined);
   };
   return (
     <Popover
@@ -85,17 +92,13 @@ export function FontSizePicker(props: {
               setOpen(false);
             } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault();
-              const next = stepFontSize(
-                // The size typed last, which may not have reached the
-                // selection yet.
-                Number.parseFloat(input.value) || props.value || FONT_SIZES[0],
-                e.key === 'ArrowUp' ? 1 : -1
+              fireAndForget(
+                step(e.key === 'ArrowUp' ? 1 : -1),
+                'pptx-font-size'
               );
-              fireAndForget(step(next), 'pptx-font-size');
             }
           }}
           onBlur={(e) => {
-            if (stepping) return;
             // A click into the list picks through the list instead.
             const next = e.relatedTarget as Node | null;
             if (next && document.getElementById(LIST_ID)?.contains(next))
