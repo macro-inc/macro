@@ -14,15 +14,24 @@ the production `TaskDedup` alias is in `src/lib.rs`).
   A dropped job leaves its task without an embedding, so similarity search
   can't find it until `backfill_task_embeddings` (`src/bin/`) fills the gap;
   size the queue caps from production create rates so real bursts aren't
-  dropped (see `TaskDedupRunnerConfig::default`).
+  dropped (see `TaskDedupRunnerConfig::default`). Owners with fewer than
+  `owner_reserve` jobs waiting are admitted past the global cap, so bursting
+  owners can't drop a person's single create.
 - Tuning is pinned in `TaskDedupConfig` / `TaskDedupRunnerConfig` defaults; no
   env vars or Doppler keys.
 - Keep model calls short-circuited: an identical (case/whitespace-folded) title
   and body is a duplicate without the judge, each distinct candidate content is
   judged once per job, embeddings and verdicts are cached by normalized content,
-  and judge calls draw on per-owner and global budgets. A spent budget still
-  stores the embedding (similarity search depends on it); fallback verdicts
-  (`JudgeResult::fallback`) are never cached.
+  and judge calls draw on per-owner and global budgets (part of the global
+  budget is reserved for an owner's first `max_judge_candidates` calls in the
+  window). A spent budget still stores the embedding (similarity search
+  depends on it), but the candidates it couldn't judge are skipped for good,
+  not retried. Fallback verdicts (`JudgeResult::fallback`, including judge
+  timeouts) are never cached.
+- Every provider call has its own timeout inside the job timeout: a judge call
+  past `judge_timeout` is a fallback not-duplicate, a slow rerank falls back to
+  vector order, and a slow embedding fails the run. One stalled provider must
+  not hold a worker for the whole job timeout.
 - Matches close over a duplicate component read once per job and capped at
   `component_cap()` in SQL; over the cap only the direct pairs are written. All
   pairs go in one sorted `upsert_matches` statement. Never write per pair or

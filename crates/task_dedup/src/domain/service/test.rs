@@ -1388,3 +1388,185 @@ async fn detect_links_only_judged_duplicates_when_the_component_is_over_its_cap(
         HashSet::from(["A".to_string(), "B".to_string(), "NEW".to_string()])
     );
 }
+
+#[tokio::test]
+async fn closure_pairs_get_the_neutral_reason_not_another_pairs_verdict() {
+    let matches = Arc::new(MockMatchRepo {
+        // An existing duplicate edge pulls C into the component.
+        component_extra: vec!["C".to_string()],
+        ..Default::default()
+    });
+    let h = build(
+        TaskDedupConfig::default(),
+        MockVectorDb::with_results(vec![("A", "burger", 0.9)]),
+        MockReranker::new(&[]),
+        judge(&[]),
+        Arc::new(MockNotifier::default()),
+        matches,
+    );
+
+    h.service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap();
+
+    let upserts = h.matches.upserted_matches.lock().unwrap();
+    let reason = |left: &str, right: &str| {
+        upserts
+            .iter()
+            .find(|m| m.task_id == left && m.duplicate_task_id == right)
+            .map(|m| (m.judge_model.clone(), m.judge_reason.clone()))
+            .unwrap()
+    };
+    // The direct pair carries its own (identical) verdict...
+    assert_eq!(
+        reason("A", "NEW"),
+        (
+            None,
+            Some("duplicate graph closure: identical title and body".to_string())
+        )
+    );
+    // ...while pairs only the closure implies get the bare closure reason.
+    assert_eq!(
+        reason("A", "C"),
+        (None, Some("duplicate graph closure".to_string()))
+    );
+    assert_eq!(
+        reason("C", "NEW"),
+        (None, Some("duplicate graph closure".to_string()))
+    );
+}
+
+/// Judge that never answers in time.
+struct StalledJudge(Mutex<usize>);
+
+#[async_trait]
+impl TaskDuplicateJudge for StalledJudge {
+    async fn judge(&self, _left: &str, _right: &str) -> JudgeResult {
+        *self.0.lock().unwrap() += 1;
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        JudgeResult {
+            is_duplicate: true,
+            model: Some("stalled".to_string()),
+            reason: None,
+            fallback: false,
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_judge_times_out_and_the_embedding_is_stored() {
+    let config = TaskDedupConfig::default();
+    let stalled = Arc::new(StalledJudge(Mutex::new(0)));
+    let vector_db = MockVectorDb::with_results(vec![("A", "order a burger", 0.9)]);
+    let matches = Arc::new(MockMatchRepo::default());
+    let service = TaskDedupService::with_config(
+        config.clone(),
+        MockEmbedder::default(),
+        vector_db.clone(),
+        MockReranker::new(&[]),
+        stalled.clone(),
+        Arc::new(MockNotifier::default()),
+        matches.clone(),
+    );
+    let started = tokio::time::Instant::now();
+
+    let detection = service.detect(titled_task("ONE", "burger")).await.unwrap();
+
+    assert_eq!(started.elapsed(), config.judge_timeout);
+    assert_eq!(detection.stats.judge_timeouts, 1);
+    assert!(detection.active_document_ids.is_empty());
+    assert!(matches.upserted_matches.lock().unwrap().is_empty());
+    assert_eq!(
+        *vector_db.inner.upserted.lock().unwrap(),
+        vec!["ONE".to_string()]
+    );
+
+    // The timeout verdict isn't cached: the next task asks the judge again.
+    service.detect(titled_task("TWO", "burger")).await.unwrap();
+    assert_eq!(*stalled.0.lock().unwrap(), 2);
+}
+
+/// Reranker that never answers in time.
+#[derive(Clone)]
+struct StalledReranker;
+
+impl<const D: usize> RerankModel<D> for StalledReranker {
+    async fn rerank<'a, T: Send>(
+        &self,
+        _query: Content<'a>,
+        _candidates: Vec<SearchResults<T, D>>,
+    ) -> anyhow::Result<Vec<Reranked<T>>> {
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_reranker_falls_back_to_vector_order() {
+    let config = TaskDedupConfig::default();
+    let judge = judge(&["order a burger"]);
+    let service = TaskDedupService::with_config(
+        config.clone(),
+        MockEmbedder::default(),
+        MockVectorDb::with_results(vec![("A", "buy fries", 0.6), ("B", "order a burger", 0.9)]),
+        StalledReranker,
+        judge.clone(),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+    let started = tokio::time::Instant::now();
+
+    let detection = service.detect(titled_task("NEW", "burger")).await.unwrap();
+
+    assert_eq!(started.elapsed(), config.provider_timeout);
+    // Candidates went to the judge in vector-score order.
+    assert_eq!(
+        judged_right_sides(&judge),
+        vec!["order a burger".to_string(), "buy fries".to_string()]
+    );
+    assert_eq!(detection.active_document_ids, vec!["B", "NEW"]);
+
+    // The draft similarity search has no fallback ordering, so it fails.
+    let error = service
+        .similarity_search("owner", None, "burger", &EmbeddingMarkdown::empty())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, TaskDedupError::Dependency(_)));
+}
+
+/// Embedder that never answers in time.
+struct StalledEmbedder;
+
+impl EmbeddingModel<DIMS> for StalledEmbedder {
+    async fn embed(
+        &self,
+        _content: &(dyn Embeddable + Sync),
+    ) -> anyhow::Result<Vec<LabeledEmbedding<'static, DIMS>>> {
+        tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_embedder_fails_the_run_at_the_provider_timeout() {
+    let config = TaskDedupConfig::default();
+    let service = TaskDedupService::with_config(
+        config.clone(),
+        StalledEmbedder,
+        MockVectorDb::default(),
+        MockReranker::new(&[]),
+        judge(&[]),
+        Arc::new(MockNotifier::default()),
+        Arc::new(MockMatchRepo::default()),
+    );
+    let started = tokio::time::Instant::now();
+
+    let error = service
+        .detect(titled_task("NEW", "burger"))
+        .await
+        .unwrap_err();
+
+    assert_eq!(started.elapsed(), config.provider_timeout);
+    assert!(matches!(error, TaskDedupError::Dependency(_)));
+}

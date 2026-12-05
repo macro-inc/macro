@@ -117,6 +117,9 @@ pub struct DetectionStats {
     /// Whether judging stopped early because the owner's or the global judge
     /// budget ran out. The embedding is stored either way.
     pub judge_budget_exhausted: bool,
+    /// Judge calls that outran the judge timeout and fell back to not
+    /// duplicate.
+    pub judge_timeouts: usize,
     /// Documents in the duplicate component the new matches were closed over.
     pub component_size: usize,
     /// Match rows written (one batched statement).

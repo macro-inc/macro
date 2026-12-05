@@ -135,6 +135,7 @@ async fn over_limit_jobs_are_dropped_with_an_outcome() {
         TaskDedupRunnerConfig {
             max_pending_jobs: 4,
             max_pending_per_owner: 2,
+            owner_reserve: 0,
             ..TaskDedupRunnerConfig::default()
         },
         job,
@@ -208,24 +209,69 @@ async fn a_bursting_owner_does_not_starve_another() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn shutdown_drops_new_jobs_and_cancels_running_ones() {
+async fn shutdown_drops_new_jobs_and_records_every_waiting_one() {
     let (job, _done) = sleeping_job(Duration::from_secs(60));
-    let (runner, cancel) = runner_with(TaskDedupRunnerConfig::default(), job);
+    let (runner, cancel) = runner_with(
+        TaskDedupRunnerConfig {
+            max_concurrent_jobs: 1,
+            ..TaskDedupRunnerConfig::default()
+        },
+        job,
+    );
 
     runner.enqueue(task("running", "a"));
+    runner.enqueue(task("waiting-1", "a"));
+    runner.enqueue(task("waiting-2", "b"));
     tokio::time::sleep(Duration::from_secs(1)).await;
     cancel.cancel();
 
-    assert_eq!(
-        wait_for_total(&runner, 1)
-            .await
-            .count(JobOutcome::Cancelled),
-        1
-    );
+    let tally = wait_for_total(&runner, 3).await;
+    assert_eq!(tally.count(JobOutcome::Cancelled), 1);
+    assert_eq!(tally.count(JobOutcome::DroppedShutdown), 2);
+    assert_eq!(runner.pending(), 0);
     assert_eq!(
         runner.enqueue(task("late", "a")),
         JobOutcome::DroppedShutdown
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_full_queue_still_admits_a_light_owners_create() {
+    let (job, mut done) = sleeping_job(Duration::from_secs(1));
+    let config = TaskDedupRunnerConfig::default();
+    let (runner, _cancel) = runner_with(config.clone(), job);
+
+    // Four bursting owners fill the queue to its global cap.
+    for owner in ["a", "b", "c", "d"] {
+        for index in 0..config.max_pending_per_owner {
+            let outcome = runner.enqueue(task(&format!("{owner}{index}"), owner));
+            assert_eq!(outcome, JobOutcome::Queued);
+        }
+    }
+    assert_eq!(runner.pending(), config.max_pending_jobs);
+    assert_eq!(
+        runner.enqueue(task("a-extra", "a")),
+        JobOutcome::DroppedBacklog
+    );
+
+    // A fifth owner's single create is admitted and runs in the next round.
+    let started = Instant::now();
+    assert_eq!(runner.enqueue(task("e", "e")), JobOutcome::Queued);
+    // Its reserve is small: past it, the full queue drops.
+    assert_eq!(runner.enqueue(task("f1", "f")), JobOutcome::Queued);
+    assert_eq!(runner.enqueue(task("f2", "f")), JobOutcome::Queued);
+    assert_eq!(
+        runner.enqueue(task("f3", "f")),
+        JobOutcome::DroppedQueueFull
+    );
+
+    loop {
+        if done.recv().await.unwrap() == "e" {
+            break;
+        }
+    }
+    // The four workers take a, b, c and d first; e is next in the rotation.
+    assert_eq!(started.elapsed(), Duration::from_secs(2));
 }
 
 // ---------------------------------------------------------------------------

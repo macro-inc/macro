@@ -33,6 +33,18 @@ use super::telemetry::DedupMetrics;
 /// task's; such candidates are duplicates without a judge call.
 const IDENTICAL_REASON: &str = "identical title and body";
 
+/// Judge reason for a candidate whose judge call outran `judge_timeout`.
+const JUDGE_TIMEOUT_REASON: &str = "judge timed out; treated as not duplicate";
+
+/// What a detection rerank does when the reranker outruns `provider_timeout`.
+#[derive(Debug, Clone, Copy)]
+enum RerankTimeout {
+    /// Fail the call (the draft similarity search has no other ordering).
+    Fail,
+    /// Keep the candidates in vector-similarity order.
+    VectorOrder,
+}
+
 /// Search keys [`Task`] embeds its title and body under.
 const TITLE_KEY: &str = "title";
 const BODY_KEY: &str = "body";
@@ -72,10 +84,23 @@ pub struct TaskDedupConfig {
     /// How long a cached embedding or verdict stays valid.
     pub cache_ttl: Duration,
     /// Judge calls one owner's new tasks may make per minute. Past it, a new
-    /// task's embedding is still stored but its candidates aren't judged.
+    /// task's embedding is still stored but the candidates it couldn't judge
+    /// are skipped for good, not retried later.
     pub judge_budget_per_owner_per_minute: u32,
-    /// Judge calls all new tasks together may make per minute (per process).
+    /// Judge calls all new tasks together may make per minute, per process: a
+    /// hard bound that includes the light-owner reserve below.
     pub judge_budget_global_per_minute: u32,
+    /// Part of the global judge budget held back for light owners: an owner's
+    /// first `max_judge_candidates` calls in the window may use it once the
+    /// rest of the global budget is spent, so heavy owners can't starve a
+    /// person's single create.
+    pub judge_budget_light_reserve_per_minute: u32,
+    /// Longest one judge call may take; past it the candidate gets a fallback
+    /// not-duplicate verdict, which is never cached.
+    pub judge_timeout: Duration,
+    /// Longest one embedding or rerank call may take. A slow embedding fails
+    /// the run; a slow rerank falls back to vector-similarity order.
+    pub provider_timeout: Duration,
 }
 
 impl TaskDedupConfig {
@@ -107,6 +132,9 @@ impl Default for TaskDedupConfig {
             cache_ttl: Duration::from_secs(10 * 60),
             judge_budget_per_owner_per_minute: 60,
             judge_budget_global_per_minute: 300,
+            judge_budget_light_reserve_per_minute: 40,
+            judge_timeout: Duration::from_secs(20),
+            provider_timeout: Duration::from_secs(15),
         }
     }
 }
@@ -207,6 +235,8 @@ where
             judge_budget: Arc::new(JudgeBudget::new(
                 config.judge_budget_per_owner_per_minute,
                 config.judge_budget_global_per_minute,
+                config.judge_budget_light_reserve_per_minute,
+                u32::try_from(config.max_judge_candidates).unwrap_or(u32::MAX),
             )),
             metrics: DedupMetrics::global(),
             config,
@@ -301,7 +331,7 @@ where
             title: Cow::Borrowed(title),
             body: Cow::Borrowed(markdown),
         };
-        let labeled = self.embedder.embed(&embeddable).await?;
+        let labeled = self.embed_with_timeout(&embeddable).await?;
         if labeled.is_empty() {
             return Ok(Vec::new());
         }
@@ -331,7 +361,7 @@ where
         // Reranked results are ordered by score, so the floor trims a suffix.
         let query_content = full_text(title, markdown);
         let ranked = self
-            .rerank(&query_content, results)
+            .rerank(&query_content, results, RerankTimeout::Fail)
             .await?
             .into_iter()
             .filter(|(_, rerank_score)| f64::from(*rerank_score) >= self.config.min_rerank_score)
@@ -436,6 +466,7 @@ where
             judge_cache_hits = Empty,
             identical_matches = Empty,
             judge_budget_exhausted = Empty,
+            judge_timeouts = Empty,
         );
         let duplicates = self
             .judge_candidates(
@@ -451,6 +482,7 @@ where
         judge_span.record("judge_cache_hits", stats.judge_cache_hits);
         judge_span.record("identical_matches", stats.identical_matches);
         judge_span.record("judge_budget_exhausted", stats.judge_budget_exhausted);
+        judge_span.record("judge_timeouts", stats.judge_timeouts);
 
         if duplicates.is_empty() {
             return Ok(Detection {
@@ -476,17 +508,38 @@ where
             stats.component_size > self.config.component_cap(),
         );
 
-        self.notify_documents(active_document_ids.clone()).await;
+        self.notify_documents(active_document_ids.clone())
+            .instrument(tracing::info_span!(
+                "task_dedup.notify",
+                documents = active_document_ids.len()
+            ))
+            .await;
         Ok(Detection {
             active_document_ids,
             stats,
         })
     }
 
+    /// Embeds `content`, failing when the embedder outruns `provider_timeout`.
+    async fn embed_with_timeout(
+        &self,
+        content: &(dyn Embeddable + Sync),
+    ) -> Result<Vec<LabeledEmbedding<'static, DIMS>>, TaskDedupError> {
+        match tokio::time::timeout(self.config.provider_timeout, self.embedder.embed(content)).await
+        {
+            Ok(labeled) => Ok(labeled?),
+            Err(_elapsed) => Err(TaskDedupError::Dependency(anyhow::anyhow!(
+                "embedding timed out after {:?}",
+                self.config.provider_timeout
+            ))),
+        }
+    }
+
     /// Embeds `task`, reusing a cached embedding of the same normalized
     /// content. A cached vector is relabeled with this task's own field text,
-    /// so the stored content is always the task's. Returns whether the cache
-    /// answered.
+    /// so the stored content is always the task's; the vector itself may come
+    /// from text that differed only in case or whitespace, which embeds
+    /// near-identically. Returns whether the cache answered.
     async fn embed_task(
         &self,
         task: &NewTask,
@@ -513,7 +566,7 @@ where
             }
         }
 
-        let labeled = self.embedder.embed(&embeddable).await?;
+        let labeled = self.embed_with_timeout(&embeddable).await?;
         self.embedding_cache.insert(
             key,
             labeled
@@ -534,7 +587,8 @@ where
         results: Vec<SearchResults<String, DIMS>>,
     ) -> Result<Vec<Candidate>, TaskDedupError> {
         let limit = self.config.max_judge_candidates;
-        let rerank_span = tracing::info_span!("task_dedup.rerank", skipped = Empty);
+        let rerank_span =
+            tracing::info_span!("task_dedup.rerank", skipped = Empty, timed_out = Empty);
         let identical = results
             .iter()
             .filter_map(|result| self.collapse(result))
@@ -549,8 +603,9 @@ where
         }
         rerank_span.record("skipped", false);
 
+        // A slow reranker shouldn't cost the run: fall back to vector order.
         Ok(self
-            .rerank(query, results)
+            .rerank(query, results, RerankTimeout::VectorOrder)
             .instrument(rerank_span)
             .await?
             .into_iter()
@@ -599,14 +654,21 @@ where
 
         // Judge calls are independent network round-trips, so they fan out up
         // to `judge_concurrency` in flight.
-        let judged: Vec<(ContentKey, JudgeResult)> =
-            futures::stream::iter(to_judge)
-                .map(|(key, content)| async move {
-                    (key, self.judge.judge(query_content, &content).await)
-                })
-                .buffered(self.config.judge_concurrency.max(1))
-                .collect()
-                .await;
+        let judged: Vec<(ContentKey, JudgeResult)> = futures::stream::iter(to_judge)
+            .map(|(key, content)| async move {
+                let judge = self.judge.judge(query_content, &content);
+                match tokio::time::timeout(self.config.judge_timeout, judge).await {
+                    Ok(verdict) => (key, verdict),
+                    Err(_elapsed) => (key, timed_out_verdict()),
+                }
+            })
+            .buffered(self.config.judge_concurrency.max(1))
+            .collect()
+            .await;
+        stats.judge_timeouts = judged
+            .iter()
+            .filter(|(_, verdict)| verdict.reason.as_deref() == Some(JUDGE_TIMEOUT_REASON))
+            .count();
         for (key, verdict) in judged {
             if !verdict.fallback {
                 self.verdict_cache.insert((query_key, key), verdict.clone());
@@ -640,7 +702,10 @@ where
         duplicates: &[(Candidate, JudgeResult)],
         stats: &mut DetectionStats,
     ) -> Result<Vec<String>, TaskDedupError> {
-        let Some((primary_candidate, primary_verdict)) = duplicates.first() else {
+        let Some(primary_score) = duplicates
+            .first()
+            .map(|(candidate, _)| candidate.vector_score)
+        else {
             return Ok(Vec::new());
         };
         let cap = self.config.component_cap();
@@ -671,10 +736,16 @@ where
                 } else {
                     None
                 };
-                let (candidate, verdict) = other
-                    .and_then(|other| direct.get(other).copied())
-                    .unwrap_or((primary_candidate, primary_verdict));
-                upserts.push(match_upsert(left, right, candidate.vector_score, verdict));
+                // A pair the judge (or the identical check) decided keeps its
+                // own verdict; a pair implied only by the closure gets the
+                // neutral closure reason, never another pair's verdict.
+                let upsert = match other.and_then(|other| direct.get(other).copied()) {
+                    Some((candidate, verdict)) => {
+                        match_upsert(left, right, candidate.vector_score, verdict)
+                    }
+                    None => match_upsert(left, right, primary_score, &closure_verdict()),
+                };
+                upserts.push(upsert);
             }
         } else {
             tracing::info!(
@@ -767,6 +838,7 @@ where
         &self,
         query: &str,
         results: Vec<SearchResults<String, DIMS>>,
+        on_timeout: RerankTimeout,
     ) -> Result<Vec<(Candidate, f32)>, TaskDedupError> {
         let mut lookup: HashMap<String, Candidate> = HashMap::new();
         let mut survivors: Vec<SearchResults<String, DIMS>> = Vec::new();
@@ -782,11 +854,31 @@ where
             return Ok(Vec::new());
         }
 
-        let reranked = self
-            .reranker
-            .rerank(Content::Borrowed(query), survivors)
-            .await
-            .map_err(TaskDedupError::Dependency)?;
+        let rerank = self.reranker.rerank(Content::Borrowed(query), survivors);
+        let reranked = match tokio::time::timeout(self.config.provider_timeout, rerank).await {
+            Ok(reranked) => reranked.map_err(TaskDedupError::Dependency)?,
+            Err(_elapsed) => match on_timeout {
+                RerankTimeout::Fail => {
+                    return Err(TaskDedupError::Dependency(anyhow::anyhow!(
+                        "rerank timed out after {:?}",
+                        self.config.provider_timeout
+                    )));
+                }
+                RerankTimeout::VectorOrder => {
+                    tracing::warn!(
+                        timeout = ?self.config.provider_timeout,
+                        "task dedup rerank timed out; using vector-similarity order"
+                    );
+                    tracing::Span::current().record("timed_out", true);
+                    let mut candidates = lookup.into_values().collect::<Vec<_>>();
+                    candidates.sort_by(|a, b| b.vector_score.total_cmp(&a.vector_score));
+                    return Ok(candidates
+                        .into_iter()
+                        .map(|candidate| (candidate, 0.0))
+                        .collect());
+                }
+            },
+        };
 
         Ok(reranked
             .into_iter()
@@ -878,6 +970,27 @@ fn match_upsert(left: &str, right: &str, vector_score: f64, verdict: &JudgeResul
         vector_score,
         judge_model: verdict.model.clone(),
         judge_reason: Some(inferred_judge_reason(verdict.reason.as_deref())),
+    }
+}
+
+/// The verdict a pair implied only by the duplicate-graph closure is stored
+/// with: no model, and the bare closure reason.
+fn closure_verdict() -> JudgeResult {
+    JudgeResult {
+        is_duplicate: true,
+        model: None,
+        reason: None,
+        fallback: false,
+    }
+}
+
+/// The fallback verdict for a judge call that outran `judge_timeout`.
+fn timed_out_verdict() -> JudgeResult {
+    JudgeResult {
+        is_duplicate: false,
+        model: None,
+        reason: Some(JUDGE_TIMEOUT_REASON.to_string()),
+        fallback: true,
     }
 }
 

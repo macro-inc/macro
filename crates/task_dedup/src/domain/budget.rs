@@ -44,33 +44,55 @@ impl Bucket {
 }
 
 struct BudgetState {
-    global: Bucket,
+    shared: Bucket,
+    reserve: Bucket,
     owners: HashMap<String, Bucket>,
 }
 
-/// Judge-call budget: each owner gets `per_owner` calls a minute and everyone
-/// together `global` calls a minute, both allowed to burst to a full minute.
+/// Judge-call budget, each bucket refilling over a minute and allowed to
+/// burst to a full minute:
+///
+/// - each owner gets `per_owner` calls a minute;
+/// - all owners together get `global` calls a minute, a hard bound. Of those,
+///   `light_reserve` are held back for light owners: an owner's first
+///   `light_allowance` calls in the window may draw on the reserve once the
+///   shared part is spent, so a few heavy owners emptying the shared part
+///   can't starve someone creating their first task.
 pub(crate) struct JudgeBudget {
     per_owner: f64,
-    global: f64,
+    shared: f64,
+    reserve: f64,
+    light_allowance: f64,
     state: Mutex<BudgetState>,
 }
 
 impl JudgeBudget {
-    pub(crate) fn new(per_owner_per_minute: u32, global_per_minute: u32) -> Self {
-        let global = f64::from(global_per_minute);
+    pub(crate) fn new(
+        per_owner_per_minute: u32,
+        global_per_minute: u32,
+        light_reserve_per_minute: u32,
+        light_allowance: u32,
+    ) -> Self {
+        let reserve = f64::from(light_reserve_per_minute.min(global_per_minute));
+        let shared = f64::from(global_per_minute) - reserve;
+        let now = Instant::now();
         Self {
             per_owner: f64::from(per_owner_per_minute),
-            global,
+            shared,
+            reserve,
+            light_allowance: f64::from(light_allowance),
             state: Mutex::new(BudgetState {
-                global: Bucket::full(global, Instant::now()),
+                shared: Bucket::full(shared, now),
+                reserve: Bucket::full(reserve, now),
                 owners: HashMap::new(),
             }),
         }
     }
 
-    /// Takes up to `wanted` judge calls for `owner` from both buckets and
-    /// returns how many were granted.
+    /// Takes up to `wanted` judge calls for `owner` and returns how many were
+    /// granted: limited by the owner's bucket, then drawn from the shared
+    /// bucket, then (for calls within the owner's light allowance) from the
+    /// reserve.
     pub(crate) fn acquire(&self, owner: &str, wanted: usize) -> usize {
         if wanted == 0 {
             return 0;
@@ -87,16 +109,29 @@ impl JudgeBudget {
                 bucket.tokens < per_owner
             });
         }
-        state.global.refill(self.global, now);
-        let global_available = state.global.available();
+        state.shared.refill(self.shared, now);
+        state.reserve.refill(self.reserve, now);
+        let shared_available = state.shared.available();
+        let reserve_available = state.reserve.available();
         let owner_bucket = state
             .owners
             .entry(owner.to_string())
             .or_insert_with(|| Bucket::full(self.per_owner, now));
         owner_bucket.refill(self.per_owner, now);
-        let granted = wanted.min(owner_bucket.available()).min(global_available);
+
+        let wanted = wanted.min(owner_bucket.available());
+        // Calls this owner may still make within its light allowance.
+        let light_room = (owner_bucket.tokens - (self.per_owner - self.light_allowance))
+            .max(0.0)
+            .floor() as usize;
+        let from_shared = wanted.min(shared_available);
+        let from_reserve = (wanted - from_shared)
+            .min(reserve_available)
+            .min(light_room.saturating_sub(from_shared));
+        let granted = from_shared + from_reserve;
         owner_bucket.tokens -= granted as f64;
-        state.global.tokens -= granted as f64;
+        state.shared.tokens -= from_shared as f64;
+        state.reserve.tokens -= from_reserve as f64;
         granted
     }
 }

@@ -32,8 +32,14 @@ use super::telemetry::DedupMetrics;
 pub struct TaskDedupRunnerConfig {
     /// Jobs running at once.
     pub max_concurrent_jobs: usize,
-    /// Jobs waiting to run, across all owners.
+    /// Jobs waiting to run, across all owners. Owners with fewer than
+    /// `owner_reserve` jobs waiting are admitted past it, so a few bursting
+    /// owners filling the queue can't drop a person's single create; the queue
+    /// therefore holds at most `max_pending_jobs + owner_reserve` per owner
+    /// with jobs waiting.
     pub max_pending_jobs: usize,
+    /// Jobs an owner may always have waiting, even with the queue full.
+    pub owner_reserve: usize,
     /// Jobs waiting to run for one owner. A dropped job never stores the
     /// task's embedding, so similarity search can't find the task until
     /// `backfill_task_embeddings` runs: this cap is a memory backstop, not the
@@ -56,6 +62,7 @@ impl Default for TaskDedupRunnerConfig {
         Self {
             max_concurrent_jobs: 4,
             max_pending_jobs: 2000,
+            owner_reserve: 2,
             max_pending_per_owner: 500,
             job_timeout: Duration::from_secs(120),
         }
@@ -200,6 +207,7 @@ impl TaskDedupRunner {
             candidates = Empty,
             judge_calls = Empty,
             judge_cache_hits = Empty,
+            judge_timeouts = Empty,
             identical_matches = Empty,
             embedding_cached = Empty,
             component_size = Empty,
@@ -279,6 +287,8 @@ struct PendingJob {
     task: NewTask,
     queued_at: Instant,
     span: Span,
+    /// `task_dedup.queued`, a child of `span` open while the job waits.
+    queued_span: Span,
 }
 
 /// Pending jobs per owner, served round robin.
@@ -319,12 +329,14 @@ impl RunnerInner {
             if queue.in_flight.contains(&task.document_id) {
                 return JobOutcome::AlreadyQueued;
             }
-            if queue.pending >= self.config.max_pending_jobs {
-                return JobOutcome::DroppedQueueFull;
-            }
             let owner_pending = queue.by_owner.get(&task.owner).map_or(0, VecDeque::len);
             if owner_pending >= self.config.max_pending_per_owner {
                 return JobOutcome::DroppedBacklog;
+            }
+            if queue.pending >= self.config.max_pending_jobs
+                && owner_pending >= self.config.owner_reserve
+            {
+                return JobOutcome::DroppedQueueFull;
             }
             if owner_pending == 0 {
                 queue.rotation.push_back(task.owner.clone());
@@ -337,6 +349,7 @@ impl RunnerInner {
                 .push_back(PendingJob {
                     task,
                     queued_at: Instant::now(),
+                    queued_span: tracing::info_span!(parent: &span, "task_dedup.queued"),
                     span,
                 });
             queue.pending += 1;
@@ -386,7 +399,9 @@ impl RunnerInner {
             task,
             queued_at,
             span,
+            queued_span,
         } = job;
+        drop(queued_span);
         span.record(
             "queued_ms",
             u64::try_from(queued_at.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -405,6 +420,7 @@ impl RunnerInner {
                 span.record("candidates", stats.candidates);
                 span.record("judge_calls", stats.judge_calls);
                 span.record("judge_cache_hits", stats.judge_cache_hits);
+                span.record("judge_timeouts", stats.judge_timeouts);
                 span.record("identical_matches", stats.identical_matches);
                 span.record("embedding_cached", stats.embedding_cached);
                 span.record("component_size", stats.component_size);
@@ -427,6 +443,15 @@ impl RunnerInner {
         self.tally(outcome);
     }
 
+    /// Drops every waiting job, recording [`JobOutcome::DroppedShutdown`] on
+    /// its span so none closes without an outcome.
+    fn drain_on_shutdown(&self) {
+        while let Some(job) = self.pop() {
+            let PendingJob { task, span, .. } = job;
+            self.finish(&task.document_id, &span, JobOutcome::DroppedShutdown);
+        }
+    }
+
     fn tally(&self, outcome: JobOutcome) {
         self.metrics.job(outcome.as_str());
         self.tally.send_modify(|tally| {
@@ -435,12 +460,20 @@ impl RunnerInner {
     }
 }
 
-/// One worker: runs jobs until the runner is cancelled.
+/// One worker: runs jobs until the runner is cancelled, then drops the jobs
+/// still waiting with [`JobOutcome::DroppedShutdown`].
+///
+/// A job that panics takes its worker down with it and leaves its document
+/// marked in flight: panics aren't recovered (no `JoinError` handling), so the
+/// pool runs one worker short until the process restarts.
 async fn work(inner: Arc<RunnerInner>) {
     loop {
         let job = tokio::select! {
             biased;
-            () = inner.cancel.cancelled() => return,
+            () = inner.cancel.cancelled() => {
+                inner.drain_on_shutdown();
+                return;
+            }
             job = inner.next_job() => job,
         };
         let document_id = job.task.document_id.clone();
