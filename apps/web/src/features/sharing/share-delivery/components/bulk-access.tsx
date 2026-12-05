@@ -13,12 +13,12 @@ import type {
   AccessItem,
   AccessOutcome,
   AccessSummary,
+  BulkAccessStatus,
   LinkScope,
   Recipient,
   RecipientSummary,
 } from '../core/bulk-access';
 import type { ChannelAccessLevel } from '../core/share-item';
-import type { BulkAccessStatus } from '../primitives/create-bulk-access';
 
 const LEVEL_LABELS = {
   view: 'Can view',

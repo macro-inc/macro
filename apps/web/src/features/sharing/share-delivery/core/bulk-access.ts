@@ -349,6 +349,16 @@ export type AccessOutcome = {
   readonly attempted: number;
 };
 
+/** Where the card is: nothing done yet, an action running, or its outcome. */
+export type BulkAccessStatus =
+  | { readonly t: 'idle' }
+  | {
+      readonly t: 'applying';
+      readonly action: AccessAction;
+      readonly previous: AccessOutcome | undefined;
+    }
+  | { readonly t: 'done'; readonly outcome: AccessOutcome };
+
 export function summarizeAccessChange(
   action: AccessAction,
   results: readonly AccessChangeResult[]

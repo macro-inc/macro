@@ -8,6 +8,7 @@ import {
   type AccessItem,
   type AccessOutcome,
   type AccessSummary,
+  type BulkAccessStatus,
   failedItems,
   foldAccessRetry,
   type ItemAccessChange,
@@ -15,15 +16,6 @@ import {
   summarizeAccess,
   summarizeAccessChange,
 } from '../core/bulk-access';
-
-export type BulkAccessStatus =
-  | { readonly t: 'idle' }
-  | {
-      readonly t: 'applying';
-      readonly action: AccessAction;
-      readonly previous: AccessOutcome | undefined;
-    }
-  | { readonly t: 'done'; readonly outcome: AccessOutcome };
 
 export type BulkAccess = {
   readonly summary: Accessor<AccessSummary>;
