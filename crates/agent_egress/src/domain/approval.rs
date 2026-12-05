@@ -61,6 +61,19 @@ pub const HOLD_LIMIT: Duration = Duration::from_secs(4 * 60);
 /// The server slug Macro's own tools are held under.
 pub const MACRO_SERVER_SLUG: &str = "macro";
 
+/// The server slug of a hold on an agent's permissions: a code-mode program
+/// that may call SDK methods the agent's policy sets to ask waits here for
+/// the session's owner. Approving it for good allows the asked methods for
+/// the session in the agent's permissions, not here: it leaves no standing
+/// approval.
+pub const SDK_PERMISSION_SLUG: &str = "macro-sdk";
+
+/// What a person calls the server of a permission hold.
+const SDK_PERMISSION_SERVER_NAME: &str = "Macro";
+
+/// The tool a permission hold holds.
+const SDK_PERMISSION_TOOL: &str = "ExecuteCode";
+
 /// Macro's tools that use nobody's access: looking things up on the public
 /// web, and Macro's help about itself. Everything else on Macro's server
 /// reads or changes the owner's own data, and every connected app is the
@@ -176,6 +189,48 @@ impl<Approvals: OwnerApprovals> OwnerApprovals for Arc<Approvals> {
     ) -> impl Future<Output = Result<ToolApprovalStatus, EgressError>> + Send {
         (**self).hold_in_process(call)
     }
+}
+
+/// A program held until the session's owner allows the SDK methods it may
+/// call that the agent's permissions set to ask.
+#[derive(Clone, Debug)]
+pub struct SdkPermissionHold {
+    /// The session whose agent submitted the program.
+    pub session: AgentSessionId,
+    /// The only person who may approve or decline: the session's owner.
+    /// Recorded as the approval's owner.
+    pub approver: MacroUserIdStr<'static>,
+    /// Who prompted the turn the program was submitted in.
+    pub prompter: TurnPrompter,
+    /// The methods asked about, as method keys (`Task.rename`). Never empty.
+    pub methods: Vec<String>,
+    /// What the card shows: `{executionId, sdk, module?, methods: [MethodInfo]}`.
+    pub arguments: serde_json::Value,
+}
+
+/// How a permission hold was answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PermissionAnswer {
+    /// The approval it was held as.
+    pub id: ToolApprovalId,
+    /// How it was resolved; never pending.
+    pub status: ToolApprovalStatus,
+    /// Approved for good: allowed for the rest of the session.
+    pub remembered: bool,
+    /// Who resolved it, when a person did.
+    pub resolved_by: Option<MacroUserIdStr<'static>>,
+}
+
+/// Holds programs on the agent's permissions.
+// Object-safe: the harness composition root holds an `Arc<dyn PermissionApprovals>`.
+#[async_trait::async_trait]
+pub trait PermissionApprovals: Send + Sync + 'static {
+    /// Wait until `hold` is answered, expires ([`HOLD_LIMIT`]) or is
+    /// cancelled. Dropping the future cancels the hold.
+    async fn hold_permissions(
+        &self,
+        hold: SdkPermissionHold,
+    ) -> Result<PermissionAnswer, EgressError>;
 }
 
 /// For a proxy with no way to ask the owner: every held call is refused, in
@@ -352,13 +407,17 @@ pub trait ToolApprovalAnswers: Send + Sync + 'static {
     ///
     /// Only the owner recorded on the approval approves or declines: the
     /// call spends their access. Anyone with edit access may cancel, which is
-    /// how a turn gets unstuck while the owner is away.
+    /// how a turn gets unstuck while the owner is away. `by_person` says the
+    /// answer comes from a person's own session in Macro, not an agent's or
+    /// a program's credential; a hold on an agent's permissions
+    /// ([`SDK_PERMISSION_SLUG`]) takes anything but a cancel only from one.
     fn answer(
         &self,
         session: AgentSessionId,
         id: ToolApprovalId,
         answer: ApprovalAnswer,
         by: &MacroUserIdStr<'static>,
+        by_person: bool,
     ) -> impl Future<Output = Result<ToolApproval, ToolApprovalError>> + Send;
 
     /// Stop holding every call `session` is waiting on: its turn ended, it
@@ -376,8 +435,9 @@ impl<Answers: ToolApprovalAnswers> ToolApprovalAnswers for Arc<Answers> {
         id: ToolApprovalId,
         answer: ApprovalAnswer,
         by: &MacroUserIdStr<'static>,
+        by_person: bool,
     ) -> impl Future<Output = Result<ToolApproval, ToolApprovalError>> + Send {
-        (**self).answer(session, id, answer, by)
+        (**self).answer(session, id, answer, by, by_person)
     }
 
     fn release_session(
@@ -401,6 +461,7 @@ where
         id: ToolApprovalId,
         answer: ApprovalAnswer,
         by: &MacroUserIdStr<'static>,
+        by_person: bool,
     ) -> Result<ToolApproval, ToolApprovalError> {
         let approval = self
             .inner
@@ -411,6 +472,12 @@ where
             .ok_or(ToolApprovalError::NotFound)?;
         if answer != ApprovalAnswer::Cancel && *by != approval.owner {
             return Err(ToolApprovalError::NotOwner);
+        }
+        if answer != ApprovalAnswer::Cancel
+            && !by_person
+            && approval.server_slug == SDK_PERMISSION_SLUG
+        {
+            return Err(ToolApprovalError::NeedsPerson);
         }
         if !approval.status.is_pending() {
             return Err(ToolApprovalError::NotPending);
@@ -525,6 +592,15 @@ where
         approval: &ToolApproval,
         by: &MacroUserIdStr<'static>,
     ) -> Result<ToolApproval, ToolApprovalError> {
+        // "Allow in this session" on a permission hold: the program waiting
+        // on it writes the session's allow into the agent's permissions;
+        // nothing is remembered here.
+        if approval.server_slug == SDK_PERMISSION_SLUG {
+            return self
+                .settle(approval.id, ToolApprovalStatus::Approved, Some(by), true)
+                .await?
+                .ok_or(ToolApprovalError::NotPending);
+        }
         let standing =
             StandingApproval::covering(approval, by).ok_or(ToolApprovalError::NobodyToRemember)?;
         self.store.remember(&standing).await?;
@@ -550,7 +626,11 @@ where
         events: Option<&mpsc::Sender<Bytes>>,
     ) -> Result<ToolApproval, EgressError> {
         let mut subscription = self.signals.subscribe(approval.id);
-        let limit = if progress_token.is_some() || events.is_none() {
+        // A permission hold waits [`HOLD_LIMIT`]: the program's turn waits
+        // on it with no stream to keep alive.
+        let limit = if approval.server_slug == SDK_PERMISSION_SLUG {
+            self.timing.limit
+        } else if progress_token.is_some() || events.is_none() {
             self.timing.limit_with_progress
         } else {
             self.timing.limit
@@ -807,6 +887,90 @@ where
             .await;
         guard.disarm();
         Ok(resolved?.status)
+    }
+}
+
+#[async_trait::async_trait]
+impl PermissionApprovals for RefuseHeldCalls {
+    /// Nobody can be asked, so the program is refused as though it expired.
+    async fn hold_permissions(
+        &self,
+        _hold: SdkPermissionHold,
+    ) -> Result<PermissionAnswer, EgressError> {
+        Ok(PermissionAnswer {
+            id: ToolApprovalId::mint(),
+            status: ToolApprovalStatus::Expired,
+            remembered: false,
+            resolved_by: None,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl<Store, Signals, Announcer> PermissionApprovals
+    for ToolApprovalService<Store, Signals, Announcer>
+where
+    Store: ToolApprovalStore,
+    Signals: ToolApprovalSignals,
+    Announcer: ToolApprovalAnnouncer,
+{
+    #[tracing::instrument(
+        name = "agent_permissions.hold",
+        skip_all,
+        fields(
+            agent_session_id = %hold.session,
+            methods = hold.methods.len(),
+            approval_id = tracing::field::Empty,
+            status = tracing::field::Empty,
+            remembered = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn hold_permissions(
+        &self,
+        hold: SdkPermissionHold,
+    ) -> Result<PermissionAnswer, EgressError> {
+        let span = tracing::Span::current();
+        let approval = ToolApproval {
+            id: ToolApprovalId::mint(),
+            session: hold.session,
+            turn_action_id: hold.prompter.action_id,
+            // No JSON-RPC request to name; unique so nothing withdraws it.
+            request_id: serde_json::Value::String(macro_uuid::generate_uuid_v7().to_string()),
+            owner: hold.approver.clone(),
+            requested_by: hold.prompter.acting_user().cloned(),
+            server_slug: SDK_PERMISSION_SLUG.to_owned(),
+            server_name: SDK_PERMISSION_SERVER_NAME.to_owned(),
+            tool_name: SDK_PERMISSION_TOOL.to_owned(),
+            arguments: hold.arguments,
+            status: ToolApprovalStatus::Pending,
+            resolved_by: None,
+            remembered: false,
+        };
+        span.record("approval_id", tracing::field::display(approval.id));
+        self.inner.store.insert(&approval).await?;
+        self.inner
+            .announcer
+            .requested(&approval, &hold.approver)
+            .await;
+        let guard = CancelOnDrop {
+            inner: Some(Arc::clone(&self.inner)),
+            id: approval.id,
+        };
+        let resolved = self
+            .inner
+            .await_resolution(&approval, None, hold.approver.email_str(), None)
+            .await;
+        guard.disarm();
+        let resolved = resolved?;
+        span.record("status", resolved.status.as_str());
+        span.record("remembered", resolved.remembered);
+        Ok(PermissionAnswer {
+            id: resolved.id,
+            status: resolved.status,
+            remembered: resolved.remembered,
+            resolved_by: resolved.resolved_by,
+        })
     }
 }
 

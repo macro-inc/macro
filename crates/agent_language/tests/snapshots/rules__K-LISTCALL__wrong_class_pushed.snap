@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KIND] 10:14
+      tasks.push(channel);
+                 ^^^^^^^
+found: a Channel pushed into `tasks`, which holds a Task (declared at 5:9)
+why:   an array holds SDK objects or plain data, not both
+write: push the data you need (`tasks.push({ id: channel.id })`), or use a second array for channels: `const channels: Channel[] = [];`

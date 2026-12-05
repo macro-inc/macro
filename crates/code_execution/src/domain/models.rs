@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -8,14 +9,52 @@ use uuid::Uuid;
 #[serde(transparent)]
 pub struct RunId(pub Uuid);
 
-/// A TypeScript ES module exporting an async `main` function.
+/// A TypeScript ES module exporting an async `main` function, and
+/// optionally a second, untrusted module it calls.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExecuteRequest {
-    /// Complete TypeScript module, including imports and `export async function main`.
+    /// The SDK program: a complete TypeScript module, including imports and
+    /// `export async function main`. It runs in the trusted realm with the
+    /// SDK and the run's token.
     pub source: String,
     /// Total budget including queueing and API requests.
     pub timeout_ms: u64,
+    /// The module: TypeScript whose exported functions the program calls as
+    /// `module.<name>(...args)` (its `main` receives `module`). It runs in a
+    /// Deno worker with no credentials, files or environment, may import
+    /// `npm:` packages, and reaches only the public internet, never a Macro
+    /// host. Only plain JSON-like data crosses between the two. `None` runs
+    /// the program exactly as it ran before modules existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// For a permission-gated run, the SDK member keys the analyzer found
+    /// and the policy allowed (`tasks.create`, `Task.rename`). The run then
+    /// records every member the program calls and reports those outside
+    /// this set in [`EventKind::Finished`]'s audit, without refusing them
+    /// (audit mode), and its requests name the handle they were made
+    /// through. `None` runs the program exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_methods: Option<BTreeSet<String>>,
+}
+
+/// What a permission-gated run's backstop saw: the SDK members the program
+/// called, by the key the analyzer names them with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MethodAudit {
+    /// Every member the program called itself (not those the SDK called
+    /// for it), request-free ones included.
+    pub called: BTreeSet<String>,
+    /// Called members that make a request and are outside the approved set:
+    /// what the analyzer missed or the table got wrong.
+    pub unapproved: BTreeSet<String>,
+    /// Request-making members the backstop had nowhere to watch in this run
+    /// (object-literal sub-objects of handles it never saw), so a call of
+    /// one wouldn't be recorded.
+    pub unwatched: BTreeSet<String>,
+    /// More distinct keys arrived than an audit keeps; the rest are dropped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
 }
 
 /// Run-only credentials and destinations supplied by the authenticated host.
@@ -42,6 +81,11 @@ pub struct RunEnvironment {
     /// sees only the hosts it may reach.
     #[serde(skip)]
     pub egress: Egress,
+    /// The program is in Macro's SDK language (an agent permissions
+    /// program): it is type-checked with the language's `CodeContext` and
+    /// every SDK type name declared ambient. Host-only.
+    #[serde(skip)]
+    pub sdk_language: bool,
 }
 
 /// The handles an attended program's `main` receives besides the SDK, which
@@ -52,6 +96,11 @@ pub struct ContextShape {
     pub session: bool,
     /// `execution`: the run is one of the session's code executions.
     pub execution: bool,
+    /// The program is in Macro's SDK language: `main` may name only
+    /// `macro`, `session`, `execution` and `module`, and every SDK type the
+    /// kind table lists is declared ambient, since the language imports
+    /// nothing.
+    pub sdk_language: bool,
 }
 
 impl RunEnvironment {
@@ -61,6 +110,7 @@ impl RunEnvironment {
         ContextShape {
             session: self.session_id.is_some(),
             execution: self.session_id.is_some() && self.execution_id.is_some(),
+            sdk_language: self.sdk_language,
         }
     }
 }
@@ -134,6 +184,21 @@ pub struct Limits {
     /// Run processes at a lower scheduling priority than the host, so busy
     /// background programs yield the CPU to its requests.
     pub background: bool,
+    /// Largest value, as JSON, that crosses between the program and its
+    /// module in one call: the arguments, or what the function returned.
+    pub max_module_value_bytes: usize,
+    /// Calls of the module's functions a program may make; the next one
+    /// fails, naming the limit.
+    pub max_module_calls: u32,
+    /// Requests a module may send to the internet in one run, redirect hops
+    /// included; the next is refused, naming the limit.
+    pub max_module_requests: u32,
+    /// Bytes a module may read from one response's body.
+    pub max_module_response_bytes: u64,
+    /// Bytes a module may read from every response body in one run.
+    pub max_module_total_response_bytes: u64,
+    /// Longest one of a module's requests may take, its body included.
+    pub module_request_timeout: Duration,
 }
 
 impl Default for Limits {
@@ -150,6 +215,12 @@ impl Default for Limits {
             max_calls_per_operation: 200,
             max_cpu: None,
             background: false,
+            max_module_value_bytes: 1024 * 1024,
+            max_module_calls: 1000,
+            max_module_requests: 200,
+            max_module_response_bytes: 16 * 1024 * 1024,
+            max_module_total_response_bytes: 64 * 1024 * 1024,
+            module_request_timeout: Duration::from_secs(30),
         }
     }
 }
@@ -169,6 +240,14 @@ impl Limits {
             || self.max_result_bytes + RESULT_FRAME_OVERHEAD > self.max_frame_bytes
             || !(2..=65536).contains(&self.max_events)
             || !(1..=100_000).contains(&self.max_calls_per_operation)
+            || !(1024..=16 * 1024 * 1024).contains(&self.max_module_value_bytes)
+            || !(1..=100_000).contains(&self.max_module_calls)
+            || !(1..=10_000).contains(&self.max_module_requests)
+            || !(1024..=256 * 1024 * 1024).contains(&self.max_module_response_bytes)
+            || self.max_module_total_response_bytes < self.max_module_response_bytes
+            || self.max_module_total_response_bytes > 1024 * 1024 * 1024
+            || self.module_request_timeout < Duration::from_secs(1)
+            || self.module_request_timeout > Duration::from_secs(300)
             || self
                 .max_cpu
                 .is_some_and(|cpu| cpu < Duration::from_secs(1) || cpu > self.max_duration)
@@ -191,6 +270,9 @@ pub enum AdmissionError {
     /// A caller cannot raise the server's deadline.
     #[error("timeout must be positive and within the configured limit")]
     InvalidTimeout,
+    /// A module came with a program that runs unattended, which can't have one.
+    #[error("an unattended program can't have a module")]
+    UnattendedModule,
     /// Running and queued slots are both occupied.
     #[error("execution capacity exhausted")]
     Busy,
@@ -299,6 +381,9 @@ pub enum EventKind {
     Finished {
         /// Terminal outcome.
         outcome: Outcome,
+        /// A permission-gated run's audit (`ExecuteRequest::approved_methods`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        audit: Option<MethodAudit>,
     },
 }
 

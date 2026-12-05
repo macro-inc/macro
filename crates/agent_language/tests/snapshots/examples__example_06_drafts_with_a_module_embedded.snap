@@ -1,0 +1,7 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+17:42 call CodeExecution.reviews.create write
+18:70 call SessionReview.reference read
+module render

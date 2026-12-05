@@ -42,6 +42,13 @@ impl JwtValidator for MacroAuthJwtValidator {
             .map(identity_from_token)
             .map_err(validation_error)
     }
+
+    fn permission_gated(&self, jwt: &str) -> bool {
+        matches!(
+            decode_jwt::handler(&self.jwt_validation_args, jwt),
+            Ok(JwtToken::MacroApiToken(token)) if token.permission_gated == Some(true)
+        )
+    }
 }
 
 fn identity_from_token(token: JwtToken) -> ValidatedCredential {

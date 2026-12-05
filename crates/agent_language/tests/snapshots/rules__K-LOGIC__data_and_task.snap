@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:13
+      const v = flag && task;
+                ^^^^^^^^^^^^
+found: a value that is plain data on one branch and a Task on the other
+why:   a value is an SDK object or plain data, never either
+write: use `null` for "nothing" (`null && task`) and test it with `if (v)`

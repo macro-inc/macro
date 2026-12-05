@@ -1,6 +1,7 @@
 use super::*;
 use crate::domain::model::{AgentSessionId, McpServerSlug};
 use connectors::Selection;
+use macro_auth::macro_api_token::encode_macro_api_token;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -312,6 +313,7 @@ fn a_routine_token_signs_its_routine_and_scope() {
             agent_correlation_id: None,
             agent_scope: Some(agent_correlation::scope::SessionScope::DryRun),
             routine_id: Some(routine),
+            permission_gated: false,
             routine_run: None,
         }
     );

@@ -1,11 +1,15 @@
-import { createEffect, on, Suspense } from 'solid-js';
+import { BlockedPermissionsNotice } from '@app/features/agent-permissions';
+import { t } from '@app/lib/i18n';
+import { createEffect, Match, on, Suspense, Switch } from 'solid-js';
 import { CodeExecutionToolCall } from '../component/parts/CodeExecutionToolCall';
 import type {
   ToolCallCommon,
   ToolCallContext,
   ToolUsePart,
 } from '../component/parts/shared';
+import { useOptionalAgentSession } from '../context/AgentSessionContext';
 import { useCodeExecutionRecord } from './code-execution-record';
+import { DeclinedProgramLine } from './PermissionToolParts';
 
 /** Production wiring; the result components receive only data and context. */
 export function CodeExecutionPart(props: {
@@ -19,6 +23,8 @@ export function CodeExecutionPart(props: {
     executionId,
     query,
     source,
+    program,
+    permission,
     record,
     error,
   } = useCodeExecutionRecord(
@@ -45,10 +51,11 @@ export function CodeExecutionPart(props: {
           const call = `${sessionId}:${toolCallId}`;
           if (loggedCall === call) return;
           loggedCall = call;
+          const module = program()?.module;
           console.log(
             '[Code mode] ExecuteCode',
             { sessionId, executionId, toolCallId },
-            `\n${source}`
+            module ? `\n${source}\n// module\n${module}` : `\n${source}`
           );
         }
       )
@@ -69,22 +76,53 @@ export function CodeExecutionPart(props: {
     };
   };
 
+  const session = useOptionalAgentSession();
+  const agent = () =>
+    session?.bot()?.name ?? t('agentPermissionsChat.theAgent');
+  const blocked = () => {
+    const current = permission();
+    return current?.status === 'blocked' ? current : undefined;
+  };
+  const declined = () => {
+    const current = permission();
+    return current?.status === 'declined' ? current : undefined;
+  };
+
   return (
-    <Suspense
-      fallback={
-        <p class="text-xs text-ink-extra-muted">Loading workspace activity…</p>
-      }
-    >
-      <CodeExecutionToolCall
-        common={common()}
-        context={props.context}
-        record={record()}
-        error={error()}
-        loading={Boolean(executionId()) && query.isPending}
-        unavailable={
-          query.isError || (query.isSuccess && record() === undefined)
-        }
-      />
-    </Suspense>
+    <Switch>
+      <Match when={blocked()}>
+        {(current) => (
+          <BlockedPermissionsNotice
+            agentId={session?.bot()?.id ?? session?.session()?.botId}
+            agent={agent()}
+            methods={current().methods}
+          />
+        )}
+      </Match>
+      <Match when={declined()}>
+        {(current) => <DeclinedProgramLine permission={current()} />}
+      </Match>
+      <Match when={true}>
+        <Suspense
+          fallback={
+            <p class="text-xs text-ink-extra-muted">
+              Loading workspace activity…
+            </p>
+          }
+        >
+          <CodeExecutionToolCall
+            common={common()}
+            context={props.context}
+            record={record()}
+            program={program()}
+            error={error()}
+            loading={Boolean(executionId()) && query.isPending}
+            unavailable={
+              query.isError || (query.isSuccess && record() === undefined)
+            }
+          />
+        </Suspense>
+      </Match>
+    </Switch>
   );
 }

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-NOMEMBER] 8:22
+      const text = tasks.join(', ');
+                         ^^^^
+found: `join` called on a list of Tasks
+why:   it would turn SDK objects into text
+write: map it to data first: `tasks.map((item) => item.id).join(…)`

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-NOTDATA] 8:28
+      const found = Array.from(tasks, (t) => t);
+                               ^^^^^
+found: a list of Tasks in `Array.from`
+why:   only plain data can go there
+write: pass plain data

@@ -3489,7 +3489,7 @@
             }
           },
           "403": {
-            "description": "Agent run approving, not the owner for approve or deny, or no edit access",
+            "description": "Agent run approving, not the owner for approve or deny, or no edit access; or, for a hold on the agent's permissions, not a person's own session",
             "content": {
               "text/plain": {
                 "schema": {
@@ -6263,6 +6263,11 @@
         "description": "Editable fields for ai inference, before submission and identity resolution.",
         "additionalProperties": false
       },
+      "AllowScope": {
+        "type": "string",
+        "description": "How far an approval reaches.",
+        "enum": ["once", "session"]
+      },
       "AnswerToolApprovalRequest": {
         "type": "object",
         "description": "Request body for answering a held tool call.",
@@ -7412,6 +7417,11 @@
         "description": "Surface of a review decision.",
         "enum": ["card", "chat", "inbox"]
       },
+      "DeclineReason": {
+        "type": "string",
+        "description": "Why an asked program didn't run.",
+        "enum": ["denied", "cancelled", "expired"]
+      },
       "DirectReason": {
         "type": "string",
         "description": "Why an agent's browser runs directly from its computer.",
@@ -7853,6 +7863,77 @@
         "format": "uuid",
         "description": "Caller-selected UUID persisted in tool input before execution begins."
       },
+      "ExecutionPermission": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It may call a method set to deny (or unknown); nothing ran.",
+            "required": ["methods", "status"],
+            "properties": {
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GatedMethod"
+                },
+                "description": "The denied methods."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["blocked"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It needed the owner's approval and didn't get it; nothing ran.",
+            "required": ["reason", "methods", "status"],
+            "properties": {
+              "methods": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GatedMethod"
+                },
+                "description": "The methods asked about."
+              },
+              "reason": {
+                "$ref": "#/components/schemas/DeclineReason",
+                "description": "Why."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["declined"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The owner approved the asked methods and it ran.",
+            "required": ["asked", "scope", "status"],
+            "properties": {
+              "answered_by": {
+                "type": ["string", "null"],
+                "description": "Who approved it."
+              },
+              "asked": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GatedMethod"
+                },
+                "description": "The methods asked about."
+              },
+              "scope": {
+                "$ref": "#/components/schemas/AllowScope",
+                "description": "Once or for the session."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["allowed"]
+              }
+            }
+          }
+        ],
+        "description": "What the gate decided about a [`CodeModeKind::Permissions`] execution,\non its record and receipt. Absent on TypeScript executions and on\npermission executions that asked nothing, so flag-off records and\nreceipts serialize exactly as on main."
+      },
       "ExecutionRecord": {
         "type": "object",
         "description": "Durable source and final outcome, with historical bridge calls when present.\nThe full journal is not included in the model's tool result.",
@@ -7895,12 +7976,27 @@
             "$ref": "#/components/schemas/ExecutionId",
             "description": "Execution identity."
           },
+          "module": {
+            "type": ["string", "null"],
+            "description": "A permissions program's module; absent on TypeScript executions."
+          },
+          "permission": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExecutionPermission",
+                "description": "What the permission gate decided; absent on TypeScript executions and\non permission executions that asked nothing."
+              }
+            ]
+          },
           "result": {
             "description": "JSON returned by the program, if successful."
           },
           "source": {
             "type": "string",
-            "description": "The submitted TypeScript module."
+            "description": "The submitted TypeScript module, or a permissions program's `sdk`."
           },
           "status": {
             "$ref": "#/components/schemas/ExecutionStatus",
@@ -8099,6 +8195,41 @@
         "type": "string",
         "description": "What happened to a file, on the wire.",
         "enum": ["added", "modified", "deleted", "renamed"]
+      },
+      "GatedMethod": {
+        "type": "object",
+        "description": "One method a gate decision is about: the catalog's description, its\nresolved state and where that came from.",
+        "required": ["method", "state", "level"],
+        "properties": {
+          "entity": {
+            "type": ["string", "null"],
+            "description": "Its SDK entity; absent for a method the SDK doesn't know."
+          },
+          "entityLabel": {
+            "type": ["string", "null"],
+            "description": "The entity's display name; absent for an unknown method."
+          },
+          "kind": {
+            "type": ["string", "null"],
+            "description": "Its kind; absent for an unknown method."
+          },
+          "level": {
+            "type": "string",
+            "description": "Where the state came from."
+          },
+          "method": {
+            "type": "string",
+            "description": "The method key, e.g. `Task.rename`."
+          },
+          "state": {
+            "type": "string",
+            "description": "Its resolved state."
+          },
+          "summary": {
+            "type": ["string", "null"],
+            "description": "One line on what it does; absent for an unknown method."
+          }
+        }
       },
       "GitRefDto": {
         "type": "object",

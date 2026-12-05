@@ -1,0 +1,9 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+4:40 call tasks.search read
+5:20 call Task.completed read
+6:29 call Task.name read <Document>
+8:16 call Task.rename write <Document>
+9:49 free Task.webUrl

@@ -2,10 +2,11 @@
 resolver = "2"
 # Patched third-party crates ([patch.crates-io]) and nightly-only cargo-fuzz
 # crates, not workspace members.
-exclude = ["vendor", "crates/password_import/fuzz"]
+exclude = ["vendor", "crates/password_import/fuzz", "crates/agent_language/fuzz"]
 
 members = [
   "crates/pg_conflict_retry",
+  "crates/agent_permissions",
   "crates/egress_guard",
   "crates/imap_engine",
   "crates/passwords",
@@ -42,8 +43,10 @@ members = [
   "crates/trigger_context",
   "crates/agent_preview",
   "crates/agent_code_mode",
+  "crates/agent_language",
   "crates/agent_correlation",
   "crates/code_mode_assets",
+  "crates/sdk_catalog",
   "crates/dynamic_ui",
   "crates/agent_inmem",
   "crates/agent_runtime_protocol", "crates/agent_session", "crates/agent_session_realtime",
@@ -176,6 +179,7 @@ members = [
   "crates/messages",
   "crates/model_owner",
   "crates/connectors",
+  "crates/public_address",
   "crates/mcp_toolset",
   "crates/natural_time",
   "crates/notification_inbox",
@@ -311,6 +315,7 @@ apollo-parser = "0.8"
 agent-client-protocol = { git = "https://github.com/agentclientprotocol/rust-sdk", rev = "8769d16d10e0c9fa7e662ee18424a4313b06ea88", features = [
   "unstable_elicitation",
 ] }
+arbitrary = "1.4.2"
 arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }
 # Templates use built-in defaults; omit the unused config parser and basic-toml.
 askama = { version = "0.14", default-features = false, features = ["derive", "std", "urlencode"] }
@@ -493,6 +498,7 @@ readonly = "0.2"
 recursion = "0.5.4"
 redis = "1.0.3"
 regex = "1.11.1"
+regress = { version = "0.12.0", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = [
   "form",
   "hickory-dns",
@@ -673,6 +679,12 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.turso_ext]
+opt-level = 2
+
+# The agent-language parser is recursive descent with a fixed nesting limit;
+# unoptimized frames are about 15 times larger and would overflow a 2 MB
+# thread stack (tests, dev hosts) below that limit.
+[profile.dev.package.agent_language]
 opt-level = 2
 
 # Retain Rust DWARF for local cache profiling while keeping release-level LLVM

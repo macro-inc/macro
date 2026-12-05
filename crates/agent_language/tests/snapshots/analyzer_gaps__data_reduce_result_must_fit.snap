@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-ARG] 8:24
+      const r = ids.reduce((acc: Task, i) => i, task);
+                           ^^^^^^^^^^^^^^^^^^^
+found: the callback of `.reduce` returns plain data where a Task is kept
+why:   the value a callback returns must fit what the method carries on
+write: return the same kind as the initial value

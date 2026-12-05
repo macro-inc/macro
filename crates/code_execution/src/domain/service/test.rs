@@ -43,6 +43,8 @@ fn request(timeout_ms: u64) -> ExecuteRequest {
     ExecuteRequest {
         source: "return 42;".into(),
         timeout_ms,
+        module: None,
+        approved_methods: None,
     }
 }
 
@@ -71,7 +73,9 @@ async fn validates_before_admission_and_bounds_queue() {
         service.execute(
             ExecuteRequest {
                 source: " ".into(),
-                timeout_ms: 1
+                timeout_ms: 1,
+                module: None,
+                approved_methods: None,
             },
             RunEnvironment::default()
         ),
@@ -120,7 +124,7 @@ async fn queued_deadline_does_not_start_another_process() {
         .unwrap();
     let mut terminal = None;
     while let Some(event) = second.events.recv().await {
-        if let EventKind::Finished { outcome } = event.kind {
+        if let EventKind::Finished { outcome, .. } = event.kind {
             terminal = Some(outcome)
         }
     }
@@ -139,6 +143,7 @@ fn advisory_progress_cannot_consume_the_log_budget() {
         sequence: 0,
         remaining: 2,
         remaining_progress: 2,
+        audit: None,
     };
     sink.progress(serde_json::json!({"event": 1}));
     sink.progress(serde_json::json!({"event": 2}));
@@ -235,7 +240,7 @@ impl ProgramChecker for Answers {
 
 async fn finish(mut handle: ExecutionHandle) -> Outcome {
     while let Some(event) = handle.events.recv().await {
-        if let EventKind::Finished { outcome } = event.kind {
+        if let EventKind::Finished { outcome, .. } = event.kind {
             return outcome;
         }
     }
@@ -263,6 +268,8 @@ async fn a_program_with_type_errors_never_runs() {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),
@@ -408,7 +415,7 @@ fn a_missing_sdk_member_lists_what_the_type_has() {
     let failure = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2339 [ERROR]: Property 'documents' does not exist on type 'SearchNamespace'.\n  const [doc] = await macro.search.documents('Q4 plan');\n                                   ~~~~~~~~~\n    at main.ts:3:36".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert_eq!(failure.code, FailureCode::Compile);
     assert!(
         failure
@@ -421,7 +428,7 @@ fn a_missing_sdk_member_lists_what_the_type_has() {
     let suggested = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2551 [ERROR]: Property 'pag' does not exist on type 'SearchNamespace'. Did you mean 'page'?\n    at main.ts:3:36".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert!(!suggested.message.contains("has:"), "{}", suggested.message);
 }
 
@@ -432,7 +439,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
     let failure = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2322 [ERROR]: Type '\"channelMessage\"' is not assignable to type 'SearchType'.\n    const p = await macro.search.page(q, {types: ['channelMessage']});\n                                                  ~~~~~~~~~~~~~~~~\n    at main.ts:5:51".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert!(
         failure.message.ends_with(
             "    at main.ts:5:51\n  SearchType is one of: 'document', 'email', 'channel', 'project', 'call', 'calendar_event', 'agent_session', 'chat', 'company'.\n"
@@ -443,7 +450,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
     let argument = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2345 [ERROR]: Argument of type '\"up\"' is not assignable to parameter of type 'SortDirection'.\n    at main.ts:2:9".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert!(
         argument.message.contains(
             "    at main.ts:2:9\n  SortDirection is one of: 'ascending', 'descending'.\n"
@@ -455,7 +462,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
     let object = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2322 [ERROR]: Type '\"page\"' is not assignable to type 'SearchNamespace'.\n    at main.ts:2:9".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert!(!object.message.contains("is one of"), "{}", object.message);
 }
 
@@ -463,6 +470,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
 const IN_SESSION: ContextShape = ContextShape {
     session: true,
     execution: true,
+    sdk_language: false,
 };
 
 /// A program written as a script names `macro` (or another field of
@@ -473,7 +481,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
     let script = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2304 [ERROR]: Cannot find name 'macro'.\nconst task = macro.tasks.byId(id);\n             ~~~~~\n    at main.ts:2:14".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert!(
         script.message.ends_with(
             "    at main.ts:2:14\n  `macro` is a field of main's argument: export async function main({ macro }: CodeContext) { ... }\n"
@@ -487,6 +495,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             message: "TS2304 [ERROR]: Cannot find name 'execution'.\n    at main.ts:3:40".into(),
         }],
         IN_SESSION,
+        false,
     );
     assert!(
         execution.message.ends_with(
@@ -498,7 +507,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
     let sdk_type = type_errors(&[Diagnostic {
         file: Some("main.ts".into()),
         message: "TS2304 [ERROR]: Cannot find name 'Channel'.\n  const channels: Channel[] = [];\n                  ~~~~~~~\n    at main.ts:9:19".into(),
-    }], IN_SESSION);
+    }], IN_SESSION, false);
     assert!(
         sdk_type.message.ends_with(
             "    at main.ts:9:19\n  Channel comes from the SDK: import type { Channel } from '@macro-inc/sdk';\n"
@@ -513,6 +522,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             message: "TS2304 [ERROR]: Cannot find name 'Macro'.\n    at main.ts:2:15".into(),
         }],
         IN_SESSION,
+        false,
     );
     assert!(
         class.message.ends_with(
@@ -528,6 +538,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             message: "TS2304 [ERROR]: Cannot find name 'execution'.\n    at main.ts:3:40".into(),
         }],
         ContextShape::default(),
+        false,
     );
     assert!(
         outside.message.ends_with(
@@ -543,6 +554,7 @@ fn a_missing_context_field_or_sdk_type_says_where_it_comes_from() {
             message: "TS2304 [ERROR]: Cannot find name 'nope'.\n    at main.ts:1:1".into(),
         }],
         IN_SESSION,
+        false,
     );
     assert!(
         other.message.ends_with("    at main.ts:1:1\n"),
@@ -565,6 +577,7 @@ async fn a_prechecked_program_runs_without_another_check() {
     let shape = ContextShape {
         session: true,
         execution: true,
+        sdk_language: false,
     };
     let environment = || RunEnvironment {
         session_id: Some(uuid::Uuid::now_v7()),
@@ -683,6 +696,8 @@ async fn a_program_that_turns_checking_off_is_refused() {
             &ExecuteRequest {
                 source: "// @ts-nocheck\nexport async function main() { return {data: 1}; }".into(),
                 timeout_ms: 10_000,
+                module: None,
+                approved_methods: None,
             },
             ContextShape::default(),
             CancellationToken::new(),
@@ -694,4 +709,89 @@ async fn a_program_that_turns_checking_off_is_refused() {
     assert_eq!(error.code, FailureCode::Compile);
     assert!(error.message.contains("@ts-nocheck"), "{}", error.message);
     assert!(checker.checked.lock().unwrap().is_empty());
+}
+
+fn with_module(module: &str) -> ExecuteRequest {
+    ExecuteRequest {
+        module: Some(module.into()),
+        approved_methods: None,
+        ..request(10_000)
+    }
+}
+
+/// A module is admitted only nonempty, within the source limit, and with a
+/// program somebody is watching: a routine step can't have one.
+#[tokio::test]
+async fn a_module_is_admitted_only_valid_and_attended() {
+    let runner = Arc::new(Echoes(AtomicUsize::new(0)));
+    let service = ExecutionService::new(
+        runner,
+        Arc::new(Passes),
+        Limits {
+            max_source_bytes: 16,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    for invalid in [" ", "export const x = 'too long';"] {
+        assert!(matches!(
+            service.execute(with_module(invalid), RunEnvironment::default()),
+            Err(AdmissionError::InvalidSource)
+        ));
+    }
+    assert!(matches!(
+        service.execute(
+            with_module("export {}"),
+            RunEnvironment {
+                unattended: Some(Unattended {
+                    arguments: serde_json::Map::new(),
+                    dry_run: false,
+                }),
+                ..RunEnvironment::default()
+            }
+        ),
+        Err(AdmissionError::UnattendedModule)
+    ));
+    let outcome = finish(
+        service
+            .execute(with_module("export {}"), RunEnvironment::default())
+            .unwrap(),
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Succeeded { .. }), "{outcome:?}");
+}
+
+/// A program with a module is checked with `module` declared, and only the
+/// program is checked; a precheck without a module doesn't pass it.
+#[tokio::test]
+async fn a_program_with_a_module_is_checked_with_module_declared() {
+    let runner = Arc::new(Echoes(AtomicUsize::new(0)));
+    let checker = Arc::new(Answers {
+        answer: || Ok(Vec::new()),
+        checked: Default::default(),
+    });
+    let service =
+        ExecutionService::new(runner.clone(), checker.clone(), Limits::default()).unwrap();
+    let shape = ContextShape::default();
+    service
+        .check_program(&request(10_000), shape, CancellationToken::new())
+        .await
+        .unwrap();
+    finish(
+        service
+            .execute(with_module("export {}"), RunEnvironment::default())
+            .unwrap(),
+    )
+    .await;
+    let checked = checker.checked.lock().unwrap();
+    assert_eq!(
+        checked.len(),
+        2,
+        "the precheck without a module didn't count"
+    );
+    let (files, declarations, _) = &checked[1];
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].name, "main.ts");
+    assert!(declarations.contains("module: { readonly [name: string]: ModuleFunction };"));
+    assert!(!checked[0].1.contains("module:"));
 }

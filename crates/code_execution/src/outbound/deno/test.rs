@@ -1,4 +1,8 @@
 use super::*;
+
+mod backstop;
+mod module;
+
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::{
     io::AsyncReadExt,
@@ -47,7 +51,7 @@ async fn collect(mut handle: ExecutionHandle) -> (Vec<ExecutionEvent>, Outcome) 
             .await
             .unwrap()
             .unwrap();
-        if let EventKind::Finished { outcome } = event.kind {
+        if let EventKind::Finished { outcome, .. } = event.kind {
             return (events, outcome);
         }
         events.push(event);
@@ -65,6 +69,8 @@ async fn run(
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms,
+                    module: None,
+                    approved_methods: None,
                 },
                 RunEnvironment::default(),
             )
@@ -159,6 +165,7 @@ async fn real_sdk_nested_calls_are_authenticated_and_concurrent() {
         },
         unattended: None,
         egress: Egress::Direct,
+        sdk_language: false,
     };
     let source = r#"
 import { Macro } from '@macro-inc/sdk';
@@ -178,6 +185,8 @@ export async function main({token, hosts, macro: supplied, session, execution}) 
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 5000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -275,6 +284,8 @@ export async function main({{macro}}) {{
                 ExecuteRequest {
                     source,
                     timeout_ms: 8000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -316,6 +327,7 @@ async fn a_program_presents_a_view_through_its_session() {
         },
         unattended: None,
         egress: Egress::Direct,
+        sdk_language: false,
     };
     let source = r#"
 export async function main({execution}) {
@@ -329,6 +341,8 @@ export async function main({execution}) {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 5000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -395,6 +409,8 @@ export async function main({token, hosts, webAppUrl, macro: supplied}) {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 5000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -601,6 +617,8 @@ async fn a_program_has_no_way_to_the_network_but_fetch() {
                 ExecuteRequest {
                     source: RAW_REQUESTS.replace("HOST", &host),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -842,7 +860,7 @@ async fn denies_unlisted_destinations_including_redirects() {
         read_request(&mut stream).await;
         stream.write_all(format!("HTTP/1.1 302 Found\r\nLocation: http://{forbidden_address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
     });
-    let (_, outcome) = collect(service.execute(ExecuteRequest { source: format!("export async function main() {{ return await fetch('http://{allowed_address}'); }}"), timeout_ms: 5000 }, RunEnvironment { endpoints: SdkEndpoints { hosts: BTreeMap::from([("cognition".into(), format!("http://{allowed_address}"))]), ..SdkEndpoints::default() }, ..RunEnvironment::default() }).unwrap()).await;
+    let (_, outcome) = collect(service.execute(ExecuteRequest { source: format!("export async function main() {{ return await fetch('http://{allowed_address}'); }}"), timeout_ms: 5000, module: None, approved_methods: None }, RunEnvironment { endpoints: SdkEndpoints { hosts: BTreeMap::from([("cognition".into(), format!("http://{allowed_address}"))]), ..SdkEndpoints::default() }, ..RunEnvironment::default() }).unwrap()).await;
     assert!(
         matches!(outcome, Outcome::Failed { .. }),
         "redirect escaped allowlist: {outcome:?}"
@@ -870,6 +888,8 @@ async fn times_out_cancels_and_reaps_busy_processes() {
             ExecuteRequest {
                 source: "export function main() { console.log('ready'); while(true) {} }".into(),
                 timeout_ms: 5000,
+                module: None,
+                approved_methods: None,
             },
             RunEnvironment::default(),
         )
@@ -996,6 +1016,8 @@ async fn dropping_receiver_and_shutdown_reap_processes() {
             ExecuteRequest {
                 source: "export function main() { console.log('ready'); while(true) {} }".into(),
                 timeout_ms: 5000,
+                module: None,
+                approved_methods: None,
             },
             RunEnvironment::default(),
         )
@@ -1041,6 +1063,8 @@ async fn redacts_run_token_from_results_keys_console_stderr_and_errors() {
                     ExecuteRequest {
                         source: source.into(),
                         timeout_ms: 5000,
+                        module: None,
+                        approved_methods: None,
                     },
                     RunEnvironment {
                         token: token.into(),
@@ -1102,6 +1126,8 @@ async fn run_unattended(
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -1402,6 +1428,8 @@ async fn code_context_can_be_imported_from_the_sdk() {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::from_u128(1)),
@@ -1476,6 +1504,8 @@ async fn run_in_session(
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms,
+                    module: None,
+                    approved_methods: None,
                 },
                 session_run(host, hanging),
             )
@@ -1731,6 +1761,8 @@ export async function main({token, hosts}) {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 5000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -1784,6 +1816,8 @@ export async function main({hosts}) {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 proxied(&host),
             )
@@ -1842,6 +1876,8 @@ export async function main() {{
                 ExecuteRequest {
                     source,
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 proxied(&host),
             )
@@ -1874,6 +1910,8 @@ async fn a_proxied_runs_forwarder_stops_with_the_run() {
                 ExecuteRequest {
                     source: finished.into(),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 proxied(host),
             )
@@ -1899,6 +1937,8 @@ async fn a_proxied_runs_forwarder_stops_with_the_run() {
             ExecuteRequest {
                 source: waiting.into(),
                 timeout_ms: 10_000,
+                module: None,
+                approved_methods: None,
             },
             proxied(host),
         )
@@ -1946,6 +1986,8 @@ async fn a_proxied_runs_requests_end_with_the_run() {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 1000,
+                    module: None,
+                    approved_methods: None,
                 },
                 proxied(&host),
             )
@@ -2002,6 +2044,8 @@ export async function main() {{
                 ExecuteRequest {
                     source,
                     timeout_ms: 5000,
+                    module: None,
+                    approved_methods: None,
                 },
                 environment,
             )
@@ -2042,6 +2086,8 @@ export async function main({hosts}) {
                 ExecuteRequest {
                     source: source.into(),
                     timeout_ms: 10_000,
+                    module: None,
+                    approved_methods: None,
                 },
                 proxied(&host),
             )

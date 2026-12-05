@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-CALLEE] 10:13
+      const x = (one)(1);
+                ^^^^^
+found: `(one)` called
+why:   only a function name or `object.method` can be called, so the checker knows what runs
+write: call a function by its name

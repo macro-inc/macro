@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:39
+      const r = { owner: task }; r.note = task;
+                                          ^^^^
+found: a Task in a field of plain data
+why:   only plain data can go there
+write: use the data you need, such as `task.id` or `await task.name()`

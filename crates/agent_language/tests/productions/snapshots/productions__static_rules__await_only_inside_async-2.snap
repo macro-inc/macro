@@ -1,0 +1,11 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_programs(&[\"const v = await Promise.resolve(1);\\nexport async function main({ macro }: CodeContext) {}\\n\"])"
+---
+=== const v = await Promise.resolve(1);⏎export async function main({ macro }: CodeContext) {}
+error[E-AWAIT] 1:11
+    const v = await Promise.resolve(1);
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+found: `await`
+why:   `await` appears only inside an `async` function, and top-level code is not one
+write: mark the enclosing function `async`: `async (x) => …` or `async function f(…)`

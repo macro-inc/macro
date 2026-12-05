@@ -1,0 +1,40 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_bodies(&[\"try { n = 1; }\", \"try n = 1; catch (e) {}\",\n\"try {} catch ({ message }) {}\", \"try {} catch (e) n = 1;\",\n\"try {} catch (let) {}\",])"
+---
+=== try { n = 1; }
+error[E-SYNTAX] 8:3
+      }
+      ^
+found: `}`
+why:   expected `catch` or `finally` here
+
+=== try n = 1; catch (e) {}
+error[E-SYNTAX] 7:5
+    try n = 1; catch (e) {}
+        ^
+found: `n`
+why:   expected { here
+
+=== try {} catch ({ message }) {}
+error[E-SYNTAX] 7:15
+    try {} catch ({ message }) {}
+                  ^
+found: a destructured `catch` parameter
+why:   what was thrown is not known, so it is not destructured
+write: catch (error) { … error.message … }
+
+=== try {} catch (e) n = 1;
+error[E-SYNTAX] 7:18
+    try {} catch (e) n = 1;
+                     ^
+found: `n`
+why:   expected { here
+
+=== try {} catch (let) {}
+error[E-RESERVED] 7:15
+    try {} catch (let) {}
+                  ^^^
+found: `let` as a name
+why:   `let` is a reserved word in a module
+write: choose another name

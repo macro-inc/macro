@@ -196,6 +196,7 @@ async fn record<Engine: TurnEngine, Out>(
         mcp_servers: std::sync::Mutex::new(Vec::new()),
         client_renders_forms: AtomicBool::new(false),
         enable_dev_commands: true,
+        code_mode_kinds: None,
     });
 
     let (client_channel, agent_channel) = AcpChannel::duplex();
@@ -1994,6 +1995,7 @@ async fn serve_with_mcp(
         active_cancel: std::sync::Mutex::new(Vec::new()),
         turn_lock: tokio::sync::Mutex::new(()),
         enable_dev_commands: false,
+        code_mode_kinds: None,
         mcp,
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
@@ -2057,6 +2059,7 @@ async fn session_new_dials_the_advertised_servers_except_macros_own() {
         active_cancel: std::sync::Mutex::new(Vec::new()),
         turn_lock: tokio::sync::Mutex::new(()),
         enable_dev_commands: false,
+        code_mode_kinds: None,
         mcp: Arc::new(Arc::clone(&spy)),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
@@ -2153,6 +2156,7 @@ async fn first_prompt_waits_for_background_mcp_connect() {
         active_cancel: std::sync::Mutex::new(Vec::new()),
         turn_lock: tokio::sync::Mutex::new(()),
         enable_dev_commands: false,
+        code_mode_kinds: None,
         mcp: Arc::new(Arc::clone(&connector)),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),
@@ -2269,6 +2273,7 @@ where
         mcp_connect: std::sync::Mutex::new(None),
         mcp_servers: std::sync::Mutex::new(Vec::new()),
         enable_dev_commands,
+        code_mode_kinds: None,
     });
 
     let (client_channel, agent_channel) = AcpChannel::duplex();
@@ -3704,6 +3709,7 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
         active_cancel: std::sync::Mutex::new(Vec::new()),
         turn_lock: tokio::sync::Mutex::new(()),
         enable_dev_commands: false,
+        code_mode_kinds: None,
         mcp: Arc::new(Arc::clone(&spy)),
         mcp_tools: std::sync::Mutex::new(None),
         mcp_connect: std::sync::Mutex::new(None),

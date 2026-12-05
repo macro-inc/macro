@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-UNCALLED] 10:23
+      const { id: taskId, name } = task;
+                          ^^^^
+found: `Task.name` read without being called
+why:   every SDK call must be written as `object.method(…)` so its permission can be checked before the program runs
+write: call it where you need it: `await task.name(…)`; to reuse it, wrap it: `const name = (…) => task.name(…);`

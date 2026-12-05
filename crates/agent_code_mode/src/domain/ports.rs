@@ -17,15 +17,29 @@ pub trait ExecutionTurns: Send + Sync + 'static {
     ) -> Result<Option<macro_uuid::Uuid>, CodeModeError>;
 }
 
-/// Authorize a run and mint a short-lived user credential before starting Deno.
+/// Authorize a run, then mint a short-lived user credential before starting
+/// Deno. Two steps, so a permissions program can wait for its owner between
+/// them with no credential minted.
 #[async_trait]
 pub trait ExecutionCredentials: Send + Sync + 'static {
-    /// Identity comes from the session, never from generated code. Implementations
-    /// apply owner approval before minting and never persist the credential.
-    async fn issue(
+    /// The account the run acts as, once the owner gate lets it: identity
+    /// comes from the session, never from generated code, and owner approval
+    /// is applied here.
+    async fn approve(
         &self,
         identity: &ExecutionIdentity,
         source: &str,
+        cancel: CancellationToken,
+    ) -> Result<MacroUserIdStr<'static>, CodeModeError>;
+    /// Mint the credential for `actor`, the account [`Self::approve`]
+    /// returned. `gated` marks a run the permission gate let through, so the
+    /// credential carries the signed `permission_gated` claim services hold
+    /// to the gate's rules. Implementations never persist it.
+    async fn issue(
+        &self,
+        identity: &ExecutionIdentity,
+        actor: MacroUserIdStr<'static>,
+        gated: bool,
         cancel: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError>;
 }
@@ -72,4 +86,52 @@ pub trait ModelImages: Send + Sync + 'static {
         file: &StaticFileId,
         owner: &MacroUserIdStr<'_>,
     ) -> anyhow::Result<ModelImage>;
+}
+
+/// A per-owner backend rollout flag: whether a session owner has agent
+/// permissions ([`AGENT_PERMISSIONS_FLAG`](super::AGENT_PERMISSIONS_FLAG)).
+// Object-safe: code mode holds it as `Arc<dyn OwnerRollout>`.
+#[async_trait]
+pub trait OwnerRollout: Send + Sync + 'static {
+    /// On for `owner`. A flag that cannot be read counts as off.
+    async fn enabled(&self, owner: &MacroUserIdStr<'static>) -> bool;
+}
+
+/// Off for everyone: hosts without the agent permissions rollout.
+pub struct RolloutOff;
+
+#[async_trait]
+impl OwnerRollout for RolloutOff {
+    async fn enabled(&self, _owner: &MacroUserIdStr<'static>) -> bool {
+        false
+    }
+}
+
+/// The code-mode kind of a session's current turn.
+// Object-safe: the in-process agent and the internal MCP hold it as
+// `Arc<dyn CodeModeKinds>`.
+#[async_trait]
+pub trait CodeModeKinds: Send + Sync + 'static {
+    /// The kind `session`'s current turn runs, read from `owner`'s flag the
+    /// first time it is asked for that turn and the same for the rest of it.
+    /// Asked with no turn running, it reads the flag afresh.
+    async fn code_mode_kind(
+        &self,
+        session: AgentSessionId,
+        owner: &MacroUserIdStr<'static>,
+    ) -> super::CodeModeKind;
+}
+
+/// Always [`CodeModeKind::TypeScript`](super::CodeModeKind::TypeScript).
+pub struct TypeScriptOnly;
+
+#[async_trait]
+impl CodeModeKinds for TypeScriptOnly {
+    async fn code_mode_kind(
+        &self,
+        _session: AgentSessionId,
+        _owner: &MacroUserIdStr<'static>,
+    ) -> super::CodeModeKind {
+        super::CodeModeKind::TypeScript
+    }
 }

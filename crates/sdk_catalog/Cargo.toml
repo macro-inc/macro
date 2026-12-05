@@ -1,0 +1,24 @@
+[package]
+name = "sdk_catalog"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The SDK kind table agent permissions are written against: every receiver and member an agent's program can reach, generated from the public SDK at build time."
+
+[features]
+# `embedded()`: the table generated from the bundled SDK. It builds the
+# code-mode assets (bun and TypeDoc); the types and the loader don't need it.
+default = ["embedded"]
+embedded = ["dep:code_mode_assets"]
+
+[dependencies]
+code_mode_assets = { path = "../code_mode_assets", optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+utoipa = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KIND] 10:56
+      try { await task.delete(); } catch (e) { const xs = [e]; }
+                                                           ^
+found: a caught value stored in an array
+why:   arrays and objects hold plain data, SDK objects, lists of them and promises
+write: store `String(e)` or `e.message`

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:13
+      const n = task + 1;
+                ^^^^
+found: a Task in an operand of `+`
+why:   operators work on plain data; on an SDK object they would call its methods
+write: use the data you need, such as `task.id` or `await task.name()`

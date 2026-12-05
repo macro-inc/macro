@@ -885,3 +885,16 @@ fn google_oauth_token_info_url_honors_the_standard_override() {
         },
     );
 }
+
+#[test]
+fn grouped_urls_lists_every_field() {
+    let service_urls = TestServiceUrls::default_for_environment(macro_env::Environment::Develop);
+
+    assert_eq!(
+        service_urls.urls(),
+        [
+            "https://dev-gateway.macro.com/dss",
+            "https://dev-gateway.macro.com/email"
+        ],
+    );
+}

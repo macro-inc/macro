@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-ARG] 8:20
+      await named({ t: channel, note: 'x' });
+                       ^^^^^^^
+found: a Channel passed to `named`, whose first parameter `r` is a Task (declared at 1:22)
+why:   a parameter's type tells the checker what it holds
+write: pass a Task as `r`

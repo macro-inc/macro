@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:16
+      const s = `${channel}`;
+                   ^^^^^^^
+found: a Channel in a template
+why:   a template turns its values into text
+write: use the data you need, such as `channel.id` or `await channel.name()`

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-FLOAT] 10:3
+      task.rename('x');
+      ^^^^^^^^^^^^^^^^
+found: `Task.rename` started and not awaited
+why:   every started call must finish before main returns
+write: await task.rename('x');

@@ -1,0 +1,99 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_bodies(&[\"const Promise = 1;\", \"function String() {}\",\n\"const JSON = {};\", \"let undefined = 1;\", \"const f = (Math: number) => Math;\",\n\"const { Error } = { Error: 1 };\", \"const main = 1;\",\n\"const x = 1; const x = 2;\", \"let x = 1; function x() {}\",\n\"function f() {} function f() {}\", \"try {} catch (e) { let e = 1; }\",\n\"const [x, x] = [1, 2];\",])"
+---
+=== const Promise = 1;
+error[E-REBIND] 7:7
+    const Promise = 1;
+          ^^^^^^^
+found: a declaration of `Promise`
+why:   `Promise` is a built-in name, and built-in names stay fixed
+write: choose another name
+
+=== function String() {}
+error[E-REBIND] 7:10
+    function String() {}
+             ^^^^^^
+found: a declaration of `String`
+why:   `String` is a built-in name, and built-in names stay fixed
+write: choose another name
+
+=== const JSON = {};
+error[E-REBIND] 7:7
+    const JSON = {};
+          ^^^^
+found: a declaration of `JSON`
+why:   `JSON` is a built-in name, and built-in names stay fixed
+write: choose another name
+
+=== let undefined = 1;
+error[E-REBIND] 7:5
+    let undefined = 1;
+        ^^^^^^^^^
+found: a declaration of `undefined`
+why:   `undefined` is a built-in name, and built-in names stay fixed
+write: choose another name
+
+=== const f = (Math: number) => Math;
+error[E-REBIND] 7:12
+    const f = (Math: number) => Math;
+               ^^^^
+found: a declaration of `Math`
+why:   `Math` is a built-in name, and built-in names stay fixed
+write: choose another name
+
+=== const { Error } = { Error: 1 };
+error[E-REBIND] 7:9
+    const { Error } = { Error: 1 };
+            ^^^^^
+found: a declaration of `Error`
+why:   `Error` is a built-in name, and built-in names stay fixed
+write: choose another name
+
+=== const main = 1;
+error[E-REBIND] 7:7
+    const main = 1;
+          ^^^^
+found: a declaration of `main`
+why:   `main` is the function the host calls; the name stays fixed
+write: choose another name
+
+=== const x = 1; const x = 2;
+error[E-REDECLARE] 7:20
+    const x = 1; const x = 2;
+                       ^
+found: `x` declared again (already a `const` declared at 7:7)
+why:   a name is declared once in a scope
+write: choose another name, or assign to the existing `let`
+
+=== let x = 1; function x() {}
+error[E-REDECLARE] 7:21
+    let x = 1; function x() {}
+                        ^
+found: `x` declared again (already a `let` declared at 7:5)
+why:   a name is declared once in a scope
+write: choose another name, or assign to the existing `let`
+
+=== function f() {} function f() {}
+error[E-REDECLARE] 7:26
+    function f() {} function f() {}
+                             ^
+found: `f` declared again (already a function declared at 7:10)
+why:   a name is declared once in a scope
+write: choose another name, or assign to the existing `let`
+
+=== try {} catch (e) { let e = 1; }
+error[E-REDECLARE] 7:24
+    try {} catch (e) { let e = 1; }
+                           ^
+found: `e` declared again (already a caught value declared at 7:15)
+why:   a name is declared once in a scope
+write: choose another name, or use the parameter
+
+=== const [x, x] = [1, 2];
+error[E-REDECLARE] 7:11
+    const [x, x] = [1, 2];
+              ^
+found: `x` declared again (already a `const` declared at 7:8)
+why:   a name is declared once in a scope
+write: choose another name, or assign to the existing `let`

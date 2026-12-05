@@ -38,6 +38,9 @@ Local cache fill: [streamed cache sync](architecture/streamed-cache-sync.md).
 
 Agent guidance per SDK area: [`@routing` and `@agent`](architecture/agent-sdk-guidance.md).
 
+Agent permissions: [the code-mode gate](architecture/agent-permissions-gate.md)
+(per-turn kind, analyze/resolve/hold/run, flag-off snapshots).
+
 MCP servers: [public MCP and the ChatGPT server](architecture/mcp-surfaces.md).
 
 Observability: [Grafana for Datadog users](guides/grafana-for-datadog-users.md)

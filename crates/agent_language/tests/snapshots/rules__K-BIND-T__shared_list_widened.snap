@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:35
+      const all: (Task | Channel)[] = tasks;
+                                      ^^^^^
+found: a list of Tasks given to `all`, declared as a list of Channels or Tasks
+why:   an array is shared by every name that holds it, so it keeps the kind it was made with
+write: build a new list: `const all: (Channel | Task)[] = [...tasks];`

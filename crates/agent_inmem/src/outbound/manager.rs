@@ -53,6 +53,11 @@ pub struct SessionFacts {
     /// system prompt. Immutable for the session's life, so a reattach that
     /// finds a live conversation leaves what is stored alone.
     pub instructions: Option<String>,
+    /// Whether the session's conversation turns resolve their code-mode
+    /// kind from the owner's agent permissions flag
+    /// (`agent_code_mode::domain::permissions_apply`); routine runs and
+    /// unseen sessions keep TypeScript.
+    pub agent_permissions: bool,
     /// The ACP session id the row carries, when one was ever negotiated. A
     /// cold attach hydrates its rebuilt conversation under this id so the
     /// harness's `session/resume` keeps it.
@@ -84,6 +89,9 @@ pub struct InMemAgentManager {
     gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     mcp: Arc<dyn DynMcpToolConnector>,
     enable_dev_commands: bool,
+    /// Each conversation turn's code-mode kind; without it, every turn is
+    /// TypeScript.
+    code_mode_kinds: Option<Arc<dyn agent_code_mode::domain::CodeModeKinds>>,
     store: Arc<SessionStore>,
     live: DashMap<AgentSessionId, LiveAgent>,
     /// Each live session's egress token. An in-process session has no
@@ -111,6 +119,7 @@ impl InMemAgentManager {
             gemini_replays: None,
             mcp,
             enable_dev_commands: false,
+            code_mode_kinds: None,
             store: Arc::new(SessionStore::new()),
             live: DashMap::new(),
             tokens: DashMap::new(),
@@ -123,6 +132,17 @@ impl InMemAgentManager {
     #[must_use]
     pub fn with_session_funding(mut self, funding: SessionFunding) -> Self {
         self.funding = funding;
+        self
+    }
+
+    /// Resolve each conversation turn's code-mode kind with `kinds`, for
+    /// sessions agent permissions apply to.
+    #[must_use]
+    pub fn with_code_mode_kinds(
+        mut self,
+        kinds: Arc<dyn agent_code_mode::domain::CodeModeKinds>,
+    ) -> Self {
+        self.code_mode_kinds = Some(kinds);
         self
     }
 
@@ -244,6 +264,10 @@ impl InMemAgentManager {
             mcp_servers: std::sync::Mutex::new(Vec::new()),
             client_renders_forms: AtomicBool::new(false),
             enable_dev_commands: self.enable_dev_commands,
+            code_mode_kinds: self
+                .code_mode_kinds
+                .clone()
+                .filter(|_| facts.agent_permissions),
         });
         let session_id = facts.id;
         let task = tokio::spawn(async move {

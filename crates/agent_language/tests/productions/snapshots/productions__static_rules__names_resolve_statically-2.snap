@@ -1,0 +1,27 @@
+---
+source: crates/agent_language/tests/productions/static_rules.rs
+expression: "reject_programs(&[\"function helper() { return macro; }\\nexport async function main({ macro }: CodeContext) {}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  return { data: LATER };\\n}\\nconst LATER = 1;\\n\",\n\"const TOP = missing;\\nexport async function main({ macro }: CodeContext) {}\\n\",])"
+---
+=== function helper() { return macro; }⏎export async function main({ macro }: CodeContext) {}
+error[E-NAME] 1:28
+    function helper() { return macro; }
+                               ^^^^^
+found: `macro`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: add `macro` to main's parameter (`export async function main({ macro, macro }: CodeContext)`), and pass it to helpers as a parameter
+
+=== export async function main({ macro }: CodeContext) {⏎  return { data: LATER };⏎}⏎const LATER = 1;
+error[E-NAME] 2:18
+      return { data: LATER };
+                     ^^^^^
+found: `LATER` used before its declaration at 4:7
+why:   a `const` or `let` is declared earlier in the text than every use of it, closures included
+write: move the declaration of `LATER` above this use
+
+=== const TOP = missing;⏎export async function main({ macro }: CodeContext) {}
+error[E-NAME] 1:13
+    const TOP = missing;
+                ^^^^^^^
+found: `missing`, which is not declared in this program
+why:   nothing is available here except `macro`, `session`, `execution`, `module` and the standard names (Promise, JSON, Object, Array, Math, Number, String, Boolean, Date, Map, Set, Error, console)
+write: declare it first: `const missing = …;`

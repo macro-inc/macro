@@ -506,6 +506,229 @@ export type AgentMcpServers = {
 };
 
 /**
+ * An agent's policy, for the person it belongs to.
+ */
+export type AgentPermissionAgentPolicy = {
+    /**
+     * The agent.
+     */
+    agentId: string;
+    /**
+     * The policy's entries, ordered by target.
+     */
+    entries: Array<AgentPermissionEntry>;
+    /**
+     * The agent this one follows: of the agents sharing the policy, the one
+     * on it longest, when that isn't this agent.
+     */
+    followsAgentId?: string | null;
+    /**
+     * The policy it uses.
+     */
+    policyId: PolicyId;
+    /**
+     * The person's other agents on the same policy.
+     */
+    sharedWith: Array<string>;
+};
+
+/**
+ * The vocabulary policies are written in.
+ */
+export type AgentPermissionCatalog = {
+    /**
+     * Every entity.
+     */
+    entities: Array<AgentPermissionCatalogEntity>;
+    /**
+     * Every kind, in order.
+     */
+    kinds: Array<AgentPermissionKind>;
+};
+
+/**
+ * An entity and its methods, as the catalog lists them.
+ */
+export type AgentPermissionCatalogEntity = {
+    /**
+     * What it covers.
+     */
+    description: string;
+    /**
+     * The entity.
+     */
+    entity: EntityName;
+    /**
+     * Its name for people.
+     */
+    label: string;
+    /**
+     * Its methods.
+     */
+    methods: Array<AgentPermissionCatalogMethod>;
+};
+
+/**
+ * A method as the catalog lists it.
+ */
+export type AgentPermissionCatalogMethod = {
+    /**
+     * Its kind.
+     */
+    kind: AgentPermissionKind;
+    /**
+     * The method key.
+     */
+    method: MethodKey;
+    /**
+     * Its doc comment's first sentence.
+     */
+    summary: string;
+};
+
+/**
+ * A stored entry of a policy.
+ */
+export type AgentPermissionEntry = {
+    /**
+     * Who set it.
+     */
+    setBy: AgentPermissionSetBy;
+    /**
+     * Its state.
+     */
+    state: AgentPermissionState;
+    /**
+     * What it covers.
+     */
+    target: AgentPermissionTarget;
+    /**
+     * When it was last set.
+     */
+    updatedAt: string;
+};
+
+/**
+ * One entry to set.
+ */
+export type AgentPermissionEntryChange = {
+    /**
+     * The new state.
+     */
+    state: AgentPermissionState;
+    /**
+     * What to set.
+     */
+    target: AgentPermissionTarget;
+};
+
+/**
+ * Entries to set and to clear, applied together.
+ */
+export type AgentPermissionEntryChanges = {
+    /**
+     * Targets whose entries to remove.
+     */
+    clear?: Array<AgentPermissionTarget>;
+    /**
+     * Entries to set.
+     */
+    set?: Array<AgentPermissionEntryChange>;
+};
+
+/**
+ * Why a request was refused.
+ */
+export type AgentPermissionError = {
+    /**
+     * `not_found`, `needs_person`, `would_loosen`, `unknown_target`,
+     * `invalid` or `internal`.
+     */
+    code: string;
+    /**
+     * What went wrong, for a person.
+     */
+    message: string;
+    /**
+     * For `would_loosen` and `unknown_target`: the targets concerned.
+     */
+    targets?: Array<AgentPermissionTarget> | null;
+};
+
+/**
+ * What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or
+ * `@destructive` (deletes, overwrites and cancels).
+ */
+export type AgentPermissionKind = 'read' | 'write' | 'send' | 'delete';
+
+/**
+ * A policy and its entries.
+ */
+export type AgentPermissionPolicy = {
+    /**
+     * Its entries, ordered by target.
+     */
+    entries: Array<AgentPermissionEntry>;
+    /**
+     * The policy.
+     */
+    policyId: PolicyId;
+};
+
+/**
+ * Which policy an agent should use: `{ followAgentId }` to share another
+ * agent's policy, or `{ own: true }` for its own (a copy of the one it uses
+ * now).
+ */
+export type AgentPermissionPolicyChoice = {
+    /**
+     * The agent whose policy to share.
+     */
+    followAgentId?: string | null;
+    /**
+     * `true` for a policy of the agent's own.
+     */
+    own?: boolean | null;
+};
+
+/**
+ * Who set an entry.
+ */
+export type AgentPermissionSetBy = 'person' | 'agent';
+
+/**
+ * Whether an agent may call a method. Ordered from loosest to strictest, so
+ * `max` is the stricter of two states and an agent may only move up.
+ */
+export type AgentPermissionState = 'allow' | 'ask' | 'deny';
+
+/**
+ * What a policy entry covers: every method of a kind, every method of one
+ * entity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`
+ * or `{ method }`.
+ */
+export type AgentPermissionTarget = {
+    /**
+     * The entity.
+     */
+    entity: EntityName;
+    /**
+     * The kind.
+     */
+    kind: AgentPermissionKind;
+} | {
+    /**
+     * The kind.
+     */
+    kind: AgentPermissionKind;
+} | {
+    /**
+     * The method.
+     */
+    method: MethodKey;
+};
+
+/**
  * Last synchronized state of a session's linked GitHub pull request.
  */
 export type AgentPullRequestState = 'open' | 'draft' | 'closed' | 'merged';
@@ -10759,6 +10982,11 @@ export type EntityFilters = {
 export type EntityKind = 'USER' | 'DOCUMENT' | 'TASK' | 'COMPANY' | 'CONTACT' | 'CALL_RECORD' | 'CHANNEL' | 'CHAT' | 'PROJECT' | 'THREAD' | 'CALENDAR_EVENT' | 'INITIATIVE';
 
 /**
+ * An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.
+ */
+export type EntityName = string;
+
+/**
  * A user's permission for an entity, discriminated by entity kind.
  *
  * Items (documents, chats, projects, threads) use access levels.
@@ -16452,6 +16680,12 @@ export type MessageTopicEvent = {
 };
 
 /**
+ * A method as the program calls it, on its receiver: `tasks.create`,
+ * `Task.rename`, `Document.access.grant`.
+ */
+export type MethodKey = string;
+
+/**
  * Stable association between a numeric amount and its per-row denomination.
  */
 export type MoneyColumn = {
@@ -19391,6 +19625,11 @@ export type PlannedSessions = {
      */
     sessions: Array<PlannedSession>;
 };
+
+/**
+ * A policy's id.
+ */
+export type PolicyId = string;
 
 /**
  * Request body for `POST /channels/activity`.
@@ -28082,6 +28321,115 @@ export type ClaimAccountManagerTokenResponses = {
 };
 
 export type ClaimAccountManagerTokenResponse = ClaimAccountManagerTokenResponses[keyof ClaimAccountManagerTokenResponses];
+
+export type GetAgentPermissionPolicyData = {
+    body?: never;
+    path: {
+        /**
+         * The agent (bot) id
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/agent-permissions/agents/{agent_id}';
+};
+
+export type GetAgentPermissionPolicyErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    404: AgentPermissionError;
+};
+
+export type GetAgentPermissionPolicyError = GetAgentPermissionPolicyErrors[keyof GetAgentPermissionPolicyErrors];
+
+export type GetAgentPermissionPolicyResponses = {
+    200: AgentPermissionAgentPolicy;
+};
+
+export type GetAgentPermissionPolicyResponse = GetAgentPermissionPolicyResponses[keyof GetAgentPermissionPolicyResponses];
+
+export type ChooseAgentPermissionPolicyData = {
+    body: AgentPermissionPolicyChoice;
+    path: {
+        /**
+         * The agent (bot) id
+         */
+        agent_id: string;
+    };
+    query?: never;
+    url: '/agent-permissions/agents/{agent_id}/policy';
+};
+
+export type ChooseAgentPermissionPolicyErrors = {
+    400: AgentPermissionError;
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    403: AgentPermissionError;
+    404: AgentPermissionError;
+};
+
+export type ChooseAgentPermissionPolicyError = ChooseAgentPermissionPolicyErrors[keyof ChooseAgentPermissionPolicyErrors];
+
+export type ChooseAgentPermissionPolicyResponses = {
+    200: AgentPermissionAgentPolicy;
+};
+
+export type ChooseAgentPermissionPolicyResponse = ChooseAgentPermissionPolicyResponses[keyof ChooseAgentPermissionPolicyResponses];
+
+export type GetAgentPermissionCatalogData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/agent-permissions/catalog';
+};
+
+export type GetAgentPermissionCatalogErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+};
+
+export type GetAgentPermissionCatalogResponses = {
+    200: AgentPermissionCatalog;
+};
+
+export type GetAgentPermissionCatalogResponse = GetAgentPermissionCatalogResponses[keyof GetAgentPermissionCatalogResponses];
+
+export type EditAgentPermissionEntriesData = {
+    body: AgentPermissionEntryChanges;
+    path: {
+        /**
+         * The policy id
+         */
+        policy_id: string;
+    };
+    query?: never;
+    url: '/agent-permissions/policies/{policy_id}/entries';
+};
+
+export type EditAgentPermissionEntriesErrors = {
+    400: AgentPermissionError;
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    403: AgentPermissionError;
+    404: AgentPermissionError;
+    422: AgentPermissionError;
+};
+
+export type EditAgentPermissionEntriesError = EditAgentPermissionEntriesErrors[keyof EditAgentPermissionEntriesErrors];
+
+export type EditAgentPermissionEntriesResponses = {
+    200: AgentPermissionPolicy;
+};
+
+export type EditAgentPermissionEntriesResponse = EditAgentPermissionEntriesResponses[keyof EditAgentPermissionEntriesResponses];
 
 export type ListAgentsData = {
     body?: never;

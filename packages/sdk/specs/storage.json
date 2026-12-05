@@ -518,6 +518,230 @@
         }
       }
     },
+    "/agent-permissions/agents/{agent_id}": {
+      "get": {
+        "tags": ["agent-permissions"],
+        "summary": "The caller's policy for an agent, with the other agents sharing it. Makes\nan empty one the first time.",
+        "operationId": "get_agent_permission_policy",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "The agent (bot) id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionAgentPolicy"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-permissions/agents/{agent_id}/policy": {
+      "put": {
+        "tags": ["agent-permissions"],
+        "summary": "Share another agent's policy, or switch to a policy of the agent's own (a\ncopy of the one it uses now). Only a person in their own session.",
+        "operationId": "choose_agent_permission_policy",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "The agent (bot) id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPermissionPolicyChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionAgentPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-permissions/catalog": {
+      "get": {
+        "tags": ["agent-permissions"],
+        "summary": "The SDK vocabulary policies are written in: kinds, and each entity with its\nmethods.",
+        "operationId": "get_agent_permission_catalog",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/agent-permissions/policies/{policy_id}/entries": {
+      "put": {
+        "tags": ["agent-permissions"],
+        "summary": "Set and clear entries of one of the caller's policies, together. A person\nmay set anything; any other credential may only tighten (move a target\ntoward deny) and may not clear.",
+        "operationId": "edit_agent_permission_entries",
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "description": "The policy id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPermissionEntryChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionPolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPermissionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agents": {
       "get": {
         "tags": ["agents"],
@@ -36280,6 +36504,284 @@
         ],
         "description": "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       },
+      "AgentPermissionAgentPolicy": {
+        "type": "object",
+        "description": "An agent's policy, for the person it belongs to.",
+        "required": ["agentId", "policyId", "entries", "sharedWith"],
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionEntry"
+            },
+            "description": "The policy's entries, ordered by target."
+          },
+          "followsAgentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The agent this one follows: of the agents sharing the policy, the one\non it longest, when that isn't this agent."
+          },
+          "policyId": {
+            "$ref": "#/components/schemas/PolicyId",
+            "description": "The policy it uses."
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The person's other agents on the same policy."
+          }
+        }
+      },
+      "AgentPermissionCatalog": {
+        "type": "object",
+        "description": "The vocabulary policies are written in.",
+        "required": ["kinds", "entities"],
+        "properties": {
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionCatalogEntity"
+            },
+            "description": "Every entity."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionKind"
+            },
+            "description": "Every kind, in order."
+          }
+        }
+      },
+      "AgentPermissionCatalogEntity": {
+        "type": "object",
+        "description": "An entity and its methods, as the catalog lists them.",
+        "required": ["entity", "label", "description", "methods"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What it covers."
+          },
+          "entity": {
+            "$ref": "#/components/schemas/EntityName",
+            "description": "The entity."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name for people."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionCatalogMethod"
+            },
+            "description": "Its methods."
+          }
+        }
+      },
+      "AgentPermissionCatalogMethod": {
+        "type": "object",
+        "description": "A method as the catalog lists it.",
+        "required": ["method", "kind", "summary"],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AgentPermissionKind",
+            "description": "Its kind."
+          },
+          "method": {
+            "$ref": "#/components/schemas/MethodKey",
+            "description": "The method key."
+          },
+          "summary": {
+            "type": "string",
+            "description": "Its doc comment's first sentence."
+          }
+        }
+      },
+      "AgentPermissionEntry": {
+        "type": "object",
+        "description": "A stored entry of a policy.",
+        "required": ["target", "state", "setBy", "updatedAt"],
+        "properties": {
+          "setBy": {
+            "$ref": "#/components/schemas/AgentPermissionSetBy",
+            "description": "Who set it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentPermissionState",
+            "description": "Its state."
+          },
+          "target": {
+            "$ref": "#/components/schemas/AgentPermissionTarget",
+            "description": "What it covers."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last set."
+          }
+        }
+      },
+      "AgentPermissionEntryChange": {
+        "type": "object",
+        "description": "One entry to set.",
+        "required": ["target", "state"],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/AgentPermissionState",
+            "description": "The new state."
+          },
+          "target": {
+            "$ref": "#/components/schemas/AgentPermissionTarget",
+            "description": "What to set."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentPermissionEntryChanges": {
+        "type": "object",
+        "description": "Entries to set and to clear, applied together.",
+        "properties": {
+          "clear": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionTarget"
+            },
+            "description": "Targets whose entries to remove."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionEntryChange"
+            },
+            "description": "Entries to set."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentPermissionError": {
+        "type": "object",
+        "description": "Why a request was refused.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`not_found`, `needs_person`, `would_loosen`, `unknown_target`,\n`invalid` or `internal`."
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong, for a person."
+          },
+          "targets": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionTarget"
+            },
+            "description": "For `would_loosen` and `unknown_target`: the targets concerned."
+          }
+        }
+      },
+      "AgentPermissionKind": {
+        "type": "string",
+        "description": "What a method does, from its SDK tag: `@readonly`, `@write`, `@send`, or\n`@destructive` (deletes, overwrites and cancels).",
+        "enum": ["read", "write", "send", "delete"]
+      },
+      "AgentPermissionPolicy": {
+        "type": "object",
+        "description": "A policy and its entries.",
+        "required": ["policyId", "entries"],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionEntry"
+            },
+            "description": "Its entries, ordered by target."
+          },
+          "policyId": {
+            "$ref": "#/components/schemas/PolicyId",
+            "description": "The policy."
+          }
+        }
+      },
+      "AgentPermissionPolicyChoice": {
+        "type": "object",
+        "description": "Which policy an agent should use: `{ followAgentId }` to share another\nagent's policy, or `{ own: true }` for its own (a copy of the one it uses\nnow).",
+        "properties": {
+          "followAgentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The agent whose policy to share."
+          },
+          "own": {
+            "type": ["boolean", "null"],
+            "description": "`true` for a policy of the agent's own."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentPermissionSetBy": {
+        "type": "string",
+        "description": "Who set an entry.",
+        "enum": ["person", "agent"]
+      },
+      "AgentPermissionState": {
+        "type": "string",
+        "description": "Whether an agent may call a method. Ordered from loosest to strictest, so\n`max` is the stricter of two states and an agent may only move up.",
+        "enum": ["allow", "ask", "deny"]
+      },
+      "AgentPermissionTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "EntityKindTarget",
+            "description": "Every method of `entity` whose kind is `kind`.",
+            "required": ["entity", "kind"],
+            "properties": {
+              "entity": {
+                "$ref": "#/components/schemas/EntityName",
+                "description": "The entity."
+              },
+              "kind": {
+                "$ref": "#/components/schemas/AgentPermissionKind",
+                "description": "The kind."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "KindTarget",
+            "description": "Every method of `kind`.",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/AgentPermissionKind",
+                "description": "The kind."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "MethodTarget",
+            "description": "One method.",
+            "required": ["method"],
+            "properties": {
+              "method": {
+                "$ref": "#/components/schemas/MethodKey",
+                "description": "The method."
+              }
+            }
+          }
+        ],
+        "description": "What a policy entry covers: every method of a kind, every method of one\nentity and kind, or one method. On the wire `{ kind }`, `{ entity, kind }`\nor `{ method }`."
+      },
       "AgentPullRequestState": {
         "type": "string",
         "description": "Last synchronized state of a session's linked GitHub pull request.",
@@ -51790,6 +52292,11 @@
           "INITIATIVE"
         ]
       },
+      "EntityName": {
+        "type": "string",
+        "description": "An SDK entity, as the kind table names it, e.g. `crm` or `agent_sessions`.",
+        "example": "crm"
+      },
       "EntityPermission": {
         "oneOf": [
           {
@@ -60867,6 +61374,11 @@
         ],
         "description": "Lifecycle events for the common message service, one per committed fact.\nTyping never reaches the topic."
       },
+      "MethodKey": {
+        "type": "string",
+        "description": "A method as the program calls it, on its receiver: `tasks.create`,\n`Task.rename`, `Document.access.grant`.",
+        "example": "Task.rename"
+      },
       "MoneyColumn": {
         "type": "object",
         "description": "Stable association between a numeric amount and its per-row denomination.",
@@ -65601,6 +66113,11 @@
             "description": "The sessions, on tasks the caller can see, out of the Trash."
           }
         }
+      },
+      "PolicyId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A policy's id."
       },
       "PostActivityRequest": {
         "type": "object",

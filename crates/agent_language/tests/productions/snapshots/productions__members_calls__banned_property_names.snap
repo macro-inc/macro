@@ -1,0 +1,123 @@
+---
+source: crates/agent_language/tests/productions/members_calls.rs
+expression: "reject_bodies(&[\"const t = xs.constructor;\", \"const t = xs?.constructor;\",\n\"const t = xs['constructor'];\", \"const t = xs[`prototype`];\",\n\"const t = xs.__proto__;\",\n\"const t = [].constructor.constructor('return globalThis')();\",\n\"const t = macro.tasks['__defineSetter__'];\", \"const t = s.__lookupGetter__;\",\n\"const t = xs[(\\\"__proto__\\\")];\", \"const o = {}; o[((\\\"__proto__\\\"))] = 1;\",\n\"const t = xs[('constructor')];\", \"const t = xs[(`prototype`)];\",\n\"const t = xs['__proto__'!];\", \"const t = xs['__proto__' as string];\",\n\"const o = { [(\\\"__proto__\\\")]: 1 };\",])"
+---
+=== const t = xs.constructor;
+error[E-BANNED] 7:14
+    const t = xs.constructor;
+                 ^^^^^^^^^^^
+found: `.constructor`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs?.constructor;
+error[E-BANNED] 7:15
+    const t = xs?.constructor;
+                  ^^^^^^^^^^^
+found: `.constructor`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs['constructor'];
+error[E-BANNED] 7:14
+    const t = xs['constructor'];
+                 ^^^^^^^^^^^^^
+found: `['constructor']`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs[`prototype`];
+error[E-BANNED] 7:14
+    const t = xs[`prototype`];
+                 ^^^^^^^^^^^
+found: `[`prototype`]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs.__proto__;
+error[E-BANNED] 7:14
+    const t = xs.__proto__;
+                 ^^^^^^^^^
+found: `.__proto__`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = [].constructor.constructor('return globalThis')();
+error[E-BANNED] 7:14
+    const t = [].constructor.constructor('return globalThis')();
+                 ^^^^^^^^^^^
+found: `.constructor`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = macro.tasks['__defineSetter__'];
+error[E-BANNED] 7:23
+    const t = macro.tasks['__defineSetter__'];
+                          ^^^^^^^^^^^^^^^^^^
+found: `['__defineSetter__']`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = s.__lookupGetter__;
+error[E-BANNED] 7:13
+    const t = s.__lookupGetter__;
+                ^^^^^^^^^^^^^^^^
+found: `.__lookupGetter__`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs[("__proto__")];
+error[E-BANNED] 7:14
+    const t = xs[("__proto__")];
+                 ^^^^^^^^^^^^^
+found: `[("__proto__")]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = {}; o[(("__proto__"))] = 1;
+error[E-BANNED] 7:17
+    const o = {}; o[(("__proto__"))] = 1;
+                    ^^^^^^^^^^^^^^^
+found: `[(("__proto__"))]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs[('constructor')];
+error[E-BANNED] 7:14
+    const t = xs[('constructor')];
+                 ^^^^^^^^^^^^^^^
+found: `[('constructor')]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs[(`prototype`)];
+error[E-BANNED] 7:14
+    const t = xs[(`prototype`)];
+                 ^^^^^^^^^^^^^
+found: `[(`prototype`)]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs['__proto__'!];
+error[E-BANNED] 7:14
+    const t = xs['__proto__'!];
+                 ^^^^^^^^^^^^
+found: `['__proto__'!]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const t = xs['__proto__' as string];
+error[E-BANNED] 7:14
+    const t = xs['__proto__' as string];
+                 ^^^^^^^^^^^^^^^^^^^^^
+found: `['__proto__' as string]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { [("__proto__")]: 1 };
+error[E-BANNED] 7:14
+    const o = { [("__proto__")]: 1 };
+                 ^^^^^^^^^^^^^
+found: `[("__proto__")]`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used

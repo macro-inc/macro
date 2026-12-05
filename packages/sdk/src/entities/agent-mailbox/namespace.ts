@@ -203,6 +203,7 @@ export class AgentMailboxNamespace {
    * not found once it is no longer queued (already sent or failed).
    *
    * @mcp-exclude The same operation as AgentMailQueued.cancel, which MCP exposes.
+   * @destructive
    */
   async cancelQueued(queued: AgentMailQueued): Promise<void> {
     await queued.cancel();

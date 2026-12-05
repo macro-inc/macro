@@ -1,0 +1,32 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_bodies(&[\"if a { n = 1; }\", \"if (a, b) {}\", \"if () {}\",\n\"if (a) else {}\"])"
+---
+=== if a { n = 1; }
+error[E-SYNTAX] 7:4
+    if a { n = 1; }
+       ^
+found: `a`
+why:   expected ( here
+
+=== if (a, b) {}
+error[E-COMMA] 7:6
+    if (a, b) {}
+         ^
+found: the comma operator `,`
+why:   it is not part of this language
+write: separate statements
+
+=== if () {}
+error[E-SYNTAX] 7:5
+    if () {}
+        ^
+found: `)`
+why:   expected an expression here
+
+=== if (a) else {}
+error[E-SYNTAX] 7:8
+    if (a) else {}
+           ^^^^
+found: `else`, which cannot start an expression
+why:   a reserved word is not a value

@@ -1,6 +1,6 @@
 //! SDK discovery and one awaited code execution exposed as ordinary tools.
 use crate::domain::{
-    CodeModeError, ExecutionId, ExecutionReceipt, Program, ProgramRequest, Revision,
+    CodeModeError, CodeModeKind, ExecutionId, ExecutionReceipt, Program, ProgramRequest, Revision,
     SessionCodeMode, SymbolReferences, TaskDocumentation, UserCodeMode, UserExecutionReceipt,
     documentation_for_task, read_symbols, with_attached_skill,
 };
@@ -31,12 +31,28 @@ pub struct CodeModeToolContext {
     pub cognition: Option<Arc<dyn Cognition>>,
 }
 
-/// Tools advertised only when a runner is configured.
+/// Tools advertised only when a runner is configured: a
+/// [`CodeModeKind::TypeScript`] turn's.
 pub fn toolset() -> AsyncToolCollection<CodeModeToolContext> {
     AsyncToolCollection::new()
         .add_tool::<ExecuteCode, CodeModeToolContext>()
         .add_tool::<DescribeCodeTools, CodeModeToolContext>()
         .add_tool::<ReadCodeDocs, CodeModeToolContext>()
+}
+
+pub mod permissions;
+
+pub mod user_permissions;
+
+/// The code-mode tools of a turn of `kind`: [`toolset`] when agent
+/// permissions are off, else an `ExecuteCode` that takes `{sdk, module?}`.
+/// The permission tools are listed beside them by the hosts, for
+/// [`CodeModeKind::Permissions`] only.
+pub fn session_toolset(kind: CodeModeKind) -> AsyncToolCollection<CodeModeToolContext> {
+    match kind {
+        CodeModeKind::TypeScript => toolset(),
+        CodeModeKind::Permissions => permissions::toolset(),
+    }
 }
 
 /// Facts supplied by an adapter that authenticated a user, not a session.
@@ -413,43 +429,16 @@ impl DescribeCodeTools {
                 "Only the search and ai guides are available here.".into(),
             ));
         }
-        let task_documentation = match self.task.as_deref().map(str::trim) {
-            Some(task) if !task.is_empty() => {
-                Some(documentation_for_task(user, task, cognition, cancel).await)
-            }
-            _ => None,
-        };
-        let selected = task_documentation
-            .as_ref()
-            .is_some_and(|task| !task.entities.is_empty());
-        let catalog = sdk_documentation();
-        let tools = if !self.names.is_empty() {
-            self.names
-                .iter()
-                .map(|name| {
-                    catalog
-                        .iter()
-                        .find(|doc| &doc.name == name)
-                        .map(with_attached_skill)
-                        .ok_or_else(|| {
-                            CodeModeError::Invalid(format!(
-                                "Unknown SDK entity {name}; request the catalog first."
-                            ))
-                        })
-                })
-                .collect::<Result<Vec<_>, _>>()?
-        } else if self.topics.is_empty() && !selected {
-            catalog
-                .iter()
-                .map(|doc| CodeToolDescription {
-                    index: None,
-                    guide: None,
-                    ..doc.clone()
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let (task_documentation, tools) = entities(
+            self.task.as_deref(),
+            &self.names,
+            !self.topics.is_empty(),
+            with_attached_skill,
+            user,
+            cognition,
+            cancel,
+        )
+        .await?;
         let (overview, instructions) = match host {
             CodeHost::Session => (
                 concat!(
@@ -481,6 +470,59 @@ impl DescribeCodeTools {
             tools,
         })
     }
+}
+
+/// The entity documentation a discovery call returns: the indexes selected
+/// for `task`, and the named entities' indexes (each with its guide as
+/// `guide` hands it out), or the compact catalog when nothing else was asked
+/// for (`topics_requested` counts as asking).
+async fn entities(
+    task: Option<&str>,
+    names: &[String],
+    topics_requested: bool,
+    guide: fn(&CodeToolDescription) -> CodeToolDescription,
+    user: &MacroUserIdStr<'static>,
+    cognition: Option<&Arc<dyn Cognition>>,
+    cancel: &CancellationToken,
+) -> Result<(Option<TaskDocumentation>, Vec<CodeToolDescription>), CodeModeError> {
+    let task_documentation = match task.map(str::trim) {
+        Some(task) if !task.is_empty() => {
+            Some(documentation_for_task(user, task, cognition, cancel).await)
+        }
+        _ => None,
+    };
+    let selected = task_documentation
+        .as_ref()
+        .is_some_and(|task| !task.entities.is_empty());
+    let catalog = sdk_documentation();
+    let tools = if !names.is_empty() {
+        names
+            .iter()
+            .map(|name| {
+                catalog
+                    .iter()
+                    .find(|doc| &doc.name == name)
+                    .map(guide)
+                    .ok_or_else(|| {
+                        CodeModeError::Invalid(format!(
+                            "Unknown SDK entity {name}; request the catalog first."
+                        ))
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()?
+    } else if !topics_requested && !selected {
+        catalog
+            .iter()
+            .map(|doc| CodeToolDescription {
+                index: None,
+                guide: None,
+                ..doc.clone()
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok((task_documentation, tools))
 }
 
 /// Read the references of SDK symbols an entity index or reference names.

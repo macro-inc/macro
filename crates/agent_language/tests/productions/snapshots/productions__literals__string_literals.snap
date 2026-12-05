@@ -1,0 +1,27 @@
+---
+source: crates/agent_language/tests/productions/literals.rs
+expression: "reject_bodies(&[\"const t = 'open;\", \"const t = 'one\\ntwo';\",\n\"const t = \\\"mixed';\"])"
+---
+=== const t = 'open;
+error[E-SYNTAX] 7:11
+    const t = 'open;
+              ^^^^^^
+found: a string that is not closed on its line
+why:   a string ends with the quote it starts with, on the same line
+write: close the string, or use a template literal (`…`) for text over several lines
+
+=== const t = 'one⏎two';
+error[E-SYNTAX] 7:11
+    const t = 'one
+              ^^^^
+found: a string that is not closed on its line
+why:   a string ends with the quote it starts with, on the same line
+write: close the string, or use a template literal (`…`) for text over several lines
+
+=== const t = "mixed';
+error[E-SYNTAX] 7:11
+    const t = "mixed';
+              ^^^^^^^^
+found: a string that is not closed on its line
+why:   a string ends with the quote it starts with, on the same line
+write: close the string, or use a template literal (`…`) for text over several lines

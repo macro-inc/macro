@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTVALUE] 10:13
+      const m = module;
+                ^^^^^^
+found: `module` used as a value
+why:   the module is reached only by calling its functions
+write: await module.render(data)

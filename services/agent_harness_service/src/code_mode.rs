@@ -224,13 +224,22 @@ const SCOPE_UNREAD: &str = "Whether this tool may run could not be checked; noth
 
 #[async_trait]
 impl ExecutionCredentials for RunCredentials {
-    async fn issue(
+    async fn approve(
         &self,
         identity: &ExecutionIdentity,
         source: &str,
         cancel: CancellationToken,
+    ) -> Result<MacroUserIdStr<'static>, CodeModeError> {
+        approve_run(self.gate.as_ref(), identity, source, &cancel).await
+    }
+
+    async fn issue(
+        &self,
+        identity: &ExecutionIdentity,
+        actor: MacroUserIdStr<'static>,
+        gated: bool,
+        _cancel: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
-        let actor = approve_run(self.gate.as_ref(), identity, source, &cancel).await?;
         let scope = scope_of(self.scopes.as_ref(), identity.session.as_uuid()).await?;
         let correlation = self
             .correlations
@@ -257,6 +266,8 @@ impl ExecutionCredentials for RunCredentials {
                 Some(SignedCorrelation {
                     id: correlation,
                     scope,
+                    // The gate sets this for runs it gated.
+                    permission_gated: gated,
                 }),
             )
             .await
@@ -273,6 +284,7 @@ impl ExecutionCredentials for RunCredentials {
                 execution_id: Some(identity.execution.as_uuid()),
                 unattended: None,
                 egress: self.egress.egress(&actor).await,
+                sdk_language: false,
             },
             acting_user: actor,
         })
@@ -300,6 +312,7 @@ impl UserExecutionCredentials for UserRunCredentials {
         user: &MacroUserIdStr<'static>,
         caller: &ai_toolset::ToolCaller,
         session: Option<uuid::Uuid>,
+        gated: bool,
     ) -> Result<RunEnvironment, CodeModeError> {
         let agent = match caller {
             ai_toolset::ToolCaller::Agent(agent) => *agent,
@@ -318,7 +331,11 @@ impl UserExecutionCredentials for UserRunCredentials {
                         tracing::error!(?error, "could not persist code-mode correlation");
                         CodeModeError::Unavailable
                     })?;
-                Some(SignedCorrelation { id, scope })
+                Some(SignedCorrelation {
+                    id,
+                    scope,
+                    permission_gated: gated,
+                })
             }
             None => None,
         };
@@ -346,6 +363,7 @@ impl UserExecutionCredentials for UserRunCredentials {
             execution_id: None,
             unattended: None,
             egress: self.egress.egress(user).await,
+            sdk_language: false,
         })
     }
 }
@@ -436,6 +454,7 @@ pub fn sdk_endpoints() -> anyhow::Result<SdkEndpoints> {
 
 pub mod connected_apps;
 pub mod images;
+pub mod permissions;
 pub mod review_origins;
 pub mod reviews;
 pub mod teammate_apps;
