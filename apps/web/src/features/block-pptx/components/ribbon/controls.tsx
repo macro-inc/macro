@@ -90,7 +90,10 @@ export function RibbonPopover(props: {
         disabled={props.disabled}
         data-testid={props.testId}
       >
-        {props.icon}
+        {/* The label names the button; a glyph icon (Aa, A⁺) is decoration. */}
+        <span aria-hidden="true" class="contents">
+          {props.icon}
+        </span>
         <Show when={props.text}>
           <span>{props.text}</span>
         </Show>
@@ -98,6 +101,7 @@ export function RibbonPopover(props: {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
+          aria-label={props.label}
           class={cn(
             'menu-surface z-action-menu p-2 text-xs outline-none',
             props.class
