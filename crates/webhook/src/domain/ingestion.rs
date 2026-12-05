@@ -15,6 +15,7 @@ use crate::domain::{
     models::{NormalizedWebhookEvent, WebhookEventQueueMessage},
     ports::{WebhookEventEnqueuer, WebhookRepo, WebhookWorkspaceResolver},
 };
+use agent_approval_events::AgentApprovalTopicEvent;
 use agent_mail_events::AgentMailTopicEvent;
 use agent_session::domain::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleEventName};
 use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
@@ -45,6 +46,7 @@ const AGENT_SESSION_ENTITY_TYPE: &str = "agent_session";
 const PASSWORD_ITEM_ENTITY_TYPE: &str = "password_item";
 const PASSWORD_CREDENTIAL_REQUEST_ENTITY_TYPE: &str = "password_credential_request";
 const AGENT_MAIL_MESSAGE_ENTITY_TYPE: &str = "agent_mail_message";
+const AGENT_APPROVAL_REQUEST_ENTITY_TYPE: &str = "agent_approval_request";
 
 /// Webhook event ingestion error.
 #[derive(Debug, thiserror::Error)]
@@ -159,6 +161,12 @@ pub trait WebhookEventIngestionService: Clone + Send + Sync + 'static {
     fn ingest_agent_mail_event(
         &self,
         event: Event<AgentMailTopicEvent>,
+    ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
+
+    /// Ingest one `macro.agent_approvals` event envelope.
+    fn ingest_agent_approval_event(
+        &self,
+        event: Event<AgentApprovalTopicEvent>,
     ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
 }
 
@@ -488,6 +496,44 @@ pub(crate) fn normalized_password_event(
             event_name,
             entity_type,
             &entity_id,
+            broker_envelope,
+        ),
+        recipient,
+    ))
+}
+
+/// Normalize one approval request fact. The entity is the request; the asking
+/// agent is the only audience, so an answer wakes it and nobody else. The
+/// answer's private routing field is removed.
+pub(crate) fn normalized_agent_approval_event(
+    event: &Event<AgentApprovalTopicEvent>,
+) -> Result<(NormalizedWebhookEvent, MacroUserIdStr<'static>), WebhookEventIngestionError> {
+    let (event_name, recipient, request_id) = match &event.event {
+        AgentApprovalTopicEvent::Requested(metadata) => (
+            "agent_approvals.request.created",
+            metadata.agent_user_id.clone(),
+            metadata.request_id,
+        ),
+        AgentApprovalTopicEvent::Answered(metadata) => (
+            "agent_approvals.request.answered",
+            metadata.recipient_user_id.clone(),
+            metadata.request_id,
+        ),
+    };
+    let mut broker_envelope = serde_json::to_value(event)?;
+    if let Some(metadata) = broker_envelope
+        .get_mut("metadata")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        metadata.remove("recipientUserId");
+    }
+    Ok((
+        normalized_event(
+            event.event_id,
+            event.schema_version,
+            event_name,
+            AGENT_APPROVAL_REQUEST_ENTITY_TYPE,
+            &request_id.to_string(),
             broker_envelope,
         ),
         recipient,
@@ -969,6 +1015,22 @@ where
             return Ok(());
         };
         // Only the addressed agent's personal workspace receives it.
+        self.match_and_enqueue(normalized, vec![recipient.as_ref().to_string()])
+            .await
+    }
+
+    #[tracing::instrument(
+        name = "webhook.ingest_agent_approval_event",
+        skip_all,
+        fields(event_id = %event.event_id),
+        err
+    )]
+    async fn ingest_agent_approval_event(
+        &self,
+        event: Event<AgentApprovalTopicEvent>,
+    ) -> Result<(), WebhookEventIngestionError> {
+        let (normalized, recipient) = normalized_agent_approval_event(&event)?;
+        // Only the asking agent's personal workspace receives it.
         self.match_and_enqueue(normalized, vec![recipient.as_ref().to_string()])
             .await
     }

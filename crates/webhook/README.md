@@ -78,7 +78,8 @@ bookkeeping (including success/failure timestamp updates) do not produce them.
 The `webhook-event-ingestion` Kafka consumer reads `macro.documents`,
 `macro.channels`, `macro.call_notifications`, `macro.messages`,
 `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-`macro.users`, `macro.passwords`, and `macro.agent_mail`. It supports these
+`macro.users`, `macro.passwords`, `macro.agent_mail`, and
+`macro.agent_approvals`. It supports these
 event names:
 
 - Documents: `document.created`, `document.updated`, `document.deleted`, and
@@ -118,6 +119,10 @@ event names:
   received it. The topic's `mail.changed` hint (index entries changed, for the
   web app's live mailbox view) reaches no webhook or stream and is not in the
   published `WebhookEvent` schema.
+- Agent approvals: `agent_approvals.request.created` and
+  `agent_approvals.request.answered` (`entity_type = "agent_approval_request"`,
+  entity is the request id; the answer's metadata is `teamId`, `requestId`,
+  `status` `approved | declined`), addressed to the asking agent only.
 - Calls: `call.started`, `call.ended`, `call.participant_joined`,
   `call.participant_left`, `call.recording_ready`, `call.summarized`,
   `call.ringing`, `call.answered`, `call.declined`, and `call.invited`.

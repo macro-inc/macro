@@ -138,6 +138,11 @@ async fn ingest_with_retry<S: WebhookEventIngestionService>(
                     DeclaredMacroEvent::AgentMailMacroEvent(event) => {
                         service.ingest_agent_mail_event(event.event().clone()).await
                     }
+                    DeclaredMacroEvent::AgentApprovalMacroEvent(event) => {
+                        service
+                            .ingest_agent_approval_event(event.event().clone())
+                            .await
+                    }
                 };
 
                 match &result {

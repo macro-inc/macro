@@ -211,4 +211,7 @@ pub enum WebhookEvent {
     Password(password_events::PasswordTopicEvent),
     /// Agent mailbox facts addressed to one agent from the `macro.agent_mail` topic.
     AgentMail(agent_mail_events::AgentMailWebhookEvent),
+    /// An agent's approval requests and their answers, addressed to that
+    /// agent, from the `macro.agent_approvals` topic.
+    AgentApproval(agent_approval_events::AgentApprovalTopicEvent),
 }
