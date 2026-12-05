@@ -34,13 +34,14 @@ import type { ComputerSetupMetadata } from '@service-notification/generated/sche
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { Dropdown, ImperativeDialogHost } from '@ui';
 import { Layer } from '@ui/components/Layer';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../../theme/themes/macro-light';
 import { themeCssVars } from '../../../theme/utils/themeCssVars';
 import { CloneBrainMenuItem } from '../../components/clone-brain-item';
-import { SettingsPage } from '../../primitives';
+import { SettingsPage, SettingsSheetContext } from '../../primitives';
+import { TeamGeneral } from '../../TeamGeneral';
 import { TeamMembers } from '../../TeamMembers';
 import { CrmMemberAccessSection } from '../../views/crm-member-access';
 import {
@@ -141,19 +142,27 @@ declare global {
       openDm: (userId: string, empty?: boolean) => void;
       /** Back to Settings → Members, as after Billing. */
       showMembers: () => void;
-      /** Switches between Members and CRM settings' Who can use CRM, keeping the cache. */
-      showPage: (page: 'members' | 'crm') => void;
+      /**
+       * Switches between Members, Team › General and CRM settings' Who can
+       * use CRM, keeping the cache.
+       */
+      showPage: (page: Page) => void;
     };
   }
 }
 
 type Dm = { userId: string; empty: boolean };
+type Page = 'members' | 'general' | 'crm';
 const [dmWith, setDmWith] = createSignal<Dm>();
 const [creatorOpen, setCreatorOpen] = createSignal<string>();
-// `?crm` opens on CRM settings' Who can use CRM, which shares Members' team reads.
-const [shownPage, setShownPage] = createSignal<'members' | 'crm'>(
-  new URLSearchParams(window.location.search).has('crm') ? 'crm' : 'members'
+// `?crm` opens on CRM settings' Who can use CRM, which shares Members' team
+// reads; `?general` on Team › General. `?width=<px>` sizes the page like a
+// split pane, or a phone's Settings sheet on touch.
+const search = new URLSearchParams(window.location.search);
+const [shownPage, setShownPage] = createSignal<Page>(
+  search.has('crm') ? 'crm' : search.has('general') ? 'general' : 'members'
 );
+const paneWidth = search.get('width');
 
 // Navigation is recorded, not performed: this page is Members alone.
 window.teamAgentsFixture = {
@@ -269,15 +278,23 @@ function Members() {
     <Show
       when={dmWith()}
       fallback={
-        <div class="mx-auto max-w-3xl">
-          <Show
-            when={shownPage() === 'crm'}
-            fallback={<TeamMembers team={team} />}
-          >
-            <SettingsPage title="CRM">
-              <CrmMemberAccessSection />
-            </SettingsPage>
-          </Show>
+        <div
+          class={paneWidth ? 'h-dvh' : 'mx-auto max-w-3xl'}
+          style={paneWidth ? { width: `${paneWidth}px` } : undefined}
+        >
+          <Switch fallback={<TeamMembers team={team} />}>
+            <Match when={shownPage() === 'crm'}>
+              <SettingsPage title="CRM">
+                <CrmMemberAccessSection />
+              </SettingsPage>
+            </Match>
+            <Match when={shownPage() === 'general'}>
+              {/* On a phone, Settings pages show in the Settings sheet. */}
+              <SettingsSheetContext.Provider value={isTouchDevice()}>
+                <TeamGeneral team={team} />
+              </SettingsSheetContext.Provider>
+            </Match>
+          </Switch>
         </div>
       }
     >

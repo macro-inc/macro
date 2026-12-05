@@ -310,6 +310,12 @@ last sent, for owners and admins, who can **Resend**, copy the invite link,
 or cancel it. Resend unlocks an hour after the last email, the email's rate
 limit; re-inviting the address from **Invite** follows the same rule.
 
+**Team → General** keeps each row's control beside its label while both fit;
+in a narrower pane the control moves onto its own line under the label, as in
+every settings row. **Default link sharing** shows its three options side by
+side on a settings page at least 720px wide, and as a dropdown below that,
+phones included.
+
 #### Agent teammates
 
 **Team → Members** has **+ Invite Human** (the people invite dialog) and,

@@ -18,6 +18,7 @@ import {
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import { Button, CopyButton, Dialog, Panel, Tabs, Tooltip } from '@ui';
 import { createSignal, Show } from 'solid-js';
+import { SettingsSelect } from './components/settings-select';
 import {
   SettingsCard,
   SettingsPage,
@@ -155,6 +156,14 @@ export function TeamGeneral(props: { team: TeamSummary }) {
       request: { default_link_share: scope === NO_LINK_SHARE ? null : scope },
     });
   };
+
+  const handleSelectDefaultLinkShare = (id: string) => {
+    const option = LINK_SHARE_SCOPE_OPTIONS.find((scope) => scope.value === id);
+    if (option) handleChangeDefaultLinkShare(option.value);
+  };
+
+  const linkShareDisabled = () =>
+    patchTeamMutation.isPending || teamQuery.isLoading;
 
   const handleSaveTeamName = () => {
     const newName = editingTeamName()?.trim();
@@ -397,17 +406,31 @@ export function TeamGeneral(props: { team: TeamSummary }) {
                 description="The link-sharing scope newly shared items start with. None means link sharing starts off."
                 hideDescriptionOnMobile
               >
+                {/* The three options need about 550px side by side, which a
+                    720px page leaves inside its padding and the row's; a
+                    narrower page picks the same scope from a dropdown. */}
                 <Tabs
                   touch="segmented"
                   aria-label="Default link sharing scope"
                   size="sm"
+                  class="@max-[720px]/settings-page:hidden"
                   value={defaultLinkShare()}
                   options={LINK_SHARE_SCOPE_OPTIONS.map((option) => ({
                     ...option,
-                    disabled:
-                      patchTeamMutation.isPending || teamQuery.isLoading,
+                    disabled: linkShareDisabled(),
                   }))}
                   onChange={handleChangeDefaultLinkShare}
+                />
+                <SettingsSelect
+                  label="Default link sharing scope"
+                  class="w-60 @[720px]/settings-page:hidden"
+                  options={LINK_SHARE_SCOPE_OPTIONS.map((option) => ({
+                    id: option.value,
+                    name: option.label,
+                  }))}
+                  value={defaultLinkShare()}
+                  onChange={handleSelectDefaultLinkShare}
+                  disabled={linkShareDisabled()}
                 />
               </SettingsRow>
             </Show>

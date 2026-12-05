@@ -239,7 +239,9 @@ export function SettingsCard(props: {
 
 /**
  * A label (with optional sub-text) on the left and its control on the right.
- * `align="start"` top-aligns the two columns for taller controls.
+ * When the pane is too narrow for both, the control wraps onto its own line
+ * under the label instead of squeezing it. `align="start"` top-aligns the two
+ * columns for taller controls.
  */
 export function SettingsRow(props: {
   label: JSX.Element;
@@ -254,8 +256,8 @@ export function SettingsRow(props: {
   /** Hide the description on mobile, where the row is too cramped for it. */
   hideDescriptionOnMobile?: boolean;
   /**
-   * Below a 460px container width, stack the control on its own row beneath
-   * the label/description instead of keeping it in a right-hand column.
+   * Below a 460px container width, put the control on its own line beneath
+   * the label/description even when both would fit side by side.
    * Requires an ancestor carrying `@container`.
    */
   stackOnNarrow?: boolean;
@@ -263,7 +265,6 @@ export function SettingsRow(props: {
   muted?: boolean;
   class?: string;
 }) {
-  const inSheet = useContext(SettingsSheetContext);
   return (
     <div
       data-settings-target={
@@ -275,24 +276,20 @@ export function SettingsRow(props: {
       }
       tabIndex={-1}
       class={cn(
-        'scroll-mt-4 outline-none flex gap-4 py-3 min-h-[56px]',
-        inSheet ? 'px-4 flex-wrap' : 'px-4',
-        props.stackOnNarrow
-          ? 'flex-col gap-1.5 @[460px]:flex-row @[460px]:justify-between @[460px]:gap-4'
-          : 'justify-between',
-        // Cross-axis alignment only makes sense once the row is horizontal, so
-        // gate it behind the container width when stacking.
-        props.align === 'start'
-          ? props.stackOnNarrow
-            ? '@[460px]:items-start'
-            : 'items-start'
-          : props.stackOnNarrow
-            ? '@[460px]:items-center'
-            : 'items-center',
+        'scroll-mt-4 outline-none flex flex-wrap justify-between gap-x-4 gap-y-2 px-4 py-3 min-h-[56px]',
+        props.align === 'start' ? 'items-start' : 'items-center',
         props.class
       )}
     >
-      <div class="flex flex-col gap-0.5 min-w-0">
+      {/* The basis is the narrowest the label gets beside its control; below
+          it the control wraps. It leaves a phone room for a label beside a
+          compact field or a switch. */}
+      <div
+        class={cn(
+          'flex min-w-0 grow basis-40 flex-col gap-0.5',
+          props.stackOnNarrow && '@max-[460px]:basis-full'
+        )}
+      >
         <div
           class={cn('text-base', props.muted ? 'text-ink-muted' : 'text-ink')}
         >
@@ -312,10 +309,11 @@ export function SettingsRow(props: {
       <Show when={props.children}>
         <div
           class={cn(
-            'flex items-center gap-2',
-            inSheet && 'min-w-0 max-w-full break-words [&_input]:max-w-full',
+            'flex max-w-full min-w-0 items-center gap-2 break-words [&_input]:max-w-full',
+            // Stacked, the control spans the row so full-width controls
+            // (sliders, selects) keep their length.
             props.stackOnNarrow
-              ? '@[460px]:shrink-0 @[460px]:justify-end @[460px]:text-right'
+              ? '@max-[460px]:basis-full @[460px]:shrink-0 @[460px]:justify-end @[460px]:text-right'
               : 'shrink-0 justify-end text-right'
           )}
         >
