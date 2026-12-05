@@ -1,0 +1,32 @@
+# cargo-mutants for agent_language: `just agent-language-mutants` passes this
+# file with `--config` (cargo-mutants reads only the workspace root's
+# .cargo/mutants.toml by itself). Results: ../TESTING.md.
+
+# Only this crate, and only the parser, the static rules and the analyzer.
+# Paths are relative to the repository root.
+examine_globs = [
+  "crates/agent_language/src/parser.rs",
+  "crates/agent_language/src/parser/**",
+  "crates/agent_language/src/rules.rs",
+  "crates/agent_language/src/rules/**",
+  "crates/agent_language/src/analyze.rs",
+  "crates/agent_language/src/analyze/**",
+]
+
+# The generator is test tooling, `test.rs` modules are `#[cfg(test)]`, and
+# `method_names.rs` is generated data.
+exclude_globs = [
+  "crates/agent_language/src/generate.rs",
+  "crates/agent_language/src/generate/**",
+  "crates/agent_language/src/**/test.rs",
+  "crates/agent_language/src/analyze/method_names.rs",
+]
+
+# The suite takes about 5 s once built; a mutant that loops is cut off well
+# before a minute.
+minimum_test_timeout = 60
+timeout_multiplier = 5.0
+build_timeout_multiplier = 4.0
+
+# Denied lints (no unwrap/indexing outside tests) must not make mutants unviable.
+cap_lints = true

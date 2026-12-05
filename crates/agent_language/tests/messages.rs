@@ -259,3 +259,21 @@ fn e_unknown() {
         "error[E-UNKNOWN] 10:24\n        const body = error.response;\n                           ^^^^^^^^\nfound: `.response` on a caught value\nwhy:   what was thrown is not known; only `message`, `name`, `stack`, `status` and `data` can be read\nwrite: error instanceof Error ? error.message : String(error)\n"
     );
 }
+
+/// Fuzz find (analyze_structured): a promise method called with no callback
+/// was refused with a default span (line 0, column 0) and a message about too
+/// many arguments.
+#[test]
+#[ignore = "fuzz find, analyzer fix pending: .then() is refused at 0:0"]
+fn promise_method_without_a_callback_points_at_the_call() {
+    for call in ["then()", "catch()", "finally()"] {
+        let src = format!(
+            "export async function main({{ module }}: CodeContext) {{\n  await module.list().{call};\n  return {{ data: null }};\n}}\n"
+        );
+        let table = KindTable::from_json(SDK_TABLE).unwrap();
+        let diagnostics = analyze(&src, &table).unwrap_err();
+        let span = diagnostics[0].span;
+        assert_eq!(span.line, 2, "{call}: {}", diagnostics[0].render(&src));
+        assert!(span.start > 0 && span.end <= src.len(), "{call}: {span:?}");
+    }
+}

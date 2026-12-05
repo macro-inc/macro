@@ -1,0 +1,4 @@
+# Seeds of the structured targets are raw bytes for arbitrary::Unstructured.
+corpus/parse_structured/* binary
+corpus/analyze_structured/* binary
+corpus/roundtrip/* binary
