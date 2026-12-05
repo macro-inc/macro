@@ -75,20 +75,6 @@ pub(crate) type BrowserProxies = BrowserProxyServiceImpl<
     AgentAddresses,
 >;
 
-/// Agents' computers, read through a computer service that sells none.
-pub(crate) fn agent_computers(pool: &PgPool) -> AgentComputers {
-    let computers = PgComputerRepo::new(pool.clone());
-    HostedRuntimesComputers::new(
-        Arc::new(ComputerService::new(
-            computers.clone(),
-            NoComputerSales,
-            SystemClock,
-            computers.clone(),
-        )),
-        computers,
-    )
-}
-
 /// The pool, with its sign-ins under `AGENT_BROWSER_PROXY_KMS_KEY_ID`.
 pub(crate) fn service(
     pool: &PgPool,
