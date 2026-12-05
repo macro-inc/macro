@@ -109,6 +109,8 @@ export function operationActions(
 }
 
 /** Routine progress and confirmed outcomes stay silent, matching Gmail. */
+const NOT_SUBMITTED = 'This message was not submitted. Try sending again.';
+
 export function operationDescription(
   operation: MessageOperation,
   recipientEmails?: readonly string[]
@@ -131,7 +133,7 @@ export function operationDescription(
       .with(
         'sender',
         () =>
-          'The server refused the sender address. Check the sending address in Mail settings before trying again.'
+          'The server refused the sender address. Check the sending address in Settings → Email before trying again.'
       )
       .with('recipient', () => {
         const recipient =
@@ -161,7 +163,8 @@ export function operationDescription(
         () =>
           'The mail server refused this message. Check the recipient address and sender settings before trying again.'
       )
-      .otherwise(() => 'This message was not submitted. Try sending again.');
+      .with(null, undefined, () => NOT_SUBMITTED)
+      .exhaustive(() => NOT_SUBMITTED);
   }
   if (operation.issue === 'ACCESS_REVOKED')
     return 'Access to this inbox has changed. Reconnect it or ask its owner to restore your access.';

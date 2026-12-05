@@ -524,7 +524,7 @@ function ConnectForm(props: ImapConnectProps) {
         variant="ghost"
         onClick={() => machine.dispatch({ t: 'cancel' })}
       >
-        {t('imap.cancel')}
+        {t('common.cancel')}
       </Button>
       <Show when={machine.matches('unavailable')}>
         <Button
@@ -532,7 +532,7 @@ function ConnectForm(props: ImapConnectProps) {
           variant="secondary"
           onClick={() => machine.dispatch({ t: 'retry' })}
         >
-          {t('imap.retry')}
+          {t('emailConnect.retry')}
         </Button>
       </Show>
       <Show when={canUsePassword()}>
@@ -563,7 +563,9 @@ function ConnectForm(props: ImapConnectProps) {
       >
         <Panel.Header class="px-5">
           <Dialog.Title class="font-semibold">
-            {props.linkId ? t('imap.reconnect') : t('imap.connectEmail')}
+            {props.linkId
+              ? t('imap.reconnect')
+              : t('emailConnect.connectEmail')}
           </Dialog.Title>
         </Panel.Header>
         <Panel.Body scroll={!isMobile()} class="p-5">

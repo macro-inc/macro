@@ -21,6 +21,7 @@ const mail = vi.hoisted(() => ({
 }));
 vi.mock('@core/context/user', () => ({
   useEmail: () => () => 'sender@example.com',
+  useUserId: () => () => 'viewer',
 }));
 vi.mock('@app/constants/routerBase', () => ({
   ROUTER_BASE_CONCAT: '/app/',
@@ -331,10 +332,11 @@ describe.each([
       })
     );
     const password = await screen.findByLabelText('Password or app password');
-    fireEvent.input(password, { target: { value: 'example-app-password' } });
+    // Changing a server setting clears typed passwords, so type it last.
     fireEvent.input(screen.getAllByLabelText('Username')[0], {
       target: { value: 'typed-user' },
     });
+    fireEvent.input(password, { target: { value: 'example-app-password' } });
     const dialog = screen.getByRole('dialog');
     setLoading(true);
     expect(screen.getByText('Loading email')).toBeDefined();

@@ -65,12 +65,19 @@ export function MessageOperationRecovery(props: {
       {(operation) => (
         <div
           class="border-b border-edge-muted p-3 text-sm"
-          classList={{ 'text-failure': operation().issue === 'SEND_REJECTED' }}
           role="status"
           aria-live="polite"
         >
           <Show when={operationDescription(operation(), props.recipientEmails)}>
-            {(description) => <p>{description()}</p>}
+            {(description) => (
+              <p
+                classList={{
+                  'text-failure': operation().issue === 'SEND_REJECTED',
+                }}
+              >
+                {description()}
+              </p>
+            )}
           </Show>
           <Show when={reloadReady(operation())}>
             <p>

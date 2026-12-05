@@ -615,7 +615,7 @@ The cached proof contains ciphertext only, never plaintext, and is bounded to
 
 A process-local fleet guard counts distinct successfully decrypted permanent accounts in that window (verification-only ids are excluded) and permits
 parking only at or below five percent verified unreadable. Replicas observing
-fewer than twenty accounts never auto-park; the user's **Change login details**
+fewer than twenty accounts never auto-park; the owner's **Reconnect**
 action remains available. A damaged credential must qualify repeatedly across
 thirty seconds before parking. Cold starts, an expired proof, a failed canary,
 or an active fleet guard retain ordinary backoff. Never mass-reconnect accounts

@@ -73,6 +73,12 @@ function agentToolStatus(
   );
 }
 
+const CONNECT_LABELS: Record<EmailLink['provider'], string> = {
+  GMAIL: 'Connect a Google Workspace account',
+  OUTLOOK: 'Connect an Outlook account',
+  IMAP: 'Connect an IMAP inbox',
+};
+
 function emailItem(
   provider: EmailLink['provider'],
   links: Accessor<EmailLink[]>,
@@ -158,13 +164,7 @@ export function useEmailItems(
       >
         <ConnectAction
           label={linksFor(provider).length > 0 ? 'Add account' : 'Connect'}
-          ariaLabel={
-            provider === 'OUTLOOK'
-              ? 'Connect an Outlook account'
-              : provider === 'IMAP'
-                ? 'Connect an IMAP inbox'
-                : 'Connect a Google Workspace account'
-          }
+          ariaLabel={CONNECT_LABELS[provider]}
           onClick={() => connectInbox(provider)}
         />
       </Show>

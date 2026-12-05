@@ -17,6 +17,7 @@ const fixture = vi.hoisted(() => ({
   }[],
 }));
 vi.mock('@queries/email/focus', () => ({ FOCUS_WINDOW_DAYS: 30 }));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
 vi.mock('@core/email-link', () => ({
   useEmailLinksStatus: () => () => true,
 }));
@@ -154,7 +155,7 @@ it('does not claim a selected inbox with a sync issue is caught up and recovers 
   expect(screen.queryByText('Inbox zero')).toBeNull();
   expect(
     screen.getByRole('heading', {
-      name: 'Mailbox sync needs attention. Open server settings for details.',
+      name: 'Mailbox sync needs attention',
     })
   ).toBeDefined();
   setIssue(undefined);

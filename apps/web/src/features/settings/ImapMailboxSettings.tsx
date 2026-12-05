@@ -1,119 +1,30 @@
-import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
-import { TraceFlow, useFlow } from '@app/observability/flow';
+import { t } from '@app/lib/i18n';
+import { TraceFlow, useFlow, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
+import { ExternalHelpLink } from '@core/email-link/external-help-link';
 import { imapHelpUrl } from '@core/email-link/help-url';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { humanFileSize } from '@core/util/humanFileSize';
-import type { Span } from '@macro-inc/observability';
+import GearIcon from '@icon/system/regular/gear-six.svg';
 import {
   currentQueryAccount,
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
-import {
-  getImapMailboxSettings,
-  imapRefusalCode,
-  updateImapMailboxSettings,
-} from '@queries/email/imap';
-import type {
-  AccountMailSettings,
-  Endpoint,
-  FolderRole,
-  ServerFeatures,
-  UpdateFolderSettings,
-} from '@service-email/generated/schemas';
-import { ImapConnectionErrorCode } from '@service-email/generated/schemas/imapConnectionErrorCode';
-import { Button, Checkbox, Dialog, Panel } from '@ui';
+import { Button, Dialog, Panel, Tooltip } from '@ui';
 import {
   createEffect,
   createSignal,
+  createUniqueId,
   For,
-  onCleanup,
-  onMount,
   Show,
 } from 'solid-js';
-import { SettingsSelect } from './components/settings-select';
-import { SettingsButton } from './primitives';
-
-const roleLabels: Record<FolderRole, TranslationKey> = {
-  inbox: 'imap.roleInbox',
-  sent: 'imap.roleSent',
-  drafts: 'imap.roleDrafts',
-  archive: 'imap.roleArchive',
-  trash: 'imap.roleTrash',
-  junk: 'imap.roleJunk',
-  other: 'imap.roleOther',
-};
-const selectableRoles = [
-  'sent',
-  'drafts',
-  'archive',
-  'trash',
-  'junk',
-  'other',
-] as const;
-
-function ServerDetails(props: { name: string; endpoint: Endpoint }) {
-  return (
-    <div class="grid min-w-0 gap-1 text-sm">
-      <dt class="font-medium">{props.name}</dt>
-      <dd class="ph-no-capture break-words text-ink-muted">
-        {props.endpoint.host}:{props.endpoint.port} ·{' '}
-        {props.endpoint.tls === 'implicit' ? 'TLS' : 'STARTTLS'}
-        <br />
-        {props.endpoint.username}
-      </dd>
-    </div>
-  );
-}
-
-function VerifiedFeatures(props: { features: ServerFeatures }) {
-  const labels = () =>
-    [
-      props.features.idle && 'IDLE',
-      props.features.condstore && 'CONDSTORE',
-      props.features.uidPlus && 'UIDPLUS',
-      props.features.moveMessages && 'MOVE',
-      props.features.objectId && 'OBJECTID',
-      props.features.gmailExtensions && t('imap.gmailExtensions'),
-      props.features.smtpUtf8 && 'SMTPUTF8',
-      props.features.eightBitMime && '8BITMIME',
-    ]
-      .filter(Boolean)
-      .join(', ');
-  return (
-    <dl class="grid gap-2 text-sm">
-      <Show when={labels()}>
-        {(names) => (
-          <div>
-            <dt class="font-medium">{t('imap.features')}</dt>
-            <dd class="text-ink-muted">{names()}</dd>
-          </div>
-        )}
-      </Show>
-      <Show when={props.features.sendLimitBytes}>
-        {(limit) => (
-          <div>
-            <dt class="font-medium">{t('imap.messageLimit')}</dt>
-            <dd class="text-ink-muted">{humanFileSize(limit(), false)}</dd>
-          </div>
-        )}
-      </Show>
-      <Show when={props.features.verifiedAt}>
-        {(date) => (
-          <div>
-            <dt class="font-medium">{t('imap.lastVerified')}</dt>
-            <dd class="text-ink-muted">
-              <time dateTime={date()}>
-                {new Date(date()).toLocaleString(formatLocale())}
-              </time>
-            </dd>
-          </div>
-        )}
-      </Show>
-    </dl>
-  );
-}
+import {
+  ImapFolderRow,
+  ImapServerSummary,
+  ImapSettingsSkeleton,
+} from './components/imap-mailbox-parts';
+import { outsideSync } from './core/imap-folder-settings';
+import { createImapMailboxSettings } from './primitives/imap-mailbox-settings';
 
 function SettingsDialog(props: {
   linkId: string;
@@ -123,131 +34,38 @@ function SettingsDialog(props: {
 }) {
   const flow = useFlow();
   const viewer = currentQueryAccount();
-  const controller = new AbortController();
-  const [settings, setSettings] = createSignal<AccountMailSettings>();
-  const [roles, setRoles] = createSignal<Record<string, FolderRole>>({});
-  const [excluded, setExcluded] = createSignal<string[]>([]);
-  const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal<TranslationKey>();
-
-  onCleanup(() => controller.abort());
+  const mailbox = createImapMailboxSettings(() => props.linkId);
+  const foldersHeadingId = createUniqueId();
+  usePending(
+    'email.imap.settings.read',
+    () => !mailbox.settings() && !mailbox.loadFailed()
+  );
   createEffect(() => {
     if (!isCurrentQueryAccount(viewer)) props.close();
   });
-  function current() {
-    return !controller.signal.aborted && isCurrentQueryAccount(viewer);
-  }
-  async function read(parent: Span) {
-    if (!current()) return;
-    const result = await getImapMailboxSettings(
-      props.linkId,
-      controller.signal,
-      parent
-    );
-    if (!current()) return;
-    if (result.isErr() || !result.value) {
-      parent.error('settings_read_failed');
-      setError('imap.readFailed');
-      return;
-    }
-    const value = result.value;
-    setRoles(
-      Object.fromEntries(
-        value.folders.flatMap((f) =>
-          f.roleOverride ? [[f.id, f.roleOverride]] : []
-        )
-      )
-    );
-    setExcluded(value.folders.filter((f) => f.excluded).map((f) => f.id));
-    setSettings(value);
-  }
-  onMount(() =>
-    fireAndForget(
-      flow.task('email.imap.settings.read', read),
-      'imap-read-settings'
-    )
-  );
 
   async function save(event: Event) {
-    const data = settings();
-    if (!data || !current() || saving()) return;
     const operation = flow.span.run(() =>
       startUiOperation('email.imap.settings.save', {
         event,
         attributes: { 'email.link_id': props.linkId },
       })
     );
-    setSaving(true);
-    setError(undefined);
-    try {
-      const update: UpdateFolderSettings = {
-        expectedRevision: data.revision,
-        roleOverrides: roles(),
-        excludedFolderIds: excluded(),
-      };
-      const result = await updateImapMailboxSettings(
-        props.linkId,
-        update,
-        controller.signal,
-        operation.span
-      );
-      if (!current()) {
-        operation.cancel();
-        return;
-      }
-      if (result.isOk()) {
-        props.close();
-        operation.afterPaint();
-        return;
-      }
-      const code = imapRefusalCode(result.error);
-      if (
-        code === ImapConnectionErrorCode.conflict ||
-        code === ImapConnectionErrorCode.connection_changed
-      ) {
-        await operation.span.span('email.imap.settings.reload', read);
-        if (current()) setError('imap.settingsChanged');
-      } else {
-        setError(
-          code === ImapConnectionErrorCode.invalid
-            ? 'imap.invalidFolders'
-            : 'imap.saveFailed'
-        );
-      }
-      operation.finish('error');
-    } catch (e) {
-      operation.finish('error');
-      throw e;
-    } finally {
-      if (current()) setSaving(false);
+    const saved = await mailbox.save(operation);
+    if (!isCurrentQueryAccount(viewer)) {
+      operation.cancel();
+      return;
     }
+    if (!saved) {
+      operation.finish('error');
+      return;
+    }
+    props.close();
+    operation.afterPaint();
   }
 
-  function changeRole(id: string, role: string) {
-    setRoles((previous) => {
-      const next = { ...previous };
-      const selected = selectableRoles.find((option) => option === role);
-      if (selected) next[id] = selected;
-      else delete next[id];
-      return next;
-    });
-  }
-
-  const actions = () => (
-    <div class="flex justify-end gap-2">
-      <Button variant="secondary" onClick={props.close}>
-        {t('imap.close')}
-      </Button>
-      <Button
-        variant="primary"
-        loading={saving()}
-        disabled={!settings() || saving()}
-        onClick={(event) => fireAndForget(save(event), 'imap-save-settings')}
-      >
-        {t('imap.saveSettings')}
-      </Button>
-    </div>
-  );
+  const unsyncedCount = () =>
+    mailbox.settings()?.folders.filter(outsideSync).length ?? 0;
 
   return (
     <Dialog
@@ -256,7 +74,7 @@ function SettingsDialog(props: {
         if (!open) props.close();
       }}
       position="center"
-      class={isMobile() ? undefined : 'w-128'}
+      class={isMobile() ? undefined : 'w-128 max-w-[calc(100vw-2rem)]'}
     >
       <Panel
         depth={2}
@@ -264,189 +82,90 @@ function SettingsDialog(props: {
       >
         <Panel.Header class="px-5">
           <Dialog.Title class="font-semibold">
-            {t('imap.mailServerSettings')}
+            {t('imap.mailboxSettings')}
           </Dialog.Title>
         </Panel.Header>
         <Panel.Body scroll={!isMobile()} class="flex flex-col gap-4 p-5">
-          <Dialog.Description class="ph-no-capture text-sm text-ink-muted">
-            {props.emailAddress}
-          </Dialog.Description>
-          <Button
-            variant="secondary"
-            class="self-start"
-            onClick={() => {
-              props.close();
-              props.onReconnect();
-            }}
-          >
-            {t('imap.changeLogin')}
-          </Button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <Dialog.Description class="ph-no-capture min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere]">
+              {props.emailAddress}
+            </Dialog.Description>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                props.close();
+                props.onReconnect();
+              }}
+            >
+              {t('emailConnect.reconnect')}
+            </Button>
+          </div>
           <Show
-            when={settings()}
+            when={mailbox.settings()}
             fallback={
-              <Show when={!error()}>
-                <p class="text-sm">{t('imap.loadingSettings')}</p>
+              <Show when={!mailbox.loadFailed()}>
+                <ImapSettingsSkeleton />
               </Show>
             }
           >
-            {(data) => (
+            {(settings) => (
               <>
-                <dl class="grid gap-4 sm:grid-cols-2">
-                  <ServerDetails
-                    name={t('imap.incoming')}
-                    endpoint={data().imap}
-                  />
-                  <ServerDetails
-                    name={t('imap.outgoing')}
-                    endpoint={data().smtp}
-                  />
-                </dl>
-                <Show when={data().features}>
-                  {(features) => <VerifiedFeatures features={features()} />}
-                </Show>
-
-                <Show when={imapHelpUrl(data().helpUrl)}>
+                <ImapServerSummary settings={settings()} />
+                <Show when={imapHelpUrl(settings().helpUrl)}>
                   {(url) => (
-                    <a
-                      class="self-start text-sm underline"
-                      href={url()}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      {t('imap.setupInstructions', {
-                        provider: data().provider ?? t('imap.mailProvider'),
+                    <ExternalHelpLink
+                      url={url()}
+                      label={t('imap.setupInstructions', {
+                        provider: settings().provider ?? t('imap.mailProvider'),
                       })}
-                    </a>
+                    />
                   )}
                 </Show>
-                <fieldset disabled={saving()} class="flex flex-col gap-3">
-                  <legend class="mb-2 font-semibold">
+                <section
+                  aria-labelledby={foldersHeadingId}
+                  class="flex flex-col gap-2"
+                >
+                  <h3 id={foldersHeadingId} class="text-sm font-semibold">
                     {t('imap.folders')}
-                  </legend>
+                  </h3>
                   <Show
-                    when={data().folders.length}
+                    when={settings().folders.length}
                     fallback={
                       <p class="text-sm text-ink-muted">
                         {t('imap.foldersPending')}
                       </p>
                     }
                   >
-                    <Show
-                      when={
-                        data().folders.filter(
-                          (folder) =>
-                            folder.monitored === false &&
-                            !folder.excluded &&
-                            folder.effectiveRole !== 'drafts'
-                        ).length
-                      }
-                    >
+                    <Show when={unsyncedCount()}>
                       {(count) => (
                         <p class="text-sm text-ink-muted">
                           {t('imap.unsyncedFolders', { count: count() })}
                         </p>
                       )}
                     </Show>
-                    <For each={data().folders}>
-                      {(folder) => (
-                        <div class="grid gap-2 border-t border-edge-frame pt-2 text-sm">
-                          <span class="ph-no-capture font-medium">
-                            {folder.name}
-                          </span>
-                          <Show
-                            when={
-                              folder.monitored === false &&
-                              !folder.excluded &&
-                              folder.effectiveRole !== 'drafts'
+                    <div class="flex flex-col divide-y divide-edge-muted">
+                      <For each={settings().folders}>
+                        {(folder) => (
+                          <ImapFolderRow
+                            folder={folder}
+                            roleOverride={mailbox.roleOverride(folder.id)}
+                            included={mailbox.included(folder.id)}
+                            disabled={mailbox.saving()}
+                            onRole={(role) => mailbox.setRole(folder.id, role)}
+                            onIncluded={(included) =>
+                              mailbox.setIncluded(folder.id, included)
                             }
-                          >
-                            <span class="text-ink-muted">
-                              {t('imap.outsideSync')}
-                            </span>
-                          </Show>
-                          <Show when={folder.effectiveRole === 'drafts'}>
-                            <span class="text-ink-muted">
-                              {t('imap.serverDraftsNotSynced')}
-                            </span>
-                          </Show>
-                          <Show
-                            when={folder.detectedRole !== 'inbox'}
-                            fallback={
-                              <span class="text-ink-muted">
-                                {t('imap.inboxAlwaysSynced')}
-                              </span>
-                            }
-                          >
-                            <div class="flex flex-wrap items-center gap-3">
-                              <div class="grid min-w-0 gap-1">
-                                <span>{t('imap.role')}</span>
-                                <SettingsSelect
-                                  label={t('imap.roleFor', {
-                                    folder: folder.name,
-                                  })}
-                                  value={roles()[folder.id] ?? 'automatic'}
-                                  disabled={saving()}
-                                  options={[
-                                    {
-                                      id: 'automatic',
-                                      name: t('imap.automaticRole', {
-                                        role: t(
-                                          roleLabels[folder.detectedRole]
-                                        ),
-                                      }),
-                                    },
-                                    ...selectableRoles.map((role) => ({
-                                      id: role,
-                                      name: t(roleLabels[role]),
-                                    })),
-                                  ]}
-                                  onChange={(role) =>
-                                    changeRole(folder.id, role)
-                                  }
-                                />
-                              </div>
-                              <Show when={folder.effectiveRole !== 'drafts'}>
-                                <Checkbox
-                                  disabled={saving()}
-                                  checked={!excluded().includes(folder.id)}
-                                  onChange={(checked) => {
-                                    if (checked)
-                                      setExcluded((previous) =>
-                                        previous.filter(
-                                          (id) => id !== folder.id
-                                        )
-                                      );
-                                    else
-                                      setExcluded((previous) => [
-                                        ...previous,
-                                        folder.id,
-                                      ]);
-                                  }}
-                                >
-                                  <Checkbox.Control />
-                                  <Checkbox.Label>
-                                    <span aria-hidden="true">
-                                      {t('imap.syncFolder')}
-                                    </span>
-                                    <span class="sr-only">
-                                      {t('imap.syncNamedFolder', {
-                                        folder: folder.name,
-                                      })}
-                                    </span>
-                                  </Checkbox.Label>
-                                </Checkbox>
-                              </Show>
-                            </div>
-                          </Show>
-                        </div>
-                      )}
-                    </For>
+                          />
+                        )}
+                      </For>
+                    </div>
                   </Show>
-                </fieldset>
+                </section>
               </>
             )}
           </Show>
-          <Show when={error()}>
+          <Show when={mailbox.error()}>
             {(key) => (
               <p role="alert" class="text-sm text-failure">
                 {t(key())}
@@ -454,7 +173,21 @@ function SettingsDialog(props: {
             )}
           </Show>
         </Panel.Body>
-        <Dialog.Footer class="justify-end px-5 py-3">{actions()}</Dialog.Footer>
+        <Dialog.Footer class="justify-end gap-2 px-5 py-3">
+          <Button variant="ghost" onClick={props.close}>
+            {t('common.close')}
+          </Button>
+          <Button
+            variant="primary"
+            loading={mailbox.saving()}
+            disabled={!mailbox.settings() || mailbox.saving()}
+            onClick={(event) =>
+              fireAndForget(save(event), 'imap-save-settings')
+            }
+          >
+            {t('imap.saveSettings')}
+          </Button>
+        </Dialog.Footer>
       </Panel>
     </Dialog>
   );
@@ -469,13 +202,18 @@ export function ImapMailboxSettings(props: {
   const [open, setOpen] = createSignal(false);
   return (
     <>
-      <SettingsButton
-        size="md"
-        variant="secondary"
-        onClick={() => setOpen(true)}
-      >
-        {t('imap.serverSettings')}
-      </SettingsButton>
+      <Tooltip label={t('imap.mailboxSettings')}>
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          onClick={() => setOpen(true)}
+          aria-label={t('imap.mailboxSettingsFor', {
+            email: props.emailAddress,
+          })}
+        >
+          <GearIcon class="size-4" />
+        </Button>
+      </Tooltip>
       <Show when={open()}>
         <TraceFlow
           name="email.imap.settings"

@@ -2,7 +2,7 @@ import {
   TurnOffCalendarDialog,
   type TurnOffCalendarTarget,
 } from '@app/features/calendar/components/TurnOffCalendarDialog';
-import { formatLocale, t } from '@app/lib/i18n';
+import { formatLocale } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import {
   ENABLE_INBOX_RESYNC,
@@ -38,6 +38,7 @@ import {
 } from '@queries/email/backfill';
 import { useRemoveInboxMutation } from '@queries/email/link';
 import type { Link as EmailLink } from '@service-email/generated/schemas/link';
+import type { MailboxIssue } from '@service-email/generated/schemas/mailboxIssue';
 import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import type { UserProvider } from '@service-email/generated/schemas/userProvider';
 import { cn, Dialog, Panel, Tooltip } from '@ui';
@@ -138,11 +139,9 @@ export function EmailCard(props: { class?: string } = {}) {
       (res) => {
         if (res.provider_retry_at) {
           toast.alert(
-            t('imap.providerPausedUntil', {
-              time: new Date(res.provider_retry_at).toLocaleString(
-                formatLocale()
-              ),
-            })
+            `Paused by your provider until ${PROVIDER_RETRY_FORMAT().format(
+              new Date(res.provider_retry_at)
+            )}`
           );
           return;
         }
@@ -308,13 +307,13 @@ export function EmailCard(props: { class?: string } = {}) {
           <SettingsSurface>
             <IntegrationRow
               icon={<EnvelopeIcon />}
-              title={t('imap.connectImapInbox')}
+              title="Connect an IMAP inbox"
               badge={<BetaBadge />}
-              description={t('imap.connectImapInboxDescription')}
+              description="Read incoming mail with IMAP and send with SMTP."
             >
               <ConnectAction
-                label={t('imap.connectAction')}
-                ariaLabel={t('imap.connectImapInbox')}
+                label="Connect"
+                ariaLabel="Connect an IMAP inbox"
                 onClick={() => onConnectEmail('IMAP')}
               />
             </IntegrationRow>
@@ -384,6 +383,26 @@ async function outlookAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// The Email settings card is not translated yet, so its text stays English.
+const PROVIDER_RETRY_FORMAT = () =>
+  new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+function mailboxIssueText(issue: MailboxIssue): string {
+  const generic =
+    'Mailbox sync needs attention. Macro keeps retrying; reconnect the inbox if it continues.';
+  return match(issue)
+    .with(
+      'credentials_unreadable',
+      () =>
+        "Macro can't read this mailbox's saved password. Reconnect to continue."
+    )
+    .with('unknown', () => generic)
+    .exhaustive(() => generic);
 }
 
 function isSyncFailure(status: SyncStatus): boolean {
@@ -538,8 +557,8 @@ function InboxRow(props: {
             {match(props.link.provider)
               .with('GMAIL', () => 'Gmail')
               .with('OUTLOOK', () => 'Outlook / Microsoft 365')
-              .with('IMAP', () => t('imap.imapSmtp'))
-              .exhaustive()}
+              .with('IMAP', () => 'IMAP / SMTP')
+              .exhaustive(() => 'Other email')}
             <Show when={props.link.provider !== 'GMAIL'}>
               <BetaBadge />
             </Show>
@@ -553,18 +572,16 @@ function InboxRow(props: {
           >
             {(issue) => (
               <span class="text-xs text-failure">
-                {match(issue())
-                  .with('credentials_unreadable', () =>
-                    t('imap.credentialsUnreadableDetails')
-                  )
-                  .otherwise(() => t('imap.mailboxIssue'))}
+                {mailboxIssueText(issue())}
               </span>
             )}
           </Show>
           <Show when={props.link.unreadable_messages}>
             {(count) => (
               <span class="text-xs text-ink-muted">
-                {t('imap.unreadableMessages', { count: count() })}
+                {count() === 1
+                  ? '1 message could not be read'
+                  : `${count()} messages could not be read`}
               </span>
             )}
           </Show>
@@ -616,6 +633,19 @@ function InboxRow(props: {
             >
               Reconnect
             </Button>
+          </Show>
+          {/* A delegate can't reconnect an IMAP inbox: the password is the
+              owner's. */}
+          <Show
+            when={
+              props.link.needs_reauth &&
+              props.link.provider === 'IMAP' &&
+              !props.isOwn
+            }
+          >
+            <span class="text-xs text-ink-muted">
+              Ask the inbox owner to reconnect.
+            </span>
           </Show>
           {/* Explicitly enabling calendar also restores mailbox access when
               the Google grant has expired. */}

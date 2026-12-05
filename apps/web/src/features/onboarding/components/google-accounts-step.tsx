@@ -6,9 +6,27 @@ import HandIcon from '@icon/system/regular/hand-palm.svg';
 import LockIcon from '@icon/system/regular/lock-key.svg';
 import ShieldIcon from '@icon/system/regular/shield-check.svg';
 import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
-import { Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { ContinueButton } from './controls';
 import { animateOnboardingStep } from './motion/step-transition';
+
+/** The outlined button every provider choice below Google's uses. */
+function SecondaryProviderButton(props: {
+  disabled: boolean;
+  onClick: () => void;
+  children: JSX.Element;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={props.disabled}
+      onClick={() => props.onClick()}
+      class="flex min-h-14 w-full items-center justify-center gap-3 rounded-full border border-edge bg-surface px-6 py-4 text-base font-medium text-ink transition-colors not-touch:hover:bg-hover dark-mode:border-transparent dark-mode:bg-composer dark-mode:glass-input focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink disabled:opacity-40"
+    >
+      {props.children}
+    </button>
+  );
+}
 
 export interface GoogleAccountsStepProps {
   mode?: 'work' | 'personal';
@@ -176,11 +194,9 @@ export function GoogleAccountsStep(props: GoogleAccountsStepProps) {
           </Show>
         </Show>
         <Show when={!connected() && withMicrosoft()}>
-          <button
-            type="button"
+          <SecondaryProviderButton
             disabled={blocked()}
             onClick={() => props.onConnectMicrosoft?.()}
-            class="flex min-h-14 w-full items-center justify-center gap-3 rounded-full border border-edge bg-surface px-6 py-4 text-base font-medium text-ink transition-colors hover:bg-ink/5 dark-mode:border-transparent dark-mode:bg-composer dark-mode:glass-input focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink disabled:opacity-40"
           >
             <Show
               when={props.microsoftConnecting}
@@ -196,28 +212,26 @@ export function GoogleAccountsStep(props: GoogleAccountsStepProps) {
             {props.microsoftConnecting
               ? 'Opening Microsoft…'
               : 'Continue with Microsoft'}
-          </button>
+          </SecondaryProviderButton>
         </Show>
         <Show when={withImap() && props.onConnectImap}>
-          <button
-            type="button"
+          <SecondaryProviderButton
             disabled={blocked()}
             onClick={() => props.onConnectImap?.()}
-            class="ph-no-capture flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-edge bg-surface px-5 py-3 text-sm font-medium text-ink hover:bg-ink/5 disabled:opacity-40"
           >
             <EnvelopeIcon class="size-5 shrink-0" aria-hidden="true" />
-            Connect {props.imapAddress}
-          </button>
+            <span class="ph-no-capture min-w-0 truncate">
+              Connect {props.imapAddress}
+            </span>
+          </SecondaryProviderButton>
         </Show>
         <Show when={withImap() && props.onChooseAccount}>
-          <button
-            type="button"
+          <SecondaryProviderButton
             disabled={blocked()}
-            onClick={props.onChooseAccount}
-            class="rounded-full border border-edge px-5 py-3 text-sm font-medium text-ink hover:bg-ink/5 disabled:opacity-40"
+            onClick={() => props.onChooseAccount?.()}
           >
             Use a different account
-          </button>
+          </SecondaryProviderButton>
         </Show>
         <Show when={!connected() && props.onSkip}>
           <button
