@@ -1,8 +1,9 @@
 #![deny(missing_docs)]
 
-//! The REST contract of the Firecracker host agent (`services/firecracker_host_service`):
-//! what the control plane's `FirecrackerFleet` sends over mTLS, and what the
-//! agent answers. Both sides use these types; nothing else defines the wire.
+//! The contract of the Firecracker host agent (`services/firecracker_host_service`),
+//! served over gRPC through `firecracker_host_rpc`: what the control plane's
+//! `FirecrackerFleet` sends over mTLS, and what the agent answers. Both
+//! sides use these types; nothing else defines the wire.
 //!
 //! Every computer is one Firecracker microVM. A new one is a restore of the
 //! host's golden snapshot for its image and shape ([`GoldenKey`]): a booted,
@@ -21,12 +22,9 @@
 //!   of the image's rootfs).
 //!
 //! Every request is idempotent: repeating it after a lost response does the
-//! work at most once and answers the same state. Routes are declared by the
-//! agent's router (its OpenAPI document); [`client::HostClient`] (feature
-//! `client`) is the one client, kept in step by a contract test in the agent.
+//! work at most once and answers the same state. The requests are the RPCs
+//! of `firecracker_host_rpc`'s `host.proto`, which carries these types.
 
-#[cfg(feature = "client")]
-pub mod client;
 pub mod computer;
 pub mod error;
 pub mod exec;

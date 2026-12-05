@@ -28,7 +28,7 @@ each time ([Rules](../../CLAUDE.md)).
   version itself (hibernation and golden builds still move files with block
   cloning; creates are dataset clones). The pool itself is the host's disko
   layout.
-- **A path from the control plane to the agent port (8444)**, with mTLS pinned
+- **A path from the control plane to the agent's gRPC port (8444)**, with mTLS pinned
   both ways. Target: a WireGuard tunnel, the module's `tunnel` option, so
   the agent listens only on the tunnel address. Without a gateway (dev, and
   production until its gateway exists, security exception S-17): the NIC
@@ -76,7 +76,7 @@ a complete one without a tunnel; with one, it looks like this:
 
 `goldenRootDiskGib` duplicates the control plane's root disk size: change it
 on every host in the same change as `ROOT_DISK_GIB`. The `/home` sizes are
-not host config: the control plane sends them in `PUT /v1/host/limits`.
+not host config: the control plane sends them in `SetHostLimits`.
 
 `networking.hostName` is the name the agent registers with and the Datadog
 host name; keep it equal to the fleet's host row so host metrics and spans join.

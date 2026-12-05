@@ -25,8 +25,11 @@ inbound = [
 outbound = [
   "dep:aws-sdk-s3",
   "dep:firecracker_host_api",
+  "dep:firecracker_host_rpc",
   "dep:harnesses",
   "dep:macro_aws_config",
+  "dep:macro_rpc",
+  "dep:tokio-stream",
   "dep:macro_env",
   "dep:sqlx",
   "ports",
@@ -51,7 +54,8 @@ computer_id = { workspace = true }
 computer_types = { path = "../computer_types" }
 entity_access = { path = "../entity_access", optional = true, default-features = false }
 feature_flags = { path = "../feature_flags" }
-firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
+firecracker_host_api = { path = "../firecracker_host_api", optional = true }
+firecracker_host_rpc = { path = "../firecracker_host_rpc", optional = true }
 futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 hex = { workspace = true }
@@ -59,6 +63,7 @@ harnesses = { path = "../harnesses", optional = true, default-features = false, 
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
 macro_aws_config = { path = "../macro_aws_config", optional = true, features = ["s3"] }
 macro_env = { path = "../macro_env", optional = true }
+macro_rpc = { path = "../macro_rpc", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
 rand = { workspace = true }
@@ -77,6 +82,7 @@ teammate_guest_protocol = { path = "../teammate_guest_protocol" }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
 tokio-retry = { workspace = true }
+tokio-stream = { workspace = true, optional = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
@@ -86,8 +92,8 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
-tokio-tungstenite = { workspace = true }
-firecracker_host_api = { path = "../firecracker_host_api", features = ["client", "test-support"] }
+macro_rpc = { path = "../macro_rpc" }
+tonic = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 tracing-subscriber = { workspace = true }
 clap = { workspace = true }

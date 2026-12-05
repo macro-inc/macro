@@ -19,7 +19,6 @@ use crate::outbound::configured_fleet::ConfiguredFleet;
 use crate::outbound::firecracker_fleet::{
     FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError,
 };
-use firecracker_host_api::client::HostEndpoint;
 
 #[cfg(test)]
 mod test;
@@ -105,14 +104,18 @@ impl HostFleets {
                 host: host.name.clone(),
             })?;
         Ok(ConfiguredFleet::Firecracker(FirecrackerFleet::new(
-            &HostEndpoint {
-                url: connection.endpoint.to_string(),
+            &macro_rpc::client::Endpoint {
+                url: connection
+                    .endpoint
+                    .as_str()
+                    .trim_end_matches('/')
+                    .to_owned(),
                 client_certificate_pem: settings.client_cert_pem.clone(),
                 client_key_pem: settings.client_key_pem.clone(),
                 server_certificate_pem: connection.server_certificate_pem.clone(),
                 connect_timeout: settings.connect_timeout,
-                request_timeout: settings.request_timeout,
             },
+            settings.request_timeout,
             FirecrackerFleetConfig {
                 control_plane_id: settings.control_plane_id.clone(),
                 images: settings.images.clone(),

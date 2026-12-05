@@ -1,20 +1,24 @@
-use futures::{SinkExt, StreamExt};
+use std::sync::Mutex;
+
+use firecracker_host_api::{
+    ComputerRole, ErrorResponse, GoldenImage, GoldenKey, GoldenState as HostGoldenState, HostInfo,
+    NetworkSlots, ReplaceSystemDisk, StageImage, StagedImage,
+};
+use firecracker_host_rpc::ExecInputStream;
+use macro_rpc::server::{ServerBuilder, ServerSettings};
 use macro_user_id::user_id::MacroUserIdStr;
-use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
-use wiremock::matchers::{body_partial_json, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
 use crate::domain::ids::PairingId;
 
 mod memory;
-use tokio_tungstenite::tungstenite::Message;
 
 const COMPUTER_ID: ComputerId =
     ComputerId::new_from_uuid(Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0001));
-const COMPUTER_PATH: &str = "/v1/computers/01900000-0000-7000-8000-000000000001";
 
 fn config() -> FirecrackerFleetConfig {
     FirecrackerFleetConfig {
@@ -27,8 +31,209 @@ fn config() -> FirecrackerFleetConfig {
     }
 }
 
-fn fleet(server: &MockServer) -> FirecrackerFleet {
-    FirecrackerFleet::over_plain_http(&server.uri(), config()).unwrap()
+/// An agent's answer to one call: what it returns, or the code it fails with.
+type Answer<T> = Option<Result<T, ErrorCode>>;
+
+/// A host agent answering each call as scripted (an unscripted call fails
+/// `internal`) and recording every call it gets. Exec always runs the
+/// fixture program: it echoes stdin to stdout once stdin closes, writes
+/// `oops` to stderr and exits 3.
+#[derive(Default)]
+struct Agent {
+    host: Answer<HostInfo>,
+    set_host_limits: Answer<()>,
+    goldens: Answer<Vec<GoldenImage>>,
+    build_golden: Answer<GoldenImage>,
+    computers: Answer<Vec<HostComputer>>,
+    computer: Answer<HostComputer>,
+    create: Answer<HostComputer>,
+    destroy: Answer<()>,
+    set_enrollment: Answer<HostComputer>,
+    clear_enrollment: Answer<()>,
+    power: Answer<HostComputer>,
+    calls: Mutex<Vec<Call>>,
+}
+
+/// A call the agent got, with what it was sent.
+#[derive(Debug, Clone, PartialEq)]
+enum Call {
+    Host,
+    SetHostLimits(HostLimits),
+    Goldens,
+    BuildGolden(GoldenKey),
+    Computers,
+    Computer(ComputerId),
+    Create(ComputerId, CreateComputer),
+    Destroy(ComputerId),
+    SetEnrollment(ComputerId, SetEnrollment),
+    ClearEnrollment(ComputerId),
+    Power(ComputerId, Action),
+    Exec(ComputerId, ExecRequest),
+}
+
+/// What the agent answers a call its test did not script.
+fn not_in_this_test() -> ErrorResponse {
+    ErrorResponse {
+        code: ErrorCode::Internal,
+        message: "not in this test".to_owned(),
+    }
+}
+
+impl Agent {
+    fn answer<T: Clone>(&self, call: Call, answer: &Answer<T>) -> Result<T, ErrorResponse> {
+        self.calls.lock().unwrap().push(call);
+        match answer {
+            Some(Ok(value)) => Ok(value.clone()),
+            Some(Err(code)) => Err(ErrorResponse {
+                code: *code,
+                message: "fixture".to_owned(),
+            }),
+            None => Err(not_in_this_test()),
+        }
+    }
+
+    fn calls(&self) -> Vec<Call> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+impl HostControl for Agent {
+    type Error = ErrorResponse;
+
+    async fn host(&self) -> Result<HostInfo, ErrorResponse> {
+        self.answer(Call::Host, &self.host)
+    }
+
+    async fn set_host_limits(&self, limits: HostLimits) -> Result<(), ErrorResponse> {
+        self.answer(Call::SetHostLimits(limits), &self.set_host_limits)
+    }
+
+    async fn goldens(&self) -> Result<Vec<GoldenImage>, ErrorResponse> {
+        self.answer(Call::Goldens, &self.goldens)
+    }
+
+    async fn build_golden(&self, key: GoldenKey) -> Result<GoldenImage, ErrorResponse> {
+        self.answer(Call::BuildGolden(key), &self.build_golden)
+    }
+
+    async fn images(&self) -> Result<Vec<StagedImage>, ErrorResponse> {
+        Err(not_in_this_test())
+    }
+
+    async fn stage_image(&self, _request: StageImage) -> Result<StagedImage, ErrorResponse> {
+        Err(not_in_this_test())
+    }
+
+    async fn computers(&self) -> Result<Vec<HostComputer>, ErrorResponse> {
+        self.answer(Call::Computers, &self.computers)
+    }
+
+    async fn computer(&self, computer_id: ComputerId) -> Result<HostComputer, ErrorResponse> {
+        self.answer(Call::Computer(computer_id), &self.computer)
+    }
+
+    async fn create(
+        &self,
+        computer_id: ComputerId,
+        request: CreateComputer,
+    ) -> Result<HostComputer, ErrorResponse> {
+        self.answer(Call::Create(computer_id, request), &self.create)
+    }
+
+    async fn destroy(&self, computer_id: ComputerId) -> Result<(), ErrorResponse> {
+        self.answer(Call::Destroy(computer_id), &self.destroy)
+    }
+
+    async fn set_enrollment(
+        &self,
+        computer_id: ComputerId,
+        request: SetEnrollment,
+    ) -> Result<HostComputer, ErrorResponse> {
+        self.answer(
+            Call::SetEnrollment(computer_id, request),
+            &self.set_enrollment,
+        )
+    }
+
+    async fn clear_enrollment(&self, computer_id: ComputerId) -> Result<(), ErrorResponse> {
+        self.answer(Call::ClearEnrollment(computer_id), &self.clear_enrollment)
+    }
+
+    async fn power(
+        &self,
+        computer_id: ComputerId,
+        action: Action,
+    ) -> Result<HostComputer, ErrorResponse> {
+        self.answer(Call::Power(computer_id, action), &self.power)
+    }
+
+    async fn replace_system_disk(
+        &self,
+        _computer_id: ComputerId,
+        _request: ReplaceSystemDisk,
+    ) -> Result<HostComputer, ErrorResponse> {
+        Err(not_in_this_test())
+    }
+
+    async fn exec(
+        &self,
+        computer_id: ComputerId,
+        request: ExecRequest,
+        mut input: ExecInputStream,
+        _deadline: Option<tokio::time::Instant>,
+    ) -> Result<ExecOutputStream<ErrorResponse>, ErrorResponse> {
+        self.answer(Call::Exec(computer_id, request), &Some(Ok(())))?;
+        let output = futures::stream::once(async move {
+            let mut stdin = Vec::new();
+            let frames = loop {
+                match input.next().await {
+                    Some(ExecInput::Stdin(bytes)) => stdin.extend(bytes),
+                    Some(ExecInput::CloseStdin) => {
+                        break vec![
+                            ExecOutput::Stdout(stdin),
+                            ExecOutput::Stderr(b"oops".to_vec()),
+                            ExecOutput::Exited(3),
+                        ];
+                    }
+                    None => {
+                        break vec![ExecOutput::Failed("stdin ended without closing".to_owned())];
+                    }
+                }
+            };
+            futures::stream::iter(frames.into_iter().map(Ok))
+        })
+        .flatten();
+        Ok(output.boxed())
+    }
+}
+
+/// `agent` served over plain HTTP/2 gRPC, a fleet over it, and the agent
+/// to read its calls.
+async fn serve(agent: Agent) -> (FirecrackerFleet, Arc<Agent>) {
+    let agent = Arc::new(agent);
+    let server = firecracker_host_rpc::server::add_control(
+        ServerBuilder::new(ServerSettings::default()),
+        agent.clone(),
+    )
+    .build()
+    .await
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let connections = tasks.clone();
+    tasks.spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let server = server.clone();
+            let tasks = connections.clone();
+            let shutdown = shutdown.clone();
+            connections
+                .spawn(async move { server.serve_connection(stream, tasks, shutdown).await });
+        }
+    });
+    (FirecrackerFleet::over_plain_http(&url, config()), agent)
 }
 
 fn computer(phase: crate::domain::lifecycle::Phase) -> Computer {
@@ -62,25 +267,28 @@ fn provisioning() -> Computer {
 }
 
 /// The agent's answer for the fixture computer.
-fn host_computer(control_plane_id: &str, generation: u32, state: &str) -> serde_json::Value {
-    json!({
-        "computerId": COMPUTER_ID.to_string(),
-        "controlPlaneId": control_plane_id,
-        "generation": generation,
-        "pairingId": "00000000-0000-0000-0000-000000000001",
-        "image": "macro-box/2026-11-17",
-        "role": "person",
-        "resources": {"vcpus": 4, "memoryMib": 8192, "rootDiskGib": 32, "homeDiskGib": 68},
-        "state": state,
-        "restorePending": false,
-        "enrollmentPresent": true,
-        "createdAt": "2026-11-17T12:00:00Z",
-        "usage": null
-    })
-}
-
-fn error(code: &str) -> serde_json::Value {
-    json!({"code": code, "message": "fixture"})
+fn host_computer(control_plane_id: &str, generation: u32, state: PowerState) -> HostComputer {
+    HostComputer {
+        computer_id: COMPUTER_ID,
+        control_plane_id: ControlPlaneId::try_new(control_plane_id).unwrap(),
+        generation: EnrollmentGeneration::new(generation),
+        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+        image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
+        previous_image: None,
+        role: ComputerRole::Person,
+        resources: HostResources {
+            vcpus: 4,
+            memory_mib: 8192,
+            root_disk_gib: 32,
+            home_disk_gib: 68,
+        },
+        state,
+        enrollment_present: true,
+        created_at: "2026-11-17T12:00:00Z".parse().unwrap(),
+        usage: None,
+        restore_pending: false,
+        last_launch: None,
+    }
 }
 
 /// Records what creation asked of the enrollment.
@@ -106,40 +314,17 @@ impl FleetEnrollment for FixtureEnrollment {
     }
 }
 
-async fn missing(server: &MockServer) {
-    Mock::given(method("GET"))
-        .and(path(COMPUTER_PATH))
-        .respond_with(ResponseTemplate::new(404).set_body_json(error("notFound")))
-        .mount(server)
-        .await;
-}
-
 #[tokio::test]
 async fn a_new_computer_is_restored_with_its_shape_and_enrollment() {
-    let server = MockServer::start().await;
-    missing(&server).await;
-    Mock::given(method("PUT"))
-        .and(path(COMPUTER_PATH))
-        .and(body_partial_json(json!({
-            "controlPlaneId": "test-a",
-            "generation": 1,
-            "pairingId": "00000000-0000-0000-0000-000000000001",
-            "image": "macro-box/2026-11-17",
-            "role": "person",
-            "resources": {"vcpus": 4, "memoryMib": 8192, "rootDiskGib": 32, "homeDiskGib": 68},
-            "start": true,
-            "returnWhenResumed": false,
-            "enrollment": {"computer_id": COMPUTER_ID.to_string(), "generation": 1},
-        })))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(host_computer("test-a", 1, "running")),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
+    let (fleet, agent) = serve(Agent {
+        computer: Some(Err(ErrorCode::NotFound)),
+        create: Some(Ok(host_computer("test-a", 1, PowerState::Running))),
+        ..Default::default()
+    })
+    .await;
     let enrollment = FixtureEnrollment::default();
 
-    let image = fleet(&server)
+    let image = fleet
         .create(
             &provisioning(),
             EnrollmentGeneration::new(1),
@@ -154,27 +339,59 @@ async fn a_new_computer_is_restored_with_its_shape_and_enrollment() {
         enrollment.issued.load(std::sync::atomic::Ordering::SeqCst),
         1
     );
+    let calls = agent.calls();
+    let [
+        Call::Computer(COMPUTER_ID),
+        Call::Create(COMPUTER_ID, request),
+    ] = calls.as_slice()
+    else {
+        panic!("one lookup, then one create: {calls:?}");
+    };
+    assert_eq!(
+        request.control_plane_id,
+        ControlPlaneId::try_new("test-a").unwrap()
+    );
+    assert_eq!(request.generation, EnrollmentGeneration::new(1));
+    assert_eq!(
+        request.pairing_id,
+        PairingId::new_from_uuid(Uuid::from_u128(1))
+    );
+    assert_eq!(
+        request.image,
+        GuestImage::try_new("macro-box/2026-11-17").unwrap()
+    );
+    assert_eq!(request.role, ComputerRole::Person);
+    assert_eq!(
+        request.resources,
+        HostResources {
+            vcpus: 4,
+            memory_mib: 8192,
+            root_disk_gib: 32,
+            home_disk_gib: 68,
+        }
+    );
+    assert!(request.start);
+    assert!(!request.return_when_resumed);
+    assert_eq!(
+        request.enrollment.0["computer_id"],
+        serde_json::json!(COMPUTER_ID.to_string())
+    );
+    assert_eq!(request.enrollment.0["generation"], serde_json::json!(1));
 }
 
 #[tokio::test]
 async fn an_agent_teammates_computer_is_restored_as_an_agent_from_the_agent_image() {
-    let server = MockServer::start().await;
-    missing(&server).await;
-    let mut answer = host_computer("test-a", 1, "running");
-    answer["image"] = json!("macro-box-agent/2026-11-17");
-    answer["role"] = json!("agent");
-    Mock::given(method("PUT"))
-        .and(path(COMPUTER_PATH))
-        .and(body_partial_json(json!({
-            "image": "macro-box-agent/2026-11-17",
-            "role": "agent",
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
-        .expect(1)
-        .mount(&server)
-        .await;
+    let mut answer = host_computer("test-a", 1, PowerState::Running);
+    answer.image = GuestImage::try_new("macro-box-agent/2026-11-17").unwrap();
+    answer.role = ComputerRole::Agent;
+    let (fleet, agent) = serve(Agent {
+        computer: Some(Err(ErrorCode::NotFound)),
+        create: Some(Ok(answer)),
+        ..Default::default()
+    })
+    .await;
 
-    let image = fleet(&server)
+    let image = fleet
         .create(
             &provisioning(),
             EnrollmentGeneration::new(1),
@@ -191,29 +408,30 @@ async fn an_agent_teammates_computer_is_restored_as_an_agent_from_the_agent_imag
         image,
         GuestImage::try_new("macro-box-agent/2026-11-17").unwrap()
     );
+    let calls = agent.calls();
+    let [Call::Computer(_), Call::Create(_, request)] = calls.as_slice() else {
+        panic!("one lookup, then one create: {calls:?}");
+    };
+    assert_eq!(
+        request.image,
+        GuestImage::try_new("macro-box-agent/2026-11-17").unwrap()
+    );
+    assert_eq!(request.role, ComputerRole::Agent);
 }
 
 #[tokio::test]
 async fn a_claimed_guest_completes_creation_without_a_new_enrollment() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(COMPUTER_PATH))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(host_computer("test-a", 1, "running")),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("PUT"))
-        .respond_with(ResponseTemplate::new(500))
-        .expect(0)
-        .mount(&server)
-        .await;
+    let (fleet, agent) = serve(Agent {
+        computer: Some(Ok(host_computer("test-a", 1, PowerState::Running))),
+        ..Default::default()
+    })
+    .await;
     let enrollment = FixtureEnrollment {
         claimed: true,
         ..Default::default()
     };
 
-    let image = fleet(&server)
+    let image = fleet
         .create(
             &provisioning(),
             EnrollmentGeneration::new(1),
@@ -232,45 +450,20 @@ async fn a_claimed_guest_completes_creation_without_a_new_enrollment() {
         enrollment.issued.load(std::sync::atomic::Ordering::SeqCst),
         0
     );
+    assert_eq!(agent.calls(), vec![Call::Computer(COMPUTER_ID)]);
 }
 
 #[tokio::test]
 async fn an_unclaimed_guest_gets_a_fresh_enrollment_and_is_started() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(COMPUTER_PATH))
-        .respond_with(ResponseTemplate::new(200).set_body_json(host_computer(
-            "test-a",
-            1,
-            "hibernated",
-        )))
-        .mount(&server)
-        .await;
-    Mock::given(method("PUT"))
-        .and(path(format!("{COMPUTER_PATH}/enrollment")))
-        .and(body_partial_json(json!({
-            "generation": 1,
-            "pairingId": "00000000-0000-0000-0000-000000000001",
-            "enrollment": {"computer_id": COMPUTER_ID.to_string()},
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(host_computer(
-            "test-a",
-            1,
-            "hibernated",
-        )))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(format!("{COMPUTER_PATH}/start")))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(host_computer("test-a", 1, "running")),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
+    let (fleet, agent) = serve(Agent {
+        computer: Some(Ok(host_computer("test-a", 1, PowerState::Hibernated))),
+        set_enrollment: Some(Ok(host_computer("test-a", 1, PowerState::Hibernated))),
+        power: Some(Ok(host_computer("test-a", 1, PowerState::Running))),
+        ..Default::default()
+    })
+    .await;
 
-    fleet(&server)
+    fleet
         .create(
             &provisioning(),
             EnrollmentGeneration::new(1),
@@ -279,23 +472,41 @@ async fn an_unclaimed_guest_gets_a_fresh_enrollment_and_is_started() {
         )
         .await
         .unwrap();
+
+    let calls = agent.calls();
+    let [
+        Call::Computer(COMPUTER_ID),
+        Call::SetEnrollment(COMPUTER_ID, request),
+        Call::Power(COMPUTER_ID, Action::Start),
+    ] = calls.as_slice()
+    else {
+        panic!("a lookup, a new enrollment, then a start: {calls:?}");
+    };
+    assert_eq!(request.generation, EnrollmentGeneration::new(1));
+    assert_eq!(
+        request.pairing_id,
+        PairingId::new_from_uuid(Uuid::from_u128(1))
+    );
+    assert_eq!(
+        request.enrollment.0["computer_id"],
+        serde_json::json!(COMPUTER_ID.to_string())
+    );
 }
 
 #[tokio::test]
 async fn a_guest_of_another_generation_or_control_plane_is_never_reused() {
     for (control_plane_id, generation) in [("test-a", 2), ("test-b", 1)] {
-        let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path(COMPUTER_PATH))
-            .respond_with(ResponseTemplate::new(200).set_body_json(host_computer(
+        let (fleet, _agent) = serve(Agent {
+            computer: Some(Ok(host_computer(
                 control_plane_id,
                 generation,
-                "running",
-            )))
-            .mount(&server)
-            .await;
+                PowerState::Running,
+            ))),
+            ..Default::default()
+        })
+        .await;
 
-        let error = fleet(&server)
+        let error = fleet
             .create(
                 &provisioning(),
                 EnrollmentGeneration::new(1),
@@ -314,10 +525,13 @@ async fn a_guest_of_another_generation_or_control_plane_is_never_reused() {
 
 #[tokio::test]
 async fn a_missing_guest_of_a_running_computer_is_lost_not_recreated() {
-    let server = MockServer::start().await;
-    missing(&server).await;
+    let (fleet, agent) = serve(Agent {
+        computer: Some(Err(ErrorCode::NotFound)),
+        ..Default::default()
+    })
+    .await;
 
-    let error = fleet(&server)
+    let error = fleet
         .create(
             &computer(crate::domain::lifecycle::Phase::Running),
             EnrollmentGeneration::new(1),
@@ -328,72 +542,74 @@ async fn a_missing_guest_of_a_running_computer_is_lost_not_recreated() {
         .unwrap_err();
 
     assert!(error.is_missing());
+    assert_eq!(agent.calls(), vec![Call::Computer(COMPUTER_ID)]);
 }
 
 #[tokio::test]
 async fn stopping_destroying_and_clearing_a_missing_guest_succeed() {
-    let server = MockServer::start().await;
-    for (verb, route) in [
-        ("POST", format!("{COMPUTER_PATH}/stop")),
-        ("DELETE", COMPUTER_PATH.to_owned()),
-        ("DELETE", format!("{COMPUTER_PATH}/enrollment")),
-    ] {
-        Mock::given(method(verb))
-            .and(path(route))
-            .respond_with(ResponseTemplate::new(404).set_body_json(error("notFound")))
-            .expect(1)
-            .mount(&server)
-            .await;
-    }
-    let fleet = fleet(&server);
+    let (fleet, agent) = serve(Agent {
+        power: Some(Err(ErrorCode::NotFound)),
+        destroy: Some(Err(ErrorCode::NotFound)),
+        clear_enrollment: Some(Err(ErrorCode::NotFound)),
+        ..Default::default()
+    })
+    .await;
 
     fleet.stop(COMPUTER_ID).await.unwrap();
     fleet.destroy(COMPUTER_ID).await.unwrap();
     fleet.clear_enrollment(COMPUTER_ID).await.unwrap();
+
+    assert_eq!(
+        agent.calls(),
+        vec![
+            Call::Power(COMPUTER_ID, Action::Stop),
+            Call::Destroy(COMPUTER_ID),
+            Call::ClearEnrollment(COMPUTER_ID),
+        ]
+    );
 }
 
 #[tokio::test]
 async fn error_codes_decide_lost_permanent_and_retried() {
-    for (status, code, missing, permanent) in [
-        (404, "notFound", true, false),
-        (409, "generationMismatch", false, true),
-        (422, "imageMissing", false, true),
-        (503, "goldenNotReady", false, false),
-        (503, "noNetworkSlot", false, false),
-        (504, "guestUnreachable", false, false),
+    for (code, missing, permanent) in [
+        (ErrorCode::NotFound, true, false),
+        (ErrorCode::GenerationMismatch, false, true),
+        (ErrorCode::ImageMissing, false, true),
+        (ErrorCode::GoldenNotReady, false, false),
+        (ErrorCode::NoNetworkSlot, false, false),
+        (ErrorCode::GuestUnreachable, false, false),
     ] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path(format!("{COMPUTER_PATH}/start")))
-            .respond_with(ResponseTemplate::new(status).set_body_json(error(code)))
-            .mount(&server)
-            .await;
+        let (fleet, _agent) = serve(Agent {
+            power: Some(Err(code)),
+            ..Default::default()
+        })
+        .await;
 
-        let error = fleet(&server).start(COMPUTER_ID).await.unwrap_err();
+        let error = fleet.start(COMPUTER_ID).await.unwrap_err();
 
         assert_eq!(
             (error.is_missing(), error.is_permanent()),
             (missing, permanent),
-            "{code}"
+            "{code:?}"
         );
     }
 }
 
 #[tokio::test]
 async fn listing_keeps_this_control_planes_guests_and_counts_sleeping_ones_as_on() {
-    let server = MockServer::start().await;
-    let mut foreign = host_computer("test-b", 1, "running");
-    foreign["computerId"] = json!("01900000-0000-7000-8000-000000000002");
-    Mock::given(method("GET"))
-        .and(path("/v1/computers"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!([host_computer("test-a", 1, "paused"), foreign,])),
-        )
-        .mount(&server)
-        .await;
+    let mut foreign = host_computer("test-b", 1, PowerState::Running);
+    foreign.computer_id =
+        ComputerId::new_from_uuid(Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0002));
+    let (fleet, _agent) = serve(Agent {
+        computers: Some(Ok(vec![
+            host_computer("test-a", 1, PowerState::Paused),
+            foreign,
+        ])),
+        ..Default::default()
+    })
+    .await;
 
-    let instances = fleet(&server).instances().await.unwrap();
+    let instances = fleet.instances().await.unwrap();
 
     assert_eq!(
         instances,
@@ -408,26 +624,31 @@ async fn listing_keeps_this_control_planes_guests_and_counts_sleeping_ones_as_on
 
 #[tokio::test]
 async fn the_host_registers_under_its_row_name_with_the_rows_policy() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/v1/host"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "name": "microvm-profile-1",
-            "firecrackerVersion": "v1.18.0",
-            "cpus": 32,
-            "memoryTotalBytes": 128u64 * 1024 * 1024 * 1024,
-            "memoryAvailableBytes": 100u64 * 1024 * 1024 * 1024,
-            "guestResidentMemoryBytes": 4u64 * 1024 * 1024 * 1024,
-            "ksmSharedBytes": 0,
-            "networkSlots": {"total": 128, "free": 120},
-            "images": ["macro-box/2026-11-17"],
-            "goldens": []
-        })))
-        .mount(&server)
-        .await;
+    let (fleet, _agent) = serve(Agent {
+        host: Some(Ok(HostInfo {
+            name: "microvm-profile-1".to_owned(),
+            firecracker_version: "v1.18.0".to_owned(),
+            agent_version: None,
+            limits: None,
+            cpus: 32,
+            memory_total_bytes: 128 * BYTES_PER_GIB,
+            memory_available_bytes: 100 * BYTES_PER_GIB,
+            guest_resident_memory_bytes: 4 * BYTES_PER_GIB,
+            ksm_shared_bytes: 0,
+            network_slots: NetworkSlots {
+                total: 128,
+                free: 120,
+            },
+            images: vec![GuestImage::try_new("macro-box/2026-11-17").unwrap()],
+            goldens: vec![],
+            move_address: None,
+        })),
+        ..Default::default()
+    })
+    .await;
 
     assert_eq!(
-        fleet(&server).host().await.unwrap(),
+        fleet.host().await.unwrap(),
         HostRegistration {
             name: crate::domain::models::HostName::try_new("microvm-1").unwrap(),
             vcpus: 32,
@@ -438,15 +659,11 @@ async fn the_host_registers_under_its_row_name_with_the_rows_policy() {
 
 #[tokio::test]
 async fn resources_match_compares_the_sold_shape() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(COMPUTER_PATH))
-        .respond_with(
-            ResponseTemplate::new(200).set_body_json(host_computer("test-a", 1, "running")),
-        )
-        .mount(&server)
-        .await;
-    let fleet = fleet(&server);
+    let (fleet, _agent) = serve(Agent {
+        computer: Some(Ok(host_computer("test-a", 1, PowerState::Running))),
+        ..Default::default()
+    })
+    .await;
     let mut bigger = provisioning();
     bigger.resources.memory_gib = crate::domain::spec::MemoryGib::new(16);
 
@@ -458,27 +675,35 @@ async fn resources_match_compares_the_sold_shape() {
 async fn goldens_are_asked_for_in_the_shape_new_computers_are_restored_in() {
     use crate::domain::image_upgrade::{GoldenState, HostImages, new_computer_shapes};
 
-    let server = MockServer::start().await;
-    let key = json!({"image": "macro-box/2026-11-17", "vcpus": 4, "memoryMib": 8192});
-    Mock::given(method("POST"))
-        .and(path("/v1/goldens"))
-        .and(body_partial_json(key.clone()))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"key": key.clone(), "state": {"kind": "building"}})),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/v1/goldens"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            {"key": {"image": "macro-box/2026-11-17", "vcpus": 8, "memoryMib": 16384}, "state": {"kind": "building"}},
-            {"key": key, "state": {"kind": "failed", "message": "the guest never settled"}},
-        ])))
-        .mount(&server)
-        .await;
-    let fleet = fleet(&server);
+    let key = GoldenKey {
+        image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
+        vcpus: 4,
+        memory_mib: 8192,
+    };
+    let (fleet, agent) = serve(Agent {
+        build_golden: Some(Ok(GoldenImage {
+            key: key.clone(),
+            state: HostGoldenState::Building,
+        })),
+        goldens: Some(Ok(vec![
+            GoldenImage {
+                key: GoldenKey {
+                    image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
+                    vcpus: 8,
+                    memory_mib: 16384,
+                },
+                state: HostGoldenState::Building,
+            },
+            GoldenImage {
+                key: key.clone(),
+                state: HostGoldenState::Failed {
+                    message: "the guest never settled".to_owned(),
+                },
+            },
+        ])),
+        ..Default::default()
+    })
+    .await;
     let image = GuestImage::try_new("macro-box/2026-11-17").unwrap();
     let [shape] = new_computer_shapes();
 
@@ -500,60 +725,26 @@ async fn goldens_are_asked_for_in_the_shape_new_computers_are_restored_in() {
             .unwrap(),
         GoldenState::Absent
     );
+    let builds: Vec<Call> = agent
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(call, Call::BuildGolden(_)))
+        .collect();
+    assert_eq!(builds, vec![Call::BuildGolden(key)]);
 }
 
-/// A one-connection exec endpoint: checks the start frame, echoes stdin
-/// to stdout once stdin closes, writes `oops` to stderr and exits 3.
-#[expect(
-    clippy::result_large_err,
-    reason = "tungstenite's handshake callback returns its own error response"
-)]
-async fn exec_server(expect_uid: u32) -> (String, tokio::task::JoinHandle<ExecRequest>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let served = tokio::spawn(async move {
-        let (stream, _) = listener.accept().await.unwrap();
-        let mut socket = tokio_tungstenite::accept_hdr_async(
-            stream,
-            |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
-                assert_eq!(request.uri().path(), format!("{COMPUTER_PATH}/exec"));
-                Ok(response)
-            },
-        )
-        .await
-        .unwrap();
-        let next = |message: Message| Frame::decode(&message.into_data()).unwrap();
-        let Frame::Start(request) = next(socket.next().await.unwrap().unwrap()) else {
-            panic!("the first frame starts the program");
-        };
-        assert_eq!(request.uid, expect_uid);
-        let mut stdin = Vec::new();
-        loop {
-            match next(socket.next().await.unwrap().unwrap()) {
-                Frame::Stdin(bytes) => stdin.extend(bytes),
-                Frame::CloseStdin => break,
-                other => panic!("unexpected {other:?}"),
-            }
-        }
-        for frame in [
-            Frame::Stdout(stdin),
-            Frame::Stderr(b"oops".to_vec()),
-            Frame::Exited(3),
-        ] {
-            socket
-                .send(Message::binary(frame.encode().unwrap()))
-                .await
-                .unwrap();
-        }
-        request
-    });
-    (url, served)
+/// The one program the agent ran.
+fn executed(agent: &Agent) -> ExecRequest {
+    let calls = agent.calls();
+    let [Call::Exec(COMPUTER_ID, request)] = calls.as_slice() else {
+        panic!("one exec in the fixture computer: {calls:?}");
+    };
+    request.clone()
 }
 
 #[tokio::test]
 async fn exec_streams_stdin_to_stdout_as_the_macro_user_and_reports_the_exit_code() {
-    let (url, served) = exec_server(GUEST_USER.uid).await;
-    let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
+    let (fleet, agent) = serve(Agent::default()).await;
 
     let mut process = fleet.exec(COMPUTER_ID, &["cat"]).await.unwrap();
     process.stdin.write_all(b"hello").await.unwrap();
@@ -564,16 +755,16 @@ async fn exec_streams_stdin_to_stdout_as_the_macro_user_and_reports_the_exit_cod
 
     assert_eq!(exit.unwrap(), 3);
     assert_eq!(stdout, "hello");
-    let request = served.await.unwrap();
+    let request = executed(&agent);
     assert_eq!(request.argv, vec!["cat"]);
+    assert_eq!(request.uid, GUEST_USER.uid);
     assert_eq!(request.cwd, GUEST_USER.home);
     assert_eq!(request.gid, GUEST_USER.gid);
 }
 
 #[tokio::test]
 async fn exec_output_reaches_a_caller_that_reads_it_before_waiting_for_the_exit() {
-    let (url, _served) = exec_server(GUEST_USER.uid).await;
-    let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
+    let (fleet, agent) = serve(Agent::default()).await;
 
     let mut process = fleet.exec(COMPUTER_ID, &["cat"]).await.unwrap();
     process.stdin.write_all(b"hello\n").await.unwrap();
@@ -593,12 +784,12 @@ async fn exec_output_reaches_a_caller_that_reads_it_before_waiting_for_the_exit(
 
     assert_eq!(line, "hello\n");
     assert_eq!(process.exit.await.unwrap(), 3);
+    assert_eq!(executed(&agent).uid, GUEST_USER.uid);
 }
 
 #[tokio::test]
 async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
-    let (url, served) = exec_server(ROOT).await;
-    let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
+    let (fleet, agent) = serve(Agent::default()).await;
 
     let error = fleet.restart_macrod(COMPUTER_ID).await.unwrap_err();
 
@@ -609,8 +800,7 @@ async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() 
         ),
         "{error:?}"
     );
-    assert_eq!(
-        served.await.unwrap().argv,
-        vec!["systemctl", "restart", "macrod"]
-    );
+    let request = executed(&agent);
+    assert_eq!(request.argv, vec!["systemctl", "restart", "macrod"]);
+    assert_eq!(request.uid, ROOT);
 }

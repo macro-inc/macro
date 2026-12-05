@@ -1,10 +1,11 @@
+//! The client/server contract test: the SDK client against the real gRPC
+//! server stack and [`GrpcHost`], over fake operations.
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use chrono::{TimeZone, Utc};
-use firecracker_host_api::client::HostClient;
 use firecracker_host_api::exec::{ExecRequest, Frame, MAX_FRAME_BYTES, read_frame, write_frame};
 use firecracker_host_api::{
     Action, Computer, ComputerId, ComputerResources, ComputerRole, ControlPlaneId, CreateComputer,
@@ -12,10 +13,16 @@ use firecracker_host_api::{
     GuestImage, HostInfo, HostLimits, ImageState, NetworkSlots, PairingId, PowerState,
     ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
-use tower::ServiceExt;
+use firecracker_host_rpc::client::HostRpcClient;
+use firecracker_host_rpc::{ExecInput, ExecOutput, HostControl};
+use futures::StreamExt;
+use hyper_util::rt::TokioIo;
+use macro_rpc::server::{ServerBuilder, ServerSettings};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
-use super::{HostRouterState, host_router, stamp_trace_id};
+use super::{GrpcHost, stamp_trace_id};
 use crate::domain::ports::HostOperations;
 use crate::domain::power::NotApplicable;
 use crate::domain::service::HostError;
@@ -233,103 +240,53 @@ fn create_request(image: &str) -> CreateComputer {
     }
 }
 
-async fn send(router: axum::Router, request: Request<Body>) -> (StatusCode, serde_json::Value) {
-    let response = router.oneshot(request).await.unwrap();
-    let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+async fn connect() -> HostRpcClient {
+    let host = GrpcHost::new(Arc::new(FakeOperations::default()));
+    let server = firecracker_host_rpc::server::add_control(
+        ServerBuilder::new(ServerSettings::default()),
+        Arc::new(host),
+    )
+    .build()
+    .await
+    .unwrap();
+    let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
+    let tasks = TaskTracker::new();
+    tasks.spawn({
+        let tasks = tasks.clone();
+        async move {
+            server
+                .serve_connection(server_io, tasks, CancellationToken::new())
+                .await
+        }
+    });
+    let mut client_io = Some(client_io);
+    let channel = tonic::transport::Endpoint::from_static("http://in-process")
+        .connect_with_connector(tower::service_fn(move |_| {
+            let io = client_io.take();
+            async move {
+                io.map(TokioIo::new)
+                    .ok_or(std::io::Error::other("one connection"))
+            }
+        }))
         .await
         .unwrap();
-    let body = serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
-    (status, body)
+    HostRpcClient::over_channel(channel, Duration::from_secs(5))
+}
+
+fn echo() -> ExecRequest {
+    ExecRequest {
+        argv: vec!["echo".to_owned()],
+        uid: 0,
+        gid: 0,
+        env: BTreeMap::new(),
+        cwd: "/".to_owned(),
+        trace_id: None,
+    }
 }
 
 #[tokio::test]
-async fn errors_answer_their_status_and_wire_code() {
-    let router = host_router(HostRouterState::new(Arc::new(FakeOperations::default())));
-
-    let (status, body) = send(
-        router.clone(),
-        Request::get(format!("/v1/computers/{}", computer_id()))
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["code"], "notFound");
-
-    let (status, body) = send(
-        router,
-        Request::put(format!("/v1/computers/{}", computer_id()))
-            .header("content-type", "application/json")
-            .body(Body::from(
-                serde_json::to_vec(&create_request("missing")).unwrap(),
-            ))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["code"], "imageMissing");
-}
-
-#[tokio::test]
-async fn a_golden_still_building_answers_accepted() {
-    let router = host_router(HostRouterState::new(Arc::new(FakeOperations::default())));
-    let key = |image: &str| GoldenKey {
-        image: GuestImage::try_new(image).unwrap(),
-        vcpus: 2,
-        memory_mib: 2048,
-    };
-
-    let (building, _) = send(
-        router.clone(),
-        Request::post("/v1/goldens")
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_vec(&key("building")).unwrap()))
-            .unwrap(),
-    )
-    .await;
-    let (ready, _) = send(
-        router,
-        Request::post("/v1/goldens")
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_vec(&key("macro-box/1")).unwrap()))
-            .unwrap(),
-    )
-    .await;
-
-    assert_eq!(building, StatusCode::ACCEPTED);
-    assert_eq!(ready, StatusCode::OK);
-}
-
-#[tokio::test]
-async fn exec_of_a_missing_computer_is_a_json_error_not_an_upgrade() {
-    let router = host_router(HostRouterState::new(Arc::new(FakeOperations::default())));
-
-    let (status, body) = send(
-        router,
-        Request::get(format!("/v1/computers/{}/exec", computer_id()))
-            .header("connection", "upgrade")
-            .header("upgrade", "websocket")
-            .header("sec-websocket-version", "13")
-            .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["code"], "notFound");
-}
-
-/// The one client against the real router: a path, method or body that
-/// drifts between them fails here.
-#[tokio::test]
-async fn the_client_and_the_router_agree_on_every_route() {
-    let router = host_router(HostRouterState::new(Arc::new(FakeOperations::default())));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, router).await });
-    let client = HostClient::over_plain_http(&format!("http://{address}")).unwrap();
+async fn the_client_and_the_grpc_server_agree_on_every_call() {
+    let client = connect().await;
 
     assert_eq!(client.host().await.unwrap().name, "test-host");
     let limits = HostLimits {
@@ -338,11 +295,11 @@ async fn the_client_and_the_router_agree_on_every_route() {
         squeeze_below_bytes: Some(80 << 30),
         home_disk_gib: vec![20],
     };
-    client.set_host_limits(&limits).await.unwrap();
+    client.set_host_limits(limits.clone()).await.unwrap();
     assert_eq!(client.host().await.unwrap().limits, Some(limits));
     assert_eq!(client.goldens().await.unwrap(), Vec::new());
     let golden = client
-        .build_golden(&GoldenKey {
+        .build_golden(GoldenKey {
             image: GuestImage::try_new("macro-box/1").unwrap(),
             vcpus: 2,
             memory_mib: 2048,
@@ -354,12 +311,12 @@ async fn the_client_and_the_router_agree_on_every_route() {
         image: GuestImage::try_new("macro-box/2").unwrap(),
         files: Vec::new(),
     };
-    let staged = client.stage_image(&stage).await.unwrap();
+    let staged = client.stage_image(stage).await.unwrap();
     assert_eq!(staged.state, ImageState::Staging);
     assert_eq!(client.images().await.unwrap(), vec![staged]);
 
     let created = client
-        .create(computer_id(), &create_request("macro-box/1"))
+        .create(computer_id(), create_request("macro-box/1"))
         .await
         .unwrap();
     assert_eq!(created.role, ComputerRole::Agent);
@@ -378,13 +335,12 @@ async fn the_client_and_the_router_agree_on_every_route() {
     let replaced = client
         .replace_system_disk(
             computer_id(),
-            &ReplaceSystemDisk {
+            ReplaceSystemDisk {
                 image: GuestImage::try_new("macro-box/2").unwrap(),
             },
         )
         .await
         .unwrap();
-    assert_eq!(replaced.image.as_str(), "macro-box/2");
     assert_eq!(
         replaced.previous_image,
         Some(GuestImage::try_new("macro-box/1").unwrap())
@@ -394,7 +350,7 @@ async fn the_client_and_the_router_agree_on_every_route() {
     let enrolled = client
         .set_enrollment(
             computer_id(),
-            &SetEnrollment {
+            SetEnrollment {
                 generation: EnrollmentGeneration::new(1),
                 pairing_id,
                 enrollment: EnrollmentDocument(serde_json::json!({})),
@@ -412,42 +368,32 @@ async fn the_client_and_the_router_agree_on_every_route() {
             .enrollment_present
     );
 
-    let mut session = client
+    let output = client
         .exec(
             computer_id(),
-            ExecRequest {
-                argv: vec!["echo".to_owned()],
-                uid: 0,
-                gid: 0,
-                env: BTreeMap::new(),
-                cwd: "/".to_owned(),
-                trace_id: None,
-            },
+            echo(),
+            futures::stream::iter([ExecInput::CloseStdin]).boxed(),
+            None,
         )
         .await
         .unwrap();
-    session.close_stdin().await.unwrap();
+    let frames: Vec<ExecOutput> = output.map(Result::unwrap).collect().await;
     assert_eq!(
-        session.next().await.unwrap(),
-        Some(Frame::Stdout(b"hello".to_vec()))
+        frames,
+        vec![ExecOutput::Stdout(b"hello".to_vec()), ExecOutput::Exited(0)]
     );
-    assert_eq!(session.next().await.unwrap(), Some(Frame::Exited(0)));
 
     client.destroy(computer_id()).await.unwrap();
     let refused = client
         .exec(
             computer_id(),
-            ExecRequest {
-                argv: vec!["echo".to_owned()],
-                uid: 0,
-                gid: 0,
-                env: BTreeMap::new(),
-                cwd: "/".to_owned(),
-                trace_id: None,
-            },
+            echo(),
+            futures::stream::empty().boxed(),
+            None,
         )
         .await
-        .unwrap_err();
+        .err()
+        .unwrap();
     assert_eq!(refused.code(), Some(ErrorCode::NotFound));
     assert_eq!(
         client.computer(computer_id()).await.unwrap_err().code(),
@@ -473,7 +419,7 @@ fn a_start_frame_gets_the_trace_id_only_while_it_stays_within_the_frame_limit() 
     stamp_trace_id(&mut small, Some(TRACE_ID.to_owned()));
     assert_eq!(small.trace_id.as_deref(), Some(TRACE_ID));
 
-    // A client's start frame exactly at the limit, which the WebSocket admits.
+    // A start frame exactly at the limit, which the gRPC adapter admits.
     let padding = MAX_FRAME_BYTES as usize - encoded_length(&request(0));
     let mut full = request(padding);
     assert_eq!(encoded_length(&full), MAX_FRAME_BYTES as usize);

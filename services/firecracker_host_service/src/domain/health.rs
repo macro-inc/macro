@@ -1,5 +1,5 @@
-//! Whether the host can take computers now: the answer of `GET /health`
-//! and of the `firecracker_host.ready` gauge.
+//! Whether the host can take computers now: `HostControl`'s status on the
+//! gRPC health service and the `firecracker_host.ready` gauge.
 
 use serde::Serialize;
 

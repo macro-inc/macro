@@ -10,7 +10,6 @@ use crate::{
 /// What the computer was sold, enforced by the agent: vCPUs and memory by
 /// the golden's shape and the VM's cgroup, disks by their files' sizes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerResources {
     /// Virtual CPUs.
@@ -31,7 +30,6 @@ pub struct ComputerResources {
 /// plane and the guest alone. It carries a device secret: never logged, and
 /// dropped from MMDS once macrod has used it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema), schema(value_type = Object))]
 #[serde(transparent)]
 pub struct EnrollmentDocument(pub serde_json::Value);
 
@@ -41,17 +39,16 @@ impl std::fmt::Debug for EnrollmentDocument {
     }
 }
 
-/// `PUT /v1/computers/{computer_id}`.
+/// `CreateComputer`.
 ///
 /// - Absent: restore a new VM from the golden of `image` and `resources`,
 ///   reusing a `/home` volume a lost VM left behind, then leave it
 ///   `running` or, when `start` is false, `stopped`.
 /// - Present with the same `controlPlaneId` and `generation`: answer it as
 ///   it is; the enrollment and power state are not touched (call
-///   `PUT /v1/computers/{computer_id}/enrollment` and the power actions for that).
+///   `SetEnrollment` and `Power` for that).
 /// - Present otherwise: [`crate::ErrorCode::GenerationMismatch`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct CreateComputer {
     /// Owner identity shared by control-plane replicas.
@@ -77,11 +74,10 @@ pub struct CreateComputer {
     pub return_when_resumed: bool,
 }
 
-/// `PUT /v1/computers/{computer_id}/enrollment`: a fresh enrollment for a guest whose
-/// pairing was never claimed. The agent records `pairing_id`, serves the
+/// `SetEnrollment`: a fresh enrollment for a guest whose pairing
+/// was never claimed. The agent records `pairing_id`, serves the
 /// document, and restarts the guest's enrollment when it is running.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SetEnrollment {
     /// Must equal the computer's; otherwise
@@ -93,8 +89,8 @@ pub struct SetEnrollment {
     pub enrollment: EnrollmentDocument,
 }
 
-/// `POST /v1/computers/{computer_id}/system-disk`: give the computer a fresh
-/// system disk (root drive) of `image`, keeping its `/home` volume, identity,
+/// `ReplaceSystemDisk`: give the computer a fresh system disk
+/// (root drive) of `image`, keeping its `/home` volume, identity,
 /// enrollment and pairing.
 ///
 /// The agent stops a running guest, puts the system disk of `image` in
@@ -113,7 +109,6 @@ pub struct SetEnrollment {
 /// A hibernated computer is refused ([`crate::ErrorCode::InvalidState`]):
 /// its memory belongs to its current disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct ReplaceSystemDisk {
     /// The image to boot from now on.
@@ -124,7 +119,6 @@ pub struct ReplaceSystemDisk {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, strum::Display, strum::AsRefStr,
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
 pub enum PowerState {
@@ -138,7 +132,7 @@ pub enum PowerState {
     Stopped,
 }
 
-/// A power action: `POST /v1/computers/{computer_id}/{action}`.
+/// A power action (`Power`).
 #[derive(
     Debug,
     Clone,
@@ -152,7 +146,6 @@ pub enum PowerState {
     strum::IntoStaticStr,
     strum::EnumString,
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum Action {
@@ -173,7 +166,6 @@ pub enum Action {
 /// What a VM uses right now, read from its cgroup. Absent unless it has a
 /// process (`running` or `paused`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
     /// Resident memory charged to the VM (cgroup `memory.current`), including
@@ -195,7 +187,6 @@ pub struct Usage {
 
 /// A computer as the agent holds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Computer {
     /// Computer this VM runs.
@@ -235,7 +226,6 @@ pub struct Computer {
 
 /// What the last launch started from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum LaunchSource {
     /// The golden snapshot (a purchase).
@@ -250,7 +240,6 @@ pub enum LaunchSource {
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::IntoStaticStr,
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
 pub enum DiskBackend {
@@ -263,7 +252,6 @@ pub enum DiskBackend {
 /// Phases of one launch, in milliseconds. A phase that did not run is
 /// absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchTimings {
     /// What it started from.

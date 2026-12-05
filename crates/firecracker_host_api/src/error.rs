@@ -1,4 +1,5 @@
-//! The error body of every non-2xx answer.
+//! Why a request failed: its code, which travels as the gRPC status's
+//! `ErrorInfo` reason (`firecracker_host_rpc`), and a message.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +16,6 @@ use serde::{Deserialize, Serialize};
     strum::Display,
     strum::IntoStaticStr,
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
 pub enum ErrorCode {
@@ -63,9 +63,8 @@ impl ErrorCode {
     }
 }
 
-/// The JSON body of an error answer.
+/// A failed request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 #[error("{code}: {message}")]
 pub struct ErrorResponse {

@@ -8,7 +8,6 @@ use crate::GuestImage;
 /// A golden snapshot's identity. A snapshot fixes vCPUs and memory, so each
 /// sold shape of each image has its own golden.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GoldenKey {
     /// Image name, e.g. `macro-box/2026-11-17`.
@@ -21,7 +20,6 @@ pub struct GoldenKey {
 
 /// Where a golden's build stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -35,7 +33,7 @@ pub enum GoldenState {
         /// When the snapshot was saved.
         created_at: DateTime<Utc>,
     },
-    /// The last build failed; `POST` `/v1/goldens` again to retry.
+    /// The last build failed; `BuildGolden` again to retry.
     Failed {
         /// Why, for logs.
         message: String,
@@ -44,7 +42,6 @@ pub enum GoldenState {
 
 /// One golden on the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GoldenImage {
     /// Image and shape.
@@ -55,7 +52,6 @@ pub struct GoldenImage {
 
 /// The pre-created network namespaces VMs run in, one per VM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct NetworkSlots {
     /// Slots on the host.
@@ -64,9 +60,8 @@ pub struct NetworkSlots {
     pub free: u32,
 }
 
-/// `GET /v1/host`.
+/// `GetHost`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HostInfo {
     /// Host name, for registration.
@@ -101,11 +96,10 @@ pub struct HostInfo {
     pub move_address: Option<String>,
 }
 
-/// `PUT /v1/host/limits`: the host's memory policy, set by the control
+/// `SetHostLimits`: the host's memory policy, set by the control
 /// plane; the agent keeps it across restarts. The squeeze bounds compare
 /// against the host's resident memory (`MemTotal - MemAvailable`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct HostLimits {
     /// `memory.max` of all VMs together: the hard ceiling.

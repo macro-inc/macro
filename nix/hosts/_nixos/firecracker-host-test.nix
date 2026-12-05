@@ -203,10 +203,7 @@ pkgs.testers.runNixOSTest {
           prefixLength = 24;
         }
       ];
-      environment.systemPackages = [
-        package
-        pkgs.curl
-      ];
+      environment.systemPackages = [ package ];
     };
     elsewhere = {
       networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
@@ -215,7 +212,6 @@ pkgs.testers.runNixOSTest {
           prefixLength = 24;
         }
       ];
-      environment.systemPackages = [ pkgs.curl ];
     };
   };
 
@@ -315,7 +311,11 @@ pkgs.testers.runNixOSTest {
         controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} host")
 
     with subtest("the API port is closed to everyone but the control plane"):
-        elsewhere.fail("curl --insecure --max-time 3 https://192.168.1.2:8444/v1/host")
+        # A TCP connect, not a call: a call fails at mTLS anyway, so it would
+        # not show whether the firewall let the connection through.
+        connect = "timeout 3 bash -c 'exec 3<>/dev/tcp/192.168.1.2/8444'"
+        controlPlane.succeed(connect)
+        elsewhere.fail(connect)
 
     with subtest("the health check answers, and restarts an agent that stops answering"):
         host.wait_until_succeeds("systemctl show -P Result firecracker-host-health | grep -qx success", timeout=180)
@@ -335,14 +335,15 @@ pkgs.testers.runNixOSTest {
             # The control plane's limits carry the sold /home sizes; the
             # agent is ready once the golden's snapshot holds an empty /home
             # of each.
-            curl = "curl --fail --silent --show-error --cert ${credentials}/client.crt --key ${credentials}/client.key --cacert /tmp/server.crt"
             controlPlane.succeed(
-                f"{curl} -X PUT -H 'content-type: application/json' https://192.168.1.2:8444/v1/host/limits"
-                " --data '{\"guestMemoryMaxBytes\": 2147483648, \"squeezeAboveBytes\": 68719476736, \"squeezeBelowBytes\": 103079215104, \"homeDiskGib\": [1]}'"
+                "echo '{\"guestMemoryMaxBytes\": 2147483648, \"squeezeAboveBytes\": 68719476736, \"squeezeBelowBytes\": 103079215104, \"homeDiskGib\": [1]}' > /tmp/limits.json"
             )
+            client("set-limits --request-file /tmp/limits.json")
             # The squeeze window (far above this VM's memory, so it never
             # squeezes) needs swap: ready only because zram is there.
-            controlPlane.wait_until_succeeds(f"{curl} https://192.168.1.2:8444/health", timeout=300)
+            controlPlane.wait_until_succeeds(
+                "firecracker-host client --endpoint ${endpoint} health", timeout=300
+            )
             golden = "tank/firecracker/goldens/test/1v-512m"
             snapshot = host.succeed(f"zfs list -H -t snapshot -o name -s createtxg {golden} | tail -n 1").strip()
             host.succeed(

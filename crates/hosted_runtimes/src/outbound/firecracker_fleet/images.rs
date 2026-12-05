@@ -5,6 +5,7 @@ use firecracker_host_api::{
     ErrorCode, GoldenKey, ImageFileDigest, ImageFileSource, ImageState, ReplaceSystemDisk,
     Sha256Digest, SourceUrl, StageImage,
 };
+use firecracker_host_rpc::HostControl as _;
 
 use super::{FirecrackerFleet, FirecrackerFleetError, host_resources};
 use crate::domain::ids::ComputerId;
@@ -130,8 +131,8 @@ impl HostImages for FirecrackerFleet {
             })
             .collect::<Result<Vec<_>, FirecrackerFleetError>>()?;
         let answer = self
-            .client
-            .stage_image(&StageImage {
+            .agent
+            .stage_image(StageImage {
                 image: image.image().clone(),
                 files,
             })
@@ -144,7 +145,7 @@ impl HostImages for FirecrackerFleet {
         image: &ImageVersion,
     ) -> Result<StagedImage, FirecrackerFleetError> {
         match self
-            .client
+            .agent
             .images()
             .await?
             .into_iter()
@@ -162,10 +163,10 @@ impl HostImages for FirecrackerFleet {
         image: &GuestImage,
     ) -> Result<SystemDiskState, FirecrackerFleetError> {
         let computer = self
-            .client
+            .agent
             .replace_system_disk(
                 computer_id,
-                &ReplaceSystemDisk {
+                ReplaceSystemDisk {
                     image: image.clone(),
                 },
             )
@@ -177,7 +178,7 @@ impl HostImages for FirecrackerFleet {
         &self,
         computer_id: ComputerId,
     ) -> Result<SystemDiskState, FirecrackerFleetError> {
-        Ok(disk_state(self.client.computer(computer_id).await?))
+        Ok(disk_state(self.agent.computer(computer_id).await?))
     }
 
     async fn golden(
@@ -187,7 +188,7 @@ impl HostImages for FirecrackerFleet {
     ) -> Result<GoldenState, FirecrackerFleetError> {
         let key = golden_key(image, shape)?;
         Ok(self
-            .client
+            .agent
             .goldens()
             .await?
             .into_iter()
@@ -201,7 +202,7 @@ impl HostImages for FirecrackerFleet {
         image: &GuestImage,
         shape: ComputerResources,
     ) -> Result<GoldenState, FirecrackerFleetError> {
-        let golden = self.client.build_golden(&golden_key(image, shape)?).await?;
+        let golden = self.agent.build_golden(golden_key(image, shape)?).await?;
         Ok(golden_state(golden.state))
     }
 }

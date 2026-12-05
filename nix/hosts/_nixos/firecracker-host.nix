@@ -139,7 +139,7 @@ in
       type = lib.types.port;
       # Also the default of infra/stacks/firecracker-host's `agentPort`.
       default = 8444;
-      description = "Agent API port.";
+      description = "Agent API port (gRPC over mTLS).";
     };
     apiSources = lib.mkOption {
       type = lib.types.listOf lib.types.str;

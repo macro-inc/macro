@@ -67,8 +67,8 @@ fn only_rows_with_a_connection_are_driven_and_built() {
     // The credentials are checked when the client is built.
     assert!(matches!(
         refusal(&fleets, &row()),
-        HostFleetsError::Firecracker(FirecrackerFleetError::Client(
-            firecracker_host_api::client::ClientError::Credentials(_)
+        HostFleetsError::Firecracker(FirecrackerFleetError::Connect(
+            macro_rpc::client::ConnectError::Credentials(_)
         ))
     ));
 }

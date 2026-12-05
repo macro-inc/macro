@@ -2,16 +2,17 @@
 
 The agent on each Firecracker host for Macro computers: restores computers from
 golden snapshots into jailed Firecracker processes and serves
-`crates/firecracker_host_api` over mTLS to `FirecrackerFleet`
-([hosted_runtimes](../../crates/hosted_runtimes/AGENTS.md)). Incus hosts don't
-run it. `src/domain/service/reconcile.rs` lists what each crash point leaves and
+`crates/firecracker_host_api` as gRPC (`crates/firecracker_host_rpc`, its only
+API) over mTLS on its one port (`listen`) to `FirecrackerFleet`
+([hosted_runtimes](../../crates/hosted_runtimes/AGENTS.md)) and
+`firecracker-host client`. Incus hosts don't run it. `src/domain/service/reconcile.rs` lists what each crash point leaves and
 how it is settled. Docs: [Firecracker
 computers](../../docs/architecture/firecracker-computers.md) and [its
 security](../../docs/architecture/firecracker-computers-security.md).
 
 ## Checks
 
-- `cargo test -p firecracker_host`
+- `cargo test -p firecracker_host` (with the gRPC contract test, `inbound/grpc/test.rs`)
 - After changing an operation's steps or recovery: `crash-harness/run.sh` on a
   Firecracker host ([crash harness](crash-harness/README.md)). A new step
   between two saves gets a `CrashPoint` and a harness case.
@@ -37,6 +38,8 @@ security](../../docs/architecture/firecracker-computers-security.md).
   the blocking pool, never an async worker.
 - The only swap is zram; any swap that can reach a disk fails the health check,
   stops the squeeze and sets `memory.swap.max` to 0.
+- Readiness is `grpc.health.v1`: each upkeep pass reports `HostControl` serving
+  only while the health checks pass (`firecracker-host client health`).
 - VMs live in `<unit>/vms` cgroups and outlive the agent: the unit needs
   `Delegate=yes`, `DelegateSubgroup=agent` and `KillMode=process`.
 - Config is one TOML file written by `nix/hosts/_nixos/firecracker-host.nix`;

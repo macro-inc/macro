@@ -1,6 +1,5 @@
-//! [`Fleet`] on one Firecracker host, through its host agent's
-//! [`HostClient`] (mTLS REST and the exec WebSocket): each computer is a
-//! microVM restored from the host's golden snapshot of its image and shape,
+//! [`Fleet`] on one Firecracker host, through its host agent's gRPC API
+//! (`firecracker_host_rpc`): each computer is a microVM restored from the host's golden snapshot of its image and shape,
 //! carrying its [`Enrollment`](crate::domain::enrollment::Enrollment) in MMDS
 //! ([`firecracker_host_api::mmds::ENROLLMENT_POINTER`]) until macrod has used it.
 //!
@@ -17,12 +16,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use firecracker_host_api::client::{ClientError, ExecOutput, HostClient, HostEndpoint};
-use firecracker_host_api::exec::{ExecRequest, Frame};
+use firecracker_host_api::exec::ExecRequest;
 use firecracker_host_api::{
     Action, Computer as HostComputer, ComputerResources as HostResources, CreateComputer,
     EnrollmentDocument, ErrorCode, HostLimits, PowerState, SetEnrollment,
 };
+use firecracker_host_rpc::client::HostRpcClient;
+use firecracker_host_rpc::{ExecInput, ExecOutput, ExecOutputStream, HostControl, HostRpcError};
+use futures::StreamExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::domain::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
@@ -72,7 +73,10 @@ pub struct FirecrackerFleetConfig {
 pub enum FirecrackerFleetError {
     /// The host agent refused the request, or could not be reached.
     #[error(transparent)]
-    Client(#[from] ClientError),
+    Client(#[from] HostRpcError),
+    /// The client could not be built (the endpoint or its TLS credentials).
+    #[error("host agent client: {0}")]
+    Connect(macro_rpc::client::ConnectError),
     /// Guest enrollment could not be prepared.
     #[error(transparent)]
     Enrollment(#[from] EnrollmentIssueError),
@@ -114,9 +118,6 @@ pub enum ExecFailure {
     /// The session ended before the program did.
     #[error("the exec session ended before the program")]
     SessionEnded,
-    /// The host sent a frame only a caller sends.
-    #[error("the host sent a caller frame")]
-    CallerFrame,
     /// The guest agent could not run the program, or lost it.
     #[error("{message}")]
     Failed {
@@ -142,9 +143,10 @@ impl FleetError for FirecrackerFleetError {
 
     fn is_permanent(&self) -> bool {
         match self {
-            Self::Client(ClientError::Credentials(_)) => true,
             Self::Client(error) => error.code().is_some_and(ErrorCode::is_permanent),
-            Self::Encode(_) | Self::Resources(_) | Self::HostMemory { .. } => true,
+            Self::Connect(_) | Self::Encode(_) | Self::Resources(_) | Self::HostMemory { .. } => {
+                true
+            }
             Self::Enrollment(_)
             | Self::EnrollmentMismatch { .. }
             | Self::Missing { .. }
@@ -168,32 +170,40 @@ pub enum ResourceOutOfRange {
 /// Computers as microVMs on one Firecracker host.
 #[derive(Debug, Clone)]
 pub struct FirecrackerFleet {
-    client: HostClient,
+    /// Shared behind an `Arc`: inline, its clients would make
+    /// [`ConfiguredFleet`](super::configured_fleet::ConfiguredFleet)
+    /// far larger than its other variant.
+    agent: Arc<HostRpcClient>,
     config: Arc<FirecrackerFleetConfig>,
 }
 
 impl FirecrackerFleet {
-    /// A fleet over the agent at `endpoint`. Makes no request.
+    /// A fleet over the agent at `endpoint`, each call bounded by
+    /// `request_timeout`. Makes no request.
     pub fn new(
-        endpoint: &HostEndpoint,
+        endpoint: &macro_rpc::client::Endpoint,
+        request_timeout: Duration,
         config: FirecrackerFleetConfig,
     ) -> Result<Self, FirecrackerFleetError> {
         Ok(Self {
-            client: HostClient::new(endpoint)?,
+            agent: Arc::new(
+                HostRpcClient::new(endpoint, request_timeout)
+                    .map_err(FirecrackerFleetError::Connect)?,
+            ),
             config: Arc::new(config),
         })
     }
 
-    /// A fleet over plain HTTP, for tests against a fake agent.
+    /// A fleet over plain HTTP/2 to `url`, for tests against a fake agent.
     #[cfg(test)]
-    pub(crate) fn over_plain_http(
-        url: &str,
-        config: FirecrackerFleetConfig,
-    ) -> Result<Self, FirecrackerFleetError> {
-        Ok(Self {
-            client: HostClient::over_plain_http(url)?,
+    pub(crate) fn over_plain_http(url: &str, config: FirecrackerFleetConfig) -> Self {
+        let channel = tonic::transport::Channel::from_shared(url.to_owned())
+            .expect("a test agent's URL")
+            .connect_lazy();
+        Self {
+            agent: Arc::new(HostRpcClient::over_channel(channel, Duration::from_secs(5))),
             config: Arc::new(config),
-        })
+        }
     }
 
     /// The computer, `None` when the host has no such VM.
@@ -201,7 +211,7 @@ impl FirecrackerFleet {
         &self,
         computer_id: ComputerId,
     ) -> Result<Option<HostComputer>, FirecrackerFleetError> {
-        match self.client.computer(computer_id).await {
+        match self.agent.computer(computer_id).await {
             Ok(computer) => Ok(Some(computer)),
             Err(error) if error.code() == Some(ErrorCode::NotFound) => Ok(None),
             Err(error) => Err(error.into()),
@@ -213,7 +223,7 @@ impl FirecrackerFleet {
         computer_id: ComputerId,
         action: Action,
     ) -> Result<(), FirecrackerFleetError> {
-        self.client.power(computer_id, action).await?;
+        self.agent.power(computer_id, action).await?;
         Ok(())
     }
 
@@ -253,18 +263,21 @@ impl FirecrackerFleet {
         argv: &[&str],
         user: u32,
     ) -> Result<GuestProcess<FirecrackerFleetError>, FirecrackerFleetError> {
-        let session = match self
-            .client
-            .exec(computer_id, exec_request(argv, user))
+        // The program's stdin, fed by the pump below. Its end is a
+        // half-close: the program runs on, with no deadline.
+        let (input, input_receiver) = tokio::sync::mpsc::channel::<ExecInput>(1);
+        let input_stream = tokio_stream::wrappers::ReceiverStream::new(input_receiver).boxed();
+        let output = match self
+            .agent
+            .exec(computer_id, exec_request(argv, user), input_stream, None)
             .await
         {
-            Ok(session) => session,
+            Ok(output) => output,
             Err(error) if error.code() == Some(ErrorCode::NotFound) => {
                 return Err(FirecrackerFleetError::Missing { computer_id });
             }
             Err(error) => return Err(error.into()),
         };
-        let (mut input, output) = session.split();
         let (stdin, mut stdin_source) = tokio::io::duplex(PIPE_BYTES);
         let (stdout_sink, stdout) = tokio::io::duplex(PIPE_BYTES);
         // The session outlives this call: its stdin pump and its exit wait run
@@ -289,18 +302,16 @@ impl FirecrackerFleet {
                         read = stdin_source.read(&mut buffer) => match read {
                             Ok(0) | Err(_) => break,
                             Ok(read) => {
-                                if input.write_stdin(buffer[..read].to_vec()).await.is_err() {
+                                let bytes = buffer[..read].to_vec();
+                                if input.send(ExecInput::Stdin(bytes)).await.is_err() {
                                     return;
                                 }
                             }
                         },
                     }
                 }
-                if input.close_stdin().await.is_ok() {
-                    // Keep the input half until the program ends: closing it
-                    // kills the program.
-                    end.await.ok();
-                }
+                // The program's stdin ends; it runs on until its exit.
+                input.send(ExecInput::CloseStdin).await.ok();
             },
             session_span.clone(),
         ));
@@ -345,28 +356,25 @@ impl FirecrackerFleet {
 /// Pump stdout to its pipe and keep a stderr tail until the program exits.
 async fn wait_for_exit(
     computer_id: ComputerId,
-    mut output: ExecOutput,
+    mut output: ExecOutputStream<HostRpcError>,
     mut stdout_sink: tokio::io::DuplexStream,
 ) -> Result<i32, FirecrackerFleetError> {
     let mut stderr_tail = Vec::new();
     let code = loop {
-        let Some(frame) = output.next().await? else {
+        let Some(frame) = output.next().await.transpose()? else {
             return Err(ExecFailure::SessionEnded.into());
         };
         match frame {
-            Frame::Stdout(bytes) => {
+            ExecOutput::Stdout(bytes) => {
                 // A reader that went away does not stop the program.
                 stdout_sink.write_all(&bytes).await.ok();
             }
-            Frame::Stderr(bytes) => {
+            ExecOutput::Stderr(bytes) => {
                 let room = STDERR_TAIL_BYTES.saturating_sub(stderr_tail.len());
                 stderr_tail.extend_from_slice(&bytes[..bytes.len().min(room)]);
             }
-            Frame::Exited(code) => break code,
-            Frame::Failed(message) => return Err(ExecFailure::Failed { message }.into()),
-            Frame::Start(_) | Frame::Stdin(_) | Frame::CloseStdin => {
-                return Err(ExecFailure::CallerFrame.into());
-            }
+            ExecOutput::Exited(code) => break code,
+            ExecOutput::Failed(message) => return Err(ExecFailure::Failed { message }.into()),
         }
     };
     drop(stdout_sink);
@@ -471,10 +479,10 @@ impl Fleet for FirecrackerFleet {
             }
             let enrollment = enrollment.issue().await?;
             // The agent restarts the enrollment of a running guest itself.
-            self.client
+            self.agent
                 .set_enrollment(
                     computer.id,
-                    &SetEnrollment {
+                    SetEnrollment {
                         generation,
                         pairing_id: enrollment.pairing_id,
                         enrollment: EnrollmentDocument(serde_json::to_value(&enrollment)?),
@@ -500,10 +508,10 @@ impl Fleet for FirecrackerFleet {
         let enrollment = enrollment.issue().await?;
         let image = self.config.images.for_enrollment(&enrollment).clone();
         let created = self
-            .client
+            .agent
             .create(
                 computer.id,
-                &CreateComputer {
+                CreateComputer {
                     control_plane_id: self.config.control_plane_id.clone(),
                     generation,
                     pairing_id: enrollment.pairing_id,
@@ -550,7 +558,7 @@ impl Fleet for FirecrackerFleet {
 
     #[tracing::instrument(name = "firecracker_fleet.destroy", skip_all, fields(%computer_id, host = %self.config.host_name), err)]
     async fn destroy(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        match self.client.destroy(computer_id).await {
+        match self.agent.destroy(computer_id).await {
             Err(error) if error.code() == Some(ErrorCode::NotFound) => Ok(()),
             result => Ok(result?),
         }
@@ -558,7 +566,7 @@ impl Fleet for FirecrackerFleet {
 
     #[tracing::instrument(name = "firecracker_fleet.clear_enrollment", skip_all, fields(%computer_id, host = %self.config.host_name), err)]
     async fn clear_enrollment(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        match self.client.clear_enrollment(computer_id).await {
+        match self.agent.clear_enrollment(computer_id).await {
             Err(error) if error.code() == Some(ErrorCode::NotFound) => Ok(()),
             result => Ok(result?),
         }
@@ -575,7 +583,7 @@ impl Fleet for FirecrackerFleet {
 
     #[tracing::instrument(name = "firecracker_fleet.instances", skip_all, fields(host = %self.config.host_name, count = tracing::field::Empty), err)]
     async fn instances(&self) -> Result<Vec<FleetInstance>, FirecrackerFleetError> {
-        let result = self.client.computers().await;
+        let result = self.agent.computers().await;
         reachable(
             self.config.host_name.as_str(),
             Inventory::Computers,
@@ -598,7 +606,7 @@ impl Fleet for FirecrackerFleet {
 
     #[tracing::instrument(name = "firecracker_fleet.host", skip_all, fields(host = %self.config.host_name), err)]
     async fn host(&self) -> Result<HostRegistration, FirecrackerFleetError> {
-        let result = self.client.host().await;
+        let result = self.agent.host().await;
         reachable(
             self.config.host_name.as_str(),
             Inventory::Host,
@@ -622,15 +630,18 @@ impl Fleet for FirecrackerFleet {
     /// enforces and each of this control plane's guests' use.
     #[tracing::instrument(name = "firecracker_fleet.memory", skip_all, fields(host = %self.config.host_name, resident_memory_mib = tracing::field::Empty, guests = tracing::field::Empty), err)]
     async fn memory(&self) -> Result<HostMemory, FirecrackerFleetError> {
-        let host = self.client.host().await;
+        // Before asking the host: a start admitted meanwhile must postdate
+        // the reading, or the report clears it although the reading does
+        // not include it.
+        let measured_at = chrono::Utc::now();
+        let host = self.agent.host().await;
         reachable(
             self.config.host_name.as_str(),
             Inventory::Host,
             host.is_ok(),
         );
         let host = host?;
-        let measured_at = chrono::Utc::now();
-        let computers = self.client.computers().await;
+        let computers = self.agent.computers().await;
         reachable(
             self.config.host_name.as_str(),
             Inventory::Computers,
@@ -681,8 +692,8 @@ impl Fleet for FirecrackerFleet {
     #[tracing::instrument(name = "firecracker_fleet.set_host_limits", skip_all, fields(host = %self.config.host_name), err)]
     async fn set_host_limits(&self, limits: HostAgentLimits) -> Result<(), FirecrackerFleetError> {
         let bytes = |mib: u64| mib.saturating_mul(BYTES_PER_MIB);
-        self.client
-            .set_host_limits(&HostLimits {
+        self.agent
+            .set_host_limits(HostLimits {
                 guest_memory_max_bytes: bytes(limits.guest_memory_max_mib),
                 squeeze_above_bytes: Some(bytes(limits.squeeze_above_mib)),
                 squeeze_below_bytes: Some(bytes(limits.squeeze_below_mib)),

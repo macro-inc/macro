@@ -1,74 +1,98 @@
+use firecracker_host_api::Usage;
+
 use super::*;
 
 const MIB: u64 = 1024 * 1024;
 
-fn host_info(limits: serde_json::Value) -> serde_json::Value {
-    json!({
-        "name": "microvm-profile-1",
-        "firecrackerVersion": "v1.18.0",
-        "cpus": 32,
-        "memoryTotalBytes": 128u64 * 1024 * MIB,
-        "memoryAvailableBytes": 100u64 * 1024 * MIB,
-        "guestResidentMemoryBytes": 20u64 * 1024 * MIB,
-        "ksmSharedBytes": 0,
-        "limits": limits,
-        "networkSlots": {"total": 128, "free": 120},
-        "images": ["macro-box/2026-11-17"],
-        "goldens": []
-    })
+fn host_info(limits: Option<HostLimits>) -> HostInfo {
+    HostInfo {
+        name: "microvm-profile-1".to_owned(),
+        firecracker_version: "v1.18.0".to_owned(),
+        agent_version: None,
+        limits,
+        cpus: 32,
+        memory_total_bytes: 128 * 1024 * MIB,
+        memory_available_bytes: 100 * 1024 * MIB,
+        guest_resident_memory_bytes: 20 * 1024 * MIB,
+        ksm_shared_bytes: 0,
+        network_slots: NetworkSlots {
+            total: 128,
+            free: 120,
+        },
+        images: vec![GuestImage::try_new("macro-box/2026-11-17").unwrap()],
+        goldens: vec![],
+        move_address: None,
+    }
 }
 
 fn guest(
-    computer_id: &str,
+    computer_id: u128,
     control_plane_id: &str,
-    state: &str,
-    usage: serde_json::Value,
-) -> serde_json::Value {
-    json!({
-        "computerId": computer_id,
-        "controlPlaneId": control_plane_id,
-        "generation": 1,
-        "pairingId": "00000000-0000-0000-0000-000000000001",
-        "image": "macro-box/2026-11-17",
-        "role": "person",
-        "resources": {"vcpus": 4, "memoryMib": 8192, "rootDiskGib": 32, "homeDiskGib": 68},
-        "state": state,
-        "restorePending": false,
-        "enrollmentPresent": false,
-        "createdAt": "2026-11-17T12:00:00Z",
-        "usage": usage
-    })
+    state: PowerState,
+    usage: Option<Usage>,
+) -> HostComputer {
+    HostComputer {
+        computer_id: ComputerId::new_from_uuid(Uuid::from_u128(computer_id)),
+        control_plane_id: ControlPlaneId::try_new(control_plane_id).unwrap(),
+        generation: EnrollmentGeneration::new(1),
+        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+        image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
+        previous_image: None,
+        role: ComputerRole::Person,
+        resources: HostResources {
+            vcpus: 4,
+            memory_mib: 8192,
+            root_disk_gib: 32,
+            home_disk_gib: 68,
+        },
+        state,
+        enrollment_present: false,
+        created_at: "2026-11-17T12:00:00Z".parse().unwrap(),
+        usage,
+        restore_pending: false,
+        last_launch: None,
+    }
 }
 
 #[tokio::test]
 async fn memory_is_the_hosts_resident_memory_its_limits_and_this_control_planes_guests() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/v1/host"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(host_info(json!({
-            "guestMemoryMaxBytes": 1000 * MIB,
-            "squeezeAboveBytes": 700 * MIB,
-            "squeezeBelowBytes": 800 * MIB,
-            "homeDiskGib": [68, 168]
-        }))))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/v1/computers"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+    let (fleet, _agent) = serve(Agent {
+        host: Some(Ok(host_info(Some(HostLimits {
+            guest_memory_max_bytes: 1000 * MIB,
+            squeeze_above_bytes: Some(700 * MIB),
+            squeeze_below_bytes: Some(800 * MIB),
+            home_disk_gib: vec![68, 168],
+        })))),
+        computers: Some(Ok(vec![
             guest(
-                "01900000-0000-7000-8000-000000000001",
+                0x0190_0000_0000_7000_8000_0000_0000_0001,
                 "test-a",
-                "running",
-                json!({"residentMemoryBytes": 900 * MIB, "privateMemoryBytes": 600 * MIB, "swapBytes": 100 * MIB, "cpuUsageMicroseconds": 42})
+                PowerState::Running,
+                Some(Usage {
+                    resident_memory_bytes: 900 * MIB,
+                    private_memory_bytes: 600 * MIB,
+                    swap_bytes: Some(100 * MIB),
+                    cpu_usage_microseconds: 42,
+                }),
             ),
-            guest("01900000-0000-7000-8000-000000000002", "test-a", "hibernated", json!(null)),
-            guest("01900000-0000-7000-8000-000000000003", "someone-else", "running", json!(null)),
-        ])))
-        .mount(&server)
-        .await;
+            guest(
+                0x0190_0000_0000_7000_8000_0000_0000_0002,
+                "test-a",
+                PowerState::Hibernated,
+                None,
+            ),
+            guest(
+                0x0190_0000_0000_7000_8000_0000_0000_0003,
+                "someone-else",
+                PowerState::Running,
+                None,
+            ),
+        ])),
+        ..Default::default()
+    })
+    .await;
 
-    let memory = fleet(&server).memory().await.unwrap();
+    let memory = fleet.memory().await.unwrap();
 
     // 128 GiB total, 100 GiB available.
     assert_eq!(memory.report.resident_memory_mib, 28 * 1024);
@@ -107,45 +131,37 @@ async fn memory_is_the_hosts_resident_memory_its_limits_and_this_control_planes_
 #[tokio::test]
 async fn a_host_never_given_limits_or_given_only_a_ceiling_reports_none() {
     for limits in [
-        json!(null),
-        json!({"guestMemoryMaxBytes": 1000 * MIB, "homeDiskGib": [68]}),
+        None,
+        Some(HostLimits {
+            guest_memory_max_bytes: 1000 * MIB,
+            squeeze_above_bytes: None,
+            squeeze_below_bytes: None,
+            home_disk_gib: vec![68],
+        }),
     ] {
-        let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/v1/host"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(host_info(limits.clone())))
-            .mount(&server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path("/v1/computers"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-            .mount(&server)
-            .await;
+        let (fleet, _agent) = serve(Agent {
+            host: Some(Ok(host_info(limits.clone()))),
+            computers: Some(Ok(vec![])),
+            ..Default::default()
+        })
+        .await;
         assert_eq!(
-            fleet(&server).memory().await.unwrap().limits,
+            fleet.memory().await.unwrap().limits,
             HostLimitsState::Enforced(None),
-            "{limits}"
+            "{limits:?}"
         );
     }
 }
 
 #[tokio::test]
 async fn limits_are_put_in_bytes() {
-    let server = MockServer::start().await;
-    Mock::given(method("PUT"))
-        .and(path("/v1/host/limits"))
-        .and(body_partial_json(json!({
-            "guestMemoryMaxBytes": 1000 * MIB,
-            "squeezeAboveBytes": 700 * MIB,
-            "squeezeBelowBytes": 800 * MIB,
-            "homeDiskGib": [68, 168]
-        })))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&server)
-        .await;
+    let (fleet, agent) = serve(Agent {
+        set_host_limits: Some(Ok(())),
+        ..Default::default()
+    })
+    .await;
 
-    fleet(&server)
+    fleet
         .set_host_limits(HostAgentLimits {
             guest_memory_max_mib: 1000,
             squeeze_above_mib: 700,
@@ -154,4 +170,14 @@ async fn limits_are_put_in_bytes() {
         })
         .await
         .unwrap();
+
+    assert_eq!(
+        agent.calls(),
+        vec![Call::SetHostLimits(HostLimits {
+            guest_memory_max_bytes: 1000 * MIB,
+            squeeze_above_bytes: Some(700 * MIB),
+            squeeze_below_bytes: Some(800 * MIB),
+            home_disk_gib: vec![68, 168],
+        })]
+    );
 }
