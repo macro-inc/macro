@@ -153,3 +153,28 @@ fn a_handle_read_back_from_an_option_object_reports_every_class_it_may_be() {
         analysis.free
     );
 }
+
+#[test]
+fn only_what_the_sdk_takes_goes_where_the_table_says_opaque() {
+    // A knob's `value` is data for one knob type and a handle for another,
+    // so the table reads it as opaque: anything an SDK method takes fits,
+    // a promise does not.
+    let knob = |value: &str| {
+        format!(
+            "export async function main({{ macro }}: CodeContext) {{
+  const triage = macro.channels.byId('c-2');
+  const routine: RoutineOptions = {{
+    name: 'r',
+    trigger: {{ type: 'once', at: '2027-01-01' }},
+    steps: [{{ type: 'code', title: 't', summary: 's', sentence: 'x', source: 'y', knobs: [{{ type: 'entity', name: 'c', label: 'C', value: {value} }}] }}],
+  }};
+  await macro.routines.create(routine);
+  return {{ data: null }};
+}}
+"
+        )
+    };
+    assert_eq!(codes(&knob("{ type: 'channel', entity: triage }")), Vec::<ErrorCode>::new());
+    assert_eq!(codes(&knob("'text'")), Vec::<ErrorCode>::new());
+    assert_eq!(codes(&knob("triage.name()")), vec![ErrorCode::Mixed]);
+}
