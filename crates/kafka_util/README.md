@@ -30,7 +30,11 @@ record synchronously (`commit_handled`).
   partition with no committed offset yet, a `Latest` group resumes at the
   partition's end instead: a member killed, losing the partition or stopping
   before its first mark there is committed skips what it received. Committing
-  that mark at once keeps the window as short as committing each record did.
+  that mark at once shortens the window, which stays open until a commit for
+  that partition succeeds: usually one round trip. A partition's first-mark
+  commit is tried once per assignment: if the broker refuses it, later marks
+  there wait for the next commit, the timer's or another partition's first-mark
+  commit (each commits every partition's marks).
 - No caller sees a timer, first-mark, revocation or close commit. `StatisticsContext` logs
   one the broker refuses ("Kafka refused a commit of marked records"), naming
   up to ten refused partitions. A close commit's result can go unlogged:
