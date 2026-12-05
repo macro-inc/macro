@@ -123,6 +123,7 @@ import {
   StageMenuItems,
 } from '../components/stage-context-menu';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
+import { selectionAnnouncement, slideName } from '../core/announce';
 import { caretSegment, positionAt, selectionQuads } from '../core/caret';
 import {
   equationAt,
@@ -449,6 +450,14 @@ export function PptxEditor() {
   const focusInput = () => input?.focus({ preventScroll: true });
   const focusStage = () => stage?.focus({ preventScroll: true });
   const refocus = () => (editor.editing() ? focusInput() : focusStage());
+  /** The stage's accessible name: the slide (or layout) being edited. */
+  const stageName = () =>
+    slideName(
+      session.slideIndex(),
+      session.outline()?.slides.length ?? 0,
+      session.currentSlide()?.title,
+      masterActive() ? 'Layout' : 'Slide'
+    );
   /**
    * The editor control focused last (the ribbon button, thumbnail or stage a
    * dialog or the show was opened from); closing them returns focus there.
@@ -2711,6 +2720,9 @@ export function PptxEditor() {
                         tabIndex={0}
                         data-testid="pptx-stage"
                         data-pptx-region="stage"
+                        role="application"
+                        aria-roledescription="slide"
+                        aria-label={stageName()}
                         data-owns-arrow-keys
                         class="absolute inset-0 outline-none"
                         classList={{
@@ -3265,6 +3277,15 @@ export function PptxEditor() {
               />
             )}
           </Show>
+          {/* Screen readers hear the selection, or the slide with none. */}
+          <div
+            class="sr-only"
+            role="status"
+            aria-live="polite"
+            data-testid="pptx-announcer"
+          >
+            {selectionAnnouncement(editor.selection(), stageName())}
+          </div>
           <div
             class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
             data-testid="pptx-status-bar"
