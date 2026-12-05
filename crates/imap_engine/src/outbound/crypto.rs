@@ -34,11 +34,17 @@ impl KmsCipher {
         }
     }
 }
+/// KMS logs the encryption context in plaintext, and a Macro user id contains an
+/// email address, so the owner is bound by its SHA-256 digest.
 fn context(id: Uuid, owner: &str) -> HashMap<String, String> {
+    let owner_digest: String = Sha256::digest(owner.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
     HashMap::from([
         ("purpose".into(), "imap-credentials-v1".into()),
         ("object_id".into(), id.to_string()),
-        ("user_id".into(), owner.into()),
+        ("owner_sha256".into(), owner_digest),
     ])
 }
 #[async_trait::async_trait]

@@ -50,8 +50,9 @@ reached the terminator. Once the engine reported an outcome (Confirming), the
 worker only reads provider state.
 Engine promotion retains the separate durable SMTP submission outcome.
 
-Passwords are encrypted with a dedicated KMS key and encryption context bound to
-the owner, link and credential purpose. They are absent from ordinary email link
+Passwords are encrypted with a dedicated KMS key and an encryption context bound to
+the owner's digest (KMS logs the context, and a user id holds an address), the
+link and the credential purpose. They are absent from ordinary email link
 models, settings responses and logs. Disconnect removes credentials and provider state;
 old notifications and receipts cannot revive the link.
 
@@ -393,7 +394,8 @@ Scoped-read plans were measured for the indexed binding/owner lookup for both sn
 Per endpoint/login and replica, at most three pooled command sessions may be
 in flight, shared across links and reconnect generations. Reusable sockets stay
 link/generation-fenced; another scope's idle sockets are closed before a new
-dial. Global idle retention remains 64 sockets. Saturation returns AccountBusy
+dial. Idle retention is 64 sockets in total and 16 per host, so idle sockets
+cannot hold a host's connection budget. Saturation returns AccountBusy
 promptly. Eligible reads and pre-write Apply operations retry once after one
 second with their global slot and snapshot already released; continued contention
 then surfaces as a local busy failure.

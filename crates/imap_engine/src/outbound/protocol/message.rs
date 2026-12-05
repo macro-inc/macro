@@ -48,14 +48,11 @@ impl ProtocolTransport {
                 .uid_fetch(uid.to_string(), query)
                 .await
                 .map_err(|e| imap_error(e, false))?
-                .take(2)
+                .take(1001)
                 .try_collect::<Vec<_>>()
                 .await
                 .map_err(|e| imap_error(e, false))?;
-            if fetched.len() > 1 {
-                return Err(Error::ConnectionUnavailable);
-            }
-            let result = if let Some(item) = fetched.first() {
+            let result = if let Some(item) = super::fetched_uid(&fetched, wire_uid) {
                 Some(RemoteMessage {
                     gmail_labels: native
                         .get(&wire_uid)

@@ -51,6 +51,7 @@ async fn graceful_restart_releases_both_leases_before_their_expiry(pool: PgPool)
         unreadable: Default::default(),
         largest_range: Default::default(),
         stale: Default::default(),
+        fenced_health_saves: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: AtomicU32::new(0),

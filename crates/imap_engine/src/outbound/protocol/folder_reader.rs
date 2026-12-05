@@ -491,9 +491,10 @@ impl FolderReader for ProtocolFolderReader {
     ) -> Result<Vec<CatalogFolder>, Error> {
         let mut catalog = ProtocolTransport::list_folders(&mut self.session).await?;
         let gmail_plan = if self.caps.gmail {
-            gmail::all_path(&mut self.session)
-                .await?
-                .map(|path| gmail::Plan::new(&catalog, path))
+            let paths = gmail::special_paths(&mut self.session).await?;
+            paths
+                .all
+                .map(|all| gmail::Plan::new(&catalog, all, paths.starred.as_deref()))
         } else {
             None
         };

@@ -31,6 +31,8 @@ pub(crate) struct MemoryRepository {
     pub(crate) largest_range: std::sync::atomic::AtomicUsize,
     /// Locations whose flags a reply left stale, by (folder, UIDVALIDITY, UID).
     pub(crate) stale: std::sync::Mutex<BTreeSet<(FolderId, u32, u32)>>,
+    /// Health saves that a concurrent preference write fences.
+    pub(crate) fenced_health_saves: std::sync::atomic::AtomicU32,
 }
 impl Default for MemoryRepository {
     fn default() -> Self {
@@ -53,6 +55,7 @@ impl Default for MemoryRepository {
             unreadable: Default::default(),
             largest_range: Default::default(),
             stale: Default::default(),
+            fenced_health_saves: Default::default(),
         }
     }
 }
@@ -191,6 +194,13 @@ impl Repository for MemoryRepository {
     }
     async fn save_health(&self, account: &mut Account) -> Result<(), Error> {
         account.lease_id.ok_or(Error::Conflict)?;
+        if self
+            .fenced_health_saves
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            return Err(Error::Conflict);
+        }
         let small = account.state.small_state();
         let mut state = self.state.lock().unwrap();
         let AccountState {

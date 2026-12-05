@@ -492,3 +492,15 @@ async fn recipient_refusal_preserves_its_position_and_never_submits_to_accepted_
         })
     );
 }
+
+#[tokio::test]
+async fn a_bare_reply_code_completes_the_reply() {
+    let (mut client, mut server) = tokio::io::duplex(1024);
+    server
+        .write_all(b"250\r\n250-first\r\n250\r\n354 go ahead\r\n")
+        .await
+        .unwrap();
+    assert_eq!(response(&mut client).await.unwrap().0, 250);
+    assert_eq!(response(&mut client).await.unwrap().0, 250);
+    assert_eq!(response(&mut client).await.unwrap().0, 354);
+}

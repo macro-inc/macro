@@ -12,6 +12,18 @@ pub(super) struct Command {
     idle_since: Instant,
     permit: Option<tokio::sync::OwnedSemaphorePermit>,
     endpoint_key: String,
+    /// The server host, whose connection budget this idle socket holds.
+    host: String,
+}
+
+/// Idle sockets kept in total, and per host: each holds one of the host's 200
+/// connection permits, 150 of which IDLE watches may take, so idle sockets of
+/// other logins must not leave a cold command nothing to dial with.
+const IDLE_COMMANDS: usize = 64;
+const IDLE_COMMANDS_PER_HOST: usize = 16;
+
+fn may_pool(idle_total: usize, idle_on_host: usize) -> bool {
+    idle_total < IDLE_COMMANDS && idle_on_host < IDLE_COMMANDS_PER_HOST
 }
 impl Deref for Command {
     type Target = Session<Stream>;
@@ -125,6 +137,7 @@ impl ProtocolTransport {
             idle_since: now,
             permit: Some(permit),
             endpoint_key,
+            host: c.imap.endpoint.host.to_ascii_lowercase(),
         })
     }
     pub(super) async fn return_command(&self, c: &Credentials, mut connection: Command) {
@@ -142,8 +155,14 @@ impl ProtocolTransport {
             !sessions.is_empty()
         });
         // Retain the three bounded account sessions without replacing a spare
-        // during concurrent returns. The global idle socket cap stays at 64.
-        if pool.values().map(Vec::len).sum::<usize>() < 64 {
+        // during concurrent returns, within the total and per-host idle caps.
+        let idle_total = pool.values().map(Vec::len).sum::<usize>();
+        let idle_on_host = pool
+            .values()
+            .flatten()
+            .filter(|session| session.host == connection.host)
+            .count();
+        if may_pool(idle_total, idle_on_host) {
             pool.entry(key).or_default().push(connection);
         }
         // Publish the reusable socket before waking a queued command. Otherwise

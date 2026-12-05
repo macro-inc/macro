@@ -1108,6 +1108,67 @@ async fn owner_settings_survive_refusal_and_reconnect_fences_stale_edit(pool: Pg
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_health_write_checks_its_lease_when_it_writes_not_when_its_transaction_began(
+    pool: PgPool,
+) {
+    schema(&pool).await;
+    let repo = PgRepository::new(pool.clone());
+    let link = Uuid::now_v7();
+    let binding = Binding {
+        link_id: link,
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
+    };
+    sqlx::query!(
+        r#"
+        INSERT INTO email_links (id, macro_id, provider)
+            VALUES ($1, 'lease-owner', 'IMAP')
+        "#,
+        link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let v = Uuid::now_v7();
+    repo.put_verification(VerifiedAccount {
+        verification: Verification {
+            id: v,
+            expires_at: Utc::now() + Duration::minutes(15),
+        },
+        user_id: "lease-owner".into(),
+        ciphertext: vec![2],
+        consumed_by: None,
+    })
+    .await
+    .unwrap();
+    repo.connect(binding, "lease-owner", Some(vec![3]), v)
+        .await
+        .unwrap();
+    let account = repo.acquire(binding).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query_scalar!(r#"SELECT now() AS "started!""#)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    // The lease ends after this transaction began but before its write.
+    sqlx::query!(
+        r#"
+        UPDATE imap_accounts
+        SET lease_until = clock_timestamp()
+        WHERE link_id = $1
+        "#,
+        link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        PgRepository::write_health(&mut tx, &account).await,
+        Err(Error::Conflict)
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn replicas_preserve_full_owned_capacity_and_only_fill_unowned_slots(pool: PgPool) {
     schema(&pool).await;
     sqlx::query!(

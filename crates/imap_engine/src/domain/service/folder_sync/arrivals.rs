@@ -116,11 +116,15 @@ impl Engine {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>();
-        let drafts = if sent_ids.is_empty() {
+        let mut drafts = if sent_ids.is_empty() {
             BTreeMap::new()
         } else {
             self.repository.sent_drafts(account, &sent_ids).await?
         };
+        // A draft names its own Message-ID. Only one that reached SMTP admission
+        // can own a Sent copy; an editable draft reusing a sent message's id must
+        // not be marked accepted without contacting SMTP.
+        drafts.retain(|_, (_, draft)| draft.submission.is_some());
         for item in &mut parsed {
             let sent = sent_folder
                 || item

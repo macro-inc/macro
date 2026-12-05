@@ -2,6 +2,18 @@ mod fleet;
 use super::*;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
+#[test]
+fn the_kms_context_binds_the_owner_without_logging_their_address() {
+    let id = Uuid::from_u128(7);
+    let context = context(id, "macro|owner@example.com");
+    assert!(context.values().all(|value| !value.contains('@')));
+    assert_eq!(context, super::context(id, "macro|owner@example.com"));
+    assert_ne!(
+        context["owner_sha256"],
+        super::context(id, "macro|other@example.com")["owner_sha256"]
+    );
+}
+
 #[tokio::test]
 async fn kms_decrypt_distinguishes_unreadable_ciphertext_from_service_outages() {
     for (code, status, expected) in [

@@ -58,6 +58,7 @@ async fn a_planned_idle_restart_stays_stable_and_rearms_without_rescanning() {
         unreadable: Default::default(),
         largest_range: Default::default(),
         stale: Default::default(),
+        fenced_health_saves: Default::default(),
     });
     let idle = Arc::new(IdleWorkControl {
         entries: Default::default(),
@@ -176,6 +177,7 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
         unreadable: Default::default(),
         largest_range: Default::default(),
         stale: Default::default(),
+        fenced_health_saves: Default::default(),
     });
     let idle = Arc::new(IdleWorkControl {
         entries: Default::default(),

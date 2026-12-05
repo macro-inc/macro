@@ -341,6 +341,7 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
         unreadable: Default::default(),
         largest_range: Default::default(),
         stale: Default::default(),
+        fenced_health_saves: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: AtomicU32::new(0),
@@ -686,4 +687,18 @@ async fn a_pooled_connection_can_read_more_than_512_mib_across_bounded_commands(
     }
     assert_eq!(maximum.load(Ordering::SeqCst), 1);
     server.abort();
+}
+
+#[test]
+fn idle_sockets_of_one_host_leave_its_connection_budget_for_cold_commands() {
+    assert!(super::may_pool(0, 0));
+    assert!(super::may_pool(30, 15));
+    assert!(
+        !super::may_pool(30, 16),
+        "one host keeps at most 16 idle sockets"
+    );
+    assert!(
+        !super::may_pool(64, 0),
+        "all hosts keep at most 64 idle sockets"
+    );
 }

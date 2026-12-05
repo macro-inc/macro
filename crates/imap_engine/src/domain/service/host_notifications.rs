@@ -96,6 +96,8 @@ impl Engine {
             let pending = match result {
                 Ok(HintOutcome::NotPending | HintOutcome::Acknowledged) => false,
                 Ok(HintOutcome::Pending | HintOutcome::Busy | HintOutcome::Unavailable) => true,
+                // A preference write can fence the ACK without retiring this owner.
+                Err(Error::Conflict) if self.repository.holds_owner(binding, owner).await? => true,
                 Err(Error::Conflict | Error::Forbidden | Error::NotFound) => {
                     return Ok(());
                 }

@@ -101,9 +101,10 @@ pub(super) async fn response<S: ResponseReader>(s: &mut S) -> Result<(u16, Vec<u
         }
         expected = Some(code);
         lines.extend_from_slice(&bytes);
-        match rest.first() {
-            Some(b' ') => return Ok((code, lines)),
-            Some(b'-') => {}
+        match rest {
+            // RFC 5321 4.2: a reply may be the bare code with no text.
+            [b' ', ..] | b"\r\n" => return Ok((code, lines)),
+            [b'-', ..] => {}
             _ => return Err(Error::ConnectionUnavailable),
         }
     }

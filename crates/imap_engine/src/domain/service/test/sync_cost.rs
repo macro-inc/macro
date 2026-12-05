@@ -204,6 +204,38 @@ async fn the_sent_copy_of_a_macro_send_takes_the_draft_id() {
     assert!(state.messages[&id].is_sent);
 }
 
+#[tokio::test]
+async fn an_editable_draft_reusing_a_sent_message_id_stays_unsent() {
+    let f = fixture(inbox(0).folder("sent", "Sent", FolderRole::Sent));
+    let id = accepted_pending_copy(&f, Uuid::from_u128(2), false).await;
+    {
+        let mut state = f.repository.state.lock().unwrap();
+        let draft = state.drafts.get_mut(&id).unwrap();
+        draft.draft.is_draft = true;
+        draft.submission = None;
+        draft.sent_copy_pending = false;
+        draft.frozen_content = None;
+    }
+    f.server.with(|s| {
+        let mut copy = FakeMessage::numbered(1);
+        copy.header =
+            b"Message-ID: <synthetic-copy@example.net>\r\nSubject: Synthetic message\r\n\r\n"
+                .to_vec();
+        s.append("Sent", copy);
+    });
+    f.sync().await;
+    let state = f.repository.state.lock().unwrap();
+    assert_eq!(state.drafts[&id].submission, None);
+    assert!(state.drafts[&id].draft.is_draft);
+    assert!(
+        !state
+            .locations
+            .iter()
+            .any(|l| l.folder_id == FolderId::from("sent") && l.message_id == id),
+        "the Sent copy must not take an editable draft's id"
+    );
+}
+
 async fn accepted_pending_copy(f: &Fixture, correlation: Uuid, corrupt: bool) -> MessageId {
     let draft: Draft = f
         .engine
@@ -314,6 +346,32 @@ async fn quiet_sync_does_not_bypass_a_pending_hints_retry_backoff() {
     tokio::time::advance(std::time::Duration::from_secs(10)).await;
     assert!(futures::poll!(&mut retries).is_pending());
     assert_eq!(f.notifier.0.lock().unwrap().len(), 1);
+    assert!(!f.repository.state.lock().unwrap().notification_pending);
+    stopped.cancel();
+    retries.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fenced_hint_ack_retries_while_the_owner_still_holds_the_account() {
+    let f = fixture(inbox(2));
+    // The callback fails during the sync, so the hint stays pending.
+    f.notifier.1.store(1, Ordering::Release);
+    f.sync().await;
+    assert!(f.repository.state.lock().unwrap().notification_pending);
+    f.repository.fenced_health_saves.store(1, Ordering::Release);
+    let stopped = tokio_util::sync::CancellationToken::new();
+    let changed = Arc::new(tokio::sync::Notify::new());
+    let retries = f
+        .engine
+        .retry_host_hints(f.binding, Uuid::now_v7(), &stopped, &changed);
+    tokio::pin!(retries);
+    assert!(
+        futures::poll!(&mut retries).is_pending(),
+        "a fenced ACK must not end the account's hint worker"
+    );
+    assert!(f.repository.state.lock().unwrap().notification_pending);
+    tokio::time::advance(std::time::Duration::from_secs(5)).await;
+    assert!(futures::poll!(&mut retries).is_pending());
     assert!(!f.repository.state.lock().unwrap().notification_pending);
     stopped.cancel();
     retries.await.unwrap();

@@ -1069,7 +1069,9 @@ impl PgRepository {
                 AND lease_id = $4
                 AND revision = $5
                 AND (NOT $9 OR folder_preferences_revision = $8)
-                AND lease_until > now()
+                -- now() is the transaction's start; the lease must still be
+                -- held when this row is locked and written.
+                AND lease_until > clock_timestamp()
                 AND EXISTS (
                     SELECT
                         1

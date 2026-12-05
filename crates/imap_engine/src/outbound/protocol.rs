@@ -301,8 +301,7 @@ impl MailTransport for ProtocolTransport {
                 .try_collect::<Vec<_>>()
                 .await
                 .map_err(|e| imap_error(e, false))?;
-            let bytes = fetched
-                .first()
+            let bytes = fetched_uid(&fetched, uid)
                 .and_then(|m| m.body())
                 .ok_or(Error::NotFound)?
                 .to_vec();
@@ -450,11 +449,18 @@ impl MailTransport for ProtocolTransport {
                 .await
                 .map_err(|_| Error::ConnectionUnavailable)?
                 .map_err(|e| imap_error(e, false))?;
-            session
+            // The wait has its outcome; a peer that closes without answering
+            // LOGOUT does not make it a failed round.
+            if let Err(error) = session
                 .limit_response(ResponseLimit::Metadata)
                 .logout()
                 .await
-                .map_err(|e| imap_error(e, false))?;
+            {
+                tracing::debug!(
+                    ?error,
+                    "IMAP peer ended the session before LOGOUT completed"
+                );
+            }
             Ok((outcome, changed))
         })
         .await
@@ -540,6 +546,41 @@ impl MailTransport for ProtocolTransport {
     }
 }
 
+/// The response for `uid` among a UID FETCH's untagged responses. A server may
+/// interleave an unsolicited FETCH for another message whose flags changed.
+fn fetched_uid(
+    fetched: &[async_imap::types::Fetch],
+    uid: u32,
+) -> Option<&async_imap::types::Fetch> {
+    response_for(fetched, uid, |message| message.uid)
+}
+
+/// Keywords to add and remove so the message carries exactly `wanted`.
+fn keyword_changes(current: &[String], wanted: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let current = current
+        .iter()
+        .filter(|flag| !flag.starts_with('\\'))
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
+    let wanted = wanted
+        .into_iter()
+        .collect::<std::collections::BTreeSet<_>>();
+    (
+        wanted.difference(&current).cloned().collect(),
+        current.difference(&wanted).cloned().collect(),
+    )
+}
+
+fn response_for<Response>(
+    responses: &[Response],
+    uid: u32,
+    uid_of: impl Fn(&Response) -> Option<u32>,
+) -> Option<&Response> {
+    responses
+        .iter()
+        .find(|response| uid_of(response) == Some(uid))
+}
+
 #[cfg(test)]
 mod test;
 
@@ -579,6 +620,11 @@ impl ProtocolTransport {
             RemoteAction::IfUnchanged { modseq, action } => (*action, Some(modseq)),
             action => (action, None),
         };
+        // A mailbox selected NOMODSEQ cannot enforce the condition: refuse before
+        // any mutation rather than send it unconditionally.
+        if expected.is_some() && selected.highest_modseq.is_none() {
+            return Err(Error::Conflict);
+        }
         let conditional = if selected.highest_modseq.is_some() {
             expected
                 .map(|m| format!("(UNCHANGEDSINCE {m}) "))
@@ -622,21 +668,44 @@ impl ProtocolTransport {
                     .try_collect::<Vec<_>>()
                     .await
                     .map_err(|e| imap_error(e, false))?;
-                let Some(message) = existing.first() else {
+                let Some(message) = fetched_uid(&existing, uid) else {
                     return Err(Error::NotFound);
                 };
-                let mut flags = message
-                    .flags()
-                    .map(flag_name)
-                    .filter(|f| f.starts_with('\\') && f != "\\Recent")
-                    .collect::<Vec<_>>();
-                flags.extend(keywords);
-                identity::store(
-                    &mut session,
-                    uid,
-                    &format!("{conditional}FLAGS.SILENT ({})", flags.join(" ")),
-                )
-                .await?;
+                let current = message.flags().map(flag_name).collect::<Vec<_>>();
+                if conditional.is_empty() {
+                    // Unguarded: touch only keywords, so a flag another client set
+                    // after the read (say \Seen) is never put back.
+                    let (added, removed) = keyword_changes(&current, keywords);
+                    if !removed.is_empty() {
+                        identity::store(
+                            &mut session,
+                            uid,
+                            &format!("-FLAGS.SILENT ({})", removed.join(" ")),
+                        )
+                        .await?;
+                    }
+                    if !added.is_empty() {
+                        identity::store(
+                            &mut session,
+                            uid,
+                            &format!("+FLAGS.SILENT ({})", added.join(" ")),
+                        )
+                        .await?;
+                    }
+                } else {
+                    // UNCHANGEDSINCE refuses the replacement if anything changed.
+                    let mut flags = current
+                        .into_iter()
+                        .filter(|f| f.starts_with('\\') && f != "\\Recent")
+                        .collect::<Vec<_>>();
+                    flags.extend(keywords);
+                    identity::store(
+                        &mut session,
+                        uid,
+                        &format!("{conditional}FLAGS.SILENT ({})", flags.join(" ")),
+                    )
+                    .await?;
+                }
             }
             RemoteAction::GmailLabels { add, remove } => {
                 if !session
@@ -658,26 +727,46 @@ impl ProtocolTransport {
                 {
                     return Err(Error::Invalid);
                 }
-                let fresh =
-                    identity::fetch_native(&mut session, &uid.to_string(), true, false).await?;
-                let labels = fresh
-                    .get(&uid)
-                    .and_then(|(_, _, labels)| labels.as_ref())
-                    .ok_or(Error::NotFound)?;
-                let mut labels = labels
-                    .iter()
-                    .filter(|l| !remove.contains(l))
-                    .cloned()
-                    .collect::<std::collections::BTreeSet<_>>();
-                labels.extend(add);
-                let labels = gmail::wire_labels(&labels)?;
-                // One conditional STORE avoids incrementing MODSEQ between our own add/remove operations.
-                identity::store(
-                    &mut session,
-                    uid,
-                    &format!("{conditional}X-GM-LABELS ({labels})"),
-                )
-                .await?;
+                if conditional.is_empty() {
+                    // Unguarded: label-specific changes keep a label another client
+                    // added after any read.
+                    let remove = remove
+                        .into_iter()
+                        .collect::<std::collections::BTreeSet<_>>();
+                    let add = add.into_iter().collect::<std::collections::BTreeSet<_>>();
+                    for (verb, labels) in [("-", &remove), ("+", &add)] {
+                        if !labels.is_empty() {
+                            let labels = gmail::wire_labels(labels)?;
+                            identity::store(
+                                &mut session,
+                                uid,
+                                &format!("{verb}X-GM-LABELS ({labels})"),
+                            )
+                            .await?;
+                        }
+                    }
+                } else {
+                    let fresh =
+                        identity::fetch_native(&mut session, &uid.to_string(), true, false).await?;
+                    let labels = fresh
+                        .get(&uid)
+                        .and_then(|(_, _, labels)| labels.as_ref())
+                        .ok_or(Error::NotFound)?;
+                    let mut labels = labels
+                        .iter()
+                        .filter(|l| !remove.contains(l))
+                        .cloned()
+                        .collect::<std::collections::BTreeSet<_>>();
+                    labels.extend(add);
+                    let labels = gmail::wire_labels(&labels)?;
+                    // One conditional STORE covers both the add and the remove.
+                    identity::store(
+                        &mut session,
+                        uid,
+                        &format!("{conditional}X-GM-LABELS ({labels})"),
+                    )
+                    .await?;
+                }
             }
             RemoteAction::Move(destination) => {
                 if let Some(expected) = expected.filter(|_| selected.highest_modseq.is_some()) {
@@ -690,7 +779,9 @@ impl ProtocolTransport {
                         .try_collect::<Vec<_>>()
                         .await
                         .map_err(|e| imap_error(e, false))?;
-                    if current.first().and_then(|m| m.modseq).and_then(ModSeq::new)
+                    if fetched_uid(&current, uid)
+                        .and_then(|m| m.modseq)
+                        .and_then(ModSeq::new)
                         != Some(expected)
                     {
                         return Err(Error::Conflict);

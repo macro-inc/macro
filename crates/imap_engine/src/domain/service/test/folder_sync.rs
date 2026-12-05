@@ -1522,6 +1522,20 @@ mod audit3 {
     }
 
     #[tokio::test]
+    async fn a_peer_that_closes_before_answering_logout_keeps_the_completed_pass() {
+        let rig = Rig::new(inbox(PLAIN, 1));
+        rig.server.with(|s| s.failures.push("LOGOUT".into()));
+        let now = *rig.now.lock().unwrap();
+        assert!(
+            rig.engine
+                .sync_at(rig.binding, SyncScope::All, now)
+                .await
+                .is_ok()
+        );
+        assert!(rig.id_at("inbox", 1).is_some());
+    }
+
+    #[tokio::test]
     async fn a_folder_whose_status_keeps_failing_rotates_behind_a_dirty_one() {
         let rig = Rig::new(inbox(PLAIN, 1).folder("zeta", "Zeta", FolderRole::Other));
         rig.pass().await;

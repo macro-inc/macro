@@ -377,7 +377,17 @@ impl Engine {
         }
         .await;
         match result {
-            Ok(outcome) => reader.logout().await.map(|()| outcome),
+            Ok(outcome) => {
+                // The pass is saved. Some servers close without answering LOGOUT;
+                // that must not turn a completed pass into a failed round.
+                if let Err(error) = reader.logout().await {
+                    tracing::debug!(
+                        ?error,
+                        "IMAP peer ended the session before LOGOUT completed"
+                    );
+                }
+                Ok(outcome)
+            }
             Err(error) => Err(error),
         }
     }

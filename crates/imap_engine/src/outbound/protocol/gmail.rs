@@ -2,7 +2,13 @@
 use super::*;
 use std::collections::BTreeMap;
 
-pub(super) async fn all_path(session: &mut Session<Stream>) -> Result<Option<String>, Error> {
+/// Gmail's special-use paths, whose names are localized.
+pub(super) struct SpecialPaths {
+    pub(super) all: Option<String>,
+    pub(super) starred: Option<String>,
+}
+
+pub(super) async fn special_paths(session: &mut Session<Stream>) -> Result<SpecialPaths, Error> {
     let names = session
         .limit_response(ResponseLimit::Catalog)
         .list(Some(""), Some("*"))
@@ -15,22 +21,32 @@ pub(super) async fn all_path(session: &mut Session<Stream>) -> Result<Option<Str
     if names.len() > 1000 {
         return Err(Error::Throttled);
     }
-    Ok(names
-        .into_iter()
-        .find(|n| n.attributes().contains(&imap_proto::NameAttribute::All))
-        .map(|n| n.name().to_owned()))
+    let path_with = |attribute: imap_proto::NameAttribute<'static>| {
+        names
+            .iter()
+            .find(|n| n.attributes().contains(&attribute))
+            .map(|n| n.name().to_owned())
+    };
+    Ok(SpecialPaths {
+        all: path_with(imap_proto::NameAttribute::All),
+        starred: path_with(imap_proto::NameAttribute::Flagged),
+    })
 }
 pub(super) struct Plan {
     all: String,
     labels: BTreeMap<FolderId, String>,
 }
 impl Plan {
-    pub(super) fn new(catalog: &[(Folder, String)], all: String) -> Self {
+    pub(super) fn new(catalog: &[(Folder, String)], all: String, starred: Option<&str>) -> Self {
         let labels = catalog
             .iter()
             .map(|(f, path)| {
                 let label = if path == &all {
                     "\\All".to_owned()
+                } else if Some(path.as_str()) == starred {
+                    // Gmail reports starred messages as \Starred, whatever the
+                    // Starred folder is called in the account's language.
+                    "\\Starred".to_owned()
                 } else {
                     match f.role {
                         FolderRole::Inbox => "\\Inbox".into(),

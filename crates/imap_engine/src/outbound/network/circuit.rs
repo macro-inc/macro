@@ -18,7 +18,8 @@ struct State {
 #[derive(Clone, Default)]
 pub(super) struct Health(Arc<Mutex<BTreeMap<String, State>>>);
 impl Health {
-    fn admit_at(&self, key: &str, now: Instant) -> Result<(), Error> {
+    /// Admits one attempt; `true` when it is the recovery probe of an open circuit.
+    fn admit_at(&self, key: &str, now: Instant) -> Result<bool, Error> {
         let mut states = self.0.lock().map_err(|_| Error::ConnectionUnavailable)?;
         states.retain(|_, state| {
             state.in_flight > 0
@@ -32,17 +33,19 @@ impl Health {
             return Err(Error::Throttled);
         }
         let state = states.entry(key.into()).or_default();
+        let mut probe = false;
         if let Some(until) = state.open_until {
             if now < until || state.probe_in_flight {
                 return Err(Error::Throttled);
             }
             state.probe_in_flight = true;
+            probe = true;
         }
         state.in_flight = state.in_flight.saturating_add(1);
         state.last_seen = Some(now);
-        Ok(())
+        Ok(probe)
     }
-    fn report_at(&self, key: &str, now: Instant, success: bool) {
+    fn report_at(&self, key: &str, now: Instant, success: bool, probe: bool) {
         let Ok(mut states) = self.0.lock() else {
             return;
         };
@@ -50,6 +53,11 @@ impl Health {
         state.in_flight = state.in_flight.saturating_sub(1);
         state.last_seen = Some(now);
         if success {
+            // Only the recovery probe closes an open circuit; an attempt that
+            // started before the outage and succeeds late releases its slot.
+            if state.open_until.is_some() && !probe {
+                return;
+            }
             *state = State {
                 in_flight: state.in_flight,
                 last_seen: Some(now),
@@ -67,17 +75,20 @@ impl Health {
         }
         state.failures = state.failures.saturating_add(1);
         state.last_failure = Some(now);
-        state.probe_in_flight = false;
+        if probe {
+            state.probe_in_flight = false;
+        }
         if state.failures >= 5 || previous_open {
             let multiplier = 1u64 << state.failures.saturating_sub(5).min(4);
             state.open_until = Some(now + Duration::from_secs((60 * multiplier).min(900)));
         }
     }
     pub(super) fn admit(&self, key: String) -> Result<Attempt, Error> {
-        self.admit_at(&key, Instant::now())?;
+        let probe = self.admit_at(&key, Instant::now())?;
         Ok(Attempt {
             health: self.clone(),
             key,
+            probe,
             finished: false,
         })
     }
@@ -85,18 +96,22 @@ impl Health {
 pub(super) struct Attempt {
     health: Health,
     key: String,
+    probe: bool,
     finished: bool,
 }
 impl Attempt {
     pub(super) fn success(mut self) {
-        self.health.report_at(&self.key, Instant::now(), true);
+        self.health
+            .report_at(&self.key, Instant::now(), true, self.probe);
         self.finished = true;
     }
     pub(super) fn ignore(mut self) {
         if let Ok(mut states) = self.health.0.lock()
             && let Some(state) = states.get_mut(&self.key)
         {
-            state.probe_in_flight = false;
+            if self.probe {
+                state.probe_in_flight = false;
+            }
             state.in_flight = state.in_flight.saturating_sub(1);
             state.last_seen = Some(Instant::now());
         }
@@ -106,7 +121,8 @@ impl Attempt {
 impl Drop for Attempt {
     fn drop(&mut self) {
         if !self.finished {
-            self.health.report_at(&self.key, Instant::now(), false);
+            self.health
+                .report_at(&self.key, Instant::now(), false, self.probe);
         }
     }
 }

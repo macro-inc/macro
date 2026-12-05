@@ -40,6 +40,7 @@ impl Fixture {
             unreadable: Default::default(),
             largest_range: Default::default(),
             stale: Default::default(),
+            fenced_health_saves: Default::default(),
             command_leases: None,
             owner_available: AtomicBool::new(true),
             owner_claims: AtomicU32::new(0),

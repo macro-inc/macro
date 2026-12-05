@@ -166,6 +166,28 @@ pub(super) async fn lab_snapshot(
 }
 
 #[test]
+fn a_uid_fetch_answer_ignores_an_unsolicited_fetch_for_another_message() {
+    // (UID, FLAGS) in arrival order: the server reports another message's flag
+    // change before answering the requested UID.
+    let responses = [
+        (Some(41), "\\Seen"),
+        (None, "\\Flagged"),
+        (Some(42), "\\Answered"),
+    ];
+    let answer = super::response_for(&responses, 42, |(uid, _)| *uid);
+    assert_eq!(answer.map(|(_, flags)| *flags), Some("\\Answered"));
+    assert!(super::response_for(&responses, 43, |(uid, _)| *uid).is_none());
+}
+
+#[test]
+fn an_unguarded_keyword_write_changes_only_keywords() {
+    let current = ["\\Seen".to_owned(), "$Label1".to_owned(), "old".to_owned()];
+    let (added, removed) = super::keyword_changes(&current, vec!["$Label1".into(), "new".into()]);
+    assert_eq!(added, ["new"]);
+    assert_eq!(removed, ["old"]);
+}
+
+#[test]
 fn bcc_headers_and_continuations_are_not_transmitted() {
     let source=b"From: sender@example.net\r\nTo: visible@example.net\r\nBcc: hidden@example.net,\r\n another@example.net\r\nResent-Bcc: secret@example.net\r\nSubject: privacy\r\n\r\nBody containing Bcc: stays.";
     let wire = without_bcc(source).unwrap();
@@ -590,6 +612,7 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
         unreadable: Default::default(),
         largest_range: Default::default(),
         stale: Default::default(),
+        fenced_health_saves: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),

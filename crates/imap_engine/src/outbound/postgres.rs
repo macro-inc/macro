@@ -272,6 +272,9 @@ impl Repository for PgRepository {
                     ORDER BY
                         expires_at
                     LIMIT 500)
+                -- Rechecked on the row deleted: a connect that consumed it while
+                -- this waited on its lock keeps its receipt.
+                AND consumed_by IS NULL
             "#,
         )
         .execute(&self.pool)
@@ -575,7 +578,7 @@ impl Repository for PgRepository {
                 AND a.grant_generation = $3
                 AND a.lease_id = $4
                 AND a.revision = $5
-                AND a.lease_until > now()
+                AND a.lease_until > clock_timestamp()
                 AND l.id = a.link_id
                 AND l.macro_id = a.user_id
                 AND NOT l.needs_reauth
