@@ -5,8 +5,18 @@
  * fails the test unless `KNOWN` lists it (see the MACRO-8095 audit).
  */
 
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import axe, {
+  type AxeResults,
+  type ElementContext,
+  type RunOptions,
+} from 'axe-core';
+
+declare global {
+  interface Window {
+    axe: typeof axe;
+  }
+}
 
 const KITCHEN_SINK = 'generated/kitchen-sink-financial.pptx';
 const TAGS = [
@@ -37,20 +47,32 @@ type Found = { state: string; rule: string; target: string; html: string };
 
 async function audit(page: Page, state: string, found: Found[]) {
   // The editor, and the dialogs and menus it portals out of itself.
-  let builder = new AxeBuilder({ page });
+  const include: string[] = [];
   for (const scope of [
     '[data-testid="pptx-editor"]',
     '[role="dialog"]',
     '[role="menu"]',
   ])
-    if ((await page.locator(scope).count()) > 0)
-      builder = builder.include(scope);
-  const results = await builder
-    .withTags(TAGS)
+    if ((await page.locator(scope).count()) > 0) include.push(scope);
+  const options: RunOptions = {
+    runOnly: { type: 'tag', values: TAGS },
     // The editor sits inside the app's landmarks and heading; the fixture
     // page has neither.
-    .disableRules(['region', 'page-has-heading-one', 'landmark-one-main'])
-    .analyze();
+    rules: {
+      region: { enabled: false },
+      'page-has-heading-one': { enabled: false },
+      'landmark-one-main': { enabled: false },
+    },
+  };
+  if (!(await page.evaluate(() => 'axe' in window)))
+    await page.addScriptTag({ content: axe.source });
+  const results: AxeResults = await page.evaluate(
+    ({ include, options }) => {
+      const context: ElementContext = { include };
+      return window.axe.run(context, options);
+    },
+    { include, options }
+  );
   for (const v of results.violations) {
     const known = KNOWN.filter((k) => k.rule === v.id);
     for (const node of v.nodes) {

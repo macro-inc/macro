@@ -15,7 +15,8 @@ bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
 Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`. The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
-demand), `theme=<name>` (`Macro Light`, `Macro Dark`) to draw in a theme. Test-only `window.pptxFixture`:
+demand), `theme=<name>` (`Macro Light`, `Macro Dark`) to draw in a theme.
+Test-only `window.pptxFixture`:
 
 - `saved()` / `saves()`: bytes and count of saves;
 - `engine()`: the open `PresentationEngine` (outline, render, apply…);
@@ -30,7 +31,7 @@ Run the browser regressions (the configuration starts or reuses the fixture):
 bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts
 ```
 
-`pptx-a11y.browser.e2e.ts` runs axe-core (`@axe-core/playwright`) over the
+`pptx-a11y.browser.e2e.ts` runs axe-core (injected into the page) over the
 editor, each ribbon tab, a selected shape, the panes, a menu, a dialog and
 the slide show in both themes; a violation fails it unless `KNOWN` lists it
 with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
