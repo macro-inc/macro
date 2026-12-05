@@ -37,7 +37,7 @@ import { getActiveCommandByToken } from '@core/hotkey/utils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useGetPermissions } from '@core/signal/permissions';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { buildEntityData, type EntityData } from '@entity';
+import { buildEntityData, type EntityData, getEntityProjectId } from '@entity';
 import BellSimple from '@icon/system/regular/bell-simple.svg';
 import BellSlash from '@icon/system/regular/bell-slash.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
@@ -664,6 +664,24 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
       blockName: props.entityKind,
     });
   });
+  // Where this menu last moved its item, and the folder it was given then:
+  // until the entity's folder changes, it is data from before that move.
+  const [movedTo, setMovedTo] = createSignal<{
+    id: string;
+    from: string | false;
+    folderId: string | null;
+  }>();
+  const entityToMove = (entity: EntityData): EntityData => {
+    const moved = movedTo();
+    if (
+      !('projectId' in entity) ||
+      moved?.id !== entity.id ||
+      getEntityProjectId(entity) !== moved.from
+    )
+      return entity;
+    return { ...entity, projectId: moved.folderId ?? undefined };
+  };
+
   // Only a session's own menu needs its settings; other blocks never load them.
   const agentSessionSettings = createAgentSessionNotificationSettings({
     active: () => menuEntity()?.type === 'agent_session',
@@ -945,8 +963,15 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
                   setOpen(false);
                   openBulkEditModal({
                     view: 'moveToProject',
-                    entities: [entity],
-                    onMoved: (folder) => toastMovedToFolder(1, folder.id),
+                    entities: [entityToMove(entity)],
+                    onMoved: (folder) => {
+                      setMovedTo({
+                        id: entity.id,
+                        from: getEntityProjectId(entity),
+                        folderId: folder.id,
+                      });
+                      toastMovedToFolder(1, folder.id);
+                    },
                     onError: () =>
                       toast.failure(t('entityActions.toastMoveToFolderFailed')),
                   });

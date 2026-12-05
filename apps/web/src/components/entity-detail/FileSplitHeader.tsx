@@ -38,6 +38,7 @@ import { useItemRawName } from '@queries/preview';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import { Show } from 'solid-js';
+import { useFileMenuEntity } from './file-menu-entity';
 
 /** Kinds whose standalone title shows the file's type beside its name. */
 const KINDS_WITH_TYPE_LABEL: readonly (BlockName | BlockAlias)[] = [
@@ -96,9 +97,7 @@ export function FileSplitHeader(props: {
     owner: props.documentMetadata.owner,
   }));
 
-  // Built from the metadata, so the menu knows the folder the file is in even
-  // when Quick Access hasn't loaded it.
-  const menuEntity = () =>
+  const menuEntity = useFileMenuEntity(() =>
     buildEntityData({
       id: documentId(),
       name: name(),
@@ -106,7 +105,8 @@ export function FileSplitHeader(props: {
       ownerId: props.documentMetadata.owner,
       projectId: props.documentMetadata.projectId ?? undefined,
       appearance: props.documentMetadata.appearance,
-    });
+    })
+  );
 
   const chatEntity = () => ({
     type: 'document' as const,

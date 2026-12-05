@@ -1,4 +1,5 @@
 import { DocumentTitleHoverCard } from '@app/components/entity-detail/DocumentTitleHoverCard';
+import { useFileMenuEntity } from '@app/components/entity-detail/file-menu-entity';
 import { ViewBreadcrumbs } from '@app/components/view-shell';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { FileDownloadHeader } from '@components/app/FileDownloadHeader';
@@ -56,9 +57,7 @@ export function FileDetailBreadcrumbItem(props: {
     accessible()?.appearance === undefined
       ? props.documentMetadata.appearance
       : accessible()?.appearance;
-  // Built from the metadata, so the menu and the commands know the folder the
-  // file is in even when Quick Access hasn't loaded it.
-  const entity = () =>
+  const entity = useFileMenuEntity(() =>
     buildEntityData({
       id: documentId(),
       name: documentName(),
@@ -66,7 +65,8 @@ export function FileDetailBreadcrumbItem(props: {
       ownerId: props.documentMetadata.owner,
       projectId: props.documentMetadata.projectId ?? undefined,
       appearance: appearance(),
-    });
+    })
+  );
 
   useBlockEntityCommands({
     id: documentId(),
