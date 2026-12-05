@@ -191,6 +191,7 @@ impl LocalEnv {
         );
         env.insert("PREVIEW_DOMAIN".into(), "preview.localhost".into());
         env.insert("PREVIEW_SSH_HOST".into(), "localhost".into());
+        env.insert("PREVIEW_DEPLOYMENT".into(), "local_stack".into());
         // Empty rather than absent: the gateway treats both as "no public ingress",
         // and a key that vanishes between runs would be read from a stale layer.
         env.insert(
