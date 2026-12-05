@@ -342,6 +342,11 @@ in
   #   again). If the ruler stops for an hour, first sightings restart.
   # - `started`: when the rules began counting; the new-issue alert waits a
   #   day, since every issue is new at first.
+  # - `service_started`: when each service (by environment) first had spans
+  #   in the span metrics, which count every span before sampling, errors or
+  #   not. The new-issue alert also waits a day per service: a service that
+  #   starts exporting finds its old errors new (2026-12-04, four prod
+  #   services at once). Starts again after an hour without spans.
   #
   # All three keep only remembered issues: prod remembers at most 4000, every
   # other environment together 1000. An issue is remembered from its first
@@ -357,6 +362,7 @@ in
       lastSeen = "macro:error_tracking_issue:last_seen_timestamp_seconds";
       firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
       started = "macro:error_tracking:started_timestamp_seconds";
+      serviceStarted = "macro:error_tracking_service:started_timestamp_seconds";
       on = "on (deployment_environment, issue)";
       partitions = [
         {
@@ -411,6 +417,10 @@ in
             {
               record = started;
               expr = "min_over_time(${started}[1h]) or vector(time())";
+            }
+            {
+              record = serviceStarted;
+              expr = ''min_over_time(${serviceStarted}[1h]) or (max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=""}[10m])) * 0 + time())'';
             }
           ];
       }

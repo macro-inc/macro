@@ -8,20 +8,24 @@ let
   # Every worker metric reads the environment picked at the top.
   env = "$env";
 
-  thresholdSteps = check: [
-    {
-      color = "green";
-      value = null;
-    }
-    {
+  thresholdSteps =
+    check:
+    [
+      {
+        color = "green";
+        value = null;
+      }
+    ]
+    ++ lib.optional (check ? warning) {
       color = "orange";
       value = check.warning;
     }
-    {
-      color = "red";
-      value = check.critical;
-    }
-  ];
+    ++ [
+      {
+        color = "red";
+        value = check.critical;
+      }
+    ];
 
   timeseries = id: title: description: unit: targets: gridPos: {
     inherit
@@ -46,7 +50,9 @@ let
     check: gridPos:
     lib.recursiveUpdate
       (timeseries check.panelId check.title
-        "${check.description} Each point covers ${toString (check.window / 60)} minutes, as rules ${check.uid}-warn (orange) and ${check.uid}-crit (red) read it in prod."
+        "${check.description} Each point covers ${toString (check.window / 60)} minutes, as ${
+          if check ? warning then "rules ${check.uid}-warn (orange) and" else "rule"
+        } ${check.uid}-crit (red) read it in prod."
         check.unit
         (emailFocus.panelQueries env check)
         gridPos
