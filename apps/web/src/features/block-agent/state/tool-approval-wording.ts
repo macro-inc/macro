@@ -56,6 +56,7 @@ const MACRO_TOOLS: Record<MacroToolName, Wording | null> = {
   DescribeDatabase: (whose) => `read ${whose} databases`,
   DiscoverConnectors: null,
   DescribeCodeTools: null,
+  DescribeEditOperations: null,
   DispatchCodingAgent: (whose) => `start a coding agent with ${whose} access`,
   DuplicateItem: (whose) => `duplicate items in ${whose} workspace`,
   EditBookingLink: (whose) => `edit ${whose} booking links`,

@@ -212,3 +212,9 @@ export const renderPresentationHandler = createToolRenderer({
     />
   ),
 });
+
+/** A lookup of operation schemas; the edit that follows is the visible row. */
+export const describeEditOperationsHandler = createToolRenderer({
+  name: 'DescribeEditOperations',
+  render: () => null,
+});

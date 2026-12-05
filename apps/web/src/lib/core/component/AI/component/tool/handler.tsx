@@ -156,6 +156,7 @@ import {
   muteNotificationsHandler,
 } from './Notifications';
 import {
+  describeEditOperationsHandler,
   editPresentationHandler,
   readPresentationHandler,
   renderPresentationHandler,
@@ -236,6 +237,7 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   CalculateSpreadsheet: calculateSpreadsheetHandler,
   EditSpreadsheet: editSpreadsheetHandler,
   ReadPresentation: readPresentationHandler,
+  DescribeEditOperations: describeEditOperationsHandler,
   EditPresentation: editPresentationHandler,
   RenderPresentation: renderPresentationHandler,
   ReadDesign: readDesignHandler,
