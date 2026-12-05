@@ -192,7 +192,10 @@ async fn the_log_stores_the_public_projection_not_the_broker_record() {
         },
     ));
 
-    writer.write("macro.passwords", &event, false).await.unwrap();
+    writer
+        .write("macro.passwords", &event, false)
+        .await
+        .unwrap();
 
     let entries = log.entries.lock().unwrap();
     let stored = entries[0].1.event.as_ref().expect("a public event");

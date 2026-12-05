@@ -10,8 +10,8 @@ use crate::{
     CredentialRequestAnsweredMetadata, CredentialRequestOutcome, CredentialRequestedMetadata,
     PasswordTopicEvent,
 };
-use macro_event_broker::access::Unexposed;
 use macro_event_broker::access::EventAccess;
+use macro_event_broker::access::Unexposed;
 use serde::Serialize;
 use uuid::Uuid;
 

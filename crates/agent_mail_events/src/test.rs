@@ -76,7 +76,10 @@ fn the_published_schema_has_no_change_hint() {
 
     let schema = serde_json::to_string(&crate::events::AgentMailPublicEvent::schema()).unwrap();
 
-    assert_eq!(crate::events::AgentMailPublicEvent::name(), "AgentMailTopicEvent");
+    assert_eq!(
+        crate::events::AgentMailPublicEvent::name(),
+        "AgentMailTopicEvent"
+    );
     assert!(schema.contains("mail.received"));
     assert!(!schema.contains("mail.changed"));
 }

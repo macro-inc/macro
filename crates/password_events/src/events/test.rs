@@ -137,7 +137,9 @@ fn a_credential_request_is_for_its_agent_alone() {
         host: Some("example.com".to_owned()),
         purpose: "sign in to the dashboard".to_owned(),
         expires_at: "2026-12-05T10:00:00Z".parse().unwrap(),
-        addressed_to: vec![MacroUserIdStr::try_from("macro|person@example.com".to_owned()).unwrap()],
+        addressed_to: vec![
+            MacroUserIdStr::try_from("macro|person@example.com".to_owned()).unwrap(),
+        ],
     });
     let Access::Public(public) = event.access().unwrap() else {
         panic!("a credential request is public");

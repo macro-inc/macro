@@ -37,7 +37,8 @@ pub const EXACT_CHECK_MAX: usize = 8;
 /// Waits between attempts to resolve an audience; one more attempt than
 /// waits. A lookup that still fails is never read as "nobody": callers close
 /// the streams that would have received the event, so clients resume.
-const RESOLVE_RETRY_BACKOFF: [Duration; 2] = [Duration::from_millis(50), Duration::from_millis(250)];
+const RESOLVE_RETRY_BACKOFF: [Duration; 2] =
+    [Duration::from_millis(50), Duration::from_millis(250)];
 
 /// Cache size past which expired entries are swept on insert.
 const SWEEP_THRESHOLD: usize = 10_000;

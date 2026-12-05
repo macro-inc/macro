@@ -34,9 +34,7 @@ struct Slot {
 
 impl Slot {
     fn expired(&self, now: Instant) -> bool {
-        self.cell
-            .get()
-            .is_some_and(|(_, expires)| *expires <= now)
+        self.cell.get().is_some_and(|(_, expires)| *expires <= now)
     }
 }
 
