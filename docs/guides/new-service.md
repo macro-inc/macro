@@ -108,7 +108,7 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 5. Service discovery
 
-- Add a type for the URL in [`service_urls`](../../crates/service_urls/service_urls/AGENTS.md)
+- Add a type for the URL in [`service_urls`](../../crates/platform/config/service_urls/AGENTS.md)
   with `local`, `dev`, and `prod` defaults. Callers depend on `service_urls`.
 - Add the in-network override in `local_env.rs`:
   `OVERRIDE_<NAME>_URL = http://<compose-alias>:8080`. The `local` default is a host

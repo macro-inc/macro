@@ -2,7 +2,7 @@
 
 ## What it is
 
-Messaging: channels and their messages, labels and bots, AI chat (`ai_chat`), calls, contacts, the connection gateway port, Slack integration and external chats, mention parsing, and their shared store (`comms_db_client`).
+Messaging: channels and their messages, labels and bots, AI chat (`ai_chat`), calls, contacts, the connection gateway port, Slack integration and external chats, WhatsApp linked devices (`whatsapp/`), mention parsing, and their shared store (`comms_db_client`).
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -28,9 +28,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`channel_labels/inbound`](channel_labels/inbound/AGENTS.md) (package `channel_labels_inbound`) | Part of `channel_labels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`channel_labels/outbound`](channel_labels/outbound/AGENTS.md) (package `channel_labels_outbound`) | Part of `channel_labels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`channels`](channels/AGENTS.md) | Part of Chat: paginated channel messages — threads, reactions, attachments, DMs, and the shared message store other domains discuss things on. |
+| [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
 | [`channels/inbound`](channels/inbound/AGENTS.md) (package `channels_inbound`) | Part of `channels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`channels/outbound`](channels/outbound/AGENTS.md) (package `channels_outbound`) | Part of `channels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
 | [`comms_db_client`](comms_db_client/) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
 | [`connection`](connection/) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
 | [`connection/core`](connection/core/) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
@@ -43,6 +43,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`external_chat/core`](external_chat/core/AGENTS.md) (package `external_chat_core`) | Part of `external_chat`: the domain: models, ports and services. No I/O. |
 | [`external_chat/inbound`](external_chat/inbound/AGENTS.md) (package `external_chat_inbound`) | Part of `external_chat`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`external_chat/outbound`](external_chat/outbound/AGENTS.md) (package `external_chat_outbound`) | Part of `external_chat`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`media_shape`](media_shape/AGENTS.md) |  |
 | [`mention_utils`](mention_utils/AGENTS.md) | Shared infrastructure for the `@mention` feature, used by messages, documents, and notifications. |
 | [`messages`](messages/AGENTS.md) | The messaging/discussions feature: anchored discussions on channels and documents. |
 | [`messages/core`](messages/core/AGENTS.md) (package `messages_core`) | Part of `messages`: the domain: models, ports and services. No direct adapter I/O. |
@@ -52,6 +53,14 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`slack_integration/core`](slack_integration/core/AGENTS.md) (package `slack_integration_core`) | Part of `slack_integration`: the domain: models, ports and services. No I/O. |
 | [`slack_integration/inbound`](slack_integration/inbound/AGENTS.md) (package `slack_integration_inbound`) | Part of `slack_integration`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`slack_integration/outbound`](slack_integration/outbound/AGENTS.md) (package `slack_integration_outbound`) | Part of `slack_integration`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`whatsapp/whatsapp_linked`](whatsapp/whatsapp_linked/AGENTS.md) | The WhatsApp provider of external chats (`crates/comms/external_chat`): personal WhatsApp accounts linked as devices, owner-bound pairing, the account's chat list and rosters … |
+| [`whatsapp/whatsapp_linked/core`](whatsapp/whatsapp_linked/core/AGENTS.md) (package `whatsapp_linked_core`) | Part of `whatsapp_linked`: the domain: models, ports and services. No I/O. |
+| [`whatsapp/whatsapp_linked/inbound`](whatsapp/whatsapp_linked/inbound/AGENTS.md) (package `whatsapp_linked_inbound`) | Part of `whatsapp_linked`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`whatsapp/whatsapp_linked/outbound`](whatsapp/whatsapp_linked/outbound/AGENTS.md) (package `whatsapp_linked_outbound`) | Part of `whatsapp_linked`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`whatsapp/whatsapp_store_pg`](whatsapp/whatsapp_store_pg/AGENTS.md) | Part of WhatsApp linked devices: the Postgres implementation of every `whatsmeow::store` trait for one linked account, with per-account envelope encryption (KMS-wrapped … |
+| [`whatsapp/whatsmeow`](whatsapp/whatsmeow/AGENTS.md) | A faithful 1:1 Rust port of [whatsmeow](https://github.com/tulir/whatsmeow), the Go client for WhatsApp's web multidevice (linked device) API. |
+| [`whatsapp/whatsmeow_proto`](whatsapp/whatsmeow_proto/AGENTS.md) | The protobuf types of the `whatsmeow` port (WhatsApp linked-device client): prost code generated at build time from whatsmeow's `proto/` tree, kept in its own crate so … |
+| [`whatsapp/whatsmeow_signal`](whatsapp/whatsmeow_signal/AGENTS.md) | The Signal protocol for WhatsApp linked devices: `Libsignal` implements the whatsmeow port's `signal::{CurveSignatures, SignalProtocol}` traits … |
 
 ## Recipes
 

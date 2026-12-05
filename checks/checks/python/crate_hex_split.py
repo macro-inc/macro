@@ -258,7 +258,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/search/soup_types": "types",
     "crates/search/source_items": "not_hexagonal",
     "crates/search/work_feed": ("no_inbound", "no_outbound"),
-    "crates/service_urls/service_urls": "platform",
+    "crates/platform/config/service_urls": "platform",
     "crates/testing/agent_mailbox_fake_vendor": "testing",
     "crates/testing/backend_integration_tests": "testing",
     "crates/testing/capsolver_emulator": "testing",
@@ -333,12 +333,12 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/types/team_types": "types",
     "crates/types/trigger_context": "types",
     "crates/types/user_quota": "types",
-    "crates/whatsapp/whatsapp_e2e": "testing",
-    "crates/whatsapp/whatsapp_fake_server": "testing",
-    "crates/whatsapp/whatsapp_store_pg": "not_hexagonal",
-    "crates/whatsapp/whatsmeow": "client",
-    "crates/whatsapp/whatsmeow_proto": "not_hexagonal",
-    "crates/whatsapp/whatsmeow_signal": "not_hexagonal",
+    "crates/testing/whatsapp_e2e": "testing",
+    "crates/testing/whatsapp_fake_server": "testing",
+    "crates/comms/whatsapp/whatsapp_store_pg": "not_hexagonal",
+    "crates/comms/whatsapp/whatsmeow": "client",
+    "crates/comms/whatsapp/whatsmeow_proto": "not_hexagonal",
+    "crates/comms/whatsapp/whatsmeow_signal": "not_hexagonal",
 }
 
 

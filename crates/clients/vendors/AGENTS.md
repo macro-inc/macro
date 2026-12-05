@@ -5,6 +5,6 @@ Vendor SDK clients: Anthropic, FusionAuth, Gmail, Loops, OpenBao, OpenSearch
 and the `macro_redis` wrapper. Domain crates implement their ports over these;
 a client crate holds no domain logic.
 
-Third-party hosts with a test double are typed in `crates/service_urls/service_urls`
+Third-party hosts with a test double are typed in `crates/platform/config/service_urls`
 (see `.agents/rules/config-and-service-urls.md`). Group notes and the crate
 table: [`../README.md`](../README.md).

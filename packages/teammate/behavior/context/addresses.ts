@@ -44,7 +44,7 @@ const staticFilesKey = 'OVERRIDE_STATIC_FILE_SERVICE_URL';
 
 /**
  * Each service the SDK knows: the `OVERRIDE_*` URL Macro's services are
- * configured with (`crates/service_urls/service_urls`), which enrollment writes for
+ * configured with (`crates/platform/config/service_urls`), which enrollment writes for
  * the ones an agent needs, and the gateway's route to it otherwise.
  * `static-files` isn't behind the gateway: it is where enrollment says
  * (`staticFilesKey`), or nowhere.

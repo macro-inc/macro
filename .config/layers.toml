@@ -29,7 +29,6 @@ may_depend_on = ["types"]
 name = "platform"
 paths = [
   "crates/platform/**",
-  "crates/service_urls/**",
 ]
 may_depend_on = ["types", "platform"]
 
@@ -74,7 +73,6 @@ paths = [
   "crates/ai/**",
   "crates/billing/**",
   "crates/comms/**",
-  "crates/whatsapp/**",
   "crates/email/**",
   "crates/calendar/**",
   "crates/databases/**",
@@ -280,8 +278,3 @@ reason = "uses SoupProjectionHydration and SoupDocumentServerFacts; move them to
 from = "sync_service_client"
 to = "document_sync_core"
 reason = "implements the SyncWakeupService port; move the adapter into sync_service_hex's outbound"
-
-[[allow]]
-from = "whatsapp_e2e"
-to = "whatsapp_session_service"
-reason = "e2e crate drives the session service library; move it to testing/ and make the edge a dev-dependency"

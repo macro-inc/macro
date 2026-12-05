@@ -330,11 +330,11 @@
     "whatsapp-session-service": {
       "source_paths": [
         "services/whatsapp_session_service/**",
-        "crates/whatsapp/whatsapp_linked/**",
-        "crates/whatsapp/whatsapp_store_pg/**",
-        "crates/whatsapp/whatsmeow/**",
-        "crates/whatsapp/whatsmeow_proto/**",
-        "crates/whatsapp/whatsmeow_signal/**"
+        "crates/comms/whatsapp/whatsapp_linked/**",
+        "crates/comms/whatsapp/whatsapp_store_pg/**",
+        "crates/comms/whatsapp/whatsmeow/**",
+        "crates/comms/whatsapp/whatsmeow_proto/**",
+        "crates/comms/whatsapp/whatsmeow_signal/**"
       ],
       "stack_path": "infra/stacks/whatsapp-session-service/**",
       "deploy_binaries": [

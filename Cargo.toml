@@ -233,6 +233,13 @@ members = [
   "crates/comms/slack_integration/core",
   "crates/comms/slack_integration/inbound",
   "crates/comms/slack_integration/outbound",
+  "crates/comms/whatsapp/whatsapp_linked/core",
+  "crates/comms/whatsapp/whatsapp_linked/inbound",
+  "crates/comms/whatsapp/whatsapp_linked/outbound",
+  "crates/comms/whatsapp/whatsapp_store_pg",
+  "crates/comms/whatsapp/whatsmeow",
+  "crates/comms/whatsapp/whatsmeow_proto",
+  "crates/comms/whatsapp/whatsmeow_signal",
   "crates/databases/crm/core",
   "crates/databases/crm/inbound",
   "crates/databases/crm/outbound",
@@ -412,6 +419,7 @@ members = [
   "crates/platform/agent_correlation/inbound",
   "crates/platform/agent_correlation/outbound",
   "crates/platform/broadcast",
+  "crates/platform/config/service_urls",
   "crates/platform/egress_guard",
   "crates/platform/event_access",
   "crates/platform/event_stream/core",
@@ -481,7 +489,6 @@ members = [
   "crates/search/soup_realtime/outbound",
   "crates/search/source_items",
   "crates/search/work_feed/core",
-  "crates/service_urls/service_urls",
   "crates/testing/agent_mailbox_fake_vendor",
   "crates/testing/backend_integration_tests",
   "crates/testing/capsolver_emulator",
@@ -491,6 +498,8 @@ members = [
   "crates/testing/local_e2e",
   "crates/testing/model_emulator",
   "crates/testing/outlook_emulator",
+  "crates/testing/whatsapp_e2e",
+  "crates/testing/whatsapp_fake_server",
   "crates/types/agent_attribution",
   "crates/types/agent_session_id",
   "crates/types/agent_wake",
@@ -529,15 +538,6 @@ members = [
   "crates/types/subsequence_match",
   "crates/types/team_id",
   "crates/types/trigger_context",
-  "crates/whatsapp/whatsapp_e2e",
-  "crates/whatsapp/whatsapp_fake_server",
-  "crates/whatsapp/whatsapp_linked/core",
-  "crates/whatsapp/whatsapp_linked/inbound",
-  "crates/whatsapp/whatsapp_linked/outbound",
-  "crates/whatsapp/whatsapp_store_pg",
-  "crates/whatsapp/whatsmeow",
-  "crates/whatsapp/whatsmeow_proto",
-  "crates/whatsapp/whatsmeow_signal",
   "crates/workspace_hack",
   "services/agent_harness_service",
   "services/agent_harness_service/load_test",
@@ -729,7 +729,7 @@ lazy-regex = "3.6.1"
 lazy_static = "1.5.0"
 libc = "0.2"
 memchr = "2"
-# Signal's curve25519 keys and XEdDSA; see crates/whatsapp/whatsmeow_signal/AGENTS.md.
+# Signal's curve25519 keys and XEdDSA; see crates/comms/whatsapp/whatsmeow_signal/AGENTS.md.
 libsignal-core = { git = "https://github.com/signalapp/libsignal", tag = "v0.105.2" }
 livekit-api = { version = "0.4.16", default-features = false, features = [
   "access-token",
@@ -1444,7 +1444,7 @@ search_types = { path = "crates/search/search_types" }
 secret_masking = { path = "crates/platform/secret_masking" }
 secretsmanager_client = { path = "crates/aws/secretsmanager_client" }
 serde_utils = { path = "crates/platform/serde_utils" }
-service_urls = { path = "crates/service_urls/service_urls" }
+service_urls = { path = "crates/platform/config/service_urls" }
 ses_client = { path = "crates/aws/ses_client" }
 sfs_types = { path = "crates/types/sfs_types" }
 share_permission_db_utils = { path = "crates/entities/share_permission_db_utils" }
@@ -1552,15 +1552,15 @@ webhook_core = { path = "crates/integrations/webhook/core", default-features = f
 webhook_inbound = { path = "crates/integrations/webhook/inbound", default-features = false }
 webhook_outbound = { path = "crates/integrations/webhook/outbound", default-features = false }
 webhook_signature = { path = "crates/integrations/webhook_signature" }
-whatsapp_fake_server = { path = "crates/whatsapp/whatsapp_fake_server" }
-whatsapp_linked_core = { path = "crates/whatsapp/whatsapp_linked/core", default-features = false }
-whatsapp_linked_inbound = { path = "crates/whatsapp/whatsapp_linked/inbound", default-features = false }
-whatsapp_linked_outbound = { path = "crates/whatsapp/whatsapp_linked/outbound", default-features = false }
+whatsapp_fake_server = { path = "crates/testing/whatsapp_fake_server" }
+whatsapp_linked_core = { path = "crates/comms/whatsapp/whatsapp_linked/core", default-features = false }
+whatsapp_linked_inbound = { path = "crates/comms/whatsapp/whatsapp_linked/inbound", default-features = false }
+whatsapp_linked_outbound = { path = "crates/comms/whatsapp/whatsapp_linked/outbound", default-features = false }
 whatsapp_session_service = { path = "services/whatsapp_session_service" }
-whatsapp_store_pg = { path = "crates/whatsapp/whatsapp_store_pg" }
-whatsmeow = { path = "crates/whatsapp/whatsmeow" }
-whatsmeow_proto = { path = "crates/whatsapp/whatsmeow_proto" }
-whatsmeow_signal = { path = "crates/whatsapp/whatsmeow_signal" }
+whatsapp_store_pg = { path = "crates/comms/whatsapp/whatsapp_store_pg" }
+whatsmeow = { path = "crates/comms/whatsapp/whatsmeow" }
+whatsmeow_proto = { path = "crates/comms/whatsapp/whatsmeow_proto" }
+whatsmeow_signal = { path = "crates/comms/whatsapp/whatsmeow_signal" }
 work_feed_core = { path = "crates/search/work_feed/core", default-features = false }
 worker_rs_otel = { path = "crates/platform/worker_rs_otel" }
 xtask_graph = { path = "tooling/xtask/crates/xtask_graph" }

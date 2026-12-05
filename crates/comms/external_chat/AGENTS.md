@@ -2,7 +2,7 @@
 
 The provider-neutral part of external chats: a chat from another messaging service
 (WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat`
-entity, over the `external_chat*` tables. A provider (`crates/whatsapp/whatsapp_linked`)
+entity, over the `external_chat*` tables. A provider (`crates/comms/whatsapp/whatsapp_linked`)
 implements `ChatProvider`; DSS composes `ExternalChatService<WhatsAppProvider>` and drains
 the notification and attachment outboxes (`effects.rs`, `media.rs`). This crate never
 depends on a provider. Docs: `docs/architecture/external-chats.md`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
