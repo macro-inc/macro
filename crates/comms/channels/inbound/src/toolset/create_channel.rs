@@ -2,14 +2,12 @@ use super::{
     ChannelToolContext, channel_mutation_error, channel_name, parse_participants,
     participant_id_strings,
 };
-use channels_core::models::{CreateChannelRequest, CreateChannelType};
-use channels_core::ports::ChannelService;
 use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolCallError,
     ToolResult,
 };
 use async_trait::async_trait;
-use channels_core::models::{ChannelType, CreateChannelRequest};
+use channels_core::models::{CreateChannelRequest, CreateChannelType};
 use channels_core::ports::ChannelService;
 use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;

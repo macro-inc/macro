@@ -419,9 +419,7 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
     fn outcome(
         &self,
         id: Uuid,
-    ) -> impl Future<
-        Output = Result<Option<RuntimeUpdateResult>, crate::service::ComputerError>,
-    > + Send;
+    ) -> impl Future<Output = Result<Option<RuntimeUpdateResult>, crate::service::ComputerError>> + Send;
 
     /// Abandon `id` when its guest has not started it
     /// ([`RuntimeUpdates::abandon_runtime_update`]).

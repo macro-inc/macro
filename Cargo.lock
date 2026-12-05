@@ -27697,6 +27697,7 @@ name = "teammates_control_core"
 version = "0.1.0"
 dependencies = [
  "agent_mailbox_core",
+ "chrono",
  "hosted_runtimes_core",
  "serde",
  "strum 0.27.2",
@@ -27714,7 +27715,6 @@ name = "teammates_control_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "constant_time_eq 0.3.1",
  "hosted_runtimes_core",
  "macro_user_id",

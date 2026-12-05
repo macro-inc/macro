@@ -528,7 +528,7 @@ pub enum GetOrCreateAction {
 /// channels can't be created.
 // Existing public channels still read as `ChannelType::Public`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum CreateChannelType {
     /// Private group channel.

@@ -1114,7 +1114,7 @@ impl AccessRepository for PgAccessRepository {
         entity_id: &Uuid,
         entity_type: EntityType,
         user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<Option<AccessLevel>, AccessError> {
+    ) -> Result<Option<entity_access_core::models::AccessLevel>, AccessError> {
         if !matches!(
             entity_type,
             EntityType::Document | EntityType::EmailThread | EntityType::Call
@@ -1126,32 +1126,29 @@ impl AccessRepository for PgAccessRepository {
         let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
         tracing::Span::current().record("source_id_count", source_ids.0.len());
         let level = match entity_type {
-            EntityType::EmailThread => {
-                queries::thread_access::get_thread_relationship_access(
-                    &self.pool,
-                    entity_id,
-                    &source_ids,
-                    user_id,
-                )
-                .await?
-            }
-            EntityType::Call => {
-                queries::call_access::get_call_relationship_access(
-                    &self.pool,
-                    entity_id,
-                    &source_ids,
-                )
-                .await?
-            }
-            _ => {
-                queries::document_access::get_document_relationship_access(
-                    &self.pool,
-                    entity_id,
-                    &source_ids,
-                    user_id,
-                )
-                .await?
-            }
+            EntityType::EmailThread => queries::thread_access::get_thread_relationship_access(
+                &self.pool,
+                entity_id,
+                &source_ids,
+                user_id,
+            )
+            .await
+            .map_err(access_error)?,
+            EntityType::Call => queries::call_access::get_call_relationship_access(
+                &self.pool,
+                entity_id,
+                &source_ids,
+            )
+            .await
+            .map_err(access_error)?,
+            _ => queries::document_access::get_document_relationship_access(
+                &self.pool,
+                entity_id,
+                &source_ids,
+                user_id,
+            )
+            .await
+            .map_err(access_error)?,
         };
         Ok(level)
     }

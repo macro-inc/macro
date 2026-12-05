@@ -4,9 +4,9 @@ use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
-use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
+use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
 use entity_access_core::models::AccessLevel as DomainAccessLevel;

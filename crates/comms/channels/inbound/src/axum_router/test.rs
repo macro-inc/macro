@@ -1,14 +1,4 @@
 use super::*;
-use channels_core::models::{
-    Activity, ActivityType, ChannelAttachment, ChannelParticipant, CreateChannelType,
-    GetOrCreateChannelResponse, GetOrCreateDmRequest, GetOrCreatePrivateRequest, ParticipantRole,
-    PatchChannelRequest, ReferenceShareOutcome, ReferenceShareResult, ReferencedShareItem,
-    ReferencedShareItemType, RemoveParticipantsRequest, Sender,
-};
-use channels_core::ports::{
-    ChannelAttachmentsPage, ChannelMessagesErr, ChannelMutationErr, ChannelPictureAccess,
-    ChannelService,
-};
 use axum::{
     Router,
     body::Body,
@@ -16,10 +6,10 @@ use axum::{
 };
 use channel_id::ChannelId;
 use channels_core::models::{
-    Activity, ActivityType, ChannelAttachment, ChannelParticipant, GetOrCreateChannelResponse,
-    GetOrCreateDmRequest, GetOrCreatePrivateRequest, ParticipantRole, PatchChannelRequest,
-    ReferenceShareOutcome, ReferenceShareResult, ReferencedShareItem, ReferencedShareItemType,
-    RemoveParticipantsRequest, Sender,
+    Activity, ActivityType, ChannelAttachment, ChannelParticipant, CreateChannelType,
+    GetOrCreateChannelResponse, GetOrCreateDmRequest, GetOrCreatePrivateRequest, ParticipantRole,
+    PatchChannelRequest, ReferenceShareOutcome, ReferenceShareResult, ReferencedShareItem,
+    ReferencedShareItemType, RemoveParticipantsRequest, Sender,
 };
 use channels_core::ports::{
     ChannelAttachmentsPage, ChannelMessagesErr, ChannelMutationErr, ChannelPictureAccess,

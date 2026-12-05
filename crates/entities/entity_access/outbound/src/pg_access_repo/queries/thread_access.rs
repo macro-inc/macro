@@ -5,9 +5,9 @@ use crate::sql_types::AccessLevel;
 mod test;
 
 use crate::pg_access_repo::check_failure;
-use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::pg_access_repo::queries::list_entity_access_grants;
+use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::sql_types::TeamRole;
 #[cfg(feature = "explain_binary")]
@@ -73,6 +73,8 @@ pub async fn get_owned_email_thread_ids(
 pub async fn get_thread_access(
     pool: &PgPool,
     thread_id: &Uuid,
+    source_ids: &SourceIds,
+    user_id: Option<&MacroUserId<Lowercase<'_>>>,
 ) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     thread_access(pool, thread_id, source_ids, user_id, PublicLinks::Grant).await
 }
@@ -103,8 +105,6 @@ async fn thread_access(
     source_ids: &SourceIds,
     user_id: Option<&MacroUserId<Lowercase<'_>>>,
     public_links: PublicLinks,
-    source_ids: &SourceIds,
-    user_id: Option<&MacroUserId<Lowercase<'_>>>,
 ) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
 
