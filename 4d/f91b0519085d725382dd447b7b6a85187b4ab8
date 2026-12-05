@@ -1,0 +1,34 @@
+crates/agent_language/tests/productions/functions.rs
+  s_63213cb608e169::t_03a169d5006bfc 64-74,87-90
+crates/agent_language/src/parser/expressions.rs
+  s_63213cb608e169::t_21425f1ebbca53 422-426
+  s_63213cb608e169::t_03a169d5006bfc 413-421,427-429
+crates/agent_language/tests/productions/limits.rs
+  s_e1b44140743df8::t_8f22ef4a1e3633 44-48,89-96
+crates/agent_language/tests/productions/snapshots/productions__functions__arrow_functions.snap
+  s_63213cb608e169::t_14f104be1e3ca9 3,77-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4df91b0519085d725382dd447b7b6a85187b4ab8",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e1b44140743df8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f41da06-2034-490c-8253-1dd729747e88",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
