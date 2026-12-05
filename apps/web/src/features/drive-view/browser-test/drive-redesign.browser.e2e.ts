@@ -492,6 +492,10 @@ test('desktop sidebar search keeps the list search keys and Escape restores the 
   await field.focus();
   await field.press('Escape');
   await expect(rows.nth(1)).toBeFocused();
+  // ArrowDown from the field starts at the top again.
+  await field.focus();
+  await field.press('ArrowDown');
+  await expect(rows.nth(0)).toBeFocused();
   await page.keyboard.press('End');
   await expect(rows.last()).toBeFocused();
   await page.keyboard.press('Home');
@@ -573,6 +577,18 @@ test('desktop sidebar search results rename a folder and start a subfolder in pl
   await expect(create).toHaveCount(0);
   await expect(rows.filter({ hasText: 'Q3 Retro' })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'Q3 Launch Plan' })).toBeFocused();
+
+  // A rename that no longer matches leaves the results; focus stays in them,
+  // so Escape still closes the search.
+  await rows.filter({ hasText: 'Q3 Launch Plan' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByLabel('Rename Q3 Launch Plan').fill('Launch Plan');
+  await page.getByLabel('Rename Q3 Launch Plan').press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toHaveText('Q3 Retro');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
 });
 
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({

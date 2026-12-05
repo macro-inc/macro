@@ -14,9 +14,10 @@ import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
 import { useFavoriteDisplayName } from '@app/util/favorites';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
-import { isEntityDragData, OwnerLabel } from '@entity';
+import { isEntityDragData } from '@entity';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
@@ -563,6 +564,8 @@ function FolderSearchRow(props: {
   edits: ReturnType<typeof createSidebarFolderEdits>;
   createDropTarget: CreateFolderDropTarget | undefined;
   onSelect: (id: string) => void;
+  /** Takes focus when this row has left the results. */
+  onFocusLost: () => void;
 }) {
   const { inlineEdit } = useDriveRedesign();
   const folder = () => props.row.folder;
@@ -572,15 +575,34 @@ function FolderSearchRow(props: {
     props.row.ancestors.map((parent) => parent.name).join(' / ');
   const fullPath = () =>
     [...props.row.ancestors, folder()].map((item) => item.name).join(' / ');
+  // A same-name folder with no parent to show says whose it is instead.
+  const location = () => {
+    if (!props.row.sharesName) return undefined;
+    if (path()) return path();
+    if (!props.shared) return t('drive.myFolders');
+    return (
+      getDisplayName(tryMacroId(folder().userId)) || t('drive.sharedFolders')
+    );
+  };
+  const tooltip = () => {
+    const owner = location();
+    if (!owner || path()) return fullPath();
+    return t('drive.folderSearchRowTooltip', {
+      name: folder().name,
+      location: owner,
+    });
+  };
   let label: HTMLSpanElement | undefined;
   let rowButton: HTMLButtonElement | undefined;
   // An inline field that closes takes focus with it: give it back to the
-  // row so the arrow keys keep working, unless focus has gone elsewhere.
+  // row so the arrow keys keep working, unless focus has gone elsewhere. A
+  // rename can move the row out of the results; the list takes it then.
   const refocusRow = () =>
     queueMicrotask(() => {
       const active = document.activeElement;
       if (active && active !== document.body) return;
       if (rowButton?.isConnected) rowButton.focus();
+      else props.onFocusLost();
     });
 
   return (
@@ -618,35 +640,19 @@ function FolderSearchRow(props: {
                   </Show>
                 </ViewSidebar.Icon>
                 <Tooltip
-                  label={fullPath()}
+                  label={tooltip()}
                   measureTarget={() => label}
                   as="span"
                   class="block min-w-0 flex-1"
                 >
                   <span ref={label} class="block truncate">
                     {folder().name}
-                    <Show when={props.row.sharesName}>
-                      <span class="ml-1.5 text-xs text-ink-subtle">
-                        <Show
-                          when={path()}
-                          fallback={
-                            <Show
-                              when={props.shared}
-                              fallback={t('drive.myFolders')}
-                            >
-                              {/* No parent to show: whose folder it is
-                                  tells shared ones apart. */}
-                              <OwnerLabel
-                                ownerId={folder().userId}
-                                textOnly
-                                suppressClick
-                              />
-                            </Show>
-                          }
-                        >
-                          {path()}
-                        </Show>
-                      </span>
+                    <Show when={location()}>
+                      {(text) => (
+                        <span class="ml-1.5 text-xs text-ink-subtle">
+                          {text()}
+                        </span>
+                      )}
                     </Show>
                   </span>
                 </Tooltip>
@@ -735,6 +741,7 @@ function DriveFolderSearchResults(props: {
   const rows = () => [
     ...(list?.querySelectorAll<HTMLElement>('[data-folder-search-row]') ?? []),
   ];
+  const focusList = () => (rows()[0] ?? list)?.focus();
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -833,6 +840,7 @@ function DriveFolderSearchResults(props: {
                   edits={edits}
                   createDropTarget={createDropTarget}
                   onSelect={state.selectFolder}
+                  onFocusLost={focusList}
                 />
               )}
             </Key>
@@ -900,8 +908,11 @@ export function DriveRedesignSidebar(props: {
     if (focusedResult) queueMicrotask(() => searchButton()?.focus());
   };
 
+  // Escape in the field has already blurred it, and goes back to the row the
+  // keys left; ArrowDown and Enter start at the top, as in Chat.
   const focusResults = () => {
-    if (lastRow?.isConnected && resultList?.contains(lastRow)) {
+    const fromEscape = document.activeElement !== searchInput;
+    if (fromEscape && lastRow?.isConnected && resultList?.contains(lastRow)) {
       lastRow.focus();
       return;
     }

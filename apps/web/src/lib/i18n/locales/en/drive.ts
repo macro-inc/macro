@@ -125,6 +125,7 @@ export default {
   folderSearchResults: 'Folders found',
   folderSearchEmptyTitle: 'No matching folders',
   folderSearchEmptyDescription: 'No folders match “{{query}}”',
+  folderSearchRowTooltip: '{{name}} · {{location}}',
   folderSearchNoFoldersTitle: 'No folders yet',
   folderSearchNoFoldersDescription:
     'Folders you create or that are shared with you appear here.',
