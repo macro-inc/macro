@@ -209,7 +209,10 @@ eligible workspace, and has one filter element that matches the event name,
 the entity ID and, when present, the entity type. An event match in one filter element cannot be
 combined with an ID match in another element. Because deletion is published
 after soft deletion, a webhook cannot receive its own `webhook.deleted` event;
-other eligible webhooks in the same owner workspace can receive it.
+other eligible webhooks in the same owner workspace can receive it. Ingestion
+caches per event name whether any webhook names it (`INTEREST_TTL`, 5 s), so
+a new webhook, or a filter widened to an event no other webhook names, can
+miss events for up to 5 s after the write.
 
 Team and GitHub audiences: a team event for every member matches the team's
 workspace; an admin-only team event (invites) matches only the personal

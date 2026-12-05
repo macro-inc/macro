@@ -22,7 +22,10 @@ const CACHE_TTL: Duration = Duration::from_secs(60);
 /// costs one load per user per interval, not one per event.
 const FAILURE_TTL: Duration = Duration::from_secs(10);
 
-/// Cache size past which expired entries are swept on insert.
+/// Cache size past which expired entries are swept on insert, at most once
+/// per [`FAILURE_TTL`] (the shortest an entry lives): a sweep over live
+/// entries frees nothing, so sweeping on every insert would walk the whole
+/// map under the lock for each new user.
 const SWEEP_THRESHOLD: usize = 10_000;
 
 /// One user's evaluation: concurrent callers share one load.
@@ -38,12 +41,19 @@ impl Slot {
     }
 }
 
+/// The per-user slots and when they were last swept.
+#[derive(Default)]
+struct Cache {
+    slots: HashMap<String, Arc<Slot>>,
+    last_sweep: Option<Instant>,
+}
+
 /// Evaluates [`PUBLIC_EVENT_STREAM_FLAG`] per user, cached briefly and
 /// single-flight. A failed evaluation reads `false` and is reused for
 /// [`FAILURE_TTL`].
 pub struct FeatureFlagPreview<F> {
     flags: F,
-    cache: Arc<Mutex<HashMap<String, Arc<Slot>>>>,
+    cache: Arc<Mutex<Cache>>,
 }
 
 impl<F> FeatureFlagPreview<F> {
@@ -51,7 +61,7 @@ impl<F> FeatureFlagPreview<F> {
     pub fn new(flags: F) -> Self {
         Self {
             flags,
-            cache: Arc::new(Mutex::new(HashMap::new())),
+            cache: Arc::new(Mutex::new(Cache::default())),
         }
     }
 
@@ -59,16 +69,20 @@ impl<F> FeatureFlagPreview<F> {
     fn slot(&self, key: &str) -> Arc<Slot> {
         let now = Instant::now();
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(slot) = cache.get(key)
+        if let Some(slot) = cache.slots.get(key)
             && !slot.expired(now)
         {
             return slot.clone();
         }
-        if cache.len() >= SWEEP_THRESHOLD {
-            cache.retain(|_, slot| !slot.expired(now));
+        let sweep_due = cache
+            .last_sweep
+            .is_none_or(|swept| now.duration_since(swept) >= FAILURE_TTL);
+        if cache.slots.len() >= SWEEP_THRESHOLD && sweep_due {
+            cache.slots.retain(|_, slot| !slot.expired(now));
+            cache.last_sweep = Some(now);
         }
         let slot = Arc::new(Slot::default());
-        cache.insert(key.to_owned(), slot.clone());
+        cache.slots.insert(key.to_owned(), slot.clone());
         slot
     }
 }

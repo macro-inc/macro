@@ -19,6 +19,8 @@ webhook lifecycle event types and the live SSE stream live in
   `src/inbound/kafka_consumer.rs` and README's event table. A new `Audience`
   class needs its workspace mapping in `src/domain/ingestion.rs`.
 - Retry changes in `src/domain/delivery.rs` update README's schedule table.
+- A new or widened webhook can miss events for up to 5 s (`INTEREST_TTL`,
+  `src/domain/interest.rs`): ingestion caches whether any webhook names an event.
 - Preview events and wildcard matches (`*` included, unlike live streams) need
   the creator's `public-event-stream` flag (`admitted_webhooks`); wildcard
   syntax is validated only for a flagged creator.

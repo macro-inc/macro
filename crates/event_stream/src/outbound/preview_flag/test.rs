@@ -74,11 +74,38 @@ async fn a_failed_evaluation_is_cached_briefly_as_off() {
 
     flags.fail.store(false, Ordering::SeqCst);
     // Expire the failure without waiting for it.
-    for slot in preview.cache.lock().unwrap().values() {
+    for slot in preview.cache.lock().unwrap().slots.values() {
         assert!(!slot.expired(Instant::now()));
         assert!(slot.expired(Instant::now() + FAILURE_TTL));
     }
-    preview.cache.lock().unwrap().clear();
+    preview.cache.lock().unwrap().slots.clear();
     assert!(preview.enabled_for(&user).await);
     assert_eq!(flags.loads.load(Ordering::SeqCst), 2);
+}
+
+/// Past the threshold, a full cache of live entries is swept at most once per
+/// [`FAILURE_TTL`]: the next new users insert without walking the map.
+#[test]
+fn a_full_cache_of_live_entries_is_swept_at_most_once_per_interval() {
+    let preview = FeatureFlagPreview::new(Flags::default());
+    {
+        let mut cache = preview.cache.lock().unwrap();
+        for index in 0..SWEEP_THRESHOLD {
+            cache
+                .slots
+                .insert(format!("macro|user{index}@example.com"), Arc::default());
+        }
+    }
+
+    preview.slot("macro|first@example.com");
+    let first_sweep = preview.cache.lock().unwrap().last_sweep;
+    assert!(first_sweep.is_some(), "the full cache is swept once");
+
+    preview.slot("macro|second@example.com");
+    let cache = preview.cache.lock().unwrap();
+    assert_eq!(
+        cache.last_sweep, first_sweep,
+        "no second sweep within the interval"
+    );
+    assert_eq!(cache.slots.len(), SWEEP_THRESHOLD + 2);
 }
