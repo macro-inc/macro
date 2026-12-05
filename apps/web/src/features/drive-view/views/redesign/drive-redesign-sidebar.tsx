@@ -37,6 +37,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  onCleanup,
   type ParentProps,
   Show,
 } from 'solid-js';
@@ -594,16 +595,36 @@ function FolderSearchRow(props: {
   };
   let label: HTMLSpanElement | undefined;
   let rowButton: HTMLButtonElement | undefined;
+  let renameBox: HTMLDivElement | undefined;
+  let createBox: HTMLDivElement | undefined;
   // An inline field that closes takes focus with it: give it back to the
-  // row so the arrow keys keep working, unless focus has gone elsewhere. A
-  // rename can move the row out of the results; the list takes it then.
+  // row so the arrow keys keep working, unless focus has gone elsewhere.
   const refocusRow = () =>
     queueMicrotask(() => {
       const active = document.activeElement;
       if (active && active !== document.body) return;
       if (rowButton?.isConnected) rowButton.focus();
-      else props.onFocusLost();
     });
+  // The results drop a row as soon as it stops matching, such as during a
+  // rename, focused field and all: leave focus in the list so its keys,
+  // Escape included, keep working. A field disabled while its save is
+  // pending has already let focus fall to the page.
+  const onFocusLost = props.onFocusLost;
+  onCleanup(() => {
+    const active = document.activeElement;
+    const editing = renameBox?.isConnected || createBox?.isConnected;
+    const held =
+      !active || active === document.body
+        ? editing
+        : [rowButton, renameBox, createBox].some((box) =>
+            box?.contains(active)
+          );
+    if (!held) return;
+    queueMicrotask(() => {
+      const now = document.activeElement;
+      if (!now || now === document.body) onFocusLost();
+    });
+  });
 
   return (
     <>
@@ -661,7 +682,10 @@ function FolderSearchRow(props: {
           </DriveLocationMenu>
         }
       >
-        <div class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
+        <div
+          ref={renameBox}
+          class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2"
+        >
           <FolderIcon class="size-4 shrink-0 text-ink-muted" />
           <InlineNameInput
             initialValue={folder().name}
@@ -683,7 +707,10 @@ function FolderSearchRow(props: {
         {/* A subfolder started from a result is named under its row; it
             joins the results once it is saved. */}
         <ViewSidebar.Branch>
-          <div class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
+          <div
+            ref={createBox}
+            class="flex h-(--sidebar-row-height) items-center gap-1.5 px-2"
+          >
             <FolderIcon class="size-4 shrink-0 text-accent" />
             <InlineNameInput
               initialValue=""
