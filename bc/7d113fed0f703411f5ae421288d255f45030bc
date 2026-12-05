@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-05-pr14147-count-distinct-metadata-pages-in-the-native-e2e.md
+  s_14fd0c07ecf3e8::t_15f7817c8b0810 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bc7d113fed0f703411f5ae421288d255f45030bc",
+  "prompts": {},
+  "sessions": {
+    "s_14fd0c07ecf3e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "836d80b3-13ca-42dd-846d-8e4b7a302fe1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
