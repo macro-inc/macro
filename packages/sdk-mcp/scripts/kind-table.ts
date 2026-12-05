@@ -201,10 +201,7 @@ export function inheritedSummary(
       exposing === noun || exposing.endsWith(` ${noun}`)
         ? text
         : text.replace(
-            new RegExp(
-              `\\b(the|this|an? [a-z]+-[a-z]+) ${noun}\\b`,
-              'gi'
-            ),
+            new RegExp(`\\b(the|this|an? [a-z]+-[a-z]+) ${noun}\\b`, 'gi'),
             (_, determiner: string) => `${determiner} ${exposing}`
           ),
     summary
