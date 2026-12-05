@@ -1,11 +1,8 @@
 import { watchPresentationChanges } from '@core/pptx-engine/changes';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  describedSlideCount,
   editPresentationHandler,
-  editPresentationSummary,
   readPresentationHandler,
-  readPresentationSummary,
 } from './Presentation';
 
 // The document chip pulls in the app's live clients; these tests need none.
@@ -43,26 +40,7 @@ describe('presentation tools', () => {
     stopOther();
   });
 
-  it('reads the slide count from a description', () => {
-    expect(
-      describedSlideCount('Presentation: 12 slides, 960 × 540 pt (x grows…')
-    ).toBe(12);
-    expect(describedSlideCount('Presentation: 1 slide, 720 × 540 pt')).toBe(1);
-    expect(describedSlideCount('something else')).toBeUndefined();
+  it('reads presentations without a response hook', () => {
     expect(readPresentationHandler.handleResponse).toBeUndefined();
-  });
-
-  it('words its results from the message catalog, by count', () => {
-    expect(readPresentationSummary('Presentation: 1 slide, 720 × 540 pt')).toBe(
-      '1 slide'
-    );
-    expect(readPresentationSummary('Presentation: 12 slides, 960 × 540')).toBe(
-      '12 slides'
-    );
-    expect(readPresentationSummary('something else')).toBe('Read');
-    expect(editPresentationSummary(false, 1)).toBe('1 change saved');
-    expect(editPresentationSummary(false, 3)).toBe('3 changes saved');
-    expect(editPresentationSummary(true, 0)).toBe('Copied');
-    expect(editPresentationSummary(true, 2)).toBe('2 changes saved');
   });
 });

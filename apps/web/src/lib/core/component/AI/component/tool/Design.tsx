@@ -3,23 +3,12 @@ import { ItemPreview } from '@core/component/ItemPreview';
 import PenNibIcon from '@icon/system/regular/pen-nib.svg';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import {
+  describedPageCount,
+  readDesignSummary,
+} from './document-tool-summaries';
 import { Tool } from './Tool';
 import { createToolRenderer } from './ToolRenderer';
-
-/** Page count from the first line of a ReadDesign description. */
-export function describedPageCount(content: string): number | undefined {
-  const firstLine = content.split('\n', 1)[0] ?? '';
-  const match = /^Design: .* \((\d+) pages?\)$/.exec(firstLine);
-  return match ? Number(match[1]) : undefined;
-}
-
-/** ReadDesign's result: the page count, else that it read it. */
-export function readDesignSummary(content: string): string {
-  const count = describedPageCount(content);
-  return count === undefined
-    ? t('aiToolRows.read')
-    : t('aiToolRows.pages', { count });
-}
 
 export const readDesignHandler = createToolRenderer({
   name: 'ReadDesign',
@@ -47,7 +36,7 @@ export const readDesignHandler = createToolRenderer({
       >
         <div class="flex items-center gap-2">
           <div class="min-w-0 flex-1">
-            <span class="text-ink">{t('aiToolRows.readDesign')}</span>{' '}
+            {t('aiToolRows.readDesign')}{' '}
             <span class="text-ink-placeholder">·</span>{' '}
             <Suspense>
               <ItemPreview

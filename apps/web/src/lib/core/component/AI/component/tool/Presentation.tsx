@@ -4,31 +4,13 @@ import { announcePresentationChanged } from '@core/pptx-engine/changes';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { createSignal, type JSX, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import {
+  describedSlideCount,
+  editPresentationSummary,
+  readPresentationSummary,
+} from './document-tool-summaries';
 import { Tool } from './Tool';
 import { createToolRenderer, type RenderContext } from './ToolRenderer';
-
-/** Slide count from the first line of a ReadPresentation description. */
-export function describedSlideCount(content: string): number | undefined {
-  const match = /^Presentation: (\d+) slides?/.exec(content);
-  return match ? Number(match[1]) : undefined;
-}
-
-/** ReadPresentation's result: the slide count, else that it read it. */
-export function readPresentationSummary(content: string): string {
-  const count = describedSlideCount(content);
-  return count === undefined
-    ? t('aiToolRows.read')
-    : t('aiToolRows.slides', { count });
-}
-
-/** EditPresentation's result: a copy, or how many changes it saved. */
-export function editPresentationSummary(
-  copy: boolean,
-  changes: number
-): string {
-  if (copy && changes === 0) return t('aiToolRows.copied');
-  return t('aiToolRows.changesSaved', { count: changes });
-}
 
 function PresentationToolRow(props: {
   /** What the agent did, translated ("Read presentation"). */
@@ -56,8 +38,7 @@ function PresentationToolRow(props: {
     >
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          <span class="text-ink">{props.action}</span>{' '}
-          <span class="text-ink-placeholder">·</span>{' '}
+          {props.action} <span class="text-ink-placeholder">·</span>{' '}
           <Suspense>
             <ItemPreview
               class="inline-flex align-middle ring-0"

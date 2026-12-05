@@ -3,13 +3,9 @@ import { ItemPreview } from '@core/component/ItemPreview';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import { canvasEditSummary } from './document-tool-summaries';
 import { Tool } from './Tool';
 import { createToolRenderer, type RenderContext } from './ToolRenderer';
-
-/** EditCanvas and ApplyCanvasEdits' result: how many operations applied. */
-export function canvasEditSummary(operationsApplied: number): string {
-  return t('aiToolRows.operations', { count: operationsApplied });
-}
 
 function CanvasToolRow(props: {
   /** What the agent did, translated ("Read canvas"). */
@@ -49,7 +45,7 @@ function CanvasToolRow(props: {
     >
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          <span class="text-ink">{props.action}</span>{' '}
+          {props.action}{' '}
           <Suspense>
             <ItemPreview
               class="inline-flex align-middle ring-0"
@@ -97,8 +93,9 @@ export const renderCanvasHandler = createToolRenderer({
       summary={
         ctx.response
           ? t('aiToolRows.canvasSize', {
-              width: ctx.response.data.width,
-              height: ctx.response.data.height,
+              // Pixel sizes read as written (1920, not 1,920).
+              width: String(ctx.response.data.width),
+              height: String(ctx.response.data.height),
             })
           : undefined
       }

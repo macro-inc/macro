@@ -11,37 +11,14 @@ import {
   Suspense,
 } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import {
+  describedArtboardCount,
+  describedLayerCount,
+  illustratorSummary,
+  photoshopSummary,
+} from './document-tool-summaries';
 import { Tool } from './Tool';
 import { createToolRenderer, type RenderContext } from './ToolRenderer';
-
-/** Layer count from the first line of a ReadPhotoshopDocument description. */
-export function describedLayerCount(content: string): number | undefined {
-  const firstLine = content.split('\n', 1)[0] ?? '';
-  const match = /^Photoshop document: .*, (\d+) layers?$/.exec(firstLine);
-  return match ? Number(match[1]) : undefined;
-}
-
-/** Artboard count from the first line of a ReadIllustratorDocument description. */
-export function describedArtboardCount(content: string): number | undefined {
-  const match = /^Illustrator document: (\d+) artboards?,/.exec(content);
-  return match ? Number(match[1]) : undefined;
-}
-
-/** ReadPhotoshopDocument's result: the layer count, else that it read it. */
-export function photoshopSummary(content: string): string {
-  const count = describedLayerCount(content);
-  return count === undefined
-    ? t('aiToolRows.read')
-    : t('aiToolRows.layers', { count });
-}
-
-/** ReadIllustratorDocument's result: the artboard count, else that it read it. */
-export function illustratorSummary(content: string): string {
-  const count = describedArtboardCount(content);
-  return count === undefined
-    ? t('aiToolRows.read')
-    : t('aiToolRows.artboards', { count });
-}
 
 function DesignDocumentToolRow(props: {
   icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
@@ -70,8 +47,7 @@ function DesignDocumentToolRow(props: {
     >
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          <span class="text-ink">{props.action}</span>{' '}
-          <span class="text-ink-placeholder">·</span>{' '}
+          {props.action} <span class="text-ink-placeholder">·</span>{' '}
           <Suspense>
             <ItemPreview
               class="inline-flex align-middle ring-0"
