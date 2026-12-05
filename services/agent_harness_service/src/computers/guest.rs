@@ -1,6 +1,5 @@
 //! The teammate guest daemon's two routes on an agent computer
-//! (`hosted_runtimes::domain::guest`), dark: nothing sends commands yet, and
-//! nothing in the computer lifecycle reacts to the socket.
+//! (`hosted_runtimes::domain::guest`): the only way the harness reaches it.
 //!
 //! - `POST /computers/{computer_id}/guest/claim`, unauthenticated: trades the
 //!   enrollment's one-time secret for the computer credential. 200
@@ -23,6 +22,11 @@
 //!   it no longer holds is published undelivered. Each `progress` and
 //!   `outcome` frame is recorded and published before an outcome is acked;
 //!   a replayed outcome is acked again. Other frames are dropped.
+//! - An admitted socket is its computer's presence ([`GuestPresenceEvents`]:
+//!   `GuestConnected`; `GuestDisconnected` once its computer's socket closes
+//!   unreplaced). A guest whose hello names no runtime installs the desired one
+//!   ([`ensure_runtime`]) before the agent's hand-off ([`deliver_agent`]),
+//!   which waits for it on the socket's lock.
 
 mod bus;
 #[cfg(test)]
@@ -44,7 +48,7 @@ use axum::{Json, Router};
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use hosted_runtimes::domain::enrollment::GuestSecret;
 use hosted_runtimes::domain::guest::command::{
-    GuestCommandBus, GuestCommandService, GuestCommandStore,
+    GuestCommandBus, GuestCommandService, GuestCommandStore, GuestCommands as _, outcome_kind,
 };
 use hosted_runtimes::domain::guest::{
     GUEST_CONNECTION_RENEW_EVERY, GUEST_HEARTBEAT, GUEST_SILENCE, GuestClaimError, GuestClose,
@@ -52,7 +56,12 @@ use hosted_runtimes::domain::guest::{
     HELLO_DEADLINE, HarnessReplica, LiveGuest, admit_hello,
 };
 use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome};
+use teammate_guest_protocol::command::{
+    AgentOutcome, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+};
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, HarnessFrame, Hello};
+use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -69,6 +78,9 @@ struct HeldSocket {
     guest: LiveGuest,
     close: oneshot::Sender<GuestClose>,
     commands: mpsc::Sender<Envelope>,
+    /// Whether the guest has a runtime: its hello's, until a
+    /// `runtime.install` here applies one. Held while that install runs.
+    runtime: Arc<tokio::sync::Mutex<bool>>,
 }
 
 /// Commands queued for one socket beyond which a forward is undelivered.
@@ -89,7 +101,7 @@ impl GuestSockets {
     }
 
     /// Hold `guest` as its computer's socket, closing the one it replaces.
-    fn hold(&self, guest: LiveGuest) -> SocketControl {
+    fn hold(&self, guest: LiveGuest, runtime: Arc<tokio::sync::Mutex<bool>>) -> SocketControl {
         let (close, closed) = oneshot::channel();
         let (commands, queued) = mpsc::channel(QUEUED_COMMANDS);
         let replaced = self
@@ -102,6 +114,7 @@ impl GuestSockets {
                     guest,
                     close,
                     commands,
+                    runtime,
                 },
             );
         if let Some(replaced) = replaced {
@@ -126,6 +139,28 @@ impl GuestSockets {
         held.get(&computer_id)
             .filter(|socket| socket.guest.connection == connection)
             .is_some_and(|socket| socket.commands.try_send(envelope).is_ok())
+    }
+
+    /// The socket this replica holds for `computer_id`, if any.
+    pub(crate) fn connection_of(&self, computer_id: ComputerId) -> Option<GuestConnectionId> {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&computer_id)
+            .map(|socket| socket.guest.connection)
+    }
+
+    /// Whether the guest of the socket this replica holds for `computer_id`
+    /// has a runtime, if it holds one.
+    pub(crate) fn runtime_of(
+        &self,
+        computer_id: ComputerId,
+    ) -> Option<Arc<tokio::sync::Mutex<bool>>> {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&computer_id)
+            .map(|socket| Arc::clone(&socket.runtime))
     }
 
     /// Forget `connection`, unless a newer socket of its computer replaced it.
@@ -176,7 +211,31 @@ pub(crate) struct GuestRoutes<Store, CommandStore, Bus> {
     /// upgrade.
     pub dials: Arc<DialBudget<ComputerId>>,
     pub timings: GuestTimings,
+    /// The computer lifecycle, told when a socket is admitted and when its
+    /// computer's socket closes; `None` where this service drives no fleet.
+    pub presence: Option<Arc<dyn GuestPresenceEvents>>,
+    /// The runtime a guest with none installs; `None` where this service
+    /// drives no fleet.
+    pub desired_runtime: Option<DesiredRuntime>,
 }
+
+/// What the computer lifecycle hears of guest sockets: an agent computer's
+/// presence.
+pub(crate) trait GuestPresenceEvents: Send + Sync {
+    /// The computer's socket was admitted.
+    fn connected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()>;
+    /// The computer's socket closed, and no other replaced it.
+    fn disconnected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()>;
+}
+
+/// The environment's desired runtime bundle, which a guest with no runtime
+/// installs; `None` before one is set.
+pub(crate) type DesiredRuntime = Arc<
+    dyn Fn()
+            -> futures::future::BoxFuture<'static, Result<Option<RuntimeBundle>, rootcause::Report>>
+        + Send
+        + Sync,
+>;
 
 /// A socket's deadlines: the protocol's, or a test's shorter ones.
 #[derive(Debug, Clone, Copy)]
@@ -205,6 +264,8 @@ impl<Store, CommandStore, Bus> Clone for GuestRoutes<Store, CommandStore, Bus> {
             claims: Arc::clone(&self.claims),
             dials: Arc::clone(&self.dials),
             timings: self.timings,
+            presence: self.presence.clone(),
+            desired_runtime: self.desired_runtime.clone(),
         }
     }
 }
@@ -426,10 +487,14 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
         }
 
         let connection = GuestConnectionId::generate();
-        let control = routes.sockets.hold(LiveGuest {
-            connection,
-            identity,
-        });
+        let runtime = Arc::new(tokio::sync::Mutex::new(hello.runtime.is_some()));
+        let control = routes.sockets.hold(
+            LiveGuest {
+                connection,
+                identity,
+            },
+            Arc::clone(&runtime),
+        );
         let recorded = routes
             .guests
             .connected(GuestConnection {
@@ -454,6 +519,23 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
             return None;
         }
         outcome(ConnectOutcome::Connected);
+        // A guest with no runtime (a new computer, or one on a new image)
+        // installs the desired one before its agent first starts: the agent's
+        // hand-off waits for it on this socket's lock.
+        if !*runtime.lock().await {
+            let commands = Arc::clone(&routes.commands);
+            let desired = routes.desired_runtime.clone();
+            let computer_id = identity.computer_id;
+            tokio::spawn(
+                async move {
+                    ensure_runtime(&commands, computer_id, &runtime, desired.as_ref()).await;
+                }
+                .in_current_span(),
+            );
+        }
+        if let Some(presence) = &routes.presence {
+            presence.connected(identity.computer_id).await;
+        }
         Some((connection, control))
     }
     .instrument(connect.clone())
@@ -484,12 +566,19 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
     hosted_runtimes::domain::telemetry::attach(&disconnect, connect_context.as_deref());
     async {
         routes.sockets.release(identity.computer_id, connection);
-        if let Err(error) = routes
+        match routes
             .guests
             .disconnected(identity.computer_id, connection)
             .await
         {
-            tracing::warn!(error = ?error, "could not forget a guest socket");
+            // Another socket replaced this one: the computer is still there.
+            Ok(false) => {}
+            Ok(true) => {
+                if let Some(presence) = &routes.presence {
+                    presence.disconnected(identity.computer_id).await;
+                }
+            }
+            Err(error) => tracing::warn!(error = ?error, "could not forget a guest socket"),
         }
     }
     .instrument(disconnect)
@@ -708,4 +797,121 @@ async fn renew<Store: GuestStore>(guests: &GuestService<Store>, sockets: &GuestS
     }
     .instrument(span)
     .await;
+}
+
+/// How long a guest's first `runtime.install` may take: a download, an
+/// extraction and a check, inside the 15 minutes a runtime update gets.
+const RUNTIME_INSTALL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// How long `agent.deliver` may take: two small file writes.
+const AGENT_DELIVER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Make sure the guest of `computer_id` has a runtime: `installed` says
+/// whether it has, and while it hasn't, `runtime.install` of the desired
+/// runtime is sent (the lock held throughout, so the agent's hand-off waits
+/// for it). Whether the guest has a runtime now. One that couldn't install
+/// it tries again on the agent's next hand-off.
+pub(crate) async fn ensure_runtime<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    commands: &GuestCommandService<CommandStore, Bus>,
+    computer_id: ComputerId,
+    installed: &tokio::sync::Mutex<bool>,
+    desired: Option<&DesiredRuntime>,
+) -> bool {
+    let mut installed = installed.lock().await;
+    if *installed {
+        return true;
+    }
+    let span = tracing::info_span!(
+        "teammates.guest.first_runtime",
+        computer_id = %computer_id,
+        version = tracing::field::Empty,
+        outcome = tracing::field::Empty,
+    );
+    *installed = install_desired_runtime(commands, computer_id, desired)
+        .instrument(span)
+        .await;
+    *installed
+}
+
+async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    commands: &GuestCommandService<CommandStore, Bus>,
+    computer_id: ComputerId,
+    desired: Option<&DesiredRuntime>,
+) -> bool {
+    let span = tracing::Span::current();
+    let Some(desired) = desired else {
+        span.record("outcome", "no_fleet");
+        return false;
+    };
+    let bundle = match desired().await {
+        Ok(Some(bundle)) => bundle,
+        Ok(None) => {
+            span.record("outcome", "no_desired_runtime");
+            tracing::error!(%computer_id, "a guest has no runtime and this environment sets none to install");
+            return false;
+        }
+        Err(error) => {
+            span.record("outcome", "desired_runtime_unavailable");
+            tracing::error!(%computer_id, error = ?error, "could not read the desired runtime for a guest with none");
+            return false;
+        }
+    };
+    span.record("version", bundle.version.as_str());
+
+    let envelope = Envelope {
+        id: uuid::Uuid::now_v7(),
+        traceparent: None,
+        deadline_ms: u64::try_from(RUNTIME_INSTALL_DEADLINE.as_millis()).unwrap_or(u64::MAX),
+        command: GuestCommand::Runtime(RuntimeCommand::Install { bundle }),
+    };
+    // Nobody follows an install's steps; the span has the outcome.
+    let (progress, _) = mpsc::unbounded_channel();
+    match commands.send(computer_id, envelope, progress).await {
+        Ok(GuestOutcome::Runtime(RuntimeOutcome::Finished { result, .. })) => {
+            let outcome: RuntimeUpdateOutcome = result.into();
+            span.record("outcome", outcome.as_ref());
+            if result == GuestRuntimeOutcome::Applied {
+                return true;
+            }
+            tracing::error!(%computer_id, outcome = outcome.as_ref(), "a guest could not install its first runtime");
+            false
+        }
+        Ok(other) => {
+            span.record("outcome", outcome_kind(&other));
+            tracing::warn!(%computer_id, outcome = outcome_kind(&other), "a guest did not install its first runtime");
+            false
+        }
+        Err(error) => {
+            span.record("outcome", "not_sent");
+            tracing::warn!(%computer_id, error = ?error, "could not send a guest its first runtime");
+            false
+        }
+    }
+}
+
+/// Hand `enrollment` to the guest of `computer_id` (`agent.deliver`):
+/// whether the guest installed it.
+pub(crate) async fn deliver_agent<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    commands: &GuestCommandService<CommandStore, Bus>,
+    computer_id: ComputerId,
+    enrollment: &hosted_runtimes::domain::agent::AgentEnrollment,
+) -> bool {
+    let envelope = Envelope {
+        id: uuid::Uuid::now_v7(),
+        traceparent: None,
+        deadline_ms: u64::try_from(AGENT_DELIVER_DEADLINE.as_millis()).unwrap_or(u64::MAX),
+        command: GuestCommand::Agent(enrollment.deliver_command()),
+    };
+    let (progress, _) = mpsc::unbounded_channel();
+    match commands.send(computer_id, envelope, progress).await {
+        Ok(GuestOutcome::Agent(AgentOutcome::Delivered {})) => true,
+        Ok(other) => {
+            tracing::warn!(%computer_id, outcome = outcome_kind(&other), "a guest did not install its agent's environment");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(%computer_id, error = ?error, "could not hand a guest its agent");
+            false
+        }
+    }
 }

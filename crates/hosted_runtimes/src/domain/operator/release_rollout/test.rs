@@ -18,6 +18,7 @@ use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, RuntimeMajor,
 };
 use crate::domain::release_rollout::RolloutBatch;
+use crate::domain::runtime_release::RuntimeRelease;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
 use crate::domain::runtime_update::RuntimeUpdateOutcome;
 

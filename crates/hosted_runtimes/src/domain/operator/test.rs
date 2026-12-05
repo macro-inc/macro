@@ -233,11 +233,15 @@ impl Fleet for FakeFleet {
         Ok(())
     }
 
-    async fn restart_macrod(&self, id: ComputerId) -> Result<(), FakeFleetError> {
+    async fn restart_daemon(
+        &self,
+        id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), FakeFleetError> {
         self.calls
             .lock()
             .unwrap()
-            .push(format!("restart_macrod {id}"));
+            .push(format!("restart_daemon {id} {role:?}"));
         Ok(())
     }
 
@@ -379,8 +383,8 @@ struct FakeHarnesses {
     enrollments: Mutex<Vec<Option<HarnessId>>>,
     fail_default_agent: std::sync::atomic::AtomicBool,
     default_agents: Mutex<Vec<(ComputerId, HarnessId)>>,
-    delivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
-    redelivered_agents: Mutex<Vec<(HarnessId, ComputerId, EnrollmentGeneration)>>,
+    delivered_agents: Mutex<Vec<(ComputerId, EnrollmentGeneration)>>,
+    redelivered_agents: Mutex<Vec<(ComputerId, EnrollmentGeneration)>>,
     /// What the next redeliveries come to; sent when unset.
     redelivery_hand_off: Mutex<Option<crate::domain::agent_redelivery::RedeliveryHandOff>>,
 }
@@ -424,27 +428,25 @@ impl Harnesses for FakeHarnesses {
 
     async fn deliver_agent(
         &self,
-        harness_id: HarnessId,
         computer_id: ComputerId,
         generation: EnrollmentGeneration,
     ) -> Result<(), FakeError> {
         self.delivered_agents
             .lock()
             .unwrap()
-            .push((harness_id, computer_id, generation));
+            .push((computer_id, generation));
         Ok(())
     }
 
     async fn redeliver_agent(
         &self,
-        harness_id: HarnessId,
         computer_id: ComputerId,
         generation: EnrollmentGeneration,
     ) -> Result<crate::domain::agent_redelivery::RedeliveryHandOff, FakeError> {
         self.redelivered_agents
             .lock()
             .unwrap()
-            .push((harness_id, computer_id, generation));
+            .push((computer_id, generation));
         Ok(self
             .redelivery_hand_off
             .lock()
@@ -568,7 +570,7 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
 
     assert!(
         operator
-            .macrod_connected(HARNESS, true)
+            .macrod_connected(HARNESS)
             .await
             .unwrap()
             .is_computer()
@@ -598,12 +600,12 @@ async fn the_first_connection_gives_the_team_a_default_agent_once() {
     // Only the connection that bound the agent says so: it is what tells the
     // runtime to re-read its agents.
     assert_eq!(
-        operator.macrod_connected(HARNESS, true).await.unwrap(),
+        operator.macrod_connected(HARNESS).await.unwrap(),
         MacrodConnected::AgentBound
     );
     operator.macrod_disconnected(HARNESS).await.unwrap();
     assert_eq!(
-        operator.macrod_connected(HARNESS, true).await.unwrap(),
+        operator.macrod_connected(HARNESS).await.unwrap(),
         MacrodConnected::Computer
     );
 
@@ -634,10 +636,7 @@ async fn an_agent_teammates_computer_gets_no_default_coding_agent() {
     );
     operator.run_fleet_effects().await.unwrap();
 
-    assert_eq!(
-        operator.macrod_connected(HARNESS, true).await.unwrap(),
-        MacrodConnected::Computer
-    );
+    operator.guest_connected(id).await.unwrap();
 
     assert!(operator.harnesses.default_agents.lock().unwrap().is_empty());
     let ready = operator
@@ -666,7 +665,7 @@ async fn a_failed_default_agent_still_makes_the_computer_ready() {
 
     assert!(
         operator
-            .macrod_connected(HARNESS, true)
+            .macrod_connected(HARNESS)
             .await
             .unwrap()
             .is_computer()
@@ -689,7 +688,7 @@ async fn a_failed_default_agent_still_makes_the_computer_ready() {
     operator.macrod_disconnected(HARNESS).await.unwrap();
     assert!(
         operator
-            .macrod_connected(HARNESS, true)
+            .macrod_connected(HARNESS)
             .await
             .unwrap()
             .is_computer()
@@ -833,8 +832,8 @@ async fn reconcile_turns_a_missing_instance_into_a_crash_and_removes_orphans() {
         let computer = computers.get_mut(&id).unwrap();
         computer.state = ComputerState {
             phase: Phase::Running,
-            macrod_connected: true,
-            macrod_misses: 0,
+            daemon_connected: true,
+            daemon_misses: 0,
             ..computer.state.clone()
         };
     }
@@ -874,7 +873,7 @@ async fn retry_of_a_lost_guest_reprovisions_the_same_computer_and_harness() {
     .await;
     let id = paid_computer(&operator).await;
     operator.run_fleet_effects().await.unwrap();
-    operator.macrod_connected(HARNESS, true).await.unwrap();
+    operator.macrod_connected(HARNESS).await.unwrap();
     operator.run_fleet_effects().await.unwrap(); // The ready notice.
     operator
         .repo
@@ -905,7 +904,7 @@ async fn retry_of_a_lost_guest_reprovisions_the_same_computer_and_harness() {
         .into_healthy()
         .unwrap();
     assert_eq!(lost.state.phase, Phase::Provisioning { start: true });
-    assert!(!lost.state.macrod_connected);
+    assert!(!lost.state.daemon_connected);
     assert_eq!(lost.harness_id, Some(HARNESS));
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
     let recreated = operator
@@ -1071,7 +1070,7 @@ async fn a_lost_guest_is_recreated_with_a_fresh_pairing() {
     let id = paid_computer(&operator).await;
     operator.run_fleet_effects().await.unwrap();
     // Connecting happens after the guest claims its approved pairing.
-    operator.macrod_connected(HARNESS, true).await.unwrap();
+    operator.macrod_connected(HARNESS).await.unwrap();
     operator.run_fleet_effects().await.unwrap(); // The ready notice.
 
     operator.fleet.created.lock().unwrap().remove(&id);

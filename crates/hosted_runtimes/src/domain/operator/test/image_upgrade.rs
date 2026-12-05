@@ -257,7 +257,7 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
     let mut computers = operator.repo.computers.lock().unwrap();
     let computer = computers.get_mut(&id).unwrap();
     computer.state.phase = Phase::Running;
-    computer.state.macrod_connected = true;
+    computer.state.daemon_connected = true;
     computer.image = Some(GuestImage::try_new(BASE_IMAGE).unwrap());
     id
 }
@@ -417,7 +417,7 @@ async fn no_macrod_after_the_boot_rolls_that_computer_back_and_pauses_the_upgrad
             .error
             .as_deref()
             .unwrap()
-            .contains("macrod did not connect")
+            .contains("daemon did not connect")
     );
 }
 

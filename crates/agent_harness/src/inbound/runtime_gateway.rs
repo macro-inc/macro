@@ -28,8 +28,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use agent_runtime_protocol::domain::schema::v0::{
-    ACCEPTS_AGENTS_CHANGED, ACCEPTS_APPLY_AGENT, ACCEPTS_BROWSER_NETWORK_KEY,
-    RUNTIME_ACCEPTS_HEADER, ToRuntimeMessage, ToServerMessage,
+    ACCEPTS_AGENTS_CHANGED, RUNTIME_ACCEPTS_HEADER, ToRuntimeMessage, ToServerMessage,
 };
 use agent_runtime_protocol::outbound::websocket::connect_socket;
 use axum::Router;
@@ -184,8 +183,6 @@ fn runtime_accepts(headers: &HeaderMap) -> RuntimeAccepts {
     for message in listed {
         match message {
             ACCEPTS_AGENTS_CHANGED => accepts.agents_changed = true,
-            ACCEPTS_APPLY_AGENT => accepts.apply_agent = true,
-            ACCEPTS_BROWSER_NETWORK_KEY => accepts.browser_network_key = true,
             _ => {}
         }
     }

@@ -883,7 +883,7 @@ impl ComputerRepo for PgComputerRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn postpone_macrod_timers(
+    async fn postpone_daemon_timers(
         &self,
         host: HostId,
         deadline: DateTime<Utc>,
