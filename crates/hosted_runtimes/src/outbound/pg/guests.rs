@@ -21,9 +21,10 @@ const RENEWAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// SQLSTATE `lock_not_available`: a `lock_timeout` ran out.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 
-/// [`GuestStore`] over the `hosted_runtime_guest_*` tables.
+/// [`GuestStore`] (and `GuestCommandStore`) over the `hosted_runtime_guest_*` tables.
+#[derive(Clone)]
 pub struct PgGuests {
-    pool: PgPool,
+    pub(super) pool: PgPool,
     /// One connection only renewals use, so a burst of other work can't hold
     /// them past the lease.
     renewal_pool: PgPool,
@@ -56,7 +57,7 @@ fn stored_hash(hash: Vec<u8>) -> Result<[u8; 32], PgComputerError> {
 }
 
 /// The serde name of a hello value, as presence stores it.
-fn wire_name(value: impl serde::Serialize) -> Result<String, PgComputerError> {
+pub(super) fn wire_name(value: impl serde::Serialize) -> Result<String, PgComputerError> {
     match serde_json::to_value(value)? {
         serde_json::Value::String(name) => Ok(name),
         _ => Err(PgComputerError::Corrupt(
