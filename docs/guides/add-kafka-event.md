@@ -16,8 +16,8 @@ section below is one place, in order; past misses are called out inline.
 | --- | --- | --- |
 | A topic | The `macro.messages` registration: `crates/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
 | Events on a topic | `crates/github_pull_requests/src/broker.rs` (one variant), `crates/messages/src/outbound/broker.rs` (several) | Topic enum, keyed envelope, broker-backed adapter for a domain port |
-| A durable consumer | `crates/crm/src/inbound/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
-| An at-least-once consumer that must not skip | `crates/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
+| A durable consumer | `crates/crm/src/inbound/call_archived.rs` | Smallest grouped consumer: poison records marked, bounded retry, mark after work, cancel-safe |
+| An at-least-once consumer that must not skip | `crates/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits without marking so a restart redelivers, once the group has committed on the partition (`Latest`, below) |
 | A per-process fan-out (GraphQL subscription, SSE) | `crates/agent_session_realtime/src/outbound/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
 
 Background: `crates/macro_event_broker/AGENTS.md` maps the broker crate;
@@ -125,8 +125,8 @@ deliberately when you extend a subscription.
 
 ## 6. Add a consumer (optional)
 
-A consumer is an inbound adapter: decode, call a domain service, commit. No SQL in
-it ([CS-53](../../.agents/rules/rust/architecture.md)).
+A consumer is an inbound adapter: decode, call a domain service, mark the record
+handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
 
 - **Grouped or ungrouped.** Durable work (indexing, linking, delivery) uses a
   group: a marker type implementing `kafka_util::GroupName` with a stable
@@ -139,24 +139,32 @@ it ([CS-53](../../.agents/rules/rust/architecture.md)).
   Kafka takes partitions from the deployed consumers; keep such workers off dev
   infrastructure (see [new-service.md](new-service.md) section 6).
 - **Decode failures.** `decode_payload` fails for unknown topics, malformed
-  JSON, unknown variants, and `UnsupportedSchemaVersion`. Log and commit them so
-  one bad record cannot wedge a partition.
-- **Commit after the work, never before.** Retry transient failures in process
-  with bounded exponential backoff (`tokio_retry`), keeping the worst case well
-  under librdkafka's 300 s `max.poll.interval.ms`. Then either commit (success or
-  logged terminal failure) or return an error without committing so the
-  supervisor restarts and Kafka redelivers. Commits are cumulative: committing a
-  later offset skips an earlier failed one, so a consumer that wants to hold a
-  record must stop or call `pause_message_partition`. Realtime Soup first left
+  JSON, unknown variants, and `UnsupportedSchemaVersion`. Log them and mark them
+  handled so one bad record cannot wedge a partition.
+- **Mark after the work, never before.** `mark_handled` stores the record's
+  offset in memory; the client commits the marks every second, on revocation and
+  when the consumer is dropped. Never commit per record (see
+  `crates/kafka_util/AGENTS.md`). Retry transient failures in process with
+  bounded exponential backoff (`tokio_retry`), keeping the worst case well under
+  librdkafka's 300 s `max.poll.interval.ms`. Then either mark the record (success
+  or logged terminal failure) or return an error without marking so the
+  supervisor restarts and Kafka redelivers. Marks are cumulative: marking a later
+  offset skips an earlier failed one, so a consumer that wants to hold a record
+  must stop or call `pause_message_partition`. Realtime Soup first left
   failed records uncommitted for a restart to redeliver; it was rewritten to
   retry with backoff and then commit, so one failing fan-out cannot stall the
   partition.
-- **Idempotency.** Delivery is at least once and replays happen after
-  cancellation. Make handlers insert-if-absent or full-state, or dedupe on
-  `event_id`.
+- **Idempotency.** Delivery is at least once: replays happen after
+  cancellation, and a member that dies without closing replays what it handled
+  since the last commit, about a second unless the group is rebalancing or
+  its coordinator isn't answering.
+  Make handlers insert-if-absent or full-state, or dedupe on `event_id`. A group
+  that starts new partitions at `Latest` has no committed offset until its first
+  commit, so a member that dies before then resumes at the newest record and
+  skips what it had received.
 - **Cancellation.** Select on the shutdown future around both `recv` and the
-  work; leave an interrupted event uncommitted.
-- **Tracing.** Wrap decode, handling, and commit in
+  work; leave an interrupted event unmarked.
+- **Tracing.** Wrap decode, handling, and marking in
   `kafka_util::consumer_span(message, GROUP_NAME)` so the consumer joins the
   producer's trace (producers inject trace headers automatically), and record
   failures with `record_span_error`. See the
@@ -166,7 +174,10 @@ it ([CS-53](../../.agents/rules/rust/architecture.md)).
   restarts, and the shared cancellation token; copy the CRM call-link block in
   `services/document_storage_service/src/server.rs`. A brand-new consumer
   service follows [new-service.md](new-service.md), using
-  `services/agent_trigger_service` as the model.
+  `services/email_focus_service` as the model for its shape. That worker's
+  classification is best effort, so it marks a record once its classifier
+  accepts it, before the work finishes; a consumer whose work must not be
+  lost marks after the work, as above.
 
 ## 7. Change an existing payload safely
 

@@ -1,11 +1,12 @@
 //! Kafka consumer for entity events that change realtime Soup items.
 //!
-//! Delivery is best effort with bounded retries: offsets are committed after
-//! successful domain processing or a logged terminal failure. Exhausted publication
+//! Delivery is best effort with bounded retries: records are marked handled
+//! after successful domain processing or a logged terminal failure, and the
+//! client commits the marks about once a second. Exhausted publication
 //! retries discard the rest of that event so it cannot wedge a partition. Failed
 //! linked-session lookups still allow direct PR record updates. Malformed and
-//! recognized-but-irrelevant events are also committed. Cancellation leaves the
-//! in-flight event uncommitted; partial delivery and replay can produce duplicates.
+//! recognized-but-irrelevant events are also marked. Cancellation leaves the
+//! in-flight event unmarked; partial delivery and replay can produce duplicates.
 
 #[cfg(test)]
 mod test;
@@ -42,8 +43,7 @@ use models_properties::EntityType as PropertyEntityType;
 use models_properties::service::property_value::PropertyValue;
 use projects::domain::events::{ProjectMacroEvent, ProjectTopicEvent};
 use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::{BorrowedMessage, Message as _};
+use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 use system_properties::SystemPropertyKey;
 use time_tracking::domain::events::{TimeEntryMacroEvent, TimeEntryTopicEvent};
@@ -866,34 +866,19 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     outcome
 }
 
-fn commit_logged(consumer: &SoupRealtimeKafkaConsumer, message: &BorrowedMessage<'_>) {
-    let _ = consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::error!(
-                error = ?error,
-                topic = message.topic(),
-                partition = message.partition(),
-                offset = message.offset(),
-                "failed to commit realtime Soup source offset"
-            );
-        });
-}
-
 impl SoupRealtimeServiceImpl {
     /// Runs the Soup-affecting entity event consumer until `shutdown` resolves.
     ///
     /// The consumer subscribes to every existing entity topic with events that
-    /// can change a Soup item under the `soup-realtime` group. It commits malformed
-    /// and recognized-but-ignored events immediately. An affecting event's patches
-    /// are published in batches of up to 500, each with one recipient lookup, and
-    /// the event is committed after every batch succeeds or a batch exhausts its
-    /// five publication attempts.
-    /// Exhaustion logs an error and discards the remaining event before committing,
+    /// can change a Soup item under the `soup-realtime` group. It marks malformed
+    /// and recognized-but-ignored events handled immediately. An affecting event's
+    /// patches are published in batches of up to 500, each with one recipient
+    /// lookup, and the event is marked after every batch succeeds or a batch
+    /// exhausts its five publication attempts.
+    /// Exhaustion logs an error and discards the remaining event before marking,
     /// intentionally preferring consumer progress over delivery during persistent
     /// failures. Shutdown during processing or retry backoff leaves the event
-    /// uncommitted for replay.
+    /// unmarked for replay.
     #[tracing::instrument(skip(self, sessions, shutdown), fields(brokers), err)]
     pub async fn run_entity_update_consumer(
         &self,
@@ -944,7 +929,7 @@ impl SoupRealtimeServiceImpl {
                     let event = match decoded {
                         Ok(event) => event,
                         Err(_) => {
-                            commit_logged(&consumer, kafka_message);
+                            consumer.inner().mark_handled(kafka_message);
                             continue;
                         }
                     };
@@ -955,7 +940,7 @@ impl SoupRealtimeServiceImpl {
                         biased;
                         _ = &mut shutdown => break,
                         _ = process_event(self, sessions, &event, || {
-                            commit_logged(&consumer, kafka_message);
+                            consumer.inner().mark_handled(kafka_message);
                         }).instrument(span) => {}
                     }
                 }
