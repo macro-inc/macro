@@ -19,6 +19,7 @@ and sorting.
   and writes: personal fields follow their owner, team fields require membership,
   and database columns inherit row access. Clear-all is internal cleanup only.
   Duplicate bulk targets intersect every supplied viewer's definition scope.
+  `activity_visibility.rs` applies that same policy to retained activity values.
 
 - `get_property_values` reads explicit definition ids on one authorized
   entity; empty ids return nothing, never the whole catalog.
