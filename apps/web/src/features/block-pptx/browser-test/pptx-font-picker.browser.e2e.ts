@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { expect, type Page, test } from '@playwright/test';
 
 const KITCHEN_SINK = 'generated/kitchen-sink-financial.pptx';
@@ -150,4 +152,118 @@ test('the font size box steps through the standard sizes', async ({ page }) => {
   await expect(
     page.getByTestId('pptx-font-size-option').filter({ hasText: /^28$/ })
   ).toHaveAttribute('aria-selected', 'true');
+});
+
+const INTER_WOFF2 = createRequire(import.meta.url).resolve(
+  '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'
+);
+const CORS = { 'access-control-allow-origin': '*' };
+
+/**
+ * Answers Google Fonts offline: Inter's css2 stylesheet names one Latin
+ * file, served from the local Inter package once `release` resolves; every
+ * other family has no faces. `requested` lists the URLs asked for.
+ */
+async function serveGoogleFonts(page: Page, release = Promise.resolve()) {
+  const requested: string[] = [];
+  const latin = 'https://fonts.gstatic.com/s/inter/test-latin.woff2';
+  await page.route('https://fonts.googleapis.com/**', (route) => {
+    const url = route.request().url();
+    requested.push(url);
+    const css = new URL(url).searchParams.get('family')?.startsWith('Inter')
+      ? `/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url(${latin}) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+2000-206F;
+}`
+      : '';
+    return route.fulfill({ contentType: 'text/css', headers: CORS, body: css });
+  });
+  await page.route('https://fonts.gstatic.com/**', async (route) => {
+    requested.push(route.request().url());
+    await release;
+    return route.fulfill({
+      contentType: 'font/woff2',
+      headers: CORS,
+      body: readFileSync(INTER_WOFF2),
+    });
+  });
+  return { requested, latin };
+}
+
+/** How the engine draws `family`. */
+function resolveFont(page: Page, family: string) {
+  return page.evaluate(
+    async (family) =>
+      (await window.pptxFixture.engine()?.fonts?.resolve([family]))?.[0],
+    family
+  );
+}
+
+test('a picked Google font downloads before it applies, and a deck naming it loads it on open', async ({
+  page,
+  browser,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const google = await serveGoogleFonts(page, held);
+  await page.goto(
+    `/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0&googleFonts`
+  );
+  await expect(page.getByTestId('pptx-editor')).toBeVisible();
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  // Not installed: drawn with the generic sans until downloaded.
+  expect(await resolveFont(page, 'Inter')).toMatchObject({ kind: 'fallback' });
+
+  await selectTitle(page);
+  const before = await titleFont(page);
+  await page.getByTestId('pptx-font-family').click();
+  await page.getByTestId('pptx-font-search').fill('inter');
+  await page
+    .getByTestId('pptx-font-option')
+    .filter({ hasText: /^Inter$/ })
+    .click();
+  // The file is being downloaded: the title keeps its font meanwhile.
+  await expect.poll(() => google.requested).toContain(google.latin);
+  expect(await titleFont(page)).toBe(before);
+  release();
+  await expect.poll(() => titleFont(page)).toBe('Inter');
+  expect(await resolveFont(page, 'Inter')).toEqual({
+    family: 'Inter',
+    kind: 'exact',
+  });
+
+  // A deck that names Inter downloads it as it opens.
+  await page.getByTestId('pptx-save-state').click();
+  await expect
+    .poll(() => page.evaluate(() => window.pptxFixture.saves()))
+    .toBe(1);
+  const bytes = await page.evaluate(() =>
+    Array.from(window.pptxFixture.saved() ?? [])
+  );
+  const context = await browser.newContext();
+  try {
+    const other = await context.newPage();
+    const opened = await serveGoogleFonts(other);
+    await other.goto('/?googleFonts');
+    await other.getByTestId('fixture-open').setInputFiles({
+      name: 'inter.pptx',
+      mimeType:
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      buffer: Buffer.from(bytes),
+    });
+    await expect(other.getByText('inter.pptx', { exact: true })).toBeVisible();
+    await expect(other.getByTestId('pptx-editor')).toBeVisible();
+    await expect.poll(() => opened.requested).toContain(opened.latin);
+    await expect
+      .poll(() => resolveFont(other, 'Inter'))
+      .toEqual({ family: 'Inter', kind: 'exact' });
+  } finally {
+    await context.close();
+  }
 });
