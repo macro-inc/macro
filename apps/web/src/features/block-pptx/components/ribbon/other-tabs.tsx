@@ -295,10 +295,9 @@ export function SlideShowTab() {
 export function ViewTab() {
   const env = useRibbon();
   const view = () => env.view.options();
-  const percent = () => {
-    const z = env.zoom();
-    return z === 'fit' ? undefined : Math.round(z * 100);
-  };
+  // What the slide is drawn at, Fit included: the box shows it and the
+  // zoom buttons step from it, as the status bar does.
+  const percent = () => Math.round(env.zoomLevel() * 100) || undefined;
   return (
     <>
       <RibbonGroup label="Presentation Views" icon={<Rectangle />}>
@@ -306,7 +305,6 @@ export function ViewTab() {
           large
           aria-label="Normal"
           aria-pressed={!env.sorter()}
-          variant={env.sorter() ? 'ghost' : 'primary'}
           onClick={() => env.setSorter(false)}
         >
           <Rectangle class="size-4" />
@@ -316,7 +314,6 @@ export function ViewTab() {
           large
           aria-label="Slide Sorter"
           aria-pressed={env.sorter()}
-          variant={env.sorter() ? 'primary' : 'ghost'}
           data-testid="pptx-tab-view-sorter"
           onClick={() => env.setSorter(true)}
         >
@@ -347,13 +344,14 @@ export function ViewTab() {
               aria-label="Zoom out"
               tooltip="Zoom out (⌘−)"
               onClick={() =>
-                env.setZoom(Math.max(0.1, (percent() ?? 100) / 100 / 1.25))
+                env.setZoom(Math.max(0.1, (env.zoomLevel() || 1) / 1.25))
               }
             >
               <MagnifyingGlassMinus />
             </RibbonButton>
             <NumberField
               label="Zoom"
+              testId="pptx-ribbon-zoom"
               unit="%"
               value={percent()}
               min={10}
@@ -366,7 +364,7 @@ export function ViewTab() {
               aria-label="Zoom in"
               tooltip="Zoom in (⌘+)"
               onClick={() =>
-                env.setZoom(Math.min(4, ((percent() ?? 100) / 100) * 1.25))
+                env.setZoom(Math.min(4, (env.zoomLevel() || 1) * 1.25))
               }
             >
               <MagnifyingGlassPlus />
@@ -376,7 +374,6 @@ export function ViewTab() {
         <RibbonTextButton
           large
           aria-label="Fit to window"
-          variant={env.zoom() === 'fit' ? 'primary' : 'ghost'}
           onClick={() => env.setZoom('fit')}
         >
           <ArrowsOut class="size-4" />
@@ -388,7 +385,6 @@ export function ViewTab() {
           <RibbonTextButton
             aria-label="Ruler"
             aria-pressed={view().ruler}
-            variant={view().ruler ? 'primary' : 'ghost'}
             data-testid="pptx-view-ruler"
             onClick={() => env.view.set({ ruler: !view().ruler })}
           >
@@ -398,7 +394,6 @@ export function ViewTab() {
           <RibbonTextButton
             aria-label="Gridlines"
             aria-pressed={view().gridlines}
-            variant={view().gridlines ? 'primary' : 'ghost'}
             data-testid="pptx-view-gridlines"
             onClick={() => env.view.set({ gridlines: !view().gridlines })}
           >
@@ -409,7 +404,6 @@ export function ViewTab() {
             aria-label="Guides"
             tooltip="Guides (⌥F9)"
             aria-pressed={view().drawingGuides}
-            variant={view().drawingGuides ? 'primary' : 'ghost'}
             data-testid="pptx-view-guides"
             onClick={() =>
               env.view.set({ drawingGuides: !view().drawingGuides })
@@ -489,7 +483,6 @@ export function ViewTab() {
           <RibbonTextButton
             aria-label="Notes"
             aria-pressed={env.notesVisible()}
-            variant={env.notesVisible() ? 'primary' : 'ghost'}
             onClick={env.toggleNotes}
           >
             <Notepad class="size-4" />

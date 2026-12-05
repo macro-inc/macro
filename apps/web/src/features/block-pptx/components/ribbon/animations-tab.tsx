@@ -301,7 +301,6 @@ export function AnimationsTab() {
         <RibbonStack>
           <RibbonTextButton
             aria-label="Animation pane"
-            variant={anim.pane() ? 'primary' : 'ghost'}
             aria-pressed={anim.pane()}
             data-testid="pptx-animation-pane-toggle"
             onClick={anim.togglePane}
