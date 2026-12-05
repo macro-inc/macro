@@ -14,6 +14,8 @@ fn project(id: u128) -> SoupItem<SoupPropertiesField> {
         name: format!("Project {id}"),
         owner_id: Owner::from_principal_str("macro|user@example.com").unwrap(),
         parent_id: None,
+        initiative_id: None,
+        appearance: None,
         created_at: DateTime::default(),
         updated_at: DateTime::default(),
         viewed_at: None,

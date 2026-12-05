@@ -90,6 +90,8 @@ impl SoupService for RecordingSoupService {
                     id: detail.id.as_uuid(),
                     name: detail.name,
                     owner_id: Owner::from_principal_str(detail.owner_id.as_ref()).unwrap(),
+                    folder_id: detail.folder_id,
+                    parent_folder_id: detail.parent_folder_id,
                     created_at: detail.created_at,
                     updated_at: detail.updated_at,
                     viewed_at: Some(

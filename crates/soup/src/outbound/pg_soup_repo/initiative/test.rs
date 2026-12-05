@@ -502,3 +502,182 @@ async fn listings_and_per_row_gates_agree_on_every_access_path(pool: PgPool) -> 
     }
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn project_folder_links_hydrate_on_initiative_and_backing_project(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let viewer = MacroUserIdStr::parse_from_str("macro|user-1@example.com").unwrap();
+    let user_uuid = Uuid::now_v7();
+    let parent_folder_id = Uuid::from_u128(0xfa000000000000000000000000000001);
+    let backing_folder_id = Uuid::from_u128(0xfa000000000000000000000000000002);
+    let initiative_id = Uuid::from_u128(0xfa000000000000000000000000000003);
+    let share_perm_id = Uuid::from_u128(0xfa000000000000000000000000000004);
+    let appearance_json = serde_json::to_value(model_entity::EntityAppearance {
+        icon: None,
+        color: Some(model_entity::AppearanceColor::Blue),
+    })?;
+
+    sqlx::query!(
+        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'user-1@example.com', 'cus_soup_pf')"#,
+        user_uuid,
+        viewer.as_ref()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'user-1@example.com', $2)"#,
+        viewer.as_ref(),
+        user_uuid
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "SharePermission" (id, "updatedAt") VALUES ($1, NOW())"#,
+        share_perm_id.to_string()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO initiative (id, name, owner_user_id, share_permission_id, appearance)
+        VALUES ($1, 'Website Redesign', $2, $3, $4)
+        "#,
+        initiative_id,
+        viewer.as_ref(),
+        share_perm_id.to_string(),
+        appearance_json
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO "Project" (id, name, "userId", "createdAt", "updatedAt")
+        VALUES ($1, 'Acme Corp', $2, NOW(), NOW())
+        "#,
+        parent_folder_id.to_string(),
+        viewer.as_ref()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO "Project" (id, name, "userId", "parentId", initiative_id, "createdAt", "updatedAt")
+        VALUES ($1, 'Website Redesign', $2, $3, $4, NOW(), NOW())
+        "#,
+        backing_folder_id.to_string(),
+        viewer.as_ref(),
+        parent_folder_id.to_string(),
+        initiative_id
+    )
+    .execute(&pool)
+    .await?;
+    for (eid, etype) in [
+        (initiative_id, "initiative"),
+        (parent_folder_id, "project"),
+        (backing_folder_id, "project"),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+            VALUES ($1, $2, $3, 'user', 'owner')
+            "#,
+            eid,
+            etype,
+            viewer.as_ref()
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    // 1. Initiative by_ids hydrates folder_id and parent_folder_id.
+    let by_id_items = by_ids(
+        &pool,
+        AdvancedSortParams {
+            user_id: viewer.clone(),
+            entities: &[EntityType::Initiative.with_entity_string(initiative_id.to_string())],
+        },
+    )
+    .await?;
+    let [SoupItem::Initiative(init)] = by_id_items.as_slice() else {
+        panic!("expected 1 initiative, got {by_id_items:?}");
+    };
+    assert_eq!(init.folder_id, Some(backing_folder_id));
+    assert_eq!(init.parent_folder_id, Some(parent_folder_id));
+
+    // 2. Dynamic expanded cursor hydrates both SoupInitiative and backing SoupProject.
+    let mut both_filter = filters();
+    both_filter.project_filter = Some(Arc::new(Expr::val(ProjectLiteral::ProjectIdSelf(
+        backing_folder_id,
+    ))));
+    let listed = expanded_dynamic_cursor_soup(
+        &pool,
+        ExpandedDynamicCursorArgs {
+            user_id: viewer.clone(),
+            limit: 10,
+            cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), both_filter.clone()),
+            exclude_frecency: false,
+        },
+    )
+    .await?;
+    assert_eq!(listed.len(), 2);
+    let init_row = listed.iter().find_map(|item| match item {
+        SoupItem::Initiative(i) => Some(i),
+        _ => None,
+    });
+    let proj_row = listed.iter().find_map(|item| match item {
+        SoupItem::Project(p) => Some(p),
+        _ => None,
+    });
+    let init_row = init_row.expect("initiative present");
+    assert_eq!(init_row.folder_id, Some(backing_folder_id));
+    assert_eq!(init_row.parent_folder_id, Some(parent_folder_id));
+    let proj_row = proj_row.expect("backing project present");
+    assert_eq!(proj_row.initiative_id, Some(initiative_id));
+    assert_eq!(proj_row.parent_id, Some(parent_folder_id));
+    assert!(proj_row.appearance.is_some());
+
+    // 3. Grouped listing hydrates the same fields.
+    let grouped = expanded_dynamic_cursor_soup_grouped(
+        &pool,
+        GroupedDynamicCursorArgs {
+            user_id: viewer.clone(),
+            limit: 10,
+            cursor: Query::Sort(SimpleSortMethod::UpdatedAt.into(), both_filter),
+            exclude_frecency: false,
+            grouping: GroupingConfig {
+                field: GroupByField::EntityType,
+                group_key: None,
+                per_group_limit: None,
+            },
+        },
+    )
+    .await?
+    .map(|row| row.item)
+    .collect::<Vec<_>>();
+    assert!(grouped.iter().any(|item| matches!(
+        item,
+        SoupItem::Initiative(i)
+            if i.folder_id == Some(backing_folder_id) && i.parent_folder_id == Some(parent_folder_id)
+    )));
+    assert!(grouped.iter().any(|item| matches!(
+        item,
+        SoupItem::Project(p)
+            if p.initiative_id == Some(initiative_id) && p.appearance.is_some()
+    )));
+
+    // 4. Unexpanded by_ids hydrates initiative_id and appearance on the backing folder.
+    let unexpanded = crate::outbound::pg_soup_repo::unexpanded::by_ids::unexpanded_soup_by_ids(
+        &pool,
+        viewer,
+        &[EntityType::Project.with_entity_string(backing_folder_id.to_string())],
+    )
+    .await?;
+    let [SoupItem::Project(unexp_proj)] = unexpanded.as_slice() else {
+        panic!("expected 1 project, got {unexpanded:?}");
+    };
+    assert_eq!(unexp_proj.initiative_id, Some(initiative_id));
+    assert!(unexp_proj.appearance.is_some());
+
+    Ok(())
+}
