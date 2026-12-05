@@ -341,6 +341,12 @@ pub struct ReplayExample {
 /// was a forward.
 type SentInThread<'a> = (DateTime<Utc>, Option<&'a [String]>);
 
+/// A thread in one of the owner's inboxes: the inbox, then the thread.
+type ThreadKey<'a> = (&'a str, &'a str);
+
+/// A message the owner received in a thread: its index and when it came.
+type ReceivedInThread = (usize, DateTime<Utc>);
+
 /// What the person did to each message they received over the month, from
 /// their mail and the tasks they made of it. Mail they sent, drafts, spam,
 /// trash and mail younger than [`SETTLE`] are left out; so is mail with no
@@ -363,7 +369,7 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
     };
     // What the owner sent, by thread: when, and whether it was a forward and
     // to whom.
-    let mut sent: HashMap<(&str, &str), Vec<SentInThread<'_>>> = HashMap::new();
+    let mut sent: HashMap<ThreadKey<'_>, Vec<SentInThread<'_>>> = HashMap::new();
     for message in messages.iter().filter(|message| sent_by_owner(message)) {
         let (Some(thread), Some(at)) = (message.thread.as_deref(), message.at) else {
             continue;
@@ -383,7 +389,7 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
     // A reply or forward answers the newest message received in its thread
     // before it, and only that one: one forward late in a long thread is one
     // act, not one for each message above it.
-    let mut received_in: HashMap<(&str, &str), Vec<(usize, DateTime<Utc>)>> = HashMap::new();
+    let mut received_in: HashMap<ThreadKey<'_>, Vec<ReceivedInThread>> = HashMap::new();
     for (index, message) in messages.iter().enumerate() {
         if let (true, Some(thread), Some(at)) =
             (received(message), message.thread.as_deref(), message.at)
