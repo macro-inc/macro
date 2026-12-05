@@ -49,6 +49,7 @@ pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
+pub(crate) mod guest;
 pub mod harnessd;
 mod in_use;
 pub(crate) mod moves;
