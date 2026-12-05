@@ -7,7 +7,6 @@ let
     expression = "SEARCH('{AWS/Kafka,\"Cluster Name\",\"Consumer Group\",Topic} MetricName=\"SumOffsetLag\" \"Cluster Name\"=\"prod-macro-event-kafka-cluster\" NOT Topic=\"__amazon_msk_canary\"', '${statistic}', ${toString period})";
     label = "\${PROP('Dim.Consumer Group')} \${PROP('Dim.Topic')}";
   };
-  backlog = "SEARCH('{AWS/SQS,QueueName} MetricName=\"ApproximateNumberOfMessagesVisible\" QueueName=\"email-service-backfill-queue-prod\"', 'Average', 300)";
   prodAlerts = "The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query:";
 in
 {
@@ -122,7 +121,7 @@ in
         "sqs-work-queue-age-crit"
         "sqs-work-queue-age-warn"
       ];
-      reason = "${prodAlerts} `ApproximateAgeOfOldestMessage` Maximum of the same five queues, averaged over 15 minutes, warning above 1800 and critical above 7200 seconds. Grafana pages on critical; Datadog's copy only notifies.";
+      reason = "${prodAlerts} `ApproximateAgeOfOldestMessage` Maximum of the same four queues, averaged over 15 minutes, warning above 1800 and critical above 7200 seconds. Grafana pages on critical; Datadog's copy only notifies.";
     }
     {
       monitor = "sqs-link-maintenance-age";
@@ -146,56 +145,8 @@ in
       window = 900;
       comparator = ">";
       critical = 21600;
-      warning = 10800;
       noData = "KeepLast";
       translation = "The same CloudWatch metric, averaged over 15 minutes.";
-    }
-    {
-      monitor = "sqs-email-backfill-backlog-anomaly";
-      datadogId = 23404602;
-      route = "notify";
-      name = "[PROD] Email backfill backlog growing abnormally";
-      environment = "prod";
-      service = "email-service";
-      inputs = [
-        {
-          id = "recent";
-          reducer = "min";
-          query = q.cloudwatchMath { expression = backlog; };
-        }
-        {
-          id = "mean";
-          reducer = "mean";
-          window = 86400;
-          endsBefore = 1800;
-          query = q.cloudwatchMath { expression = backlog; };
-        }
-        {
-          id = "square";
-          reducer = "mean";
-          window = 86400;
-          endsBefore = 1800;
-          query = q.cloudwatchMath { expression = "${backlog}^2"; };
-        }
-        {
-          # Datadog's 15-minute recovery window.
-          id = "peak";
-          reducer = "max";
-          window = 900;
-          query = q.cloudwatchMath { expression = backlog; };
-        }
-      ];
-      # How many standard deviations of the day before the last half hour's
-      # lowest point is above that day's mean (+1 keeps a flat day finite).
-      value = "($recent - $mean) / (($square - $mean * $mean + 1) ** 0.5)";
-      # The same for the last 15 minutes' highest point: the rule resolves
-      # once no point of those 15 minutes is outside the band.
-      recovery = "($peak - $mean) / (($square - $mean * $mean + 1) ** 0.5)";
-      window = 1800;
-      comparator = ">=";
-      critical = 3;
-      noData = "KeepLast";
-      translation = "Datadog's `anomalies(…, 'agile', 3)` with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the mean of the day before the window, which every five-minute point of the last 30 minutes that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise.";
     }
   ];
 }

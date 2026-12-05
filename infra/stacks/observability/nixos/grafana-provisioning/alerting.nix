@@ -318,6 +318,21 @@ in
                 ];
                 mute_time_intervals = [ muteAlways ];
               }
+              # A shadow whose Datadog monitor is shown to post the same
+              # alerts to Macro Alerts sends nothing while Datadog's stands.
+              # A separate shadow feed needs its own GoAlert service and
+              # channel first.
+              {
+                receiver = "GoAlert notify";
+                object_matchers = [
+                  [
+                    "duplicate_delivery"
+                    "="
+                    "datadog"
+                  ]
+                ];
+                mute_time_intervals = [ muteAlways ];
+              }
             ];
           }
           # SLO burn-rate rules (slo/) are in shadow too: one notification per
@@ -405,7 +420,9 @@ in
     # The Datadog dev migration rules are Datadog shadows now: dd-1291772 is
     # `document-text-extractor-dev` and dd-1013923 `dss-errors-dev`, and
     # dd-4876245 read a log notification-service no longer writes
-    # (datadog/logs.nix).
+    # (datadog/logs.nix). The rest are shadows of retired Datadog monitors
+    # (the rollout-era GraphQL soup capacity ones and the email backfill
+    # depth anomaly) and the link maintenance age's dropped warning.
     deleteRules =
       map
         (uid: {
@@ -419,6 +436,25 @@ in
           "dd-1013923-warning"
           "dd-4876245-critical"
           "dd-4876245-warning"
+          # graphql-soup-db-connections
+          "dd-add1694e3413-crit"
+          "dd-add1694e3413-warn"
+          # graphql-soup-dss-cpu
+          "dd-f00cd0de5171-crit"
+          "dd-f00cd0de5171-warn"
+          # graphql-soup-dss-tasks
+          "dd-7b40471539a0-crit"
+          "dd-7b40471539a0-warn"
+          # graphql-soup-alb-bytes
+          "dd-8bcd81d22e0f-crit"
+          "dd-8bcd81d22e0f-warn"
+          # graphql-soup-alb-connections
+          "dd-9faf0b2728eb-crit"
+          "dd-9faf0b2728eb-warn"
+          # sqs-email-backfill-backlog-anomaly
+          "dd-72a2745db8c3-crit"
+          # sqs-link-maintenance-age's warning
+          "dd-966546e0837b-warn"
         ];
   };
   # The SLO rules, as a document of their own: they are nearly half a
