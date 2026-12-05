@@ -222,10 +222,18 @@ function BookingLinksContent() {
           <ViewSidebar.Nav aria-label={t('calendar.bookingLinks')}>
             <Switch>
               <Match when={source.loading()}>
-                <Skeleton.Root label={t('calendar.loadingBookingLinks')}>
-                  <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
-                    <Skeleton.Line width={128} />
-                  </div>
+                <Skeleton.Root
+                  label={t('calendar.loadingBookingLinks')}
+                  class="flex flex-col gap-(--sidebar-row-gap)"
+                >
+                  <For each={[128, 104]}>
+                    {(width) => (
+                      <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+                        <Skeleton.Box radius="sm" class="size-3.5" />
+                        <Skeleton.Line width={width} />
+                      </div>
+                    )}
+                  </For>
                 </Skeleton.Root>
               </Match>
               <Match when={source.error()}>

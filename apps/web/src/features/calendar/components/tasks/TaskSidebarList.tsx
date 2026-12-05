@@ -5,7 +5,7 @@ import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
-import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import { taskDueLabel } from '../../core/calendar-task';
 import type { CalendarTaskActions } from '../../hooks/use-calendar-task-actions';
 import {
@@ -102,13 +102,20 @@ export function TaskSidebarList(props: {
     >
       <Switch>
         <Match when={props.source.loading()}>
-          <Skeleton.Root label={t('calendar.loadingTasks')}>
-            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
-              <Skeleton.Line width={144} />
-            </div>
-            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
-              <Skeleton.Line width={112} />
-            </div>
+          {/* The list shows up to INLINE_LIMIT tasks before "more". */}
+          <Skeleton.Root
+            label={t('calendar.loadingTasks')}
+            class="flex flex-col gap-(--sidebar-row-gap)"
+          >
+            <For each={[144, 112, 128, 96, 120]}>
+              {(width) => (
+                <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+                  <Skeleton.Circle size={4} />
+                  <Skeleton.Line width={width} />
+                  <Skeleton.Line size="xs" width={32} class="ml-auto" />
+                </div>
+              )}
+            </For>
           </Skeleton.Root>
         </Match>
         <Match when={props.source.error() && tasks().length === 0}>
