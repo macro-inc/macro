@@ -18,7 +18,7 @@ Grafana* have no Datadog counterpart and are not counted below.
 | --- | --- | --- | --- | --- | --- |
 | [Agent harness runtimes](#agent-harness-runtimes) | 7 | 0 | 7 | 0 | 0 |
 | [AI providers](#ai-providers) | 5 | 0 | 4 | 0 | 1 |
-| [MacroDB alerts](#macrodb-alerts) | 16 | 14 | 2 | 0 | 0 |
+| [MacroDB alerts](#macrodb-alerts) | 17 | 15 | 2 | 0 | 0 |
 | [Queue alerts](#queue-alerts) | 8 | 8 | 0 | 0 | 0 |
 | [Redis alerts](#redis-alerts) | 3 | 3 | 0 | 0 | 0 |
 | [Outlook sync](#outlook-sync) | 23 | 0 | 21 | 0 | 2 |
@@ -106,6 +106,7 @@ macro-db-prod and its read replica against each monitor's band: memory, load, I/
 | Memory | macro-db-prod swapping | CloudWatch: `AWS/RDS SwapUsage {DBInstanceIdentifier=macro-db-prod\|macro-db-prod-read-replica} Maximum per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `macrodb-swap` pages on it. Band: critical above 5000000000, warning above 2000000000. |
 | Load | macro-db-prod database load above vCPU count | CloudWatch: `AWS/RDS DBLoadRelativeToNumVCPUs {DBInstanceIdentifier=macro-db-prod\|macro-db-prod-read-replica} Average per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `macrodb-load` pages on it. Band: critical above 4, warning above 2. |
 | Load | macro-db-prod CPU high | CloudWatch: `AWS/RDS CPUUtilization {DBInstanceIdentifier=macro-db-prod\|macro-db-prod-read-replica} Average per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `macrodb-cpu` pages on it. Band: critical above 85, warning above 70. |
+| Load | macro-db-prod CPU saturated | CloudWatch: `AWS/RDS CPUUtilization {DBInstanceIdentifier=macro-db-prod} Average per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor, which also recovers past 80; Grafana's rule `macrodb-primary-cpu-saturated` notifies on it. Band: critical above 90. |
 | Load | macro-db-prod disk read latency high | CloudWatch: `AWS/RDS ReadLatency {DBInstanceIdentifier=macro-db-prod\|macro-db-prod-read-replica} Average per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `macrodb-read-latency` pages on it. Band: critical above 0.01, warning above 0.005. |
 | Instance I/O credits | macro-db-prod instance I/O credits draining | CloudWatch: `AWS/RDS EBSIOBalance% {DBInstanceIdentifier=macro-db-prod\|macro-db-prod-read-replica} Minimum per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `macrodb-io-credits` pages on it. Band: critical below 40, warning below 70. |
 | Instance I/O credits | Read plus write IOPS against the provisioned storage IOPS | CloudWatch: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="ReadIOPS" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 60)`<br>CloudWatch: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="WriteIOPS" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 60)`<br>Grafana: `Grafana math: $R + $W` | prod | same signal | Metric math over the same two metrics, with Datadog's 12,000 IOPS marker. Marker: provisioned storage IOPS at 12000. |

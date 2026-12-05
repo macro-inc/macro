@@ -31,9 +31,8 @@ use crate::domain::areas::proxies::{
     ProxyCommand, ProxyCommandKind, ProxyCounts, ProxyLines, ProxyOutcome,
 };
 use crate::domain::{
-    AdminAudit, AdminAudit, AdminCommandKind, AdminCommandKind, AgentsArea, AuditRecord,
-    AuditRecord, ComputersArea, ComputersArea, ControlPlane, ControlPlane, HostsArea, HostsArea,
-    MailArea, ProxiesArea, ProxiesArea, RuntimeArea, RuntimeArea,
+    AdminAudit, AdminCommandKind, AgentsArea, AuditRecord, ComputersArea, ControlPlane, HostsArea,
+    MailArea, ProxiesArea, RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
@@ -529,8 +528,10 @@ async fn a_command_is_flat_json_tagged_by_area_and_command() {
 async fn an_unknown_field_or_command_is_refused_before_any_area() {
     let Recording {
         runtime,
+        hosts,
         mail,
         router,
+        ..
     } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
     for body in [
@@ -549,6 +550,7 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
         assert_eq!(answer["error"], "invalid");
     }
     assert!(runtime.received.lock().unwrap().is_empty());
+    assert!(hosts.received.lock().unwrap().is_empty());
     assert!(mail.received.lock().unwrap().is_empty());
 }
 

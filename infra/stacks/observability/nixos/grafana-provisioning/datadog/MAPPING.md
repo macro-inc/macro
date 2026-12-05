@@ -33,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 156 monitors, 116 are ported, 15 were Grafana rules already and 25 are not ported.
+Of 157 monitors, 116 are ported, 16 were Grafana rules already and 25 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -173,6 +173,7 @@ Of 156 monitors, 116 are ported, 15 were Grafana rules already and 25 are not po
 | `macrodb-swap` | [23404624](https://us5.datadoghq.com/monitors/23404624) | notify | already a Grafana rule |
 | `macrodb-load` | [23404613](https://us5.datadoghq.com/monitors/23404613) | notify | already a Grafana rule |
 | `macrodb-cpu` | [23404614](https://us5.datadoghq.com/monitors/23404614) | notify | already a Grafana rule |
+| `macrodb-primary-cpu-saturated` | not deployed | notify | already a Grafana rule |
 | `macrodb-primary-connections` | [23404617](https://us5.datadoghq.com/monitors/23404617) | notify | already a Grafana rule |
 | `macrodb-replica-connections` | [23404622](https://us5.datadoghq.com/monitors/23404622) | notify | already a Grafana rule |
 | `macrodb-replica-lag` | [23404620](https://us5.datadoghq.com/monitors/23404620) | notify | already a Grafana rule |
@@ -1744,6 +1745,12 @@ Already a Grafana rule: `macrodb-load-crit`, `macrodb-load-warn`. The rule is in
 [PROD] macro-db-prod CPU high · Datadog [23404614](https://us5.datadoghq.com/monitors/23404614) · notifies in Datadog
 
 Already a Grafana rule: `macrodb-cpu-crit`, `macrodb-cpu-warn`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: Each instance's `CPUUtilization` Average, averaged over 15 minutes, warning above 70 and critical above 85%. Grafana pages on critical; Datadog's copy only notifies.
+
+### `macrodb-primary-cpu-saturated`
+
+[PROD] macro-db-prod CPU saturated · Datadog not deployed · notifies in Datadog
+
+Already a Grafana rule: `macrodb-primary-cpu-saturated-crit`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: macro-db-prod's `CPUUtilization` Average, firing when every minute of five is at least 90% and resolving once every minute of five is under 80%. Datadog's copy reads the same minimum 15 minutes late and recovers once that minimum is under 80. It notifies, as Datadog's copy will once the monitoring stack deploys it.
 
 ### `macrodb-primary-connections`
 

@@ -893,18 +893,23 @@ Observability view.
 
 `nixos/grafana-provisioning/prod-alerts.nix` lists the prod CloudWatch alerts:
 macrodb memory, swap, load, CPU, connections, replica lag, read latency and
-storage; Redis memory and evictions; SQS queue age. Each entry holds its query,
-thresholds, window and text once. `nixos/grafana-provisioning/alerting.nix`
-turns each into a warning and a critical rule in the `Prod` group, reading
+storage; Redis memory and evictions; SQS queue age (with Gmail operations on
+their own); OpenSearch search latency; email pub/sub worker capacity; and dev
+macrodb memory and swap. Each entry holds its query, thresholds, window and
+text once. `nixos/grafana-provisioning/alerting.nix` turns each into a warning
+and a critical rule in the `Prod` group, or, for an entry with a `recover`
+threshold, into one critical rule that resolves only back past it, reading
 CloudWatch in Virginia directly, and
 `nixos/grafana-provisioning/prod-alerts-dashboard.nix` draws it as one panel
-with both thresholds on the `Prod alerts` dashboard (`/d/prod-alerts`, rows macrodb, Redis and Queues).
+with both thresholds on the `Prod alerts` dashboard (`/d/prod-alerts`, rows macrodb, Redis, Queues, OpenSearch, Email workers and Dev macrodb).
 Each rule carries its panel as `__dashboardUid__`/`__panelId__`, so the rule
 view links to the graph of the metric that fired, and as a `panel_url`
 annotation built from Grafana's `externalURL`, because GoAlert's alert details
 list annotations but not Grafana's panel link. Each
-has a Datadog copy in `infra/stacks/monitoring/monitors/`; keep thresholds and
-windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
+warning and critical pair, and `macrodb-primary-cpu-saturated`, has a Datadog
+copy in `infra/stacks/monitoring/monitors/`; keep thresholds and windows in
+sync by hand. The dev entries carry `goalert=notify`, which routes them to
+GoAlert's Notify service instead of the team email that other dev rules get. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the

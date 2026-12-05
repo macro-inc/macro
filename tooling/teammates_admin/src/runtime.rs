@@ -24,6 +24,8 @@ use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 
+#[cfg(feature = "release")]
+mod publish;
 #[cfg(test)]
 mod test;
 
@@ -68,6 +70,11 @@ pub enum RuntimeCommandLine {
     },
     /// A requested update's outcome.
     Status { id: Uuid },
+    /// Release the runtime `main` builds to the catalog, straight to the
+    /// runtime bucket with CI's key (the release workflow's): plan first,
+    /// then publish the built bundle. Feature `release` only.
+    #[cfg(feature = "release")]
+    Publish(publish::PublishArgs),
 }
 
 /// `newest` or a version, as typed.
@@ -190,7 +197,20 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             let outcome = runtime(&control_plane, RuntimeCommand::Status { id }).await?;
             context.print(&outcome, human)
         }
+        // `main` runs it before choosing an environment.
+        #[cfg(feature = "release")]
+        RuntimeCommandLine::Publish(_) => Err(Failure::new(
+            Exit::Usage,
+            rootcause::report!("runtime publish runs without a control plane"),
+        )),
     }
+}
+
+/// `runtime publish`: releases are build artifacts, so no environment or
+/// control plane is involved.
+#[cfg(feature = "release")]
+pub async fn release(args: publish::PublishArgs) -> Outcome {
+    publish::run(args).await.map_err(Into::into)
 }
 
 /// One runtime command's outcome.
