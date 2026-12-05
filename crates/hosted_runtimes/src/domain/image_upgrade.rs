@@ -677,6 +677,10 @@ pub trait ImageUpgrades: Send + Sync + 'static {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Result<ImageUpgrade, StartUpgradeError>, Self::Err>> + Send;
 
+    /// Every agent teammate's computer that is not being destroyed, oldest
+    /// first: what an operator's rollout to every agent computer names.
+    fn agent_computers(&self) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
+
     /// Lease the unfinished upgrade for `holder` until `until`, unless
     /// another replica holds it; with its computers.
     fn lease_upgrade(
