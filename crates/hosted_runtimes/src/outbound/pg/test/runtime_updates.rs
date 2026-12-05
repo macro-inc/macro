@@ -747,6 +747,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             driven: true,
             held_since: None,
             guest_busy: false,
+            daemon_connected: true,
         }]
     );
     assert_eq!(
@@ -761,6 +762,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             driven: true,
             held_since: None,
             guest_busy: false,
+            daemon_connected: true,
         }]
     );
 
@@ -1920,4 +1922,47 @@ async fn channel_computers_say_whose_guest_runs_a_runtime_command(pool: PgPool) 
 
     send("runtimeUpdate", 900_000).await;
     assert!(busy().await);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn channel_computers_say_whose_daemon_is_connected(pool: PgPool) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::ChannelName;
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let connected = || async {
+        channels
+            .channel_computers(&stable, true, &[microvm])
+            .await
+            .unwrap()[0]
+            .daemon_connected
+    };
+
+    let release = semver::Version::parse("1.1.0").unwrap();
+    let pending = || async {
+        channels
+            .rollout_pending(
+                &stable,
+                true,
+                &release,
+                &release_bundle(&release),
+                None,
+                &[microvm],
+            )
+            .await
+            .unwrap()
+    };
+
+    // Off the release: pending only while its daemon is connected.
+    assert!(connected().await);
+    assert!(pending().await);
+    changed(&repo, computer, Event::GuestDisconnected, now()).await;
+    assert!(!connected().await);
+    assert!(!pending().await);
+    changed(&repo, computer, Event::MacrodConnected, now()).await;
+    assert!(connected().await);
+    assert!(pending().await);
 }

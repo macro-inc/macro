@@ -28,6 +28,9 @@ before treating a gap as unintentional.
   model rewrites never touch such code.
 - Reads and writes are owner-scoped: no grant is a 401, another owner's routine
   a 404. Inbox delegation and audience rules are never access grants.
+- An event starts a run only through its owner's relationship with the entity
+  (`outbound/event_access.rs`), never a public link or an unjoined public
+  channel; admission and dispatch both check it (`tests/event_routines.rs`).
 - Postgres text and `jsonb` can't hold U+0000: saving refuses it, and new
   `jsonb` writes of run or agent output go through `outbound/stored_json.rs`.
 - The active-routine cap takes a per-owner advisory lock and a bounded count on

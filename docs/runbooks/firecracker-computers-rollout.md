@@ -351,6 +351,9 @@ changed. For each unpaused channel:
    `hosted_runtime_guest_command` with no outcome, before its deadline) sits
    the pass out: nothing starts on it and it counts toward nothing
    (`guest_busy` on the pass's span), unless that update is the rollout's own.
+   A running, awake computer whose daemon is not connected sits the pass out
+   the same way (`daemon_disconnected`): an update sent to it would sit
+   unsettled until its deadline.
 4. Batches follow the channel's cumulative percents of its computers (at
    least one more computer per batch). A batch starts only when every
    computer of the batch before it applied the release, was excluded or is
