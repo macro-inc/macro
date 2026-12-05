@@ -895,10 +895,13 @@ test('desktop folder header: Back goes up one level with the shell Back control,
   );
 
   // Depth 2: Back returns to the parent folder, not to My Drive. Each
-  // folder gets its own Copy button, so Product's check stays behind.
+  // folder gets its own Copy button, so Product's check stays behind
+  // however soon the next folder opens.
+  const productCopy = await copyLink.elementHandle();
   await row('folder-specs').click();
   await expect(row('folder-q3')).toBeVisible();
-  expect(await copyLink.locator('[data-copy-feedback]').count()).toBe(0);
+  expect(await productCopy?.evaluate((el) => el.isConnected)).toBe(false);
+  await expect(copyLink.locator('[data-copy-feedback]')).toHaveCount(0);
   await crumbs.getByRole('button', { name: 'Up to Product' }).click();
   await expect(row('folder-specs')).toBeVisible();
 
@@ -967,25 +970,50 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
     .click();
   await row('folder-product').click();
   await expect(share).toBeVisible();
+  // Reads the header once layout has settled: each control is checked
+  // against every clipping box around it (the actions scroller, the
+  // title, the row), on both edges.
   const header = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done))
+      );
       const button = (name: string) =>
         document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
       const shareButton = button('Share');
-      let row = shareButton?.parentElement ?? null;
-      while (row && !row.querySelector('nav[aria-label="Folders"]'))
-        row = row.parentElement;
-      const right = (el: Element | null) => el?.getBoundingClientRect().right;
+      // The header row holds both the breadcrumbs and the actions.
+      let top = shareButton?.parentElement ?? null;
+      while (top && !top.querySelector('nav[aria-label="Folders"]'))
+        top = top.parentElement;
+      const clipped: string[] = [];
+      for (const name of [
+        'Share',
+        'Copy Share Link',
+        'New file or folder in Product',
+        'Search Drive',
+        'Up to My Drive',
+      ]) {
+        const control = button(name);
+        if (!control) {
+          clipped.push(`${name}: missing`);
+          continue;
+        }
+        const box = control.getBoundingClientRect();
+        for (let el = control.parentElement; el; el = el.parentElement) {
+          const style = getComputedStyle(el);
+          if (style.overflowX !== 'visible') {
+            const clip = el.getBoundingClientRect();
+            if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5)
+              clipped.push(`${name}: outside ${el.className}`);
+            if (el.scrollWidth > el.clientWidth + 1)
+              clipped.push(`${name}: ${el.className} overflows`);
+          }
+          if (el === top) break;
+        }
+      }
       const label = shareButton?.querySelector('[data-header-action-label]');
       return {
-        rowRight: right(row) ?? 0,
-        rights: [
-          right(shareButton),
-          right(button('Copy Share Link')),
-          right(button('New file or folder in Product')),
-          right(button('Search Drive')),
-          right(button('Up to My Drive')),
-        ],
+        clipped,
         shareLabel: !!label && getComputedStyle(label).display !== 'none',
         shareCollapsed: !!shareButton
           ?.closest('[class~="group/header-labels"]')
@@ -998,14 +1026,10 @@ test('desktop Share stays in a shared folder header, and a 500px pane keeps it a
   let shareCollapsedFirst = false;
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
-    await page.waitForTimeout(150);
+    await expect
+      .poll(async () => (await header()).clipped, { message: `${width}px` })
+      .toEqual([]);
     const state = await header();
-    for (const r of state.rights) {
-      expect(r, `${width}px`).toBeDefined();
-      expect(r ?? Infinity, `${width}px`).toBeLessThanOrEqual(
-        state.rowRight + 0.5
-      );
-    }
     if (!state.viewOptions) expect(state.shareLabel, `${width}px`).toBe(false);
     if (state.shareCollapsed && state.viewOptions) shareCollapsedFirst = true;
   }
