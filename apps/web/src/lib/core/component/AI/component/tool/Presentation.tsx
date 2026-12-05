@@ -1,6 +1,8 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import { announcePresentationChanged } from '@core/pptx-engine/changes';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, type JSX, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
@@ -43,7 +45,9 @@ function PresentationToolRow(props: {
         <div class="min-w-0 flex-1">
           {props.verb} <span class="text-ink">presentation</span>{' '}
           <span class="text-ink-placeholder">·</span>{' '}
-          <Suspense>
+          <Suspense
+            fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+          >
             <ItemPreview
               class="inline-flex align-middle ring-0"
               id={props.documentId}
