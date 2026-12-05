@@ -455,7 +455,8 @@ pub fn observe(messages: &[MailboxMessage], tasks: &[EmailTask], now: DateTime<U
     }
 }
 
-/// The rules the person's month of mail supports, best first: for each act,
+/// The rules the person's month of mail supports, best first, each kind of
+/// act in turn: for each act,
 /// the senders whose mail got it at least [`MineLimits::agreement`] of the
 /// time, as one rule replayed over the month, kept when it agrees and fires
 /// enough. The person's own organization is never a sender acted on as a
@@ -498,8 +499,23 @@ pub fn mine(month: &Month, limits: &MineLimits) -> Vec<MinedRule> {
             .cmp(&a.replay.agreed)
             .then_with(|| a.act.cmp(&b.act))
     });
-    rules.truncate(MAX_RULES);
-    rules
+    // Each kind of act takes its turn, best first, so a person's many labels
+    // don't crowd out the mail they answer or forward.
+    let mut turns: HashMap<&'static str, usize> = HashMap::new();
+    let mut ranked: Vec<(usize, MinedRule)> = rules
+        .into_iter()
+        .map(|rule| {
+            let turn = turns.entry(rule.act.kind()).or_default();
+            *turn += 1;
+            (*turn, rule)
+        })
+        .collect();
+    ranked.sort_by_key(|(turn, _)| *turn);
+    ranked
+        .into_iter()
+        .map(|(_, rule)| rule)
+        .take(MAX_RULES)
+        .collect()
 }
 
 /// Replays `rule`'s act and senders over `observed`, as the bench scores a

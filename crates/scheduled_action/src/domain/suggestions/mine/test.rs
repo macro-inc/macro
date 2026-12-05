@@ -453,6 +453,44 @@ fn rules_are_capped_best_first() {
 }
 
 #[test]
+fn many_labels_leave_room_for_the_mail_they_answer() {
+    let mut messages = Vec::new();
+    for (index, label) in ["A", "B", "C", "D", "E", "F", "G"].iter().enumerate() {
+        let sender = format!("s{index}@vendor{index}.test");
+        let label: &'static str = label;
+        messages.extend(stream(
+            &[(sender.as_str(), None)],
+            8 + index as i64,
+            2,
+            move |_| vec!["INBOX", label],
+        ));
+    }
+    for day in 0..6 {
+        let subject = format!("question {day}");
+        messages.push(received(
+            &subject,
+            "asks@client.test",
+            None,
+            &["INBOX"],
+            3 + day,
+        ));
+        messages.push(sent(
+            &subject,
+            "asks@client.test",
+            &format!("Re: {subject}"),
+            2 + day,
+        ));
+    }
+    let rules = mine(&observe(&messages, &[], now()), &MineLimits::default());
+    let kinds: Vec<_> = rules.iter().map(|rule| rule.act.kind()).collect();
+    assert_eq!(
+        kinds,
+        ["label", "reply", "label", "label", "label", "label"]
+    );
+    assert_eq!(rules[0].act, Act::Label("G".to_owned()));
+}
+
+#[test]
 fn the_month_reaches_back_to_its_oldest_message() {
     let messages = [
         received("a", "a@vendor.test", None, &["INBOX"], 2),
