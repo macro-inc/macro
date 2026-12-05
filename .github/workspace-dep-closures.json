@@ -1018,6 +1018,7 @@
       "crates/agent_git",
       "crates/agent_harness",
       "crates/agent_inmem",
+      "crates/agent_language",
       "crates/agent_mail_events",
       "crates/agent_mailbox",
       "crates/agent_permissions",

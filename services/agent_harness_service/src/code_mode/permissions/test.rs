@@ -35,11 +35,40 @@ async fn the_flag_is_on_only_where_posthog_says_so() {
 }
 
 #[test]
-fn the_analyzer_refuses_every_program_until_it_is_installed() {
-    let refused = AnalyzerUnavailable
+fn the_language_analyzer_lists_the_methods_an_sdk_program_calls() {
+    let analysis = LanguageAnalyzer::embedded()
+        .analyze(
+            "export async function main({ macro }: CodeContext) {\n  const task = macro.tasks.byId('t');\n  await task.rename('Done');\n  return { data: null };\n}\n",
+        )
+        .unwrap();
+    assert!(
+        analysis
+            .methods
+            .contains(&agent_code_mode::domain::permissions::MethodKey(
+                "Task.rename".into()
+            )),
+        "{:?}",
+        analysis.methods
+    );
+}
+
+#[test]
+fn a_program_outside_the_language_comes_back_with_its_rendered_diagnostics() {
+    let program = "import x from 'y';\nexport async function main({ macro }: CodeContext) {\n  return { data: null };\n}\n";
+    let refused = LanguageAnalyzer::embedded().analyze(program).unwrap_err();
+    assert!(!refused.is_empty());
+    assert!(
+        refused[0].rendered.contains("error["),
+        "{}",
+        refused[0].rendered
+    );
+}
+
+#[test]
+fn without_a_kind_table_every_program_is_refused() {
+    let refused = LanguageAnalyzer { table: None }
         .analyze("export async function main() { return { data: 1 }; }")
         .unwrap_err();
-    assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].rendered, ANALYZER_UNAVAILABLE);
 }
 

@@ -86,5 +86,6 @@ fn a_call_written_for_the_other_kind_is_told_how_to_fix_it() {
     );
 }
 
+mod analyzed;
 mod flag_off;
 mod language;

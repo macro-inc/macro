@@ -1,9 +1,9 @@
 //! Agent permissions' harness adapters: the `enable-agent-permissions` flag
 //! that sets each turn's code-mode kind, the gate's parts over the real
 //! crates (the SDK kind table, the policy store, the tool approvals the
-//! owner answers, and code execution's two-piece runtime), and the analyzer
-//! port's fail-closed stand-in until the SDK language analyzer lands. The
-//! gate itself is `agent_code_mode::domain::gate`.
+//! owner answers, code execution's two-piece runtime) and the SDK language
+//! analyzer (`agent_language`). The gate itself is
+//! `agent_code_mode::domain::gate`.
 
 use std::sync::Arc;
 
@@ -46,19 +46,80 @@ impl<Flags: feature_flags::FeatureFlags + 'static> OwnerRollout for PermissionsF
     }
 }
 
-/// What a flag-on program is told until the SDK language analyzer is
-/// installed: nothing it sends can be read, so nothing runs.
-pub const ANALYZER_UNAVAILABLE: &str = "agent permissions can't read SDK programs on this server yet: the SDK language analyzer isn't installed. Nothing ran.";
+/// What the agent hears when its program couldn't be analyzed at all (the
+/// kind table didn't load, or no thread could run the analyzer): nothing
+/// ran, so it fails closed.
+pub const ANALYZER_UNAVAILABLE: &str = "This program couldn't be checked against the agent's permissions right now, so nothing ran. Try again shortly.";
 
-/// The analyzer port until `agent_language` lands: every program is
-/// refused, so no unchecked program ever runs.
-pub struct AnalyzerUnavailable;
+/// The analyzer's stack: a program nests at most `agent_language::MAX_DEPTH`
+/// deep, and the recursive descent needs room for that whatever thread the
+/// caller is on.
+const ANALYZER_STACK_BYTES: usize = 8 * 1024 * 1024;
 
-impl SdkAnalyzer for AnalyzerUnavailable {
-    fn analyze(&self, _sdk: &str) -> Result<Analysis, Vec<Diagnostic>> {
-        Err(vec![Diagnostic {
-            rendered: ANALYZER_UNAVAILABLE.to_owned(),
-        }])
+/// The SDK language analyzer (`agent_language::analyze`) over the SDK kind
+/// table this build bundles. Fails closed when the table can't load.
+pub struct LanguageAnalyzer {
+    table: Option<&'static sdk_catalog::KindTable>,
+}
+
+impl LanguageAnalyzer {
+    /// Over `sdk_catalog::embedded()`; a table that doesn't load refuses
+    /// every program.
+    pub fn embedded() -> Self {
+        let table = sdk_catalog::embedded()
+            .inspect_err(|error| {
+                tracing::error!(error = ?error, "the SDK kind table didn't load; permissions programs are refused");
+            })
+            .ok();
+        Self { table }
+    }
+}
+
+fn unavailable() -> Vec<Diagnostic> {
+    vec![Diagnostic {
+        rendered: ANALYZER_UNAVAILABLE.to_owned(),
+    }]
+}
+
+impl SdkAnalyzer for LanguageAnalyzer {
+    fn analyze(&self, sdk: &str) -> Result<Analysis, Vec<Diagnostic>> {
+        let Some(table) = self.table else {
+            return Err(unavailable());
+        };
+        // On its own thread with a known stack, so a deeply nested program
+        // gets the analyzer's depth diagnostic, never a stack overflow on a
+        // runtime worker's smaller stack.
+        let analyzed = std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .name("agent-language".into())
+                .stack_size(ANALYZER_STACK_BYTES)
+                .spawn_scoped(scope, || agent_language::analyze(sdk, table))
+                .map(|handle| handle.join())
+        });
+        match analyzed {
+            Ok(Ok(Ok(analysis))) => Ok(Analysis {
+                methods: analysis
+                    .methods
+                    .into_iter()
+                    .map(agent_code_mode::domain::permissions::MethodKey)
+                    .collect(),
+                module_functions: analysis.module_functions,
+            }),
+            Ok(Ok(Err(diagnostics))) => Err(diagnostics
+                .iter()
+                .map(|diagnostic| Diagnostic {
+                    rendered: diagnostic.render(sdk),
+                })
+                .collect()),
+            Ok(Err(_)) => {
+                tracing::error!("the SDK language analyzer stopped unexpectedly");
+                Err(unavailable())
+            }
+            Err(error) => {
+                tracing::error!(error = ?error, "could not start the SDK language analyzer");
+                Err(unavailable())
+            }
+        }
     }
 }
 
@@ -71,11 +132,11 @@ pub struct PermissionParts {
 }
 
 impl PermissionParts {
-    /// The gate, running checked programs on `executor`. The analyzer is
-    /// [`AnalyzerUnavailable`] until the SDK language analyzer is wired.
+    /// The gate, analyzing programs with the SDK language analyzer and
+    /// running checked ones on `executor`.
     pub fn gate(&self, executor: Arc<dyn ProgramExecutor>) -> Arc<PermissionGate> {
         Arc::new(PermissionGate {
-            analyzer: Arc::new(AnalyzerUnavailable),
+            analyzer: Arc::new(LanguageAnalyzer::embedded()),
             catalog: Arc::clone(&self.catalog),
             policies: Arc::clone(&self.policies),
             holds: Arc::clone(&self.holds),

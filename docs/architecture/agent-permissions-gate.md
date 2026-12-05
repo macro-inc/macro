@@ -84,8 +84,9 @@ policies are the policy store (`agent_permissions`, `StorePolicies`), holds
 go through the `macro-sdk` tool approvals, and programs run on code
 execution's two-piece runtime (`ExecutorSdkRunner`: `sdk` as the program,
 `module` in its worker). The same catalog and policies back
-`ShowPermissions` and `ChangePermissions`. Until the SDK language analyzer
-(`agent_language`) is wired, the analyzer port is `AnalyzerUnavailable`, so a
-flag-on program is refused with a diagnostic and nothing runs. After the
+`ShowPermissions` and `ChangePermissions`. The analyzer is `agent_language::analyze` over the same kind table
+(`LanguageAnalyzer`, on its own thread with an 8 MiB stack; its diagnostics
+reach the agent rendered). If the table doesn't load, every flag-on program
+is refused and nothing runs. After the
 analyzer, the program is type-checked (`check_program`, with its module)
 before anyone is asked or a credential is minted.
