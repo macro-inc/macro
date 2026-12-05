@@ -11,7 +11,7 @@ import {
 } from '@solidjs/testing-library';
 import { ImperativeDialogHost } from '@ui';
 import { err, ok, type Result } from 'neverthrow';
-import { createRoot, getOwner } from 'solid-js';
+import { createRoot, createSignal, getOwner } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ImapConnectDialog, openImapConnection } from './ImapConnectDialog';
 
@@ -32,10 +32,16 @@ vi.mock('@queries/auth/account-scope', () => ({
   queryAccountSession: () => 1,
 }));
 vi.mock('@queries/email/link', () => ({
+  // `mail.links` answers undefined while the inboxes are loading.
   useEmailLinksQuery: () => ({
-    isPending: false,
+    get isPending() {
+      return mail.links() === undefined;
+    },
     isLoadingError: false,
-    data: { links: mail.links() },
+    get data() {
+      const links = mail.links();
+      return links && { links };
+    },
   }),
 }));
 vi.mock('@queries/auth/outlook-link', () => ({
@@ -825,6 +831,25 @@ it('connects a typed address and discovers again when it changes', async () => {
     emailAddress: 'second@example.org',
     linkId: undefined,
   });
+});
+
+it('waits for the connected inboxes before offering the sign-in address, until edited', () => {
+  const [links, setLinks] = createSignal<
+    { id: string; email_address: string }[] | undefined
+  >();
+  mail.links.mockImplementation(() => links());
+  render(() => (
+    <ImapConnectDialog open onOpenChange={() => {}} onResult={() => {}} />
+  ));
+  const address = screen.getByLabelText('Email address');
+  expect(address).toHaveProperty('value', '');
+  setLinks([{ id: 'login', email_address: 'owner@example.com' }]);
+  expect(address).toHaveProperty('value', '');
+  setLinks([]);
+  expect(address).toHaveProperty('value', 'owner@example.com');
+  fireEvent.input(address, { target: { value: 'typed@example.org' } });
+  setLinks([{ id: 'other', email_address: 'other@example.org' }]);
+  expect(address).toHaveProperty('value', 'typed@example.org');
 });
 
 it('starts blank once the sign-in address is connected', () => {

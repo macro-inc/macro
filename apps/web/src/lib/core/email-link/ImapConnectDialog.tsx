@@ -300,18 +300,19 @@ function ConnectForm(props: ImapConnectProps) {
   const viewer = currentQueryAccount();
   const viewerEmail = useEmail();
   const links = useEmailLinksQuery();
-  // A new connection starts at the sign-in address unless it is connected.
+  // A new connection starts at the sign-in address once the connected
+  // inboxes show it is not one of them, and follows them until edited.
   const startAddress = () => {
     if (props.emailAddress !== undefined) return props.emailAddress;
+    if (!queryReadyGate(links)) return '';
     const login = viewerEmail() ?? '';
-    const connected =
-      queryReadyGate(links) &&
-      links.data.links.some(
-        (link) => link.email_address.toLowerCase() === login.toLowerCase()
-      );
+    const connected = links.data.links.some(
+      (link) => link.email_address.toLowerCase() === login.toLowerCase()
+    );
     return connected ? '' : login;
   };
-  const [address, setAddress] = createSignal(startAddress());
+  const [typed, setTyped] = createSignal<string>();
+  const address = () => typed() ?? startAddress();
   const [passwordSelected, setPasswordSelected] = createSignal(false);
   const [imap, setImap] = createSignal(blankEndpoint(address(), 993));
   const [smtp, setSmtp] = createSignal(blankEndpoint(address(), 465));
@@ -517,7 +518,7 @@ function ConnectForm(props: ImapConnectProps) {
   }
 
   function changeAddress(value: string) {
-    setAddress(value);
+    setTyped(value);
     if (!machine.matches('addressing'))
       machine.dispatch({ t: 'readdress', requestId: crypto.randomUUID() });
   }
