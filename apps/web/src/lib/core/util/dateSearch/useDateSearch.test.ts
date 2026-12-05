@@ -1019,6 +1019,12 @@ describe('useDateSearch with defaultTime', () => {
 
   it.each([
     {
+      // In 2 days and End of week are both Sunday.
+      day: 'Friday',
+      now: new Date(2026, 11, 4, 3, 0),
+      shown: ['Today', 'Tomorrow', 'In 2 days', 'In 1 week', 'In 2 weeks'],
+    },
+    {
       day: 'Saturday',
       now: new Date(2026, 11, 5, 3, 0),
       shown: ['Today', 'Tomorrow', 'In 2 days', 'In 1 week', 'In 2 weeks'],
