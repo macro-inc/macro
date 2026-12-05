@@ -162,8 +162,11 @@ pub struct ComputerFacts {
     pub status: ComputerStatusKind,
     /// The image its guest was created from.
     pub image: Option<String>,
-    /// The teammate runtime release it runs, when it runs one.
+    /// The teammate runtime release it runs, when what it runs is a release.
     pub runtime_version: Option<String>,
+    /// The source commit of the runtime bundle it runs; `None` when that is
+    /// unknown (a new image, before its guest installs one).
+    pub runtime_bundle: Option<String>,
     /// Its guest's enrollment generation; `None` for a computer that needs
     /// attention, whose row records none.
     #[cfg_attr(feature = "schema", schema(value_type = Option<u32>))]
@@ -337,18 +340,19 @@ pub trait ComputerOperations: AgentRedeliveries {
     ) -> impl Future<Output = Result<WakeFound, ComputerError>> + Send;
 }
 
-/// The teammate runtime release each computer runs, as its last applied
-/// update recorded it.
+/// What each computer runs, as its last applied install or update recorded
+/// it.
 pub trait ComputerRuntimeVersions: Send + Sync {
     /// Adapter failure type.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// The release `computer` runs; `None` for its image's runtime, or a
-    /// bundle that is no release.
-    fn runtime_version(
+    /// What `computer` runs; `None` when unknown.
+    fn running_runtime(
         &self,
         computer: ComputerId,
-    ) -> impl Future<Output = Result<Option<semver::Version>, Self::Err>> + Send;
+    ) -> impl Future<
+        Output = Result<Option<crate::domain::runtime_update::RunningRuntime>, Self::Err>,
+    > + Send;
 }
 
 /// Who a move the control plane starts is recorded as: the internal key

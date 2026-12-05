@@ -773,36 +773,52 @@ fn only_a_pool_timeout_is_unavailable_storage() {
     assert!(!missing.is_storage_unavailable());
 }
 
-/// A guest's first install is recorded as the computer's release only while
-/// it records none: an update's outcome is never overwritten.
+/// A guest's first install is recorded as what the computer runs (bundle
+/// and release) only while it records nothing: an update's outcome is never
+/// overwritten. A new image makes it unknown again.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_first_runtime_is_recorded_only_while_the_computer_records_none(pool: PgPool) {
+    use crate::domain::computer_admin::ComputerRuntimeVersions;
+    use crate::domain::runtime_update::{BundleIdentity, RunningRuntime};
+
     insert_team(&pool).await;
     let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let computer = bought(&repo, 1).await;
-    let recorded = || async {
-        sqlx::query_scalar!(
-            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
-            computer.id.as_uuid()
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap()
+    let installed = |commit: char, release: u64| RunningRuntime {
+        bundle: BundleIdentity {
+            commit: commit.to_string().repeat(40),
+            digest: "b".repeat(64),
+        },
+        release: Some(semver::Version::new(4, 0, release)),
     };
 
     assert!(
-        repo.record_first_runtime(computer.id, &semver::Version::new(4, 0, 31))
+        repo.record_first_runtime(computer.id, &installed('a', 31))
             .await
             .unwrap()
     );
-    assert_eq!(recorded().await.as_deref(), Some("4.0.31"));
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed('a', 31))
+    );
 
     assert!(
         !repo
-            .record_first_runtime(computer.id, &semver::Version::new(4, 0, 32))
+            .record_first_runtime(computer.id, &installed('c', 32))
             .await
             .unwrap()
     );
-    assert_eq!(recorded().await.as_deref(), Some("4.0.31"));
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed('a', 31))
+    );
+
+    repo.record_image(
+        computer.id,
+        &crate::domain::image::GuestImage::try_new("macro-box-agent/2026-12-06a").unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
 }

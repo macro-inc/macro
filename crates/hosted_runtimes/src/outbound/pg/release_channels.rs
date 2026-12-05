@@ -15,6 +15,7 @@ use crate::domain::release_channel::{
 };
 use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
+use crate::domain::runtime_update::BundleIdentity;
 
 /// The unique index that allows one default channel.
 const ONE_DEFAULT_INDEX: &str = "release_channel_one_default";
@@ -129,6 +130,8 @@ impl TryFrom<ChannelRow> for ReleaseChannel {
 struct ChannelComputerRow {
     id: uuid::Uuid,
     runtime_version: Option<String>,
+    runtime_bundle: Option<String>,
+    runtime_digest: Option<String>,
     ready: bool,
     driven: bool,
     held_since: Option<DateTime<Utc>>,
@@ -636,7 +639,8 @@ impl ReleaseChannels for PgReleaseChannels {
             let rows = sqlx::query_as!(
                 ChannelComputerRow,
                 r#"
-                SELECT computer.id, computer.runtime_version,
+                SELECT computer.id, computer.runtime_version, computer.runtime_bundle,
+                       computer.runtime_digest,
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL) AS "ready!",
                        computer.host_id = ANY($2) AS "driven!",
@@ -673,7 +677,8 @@ impl ReleaseChannels for PgReleaseChannels {
             sqlx::query_as!(
                 ChannelComputerRow,
                 r#"
-                SELECT computer.id, computer.runtime_version,
+                SELECT computer.id, computer.runtime_version, computer.runtime_bundle,
+                       computer.runtime_digest,
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL) AS "ready!",
                        computer.host_id = ANY($2) AS "driven!",
@@ -711,7 +716,12 @@ impl ReleaseChannels for PgReleaseChannels {
             .map(|row| {
                 Ok(ChannelComputer {
                     id: ComputerId::new_from_uuid(row.id),
-                    runtime_version: stored_version(row.runtime_version)?,
+                    running: super::running_runtime(
+                        row.runtime_bundle,
+                        row.runtime_digest,
+                        row.runtime_version,
+                    )
+                    .map_err(ReleaseChannelError::Storage)?,
                     ready: row.ready,
                     driven: row.driven,
                     held_since: row.held_since,
@@ -727,6 +737,7 @@ impl ReleaseChannels for PgReleaseChannels {
         name: &ChannelName,
         is_default: bool,
         version: &Version,
+        bundle: &BundleIdentity,
         resumed_at: Option<DateTime<Utc>>,
         hosts: &[HostId],
     ) -> PgResult<bool> {
@@ -752,7 +763,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
                       AND computer.state->'phase'->>'phase' = 'running'
                       AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
-                      AND computer.runtime_version IS DISTINCT FROM $2
+                      AND (computer.runtime_bundle, computer.runtime_digest)
+                          IS DISTINCT FROM ($6::text, $7::text)
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
@@ -780,7 +792,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.state->'phase'->>'phase' <> 'destroying'
                       AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
                       -- A member of this rollout, as the planner counts one.
-                      AND (computer.runtime_version IS DISTINCT FROM $2
+                      AND ((computer.runtime_bundle, computer.runtime_digest)
+                               IS DISTINCT FROM ($6::text, $7::text)
                            OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
                                       WHERE attempt.computer_id = computer.id
                                         AND attempt.channel = $1 AND attempt.release_version = $2))
@@ -798,6 +811,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 refusals,
                 resumed_at,
                 &hosts,
+                bundle.commit,
+                bundle.digest,
             )
             .fetch_one(&mut *tx)
             .await
@@ -810,7 +825,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.agent_user_id IS NOT NULL
                       AND computer.state->'phase'->>'phase' = 'running'
                       AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
-                      AND computer.runtime_version IS DISTINCT FROM $2
+                      AND (computer.runtime_bundle, computer.runtime_digest)
+                          IS DISTINCT FROM ($6::text, $7::text)
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
@@ -837,7 +853,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.state->'phase'->>'phase' <> 'destroying'
                       AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
                       -- A member of this rollout, as the planner counts one.
-                      AND (computer.runtime_version IS DISTINCT FROM $2
+                      AND ((computer.runtime_bundle, computer.runtime_digest)
+                               IS DISTINCT FROM ($6::text, $7::text)
                            OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
                                       WHERE attempt.computer_id = computer.id
                                         AND attempt.channel = $1 AND attempt.release_version = $2))
@@ -855,6 +872,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 refusals,
                 resumed_at,
                 &hosts,
+                bundle.commit,
+                bundle.digest,
             )
             .fetch_one(&mut *tx)
             .await

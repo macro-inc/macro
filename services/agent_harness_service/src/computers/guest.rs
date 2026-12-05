@@ -57,7 +57,9 @@ use hosted_runtimes::domain::guest::{
 };
 use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::DesiredBundle;
-use hosted_runtimes::domain::runtime_update::RuntimeUpdateResult;
+use hosted_runtimes::domain::runtime_update::{
+    BundleIdentity, RunningRuntime, RuntimeUpdateResult,
+};
 use teammate_guest_protocol::command::{
     AgentOutcome, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };
@@ -238,12 +240,12 @@ pub(crate) type DesiredBundleOf = Arc<
         + Sync,
 >;
 
-/// Record that a computer's guest installed a release as its first runtime;
-/// whether it was recorded.
+/// Record what a computer's guest installed as its first runtime; whether
+/// it was recorded.
 pub(crate) type RecordFirstRuntime = Arc<
     dyn Fn(
             ComputerId,
-            semver::Version,
+            RunningRuntime,
         ) -> futures::future::BoxFuture<'static, Result<bool, rootcause::Report>>
         + Send
         + Sync,
@@ -256,7 +258,7 @@ pub(crate) struct DesiredRuntime {
     /// What a guest with no runtime installs.
     pub bundle: DesiredBundleOf,
     /// Records an applied install, so the release rollout counts the
-    /// computer on its release rather than sending it the same release again.
+    /// computer on its bundle rather than sending it the same one again.
     pub installed: RecordFirstRuntime,
 }
 
@@ -884,6 +886,10 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
     };
     span.record("version", bundle.version.as_str());
     span.record("release", release.to_string());
+    let installed = RunningRuntime {
+        bundle: BundleIdentity::of(&bundle),
+        release: Some(release),
+    };
 
     let envelope = Envelope {
         id: uuid::Uuid::now_v7(),
@@ -904,7 +910,7 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
             if result == (GuestRuntimeOutcome::Applied {}) {
                 // The guest runs it either way; an unrecorded install only
                 // costs a release rollout update to the same release.
-                match (desired.installed)(computer_id, release).await {
+                match (desired.installed)(computer_id, installed).await {
                     Ok(recorded) => {
                         span.record("recorded", recorded);
                     }

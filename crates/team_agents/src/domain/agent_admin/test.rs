@@ -390,6 +390,7 @@ impl ComputerOperations for Operator {
             status: ComputerStatusKind::Ready,
             image: Some("macro-box-agent/2026-12-01".to_owned()),
             runtime_version: Some("3.0.148".to_owned()),
+            runtime_bundle: Some("4444444444444444444444444444444444444444".to_owned()),
             enrollment_generation: Some(EnrollmentGeneration::new(2)),
             hibernated: false,
             enrolled_at: None,

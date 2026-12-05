@@ -165,11 +165,11 @@ pub(crate) async fn desired_runtime(
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
         }),
-        installed: Arc::new(move |computer_id, release| {
+        installed: Arc::new(move |computer_id, installed| {
             let operator = Arc::clone(&operator);
             Box::pin(async move {
                 operator
-                    .record_first_runtime(computer_id, &release)
+                    .record_first_runtime(computer_id, &installed)
                     .await
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
