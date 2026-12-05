@@ -105,7 +105,9 @@ for (const provider of PROVIDERS) {
       await start(page, grace, 'Rug');
 
       const to = phoneRecipientInput(page, 'To');
-      await page.getByRole('button', { name: grace, exact: true }).tap();
+      await page
+        .getByRole('button', { name: `To: ${grace}`, exact: true })
+        .tap();
       did('AC-014');
       await expect(to).toBeFocused({ timeout: 5_000 });
       await to.fill(zed);

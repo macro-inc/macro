@@ -62,6 +62,7 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { childEnvironment } from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -600,12 +601,32 @@ const harness = {
 /** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
 export const steer = steerPorts(base);
 
+/** The teammate's Home Manager switches since the last wake, as spans (`behavior/agent/home-switches.ts`). */
+const reportHomeSwitches = homeSwitches({
+  disk: base.disk,
+  trace,
+  log: base.join(
+    base.config.home,
+    '.local',
+    'state',
+    'macro-home',
+    'activations.jsonl'
+  ),
+});
+
 const piAgent = agentPi({
   roles: base.config.roles,
   openSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
+    // Inside the wake's span: a switch it ran is its child. Never fails the wake.
+    await reportHomeSwitches().catch((error: unknown) =>
+      base.log.event('home', {
+        reported: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      })
+    );
     const { kind, id } = run.session;
     await copyTranscript(kind, id);
     const committed = sessionCopies.committed(kind, id);

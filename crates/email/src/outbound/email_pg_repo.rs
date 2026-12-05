@@ -26,7 +26,7 @@ mod client_id_mapping;
 mod connection;
 mod contact;
 mod db_types;
-mod draft;
+pub(crate) mod draft;
 mod draft_attachments;
 mod draft_resolution;
 #[cfg(feature = "mailbox")]
@@ -543,6 +543,19 @@ impl EmailRepo for EmailPgRepo {
         is_draft: bool,
     ) -> Result<Option<SettledDraftIds>, EmailErr> {
         draft::insert_message(&self.pool, input, contacts, link_id, new_thread, is_draft)
+            .await
+            .map_err(contended)
+    }
+
+    async fn insert_macro_reply_draft(
+        &self,
+        input: &ResolvedDraftInput,
+        contacts: &UpsertedContacts,
+        link_id: Uuid,
+        new_thread: Option<ThreadRow>,
+        origin: &crate::domain::draft_reply::MacroDraftOrigin,
+    ) -> Result<crate::domain::draft_reply::MacroDraftInsert, EmailErr> {
+        draft::insert_macro_reply_draft(&self.pool, input, contacts, link_id, new_thread, origin)
             .await
             .map_err(contended)
     }

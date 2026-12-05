@@ -617,6 +617,15 @@ export const enableEmailFocus = defineFlag({
   default: onInDev,
 });
 
+// Draft reply in Mail: a thread's reply row writes an AI reply to its latest
+// message as a saved draft, and Settings → Email can have Focus threads
+// drafted ahead of time. The email service reads the same flag per person.
+export const enableEmailDraftReply = defineFlag({
+  key: 'enable-email-draft-reply',
+  env: 'ENABLE_EMAIL_DRAFT_REPLY',
+  default: onInDev,
+});
+
 export const enableHistoryComponent = defineFlag({
   key: 'enable-history-component',
   env: 'ENABLE_HISTORY_COMPONENT',
