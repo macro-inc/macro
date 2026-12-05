@@ -46,8 +46,23 @@ export async function upsertSummary(
     }
   }
   const messageId = await channel.post(body);
-  await record.put({ messageId, postedAt: now.getTime() });
+  try {
+    await record.put({ messageId, postedAt: now.getTime() });
+  } catch {
+    // The summary is up; serialSummaries still remembers it in memory, and
+    // the Durable Object's spans record the failed write.
+  }
   return 'summary_posted';
+}
+
+/**
+ * What a service's summaries are keyed by. GoAlert always sends ServiceID;
+ * the name keeps two services apart should one arrive without it.
+ */
+export function serviceKey(
+  bundle: Pick<AlertBundlePayload, 'ServiceID' | 'ServiceName'>
+): string {
+  return bundle.ServiceID || `name:${bundle.ServiceName}`;
 }
 
 /**
@@ -57,24 +72,37 @@ export async function upsertSummary(
  */
 export function serialSummaries(
   channel: AlertChannel,
-  recordFor: (serviceId: string) => SummaryRecord,
+  recordFor: (key: string) => SummaryRecord,
   clock: () => Date
 ): ServiceSummaries {
   const tails = new Map<string, Promise<unknown>>();
+  // The newest summary each service posted here, so a failed write to the
+  // record does not make the next bundle post a second one.
+  const remembered = new Map<string, PostedSummary>();
+  const rememberingRecord = (key: string): SummaryRecord => {
+    const stored = recordFor(key);
+    return {
+      get: async () => remembered.get(key) ?? (await stored.get()),
+      put: async (summary) => {
+        remembered.set(key, summary);
+        await stored.put(summary);
+      },
+    };
+  };
   return {
     upsert(bundle) {
-      const serviceId = bundle.ServiceID;
-      const previous = tails.get(serviceId) ?? Promise.resolve();
+      const key = serviceKey(bundle);
+      const previous = tails.get(key) ?? Promise.resolve();
       // The previous upsert's caller already got its error; this one only waits.
       const run = previous
         .catch(() => undefined)
         .then(() =>
-          upsertSummary(channel, recordFor(serviceId), bundle, clock())
+          upsertSummary(channel, rememberingRecord(key), bundle, clock())
         );
-      tails.set(serviceId, run);
+      tails.set(key, run);
       run.then(
-        () => tails.get(serviceId) === run && tails.delete(serviceId),
-        () => tails.get(serviceId) === run && tails.delete(serviceId)
+        () => tails.get(key) === run && tails.delete(key),
+        () => tails.get(key) === run && tails.delete(key)
       );
       return run;
     },
@@ -89,10 +117,10 @@ export function createMemorySummaries(
   const posted = new Map<string, PostedSummary>();
   return serialSummaries(
     channel,
-    (serviceId) => ({
-      get: async () => posted.get(serviceId),
+    (key) => ({
+      get: async () => posted.get(key),
       put: async (summary) => {
-        posted.set(serviceId, summary);
+        posted.set(key, summary);
       },
     }),
     clock

@@ -381,6 +381,33 @@ describe('goalert-bot webhook', () => {
     ]);
   });
 
+  test('Notify bundles without a ServiceID keep their services apart', async () => {
+    const channel = fakeChannel();
+    const app = makeApp(channel, createMemoryAlertStore());
+
+    const first = await postWebhook(app, {
+      AppName: 'GoAlert',
+      Type: 'AlertBundle',
+      ServiceName: 'Notify',
+      Count: 3,
+      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
+    });
+    const second = await postWebhook(app, {
+      AppName: 'GoAlert',
+      Type: 'AlertBundle',
+      ServiceName: 'Shadow Notify',
+      Count: 4,
+      GoAlertURL: 'https://oncall.macro-internal.com/services/shadow/alerts',
+    });
+
+    expect(await first.json()).toEqual({ ok: true, outcome: 'summary_posted' });
+    expect(await second.json()).toEqual({
+      ok: true,
+      outcome: 'summary_posted',
+    });
+    expect(channel.calls.map((call) => call.kind)).toEqual(['post', 'post']);
+  });
+
   test('a Notify summary older than a day is posted anew', async () => {
     const channel = fakeChannel();
     let now = new Date('2026-12-03T11:00:00Z');

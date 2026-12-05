@@ -170,10 +170,11 @@ through the webhook the `cargo deny advisories` run uses. It posts for pushes
 to `main` and for the sweep, never for a run by hand, and only when a run's
 result differs from what the channel was last told: a red run posts the
 failure when the channel shows the workflow passing. A green run when it
-shows it failing posts nothing (Macro Alerts is told of failures only, and the
-channel webhook cannot edit or thread): the job summary holds the recovery,
-the job records the workflow passing, and the failure post links the
-workflow's runs for the current status. Pushes and the sweep are counted
+shows it failing posts `✅ Resolved` to the connectors channel, and nothing
+to Macro Alerts, which is told of failures only (the channel webhook cannot
+edit or thread): there the job summary holds the recovery, the job records
+the workflow passing, and the failure post links the workflow's runs for the
+current status. Pushes and the sweep are counted
 apart, since only the sweep runs the tests kept for known bugs. The job's last
 step records what the channel then shows, and the next run's job reads it; a
 workflow's alert jobs run one at a time. A red run while the channel already
@@ -242,7 +243,8 @@ last pass.
    defect of the test or the product.
 
 Run the fix on its branch by hand, as above, before merging it. The next push
-or sweep that passes records the workflow passing; nothing is posted.
+or sweep that passes records the workflow passing; nothing is posted to Macro
+Alerts (the connectors channel still gets a recovery post).
 
 ## RustSec advisories
 

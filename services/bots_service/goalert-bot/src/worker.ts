@@ -13,6 +13,7 @@ import {
   type PostedSummary,
   type ServiceSummaries,
   serialSummaries,
+  serviceKey,
 } from './summary';
 import { tracedChannel } from './traced';
 
@@ -111,7 +112,7 @@ class ServiceSummaryObject {
 function durableSummaries(namespace: DurableObjectNamespace): ServiceSummaries {
   return {
     async upsert(bundle) {
-      const summary = namespace.get(namespace.idFromName(bundle.ServiceID));
+      const summary = namespace.get(namespace.idFromName(serviceKey(bundle)));
       const response = await summary.fetch('https://service-summary/upsert', {
         method: 'POST',
         body: JSON.stringify(bundle),
