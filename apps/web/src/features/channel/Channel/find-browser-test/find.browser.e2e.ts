@@ -205,6 +205,17 @@ async function installProbe(page: Page) {
   });
 }
 
+/** What the rendered-text index holds and has spent (development builds). */
+const indexStats = (page: Page) =>
+  page.evaluate(() => {
+    const raw = document.querySelector<HTMLElement>(
+      '[data-channel-message-list]'
+    )?.dataset.findIndex;
+    return raw
+      ? (JSON.parse(raw) as { rows: number; chars: number; readMs: number })
+      : null;
+  });
+
 const scrollTop = (page: Page) =>
   page.evaluate(
     () => document.querySelector('[data-channel-scroll]')?.scrollTop ?? -1
@@ -363,6 +374,7 @@ test('S1 open, S2 typing a common term, S3 typing fast and S5 no matches', async
   record('S1', { runs: RUNS, openMsP95: round(p95(opens)), budgetMs: 16 });
   record('S2', {
     runs: RUNS,
+    renderedTextIndex: await indexStats(page),
     keystrokeToHighlightMsP95: round(p95(highlights)),
     budgetMs: 50,
     pageRequestsPerTerm: [...new Set(settledRequests)],
@@ -459,6 +471,7 @@ test('S6 stepping forward through 500 matches pages one at a time', async ({
     budgetMs: 300,
     stepWaitMsP95: round(p95(waits)),
     windowsLoaded: timelines(log, start).length,
+    renderedTextIndex: await indexStats(page),
     stepsOver300Ms: slow.length,
     slowestSteps: [...slow].sort((a, b) => b.ms - a.ms).slice(0, 8),
     stalls: stalls(steps),
@@ -763,4 +776,95 @@ test('S14 reopening find on the same term reuses its pages', async ({
   }
   record('S14', { runs: RUNS, reopensThatRefetched: refetched });
   expect(refetched).toBe(0);
+});
+
+test('S15 what rows render, such as their times, is found in loaded messages', async ({
+  page,
+}) => {
+  const log = await openChannel(page);
+  // A time a row shows, as the channel renders it in this browser's zone.
+  const time = await page.evaluate(() =>
+    document.querySelector('[data-message-id] time')?.textContent?.trim()
+  );
+  expect(time).toBeTruthy();
+  const term = (time ?? '').split(' ')[0];
+  const start = log.length;
+  await openFind(page);
+  await typeTerm(page, term);
+  await page.waitForTimeout(900);
+  const shown = await page.evaluate(() => {
+    const ranges = [
+      ...(CSS.highlights.get('find-match') ?? []),
+      ...(CSS.highlights.get('find-match-active') ?? []),
+    ];
+    return {
+      ranges: ranges.length,
+      inTime: ranges.filter((range) =>
+        range.startContainer.parentElement?.closest('time')
+      ).length,
+      note: [...document.querySelectorAll('[data-find-bar] span')]
+        .map((span) => span.textContent ?? '')
+        .find((text) => text.includes('loaded messages')),
+    };
+  });
+  record('S15', {
+    term,
+    count: await countText(page),
+    highlights: shown.ranges,
+    highlightsInTimes: shown.inTime,
+    note: shown.note ?? null,
+    searchRequests: searches(log, start).length,
+    renderedTextIndex: await indexStats(page),
+  });
+  expect(shown.inTime).toBeGreaterThan(0);
+  expect(shown.note).toBeTruthy();
+});
+
+test('S16 holding Enter never runs ahead of the pages and windows it waits for', async ({
+  page,
+}) => {
+  // Pages slower than a held key's repeats, so it reaches the end and waits.
+  const log = await openChannel(page, { search: 1500 });
+  await openFind(page);
+  await typeTerm(page, 'alpha');
+  await expect.poll(() => countText(page), { timeout: 10_000 }).toMatch(/\+$/);
+  const samples: { t: number; at: number; pages: number }[] = [];
+  const started = Date.now();
+  await page.keyboard.down('Enter');
+  while (Date.now() - started < 8000) {
+    // A held key: Playwright sends each further press as a repeat.
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(25);
+    samples.push({
+      t: Date.now() - started,
+      at: Number((await countText(page)).split(' of ')[0]),
+      pages: searches(log).filter((s) => s.finishedAt).length,
+    });
+  }
+  await page.keyboard.up('Enter');
+  const atRelease = Number((await countText(page)).split(' of ')[0]);
+  await page.waitForTimeout(3000);
+  const afterRelease = Number((await countText(page)).split(' of ')[0]);
+  let maxJump = 0;
+  let jumpAtPage = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const jump = samples[i].at - samples[i - 1].at;
+    maxJump = Math.max(maxJump, jump);
+    if (samples[i].pages > samples[i - 1].pages)
+      jumpAtPage = Math.max(jumpAtPage, jump);
+  }
+  record('S16', {
+    heldMs: 8000,
+    repeatsSent: samples.length,
+    reached: atRelease,
+    pagesRead: searches(log).length,
+    maxJumpBetweenRepeats: maxJump,
+    maxJumpAtAPageArrival: jumpAtPage,
+    movedAfterRelease: afterRelease - atRelease,
+  });
+  expect(afterRelease).toBe(atRelease);
+  // One step a page brings, plus at most the repeat that follows it.
+  expect(jumpAtPage).toBeLessThanOrEqual(2);
+  expect(maxJump).toBeLessThanOrEqual(2);
+  expect(atRelease).toBeGreaterThan(50);
 });

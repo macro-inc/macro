@@ -79,6 +79,24 @@ const BLOCK_TAGS = new Set([
 
 type Segment = { node: Text; start: number };
 
+/**
+ * How an element lays out its text: in line with what's around it, as a box
+ * of its own (a block, or an item of a flex or grid row, such as a sender's
+ * name beside the time), or not at all. A box's text never runs into its
+ * neighbours', so "Ada" and "Yesterday" side by side read as two words.
+ * Detached elements have no style, so their tag decides.
+ */
+function layoutOf(element: Element): 'inline' | 'block' | 'none' {
+  if (element.tagName === 'BR') return 'block';
+  if (element.hasAttribute('hidden')) return 'none';
+  const display = element.isConnected ? getComputedStyle(element).display : '';
+  if (!display) return BLOCK_TAGS.has(element.tagName) ? 'block' : 'inline';
+  if (display === 'none') return 'none';
+  return display.startsWith('inline') || display === 'contents'
+    ? 'inline'
+    : 'block';
+}
+
 /** Elements whose text is never shown, or belongs to another row. */
 export type SkipElement = (element: Element) => boolean;
 
@@ -96,13 +114,10 @@ function rootText(
         segments.push({ node: child, start: text.length });
         text += child.data;
       } else if (child instanceof Element) {
-        if (
-          NEVER_SHOWN.has(child.tagName) ||
-          child.hasAttribute('hidden') ||
-          skip?.(child)
-        )
-          continue;
-        const block = BLOCK_TAGS.has(child.tagName);
+        if (NEVER_SHOWN.has(child.tagName) || skip?.(child)) continue;
+        const layout = layoutOf(child);
+        if (layout === 'none') continue;
+        const block = layout === 'block';
         if (block) text += '\u0000';
         walk(child);
         if (block) text += '\u0000';

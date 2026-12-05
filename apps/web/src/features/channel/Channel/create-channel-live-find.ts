@@ -459,6 +459,9 @@ export function createChannelLiveFindWith(
         span.setAttr('channel.id', options.channelId());
         span.setAttr('match.source', 'local');
         span.setAttr('match.count', hits.length);
+        span.setAttr('match.candidates', candidates().length);
+        // Rows find knows by what they rendered, not only by their data.
+        span.setAttr('match.rendered_rows', rendered.stats().rows);
         span.setAttr('duration_ms', performance.now() - started);
         span.end();
         return hits;
@@ -706,15 +709,15 @@ export function createChannelLiveFindWith(
     step();
   };
   // Older matches page in on the steps toward them (the bar's next). A held
-  // key repeats faster than pages and windows load: its repeats are dropped
-  // while the match it moved to is still loading or a step waits for the
-  // next page, so it never runs ahead of what is shown, and the step a page
-  // brings moves one match.
+  // key repeats faster than pages and windows load: a repeat is dropped while
+  // the match it moved to is still loading, and at the end of the known
+  // matches it only asks for the next page, so the held key never runs ahead
+  // of what is shown and carries on from where the page lands, and nothing
+  // moves once it is let go. A press at the end waits for the page, once.
   function stepOlder(step?: FindBarStep) {
-    if (step?.repeat && (revealing() || pendingStep)) return;
+    if (step?.repeat && revealing()) return;
     if (atKnownEnd()) {
-      if (pendingStep) return;
-      pendingStep = true;
+      if (!step?.repeat) pendingStep = true;
       afterStep();
       return;
     }

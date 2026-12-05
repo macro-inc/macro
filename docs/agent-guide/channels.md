@@ -1195,7 +1195,16 @@ items mentioned or attached (by the names the on-device cache gives them,
 through Quick Access), in the loaded timeline messages and their replies
 (each thread's cached replies, else its preview), at once
 (`matchLoadedChannelMessages`; a word's start ignoring case, a phrase for
-several words, `from:` applied). 250 ms after typing rests it asks
+several words, `from:` applied). It also matches everything else a row has
+rendered, such as its time, date divider and labels: `createRenderedTextIndex`
+(`lib/core/find`) reads each row's text from the DOM as the row mounts or
+changes (rows mark their element with `findRow(id, updated_at)`; the thread
+row's wrapper carries the root's id, so its dividers are the root's), in idle
+time with a 4 ms budget per chunk, keeps at most 5,000 rows after they
+unmount, and drops a row's text once its revision changes. A row never
+mounted falls back to the data above. Text only the rendered row shows is
+counted as found in loaded messages; rows' text is laid out as the browser
+does (a flex item's text never runs into its neighbour's). 250 ms after typing rests it asks
 `/search/channel` for the first page only of each search the text needs: the
 words, the members whose names match (`sender_ids`), and the messages
 mentioning them or the named items (`mentions`); they merge in the same
@@ -1208,12 +1217,14 @@ matches`; a match only the loaded messages show (an attachment's name, or a
 mention while the server can't list mentions) is counted under the bar as
 found in loaded messages only. Every match on screen is highlighted with the
 CSS Custom Highlight API (`createFindHighlights`, `::highlight(find-match)`
-and `find-match-active` under `[data-find-highlights]`), in the sender's name
-(`data-find-text`), the body and its chips, and the attachments, redrawn when
-rows mount, without touching message DOM. Enter and Shift+Enter step through
+and `find-match-active` under `[data-find-highlights]`) over the same row
+text the index reads, redrawn when rows mount, without touching message DOM. Enter and Shift+Enter step through
 `goToMessage` (a reply opens its thread), as do `Cmd+G` and `Cmd+Shift+G`
 while the field has the focus; a step whose match isn't rendered shows a
-spinner in the count until it is. Escape closes the bar, stops a step's
+spinner in the count until it is. A held key's repeats are dropped while
+the match it moved to loads, and at the end of the known matches they only
+ask for the next page, so holding Enter never runs ahead and nothing moves on
+release; a new step stops the window load of the match it moved past. Escape closes the bar, stops a step's
 window load and the requests in flight, clears the highlights and gives the
 focus to the message list; reopening on the same text reuses the pages read.
 **Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in the channel,

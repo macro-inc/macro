@@ -401,19 +401,40 @@ describe('channel find as you type', () => {
     find.open();
     find.setQuery('budget');
     await harness.settle();
-    // Two matches listed: walk to the end, then hold the key there.
+    // Two matches listed: walk to the end, press once more, then hold.
     find.next();
     find.next();
     expect(find.activeIndex()).toBe(2);
+    find.next();
     for (let i = 0; i < 6; i++) find.next({ repeat: true });
     expect(find.activeIndex()).toBe(2);
     const pagesAsked = harness.pageRequests.length;
     await harness.settle();
-    // The page landed: the held key moved exactly one match.
+    // The page landed: the press moved exactly one match, the repeats none.
     expect(find.activeIndex()).toBe(3);
     expect(harness.pageRequests.length).toBe(pagesAsked);
     await harness.settle();
     expect(find.activeIndex()).toBe(3);
+    // The key still held carries on from there.
+    find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(4);
+    harness.dispose();
+  });
+
+  it('moves nothing after a held key is let go at the end of the known matches', async () => {
+    const harness = mount(client, timelineKey, {
+      words: { budget: [hit(12, 11), hit(10), hit(9), hit(8)] },
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    await harness.settle();
+    find.next();
+    find.next({ repeat: true });
+    for (let i = 0; i < 4; i++) find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(2);
+    await harness.settle();
+    expect(find.activeIndex()).toBe(2);
     harness.dispose();
   });
 
