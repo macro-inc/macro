@@ -26,10 +26,12 @@ use super::telemetry::adopt_remote_parent;
 #[cfg(test)]
 pub(super) mod test;
 
-/// The commands this guest serves, as its hello lists them. Not
-/// `RuntimeInstall` yet: a computer's first runtime is still its image's.
-pub(crate) const CAPABILITIES: [Capability; 2] =
-    [Capability::RuntimeUpdate, Capability::RuntimeStatus];
+/// The commands this guest serves, as its hello lists them.
+pub(crate) const CAPABILITIES: [Capability; 3] = [
+    Capability::RuntimeInstall,
+    Capability::RuntimeUpdate,
+    Capability::RuntimeStatus,
+];
 
 /// A connection's handle on [`Commands`], from [`Commands::attach`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -251,6 +253,27 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 };
                 self.tracker.spawn(run.instrument(span));
             }
+            GuestCommand::Runtime(RuntimeCommand::Install { bundle }) => {
+                let span = tracing::info_span!(
+                    "teammates.guest.runtime.install",
+                    command_id = %id,
+                    deadline_ms = envelope.deadline_ms,
+                    to_version = tracing::field::Empty,
+                    outcome = tracing::field::Empty,
+                    reason = tracing::field::Empty,
+                    deadline_passed = tracing::field::Empty,
+                );
+                adopt_remote_parent(&span, traceparent);
+                let run = async move {
+                    let outcome = if busy {
+                        RuntimeOutcome::Busy {}
+                    } else {
+                        commands.install(&bundle).await
+                    };
+                    commands.finish(id, GuestOutcome::Runtime(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
+            }
             GuestCommand::Runtime(RuntimeCommand::Status {}) => {
                 let span = tracing::info_span!(
                     "teammates.guest.runtime.status",
@@ -268,9 +291,7 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 let outcome = GuestOutcome::Runtime(RuntimeOutcome::Selected { version });
                 commands.finish(id, outcome, received, deadline);
             }
-            GuestCommand::Runtime(RuntimeCommand::Install { .. })
-            | GuestCommand::Agent(_)
-            | GuestCommand::Home(_) => {
+            GuestCommand::Agent(_) | GuestCommand::Home(_) => {
                 // Not in CAPABILITIES: answered nothing above.
             }
         }
@@ -278,15 +299,9 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
 
     /// Run an update, forwarding its steps as progress.
     async fn update(&self, id: Uuid, bundle: &RuntimeBundle) -> RuntimeOutcome {
-        let span = tracing::Span::current();
-        if !bundle.well_formed() {
-            span.record("reason", "the bundle request is malformed");
-            return RuntimeOutcome::Finished {
-                result: GuestRuntimeOutcome::Refused,
-                from: None,
-            };
+        if let Err(refused) = checked(bundle) {
+            return refused;
         }
-        span.record("to_version", bundle.version.as_str());
 
         let (steps, mut reported) = unbounded_channel();
         let forward = async {
@@ -296,6 +311,14 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         };
         let (outcome, ()) = tokio::join!(self.transaction.update(bundle, steps), forward);
         outcome
+    }
+
+    /// Install a computer's first runtime.
+    async fn install(&self, bundle: &RuntimeBundle) -> RuntimeOutcome {
+        if let Err(refused) = checked(bundle) {
+            return refused;
+        }
+        self.transaction.install(bundle).await
     }
 
     fn progress(&self, id: Uuid, progress: Progress) {
@@ -323,4 +346,19 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         inner.commands.insert(id, Entry::Finished(outcome.clone()));
         inner.send(GuestFrame::Outcome { id, outcome });
     }
+}
+
+/// A well-formed bundle request, recorded on the command's span, or the
+/// outcome for one that isn't.
+fn checked(bundle: &RuntimeBundle) -> Result<(), RuntimeOutcome> {
+    let span = tracing::Span::current();
+    if !bundle.well_formed() {
+        span.record("reason", "the bundle request is malformed");
+        return Err(RuntimeOutcome::Finished {
+            result: GuestRuntimeOutcome::Refused,
+            from: None,
+        });
+    }
+    span.record("to_version", bundle.version.as_str());
+    Ok(())
 }

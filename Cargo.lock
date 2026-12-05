@@ -22084,11 +22084,14 @@ dependencies = [
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
+ "rustix 1.1.6",
  "rustls",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "tar",
  "team_agents",
  "teammate_guest_protocol",
  "teammates_control",
@@ -22103,6 +22106,7 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+ "zstd",
 ]
 
 [[package]]
