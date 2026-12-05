@@ -49,6 +49,8 @@ export type SearchSoupQueryArgs = {
 interface SearchQueryOptions {
   enabled?: boolean;
   staleTime?: number;
+  /** False reads a failed page once, as find does: its steps ask again. */
+  retry?: boolean;
 }
 
 /**
@@ -245,7 +247,8 @@ function searchChannelQueryOptions(
   args: SearchChannelQueryArgs,
   channels: ReadonlyArray<{ id: string; name?: string | null }>,
   enabled: boolean,
-  staleTime?: number
+  staleTime?: number,
+  retry?: boolean
 ) {
   return infiniteQueryOptions({
     queryKey: ['search-channel', args.params, args.body] as const,
@@ -285,6 +288,7 @@ function searchChannelQueryOptions(
     enabled: enabled,
     // An undefined staleTime would replace the client default, not inherit it.
     ...(staleTime === undefined ? {} : { staleTime }),
+    ...(retry === undefined ? {} : { retry }),
     placeholderData: keepPreviousData,
   });
 }
@@ -332,7 +336,8 @@ export const useSearchChannelQuery = (
       { params: args().params, body: request() },
       channelNames(),
       enabled(),
-      options?.().staleTime
+      options?.().staleTime,
+      options?.().retry
     )
   );
 };

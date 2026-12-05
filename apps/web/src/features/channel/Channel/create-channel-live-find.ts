@@ -774,7 +774,9 @@ function useChannelFindSearch(
         },
       };
     },
-    () => ({ enabled: !!request(), staleTime: SEARCH_STALE_MS })
+    // A refused or failed page isn't asked again on its own: a server that
+    // can't list mentions yet refuses that search every time.
+    () => ({ enabled: !!request(), staleTime: SEARCH_STALE_MS, retry: false })
   );
   const answer = createMemo<ChannelFindServerHits | undefined>(() => {
     if (!request() || query.isPlaceholderData || !query.isSuccess)
