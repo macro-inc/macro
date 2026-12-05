@@ -6,10 +6,15 @@ use std::time::Duration;
 use agent_credentials::rollout::PgAgentCreators;
 use agent_mailbox_core::admin::MailboxAdmin;
 use agent_mailbox_core::arrivals::MailArrivals;
+use agent_mailbox_core::models::{WalkOutcome, WalkRound};
 use agent_mailbox_core::service::AgentMailboxService;
+use agent_mailbox_core::snapshots::MailSnapshots;
 use agent_mailbox_inbound::webhook::webhook_url;
 use agent_mailbox_outbound::broker::BrokerMailEvents;
 use agent_mailbox_outbound::computer_wake::ComputerWakes;
+use agent_mailbox_outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
+use agent_mailbox_outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
+use agent_mailbox_outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository, PgMailSnapshots};
 use agent_mailbox_outbound::rollout::CreatorRollout;
 use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
@@ -18,19 +23,6 @@ use macro_env::Environment;
 use service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use {agent_mailbox_core::models::WalkOutcome, agent_mailbox_core::models::WalkRound};
-use {
-    agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple,
-    agent_mailbox_outbound::deadsimple::MailboxOwner,
-};
-use {
-    agent_mailbox_outbound::deadsimple::webhooks::EnsureWebhookError,
-    agent_mailbox_outbound::deadsimple::webhooks::EnsuredWebhook,
-};
-use {
-    agent_mailbox_outbound::pg::PgAgentDirectory,
-    agent_mailbox_outbound::pg::PgAgentMailboxRepository,
-};
 
 use crate::api::context::EmailEventBroker;
 use crate::config::Config;
@@ -42,6 +34,9 @@ pub(crate) type AgentMailboxSvc = AgentMailboxService<
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
     BrokerMailEvents<EmailEventBroker>,
 >;
+
+pub(crate) type MailSnapshotsSvc =
+    MailSnapshots<Arc<AgentMailboxSvc>, PgMailSnapshots, PgMailSnapshots>;
 
 pub(crate) type MailArrivalsSvc = MailArrivals<
     PgAgentMailboxRepository,
@@ -98,6 +93,19 @@ pub(crate) fn agent_mailboxes(
         BrokerMailEvents::new(broker),
         vendor_mode,
     ))
+}
+
+/// Snapshots of agent mail for channel cards, read from the agents' own
+/// mailboxes through `mailboxes`.
+pub(crate) fn mail_snapshots(
+    mailboxes: Arc<AgentMailboxSvc>,
+    db: sqlx::PgPool,
+) -> MailSnapshotsSvc {
+    MailSnapshots::new(
+        mailboxes,
+        PgMailSnapshots::new(db.clone()),
+        PgMailSnapshots::new(db),
+    )
 }
 
 /// The operator's `mail` commands (the teammates control plane's `mail`

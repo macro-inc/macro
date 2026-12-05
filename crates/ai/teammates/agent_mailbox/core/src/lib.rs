@@ -21,6 +21,7 @@ pub mod arrivals;
 pub mod models;
 pub mod ports;
 pub mod service;
+pub mod snapshots;
 pub mod trace_context;
 #[cfg(feature = "wire")]
 pub mod wire;

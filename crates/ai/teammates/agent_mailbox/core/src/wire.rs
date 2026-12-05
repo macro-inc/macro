@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::models::{AgentMailboxError, MailboxSetup, VendorMode};
 use crate::service::MailboxAddress;
+use crate::snapshots::MailSnapshotId;
 
 /// Shown with every mailbox a fake provider serves, so nobody mistakes it for real mail.
 pub const FAKE_VENDOR_NOTICE: &str = "fake vendor, not live";
@@ -20,6 +21,8 @@ pub enum AgentMailboxErrorCode {
     NotFound,
     /// Only agent teammates have mailboxes. `403`.
     NotAnAgent,
+    /// The agent is not a participant of the channel it named. `403`.
+    NotInChannel,
     /// The mailbox's queue of sends past the caps is full: cancel a queued
     /// send or wait for it to drain. `429`.
     SendQueueFull,
@@ -42,6 +45,7 @@ impl AgentMailboxErrorCode {
         match error {
             AgentMailboxError::NotFound => Self::NotFound,
             AgentMailboxError::NotAnAgent => Self::NotAnAgent,
+            AgentMailboxError::NotInChannel => Self::NotInChannel,
             AgentMailboxError::QueueFull => Self::SendQueueFull,
             AgentMailboxError::SendInProgress => Self::SendInProgress,
             AgentMailboxError::Invalid(_) => Self::Invalid,
@@ -151,4 +155,25 @@ pub struct ReplyAgentMessageRequest {
     pub idempotency_key: Uuid,
     /// Plain-text body.
     pub text_body: String,
+}
+
+/// Snapshot a message in the agent's own mailbox for a channel card.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CreateMailSnapshotRequest {
+    /// The message, by the id the agent's mailbox gives it.
+    pub message_id: String,
+    /// The channel the card goes to; the agent must be in it.
+    pub channel_id: Uuid,
+}
+
+/// The snapshot taken, or the one taken before for the same message and
+/// channel.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct MailSnapshotCreated {
+    /// Its id.
+    pub snapshot_id: MailSnapshotId,
 }

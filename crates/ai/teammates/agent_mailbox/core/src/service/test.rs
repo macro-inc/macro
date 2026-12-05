@@ -1023,6 +1023,7 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let listed = service
@@ -1090,6 +1091,7 @@ async fn the_read_only_views_never_make_a_mailbox() {
             created_at: None,
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
+            attachment_count: 0,
         },
         MailMessage {
             id: ProviderMessageId("msg-2".to_owned()),
@@ -1105,6 +1107,7 @@ async fn the_read_only_views_never_make_a_mailbox() {
             created_at: None,
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
+            attachment_count: 0,
         },
     ]);
 
@@ -1142,6 +1145,7 @@ async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let SendOutcome::Sent(sent) = service
@@ -1256,6 +1260,7 @@ async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
 
     service.provider.lock().messages = vec![
@@ -1321,6 +1326,7 @@ async fn a_walked_message_gets_its_body_from_the_provider_on_first_open_and_keep
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();
@@ -1366,6 +1372,7 @@ async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable()
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     }];
     service.walk_next().await.unwrap();
     service.provider.lock().fail_reads = true;
@@ -1393,6 +1400,7 @@ fn old_mail(count: usize) -> Vec<MailMessage> {
             created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
             injection_risk: InjectionRisk::None,
             headers: BTreeMap::new(),
+            attachment_count: 0,
         })
         .collect()
 }
@@ -1707,6 +1715,7 @@ async fn an_html_only_verification_mail_reads_as_text_with_its_code() {
         created_at: Some("2026-12-04T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let read = service
@@ -1743,6 +1752,7 @@ async fn a_mail_with_a_text_part_reads_as_that_text() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
 
     let read = service
@@ -1773,6 +1783,7 @@ async fn a_walked_html_only_message_opens_with_its_text() {
         created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();
