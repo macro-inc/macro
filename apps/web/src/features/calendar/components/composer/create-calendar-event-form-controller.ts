@@ -136,6 +136,8 @@ export interface CreateCalendarEventFormControllerOptions {
   /** See `CreateEventEditorStateOptions.clockTimeZone`. */
   clockTimeZone?: Accessor<string | undefined>;
   onChange?: (value: EventEditorInitialValues) => void;
+  /** Only automatically generated creation defaults can be reconciled with late capabilities. */
+  conferenceIsDefault?: boolean;
 }
 
 function cloneValue(value: EventEditorInitialValues): EventEditorInitialValues {
@@ -178,6 +180,10 @@ export function createCalendarEventFormController(
     cloneValue(options.initialValue)
   );
   const [state, setState] = createSignal(cloneValue(options.initialValue));
+  let conferenceDefaultPhase: 'initial' | 'settled' | 'calendar' | 'explicit' =
+    options.conferenceIsDefault === true && options.isEdit !== true
+      ? 'initial'
+      : 'explicit';
   // Invalidate per-edit picker intent when loaded details replace the draft.
   const [detailsRevision, setDetailsRevision] = createSignal(0);
 
@@ -410,7 +416,14 @@ export function createCalendarEventFormController(
     field: Key,
     next: EventEditorInitialValues[Key]
   ) => {
+    if (field === 'conference') conferenceDefaultPhase = 'explicit';
     const current = state();
+    if (
+      field === 'calendarId' &&
+      next !== current.calendarId &&
+      conferenceDefaultPhase !== 'explicit'
+    )
+      conferenceDefaultPhase = 'calendar';
     const value = { ...current, [field]: next };
     if (field === 'calendarId') {
       const capabilities = calendarOptionFor(value.calendarId)?.capabilities;
@@ -664,6 +677,50 @@ export function createCalendarEventFormController(
     });
   };
 
+  const seedConferenceDefault = (
+    preferred: Exclude<EventEditorConferenceChoice, 'existing'>,
+    provider: NonNullable<
+      EventEditorCalendarOption['capabilities']
+    >['conferenceProvider']
+  ) => {
+    if (
+      conferenceDefaultPhase !== 'initial' &&
+      conferenceDefaultPhase !== 'calendar'
+    )
+      return;
+    const changedCalendar = conferenceDefaultPhase === 'calendar';
+    conferenceDefaultPhase = 'settled';
+    const requested = changedCalendar ? state().conference : preferred;
+    const providerRequested =
+      requested === 'google_meet' || requested === 'microsoft_teams';
+    let conference = requested;
+    if (providerRequested) {
+      if (
+        changedCalendar &&
+        (provider === 'google_meet' || provider === 'microsoft_teams')
+      )
+        conference = provider;
+      else if (requested !== provider) conference = 'macro';
+    }
+    if (changedCalendar) {
+      if (state().conference !== conference) {
+        setState((current) => ({ ...current, conference }));
+        notifyChange();
+      }
+      return;
+    }
+    if (
+      state().conference === conference &&
+      initialValue().conference === conference
+    )
+      return;
+    batch(() => {
+      setInitialValue((current) => ({ ...current, conference }));
+      setState((current) => ({ ...current, conference }));
+    });
+    notifyChange();
+  };
+
   return {
     state,
     initialValue,
@@ -712,6 +769,7 @@ export function createCalendarEventFormController(
     submitValues,
     resetDetails,
     replaceFromExternal,
+    seedConferenceDefault,
   };
 }
 

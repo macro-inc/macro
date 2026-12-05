@@ -1,13 +1,39 @@
 @reference "../../../../../index.css";
 
-/* The outline paints after descendants and bypasses glass's zero-width border
-   and masked rim. Keep it inside the real host without changing card geometry. */
-[data-calendar-composer-surface],
-.elevated-surface:has(.calendar-composer),
-.mobile-sheet:has(.calendar-composer),
-[data-calendar-tool-composer] {
-  @variant dark-mode {
-    outline: 1px solid var(--border-secondary);
-    outline-offset: -1px;
+
+[data-calendar-composer-positioner][data-composer-motion='true'] {
+  transition: transform 160ms ease-out, top 160ms ease-out, left 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-calendar-composer-positioner][data-composer-motion='true'] {
+    transition: none;
   }
+}
+
+.calendar-view .fc .calendar-composer-preview {
+  border-style: dashed;
+}
+
+.calendar-composer-sections > * + * {
+  border-top: 1px solid var(--color-divider);
+}
+
+/* Text entry uses neutral filled focus; buttons retain their keyboard rings. */
+:is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) {
+  --color-input-focus: var(--color-edge-muted);
+}
+
+:where(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer])
+  :where(input:not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']):focus-visible:not([aria-invalid='true']) {
+  outline: none;
+  box-shadow: none;
+  background-color: var(--color-active);
+}
+
+/* Guest search can be bare, without the filled editor's outer surface. */
+.calendar-composer-inputs input:focus-visible:not([aria-invalid='true']) {
+  outline: 2px solid var(--color-edge-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
 }

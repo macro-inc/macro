@@ -1,69 +1,198 @@
 import { t } from '@app/lib/i18n';
-import MacroLogo from '@icon/macro-logo.svg';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import { useOptionalUserContext } from '@core/context/user';
 import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
-import { Dropdown } from '@ui';
 import { For, Show } from 'solid-js';
 import { createComposerConference } from '../../../primitives/create-composer-conference';
+import { focusFirstControl } from '../../../utils/composer-focus';
+import {
+  composerConferenceLink,
+  keptConferenceName,
+} from '../../../utils/conference-link';
+import { useCalendarConferencePreference } from '../../../utils/preferences';
+import { CalendarCallRow, CONFERENCE_STUBS } from '../../CalendarCallRow';
 import type { EventEditorConferenceChoice } from '../event-form-model';
 
 export interface ComposerConferenceProps {
   provider?: CalendarCapabilities['conferenceProvider'];
   value: EventEditorConferenceChoice;
+  original: EventEditorConferenceChoice;
+  existing?: { url: string };
   canKeepExisting: boolean;
   keepOrRemoveOnly?: boolean;
   onChange: (value: EventEditorConferenceChoice) => void;
   disabled?: boolean;
-  size?: 'sm' | 'md';
+  wide?: boolean;
 }
 
 export function ComposerConference(props: ComposerConferenceProps) {
+  const user = useOptionalUserContext();
+  const preference = useCalendarConferencePreference(() => user?.userId());
+  let summary: HTMLButtonElement | undefined;
+  let choices: HTMLDivElement | undefined;
   const conference = createComposerConference({
     provider: () => props.provider,
     value: () => props.value,
     canKeepExisting: () => props.canKeepExisting,
     keepOrRemoveOnly: () => props.keepOrRemoveOnly ?? false,
+    keptOtherProvider: () => props.original === 'existing',
     disabled: () => props.disabled ?? false,
-    onChange: (value) => props.onChange(value),
+    onChange: (value) => {
+      props.onChange(value);
+      preference.remember(value);
+    },
   });
-  // A meeting that can only be kept or removed reads as removed, not as one to add.
-  const label = () =>
-    props.value === 'none' && !props.keepOrRemoveOnly
-      ? t('calendar.addMeetingLink')
-      : (conference.selected()?.label ?? t('calendar.addMeetingLink'));
+  const open = conference.opened;
+  const setOpen = (value: boolean) =>
+    value ? conference.open() : conference.close();
+  const link = (value: EventEditorConferenceChoice) =>
+    composerConferenceLink(value, props.original, props.existing?.url);
+  const label = (value: EventEditorConferenceChoice) => {
+    if (value === 'none') return t('calendar.addMeetingLink');
+    if (value === 'existing')
+      return (
+        keptConferenceName(props.existing?.url ?? '') ??
+        t('calendar.currentConferencing')
+      );
+    return (
+      conference.choices().find((choice) => choice.value === value)?.label ??
+      value
+    );
+  };
+  const detail = (value: EventEditorConferenceChoice) => {
+    if (value === 'none') {
+      if (open()) return undefined;
+      return conference
+        .choices()
+        .filter((choice) => choice.value !== 'none')
+        .map((choice) => label(choice.value))
+        .join(', ');
+    }
+    return link(value)?.replace(/^https?:\/\//, '') ?? CONFERENCE_STUBS[value];
+  };
+  const orderedChoices = () => {
+    const selected = conference
+      .choices()
+      .find(
+        (choice) => choice.value === props.value && choice.value !== 'none'
+      );
+    return selected
+      ? [
+          selected,
+          ...conference.choices().filter((choice) => choice !== selected),
+        ]
+      : conference.choices();
+  };
+  const close = () => {
+    setOpen(false);
+    summary?.focus({ preventScroll: true });
+  };
   return (
-    <Dropdown placement="bottom-start">
-      <Dropdown.Trigger
-        variant="value"
-        finish="flat"
-        size={props.size ?? 'sm'}
-        classList={{ 'text-ink-subtle': props.value === 'none' }}
-        aria-label={t('calendar.conferencing')}
-        disabled={props.disabled}
+    <div
+      class={props.wide ? 'calendar-composer-section min-w-0' : '-mx-4 min-w-0'}
+      onKeyDown={(event) => {
+        if (!open()) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+          return;
+        }
+        const buttons = Array.from(
+          choices?.querySelectorAll<HTMLButtonElement>('[data-call-choice]') ??
+            []
+        );
+        const index =
+          event.target instanceof HTMLButtonElement
+            ? buttons.indexOf(event.target)
+            : -1;
+        if (index < 0) return;
+        let next: number;
+        if (event.key === 'ArrowDown') next = (index + 1) % buttons.length;
+        else if (event.key === 'ArrowUp')
+          next = (index + buttons.length - 1) % buttons.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = buttons.length - 1;
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+        buttons[next]?.focus({ preventScroll: true });
+      }}
+    >
+      <Show
+        when={open()}
+        fallback={
+          <div class="relative isolate flex min-w-0 items-center gap-1 px-6 py-2 hover:bg-hover">
+            <CalendarCallRow
+              mode="edit"
+              choice={props.value}
+              title={label(props.value)}
+              detail={detail(props.value)}
+              url={link(props.value)}
+              empty={props.value === 'none'}
+              placeholder={props.value !== 'none' && !link(props.value)}
+              buttonProps={{
+                type: 'button',
+                ref: (element) => {
+                  summary = element;
+                },
+                class:
+                  "flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+                disabled: props.disabled,
+                'aria-label': `${t('calendar.conferencing')}: ${label(props.value)}`,
+                'aria-expanded': false,
+                onClick: () => {
+                  setOpen(true);
+                  if (choices) focusFirstControl(choices);
+                },
+              }}
+            />
+          </div>
+        }
       >
-        <Show when={props.value === 'macro'}>
-          <MacroLogo class="size-3.5 text-ink-muted" />
-        </Show>
-        <span>{label()}</span>
-        <CaretDownIcon class="size-3.5" />
-      </Dropdown.Trigger>
-      <Dropdown.Content portalScope="local" class="min-w-48">
-        <Dropdown.Group>
-          <Dropdown.RadioGroup value={props.value} onChange={conference.choose}>
-            <For each={conference.choices()}>
-              {(choice) => (
-                <Dropdown.RadioItem value={choice.value} closeOnSelect>
-                  <Show when={choice.value === 'macro'}>
-                    <MacroLogo class="size-3.5 text-ink-muted" />
-                  </Show>
-                  <span class="flex-1">{choice.label}</span>
-                  <Dropdown.ItemIndicator />
-                </Dropdown.RadioItem>
-              )}
-            </For>
-          </Dropdown.RadioGroup>
-        </Dropdown.Group>
-      </Dropdown.Content>
-    </Dropdown>
+        <div
+          ref={choices}
+          role="group"
+          aria-label={t('calendar.conferencing')}
+          class="flex flex-col gap-0.5 px-3 py-2"
+        >
+          <For each={orderedChoices()}>
+            {(choice) => (
+              <div
+                class="relative isolate flex min-w-0 items-center gap-1 rounded-lg px-3"
+                classList={{
+                  'bg-active': props.value === choice.value,
+                  'hover:bg-hover': props.value !== choice.value,
+                }}
+              >
+                <CalendarCallRow
+                  mode="edit"
+                  choice={choice.value}
+                  title={
+                    choice.value === 'existing'
+                      ? label(choice.value)
+                      : choice.label
+                  }
+                  detail={detail(choice.value)}
+                  url={link(choice.value)}
+                  placeholder={choice.value !== 'none' && !link(choice.value)}
+                  choiceMarker
+                  buttonProps={{
+                    type: 'button',
+                    class:
+                      "flex min-w-0 flex-1 text-left before:absolute before:-z-10 before:inset-0 before:content-[''] keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+                    'aria-pressed': props.value === choice.value,
+                    disabled: props.disabled,
+                    onClick: () => {
+                      conference.choose(choice.value);
+                      close();
+                    },
+                  }}
+                />
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
   );
 }

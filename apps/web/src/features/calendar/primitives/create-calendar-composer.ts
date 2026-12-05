@@ -310,6 +310,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,
     conferenceLocked,
+    existingConference: () => options.existingConference,
     conferenceRemovalPending,
     undoConferenceRemoval,
     isOutOfOffice,

@@ -4,7 +4,6 @@ import LocationIcon from '@icon/system/regular/map-pin.svg';
 import RepeatIcon from '@icon/system/regular/repeat.svg';
 import DescriptionIcon from '@icon/system/regular/text-align-left.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import VideoIcon from '@icon/system/regular/video-camera.svg';
 import {
   type ComponentProps,
   type JSX,
@@ -69,18 +68,18 @@ export function DesktopComposer(props: ParentProps<DesktopComposerProps>) {
           <ComposerFieldRow icon={<UsersIcon class="size-3.5" />}>
             <ComposerGuests />
           </ComposerFieldRow>
-          <ComposerFieldRow icon={<VideoIcon class="size-4" />}>
-            <ComposerConference
-              provider={model.capabilities()?.conferenceProvider}
-              value={model.state().conference}
-              canKeepExisting={
-                controller.initialConferenceChoice() === 'existing'
-              }
-              keepOrRemoveOnly={model.conferenceLocked()}
-              onChange={(value) => controller.setField('conference', value)}
-              disabled={model.fieldIsDisabled('conference')}
-            />
-          </ComposerFieldRow>
+          <ComposerConference
+            provider={model.capabilities()?.conferenceProvider}
+            value={model.state().conference}
+            original={controller.initialConferenceChoice()}
+            existing={model.existingConference()}
+            canKeepExisting={
+              controller.initialConferenceChoice() === 'existing'
+            }
+            keepOrRemoveOnly={model.conferenceLocked()}
+            onChange={(value) => controller.setField('conference', value)}
+            disabled={model.fieldIsDisabled('conference')}
+          />
           <ComposerFieldRow icon={<LocationIcon class="size-4" />}>
             <DesktopOptionalField field="location" />
           </ComposerFieldRow>

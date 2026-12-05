@@ -1,6 +1,7 @@
 import { useEntryState } from '@app/components/app/split-layout/entry-state';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { CalendarComposerHostContext } from '@app/features/calendar/context/calendar-composer-host-context';
+import type { CalendarComposerPreview } from '@app/features/calendar/core/composer-preview';
 import { createCalendarComposerPinning } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createCalendarComposerSession } from '@app/features/calendar/primitives/create-calendar-composer-session';
 import {
@@ -9,6 +10,7 @@ import {
 } from '@app/features/calendar/primitives/create-calendar-panel-state';
 import type { ComposerHeaderDrag } from '@app/features/calendar/primitives/create-composer-header-drag';
 import { createPinnedComposerSelection } from '@app/features/calendar/primitives/create-pinned-composer-selection';
+import type { CalendarEvent } from '@app/features/calendar/types';
 import { t } from '@app/lib/i18n';
 import { useBeforeLeave } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
@@ -16,6 +18,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { confirmDialog } from '@ui';
 import {
+  type Accessor,
   createSignal,
   getOwner,
   onCleanup,
@@ -44,6 +47,11 @@ export function CalendarComposerHost(props: ParentProps) {
         { owner }
       ),
   });
+  const [preview, setPreview] = createSignal<{
+    owner: symbol;
+    read: Accessor<CalendarComposerPreview | undefined>;
+    event?: CalendarEvent;
+  }>();
   const pinning = createCalendarComposerPinning({
     boundary,
     requested: () => sessions.state.pinned,
@@ -93,6 +101,13 @@ export function CalendarComposerHost(props: ParentProps) {
     <CalendarComposerHostContext.Provider
       value={{
         sessions,
+        previewOwner: () => preview()?.owner,
+        preview: () => preview()?.read(),
+        previewEvent: () => preview()?.event,
+        bindPreview: (owner, read, event) => {
+          if (read) setPreview({ owner, read, event });
+          else if (preview()?.owner === owner) setPreview(undefined);
+        },
         canPinComposer: pinning.canPin,
         composerPinned: pinning.pinned,
         boundary,

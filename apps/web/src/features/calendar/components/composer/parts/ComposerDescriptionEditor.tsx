@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { Scroll, TextField } from '@ui';
+import { cn, Scroll, TextField } from '@ui';
 import { type ComponentProps, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
@@ -41,7 +41,7 @@ export function ComposerDescriptionEditor(
         );
       }}
       resolveAppLink={props.resolveAppLink}
-      placeholder={t('calendar.addDescription')}
+      placeholder={t('calendar.descriptionPlaceholder')}
       portalScope="local"
       // A form field: Tab and Shift+Tab move to the next or previous control
       // instead of indenting, and Escape steps out to the next control
@@ -63,11 +63,10 @@ export function ComposerDescriptionEditor(
   );
   return (
     <TextField.Surface
-      class={
-        props.plain
-          ? 'min-h-0 rounded-lg border-0 bg-transparent px-3 py-1 shadow-none hover:bg-hover focus-within:bg-active'
-          : undefined
-      }
+      class={cn(
+        'rounded-md bg-control px-3 py-2 shadow-none focus-within:bg-active keyboard:has-focus-visible:border-edge-muted',
+        props.plain && 'min-h-0'
+      )}
       style={{
         '--composer-description-min-height': props.plain
           ? '1.25rem'
