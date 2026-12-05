@@ -17,6 +17,7 @@ fn answers_parse_fenced_or_bare() {
         }
     );
     assert!(parse_answer("looks fine to me").is_err());
+    assert!(parse_answer("} then {").is_err());
     assert!(parse_answer("{\"verdict\": \"maybe\"}").is_err());
 }
 

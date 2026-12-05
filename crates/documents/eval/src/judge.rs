@@ -219,7 +219,10 @@ fn message(
 pub fn parse_answer(reply: &str) -> Result<Answer, String> {
     let start = reply.find('{').ok_or("no JSON object in the reply")?;
     let end = reply.rfind('}').ok_or("no JSON object in the reply")?;
-    serde_json::from_str(&reply[start..=end]).map_err(|e| format!("unreadable answer: {e}"))
+    let object = reply
+        .get(start..=end)
+        .ok_or("no JSON object in the reply")?;
+    serde_json::from_str(object).map_err(|e| format!("unreadable answer: {e}"))
 }
 
 /// Judges the edit that turned `before` into `after` for `instruction`.
