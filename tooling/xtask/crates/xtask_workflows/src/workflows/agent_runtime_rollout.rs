@@ -14,6 +14,9 @@ use gh_workflow::{
 use crate::workflows::actions::{ActionsCheckout, ActionsDownloadArtifact};
 use crate::workflows::{runners, steps, vars};
 
+#[cfg(test)]
+mod test;
+
 const VALIDATE: JobHandle<()> = JobHandle::new("validate", ());
 
 struct BuildOutputs {
