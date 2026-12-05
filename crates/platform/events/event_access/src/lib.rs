@@ -14,7 +14,7 @@
 //!   [`Stage`], and the explicit public payload.
 //!
 //! Nothing leaves Macro unless an event says `Public`. Delivery (live
-//! streams and webhooks, `crates/event_stream` and `crates/webhook`) calls
+//! streams and webhooks, `crates/platform/events/event_stream` and `crates/integrations/webhook`) calls
 //! [`EventAccess::access`] on every consumed event and resolves the audience
 //! against current access at delivery time.
 //!

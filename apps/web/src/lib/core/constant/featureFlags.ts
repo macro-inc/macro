@@ -170,7 +170,7 @@ export const enableAgentTeammates = defineFlag({
 /**
  * The teammate sidebar's People pane: who an agent teammate knows, read from
  * its computer through the harness for its owner. The harness checks the
- * same key (`crates/feature_flags`) and answers 404 when it is off.
+ * same key (`crates/platform/config/feature_flags`) and answers 404 when it is off.
  */
 export const enableTeammatePeople = defineFlag({
   key: 'enable-teammate-people',

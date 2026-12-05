@@ -1077,7 +1077,7 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
     /// Returns `AccessError::BadRequest` for unsupported types (Team, User).
     ///
     /// The activity team feed applies this audience in SQL
-    /// (`crates/activity/src/outbound/pg_activity_repo/team_feed.sql`), and
+    /// (`crates/search/feeds/activity/outbound/src/pg_activity_repo/team_feed.sql`), and
     /// [`Self::is_accessor`] and [`Self::get_users_by_entity_uncached`] answer
     /// the same audience, and [`EntityAudienceLookup`] resolves it for many
     /// entities at once (`outbound/pg_access_repo/queries/entity_audiences.rs`);
@@ -1393,7 +1393,7 @@ pub trait AccessiblePipelines: Clone + Send + Sync + 'static {
 /// calls), or a CRM record the team owns that some member may see. Link
 /// shares never count. CRM records are not visible to every member, so a
 /// caller acting for one member checks [`Self::get_team_crm_viewers`] too. Team-workspace webhooks match entity events through it
-/// (`crates/event_access/ACCESS_MODEL.md`, "Team webhooks").
+/// (`crates/platform/events/event_access/ACCESS_MODEL.md`, "Team webhooks").
 pub trait EntityTeamAccess: Clone + Send + Sync + 'static {
     /// The teams holding access to the entity, sorted and deduplicated, read
     /// through to the database. With `min_level`, only grants at or above it

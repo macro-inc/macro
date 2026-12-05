@@ -256,7 +256,7 @@ fn files(environment: &Environment, browser_network: &Environment) -> Result<Fil
 }
 
 /// `KEY="value"` lines, with `\` and `"` escaped as systemd expects, as
-/// macrod writes them (`crates/coding_agent_worker/src/agent_env.rs`).
+/// macrod writes them (`crates/ai/teammates/macrod/src/agent_env.rs`).
 fn env_file(environment: &Environment) -> Zeroizing<String> {
     let mut contents = Zeroizing::new(String::new());
     for (name, value) in &environment.0 {

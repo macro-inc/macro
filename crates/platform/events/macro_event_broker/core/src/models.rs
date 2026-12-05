@@ -18,7 +18,7 @@ use crate::ports::{MacroEventCollection, MessageParts};
 /// Every topic event must also implement [`EventAccess`]: who may receive
 /// each event outside Macro, and in what shape. It is a supertrait, so a
 /// topic event that does not declare its access does not compile. See
-/// `crates/event_access/ACCESS_MODEL.md`.
+/// `crates/platform/events/event_access/ACCESS_MODEL.md`.
 pub trait TopicEvent: EventAccess + Serialize + DeserializeOwned + Send + Sync {
     /// The concrete topic type that all variants of this event enum belong to.
     type Topic: Topic;

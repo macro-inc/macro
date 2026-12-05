@@ -17,7 +17,7 @@ use crate::{ENTRYPOINTS_PATH, Kind, Row};
 /// The functions of email, shared with the web app's suite.
 pub(crate) const FUNCTIONS_PATH: &str = "apps/web/tests/email-e2e/ledger/functions.tsv";
 /// Backend IMAP capabilities, separate from the browser's paired-provider index.
-pub(crate) const IMAP_FUNCTIONS_PATH: &str = "crates/email_e2e/coverage/imap-functions.tsv";
+pub(crate) const IMAP_FUNCTIONS_PATH: &str = "crates/testing/email_e2e/coverage/imap-functions.tsv";
 /// How the backend carries each function out.
 pub(crate) const MAP_PATH: &str = "crates/testing/email_e2e/coverage/functions.toml";
 /// The scenarios that check a function's result.
