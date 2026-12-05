@@ -210,21 +210,29 @@ export const BulkMoveToProjectView = (props: {
       : row?.querySelector(':scope > [data-folder-row]');
     line?.scrollIntoView({ block: 'nearest' });
   };
-  // Where the chosen tree row sits in the whole tree, open or not: a refresh
-  // can re-sort it (a rename elsewhere) without changing its id, while
-  // opening a branch above it doesn't. Results' ids are their places.
+  // Where the chosen tree row sits among the shown rows: a refresh can move
+  // it (a rename or a move elsewhere) without changing its id. Results' ids
+  // are their places.
   const activePlace = createMemo(() => {
     const key = view().active;
     if (searching() || key === undefined) return -1;
-    const all = picker();
-    return visibleFolders(all, [...all.byKey.keys()]).findIndex(
+    return visibleFolders(picker(), view().expanded).findIndex(
       (row) => row.key === key
     );
   });
-  // Keeps the chosen row in sight as it changes: by key, by search, or as
-  // the folder list loads or re-sorts around it. Both are memos, so a refresh
-  // that leaves the row in place doesn't scroll back to it.
-  createEffect(on([activeRowId, activePlace], () => revealActive()));
+  // Keeps the chosen row in sight as it changes, by key or by search, and
+  // when the folder list moves it. A refresh that leaves it in place, or a
+  // branch opened or closed above it, doesn't scroll back to it.
+  createEffect(
+    on([activeRowId, activePlace, picker], ([rowId, place, tree], before) => {
+      if (before) {
+        const [rowBefore, placeBefore, treeBefore] = before;
+        const listMovedIt = place !== placeBefore && tree !== treeBefore;
+        if (rowId === rowBefore && !listMovedIt) return;
+      }
+      revealActive();
+    })
+  );
 
   const chooseResult = (row: FolderSearchRow | undefined) => {
     if (row) setSearchKey(searchRowKey(row));
