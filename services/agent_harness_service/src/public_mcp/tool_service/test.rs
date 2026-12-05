@@ -1098,6 +1098,7 @@ mod code_mode {
             _: &MacroUserIdStr<'static>,
             _: &ToolCaller,
             _: Option<uuid::Uuid>,
+            _: bool,
         ) -> Result<code_execution::domain::RunEnvironment, CodeModeError> {
             Ok(code_execution::domain::RunEnvironment::default())
         }

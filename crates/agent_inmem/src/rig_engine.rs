@@ -442,12 +442,16 @@ impl NativeTools {
             // contradicts the SDK language, then the language's own prompt.
             permissions_prompt: format!(
                 "{}{}",
-                agent_code_mode::inbound::toolset::permissions::in_language(&tools.prompt.to_string()),
+                agent_code_mode::inbound::toolset::permissions::in_language(
+                    &tools.prompt.to_string()
+                ),
                 agent_code_mode::inbound::toolset::permissions::PERMISSIONS_PROMPT
             ),
             permissions_routed_prompt: format!(
                 "{}{}",
-                agent_code_mode::inbound::toolset::permissions::in_language(&tools.routed_prompt.to_string()),
+                agent_code_mode::inbound::toolset::permissions::in_language(
+                    &tools.routed_prompt.to_string()
+                ),
                 agent_code_mode::inbound::toolset::permissions::PERMISSIONS_PROMPT
             ),
             deferred: tools.deferred,

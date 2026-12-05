@@ -692,7 +692,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
     {
         JwtToken::MacroApiToken(token) => {
             assert!(token.agent_correlation_id.is_some());
-            token.agent_scope
+            (token.agent_scope, token.permission_gated == Some(true))
         }
         JwtToken::MacroAccessToken(_) => panic!("a code-mode credential is a Macro API token"),
     };
@@ -717,14 +717,13 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
             .await
             .unwrap();
         let run = credentials
-            .issue(&identity, actor, CancellationToken::new())
+            .issue(&identity, actor, true, CancellationToken::new())
             .await
             .unwrap();
-        assert_eq!(
-            signed(&run.environment.token).as_deref(),
-            name,
-            "session run {scope:?}"
-        );
+        let (signed_scope, gated) = signed(&run.environment.token);
+        assert_eq!(signed_scope.as_deref(), name, "session run {scope:?}");
+        // A run the permission gate let through says so in its credential.
+        assert!(gated, "session run {scope:?}");
         let run = UserRunCredentials {
             egress: EgressRollout::new(None),
             signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
@@ -736,10 +735,13 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
             &owner,
             &ai_toolset::ToolCaller::Agent(agent),
             Some(session.id.as_uuid()),
+            false,
         )
         .await
         .unwrap();
-        assert_eq!(signed(&run.token).as_deref(), name, "MCP run {scope:?}");
+        let (signed_scope, gated) = signed(&run.token);
+        assert_eq!(signed_scope.as_deref(), name, "MCP run {scope:?}");
+        assert!(!gated, "MCP run {scope:?}");
     }
 }
 

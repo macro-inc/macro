@@ -6,8 +6,8 @@ use super::{
     SdkProgram, SdkRunner,
 };
 use crate::domain::CodeModeError;
-use async_trait::async_trait;
 use crate::domain::permissions::MethodKey;
+use async_trait::async_trait;
 use code_execution::domain::{MethodAudit, Outcome, RunEnvironment};
 use std::collections::BTreeSet;
 use std::sync::Mutex;

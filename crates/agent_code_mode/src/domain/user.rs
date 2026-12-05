@@ -437,10 +437,7 @@ impl UserCodeMode for UserCodeModeService {
                 permission: None,
             });
         }
-        let environment = self
-            .credentials
-            .issue(user, caller, session, false)
-            .await?;
+        let environment = self.credentials.issue(user, caller, session, false).await?;
         let (progress, updates) = tokio::sync::mpsc::channel(512);
         let execution = self.executor.execute_program_with_progress(
             request,

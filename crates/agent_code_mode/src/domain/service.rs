@@ -372,30 +372,37 @@ impl CodeModeService {
         let mut execution: std::pin::Pin<
             Box<dyn Future<Output = (Outcome, Option<MethodAudit>)> + Send + '_>,
         > = match planned {
-                Planned::TypeScript(request) => {
-                    let cancel = cancel.clone();
-                    Box::pin(async move {
-                        (
-                            executor
-                                .execute_program_with_progress(request, environment, cancel, progress)
-                                .await,
-                            None,
+            Planned::TypeScript(request) => {
+                let cancel = cancel.clone();
+                Box::pin(async move {
+                    (
+                        executor
+                            .execute_program_with_progress(request, environment, cancel, progress)
+                            .await,
+                        None,
+                    )
+                })
+            }
+            Planned::Permissions {
+                program,
+                timeout_ms,
+                gate,
+            } => {
+                let cancel = cancel.clone();
+                Box::pin(async move {
+                    gate.runner
+                        .run(
+                            &program,
+                            &approved,
+                            timeout_ms,
+                            environment,
+                            cancel,
+                            progress,
                         )
-                    })
-                }
-                Planned::Permissions {
-                    program,
-                    timeout_ms,
-                    gate,
-                } => {
-                    let cancel = cancel.clone();
-                    Box::pin(async move {
-                        gate.runner
-                            .run(&program, &approved, timeout_ms, environment, cancel, progress)
-                            .await
-                    })
-                }
-            };
+                        .await
+                })
+            }
+        };
         // Stateless MCP requests can outlive their HTTP caller. Check shared
         // turn state so Stop also cancels work handled by another replica.
         let watch_turn = async {

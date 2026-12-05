@@ -238,7 +238,7 @@ impl ExecutionCredentials for RunCredentials {
         identity: &ExecutionIdentity,
         actor: MacroUserIdStr<'static>,
         gated: bool,
-        cancel: CancellationToken,
+        _cancel: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
         let scope = scope_of(self.scopes.as_ref(), identity.session.as_uuid()).await?;
         let correlation = self
