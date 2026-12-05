@@ -19,7 +19,6 @@ team_agents_core = { workspace = true, default-features = false  }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["chrono", "uuid"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
-zeroize = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}
 entity_access_inbound = {workspace = true,  default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
