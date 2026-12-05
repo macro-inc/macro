@@ -238,10 +238,47 @@ export async function main({ macro, execution }) {
             .any(|key| key.starts_with("CodeExecution.") || key.starts_with("AgentSession.")),
         "{audit:?}"
     );
+    // A handle's object-literal sub-objects are wrapped as it is built.
     assert!(
-        audit.unwatched.contains("CallRecord.recording.bytes"),
+        !audit.unwatched.contains("CallRecord.recording.bytes"),
         "{audit:?}"
     );
+    service.shutdown().await;
+}
+
+/// A literal sub-object of a handle the program builds itself
+/// (`call.recording`) is watched from its first call, with no call through
+/// the handle before it.
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn a_handles_literal_sub_object_is_watched_from_its_first_call() {
+    let (_root, service) = setup(Limits::default()).await;
+    let (host, _seen) = recording_server().await;
+    let source = r#"
+export async function main({ macro }) {
+  const call = macro.calls.byId('c1');
+  await call.recording.bytes().catch(() => null);
+  return { data: null };
+}
+"#;
+    let (outcome, audit) = run_gated(
+        &service,
+        source,
+        Some(&["calls.byId"]),
+        gated_environment(&host, None),
+    )
+    .await;
+    assert!(matches!(outcome, Outcome::Succeeded { .. }), "{outcome:?}");
+    let audit = audit.unwrap();
+    assert!(
+        audit.called.contains("CallRecord.recording.bytes"),
+        "{audit:?}"
+    );
+    assert!(
+        audit.unapproved.contains("CallRecord.recording.bytes"),
+        "{audit:?}"
+    );
+    assert!(audit.unwatched.is_empty(), "{audit:?}");
     service.shutdown().await;
 }
 
