@@ -36,9 +36,8 @@ tables here.
 - `src/runtime_operations.rs`: `POST /internal/admin` (`TEAMMATES_OPERATOR_KEY`,
   audited) beside the internal-key runtime routes; never answer a presigned URL.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
-- `computers/guest.rs`: claim, `/computers/guest/ws`, commands via the runtime bus; the
-  socket is an agent computer's presence, and its holder installs the first runtime
-  and delivers the agent (`runtime_commands.rs`); macrod never serves an agent.
+- `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
+  first runtime, `agent.deliver`, commands via the runtime bus.
 
 ## Checks
 

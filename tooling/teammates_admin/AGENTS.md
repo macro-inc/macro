@@ -5,9 +5,8 @@ default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`,
 (all via `src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
 `GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables by
 default, `--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
-guest daemon on an agent computer, which has no macrod: it records the enrollment's runtime bucket,
-installs and updates the runtime (`guest/transaction`) and delivers the agent's environment, keeping
-outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
+guest daemon on an agent computer (no macrod): it installs and updates the runtime
+(`guest/transaction`) and delivers the agent, keeping outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
 the computer image builds `--no-default-features`, free of sqlx, axum and AWS (outside
 workspace-hack).
 

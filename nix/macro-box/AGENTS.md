@@ -9,13 +9,11 @@ Docs: `docs/architecture/firecracker-computers.md`,
 
 - No macrod: `macro.box.role` (or `/run/macro/role`) picks `macro-person.target`
   (macrod-enroll, macrod, harnessd) or `macro-agent.target` (`teammate-guest`, the
-  agent). Each role's units `ExecCondition` on `macro.box.roleIs`, so a host's
-  restart of macrod's units is a no-op on an agent's computer.
+  agent). Each role's units `ExecCondition` on `macro.box.roleIs`.
 - The image carries no runtime: `runtime.install` selects one under
   `/home/.macro-agent-runtime/current`, which `macro-agent` needs (a condition) and
   an image change resets at boot (`guest recover-runtime`, the daemon's
-  `ExecStartPre`, which the agent is ordered after). `.#macro-agent-runtime` is
-  what releases publish; `_agent-runtime.nix` splits `passthru.base`/`sources`.
+  `ExecStartPre`, ordered before the agent).
 
 ## Gotchas
 

@@ -1,7 +1,6 @@
 # hosted_runtimes
 
-Macro computers: hosted VMs a team gets, each running macrod (a person's) or the
-teammate guest daemon (an agent's, `domain::guest`); nothing here bills.
+Macro computers: hosted VMs (macrod, or an agent's `guest` daemon); nothing bills.
 `domain::lifecycle::transition` is pure; `ComputerRepo::apply` locks the row and
 stores state, outbox effects and timers in one transaction. Read [Macro
 computers](../../docs/architecture/macro-computers.md) first, and the [rollout
@@ -30,15 +29,13 @@ channels, the release rollout and runtime updates.
   drives; a rollout pass starts updates only on those hosts too.
 - `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`; purchases
   land on `admitting` hosts; agents worker needs `COMPUTERS_AGENT_EFFECTS=true`.
-- Root exec only restarts a missing daemon (`daemon_restart`); runtime updates
-  go over the guest socket (`HostFleets::with_guest_commands`).
+- Root exec only restarts a daemon; runtime updates use the guest socket.
 - `runtime_version` is written only with the outcome that applied it
   (`finish_runtime_update`, same transaction, computer row first) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target;
-  `host_admin`, `computer_admin`: hosts, computers. A guest with no runtime installs the
-  desired one (`desired_bundle`) before its agent's hand-off.
+  `host_admin`, `computer_admin`: hosts, computers.
 - Only `runtime_publish` (feature `release-bucket`) writes releases, with CI's
   key; never delete or edit a release or contract (newest = read keys).
 - Only `ChannelAdmin` checks catalog versions. Passes write only while unpaused
