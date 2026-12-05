@@ -28,7 +28,7 @@ Reference lists: [service URLs](../../docs/development/service-urls.md).
 ## Service URLs
 
 - Stable service URLs and public OAuth/callback/app origins are typed in
-  `crates/macro_service_urls` (`service_url!`, per `ENVIRONMENT`); call
+  `crates/platform/config/service_urls` (`service_url!`, per `ENVIRONMENT`); call
   `XServiceUrl::new()`. Never declare a `FOO_SERVICE_URL` env var or match on
   `Environment` to build a URL. Queue names do the same in `crates/platform/events/macro_queues`.
 - Third-party hosts with a test double are typed there too, as the provider's

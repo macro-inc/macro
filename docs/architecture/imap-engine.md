@@ -896,7 +896,7 @@ persist in task-owned volumes; rerunning setup preserves them.
 
 ## End-to-end tests
 
-Real IMAP scenarios in `crates/email_e2e` set `StackOptions { imap: true, .. }`.
+Real IMAP scenarios in `crates/testing/email_e2e` set `StackOptions { imap: true, .. }`.
 Prepare and start `docker/imap-lab` first; `email_service` and `pubsub_workers`
 run the engine in process with the lab's endpoints, trust root and KMS.
 `Stack::stop_workers` kills the engine with the workers, and

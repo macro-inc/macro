@@ -2,7 +2,7 @@
 
 Reads a user's Notion workspace (pages, data sources and rows, members, page
 bodies as markdown) over REST (`Notion-Version: 2026-03-11`, data sources API)
-for `crates/import`, and maps a data source and its saved views onto Macro
+for `crates/importers/import`, and maps a data source and its saved views onto Macro
 database columns, cells and views (`core/src/macro_cells.rs`,
 `core/src/views/`). Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 

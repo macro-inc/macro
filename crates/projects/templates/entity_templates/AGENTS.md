@@ -2,7 +2,7 @@
 
 Shared policy and field/date primitives for templates that create tasks and
 projects. CRUD, capture and persistence live in `crates/projects/templates/task_templates` and
-`crates/project_templates`; document templates are a separate feature.
+`crates/projects/templates/project_templates`; document templates are a separate feature.
 
 ## Boundaries
 

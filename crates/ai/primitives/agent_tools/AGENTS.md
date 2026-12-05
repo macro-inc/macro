@@ -3,7 +3,7 @@
 Assembles every domain crate's `inbound::toolset` into the one
 `AsyncToolCollection` (`src/lib.rs`), plus cross-domain tools and the import
 writers. A domain's own tools live in that crate; import planning and retries
-live in `crates/import`.
+live in `crates/importers/import`.
 
 ## Checks
 

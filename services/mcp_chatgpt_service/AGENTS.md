@@ -17,7 +17,7 @@ is the MCP broker (`services/mcp_auth_proxy_service`).
 - `PERSON_TOKEN_KEY` is required in dev and prod (the Worker refuses to start
   without it); rotating it voids every token ChatGPT holds.
 - `RESOURCE_URL` and `AUTHORIZATION_SERVER_URL` mirror
-  `McpChatgptServiceUrl` and `McpPublicUrl` in `crates/macro_service_urls`;
+  `McpChatgptServiceUrl` and `McpPublicUrl` in `crates/platform/config/service_urls`;
   change them together. `MACRO_HOSTS` (JSON) only points a local run at a
   named stack.
 - `TOOL_GROUPING` switches between entity tools and one tool per operation;

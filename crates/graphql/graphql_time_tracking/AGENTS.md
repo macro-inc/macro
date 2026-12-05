@@ -4,7 +4,7 @@ GraphQL adapter for Tasks time tracking, read and written by the web app through
 normalized cache: entries, the running timer, planned sessions, logged time and
 `timeSummary`. The SDK and agents use the REST routes of `crates/projects/time_tracking`, which
 owns rules and storage; exports stay on REST. Mounts on documents and `GraphqlUser` →
-`crates/complete_graph`.
+`crates/graphql/complete_graph`.
 
 ## Checks
 

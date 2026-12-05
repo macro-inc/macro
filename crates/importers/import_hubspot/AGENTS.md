@@ -2,7 +2,7 @@
 
 Read-only HubSpot CRM inventory (portal, owners, deal pipelines, companies,
 contacts, deals, custom property names) for the reviewed workspace importer in
-`crates/import`, which owns planning, authorization, approval and writes. Reads
+`crates/importers/import`, which owns planning, authorization, approval and writes. Reads
 go through the user's `hubspot` connection and the shared paced, retried
 transport in `import_tracker_outbound::connection`. `outbound/src/client.rs`
 holds `HubspotRead` (the closed set of requests); `client/fixtures/` holds

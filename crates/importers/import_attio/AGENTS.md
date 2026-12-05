@@ -1,7 +1,7 @@
 # import_attio
 
 Read-only Attio CRM inventory through Attio's REST v2 API on the user's `attio`
-connection, for the reviewed importer in `crates/import`, behind
+connection, for the reviewed importer in `crates/importers/import`, behind
 `enable-attio-import`. Reads go through `connectors::ApiConnectionsService` and
 the paced transport in `import_tracker`, like `crates/importers/import_hubspot`.
 `src/standin.rs` (feature `standin`) is a synthetic workspace for tests: keep its

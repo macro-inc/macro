@@ -1,7 +1,7 @@
 # import_drive
 
 Read-only Google Drive inventory (My Drive tree), Docs/Sheets/Slides exports and
-file downloads for the reviewed workspace importer in `crates/import`, through
+file downloads for the reviewed workspace importer in `crates/importers/import`, through
 the user's `google_drive` connection and the shared paced, retried transport in
 `import_tracker_outbound::connection`. Planning, authorization and writes
 belong to `import`; credentials to `connectors`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).

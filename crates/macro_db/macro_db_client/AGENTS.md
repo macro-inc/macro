@@ -4,7 +4,7 @@ The MacroDB (Postgres) client: every MacroDB migration, and the compile-time
 checked queries for the tables in `src/lib.rs`. Many tables migrate here but are
 queried only by their owner (`agent_*` → `crates/ai/sessions/agent_harness`, `password_*` →
 `crates/passwords`, `mcp_oauth_*` → `services/mcp_auth_proxy_service`, `import_*`
-→ `crates/import`, `release_channel` → `crates/ai/teammates/hosted_runtimes`); check before
+→ `crates/importers/import`, `release_channel` → `crates/ai/teammates/hosted_runtimes`); check before
 adding a query here. Migration and query rules: [database
 guide](../../../docs/development/database.md), `migration-review` and
 `query-writing` skills, [MacroDB runbook](../../../docs/runbooks/macrodb.md).

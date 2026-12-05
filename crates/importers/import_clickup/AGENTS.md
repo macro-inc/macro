@@ -1,6 +1,6 @@
 # import_clickup
 
-Read-only ClickUp API v2 inventory for `crates/import`'s reviewed workspace
+Read-only ClickUp API v2 inventory for `crates/importers/import`'s reviewed workspace
 importer, through the user's Pipedream ClickUp grant. Workspaces, Spaces,
 Folders and Lists become tracker groups (ids prefixed `workspace:`, `space:`,
 `folder:`, `list:`); tasks become issues in their home List. `SPEC.md` lists

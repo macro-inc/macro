@@ -197,7 +197,7 @@ keeps secret-bearing types out of `graphql_passwords`.
 
 Committed metadata changes publish id-only hints to `macro.password_vault`,
 keyed by vault, after commit and best effort (`VaultChangeSink`). Each DSS
-process fans them out to subscribers (`crates/password_realtime`), and
+process fans them out to subscribers (`crates/passwords/password_realtime`), and
 `passwordVaultUpdates` re-reads every id as its subscriber: an entity it can
 see, or a cache deletion when it no longer can, so a revoked grant removes the
 item live. Losing the vault ends the stream. Hints are not replayed, so a

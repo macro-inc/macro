@@ -27652,6 +27652,7 @@ dependencies = [
  "hosted_runtimes_inbound",
  "hosted_runtimes_outbound",
  "http 1.4.0",
+ "libc",
  "macro_authorization_inbound",
  "macro_env_var",
  "macro_tower_layers",

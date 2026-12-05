@@ -3,7 +3,7 @@
 Task-template policy and primary PostgreSQL persistence for personal and team
 task configurations, served by document_storage_service. Shared ownership,
 revision, date and field policy (and the 120-character `MAX_NAME_CHARACTERS`
-limit) come from `crates/entity_templates`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+limit) come from `crates/projects/templates/entity_templates`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
 

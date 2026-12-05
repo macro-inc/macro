@@ -1,7 +1,7 @@
 # import_jira
 
 Read-only Jira Cloud workspace inventory for the reviewed workspace importer in
-`crates/import`, which owns planning, authorization, approval and writes;
+`crates/importers/import`, which owns planning, authorization, approval and writes;
 credentials belong to `connectors`. The typed inventory and read port are
 `import_tracker_core::model`.
 

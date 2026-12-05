@@ -133,7 +133,7 @@ the audience, never because one of its members is:
   `teams_with_access` in `crates/integrations/webhook/core/src/ingestion.rs`):
   - the entity carries a `team` grant for the team, or a grant to a channel
     the team owns (a team channel), including grants inherited from a project
-    (`queries/entity_teams.rs` in `crates/entity_access`); under an access
+    (`queries/entity_teams.rs` in `crates/entities/access/entity_access`); under an access
     floor, only grants at or above it count;
   - a channel event, when it is the team's own channel; a call, when it
     belongs to such a channel;

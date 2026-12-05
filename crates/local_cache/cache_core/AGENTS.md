@@ -4,7 +4,7 @@ The web client's normalized GraphQL cache engine: a pure, natively tested core s
 every storage backend and host (web, Tauri, mobile). `src/engine.rs` (`CacheEngine`) is
 the entry point; `tests/` is the spec, one file per concern. Storage →
 `crates/client/cache-turso`; wasm host → `crates/client/cache-wasm`; Soup projection
-policy → `crates/soup_filter_cache_adapter`.
+policy → `crates/local_cache/soup_filter_cache_adapter`.
 
 ## Recipes
 

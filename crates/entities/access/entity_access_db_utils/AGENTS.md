@@ -3,7 +3,7 @@
 Transactional helpers that own writes to the shared `entity_access` table: grant rows and
 the channel-, team-, source-, folder- and direct-share helpers built on
 `insert_entity_access_row`. Read-side checks → `crates/entities/access/entity_access`; which grants a new
-entity gets → `crates/entity_access_management`.
+entity gets → `crates/entities/access/entity_access_management`.
 
 ## Recipes
 

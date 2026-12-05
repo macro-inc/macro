@@ -1,7 +1,7 @@
 # import_tracker
 
 Read-only issue tracker contracts and the transport over a connected app's
-API, used by the reviewed workspace importer in `crates/import`. Planning,
+API, used by the reviewed workspace importer in `crates/importers/import`. Planning,
 authorization, approval and writes to Macro belong to `import`; credentials
 belong to `connectors`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 

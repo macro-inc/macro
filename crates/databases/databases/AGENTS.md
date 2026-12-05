@@ -4,7 +4,7 @@ Core of the Databases feature, also underlying CRM and Forms storage: tables of
 typed rows whose cells are entity properties. [README](README.md) has the ops
 contract (`POST /databases/{id}/ops`), the storage vs. app-entity split and a
 module map. SQL grammar is `crates/databases/database_sql/database_sql_engine`; the agent SQL adapter is
-`crates/databases_sql`; webhooks are `crates/databases/database_webhooks`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+`crates/databases/database_sql/database_sql_runner`; webhooks are `crates/databases/database_webhooks`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Checks
 

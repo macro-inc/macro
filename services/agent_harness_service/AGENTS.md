@@ -3,7 +3,7 @@
 The single deployed agent backend: sessions, completions, public workspace
 MCP, routines, teammates' brain gateways, Macro computers and previews all run
 in this process, which only wires domain crates together (`src/lib.rs`
-`run()`). Domain logic lives in those crates; never query `crates/import`'s
+`run()`). Domain logic lives in those crates; never query `crates/importers/import`'s
 tables here.
 
 ## Gotchas

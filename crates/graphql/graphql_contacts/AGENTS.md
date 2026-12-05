@@ -2,7 +2,7 @@
 
 GraphQL adapter for the viewer's personal contact directory (not CRM contacts): bounded,
 enriched pages under `GraphqlUser`. Membership, name enrichment and queries →
-`crates/contacts`.
+`crates/comms/contacts`.
 
 ## Checks
 
