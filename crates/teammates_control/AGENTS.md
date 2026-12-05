@@ -15,7 +15,7 @@ Design: [teammates control plane](../../docs/design/teammates-control-plane.md).
   `teammates.admin` span. A command runs only once its `requested` row is in
   `teammates_admin_audit` (`outbound/pg_audit.rs`, insert only); a `finished`
   row follows. `Actor` (`domain/audit.rs`) is a GitHub run or an operator,
-  never a name; `AdminCommand::reason` (free text) goes in the row only.
+  never a name.
 - `src/inbound/admin_router.rs`: the route, its status per `AdminError`, and
   `AdminApi`; `src/wire.rs`: the headers the CLI shares.
 

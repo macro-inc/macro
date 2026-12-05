@@ -92,19 +92,4 @@ impl AdminCommand {
             Self::Agents(command) => command.target(),
         }
     }
-
-    /// Why the operator ran it, as they wrote it, for the audit log only
-    /// (never a span or log: it is free text). A destructive command's area
-    /// type requires one (an agent's removal); every other command has none.
-    pub fn reason(&self) -> Option<String> {
-        match self {
-            Self::Runtime(_)
-            | Self::Images(_)
-            | Self::Hosts(_)
-            | Self::Computers(_)
-            | Self::Proxies(_)
-            | Self::Mail(_)
-            | Self::Agents(_) => None,
-        }
-    }
 }
