@@ -5032,6 +5032,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
+ "sdk_catalog",
  "secret_masking",
  "serde",
  "serde_json",

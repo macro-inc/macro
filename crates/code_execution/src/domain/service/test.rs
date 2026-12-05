@@ -466,6 +466,7 @@ fn a_string_outside_an_sdk_union_lists_the_values_it_takes() {
 const IN_SESSION: ContextShape = ContextShape {
     session: true,
     execution: true,
+    sdk_language: false,
 };
 
 /// A program written as a script names `macro` (or another field of
@@ -572,6 +573,7 @@ async fn a_prechecked_program_runs_without_another_check() {
     let shape = ContextShape {
         session: true,
         execution: true,
+        sdk_language: false,
     };
     let environment = || RunEnvironment {
         session_id: Some(uuid::Uuid::now_v7()),
