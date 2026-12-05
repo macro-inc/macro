@@ -75,6 +75,7 @@ fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
         user_input: None,
         reviewer: None,
         funding: crate::testing::macro_funding(),
+        code_mode_kind: agent_code_mode::domain::CodeModeKind::TypeScript,
     }
 }
 

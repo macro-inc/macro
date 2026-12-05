@@ -70,10 +70,18 @@ impl ExecutionTurns for TestTurns {
 struct Credentials(Mutex<Vec<(String, bot_id::BotId)>>);
 #[async_trait]
 impl ExecutionCredentials for Credentials {
-    async fn issue(
+    async fn approve(
         &self,
         identity: &ExecutionIdentity,
         _: &str,
+        _: CancellationToken,
+    ) -> Result<MacroUserIdStr<'static>, CodeModeError> {
+        Ok(identity.owner.clone())
+    }
+    async fn issue(
+        &self,
+        identity: &ExecutionIdentity,
+        _: MacroUserIdStr<'static>,
         _: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
         self.0
@@ -463,6 +471,8 @@ async fn unfinished_journal_reads_and_retries_report_uncertainty_without_replayi
         calls: Vec::new(),
         activity: Vec::new(),
         activity_truncated: false,
+        module: None,
+        permission: None,
     };
     store.create(session.id, &record).await.unwrap();
     let access = EntityAccessReceipt::dangerously_assert_authenticated_user(
@@ -695,6 +705,8 @@ fn activity_rejects_unknown_operations_and_is_bounded() {
         calls: vec![],
         activity: vec![],
         activity_truncated: false,
+        module: None,
+        permission: None,
     };
     super::super::activity::observe(
         &mut record.activity,
@@ -958,3 +970,5 @@ async fn an_unreadable_returned_image_is_reported_without_pixels() {
         "main succeeded, but image missing could not be shown: return a PNG from the SDK, such as await canvas.render()."
     );
 }
+
+mod permissions;

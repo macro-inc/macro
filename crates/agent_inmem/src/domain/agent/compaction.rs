@@ -662,6 +662,8 @@ async fn complete(
         user_input: None,
         reviewer: None,
         funding: funding.clone(),
+        // A summary offers no tools and reads no code-mode prompt.
+        code_mode_kind: agent_code_mode::domain::CodeModeKind::TypeScript,
     });
     let mut text = String::new();
     loop {

@@ -49,6 +49,9 @@ const TOOLS: &str = "TOOLS";
 #[path = "test/code_tools.rs"]
 mod code_tools;
 
+#[path = "test/flag_off.rs"]
+mod flag_off;
+
 #[test]
 fn cached_definitions_keep_client_capabilities_and_reviewable_tools() {
     let tools = NativeTools::new();

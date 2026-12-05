@@ -224,13 +224,21 @@ const SCOPE_UNREAD: &str = "Whether this tool may run could not be checked; noth
 
 #[async_trait]
 impl ExecutionCredentials for RunCredentials {
-    async fn issue(
+    async fn approve(
         &self,
         identity: &ExecutionIdentity,
         source: &str,
         cancel: CancellationToken,
+    ) -> Result<MacroUserIdStr<'static>, CodeModeError> {
+        approve_run(self.gate.as_ref(), identity, source, &cancel).await
+    }
+
+    async fn issue(
+        &self,
+        identity: &ExecutionIdentity,
+        actor: MacroUserIdStr<'static>,
+        _cancel: CancellationToken,
     ) -> Result<IssuedRun, CodeModeError> {
-        let actor = approve_run(self.gate.as_ref(), identity, source, &cancel).await?;
         let scope = scope_of(self.scopes.as_ref(), identity.session.as_uuid()).await?;
         let correlation = self
             .correlations
@@ -436,6 +444,7 @@ pub fn sdk_endpoints() -> anyhow::Result<SdkEndpoints> {
 
 pub mod connected_apps;
 pub mod images;
+pub mod permissions;
 pub mod review_origins;
 pub mod reviews;
 pub mod teammate_apps;

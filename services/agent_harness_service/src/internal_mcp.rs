@@ -1,7 +1,12 @@
 //! Macro Internal MCP: session tools served by the harness, separate from workspace MCP.
 
-use agent_code_mode::{domain::SessionCodeMode, inbound::toolset::CodeModeToolContext};
+use agent_code_mode::domain::permission_settings::PermissionSettings;
+use agent_code_mode::inbound::permission_tools::{PermissionToolContext, permission_toolset};
 use agent_code_mode::{domain::reviews::ReviewService, inbound::reviews::ReviewToolContext};
+use agent_code_mode::{
+    domain::{CodeModeKind, SessionCodeMode, session_code_mode_kind},
+    inbound::toolset::{CodeModeToolContext, permissions::refuse_other_shape, session_toolset},
+};
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument as _;
 
@@ -97,6 +102,67 @@ pub(super) struct InternalTools {
     pub(super) gate: Arc<dyn agent_inmem::domain::tool_gate::NativeToolGate>,
     /// Macro app origin, for links back to the calling session.
     pub(super) app_url: Arc<str>,
+    /// Agent permissions' settings, behind `ShowPermissions` and
+    /// `ChangePermissions`; absent until the policy store is wired, when the
+    /// permission tools are not listed.
+    pub(super) permissions: Option<PermissionSettings>,
+}
+
+/// Code mode's tools, called with no `acting_as` and without the native
+/// tool gate: they authorize inside.
+const CODE_MODE_TOOLS: [&str; 3] = ["DescribeCodeTools", "ReadCodeDocs", "ExecuteCode"];
+
+/// The permission tools, listed and run only on a turn of
+/// [`CodeModeKind::Permissions`]. They act on the session owner's policy,
+/// never with an account's access, so they take no `acting_as` either.
+const PERMISSION_TOOLS: [&str; 2] = ["ShowPermissions", "ChangePermissions"];
+
+/// A toolset's tools as MCP lists them.
+fn listed_tools<Context>(tools: &AsyncToolCollection<Context>) -> impl Iterator<Item = Tool> + '_ {
+    tools.tools.iter().map(|(name, tool)| {
+        Tool::new(
+            name.clone(),
+            tool.description.clone(),
+            Arc::new(tool.input_schema.clone()),
+        )
+        .with_title(tool.annotations.title)
+        .annotate(
+            ToolAnnotations::with_title(tool.annotations.title)
+                .read_only(tool.annotations.kind.read_only_hint())
+                .destructive(tool.annotations.kind.destructive_hint())
+                .idempotent(tool.annotations.idempotent)
+                .open_world(tool.annotations.open_world),
+        )
+    })
+}
+
+impl InternalTools {
+    /// The code-mode kind of `session`'s current turn, resolved once for the
+    /// turn by code mode; `None` without code mode.
+    async fn code_mode_kind(
+        &self,
+        session: &agent_session::domain::model::AgentSession,
+    ) -> Option<CodeModeKind> {
+        let code_mode = self.code_mode.as_ref()?;
+        Some(session_code_mode_kind(code_mode.as_ref(), session).await)
+    }
+
+    /// The permission tools' context, on a turn of
+    /// [`CodeModeKind::Permissions`] where their settings are wired.
+    // The single wiring point for ShowPermissions and ChangePermissions.
+    fn permission_tools(
+        &self,
+        session: &agent_session::domain::model::AgentSession,
+        kind: Option<CodeModeKind>,
+    ) -> Option<PermissionToolContext> {
+        if kind != Some(CodeModeKind::Permissions) {
+            return None;
+        }
+        Some(PermissionToolContext {
+            permissions: self.permissions.clone()?,
+            session: session.clone(),
+        })
+    }
 }
 
 impl ServerHandler for InternalTools {
@@ -122,74 +188,35 @@ impl ServerHandler for InternalTools {
     async fn list_tools(
         &self,
         _: Option<PaginatedRequestParams>,
-        _: rmcp::service::RequestContext<rmcp::RoleServer>,
+        context: rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Result<ListToolsResult, rmcp::ErrorData> {
-        let mut definitions: Vec<_> = toolset()
-            .tools
-            .iter()
-            .map(|(name, tool)| {
-                Tool::new(
-                    name.clone(),
-                    tool.description.clone(),
-                    Arc::new(tool.input_schema.clone()),
-                )
-                .with_title(tool.annotations.title)
-                .annotate(
-                    ToolAnnotations::with_title(tool.annotations.title)
-                        .read_only(tool.annotations.kind.read_only_hint())
-                        .destructive(tool.annotations.kind.destructive_hint())
-                        .idempotent(tool.annotations.idempotent)
-                        .open_world(tool.annotations.open_world),
-                )
-            })
-            .collect();
+        let mut definitions: Vec<_> = listed_tools(&toolset()).collect();
         if self.code_mode.is_some() {
-            definitions.extend(
-                agent_code_mode::inbound::toolset::toolset()
-                    .tools
-                    .iter()
-                    .map(|(name, tool)| {
-                        Tool::new(
-                            name.clone(),
-                            tool.description.clone(),
-                            Arc::new(tool.input_schema.clone()),
-                        )
-                        .with_title(tool.annotations.title)
-                        .annotate(
-                            ToolAnnotations::with_title(tool.annotations.title)
-                                .read_only(tool.annotations.kind.read_only_hint())
-                                .destructive(tool.annotations.kind.destructive_hint())
-                                .idempotent(tool.annotations.idempotent)
-                                .open_world(tool.annotations.open_world),
-                        )
-                    }),
-            );
+            let grant = context
+                .extensions
+                .get::<axum::http::request::Parts>()
+                .and_then(|parts| parts.extensions.get::<AuthenticatedSession>())
+                .map(|AuthenticatedSession(grant)| grant);
+            // The turn's kind picks ExecuteCode's shape and whether the
+            // permission tools are offered; with no session, today's tools.
+            let kind = match grant {
+                Some(grant) => self.code_mode_kind(grant).await,
+                None => None,
+            };
+            definitions.extend(listed_tools(&session_toolset(
+                kind.unwrap_or(CodeModeKind::TypeScript),
+            )));
+            if let Some(grant) = grant
+                && self.permission_tools(grant, kind).is_some()
+            {
+                definitions.extend(listed_tools(&permission_toolset()));
+            }
         }
-        definitions.extend(
-            agent_code_mode::inbound::reviews::toolset()
-                .tools
-                .iter()
-                .map(|(name, tool)| {
-                    Tool::new(
-                        name.clone(),
-                        tool.description.clone(),
-                        Arc::new(tool.input_schema.clone()),
-                    )
-                    .with_title(tool.annotations.title)
-                    .annotate(
-                        ToolAnnotations::with_title(tool.annotations.title)
-                            .read_only(tool.annotations.kind.read_only_hint())
-                            .destructive(tool.annotations.kind.destructive_hint())
-                            .idempotent(tool.annotations.idempotent)
-                            .open_world(tool.annotations.open_world),
-                    )
-                }),
-        );
+        definitions.extend(listed_tools(&agent_code_mode::inbound::reviews::toolset()));
         for tool in &mut definitions {
-            if !matches!(
-                tool.name.as_ref(),
-                "DescribeCodeTools" | "ReadCodeDocs" | "ExecuteCode"
-            ) {
+            if !CODE_MODE_TOOLS.contains(&tool.name.as_ref())
+                && !PERMISSION_TOOLS.contains(&tool.name.as_ref())
+            {
                 ai_toolset::actor::add_actor_schema(Arc::make_mut(&mut tool.input_schema));
             }
         }
@@ -242,10 +269,31 @@ impl InternalTools {
             .owner_user()
             .map_err(|error| rmcp::ErrorData::invalid_request(error.to_string(), None))?;
         let mut acting_user = owner.clone();
-        if !matches!(
-            request.name.as_ref(),
-            "ExecuteCode" | "DescribeCodeTools" | "ReadCodeDocs"
-        ) {
+        if PERMISSION_TOOLS.contains(&request.name.as_ref()) {
+            let kind = self.code_mode_kind(grant).await;
+            let Some(permission_context) = self.permission_tools(grant, kind) else {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                    "{} is not available in this session.",
+                    request.name
+                ))])
+                .into());
+            };
+            let result = permission_toolset()
+                .try_tool_call(
+                    permission_context,
+                    RequestContext::new(owner.clone()).with_genai_telemetry(false),
+                    &request.name,
+                    &serde_json::Value::Object(request.arguments.unwrap_or_default()),
+                )
+                .await
+                .map_err(refused_call)?;
+            let result = match result {
+                Ok(value) => CallToolResult::structured(value),
+                Err(error) => CallToolResult::error(vec![ContentBlock::text(error.description)]),
+            };
+            return Ok(result.into());
+        }
+        if !CODE_MODE_TOOLS.contains(&request.name.as_ref()) {
             let arguments = serde_json::Value::Object(request.arguments.take().unwrap_or_default());
             let (_, cleaned) = match ai_toolset::actor::ToolActor::take(&arguments) {
                 Ok(selection) => selection,
@@ -292,8 +340,22 @@ impl InternalTools {
             };
             return Ok(result.into());
         }
-        if let Some(code_mode) = &self.code_mode {
-            let tools = agent_code_mode::inbound::toolset::toolset();
+        if let Some(code_mode) = &self.code_mode
+            && CODE_MODE_TOOLS.contains(&request.name.as_ref())
+        {
+            // The turn's tools, whatever the agent's tool list says: a call
+            // written for the other kind is told how to fix it, and nothing
+            // is recorded.
+            let kind = session_code_mode_kind(code_mode.as_ref(), grant).await;
+            if request.name.as_ref() == "ExecuteCode"
+                && let Some(refusal) = refuse_other_shape(
+                    kind,
+                    request.arguments.as_ref().unwrap_or(&Default::default()),
+                )
+            {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(refusal)]).into());
+            }
+            let tools = session_toolset(kind);
             if tools.tools.contains_key(request.name.as_ref()) {
                 // The session actor meters the outer MCP call. Only SDK calls
                 // bypass ACP and retain the toolset's own telemetry.

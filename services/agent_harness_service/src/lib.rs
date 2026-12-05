@@ -971,8 +971,16 @@ pub async fn run() -> anyhow::Result<()> {
         agent_code_mode::domain::ui_commands::NavigableRoutes::generated()
             .context("the generated agent route table does not parse")?,
     );
-    let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> =
-        Arc::new(agent_code_mode::domain::CodeModeService::new(
+    // Agent permissions over the SDK kind table, the policy store, the
+    // owner holds and the code runner.
+    let permission_parts = code_mode::permissions::permission_parts(
+        pool.clone(),
+        session_repo.clone(),
+        tool_approvals.clone(),
+        code_executor.clone(),
+    )?;
+    let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> = Arc::new(
+        agent_code_mode::domain::CodeModeService::new(
             code_executor,
             Arc::new(code_mode::RunCredentials {
                 egress: code_egress.clone(),
@@ -995,7 +1003,17 @@ pub async fn run() -> anyhow::Result<()> {
                     std::time::Duration::from_secs(10),
                 ),
             )),
-        ));
+        )
+        // Agent permissions (`enable-agent-permissions`): each turn's
+        // code-mode kind follows the owner's flag, and a flag-on turn's
+        // programs go through the gate.
+        .with_permissions(
+            Arc::new(code_mode::permissions::PermissionsFlag(
+                feature_flags.clone(),
+            )),
+            permission_parts.gate.clone(),
+        ),
+    );
     let session_metadata_realtime = SessionListRealtime::new(
         ConnectionGatewayAgentSessionRealtime::new(
             connection_gateway.clone(),
@@ -1068,6 +1086,7 @@ pub async fn run() -> anyhow::Result<()> {
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
             app_url: macro_service_urls::AppServiceUrl::new()?.as_str().into(),
+            permissions: Some(permission_parts.settings.clone()),
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
@@ -1161,6 +1180,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&inmem_model_access),
     )
     .with_session_funding(session_funding.clone())
+    .with_code_mode_kinds(code_mode.clone())
     .with_dev_commands(enable_dev_commands);
     // Every Gemini model replays its thought signatures through this store.
     inmem_manager = inmem_manager.with_gemini_replays(Arc::new(

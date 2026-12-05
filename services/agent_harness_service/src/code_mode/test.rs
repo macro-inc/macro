@@ -701,7 +701,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         (Some(SessionScope::NoSend), Some("no_send")),
         (None, None),
     ] {
-        let run = RunCredentials {
+        let credentials = RunCredentials {
             egress: EgressRollout::new(None),
             signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
             correlations: agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
@@ -711,10 +711,15 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
             }),
             endpoints: SdkEndpoints::default(),
             scopes: Arc::new(Scopes(scope)),
-        }
-        .issue(&identity, "fixture", CancellationToken::new())
-        .await
-        .unwrap();
+        };
+        let actor = credentials
+            .approve(&identity, "fixture", CancellationToken::new())
+            .await
+            .unwrap();
+        let run = credentials
+            .issue(&identity, actor, CancellationToken::new())
+            .await
+            .unwrap();
         assert_eq!(
             signed(&run.environment.token).as_deref(),
             name,
