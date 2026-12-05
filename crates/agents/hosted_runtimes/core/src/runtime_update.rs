@@ -332,9 +332,7 @@ pub trait RuntimeUpdateAdmin: Send + Sync {
     fn outcome(
         &self,
         id: Uuid,
-    ) -> impl Future<
-        Output = Result<Option<RuntimeUpdateResult>, crate::service::ComputerError>,
-    > + Send;
+    ) -> impl Future<Output = Result<Option<RuntimeUpdateResult>, crate::service::ComputerError>> + Send;
 }
 
 /// A host's fixed guest runtime update operation.
