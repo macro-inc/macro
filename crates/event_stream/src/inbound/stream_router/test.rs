@@ -12,7 +12,6 @@ fn stream_errors_map_to_their_statuses() {
         (StreamError::Forbidden, StatusCode::FORBIDDEN),
         (StreamError::NotEnabled, StatusCode::NOT_FOUND),
         (StreamError::TooManyStreams, StatusCode::TOO_MANY_REQUESTS),
-        (StreamError::CursorExpired, StatusCode::GONE),
     ] {
         assert_eq!(StreamHandlerError(error).into_response().status(), status);
     }
@@ -45,7 +44,6 @@ fn events_and_control_events_encode() {
 
     assert!(
         sse_event(StreamItem::Event {
-            id: "1-0".to_owned(),
             event: Arc::new(event),
             traceparent: None,
         })
@@ -53,7 +51,7 @@ fn events_and_control_events_encode() {
     );
     assert!(
         sse_event(StreamItem::Control(ControlEvent::Lagged {
-            cursor: Some("1-0".to_owned())
+            last_event_id: Some("e".to_owned())
         }))
         .is_some()
     );
@@ -81,7 +79,7 @@ fn document_event() -> NormalizedEvent {
     }
 }
 
-/// A heartbeat has no id, so it never moves a client's resume cursor, and
+/// A heartbeat has no id, so it never moves a client's `Last-Event-ID`, and
 /// `{}` data, since SDK listeners JSON-parse every data line.
 #[tokio::test]
 async fn a_heartbeat_is_an_idless_event_with_empty_object_data() {
@@ -97,7 +95,6 @@ async fn a_heartbeat_is_an_idless_event_with_empty_object_data() {
 async fn a_traceparent_is_a_top_level_key_beside_the_envelope() {
     let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
     let traced = wire(StreamItem::Event {
-        id: "e".to_owned(),
         event: Arc::new(document_event()),
         traceparent: Some(traceparent.to_owned()),
     })
@@ -119,7 +116,6 @@ async fn a_traceparent_is_a_top_level_key_beside_the_envelope() {
     );
 
     let plain = wire(StreamItem::Event {
-        id: "e".to_owned(),
         event: Arc::new(document_event()),
         traceparent: None,
     })
@@ -146,24 +142,15 @@ fn resume_true_with_a_last_event_id_asks_any_stream_to_replay() {
     let none = ResumeQuery { resume: None };
 
     assert_eq!(
-        requested_resume(&headers, &yes, None),
-        Some(Resume::Requested(
-            "0193b3a0-0000-7000-8000-000000000001".to_owned()
-        ))
+        requested_resume(&headers, &yes).as_deref(),
+        Some("0193b3a0-0000-7000-8000-000000000001")
     );
+    // Without `resume=true` a `Last-Event-ID` (a browser `EventSource`
+    // reconnecting) is ignored: the stream opens live.
     for query in [&other, &none] {
-        assert_eq!(
-            requested_resume(&headers, query, Some("1-0".to_owned())),
-            Some(Resume::LastEventId(
-                "0193b3a0-0000-7000-8000-000000000001".to_owned()
-            ))
-        );
+        assert_eq!(requested_resume(&headers, query), None);
     }
-    assert_eq!(
-        requested_resume(&HeaderMap::new(), &yes, Some("1-0".to_owned())),
-        Some(Resume::Cursor("1-0".to_owned()))
-    );
-    assert_eq!(requested_resume(&HeaderMap::new(), &yes, None), None);
+    assert_eq!(requested_resume(&HeaderMap::new(), &yes), None);
 }
 
 /// The router end to end over a fake stream service: which principal each
@@ -386,7 +373,6 @@ mod principals {
                 broker_envelope: serde_json::json!({ "event_type": "agent_trigger.new" }),
             };
             Ok(Box::pin(futures::stream::iter([StreamItem::Event {
-                id: event.event_id.clone(),
                 event: Arc::new(event),
                 traceparent: None,
             }])))

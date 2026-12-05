@@ -6,8 +6,9 @@
 //! filters checked and their audience resolved.
 
 use crate::domain::catalog::{self, ACCOUNT_HOLDER_FAMILIES};
+use crate::domain::feed::FeedSeq;
 use crate::domain::filters::{self, ALL_EVENTS, FilterSubject, WebhookFilters, WildcardSupport};
-use crate::domain::models::{CloseReason, Cursor, NormalizedEvent, StreamPrincipal, WebhookScope};
+use crate::domain::models::{CloseReason, NormalizedEvent, StreamPrincipal, WebhookScope};
 use event_access::Stage;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -23,8 +24,8 @@ pub type StreamId = u64;
 /// One event handed to one stream.
 #[derive(Debug, Clone)]
 pub struct Delivery {
-    /// The event's log position.
-    pub cursor: Cursor,
+    /// The event's position in this process' feed.
+    pub seq: FeedSeq,
     /// The event.
     pub event: Arc<NormalizedEvent>,
     /// The trace context the event was fanned out (or replayed) under. A
@@ -33,12 +34,13 @@ pub struct Delivery {
     pub trace: Option<opentelemetry::Context>,
 }
 
-/// What a stream's buffer holds, in log order.
+/// What a stream's buffer holds, in consumption order.
 #[derive(Debug, Clone)]
 pub enum Fed {
     /// An event for the stream.
     Event(Delivery),
-    /// The log is alive: every entry before it was already offered.
+    /// The consumer is making progress: every event before it was already
+    /// offered.
     Heartbeat,
 }
 
@@ -257,7 +259,7 @@ impl Registry {
         match entry.sender.try_send(Fed::Event(delivery)) {
             Ok(()) => true,
             // A flagged or resuming stream closes as lagged and its client
-            // resumes from its cursor. Any other has nothing to resume from:
+            // resumes from its last event id. Any other has nothing to resume from:
             // it skips the event and carries on, as streams did before.
             Err(mpsc::error::TrySendError::Full(_)) if entry.registration.close_when_behind => {
                 close_entry(entry, CloseReason::Lagged);

@@ -8876,7 +8876,6 @@ dependencies = [
  "properties",
  "rate_limit",
  "rdkafka",
- "redis",
  "rootcause",
  "serde",
  "serde_json",

@@ -1,14 +1,14 @@
 //! Which cached access facts a broker event changes.
 //!
-//! Appended to the public event log with the event (or alone, for internal
-//! events) so every process evicts them before delivering anything after.
+//! Each process applies them as it consumes the event (alone, for internal
+//! events), so it evicts them before delivering anything after.
 
 #[cfg(test)]
 mod test;
 
-use crate::domain::models::{Invalidation, LogRecord};
+use crate::domain::models::{Invalidation, StreamRecord};
 use crate::domain::normalize::{NormalizeError, normalize};
-use crate::topics::LogMacroEvent;
+use crate::topics::StreamMacroEvent;
 use bots::domain::events::BotTopicEvent;
 use call::domain::events::CallTopicEvent;
 use channels::domain::broker_events::ChannelTopicEvent;
@@ -23,7 +23,7 @@ use projects::domain::events::ProjectTopicEvent;
 use teams::domain::events::TeamTopicEvent;
 
 /// The access facts `event` changes.
-pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
+pub fn invalidations(event: &StreamMacroEvent) -> Vec<Invalidation> {
     match event {
         // Sharing an entity with a channel (`shareWithChannel`, a message
         // reference) publishes no event, and the producers' share flags miss
@@ -32,7 +32,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
         // against current access. High-frequency events (interactions,
         // content saves, table writes, responses, chat messages) do not
         // evict; their entity's cache lapses in 5 s at most.
-        LogMacroEvent::DocumentMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::DocumentMacroEvent(event) => match &event.event().event {
             DocumentTopicEvent::Created(metadata) => {
                 entity(EntityType::Document, &metadata.document_id)
             }
@@ -49,7 +49,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | DocumentTopicEvent::EmailAttachmentsReleased(_)
             | DocumentTopicEvent::Interaction(_) => Vec::new(),
         },
-        LogMacroEvent::ProjectMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::ProjectMacroEvent(event) => match &event.event().event {
             ProjectTopicEvent::Created(metadata) => {
                 entity(EntityType::Project, &metadata.project_id)
             }
@@ -64,7 +64,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             }
             ProjectTopicEvent::Deleted(_) | ProjectTopicEvent::PermanentlyDeleted(_) => Vec::new(),
         },
-        LogMacroEvent::ChatMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::ChatMacroEvent(event) => match &event.event().event {
             ChatTopicEvent::Created(metadata) => entity(EntityType::Chat, &metadata.chat_id),
             ChatTopicEvent::Updated(metadata) => entity(EntityType::Chat, &metadata.chat_id),
             ChatTopicEvent::Restored(metadata) => entity(EntityType::Chat, &metadata.chat_id),
@@ -74,7 +74,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | ChatTopicEvent::MessageSent(_)
             | ChatTopicEvent::MessageDeleted(_) => Vec::new(),
         },
-        LogMacroEvent::DatabaseMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::DatabaseMacroEvent(event) => match &event.event().event {
             DatabaseTopicEvent::Created(metadata) => {
                 entity(EntityType::Database, metadata.database_id)
             }
@@ -94,7 +94,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | DatabaseTopicEvent::Purged(_)
             | DatabaseTopicEvent::TablesChanged(_) => Vec::new(),
         },
-        LogMacroEvent::FormMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::FormMacroEvent(event) => match &event.event().event {
             FormTopicEvent::Created(metadata) => entity(EntityType::Form, metadata.form_id),
             FormTopicEvent::Renamed(metadata) => entity(EntityType::Form, metadata.form_id),
             FormTopicEvent::Restored(metadata) => entity(EntityType::Form, metadata.form_id),
@@ -104,7 +104,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | FormTopicEvent::Purged(_)
             | FormTopicEvent::ResponseSubmitted(_) => Vec::new(),
         },
-        LogMacroEvent::InitiativeMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::InitiativeMacroEvent(event) => match &event.event().event {
             InitiativeTopicEvent::Created(change) | InitiativeTopicEvent::Updated(change) => {
                 entity(EntityType::Initiative, change.initiative_id)
             }
@@ -113,7 +113,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             }
             InitiativeTopicEvent::Purged { .. } => Vec::new(),
         },
-        LogMacroEvent::ChannelMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::ChannelMacroEvent(event) => match &event.event().event {
             ChannelTopicEvent::ParticipantAdded(metadata) => channel(metadata.channel_id),
             ChannelTopicEvent::ParticipantRemoved(metadata) => channel(metadata.channel_id),
             ChannelTopicEvent::Deleted(metadata) => channel(metadata.channel_id),
@@ -124,7 +124,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | ChannelTopicEvent::PictureChanged(_)
             | ChannelTopicEvent::AccessRequested(_) => Vec::new(),
         },
-        LogMacroEvent::TeamMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::TeamMacroEvent(event) => match &event.event().event {
             TeamTopicEvent::MemberJoined(metadata) => vec![Invalidation::Team {
                 team_id: metadata.team_id,
                 user_id: Some(metadata.member_id.clone()),
@@ -148,7 +148,7 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | TeamTopicEvent::InviteRevoked(_)
             | TeamTopicEvent::AutoJoinDomainToggled(_) => Vec::new(),
         },
-        LogMacroEvent::CallMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::CallMacroEvent(event) => match &event.event().event {
             // An attendance, access or deletion change of the call.
             CallTopicEvent::ListViewersUpdated(metadata) => {
                 entity(EntityType::Call, metadata.call_id)
@@ -161,29 +161,29 @@ pub fn invalidations(event: &LogMacroEvent) -> Vec<Invalidation> {
             | CallTopicEvent::RecordingReady(_)
             | CallTopicEvent::RecordImported(_) => Vec::new(),
         },
-        LogMacroEvent::BotMacroEvent(event) => match &event.event().event {
+        StreamMacroEvent::BotMacroEvent(event) => match &event.event().event {
             BotTopicEvent::Deleted(metadata) => vec![Invalidation::BotDeleted {
                 bot_id: metadata.bot_id.as_uuid(),
             }],
             BotTopicEvent::Created(_) | BotTopicEvent::Updated(_) => Vec::new(),
         },
-        LogMacroEvent::CallNotificationMacroEvent(_)
-        | LogMacroEvent::MessageMacroEvent(_)
-        | LogMacroEvent::WebhookMacroEvent(_)
-        | LogMacroEvent::AgentSessionMacroEvent(_)
-        | LogMacroEvent::AgentSessionLifecycleMacroEvent(_)
-        | LogMacroEvent::UserMacroEvent(_)
-        | LogMacroEvent::PasswordMacroEvent(_)
-        | LogMacroEvent::PropertyMacroEvent(_)
-        | LogMacroEvent::GithubPullRequestMacroEvent(_)
-        | LogMacroEvent::EmailMacroEvent(_)
-        | LogMacroEvent::CalendarMacroEvent(_)
-        | LogMacroEvent::ActivityMacroEvent(_)
-        | LogMacroEvent::JsonNotificationMacroEvent(_)
-        | LogMacroEvent::MentionMacroEvent(_)
-        | LogMacroEvent::GithubWebhookMacroEvent(_)
-        | LogMacroEvent::AgentMailMacroEvent(_)
-        | LogMacroEvent::TimeEntryMacroEvent(_) => Vec::new(),
+        StreamMacroEvent::CallNotificationMacroEvent(_)
+        | StreamMacroEvent::MessageMacroEvent(_)
+        | StreamMacroEvent::WebhookMacroEvent(_)
+        | StreamMacroEvent::AgentSessionMacroEvent(_)
+        | StreamMacroEvent::AgentSessionLifecycleMacroEvent(_)
+        | StreamMacroEvent::UserMacroEvent(_)
+        | StreamMacroEvent::PasswordMacroEvent(_)
+        | StreamMacroEvent::PropertyMacroEvent(_)
+        | StreamMacroEvent::GithubPullRequestMacroEvent(_)
+        | StreamMacroEvent::EmailMacroEvent(_)
+        | StreamMacroEvent::CalendarMacroEvent(_)
+        | StreamMacroEvent::ActivityMacroEvent(_)
+        | StreamMacroEvent::JsonNotificationMacroEvent(_)
+        | StreamMacroEvent::MentionMacroEvent(_)
+        | StreamMacroEvent::GithubWebhookMacroEvent(_)
+        | StreamMacroEvent::AgentMailMacroEvent(_)
+        | StreamMacroEvent::TimeEntryMacroEvent(_) => Vec::new(),
     }
 }
 
@@ -201,46 +201,44 @@ fn channel(channel_id: impl ToString) -> Vec<Invalidation> {
     }]
 }
 
-/// The log record for one decoded event: its public form, if any, and the
+/// The stream record for one decoded event: its public form, if any, and the
 /// access facts it changes. `None` when it has neither.
-pub fn log_record(event: &LogMacroEvent) -> Result<Option<LogRecord>, NormalizeError> {
+pub fn stream_record(event: &StreamMacroEvent) -> Result<Option<StreamRecord>, NormalizeError> {
     let public = match event {
-        LogMacroEvent::DocumentMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::ChannelMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::CallNotificationMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::MessageMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::WebhookMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::AgentSessionMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::AgentSessionLifecycleMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::UserMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::PasswordMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::ProjectMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::ChatMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::DatabaseMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::FormMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::InitiativeMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::PropertyMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::CallMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::GithubPullRequestMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::EmailMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::CalendarMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::ActivityMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::JsonNotificationMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::MentionMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::GithubWebhookMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::TeamMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::BotMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::AgentMailMacroEvent(event) => normalize(event.event())?,
-        LogMacroEvent::TimeEntryMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::DocumentMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::ChannelMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::CallNotificationMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::MessageMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::WebhookMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::AgentSessionMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::AgentSessionLifecycleMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::UserMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::PasswordMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::ProjectMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::ChatMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::DatabaseMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::FormMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::InitiativeMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::PropertyMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::CallMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::GithubPullRequestMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::EmailMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::CalendarMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::ActivityMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::JsonNotificationMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::MentionMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::GithubWebhookMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::TeamMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::BotMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::AgentMailMacroEvent(event) => normalize(event.event())?,
+        StreamMacroEvent::TimeEntryMacroEvent(event) => normalize(event.event())?,
     };
     let invalidations = invalidations(event);
     if public.is_none() && invalidations.is_empty() {
         return Ok(None);
     }
-    Ok(Some(LogRecord {
+    Ok(Some(StreamRecord {
         event: public,
         invalidations,
-        heartbeat: false,
-        publisher_traced: false,
     }))
 }

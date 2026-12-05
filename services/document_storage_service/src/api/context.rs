@@ -1034,7 +1034,6 @@ pub(crate) type DssEventStreamService = event_stream::domain::stream::StreamServ
         github::outbound::pg_installation_claims::PgGithubInstallationClaims,
         github::outbound::pg_github_sync_repo::PgGithubSyncRepo,
     >,
-    event_stream::outbound::redis_log::RedisEventLog,
     event_stream::outbound::preview_flag::FeatureFlagPreview<
         feature_flags::outbound::posthog::PostHogFeatureFlags,
     >,

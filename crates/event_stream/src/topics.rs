@@ -1,10 +1,10 @@
 //! The broker topics carrying public events.
 //!
 //! One declaration shared by both consumers of public events: webhook
-//! ingestion reads [`DeclaredMacroEvent`], the `public-event-log` writer
-//! (live streams) reads the same topics plus the internal ones whose events
-//! change access ([`LogMacroEvent`]), so the two can never drift onto
-//! different public topic sets.
+//! ingestion reads [`DeclaredMacroEvent`], each API process' live stream
+//! consumer reads the same topics plus the internal ones whose events change
+//! access ([`StreamMacroEvent`]), so the two can never drift onto different
+//! public topic sets.
 
 #[cfg(test)]
 mod test;
@@ -72,7 +72,7 @@ macro_event_broker::declare_topics!(
 );
 
 macro_event_broker::declare_topics!(
-    LogMacroEvent: DocumentMacroEvent,
+    StreamMacroEvent: DocumentMacroEvent,
     ChannelMacroEvent,
     CallNotificationMacroEvent,
     MessageMacroEvent,
@@ -101,9 +101,9 @@ macro_event_broker::declare_topics!(
     TimeEntryMacroEvent,
 );
 
-/// Internal topics the `public-event-log` writer also reads because their
-/// events change access: it appends the invalidation, not the event.
-/// [`LogMacroEvent`] is [`DeclaredMacroEvent`] plus these. Empty while every
+/// Internal topics the live stream consumer also reads because their events
+/// change access: it applies the invalidation and streams nothing.
+/// [`StreamMacroEvent`] is [`DeclaredMacroEvent`] plus these. Empty while every
 /// access-changing topic (teams, bots, channels, documents) is public, since
 /// public topics are read anyway.
 pub const ACCESS_CHANGE_TOPICS: &[&str] = &[];

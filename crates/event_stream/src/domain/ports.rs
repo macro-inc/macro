@@ -1,58 +1,10 @@
 //! Ports the event stream domain needs from the outside.
 
-use crate::domain::models::{Cursor, LogEntry, LogRecord};
 use event_access::{EntityType, MinAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::future::Future;
 use uuid::Uuid;
-
-/// The shared, short-retention log of public events.
-pub trait EventLog: Send + Sync + 'static {
-    /// Append one record; returns its cursor. Carries the current trace.
-    fn append(&self, record: &LogRecord) -> impl Future<Output = Result<Cursor, Report>> + Send;
-
-    /// Up to `count` raw entries strictly after `after`, oldest first, of
-    /// which those this version can read are returned.
-    fn read_after(
-        &self,
-        after: Cursor,
-        count: usize,
-    ) -> impl Future<Output = Result<LogPage, Report>> + Send;
-
-    /// The oldest cursor the log still guarantees: every entry at or after
-    /// it is retained.
-    fn retained_floor(&self) -> impl Future<Output = Result<Cursor, Report>> + Send;
-}
-
-/// One page of the log.
-#[derive(Debug, Default)]
-pub struct LogPage {
-    /// The readable entries.
-    pub entries: Vec<LogEntry>,
-    /// The cursor of the last raw entry read, readable or not: where the
-    /// next page starts.
-    pub last: Option<Cursor>,
-    /// Whether the page was full, so more may follow.
-    pub full: bool,
-}
-
-/// A process' tail of the log, from the moment it started.
-pub trait LogTail: Send + 'static {
-    /// The next entry. Blocks until one is appended.
-    fn next(&mut self) -> impl Future<Output = Result<TailItem, Report>> + Send;
-}
-
-/// What a tail read produced.
-#[derive(Debug)]
-pub enum TailItem {
-    /// The next entry.
-    Entry(Box<LogEntry>),
-    /// The tail lost its place: entries were trimmed before it read them
-    /// (Redis was unreachable for longer than the retention). Every stream
-    /// has missed events it cannot replay.
-    Gap,
-}
 
 /// Explicit entity accessors: the same set persisted webhooks fan out to.
 /// Link-share viewers are never accessors. Implementations read current

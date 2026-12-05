@@ -11,7 +11,7 @@
 //! delivered ([`Invalidation`]). The access adapters behind
 //! [`AccessDirectory`] must not cache on their own, so this cache and its
 //! eviction are the only staleness: at most [`ACCESS_CACHE_TTL`], none after
-//! a logged revocation.
+//! a consumed revocation.
 
 use crate::domain::models::{Invalidation, PrincipalKind, StreamPrincipal, WebhookScope};
 use crate::domain::ports::{

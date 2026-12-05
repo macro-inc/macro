@@ -19,7 +19,7 @@ const DATABASE: &str = "0193b3a0-0000-7000-8000-0000000000db";
 const FORM: &str = "0193b3a0-0000-7000-8000-0000000000f0";
 const INITIATIVE: &str = "0193b3a0-0000-7000-8000-0000000000e1";
 
-fn evicts(event: &LogMacroEvent, entity_type: EntityType, entity_id: &str) -> bool {
+fn evicts(event: &StreamMacroEvent, entity_type: EntityType, entity_id: &str) -> bool {
     invalidations(event).contains(&Invalidation::Entity {
         entity_type,
         entity_id: entity_id.to_owned(),
@@ -30,8 +30,8 @@ fn wrap<M: MacroEvent>(event: M::EventPayload) -> M {
     M::from_event("key".to_owned(), Event::new(event))
 }
 
-fn project_renamed() -> LogMacroEvent {
-    LogMacroEvent::ProjectMacroEvent(wrap(ProjectTopicEvent::Updated(ProjectUpdatedMetadata {
+fn project_renamed() -> StreamMacroEvent {
+    StreamMacroEvent::ProjectMacroEvent(wrap(ProjectTopicEvent::Updated(ProjectUpdatedMetadata {
         project_id: PROJECT.to_owned(),
         owner: Owner::User(user("alice@example.com")),
         actor_user_id: Some(user("alice@example.com")),
@@ -45,7 +45,7 @@ fn project_renamed() -> LogMacroEvent {
 #[test]
 fn any_project_or_chat_update_evicts_it_even_without_a_share_flag() {
     let chat_renamed =
-        LogMacroEvent::ChatMacroEvent(wrap(ChatTopicEvent::Updated(ChatUpdatedMetadata {
+        StreamMacroEvent::ChatMacroEvent(wrap(ChatTopicEvent::Updated(ChatUpdatedMetadata {
             chat_id: CHAT.to_owned(),
             actor_user_id: user("alice@example.com"),
             name: Some("renamed".to_owned()),
@@ -60,21 +60,21 @@ fn any_project_or_chat_update_evicts_it_even_without_a_share_flag() {
 
 #[test]
 fn database_form_and_initiative_sharing_and_updates_evict_them() {
-    let database: LogMacroEvent = LogMacroEvent::DatabaseMacroEvent(wrap(
+    let database: StreamMacroEvent = StreamMacroEvent::DatabaseMacroEvent(wrap(
         serde_json::from_value::<DatabaseTopicEvent>(json!({
             "event_type": "database.sharing_changed",
             "metadata": { "database_id": DATABASE }
         }))
         .unwrap(),
     ));
-    let form: LogMacroEvent = LogMacroEvent::FormMacroEvent(wrap(
+    let form: StreamMacroEvent = StreamMacroEvent::FormMacroEvent(wrap(
         serde_json::from_value::<FormTopicEvent>(json!({
             "event_type": "form.sharing_changed",
             "metadata": { "form_id": FORM }
         }))
         .unwrap(),
     ));
-    let initiative: LogMacroEvent = LogMacroEvent::InitiativeMacroEvent(wrap(
+    let initiative: StreamMacroEvent = StreamMacroEvent::InitiativeMacroEvent(wrap(
         serde_json::from_value::<InitiativeTopicEvent>(json!({
             "event_type": "initiative.updated",
             "metadata": {
@@ -92,7 +92,7 @@ fn database_form_and_initiative_sharing_and_updates_evict_them() {
 
 #[test]
 fn high_frequency_events_do_not_evict() {
-    let interaction = LogMacroEvent::DocumentMacroEvent(wrap::<DocumentMacroEvent>(
+    let interaction = StreamMacroEvent::DocumentMacroEvent(wrap::<DocumentMacroEvent>(
         DocumentTopicEvent::Interaction(DocumentInteractionMetadata {
             document_id: DOC.to_owned(),
             reason: InteractionReason::Edited,
@@ -124,7 +124,7 @@ async fn a_rename_after_a_silent_channel_share_reaches_the_new_member() {
         .unwrap();
 
     // Bob is checked (and cached) as a non-accessor.
-    let first = log_record(&project_renamed()).unwrap().unwrap();
+    let first = stream_record(&project_renamed()).unwrap().unwrap();
     harness.publish(first).await;
     assert_eq!(bob_stream.next_event_name().await, None);
 
@@ -132,7 +132,7 @@ async fn a_rename_after_a_silent_channel_share_reaches_the_new_member() {
     harness
         .access
         .grant(EntityType::Project, PROJECT, bob.as_ref());
-    let rename = log_record(&project_renamed()).unwrap().unwrap();
+    let rename = stream_record(&project_renamed()).unwrap().unwrap();
     harness.publish(rename).await;
 
     assert_eq!(

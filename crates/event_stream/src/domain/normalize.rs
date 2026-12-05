@@ -1,6 +1,6 @@
 //! A broker event's public form, from its declared access.
 //!
-//! Shared by both deliveries: the public event log and persisted webhook
+//! Shared by both deliveries: live streams and persisted webhook
 //! ingestion normalize through here, so they agree on which events are
 //! public, what they are called, what they are about and what is delivered.
 
@@ -8,7 +8,7 @@
 mod test;
 
 use crate::domain::catalog;
-use crate::domain::models::{NormalizedEvent, PublicLogEvent};
+use crate::domain::models::{NormalizedEvent, PublicStreamEvent};
 use chrono::Utc;
 use event_access::{Access, AccessError};
 use macro_event_broker::{Event, TopicEvent};
@@ -34,7 +34,7 @@ pub enum NormalizeError {
 /// internal metadata.
 pub fn normalize<E: TopicEvent>(
     event: &Event<E>,
-) -> Result<Option<PublicLogEvent>, NormalizeError> {
+) -> Result<Option<PublicStreamEvent>, NormalizeError> {
     let public = match event.event.access()? {
         Access::Internal { .. } => return Ok(None),
         Access::Public(public) => public,
@@ -54,7 +54,7 @@ pub fn normalize<E: TopicEvent>(
     let broker_envelope = serde_json::to_value(&envelope)?;
     let entity_id = public.entity.entity_id;
 
-    Ok(Some(PublicLogEvent {
+    Ok(Some(PublicStreamEvent {
         event: NormalizedEvent {
             event_id: event.event_id.to_string(),
             schema_version: event.schema_version,

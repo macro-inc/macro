@@ -19,7 +19,7 @@ fn sample(received_at: Instant, pending: u64) -> Option<Arc<ProgressSample>> {
 #[test]
 fn heartbeats_are_due_only_while_the_consumer_is_progressing() {
     let (samples, observed) = watch::channel(None);
-    let mut heartbeat = WriterHeartbeat::new(ProgressCheck::new(observed));
+    let mut heartbeat = Heartbeat::new(ProgressCheck::new(observed));
 
     assert_eq!(heartbeat.beat(), Progress::NoSample);
 

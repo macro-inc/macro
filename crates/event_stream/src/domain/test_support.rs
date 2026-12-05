@@ -1,19 +1,19 @@
 //! In-memory adapters and builders for domain tests.
 
 use crate::domain::access::{AccessCaches, AudienceResolver};
-use crate::domain::fan_out::FanOut;
+use crate::domain::fan_out::{Consumed, FanOut};
+use crate::domain::feed::StreamFeed;
 use crate::domain::filters::WebhookFilter;
 use crate::domain::models::{
-    Cursor, LogEntry, LogRecord, NormalizedEvent, PrincipalKind, PublicLogEvent, StreamItem,
-    StreamPrincipal, WebhookScope,
+    NormalizedEvent, PrincipalKind, PublicStreamEvent, StreamItem, StreamPrincipal, StreamRecord,
+    WebhookScope,
 };
-use crate::domain::ports::LogPage;
 use crate::domain::ports::{
-    AccessDirectory, AccessLookupError, ContactDirectory, CredentialCheck, EventLog, GithubClaims,
-    LimitKey, PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory, TeamRole,
+    AccessDirectory, AccessLookupError, ContactDirectory, CredentialCheck, GithubClaims, LimitKey,
+    PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory, TeamRole,
 };
 use crate::domain::registry::Registry;
-use crate::domain::stream::{EventStreamService, OpenStream, Resume, StreamService};
+use crate::domain::stream::{EventStreamService, OpenStream, StreamService};
 use event_access::{Audience, EntityType, MinAccessLevel, Stage};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
@@ -269,68 +269,6 @@ impl ContactDirectory for FakeContacts {
 }
 
 #[derive(Clone, Default)]
-pub struct FakeLog {
-    pub entries: Arc<Mutex<Vec<(Cursor, LogRecord)>>>,
-    pub floor: Arc<Mutex<Cursor>>,
-    /// The trace each entry was appended under, when a test gives one.
-    pub traces: Arc<Mutex<HashMap<Cursor, opentelemetry::Context>>>,
-    /// Every `after` a replay read from.
-    pub reads: Arc<Mutex<Vec<Cursor>>>,
-}
-
-impl FakeLog {
-    pub fn push(&self, cursor: Cursor, record: LogRecord) {
-        self.entries.lock().unwrap().push((cursor, record));
-    }
-}
-
-impl EventLog for FakeLog {
-    async fn append(&self, record: &LogRecord) -> Result<Cursor, Report> {
-        let mut entries = self.entries.lock().unwrap();
-        let cursor = Cursor {
-            ms: entries.last().map_or(1, |(cursor, _)| cursor.ms + 1),
-            seq: 0,
-        };
-        entries.push((cursor, record.clone()));
-        Ok(cursor)
-    }
-
-    async fn read_after(&self, after: Cursor, count: usize) -> Result<LogPage, Report> {
-        self.reads.lock().unwrap().push(after);
-        let entries: Vec<LogEntry> = self
-            .entries
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(cursor, _)| *cursor > after)
-            .take(count)
-            .map(|(cursor, record)| LogEntry {
-                cursor: *cursor,
-                record: record.clone(),
-                span: match self.traces.lock().unwrap().get(cursor) {
-                    Some(parent) => {
-                        use tracing_opentelemetry::OpenTelemetrySpanExt as _;
-                        let span = tracing::info_span!("events.log.receive");
-                        let _ = span.set_parent(parent.clone());
-                        span
-                    }
-                    None => tracing::Span::none(),
-                },
-            })
-            .collect();
-        Ok(LogPage {
-            last: entries.last().map(|entry| entry.cursor),
-            full: entries.len() == count,
-            entries,
-        })
-    }
-
-    async fn retained_floor(&self) -> Result<Cursor, Report> {
-        Ok(*self.floor.lock().unwrap())
-    }
-}
-
-#[derive(Clone, Default)]
 pub struct FakePreview {
     pub users: Arc<Mutex<HashSet<String>>>,
 }
@@ -470,28 +408,21 @@ impl GithubClaims for FakeGithub {
     }
 }
 
-pub type TestService = StreamService<
-    FakeAccess,
-    FakeTeams,
-    FakeContacts,
-    FakeGithub,
-    FakeLog,
-    FakePreview,
-    FakeLimiter,
->;
+pub type TestService =
+    StreamService<FakeAccess, FakeTeams, FakeContacts, FakeGithub, FakePreview, FakeLimiter>;
 
 /// A process with its registry, fan-out and stream service over fakes.
 pub struct Harness {
     pub access: FakeAccess,
     pub teams: FakeTeams,
     pub contacts: FakeContacts,
-    pub log: FakeLog,
+    pub feed: Arc<StreamFeed>,
+    pub registry: Arc<Registry>,
     pub preview: FakePreview,
     pub github: FakeGithub,
     pub team_agents: FakeTeamAgents,
     pub fan_out: FanOut<FakeAccess, FakeTeams, FakeContacts, FakeGithub>,
     pub service: TestService,
-    next_ms: AtomicUsize,
 }
 
 impl Default for Harness {
@@ -500,7 +431,7 @@ impl Default for Harness {
         let teams = FakeTeams::default();
         let contacts = FakeContacts::default();
         let github = FakeGithub::default();
-        let log = FakeLog::default();
+        let feed = Arc::new(StreamFeed::default());
         let preview = FakePreview::default();
         let limiter = FakeLimiter::default();
         let team_agents = FakeTeamAgents::default();
@@ -512,11 +443,11 @@ impl Default for Harness {
             github.clone(),
             Arc::new(AccessCaches::default()),
         ));
-        let fan_out = FanOut::new(registry.clone(), resolver.clone());
+        let fan_out = FanOut::new(registry.clone(), resolver.clone(), feed.clone());
         let service = StreamService::new(
             registry.clone(),
             resolver.clone(),
-            Arc::new(log.clone()),
+            feed.clone(),
             Arc::new(preview.clone()),
             Arc::new(limiter.clone()),
         )
@@ -526,12 +457,12 @@ impl Default for Harness {
             teams,
             contacts,
             github,
-            log,
+            feed,
+            registry,
             preview,
             team_agents,
             fan_out,
             service,
-            next_ms: AtomicUsize::new(1_000),
         }
     }
 }
@@ -567,16 +498,14 @@ pub fn event(name: &str, entity_type: &str, entity_id: &str) -> NormalizedEvent 
     }
 }
 
-pub fn public(event: NormalizedEvent, audience: Audience) -> LogRecord {
-    LogRecord {
-        event: Some(PublicLogEvent {
+pub fn public(event: NormalizedEvent, audience: Audience) -> StreamRecord {
+    StreamRecord {
+        event: Some(PublicStreamEvent {
             event,
             audience,
             stage: Stage::Stable,
         }),
         invalidations: Vec::new(),
-        heartbeat: false,
-        publisher_traced: false,
     }
 }
 
@@ -615,44 +544,48 @@ impl Opened {
 }
 
 impl Harness {
-    pub fn next_cursor(&self) -> Cursor {
-        Cursor {
-            ms: self.next_ms.fetch_add(1, Ordering::SeqCst) as u64,
-            seq: 0,
-        }
+    /// Consume a record and fan it out, as the consumer would. Returns the
+    /// event's id, or an empty string for a record with no event.
+    pub async fn publish(&self, record: StreamRecord) -> String {
+        self.publish_traced(record, None).await
     }
 
-    /// Append to the log and fan it out, as the tail would.
-    pub async fn publish(&self, record: LogRecord) -> Cursor {
-        let cursor = self.next_cursor();
-        self.log.push(cursor, record.clone());
+    /// Consume a record that carried `trace` and fan it out.
+    pub async fn publish_traced(
+        &self,
+        record: StreamRecord,
+        trace: Option<opentelemetry::Context>,
+    ) -> String {
+        let id = record
+            .event
+            .as_ref()
+            .map(|public| public.event.event_id.clone())
+            .unwrap_or_default();
         self.fan_out
-            .deliver(LogEntry {
-                cursor,
+            .publish(Consumed {
                 record,
-                span: tracing::Span::none(),
+                trace,
+                published_ms: None,
             })
             .await;
-        cursor
+        id
     }
 
+    /// Keep a record's event in the feed as consumed at `consumed_ms`,
+    /// without fanning it out.
+    pub fn keep_at(&self, consumed_ms: u64, record: StreamRecord) {
+        let public = record.event.expect("a public event");
+        self.feed.keep(public, None, consumed_ms);
+    }
+
+    /// Open a stream; `resume` is the `Last-Event-ID` of a `resume=true`
+    /// request.
     pub async fn open(
         &self,
         principal: StreamPrincipal,
         scope: WebhookScope,
         filters: Vec<WebhookFilter>,
         resume: Option<String>,
-    ) -> Result<Opened, crate::domain::stream::StreamError> {
-        self.open_resuming(principal, scope, filters, resume.map(Resume::Cursor))
-            .await
-    }
-
-    pub async fn open_resuming(
-        &self,
-        principal: StreamPrincipal,
-        scope: WebhookScope,
-        filters: Vec<WebhookFilter>,
-        resume: Option<Resume>,
     ) -> Result<Opened, crate::domain::stream::StreamError> {
         let valid = Arc::new(AtomicBool::new(true));
         let items = self
@@ -666,23 +599,5 @@ impl Harness {
             })
             .await?;
         Ok(Opened { items, valid })
-    }
-
-    /// Append at `cursor` and fan it out under `span`, as the tail would.
-    pub async fn publish_at(&self, cursor: Cursor, record: LogRecord, span: tracing::Span) {
-        use tracing_opentelemetry::OpenTelemetrySpanExt as _;
-        self.log.push(cursor, record.clone());
-        self.log
-            .traces
-            .lock()
-            .unwrap()
-            .insert(cursor, span.context());
-        self.fan_out
-            .deliver(LogEntry {
-                cursor,
-                record,
-                span,
-            })
-            .await;
     }
 }

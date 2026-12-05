@@ -4,26 +4,25 @@
 //! every public event that matches the caller's filters and whose audience
 //! admits the caller. `GET /webhook/events/stream` is the same handler under
 //! its original path. Each SSE event's `event` is the event name and its
-//! `data` is the envelope persisted webhooks deliver; its `id` is the log
-//! cursor (with the `public-event-stream` flag) or the broker event id.
-//! Control events (`lagged`, `revoked`, `reset`) precede a server close.
+//! `data` is the envelope persisted webhooks deliver; its `id` is the broker
+//! event id. Control events (`lagged`, `revoked`) precede a server close.
 //!
 //! A client that asks to `resume=true` with the standard SSE `Last-Event-ID`
-//! first receives the events of the last two minutes after it (see
-//! `domain::stream`), on any stream; without `resume=true` a `Last-Event-ID` resumes only a
-//! flagged stream's cursor. For a stream held by an agent teammate, an
+//! first receives the events this process kept from the last two minutes
+//! after it (see `domain::stream`), on any stream; without `resume=true` a
+//! `Last-Event-ID` is ignored. For a stream held by an agent teammate, an
 //! event's `data` adds a top-level W3C `traceparent` so the agent's answer
 //! continues the publisher's trace.
 //!
 //! Every response carries `x-macro-stream-heartbeat` (the interval in
-//! seconds) and sends `event: heartbeat` (data `{}`, no id) while the public
-//! event log is written and read: a client that hears neither an event nor a
-//! heartbeat for several intervals can reconnect and resume. Every stream
-//! opens with an `: open` comment, written at once, because the gateway
-//! forwards the headers only with the first body bytes. The `: keep-alive`
-//! comments only keep idle proxies from closing the connection. Like
-//! `resume`, the header and the heartbeat event are left out of the OpenAPI
-//! spec.
+//! seconds) and sends `event: heartbeat` (data `{}`, no id) while this
+//! process' broker consumer is making progress: a client that hears neither
+//! an event nor a heartbeat for several intervals can reconnect and resume.
+//! Every stream opens with an `: open` comment, written at once, because the
+//! gateway forwards the headers only with the first body bytes. The
+//! `: keep-alive` comments only keep idle proxies from closing the
+//! connection. Like `resume`, the header and the heartbeat event are left out
+//! of the OpenAPI spec.
 //!
 //! A bot listens as the user it acts for: a credential with no acting user
 //! is refused (401), as are internal credentials (403). A harness runtime
@@ -39,7 +38,7 @@ use crate::domain::models::{
     StreamItem, StreamPrincipal, WebhookScope,
 };
 use crate::domain::ports::CredentialCheck;
-use crate::domain::stream::{EventStreamService, OpenStream, Resume, StreamError};
+use crate::domain::stream::{EventStreamService, OpenStream, StreamError};
 use axum::extract::{FromRef, FromRequestParts, Query, State};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -141,19 +140,14 @@ pub struct StreamEventsQuery {
     /// URL-encoded JSON array of filters, identical to the persisted webhook
     /// `filters` field.
     pub filters: Option<String>,
-    /// Resume after this cursor (an SSE `id`). `Last-Event-ID` wins when both
-    /// are sent. Requires the `public-event-stream` feature; ignored without
-    /// it.
-    pub cursor: Option<String>,
 }
 
 /// Asks for the retained events after `Last-Event-ID` before live ones, on
 /// any stream.
 ///
 /// Kept out of the documented parameters: its clients opt in on their own
-/// (macrod, and the SDK's `listen({ resume })`). Without it a stream without
-/// the flag is exactly what it was before resuming existed, so a browser
-/// `EventSource` reconnecting never replays.
+/// (macrod, and the SDK). Without it a stream is exactly what it was before
+/// resuming existed, so a browser `EventSource` reconnecting never replays.
 #[derive(Debug, serde::Deserialize)]
 pub struct ResumeQuery {
     /// `true` replays the retained events after `Last-Event-ID` first. Kept
@@ -162,21 +156,15 @@ pub struct ResumeQuery {
     pub resume: Option<String>,
 }
 
-/// Where the request asks to resume.
-fn requested_resume(
-    headers: &HeaderMap,
-    resume: &ResumeQuery,
-    cursor: Option<String>,
-) -> Option<Resume> {
-    let last_event_id = headers
+/// The `Last-Event-ID` to resume from, when the request asks to resume.
+fn requested_resume(headers: &HeaderMap, resume: &ResumeQuery) -> Option<String> {
+    if resume.resume.as_deref() != Some("true") {
+        return None;
+    }
+    headers
         .get(LAST_EVENT_ID_HEADER)
         .and_then(|value| value.to_str().ok())
-        .map(|value| value.trim().to_owned());
-    match last_event_id {
-        Some(id) if resume.resume.as_deref() == Some("true") => Some(Resume::Requested(id)),
-        Some(id) => Some(Resume::LastEventId(id)),
-        None => cursor.map(Resume::Cursor),
-    }
+        .map(|value| value.trim().to_owned())
 }
 
 /// The stream principal for an authenticated caller.
@@ -287,12 +275,8 @@ fn parse_filters(filters: Option<String>) -> Result<WebhookFilters, StreamHandle
 
 fn sse_event(item: StreamItem) -> Option<Event> {
     let encoded = match &item {
-        StreamItem::Event {
-            id,
-            event,
-            traceparent,
-        } => Event::default()
-            .id(id)
+        StreamItem::Event { event, traceparent } => Event::default()
+            .id(&event.event_id)
             .event(&event.event_name)
             .json_data(StreamEventData {
                 envelope: &event.broker_envelope,
@@ -333,11 +317,10 @@ struct StreamEventData<'a> {
     path = "/events/stream",
     params(StreamEventsQuery),
     responses(
-        (status = 200, description = "Server-Sent Events stream of matching public events, ending with a `lagged`, `revoked` or `reset` control event when the server closes it", content_type = "text/event-stream", body = String),
+        (status = 200, description = "Server-Sent Events stream of matching public events, ending with a `lagged` or `revoked` control event when the server closes it", content_type = "text/event-stream", body = String),
         (status = 400, description = "Bad request", body = ErrorResponse),
         (status = 401, description = "No acting user", body = ErrorResponse),
         (status = 403, description = "Forbidden", body = ErrorResponse),
-        (status = 410, description = "The cursor is older than the replay window: resync, then reconnect without a cursor", body = ErrorResponse),
         (status = 429, description = "Too many concurrent streams for this credential", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
@@ -371,7 +354,7 @@ where
         &state.bot_owners,
     )
     .await?;
-    let resume = requested_resume(&headers, &resume, query.cursor);
+    let resume = requested_resume(&headers, &resume);
     let credential = Arc::new(RequestCredential {
         headers,
         uri,
@@ -393,7 +376,7 @@ where
     // Written before any event: the gateway forwards a response's headers only
     // with its first body bytes, and a quiet stream's are otherwise its first
     // keep-alive, 20 s away, past older daemons' deadline for the headers. SSE
-    // clients ignore comments, so it moves no cursor and is no heartbeat.
+    // clients ignore comments, so it moves no event id and is no heartbeat.
     let events = futures::stream::once(async { Ok(Event::default().comment(OPENING_COMMENT)) })
         .chain(events);
 
@@ -422,7 +405,6 @@ where
         (status = 400, description = "Bad request", body = ErrorResponse),
         (status = 401, description = "No acting user", body = ErrorResponse),
         (status = 403, description = "Forbidden", body = ErrorResponse),
-        (status = 410, description = "Cursor older than the replay window", body = ErrorResponse),
         (status = 429, description = "Too many concurrent streams", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
@@ -494,7 +476,6 @@ impl IntoResponse for StreamHandlerError {
             StreamError::Forbidden => StatusCode::FORBIDDEN,
             StreamError::NotEnabled => StatusCode::NOT_FOUND,
             StreamError::TooManyStreams => StatusCode::TOO_MANY_REQUESTS,
-            StreamError::CursorExpired => StatusCode::GONE,
             StreamError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let message = if status == StatusCode::INTERNAL_SERVER_ERROR {

@@ -1,0 +1,181 @@
+//! The process' recent public events, kept for streams that resume.
+//!
+//! Every public event this process consumes is kept for
+//! [`FEED_RETENTION`], at most [`FEED_CAPACITY`] of them. A stream that asks
+//! to `resume=true` with the broker id of the last event it saw replays the
+//! ones minted from [`RESUME_LOOKBACK`] before that id on. Events older than
+//! that, or consumed while this process was not running, are missed: webhooks
+//! are the durable delivery.
+//!
+//! Each kept event gets a sequence number in consumption order, which is how
+//! a stream's replay and its live deliveries meet without a gap or a repeat.
+
+#[cfg(test)]
+mod test;
+
+use crate::domain::models::{NormalizedEvent, PublicStreamEvent};
+use event_access::{Audience, Stage};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+use uuid::Uuid;
+
+/// How long the feed keeps an event: covers a reconnect's backoff, and the
+/// gap between a runtime learning of a newly bound agent and its stream
+/// covering that agent. Longer catch-up is what webhooks are for.
+pub const FEED_RETENTION: Duration = Duration::from_secs(120);
+
+/// Most events the feed keeps.
+pub const FEED_CAPACITY: usize = 4_096;
+
+/// How far before a resumed event id's mint time its replay starts: events
+/// minted that close before it may be consumed after it, since a process
+/// reads the partitions in its own order.
+pub const RESUME_LOOKBACK: Duration = Duration::from_secs(5);
+
+/// An event's position in this process' feed: consumption order.
+pub type FeedSeq = u64;
+
+/// One public event as this process consumed it.
+#[derive(Debug)]
+pub struct FeedEntry {
+    /// Its position in the feed.
+    pub seq: FeedSeq,
+    /// When this process consumed it, in Unix milliseconds.
+    pub consumed_ms: u64,
+    /// The event.
+    pub event: Arc<NormalizedEvent>,
+    /// Whose current access decides who receives it.
+    pub audience: Audience,
+    /// Rollout stage: `preview` events reach only flagged users.
+    pub stage: Stage,
+    /// The trace context of the broker record it came from, when the
+    /// publisher sent one. Only an agent teammate's delivery continues it.
+    pub trace: Option<opentelemetry::Context>,
+}
+
+impl FeedEntry {
+    /// When the event was minted (its UUIDv7 id), or else consumed.
+    fn minted_ms(&self) -> u64 {
+        Uuid::parse_str(&self.event.event_id)
+            .ok()
+            .and_then(uuid_v7_ms)
+            .unwrap_or(self.consumed_ms)
+    }
+}
+
+/// What a resuming stream replays.
+#[derive(Debug, Default)]
+pub struct Replay {
+    /// The kept events to replay, in consumption order.
+    pub entries: Vec<Arc<FeedEntry>>,
+    /// The last sequence the feed had handed out: live deliveries at or
+    /// before it were already considered by the replay.
+    pub through: FeedSeq,
+}
+
+/// The process' recent public events.
+pub struct StreamFeed {
+    inner: Mutex<FeedInner>,
+    capacity: usize,
+    retention: Duration,
+}
+
+struct FeedInner {
+    last_seq: FeedSeq,
+    recent: VecDeque<Arc<FeedEntry>>,
+}
+
+impl Default for StreamFeed {
+    fn default() -> Self {
+        Self::new(FEED_CAPACITY, FEED_RETENTION)
+    }
+}
+
+impl StreamFeed {
+    /// A feed keeping at most `capacity` events for at most `retention`.
+    pub fn new(capacity: usize, retention: Duration) -> Self {
+        Self {
+            inner: Mutex::new(FeedInner {
+                last_seq: 0,
+                recent: VecDeque::with_capacity(capacity),
+            }),
+            capacity,
+            retention,
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, FeedInner> {
+        // Every mutation under the lock is a single push or pop.
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn retention_ms(&self) -> u64 {
+        u64::try_from(self.retention.as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Keep one consumed event, dropping what is past the retention or the
+    /// capacity, and return it with its sequence number.
+    pub fn keep(
+        &self,
+        event: PublicStreamEvent,
+        trace: Option<opentelemetry::Context>,
+        consumed_ms: u64,
+    ) -> Arc<FeedEntry> {
+        let oldest_kept = consumed_ms.saturating_sub(self.retention_ms());
+        let mut inner = self.lock();
+        inner.last_seq += 1;
+        let entry = Arc::new(FeedEntry {
+            seq: inner.last_seq,
+            consumed_ms,
+            event: Arc::new(event.event),
+            audience: event.audience,
+            stage: event.stage,
+            trace,
+        });
+        while let Some(oldest) = inner.recent.front()
+            && (oldest.consumed_ms < oldest_kept || inner.recent.len() >= self.capacity)
+        {
+            inner.recent.pop_front();
+        }
+        if self.capacity > 0 {
+            inner.recent.push_back(entry.clone());
+        }
+        entry
+    }
+
+    /// The kept events minted at or after `since_ms`, except `event_id`
+    /// (the one the client named), and where the replay leaves off.
+    ///
+    /// By when each event was minted, not where it sits here: processes
+    /// consume the topics in their own order, so the events after an id on
+    /// one can sit before it on another. Looking back a little more repeats
+    /// some the client saw, which it drops by id.
+    pub fn since(&self, since_ms: u64, event_id: &str, now_ms: u64) -> Replay {
+        // Pruning happens on keep, so a quiet feed can still hold events past
+        // the retention; never replay those.
+        let oldest_kept = now_ms.saturating_sub(self.retention_ms());
+        let inner = self.lock();
+        let entries = inner
+            .recent
+            .iter()
+            .filter(|entry| entry.consumed_ms >= oldest_kept)
+            .filter(|entry| entry.event.event_id != event_id)
+            .filter(|entry| entry.minted_ms() >= since_ms)
+            .cloned()
+            .collect();
+        Replay {
+            entries,
+            through: inner.last_seq,
+        }
+    }
+}
+
+/// When a UUIDv7 was minted, in Unix milliseconds; `None` for any other id.
+pub fn uuid_v7_ms(id: Uuid) -> Option<u64> {
+    if id.get_version_num() != 7 {
+        return None;
+    }
+    let (seconds, nanos) = id.get_timestamp()?.to_unix();
+    Some(seconds.saturating_mul(1_000) + u64::from(nanos / 1_000_000))
+}

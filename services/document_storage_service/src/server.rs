@@ -1270,12 +1270,10 @@ async fn run_server() -> anyhow::Result<()> {
         contact_lists.clone(),
         contacts::domain::list_reads::ContactListReads::new(flags.clone()),
     ));
-    // Public event streams: the `public-event-log` writer appends every
-    // public event to the Redis log; this process tails the log and fans
-    // each event out, resolving its audience once for all local streams.
-    let event_log = Arc::new(event_stream::outbound::redis_log::RedisEventLog::new(
-        redis_client.clone(),
-    ));
+    // Public event streams: this process consumes the public topics from now
+    // on, keeps the last two minutes for streams that resume, and fans each
+    // event out, resolving its audience once for all local streams.
+    let event_stream_feed = Arc::new(event_stream::domain::feed::StreamFeed::default());
     let event_stream_registry = Arc::new(event_stream::domain::registry::Registry::default());
     let event_audience_resolver: Arc<crate::api::context::DssEventAudienceResolver> =
         Arc::new(event_stream::domain::access::AudienceResolver::new(
@@ -1295,7 +1293,7 @@ async fn run_server() -> anyhow::Result<()> {
     let event_stream_service = event_stream::domain::stream::StreamService::new(
         event_stream_registry.clone(),
         event_audience_resolver.clone(),
-        event_log.clone(),
+        event_stream_feed.clone(),
         Arc::new(event_stream::outbound::preview_flag::FeatureFlagPreview::new(flags.clone())),
         Arc::new(
             event_stream::outbound::stream_limiter::LeaseStreamLimiter::new(
@@ -1316,26 +1314,18 @@ async fn run_server() -> anyhow::Result<()> {
         authorization_state.clone(),
     );
     consumer_tracker.spawn({
+        let brokers = config.kafka_brokers.as_ref().to_string();
         let fan_out = event_stream::domain::fan_out::FanOut::new(
             event_stream_registry,
             event_audience_resolver,
-        );
-        let tail = event_log.tail();
-        let cancellation_token = consumer_cancellation_token.clone();
-        async move { fan_out.run(tail, cancellation_token).await }
-    });
-    consumer_tracker.spawn({
-        let brokers = config.kafka_brokers.as_ref().to_string();
-        let writer = event_stream::domain::log_writer::LogWriter::new(
-            event_log,
-            event_stream::outbound::service_switches::FlagWriterSwitches::new(flags.clone()),
+            event_stream_feed,
         );
         let cancellation_token = consumer_cancellation_token.clone();
         async move {
             loop {
-                let result = event_stream::inbound::log_writer::run_public_event_log_writer(
+                let result = event_stream::inbound::stream_consumer::run_stream_consumer(
                     &brokers,
-                    &writer,
+                    &fan_out,
                     cancellation_token.cancelled(),
                 )
                 .await;
@@ -1343,11 +1333,14 @@ async fn run_server() -> anyhow::Result<()> {
                     break;
                 }
                 if let Err(error) = result {
-                    tracing::error!(error = ?error, "public event log writer stopped");
+                    tracing::error!(error = ?error, "live event stream consumer stopped");
                 }
                 tokio::select! {
                     biased;
-                    _ = cancellation_token.cancelled() => break,
+                    _ = cancellation_token.cancelled() => {
+                        fan_out.close_all(event_stream::domain::models::CloseReason::Shutdown);
+                        break;
+                    }
                     _ = tokio::time::sleep(Duration::from_secs(1)) => {}
                 }
             }

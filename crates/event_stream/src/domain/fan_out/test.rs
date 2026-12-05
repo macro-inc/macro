@@ -2,7 +2,7 @@
 //! when access changes, and how much access work one event costs.
 
 use crate::domain::models::{
-    Invalidation, LogRecord, PrincipalKind, StreamPrincipal, WebhookScope,
+    Invalidation, PrincipalKind, StreamPrincipal, StreamRecord, WebhookScope,
 };
 use crate::domain::ports::TeamRole;
 use crate::domain::test_support::*;
@@ -100,14 +100,12 @@ async fn a_revoked_accessor_stops_receiving_once_the_revocation_is_logged() {
         .access
         .revoke(EntityType::Channel, CHANNEL, member.as_ref());
     harness
-        .publish(LogRecord {
+        .publish(StreamRecord {
             event: None,
             invalidations: vec![Invalidation::Entity {
                 entity_type: EntityType::Channel,
                 entity_id: CHANNEL.to_owned(),
             }],
-            heartbeat: false,
-            publisher_traced: false,
         })
         .await;
     harness
@@ -362,14 +360,12 @@ async fn a_member_removed_from_a_team_stops_receiving_its_events() {
 
     harness.teams.remove(TEAM, &member);
     harness
-        .publish(LogRecord {
+        .publish(StreamRecord {
             event: None,
             invalidations: vec![Invalidation::Team {
                 team_id: TEAM,
                 user_id: Some(member.clone()),
             }],
-            heartbeat: false,
-            publisher_traced: false,
         })
         .await;
     harness
@@ -875,11 +871,9 @@ async fn a_deleted_bot_loses_its_streams() {
         .unwrap();
 
     harness
-        .publish(LogRecord {
+        .publish(StreamRecord {
             event: None,
             invalidations: vec![Invalidation::BotDeleted { bot_id: BOT }],
-            heartbeat: false,
-            publisher_traced: false,
         })
         .await;
 
@@ -1280,7 +1274,7 @@ mod wildcard_streams {
 
     const OTHER_DOC: &str = "0193b3a0-0000-7000-8000-00000000d0c2";
 
-    fn preview(event: NormalizedEvent, audience: Audience) -> LogRecord {
+    fn preview(event: NormalizedEvent, audience: Audience) -> StreamRecord {
         let mut record = public(event, audience);
         if let Some(event) = record.event.as_mut() {
             event.stage = Stage::Preview;

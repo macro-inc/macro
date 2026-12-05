@@ -1,12 +1,11 @@
-//! Stream lifecycle: replay and cursors, the flag, lagging, revocation,
-//! coalescing and limits.
+//! Stream lifecycle: replay, the flag, lagging, revocation, coalescing and
+//! limits.
 
 use crate::domain::models::{
-    ControlEvent, Cursor, LogRecord, PrincipalKind, PublicLogEvent, StreamItem, StreamPrincipal,
+    ControlEvent, PrincipalKind, PublicStreamEvent, StreamItem, StreamPrincipal, StreamRecord,
     WebhookScope,
 };
-use crate::domain::ports::TailItem;
-use crate::domain::registry::STREAM_BUFFER;
+use crate::domain::registry::{Delivery, STREAM_BUFFER};
 use crate::domain::stream::{COALESCE_WINDOW, REVALIDATE_INTERVAL, StreamError};
 use crate::domain::test_support::*;
 use event_access::{EntityType, Stage};
@@ -17,23 +16,21 @@ mod heartbeat;
 mod resume;
 mod trace;
 
-fn doc_event(name: &str) -> LogRecord {
+fn doc_event(name: &str) -> StreamRecord {
     public(
         event(name, "document", DOC),
         entity(EntityType::Document, DOC),
     )
 }
 
-fn preview_event(name: &str) -> LogRecord {
-    LogRecord {
-        event: Some(PublicLogEvent {
+fn preview_event(name: &str) -> StreamRecord {
+    StreamRecord {
+        event: Some(PublicStreamEvent {
             event: event(name, "document", DOC),
             audience: entity(EntityType::Document, DOC),
             stage: Stage::Preview,
         }),
         invalidations: Vec::new(),
-        heartbeat: false,
-        publisher_traced: false,
     }
 }
 
@@ -50,14 +47,14 @@ fn flagged() -> (Harness, macro_user_id::user_id::MacroUserIdStr<'static>) {
 
 async fn next_id(stream: &mut Opened) -> Option<String> {
     match stream.next_now().await? {
-        StreamItem::Event { id, .. } => Some(id),
+        StreamItem::Event { event, .. } => Some(event.event_id.clone()),
         StreamItem::Heartbeat => Some("heartbeat".to_owned()),
         StreamItem::Control(control) => Some(format!("control:{}", control.name())),
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_resumed_stream_replays_after_its_cursor_then_continues_live_without_duplicates() {
+async fn a_resumed_stream_replays_after_its_event_id_then_continues_live_without_duplicates() {
     let (harness, reader) = flagged();
     let first = harness.publish(doc_event("document.created")).await;
     let second = harness.publish(doc_event("document.updated")).await;
@@ -68,15 +65,15 @@ async fn a_resumed_stream_replays_after_its_cursor_then_continues_live_without_d
             person(&reader),
             WebhookScope::User,
             filter(&["document.*"]),
-            Some(first.to_string()),
+            Some(first.clone()),
         )
         .await
         .unwrap();
     let live = harness.publish(doc_event("document.copied")).await;
 
-    assert_eq!(next_id(&mut stream).await, Some(second.to_string()));
-    assert_eq!(next_id(&mut stream).await, Some(third.to_string()));
-    assert_eq!(next_id(&mut stream).await, Some(live.to_string()));
+    assert_eq!(next_id(&mut stream).await, Some(second));
+    assert_eq!(next_id(&mut stream).await, Some(third));
+    assert_eq!(next_id(&mut stream).await, Some(live));
     assert_eq!(next_id(&mut stream).await, None);
 }
 
@@ -104,7 +101,7 @@ async fn replay_resolves_access_at_replay_time() {
 
 /// A replayed event whose access cannot be resolved closes the stream as
 /// lagged at the event before it, never skipping it: the client resumes from
-/// its last cursor and gets the event once access answers.
+/// its last event id and gets the event once access answers.
 #[tokio::test(start_paused = true)]
 async fn replay_closes_as_lagged_when_access_cannot_be_resolved() {
     let (harness, reader) = flagged();
@@ -162,79 +159,12 @@ async fn replay_skips_an_event_whose_access_fails_permanently_and_continues() {
         .await
         .unwrap();
 
-    assert_eq!(next_id(&mut stream).await, Some(after.to_string()));
+    assert_eq!(next_id(&mut stream).await, Some(after));
     assert_eq!(next_id(&mut stream).await, None);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_cursor_older_than_the_window_is_refused() {
-    let (harness, reader) = flagged();
-    *harness.log.floor.lock().unwrap() = Cursor { ms: 5_000, seq: 0 };
-
-    let opened = harness
-        .open(
-            person(&reader),
-            WebhookScope::User,
-            filter(&["document.updated"]),
-            Some("4999-0".to_owned()),
-        )
-        .await;
-
-    assert!(matches!(opened, Err(StreamError::CursorExpired)));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_malformed_cursor_is_a_bad_request() {
-    let (harness, reader) = flagged();
-
-    let opened = harness
-        .open(
-            person(&reader),
-            WebhookScope::User,
-            filter(&["document.updated"]),
-            Some("not-a-cursor".to_owned()),
-        )
-        .await;
-
-    assert!(matches!(opened, Err(StreamError::BadRequest(_))));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_tail_gap_resets_every_stream() {
-    let (harness, reader) = flagged();
-    let mut stream = harness
-        .open(
-            person(&reader),
-            WebhookScope::User,
-            filter(&["document.updated"]),
-            None,
-        )
-        .await
-        .unwrap();
-
-    struct GapThenNothing(bool);
-    impl crate::domain::ports::LogTail for GapThenNothing {
-        async fn next(&mut self) -> Result<TailItem, rootcause::Report> {
-            if std::mem::replace(&mut self.0, false) {
-                return Ok(TailItem::Gap);
-            }
-            std::future::pending().await
-        }
-    }
-    let shutdown = tokio_util::sync::CancellationToken::new();
-    let fan_out = harness.fan_out.clone();
-    let tail = tokio::spawn({
-        let shutdown = shutdown.clone();
-        async move { fan_out.run(GapThenNothing(true), shutdown).await }
-    });
-
-    assert_eq!(next_id(&mut stream).await.as_deref(), Some("control:reset"));
-    shutdown.cancel();
-    tail.await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_stream_that_falls_behind_is_closed_with_its_cursor() {
+async fn a_stream_that_falls_behind_is_closed_with_its_last_event_id() {
     let (harness, reader) = flagged();
     let mut stream = harness
         .open(
@@ -246,7 +176,7 @@ async fn a_stream_that_falls_behind_is_closed_with_its_cursor() {
         .await
         .unwrap();
     let first = harness.publish(doc_event("document.updated")).await;
-    assert_eq!(next_id(&mut stream).await, Some(first.to_string()));
+    assert_eq!(next_id(&mut stream).await, Some(first.clone()));
 
     // The client stops reading: the transport and the stream's buffer fill.
     for _ in 0..(STREAM_BUFFER + 64) {
@@ -256,7 +186,7 @@ async fn a_stream_that_falls_behind_is_closed_with_its_cursor() {
     let mut last_event = first;
     let control = loop {
         match stream.next_now().await {
-            Some(StreamItem::Event { id, .. }) => last_event = id.parse().unwrap(),
+            Some(StreamItem::Event { event, .. }) => last_event = event.event_id.clone(),
             Some(StreamItem::Heartbeat) => {}
             Some(StreamItem::Control(control)) => break control,
             None => panic!("the stream ended without a control event"),
@@ -265,7 +195,7 @@ async fn a_stream_that_falls_behind_is_closed_with_its_cursor() {
     assert_eq!(
         control,
         ControlEvent::Lagged {
-            cursor: Some(last_event.to_string())
+            last_event_id: Some(last_event)
         }
     );
     assert_eq!(stream.next_now().await.map(|_| ()), None);
@@ -310,10 +240,10 @@ async fn high_frequency_events_are_coalesced_per_entity_latest_wins() {
     harness.publish(doc_event("document.interaction")).await;
     let latest = harness.publish(doc_event("document.interaction")).await;
 
-    assert_eq!(next_id(&mut stream).await, Some(first.to_string()));
+    assert_eq!(next_id(&mut stream).await, Some(first));
     assert_eq!(next_id(&mut stream).await, None, "held for the window");
     tokio::time::sleep(COALESCE_WINDOW).await;
-    assert_eq!(next_id(&mut stream).await, Some(latest.to_string()));
+    assert_eq!(next_id(&mut stream).await, Some(latest));
     assert_eq!(next_id(&mut stream).await, None);
 }
 
@@ -373,17 +303,15 @@ async fn without_the_flag_a_stream_behaves_as_before() {
     harness
         .access
         .grant(EntityType::Document, DOC, reader.as_ref());
-    let start = harness.publish(doc_event("document.created")).await;
     harness.publish(doc_event("document.updated")).await;
 
-    // The cursor is ignored (no replay), `document.*` is a literal name, and
-    // preview events never arrive.
+    // `document.*` is a literal name, and preview events never arrive.
     let mut stream = harness
         .open(
             person(&reader),
             WebhookScope::User,
             filter(&["document.*", "document.updated", "document.content_changed"]),
-            Some(start.to_string()),
+            None,
         )
         .await
         .unwrap();
@@ -471,90 +399,48 @@ async fn team_scope_needs_a_team() {
     assert!(matches!(opened, Err(StreamError::BadRequest(_))));
 }
 
+/// The fan-out can hand a resuming stream an event its replay already
+/// considered (kept before the replay read the feed, delivered after): it is
+/// not sent twice.
 #[tokio::test(start_paused = true)]
-async fn a_lagging_tail_never_redelivers_what_precedes_the_cursor() {
+async fn a_live_delivery_the_replay_considered_is_not_sent_twice() {
     let (harness, reader) = flagged();
+    let seen = harness.publish(doc_event("document.created")).await;
+    // Kept, but not yet fanned out when the stream opens.
+    let pending = doc_event("document.updated");
+    let entry = harness
+        .feed
+        .keep(pending.event.clone().unwrap(), None, now_ms());
+
     let mut stream = harness
         .open(
             person(&reader),
             WebhookScope::User,
             filter(&["document.updated"]),
-            Some("5000-0".to_owned()),
+            Some(seen),
         )
         .await
         .unwrap();
-
-    // The tail hands out an entry older than the client's cursor.
-    harness
-        .fan_out
-        .deliver(crate::domain::models::LogEntry {
-            cursor: Cursor { ms: 4_000, seq: 0 },
-            record: doc_event("document.updated"),
-            span: tracing::Span::none(),
-        })
-        .await;
+    assert_eq!(
+        next_id(&mut stream).await.as_deref(),
+        Some(entry.event.event_id.as_str())
+    );
+    for matched in harness.registry.matching(&entry.event, entry.stage) {
+        harness.registry.deliver(
+            matched.id,
+            Delivery {
+                seq: entry.seq,
+                event: entry.event.clone(),
+                trace: None,
+            },
+        );
+    }
 
     assert_eq!(next_id(&mut stream).await, None);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_last_event_id_that_is_not_a_cursor_starts_live() {
-    use crate::domain::stream::{EventStreamService as _, OpenStream, Resume};
-    let (harness, reader) = flagged();
-
-    let opened = harness
-        .service
-        .open_stream(OpenStream {
-            principal: person(&reader),
-            scope: WebhookScope::User,
-            filters: filter(&["document.updated"]),
-            resume: Some(Resume::LastEventId(
-                "0193b3a0-0000-7000-8000-000000000001".to_owned(),
-            )),
-            credential: std::sync::Arc::new(FakeCredential(Default::default())),
-        })
-        .await;
-
-    assert!(opened.is_ok());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_cursor_ahead_of_the_clock_is_refused() {
-    let (harness, reader) = flagged();
-    let ahead = format!("{}-0", u64::MAX / 2);
-
-    let opened = harness
-        .open(
-            person(&reader),
-            WebhookScope::User,
-            filter(&["document.updated"]),
-            Some(ahead),
-        )
-        .await;
-
-    assert!(matches!(opened, Err(StreamError::BadRequest(_))));
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_event_held_for_coalescing_keeps_the_resume_point_before_it() {
-    let (harness, reader) = flagged();
-    let mut stream = harness
-        .open(
-            person(&reader),
-            WebhookScope::User,
-            filter(&["document.interaction", "document.updated"]),
-            None,
-        )
-        .await
-        .unwrap();
-
-    harness.publish(doc_event("document.interaction")).await;
-    let held = harness.publish(doc_event("document.interaction")).await;
-    harness.publish(doc_event("document.updated")).await;
-
-    let _first = next_id(&mut stream).await;
-    let updated_id: Cursor = next_id(&mut stream).await.unwrap().parse().unwrap();
-    assert!(updated_id < held, "resuming from it replays the held event");
+fn now_ms() -> u64 {
+    u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap()
 }
 
 /// Unflagged streams keep the original contract: no concurrency limit, a 50

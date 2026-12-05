@@ -7,14 +7,14 @@ pub mod access;
 pub mod catalog;
 /// Who receives the events this crate publishes (webhook lifecycle).
 pub mod events;
-/// Fan-out of log entries to open streams.
+/// Fan-out of consumed events to open streams.
 pub mod fan_out;
+/// The recent events resuming streams replay.
+pub mod feed;
 /// Subscriber filters shared with persisted webhooks.
 pub mod filters;
 /// Access facts an event changes.
 pub mod invalidations;
-/// Writing the public event log.
-pub mod log_writer;
 /// Domain models.
 pub mod models;
 /// A broker event's public form.

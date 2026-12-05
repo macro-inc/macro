@@ -533,17 +533,6 @@ impl<T: GroupName> KafkaEventConsumer<T> {
         create_consumer_from_env(grouped_config::<T>(brokers), None)
     }
 
-    /// Creates a named-group consumer with statistics sampled every ten
-    /// seconds, for judging its progress (`progress`).
-    pub fn from_env_with_statistics(
-        brokers: &str,
-        observer: ConsumerStatistics,
-    ) -> Result<Self, KafkaConsumerError> {
-        let mut config = grouped_config::<T>(brokers);
-        config.set("statistics.interval.ms", "10000");
-        create_consumer_from_env(config, Some(observer))
-    }
-
     /// Subscribes the consumer to exactly the provided topics.
     pub fn subscribe(&self, topics: &[&str]) -> KafkaResult<()> {
         either::for_both!(&self.consumer.0, consumer => consumer.subscribe(topics))

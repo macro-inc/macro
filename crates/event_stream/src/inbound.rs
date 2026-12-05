@@ -1,8 +1,8 @@
-//! Inbound adapters: the SSE router and the public event log writer.
+//! Inbound adapters: the SSE router and the live stream consumer.
 
-/// The `public-event-log` Kafka consumer.
+/// The process' ungrouped Kafka consumer feeding live streams.
 #[cfg(feature = "consumer")]
-pub mod log_writer;
+pub mod stream_consumer;
 /// The SSE and catalog routes.
 #[cfg(feature = "inbound")]
 pub mod stream_router;

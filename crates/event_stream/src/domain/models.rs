@@ -1,20 +1,15 @@
 //! Event stream domain models.
 
-#[cfg(test)]
-mod test;
-
 use chrono::{DateTime, Utc};
 use event_access::{Audience, EntityType, Stage};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
-use std::fmt;
-use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
 
-/// How often a live event stream sends a heartbeat while the public event
-/// log is being written and read.
+/// How often a live event stream sends a heartbeat while this process' broker
+/// consumer is making progress.
 pub const STREAM_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
 
 /// Response header every live event stream sets: the heartbeat interval in
@@ -53,10 +48,9 @@ pub struct NormalizedEvent {
     pub broker_envelope: serde_json::Value,
 }
 
-/// A public event with whose access decides who receives it, as written to
-/// the public event log.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PublicLogEvent {
+/// A public event with whose access decides who receives it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublicStreamEvent {
     /// The normalized event.
     pub event: NormalizedEvent,
     /// Whose current access decides who receives the event. Resolved at
@@ -69,8 +63,7 @@ pub struct PublicLogEvent {
 /// Cached access facts an event changes. Every process evicts them before
 /// delivering the event (or the next one, for internal events), so a revoked
 /// subscriber stops receiving at once rather than after the cache lapses.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Invalidation {
     /// An entity's accessor set changed (participants, sharing).
     Entity {
@@ -94,91 +87,15 @@ pub enum Invalidation {
     },
 }
 
-/// One record of the public event log: a public event, cache
-/// invalidations, or both.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LogRecord {
+/// What one broker event means for live streams: its public form, the cache
+/// invalidations it causes, or both.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreamRecord {
     /// The public event, absent for an internal event that only changes
     /// access.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event: Option<PublicLogEvent>,
+    pub event: Option<PublicStreamEvent>,
     /// Access facts to evict before delivering `event`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalidations: Vec<Invalidation>,
-    /// A writer's sign of life, appended every [`STREAM_HEARTBEAT_INTERVAL`]
-    /// while its broker consumer is making progress: readers pass it on to
-    /// their streams as a heartbeat, after every entry before it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub heartbeat: bool,
-    /// Whether the broker record carried its publisher's trace. Only then
-    /// does an agent teammate's delivery continue it: an entry's own trace
-    /// context may start at the writer.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub publisher_traced: bool,
-}
-
-impl LogRecord {
-    /// A writer heartbeat: no event, no invalidation.
-    pub fn heartbeat() -> Self {
-        Self {
-            event: None,
-            invalidations: Vec::new(),
-            heartbeat: true,
-            publisher_traced: false,
-        }
-    }
-}
-
-/// Position in the public event log: the Redis stream entry id
-/// (`<unix ms>-<sequence>`). Totally ordered and valid on every instance.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Cursor {
-    /// Unix milliseconds the entry was appended at.
-    pub ms: u64,
-    /// Sequence within that millisecond.
-    pub seq: u64,
-}
-
-impl Cursor {
-    /// The cursor before every entry appended at or after `ms`.
-    pub fn floor_at(ms: u64) -> Self {
-        Self { ms, seq: 0 }
-    }
-}
-
-impl fmt::Display for Cursor {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}-{}", self.ms, self.seq)
-    }
-}
-
-/// A cursor that is not a log entry id.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid cursor")]
-pub struct InvalidCursor;
-
-impl FromStr for Cursor {
-    type Err = InvalidCursor;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        let (ms, seq) = value.split_once('-').ok_or(InvalidCursor)?;
-        Ok(Self {
-            ms: ms.parse().map_err(|_| InvalidCursor)?,
-            seq: seq.parse().map_err(|_| InvalidCursor)?,
-        })
-    }
-}
-
-/// One entry read from the public event log.
-#[derive(Debug, Clone)]
-pub struct LogEntry {
-    /// The entry's position.
-    pub cursor: Cursor,
-    /// The record.
-    pub record: LogRecord,
-    /// The span this entry is processed under: parented on the trace that
-    /// appended it, so the stream hop stays one trace.
-    pub span: tracing::Span,
 }
 
 /// Personal or team workspace whose webhook lifecycle events a stream
@@ -307,15 +224,14 @@ pub enum CloseReason {
     /// The client disconnected.
     Client,
     /// The stream fell behind its buffer, or its access could not be
-    /// resolved: the client resumes from its cursor.
+    /// resolved: the client resumes from its last event id.
     Lagged,
     /// The credential no longer validates.
     Revoked,
     /// The stream's bot was deleted.
     BotDeleted,
-    /// The cursor fell out of the replay window: the client resyncs.
-    Reset,
-    /// The process is shutting down: the client resumes from its cursor.
+    /// The process is shutting down: the client resumes from its last event
+    /// id.
     Shutdown,
 }
 
@@ -326,7 +242,6 @@ impl CloseReason {
             Self::Client => "client",
             Self::Lagged => "lagged",
             Self::Revoked | Self::BotDeleted => "revoked",
-            Self::Reset => "reset",
             Self::Shutdown => "shutdown",
         }
     }
@@ -336,20 +251,18 @@ impl CloseReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ControlEvent {
-    /// The stream fell behind. Reconnect with `cursor` (absent without the
-    /// `public-event-stream` flag, whose streams have no cursors).
+    /// The stream fell behind. Reconnect with `resume=true` and
+    /// `Last-Event-ID: last_event_id` within two minutes to replay what it
+    /// missed.
     Lagged {
-        /// The last cursor delivered on this stream.
-        cursor: Option<String>,
+        /// The broker id of the last event delivered on this stream, if any.
+        last_event_id: Option<String>,
     },
     /// The stream's credential was revoked.
     Revoked {
         /// Why: `credential` or `bot_deleted`.
         reason: &'static str,
     },
-    /// The cursor is older than the replay window. Resync through the list
-    /// APIs, then reconnect without a cursor.
-    Reset,
 }
 
 impl ControlEvent {
@@ -358,7 +271,6 @@ impl ControlEvent {
         match self {
             Self::Lagged { .. } => "lagged",
             Self::Revoked { .. } => "revoked",
-            Self::Reset => "reset",
         }
     }
 }
@@ -366,11 +278,8 @@ impl ControlEvent {
 /// One item a stream hands to its transport.
 #[derive(Debug, Clone)]
 pub enum StreamItem {
-    /// A delivered event. `id` is the SSE id: the log cursor for flagged
-    /// streams, the broker event id otherwise.
+    /// A delivered event. Its SSE id is the broker event id.
     Event {
-        /// The SSE id.
-        id: String,
         /// The event.
         event: Arc<NormalizedEvent>,
         /// The W3C `traceparent` of this delivery's `webhook.stream.deliver`
@@ -378,8 +287,8 @@ pub enum StreamItem {
         /// answer joins the publisher's trace. Nobody else gets one.
         traceparent: Option<String>,
     },
-    /// The log is being written and read: every event appended before it was
-    /// already considered for this stream.
+    /// This process' broker consumer is making progress: every event it
+    /// consumed before this was already considered for this stream.
     Heartbeat,
     /// The last item before the server closes the stream.
     Control(ControlEvent),

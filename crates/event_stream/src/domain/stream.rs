@@ -1,48 +1,46 @@
 //! Opening and running one live stream.
 //!
-//! A stream registers with the [`Registry`] first, then (with a cursor)
-//! replays the log after the cursor, resolving each event's audience at
-//! replay time, then delivers live events the fan-out hands it, skipping any
-//! the replay already sent. It ends when the client leaves, when it falls
-//! behind (`lagged`), when its credential stops validating or its bot is
-//! deleted (`revoked`), when its cursor leaves the replay window (`reset`),
-//! or at shutdown.
+//! A stream registers with the [`Registry`] first, then (when it asks to
+//! resume) replays the events this process' [`StreamFeed`] kept, resolving
+//! each one's audience at replay time, then delivers live events the fan-out
+//! hands it, skipping any the replay already considered. It ends when the
+//! client leaves, when it falls behind (`lagged`), when its credential stops
+//! validating or its bot is deleted (`revoked`), or at shutdown.
 //!
-//! Cursors, family wildcards and preview events need the
-//! `public-event-stream` flag. Without it a stream behaves as before: SSE ids
-//! are broker event ids, `*` matches every stable event and `family.*` is a
-//! literal name.
+//! Every SSE id is the event's broker id (a UUIDv7). Any stream, flagged or
+//! not, can ask to `resume=true` with a `Last-Event-ID` (the agent runtimes
+//! and the SDK do): it replays the kept events minted from
+//! [`RESUME_LOOKBACK`] before that id on, except that event itself, at most
+//! the last [`FEED_RETENTION`], before going live. It is never refused: an id
+//! this service cannot read opens the stream live, and an older one replays
+//! what is kept. Such a stream closes as lagged when it falls behind, so its
+//! client resumes and replays what it missed. Longer catch-up is what
+//! webhooks are for.
 //!
-//! Any stream, flagged or not, can ask to `resume=true` with a
-//! `Last-Event-ID` (the agent runtimes do): a UUIDv7 broker event id, or a
-//! floor minted from a timestamp, replays the events minted from
-//! [`RESUME_LOOKBACK`] before it on, except that event itself, before going
-//! live. A cursor resumes after it. Either replays at most the last
-//! [`REQUESTED_REPLAY_WINDOW`], as main's in-memory feed did, so a client
-//! holding an old id never pages the whole log. Neither is ever refused: an
-//! id this service cannot read opens the stream live, and an older one
-//! replays the window. Such a stream closes as lagged when it falls behind,
-//! so its client resumes and replays what it missed. Only a flagged
-//! `?cursor=` replays the whole retained log.
+//! Family wildcards and preview events need the `public-event-stream` flag.
+//! Without it `*` matches every stable event and `family.*` is a literal
+//! name.
 //!
-//! Every stream passes on the log's heartbeats ([`StreamItem::Heartbeat`]),
-//! after the events before them.
+//! Every stream passes on the consumer's heartbeats
+//! ([`StreamItem::Heartbeat`]), after the events before them.
 
 #[cfg(test)]
 mod test;
 
 use crate::domain::access::{AudienceResolver, Candidate};
+use crate::domain::feed::{
+    FEED_RETENTION, FeedEntry, FeedSeq, RESUME_LOOKBACK, StreamFeed, uuid_v7_ms,
+};
 use crate::domain::filters::{
     self, FilterSubject, MAX_STREAM_FILTERS, MAX_WEBHOOK_FILTERS, WebhookFilters, WildcardSupport,
     validate_filters,
 };
 use crate::domain::models::{
-    CloseReason, ControlEvent, Cursor, LogEntry, PrincipalKind, StreamItem, StreamPrincipal,
-    WebhookScope,
+    CloseReason, ControlEvent, PrincipalKind, StreamItem, StreamPrincipal, WebhookScope,
 };
 use crate::domain::ports::{
-    AccessDirectory, ContactDirectory, CredentialCheck, EventLog, GithubClaims, LimitKey,
-    NoTeamAgents, PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory,
+    AccessDirectory, ContactDirectory, CredentialCheck, GithubClaims, LimitKey, NoTeamAgents,
+    PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory,
 };
 use crate::domain::registry::{Delivery, Fed, Registration, Registry, StreamId, eligible};
 use futures::stream::BoxStream;
@@ -68,20 +66,8 @@ pub const COALESCED_EVENTS: &[&str] = &["document.interaction", "document.conten
 /// Longest a credential check or lease renewal may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Entries read per replay page.
-const REPLAY_PAGE: usize = 500;
-
 /// Items buffered between a stream's task and its transport.
 const TRANSPORT_BUFFER: usize = 16;
-
-/// How far before a resumed event id's mint time its replay starts: events
-/// minted that close before it may reach the log after it.
-pub const RESUME_LOOKBACK: Duration = Duration::from_secs(5);
-
-/// How far back a `resume=true` request replays at most: the retention of
-/// the per-process feed streams resumed from before the shared log. Agents
-/// reconnect with ids hours old; resyncing what is older is their job.
-pub const REQUESTED_REPLAY_WINDOW: Duration = Duration::from_secs(120);
 
 /// A request to open a stream.
 pub struct OpenStream {
@@ -91,46 +77,25 @@ pub struct OpenStream {
     pub scope: WebhookScope,
     /// What it delivers.
     pub filters: WebhookFilters,
-    /// Where to resume.
-    pub resume: Option<Resume>,
+    /// The `Last-Event-ID` of a request that asked to `resume=true`: the
+    /// broker id of the last event the client saw. Never refused.
+    pub resume: Option<String>,
     /// Re-validates the credential while the stream is open.
     pub credential: Arc<dyn CredentialCheck>,
 }
 
-/// Where a client asks to resume.
+/// Where a stream's replay starts: every kept event minted at or after
+/// `since_ms` except `event_id`, the one the client named.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Resume {
-    /// The `Last-Event-ID` header. A value that is not a cursor (a broker
-    /// event id from before cursors, or from a stream without the flag) is
-    /// ignored: the stream starts live.
-    LastEventId(String),
-    /// The `?cursor=` parameter: must be a cursor.
-    Cursor(String),
-    /// `resume=true` with a `Last-Event-ID`, on any stream: a UUIDv7 broker
-    /// event id (or a floor minted from a timestamp) replays by mint time,
-    /// a cursor (flagged streams) after it. Never refused: an unreadable id
-    /// opens the stream live, an old one replays what is retained.
-    Requested(String),
+struct ReplayFrom {
+    since_ms: u64,
+    event_id: String,
 }
-
-/// Where a stream's replay starts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum ReplayFrom {
-    /// After a log cursor. `clamp` replays from the oldest retained entry
-    /// when the cursor is older, instead of resetting the stream.
-    Cursor { after: Cursor, clamp: bool },
-    /// Every event minted at or after `since_ms` except `event_id`, the one
-    /// the client named.
-    Minted { since_ms: u64, event_id: String },
-}
-
-/// How far ahead of this server's clock a cursor may be.
-const CURSOR_CLOCK_SKEW_MS: u64 = 60_000;
 
 /// Why a stream could not be opened.
 #[derive(Debug, thiserror::Error)]
 pub enum StreamError {
-    /// The filters, cursor or scope are invalid.
+    /// The filters or scope are invalid.
     #[error("{0}")]
     BadRequest(String),
     /// The credential may not open streams (harness, internal).
@@ -142,30 +107,27 @@ pub enum StreamError {
     /// The credential already holds as many streams as it may.
     #[error("too many concurrent event streams for this credential")]
     TooManyStreams,
-    /// The cursor is older than the replay window.
-    #[error("cursor is older than the replay window; resync and reconnect without a cursor")]
-    CursorExpired,
     /// Adapter failure.
     #[error("internal stream failure")]
     Internal(rootcause::Report),
 }
 
 /// What the stream service needs, shared by every stream.
-pub struct StreamService<A, T, C, G, L, P, Lim> {
+pub struct StreamService<A, T, C, G, P, Lim> {
     registry: Arc<Registry>,
     resolver: Arc<AudienceResolver<A, T, C, G>>,
-    log: Arc<L>,
+    feed: Arc<StreamFeed>,
     preview: Arc<P>,
     limiter: Arc<Lim>,
     team_agents: Arc<dyn TeamAgentDirectory>,
 }
 
-impl<A, T, C, G, L, P, Lim> Clone for StreamService<A, T, C, G, L, P, Lim> {
+impl<A, T, C, G, P, Lim> Clone for StreamService<A, T, C, G, P, Lim> {
     fn clone(&self) -> Self {
         Self {
             registry: self.registry.clone(),
             resolver: self.resolver.clone(),
-            log: self.log.clone(),
+            feed: self.feed.clone(),
             preview: self.preview.clone(),
             limiter: self.limiter.clone(),
             team_agents: self.team_agents.clone(),
@@ -185,19 +147,19 @@ pub trait EventStreamService: Clone + Send + Sync + 'static {
     fn preview_enabled(&self, principal: &StreamPrincipal) -> impl Future<Output = bool> + Send;
 }
 
-impl<A, T, C, G, L, P, Lim> StreamService<A, T, C, G, L, P, Lim> {
+impl<A, T, C, G, P, Lim> StreamService<A, T, C, G, P, Lim> {
     /// Create the stream service.
     pub fn new(
         registry: Arc<Registry>,
         resolver: Arc<AudienceResolver<A, T, C, G>>,
-        log: Arc<L>,
+        feed: Arc<StreamFeed>,
         preview: Arc<P>,
         limiter: Arc<Lim>,
     ) -> Self {
         Self {
             registry,
             resolver,
-            log,
+            feed,
             preview,
             limiter,
             team_agents: Arc::new(NoTeamAgents),
@@ -234,78 +196,32 @@ pub fn limit_keys(principal: &StreamPrincipal) -> Vec<LimitKey> {
     }
 }
 
-impl<A, T, C, G, L, P, Lim> StreamService<A, T, C, G, L, P, Lim>
-where
-    L: EventLog,
-{
-    /// A resume cursor inside the replay window and not ahead of the clock.
-    async fn check_cursor(
-        &self,
-        cursor: Cursor,
-        span: &tracing::Span,
-    ) -> Result<Cursor, StreamError> {
-        let now = now_ms();
-        span.record("cursor_age_ms", now.saturating_sub(cursor.ms));
-        if cursor.ms > now.saturating_add(CURSOR_CLOCK_SKEW_MS) {
-            return Err(StreamError::BadRequest(
-                "cursor is in the future".to_owned(),
-            ));
-        }
-        let floor = self
-            .log
-            .retained_floor()
-            .await
-            .map_err(StreamError::Internal)?;
-        if cursor < floor {
-            return Err(StreamError::CursorExpired);
-        }
-        Ok(cursor)
-    }
-}
-
 /// Where a `resume=true` request replays from, if anywhere: never an error.
-fn requested_replay(raw: &str, preview: bool) -> Option<ReplayFrom> {
-    let raw = raw.trim();
-    let window = u64::try_from(REQUESTED_REPLAY_WINDOW.as_millis()).unwrap_or(u64::MAX);
-    let window_start = now_ms().saturating_sub(window);
-    if preview
-        && let Ok(cursor) = raw.parse::<Cursor>()
-        && cursor.ms <= now_ms().saturating_add(CURSOR_CLOCK_SKEW_MS)
-    {
-        return Some(ReplayFrom::Cursor {
-            after: cursor.max(before(Cursor::floor_at(window_start))),
-            clamp: true,
-        });
-    }
-    let Some(minted_ms) = Uuid::parse_str(raw).ok().and_then(uuid_v7_ms) else {
+fn requested_replay(raw: &str, now_ms: u64) -> Option<ReplayFrom> {
+    let Some(id) = Uuid::parse_str(raw.trim()).ok() else {
         tracing::info!("ignoring an unreadable Last-Event-ID; the stream opens live");
         return None;
     };
+    let Some(minted_ms) = uuid_v7_ms(id) else {
+        tracing::info!("ignoring a Last-Event-ID that is not a UUIDv7; the stream opens live");
+        return None;
+    };
     let lookback = u64::try_from(RESUME_LOOKBACK.as_millis()).unwrap_or(u64::MAX);
-    Some(ReplayFrom::Minted {
-        since_ms: minted_ms.saturating_sub(lookback).max(window_start),
-        event_id: Uuid::parse_str(raw)
-            .map(|id| id.to_string())
-            .unwrap_or_default(),
+    let window = u64::try_from(FEED_RETENTION.as_millis()).unwrap_or(u64::MAX);
+    Some(ReplayFrom {
+        since_ms: minted_ms
+            .saturating_sub(lookback)
+            .max(now_ms.saturating_sub(window)),
+        event_id: id.to_string(),
     })
 }
 
-/// When a UUIDv7 was minted, in Unix milliseconds; `None` for any other id.
-fn uuid_v7_ms(id: Uuid) -> Option<u64> {
-    if id.get_version_num() != 7 {
-        return None;
-    }
-    let (seconds, nanos) = id.get_timestamp()?.to_unix();
-    Some(seconds.saturating_mul(1_000) + u64::from(nanos / 1_000_000))
-}
-
-impl<A, T, C, G, L, P, Lim> EventStreamService for StreamService<A, T, C, G, L, P, Lim>
+impl<A, T, C, G, P, Lim> EventStreamService for StreamService<A, T, C, G, P, Lim>
 where
     A: AccessDirectory,
     T: TeamDirectory,
     C: ContactDirectory,
     G: GithubClaims,
-    L: EventLog,
     P: PreviewFlag,
     Lim: StreamLimiter,
 {
@@ -325,7 +241,7 @@ where
             preview = tracing::field::Empty,
             resumed = tracing::field::Empty,
             traced = tracing::field::Empty,
-            cursor_age_ms = tracing::field::Empty,
+            resume_age_ms = tracing::field::Empty,
             stream.id = tracing::field::Empty,
         )
     )]
@@ -348,33 +264,12 @@ where
         validate_filters(&request.filters, max_filters, preview)
             .map_err(|error| StreamError::BadRequest(error.0))?;
 
-        // Without the flag a stream has no cursors: a bare `Last-Event-ID`
-        // carries a broker event id from an older client and is ignored, as
-        // before. Asked to `resume`, any stream replays.
-        let (resume, requested) = match (preview, request.resume) {
-            (_, Some(Resume::Requested(raw))) => (requested_replay(&raw, preview), true),
-            (true, Some(resume)) => {
-                let parsed = match resume {
-                    Resume::LastEventId(raw) => raw.parse::<Cursor>().ok(),
-                    Resume::Cursor(raw) => Some(
-                        raw.parse()
-                            .map_err(|_| StreamError::BadRequest("invalid cursor".to_owned()))?,
-                    ),
-                    Resume::Requested(_) => None,
-                };
-                let resume = match parsed {
-                    Some(cursor) => Some(ReplayFrom::Cursor {
-                        after: self.check_cursor(cursor, &span).await?,
-                        clamp: false,
-                    }),
-                    None => None,
-                };
-                (resume, false)
-            }
-            _ => (None, false),
-        };
-        if let Some(ReplayFrom::Cursor { after, clamp: true }) = &resume {
-            span.record("cursor_age_ms", now_ms().saturating_sub(after.ms));
+        let resume = request
+            .resume
+            .as_deref()
+            .and_then(|raw| requested_replay(raw, now_ms()));
+        if let Some(from) = &resume {
+            span.record("resume_age_ms", now_ms().saturating_sub(from.since_ms));
         }
         span.record("resumed", resume.is_some());
 
@@ -432,7 +327,7 @@ where
             filters: filters.clone(),
             preview,
             // A stream that asked to resume can replay what it misses.
-            close_when_behind: preview || (requested && resume.is_some()),
+            close_when_behind: preview || resume.is_some(),
         });
         span.record("stream.id", subscription.id);
         crate::metrics::metrics().open_streams.add(1, &[]);
@@ -451,7 +346,7 @@ where
             limit_keys,
             transport,
             last_sent: None,
-            replayed_to: None,
+            replayed_through: None,
             coalescing: HashMap::new(),
             delivered: 0,
             opened: Instant::now(),
@@ -473,8 +368,8 @@ enum Stop {
     Closed(CloseReason),
 }
 
-struct StreamTask<A, T, C, G, L, P, Lim> {
-    service: StreamService<A, T, C, G, L, P, Lim>,
+struct StreamTask<A, T, C, G, P, Lim> {
+    service: StreamService<A, T, C, G, P, Lim>,
     id: StreamId,
     principal: Arc<StreamPrincipal>,
     scope: WebhookScope,
@@ -487,24 +382,22 @@ struct StreamTask<A, T, C, G, L, P, Lim> {
     lease_holder: String,
     limit_keys: Vec<LimitKey>,
     transport: mpsc::Sender<StreamItem>,
-    /// The highest cursor sent: the SSE id of the last event, and where a
-    /// lagged client resumes.
-    last_sent: Option<Cursor>,
-    /// The last log entry the replay read, sent or not: live entries up to
-    /// it are skipped.
-    replayed_to: Option<Cursor>,
+    /// The broker id of the last event sent: where a lagged client resumes.
+    last_sent: Option<String>,
+    /// The last feed sequence the replay considered, sent or not: live
+    /// deliveries up to it are skipped.
+    replayed_through: Option<FeedSeq>,
     coalescing: HashMap<(String, String), Coalescing>,
     delivered: u64,
     opened: Instant,
 }
 
-impl<A, T, C, G, L, P, Lim> StreamTask<A, T, C, G, L, P, Lim>
+impl<A, T, C, G, P, Lim> StreamTask<A, T, C, G, P, Lim>
 where
     A: AccessDirectory,
     T: TeamDirectory,
     C: ContactDirectory,
     G: GithubClaims,
-    L: EventLog,
     P: PreviewFlag,
     Lim: StreamLimiter,
 {
@@ -529,10 +422,10 @@ where
         {
             return stop;
         }
-        // Live events at or before what the client already has (its cursor,
-        // or what the replay read) are skipped: the tail can still be handing
-        // out entries older than the replay's last read.
-        let replayed_through = self.last_sent.max(self.replayed_to);
+        // Live events the replay already considered are skipped: the
+        // fan-out can still be handing out events the feed kept before the
+        // replay read it.
+        let replayed_through = self.replayed_through;
 
         let mut revalidate = tokio::time::interval_at(
             tokio::time::Instant::now() + REVALIDATE_INTERVAL,
@@ -561,7 +454,7 @@ where
                         }
                         Some(Fed::Event(delivery)) => delivery,
                     };
-                    if replayed_through.is_some_and(|through| delivery.cursor <= through) {
+                    if replayed_through.is_some_and(|through| delivery.seq <= through) {
                         continue;
                     }
                     if let Err(stop) = self.offer(delivery, closed).await {
@@ -582,69 +475,33 @@ where
         }
     }
 
-    /// Replay the log from `from`, resolving access at replay time.
+    /// Replay the feed's events from `from`, resolving access at replay
+    /// time.
     async fn replay(
         &mut self,
         from: ReplayFrom,
         closed: &mut oneshot::Receiver<CloseReason>,
     ) -> Result<(), Stop> {
-        let (mut after, clamp, minted) = match from {
-            ReplayFrom::Cursor { after, clamp } => (after, clamp, None),
-            ReplayFrom::Minted { since_ms, event_id } => (
-                before(Cursor::floor_at(since_ms)),
-                true,
-                Some((since_ms, event_id)),
-            ),
-        };
-        self.replayed_to = Some(after);
-        loop {
-            match self.service.log.retained_floor().await {
-                // Asked to resume, a client gets what is retained.
-                Ok(floor) if after < floor && clamp => after = before(floor),
-                Ok(floor) if after < floor => return Err(Stop::Closed(CloseReason::Reset)),
-                Ok(_) => {}
-                Err(error) => {
-                    tracing::warn!(error = ?error, stream.id = self.id, "failed to read the replay window");
-                    return Err(Stop::Closed(CloseReason::Lagged));
-                }
-            }
-            let page = match self.service.log.read_after(after, REPLAY_PAGE).await {
-                Ok(page) => page,
-                Err(error) => {
-                    tracing::warn!(error = ?error, stream.id = self.id, "failed to replay the public event log");
-                    return Err(Stop::Closed(CloseReason::Lagged));
-                }
-            };
-            for entry in page.entries {
-                self.replayed_to = self.replayed_to.max(Some(entry.cursor));
-                if let Some((since_ms, event_id)) = &minted
-                    && !minted_since(&entry, *since_ms, event_id)
-                {
-                    continue;
-                }
-                if let Some(delivery) = self.replayable(entry).await? {
-                    self.offer(delivery, closed).await?;
-                }
-            }
-            match page.last {
-                Some(last) if page.full => after = last,
-                _ => return Ok(()),
+        let replay = self
+            .service
+            .feed
+            .since(from.since_ms, &from.event_id, now_ms());
+        self.replayed_through = Some(replay.through);
+        for entry in replay.entries {
+            if let Some(delivery) = self.replayable(&entry).await? {
+                self.offer(delivery, closed).await?;
             }
         }
+        Ok(())
     }
 
-    /// A replayed entry, if this stream may receive it now.
-    async fn replayable(&self, entry: LogEntry) -> Result<Option<Delivery>, Stop> {
-        let trace = (self.traced && entry.record.publisher_traced)
-            .then(|| entry.span.context())
-            .filter(has_span);
-        let Some(public) = entry.record.event else {
-            return Ok(None);
-        };
+    /// A replayed event, if this stream may receive it now.
+    async fn replayable(&self, entry: &FeedEntry) -> Result<Option<Delivery>, Stop> {
+        let trace = entry.trace.clone().filter(|_| self.traced).filter(has_span);
         let subject = FilterSubject {
-            event_name: &public.event.event_name,
-            entity_type: &public.event.entity_type,
-            entity_id: &public.event.entity_id,
+            event_name: &entry.event.event_name,
+            entity_type: &entry.event.entity_type,
+            entity_id: &entry.event.entity_id,
         };
         if !filters::any_accepts(
             &self.filters,
@@ -653,7 +510,7 @@ where
         ) {
             return Ok(None);
         }
-        if !eligible(&self.principal, self.preview, &public.event, public.stage) {
+        if !eligible(&self.principal, self.preview, &entry.event, entry.stage) {
             return Ok(None);
         }
         let candidate = Candidate {
@@ -664,21 +521,21 @@ where
         let admitted = match self
             .service
             .resolver
-            .resolve_retrying(&public.audience, &[candidate])
+            .resolve_retrying(&entry.audience, &[candidate])
             .await
         {
             Ok(resolution) => resolution.admitted.first().copied().unwrap_or(false),
             Err(error) => {
                 // As at fan-out: never continue past an event the stream may
-                // have missed. It closes as lagged, before this entry, so a
+                // have missed. It closes as lagged, before this event, so a
                 // resuming client replays it.
                 tracing::error!(error = ?error, stream.id = self.id, "failed to resolve access during replay; closing the stream");
                 return Err(Stop::Closed(CloseReason::Lagged));
             }
         };
         Ok(admitted.then(|| Delivery {
-            cursor: entry.cursor,
-            event: Arc::new(public.event),
+            seq: entry.seq,
+            event: entry.event.clone(),
             trace,
         }))
     }
@@ -728,7 +585,7 @@ where
             }
             false
         });
-        due.sort_by_key(|delivery| delivery.cursor);
+        due.sort_by_key(|delivery| delivery.seq);
         for delivery in due {
             self.send(delivery, closed).await?;
         }
@@ -740,29 +597,17 @@ where
         delivery: Delivery,
         closed: &mut oneshot::Receiver<CloseReason>,
     ) -> Result<(), Stop> {
-        // A coalesced event can trail newer ones, so the highest cursor sent
-        // is not always a safe place to resume: the SSE id is the resume
-        // point (see `resume_point`), and resuming from it never skips an
-        // event still held for its window.
-        let cursor = self
-            .last_sent
-            .map_or(delivery.cursor, |last| last.max(delivery.cursor));
-        let id = if self.preview {
-            self.resume_point(cursor).to_string()
-        } else {
-            delivery.event.event_id.clone()
-        };
+        let id = delivery.event.event_id.clone();
         let traceparent = match &delivery.trace {
             Some(parent) if self.traced => delivery_traceparent(&delivery.event, parent),
             _ => None,
         };
         let item = StreamItem::Event {
-            id,
             event: delivery.event,
             traceparent,
         };
         self.transmit(item, closed).await?;
-        self.last_sent = Some(cursor);
+        self.last_sent = Some(id);
         self.delivered += 1;
         Ok(())
     }
@@ -778,16 +623,6 @@ where
             reason = &mut *closed => Err(Stop::Closed(reason.unwrap_or(CloseReason::Shutdown))),
             sent = self.transport.send(item) => sent.map_err(|_| Stop::Closed(CloseReason::Client)),
         }
-    }
-
-    /// Where a client that has seen everything through `sent` resumes: just
-    /// before the oldest event still held in a coalescing window, if any.
-    fn resume_point(&self, sent: Cursor) -> Cursor {
-        self.coalescing
-            .values()
-            .filter_map(|coalescing| coalescing.pending.as_ref())
-            .map(|pending| before(pending.cursor))
-            .fold(sent, Cursor::min)
     }
 
     async fn revalidate(&mut self) -> Result<(), Stop> {
@@ -847,11 +682,7 @@ where
         let control = match reason {
             CloseReason::Client | CloseReason::Shutdown => None,
             CloseReason::Lagged => Some(ControlEvent::Lagged {
-                cursor: self
-                    .preview
-                    .then_some(self.last_sent)
-                    .flatten()
-                    .map(|cursor| self.resume_point(cursor).to_string()),
+                last_event_id: self.last_sent.clone(),
             }),
             CloseReason::Revoked => Some(ControlEvent::Revoked {
                 reason: "credential",
@@ -859,7 +690,6 @@ where
             CloseReason::BotDeleted => Some(ControlEvent::Revoked {
                 reason: "bot_deleted",
             }),
-            CloseReason::Reset => Some(ControlEvent::Reset),
         };
         if let Some(control) = control {
             // Best effort: a client too slow to drain its buffer may not get
@@ -880,29 +710,11 @@ where
     }
 }
 
-/// Whether a context carries a span to continue: an entry appended without
-/// a trace has none, and its delivery gets no `traceparent`.
+/// Whether a context carries a span to continue: a record consumed without a
+/// trace has none, and its delivery gets no `traceparent`.
 pub(crate) fn has_span(context: &opentelemetry::Context) -> bool {
     use opentelemetry::trace::TraceContextExt as _;
     context.span().span_context().is_valid()
-}
-
-/// Whether a replayed entry was minted at or after `since_ms` and is not the
-/// event the client named: by when the event was minted, not where it sits in
-/// the log, since writers append partitions in their own order. An event id
-/// that is not a UUIDv7 goes by its append time.
-fn minted_since(entry: &LogEntry, since_ms: u64, event_id: &str) -> bool {
-    let Some(public) = &entry.record.event else {
-        return false;
-    };
-    if public.event.event_id == event_id {
-        return false;
-    }
-    let minted = Uuid::parse_str(&public.event.event_id)
-        .ok()
-        .and_then(uuid_v7_ms)
-        .unwrap_or(entry.cursor.ms);
-    minted >= since_ms
 }
 
 /// Opens this delivery's `webhook.stream.deliver` span as a child of the
@@ -939,20 +751,6 @@ async fn sleep_until(deadline: Option<tokio::time::Instant>) {
     match deadline {
         Some(deadline) => tokio::time::sleep_until(deadline).await,
         None => std::future::pending().await,
-    }
-}
-
-/// The cursor just before `cursor`.
-fn before(cursor: Cursor) -> Cursor {
-    match cursor.seq {
-        0 => Cursor {
-            ms: cursor.ms.saturating_sub(1),
-            seq: u64::MAX,
-        },
-        seq => Cursor {
-            ms: cursor.ms,
-            seq: seq - 1,
-        },
     }
 }
 

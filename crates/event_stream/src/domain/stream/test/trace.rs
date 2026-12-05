@@ -2,8 +2,6 @@
 //! trace; nobody else's do.
 
 use super::*;
-use crate::domain::stream::Resume;
-use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 const SENDER_TRACE: &str = "0af7651916cd43dd8448eb211c80319c";
 const SENDER_SPAN: &str = "b7ad6b7169203331";
@@ -42,9 +40,9 @@ fn sender_trace() -> (
     (exporter, guard, sender)
 }
 
-/// A live and a resuming stream around one event appended under `sender`;
-/// the `traceparent` each delivery carried. `publisher_traced` says whether
-/// the broker record carried the publisher's trace.
+/// A live and a resuming stream around one event consumed from a record
+/// that carried `sender`'s trace when `publisher_traced`; the `traceparent`
+/// each delivery carried.
 async fn delivered_traceparents(
     agent: bool,
     sender: opentelemetry::Context,
@@ -63,31 +61,23 @@ async fn delivered_traceparents(
         )
         .await
         .unwrap();
-    let span = tracing::info_span!("events.log.receive");
-    let _ = span.set_parent(sender);
-    let cursor = harness.next_cursor();
     harness
-        .publish_at(
-            cursor,
-            LogRecord {
-                publisher_traced,
-                ..doc_event("document.updated")
-            },
-            span,
+        .publish_traced(
+            doc_event("document.updated"),
+            publisher_traced.then_some(sender),
         )
         .await;
+    let before = uuid::Uuid::new_v7(uuid::Timestamp::from_unix(
+        uuid::NoContext,
+        now_ms() / 1_000 - 1,
+        0,
+    ));
     let mut resumed = harness
-        .open_resuming(
+        .open(
             person(&reader),
             WebhookScope::User,
             filter(&["document.updated"]),
-            Some(Resume::Cursor(
-                Cursor {
-                    ms: cursor.ms - 1,
-                    seq: 0,
-                }
-                .to_string(),
-            )),
+            Some(before.to_string()),
         )
         .await
         .unwrap();
@@ -141,8 +131,8 @@ async fn any_other_subscriber_never_gets_the_publishers_trace() {
     );
 }
 
-/// An entry whose broker record had no publisher trace carries the writer's
-/// own context: an agent teammate gets no `traceparent` from it.
+/// An event whose broker record had no publisher trace gives an agent
+/// teammate no `traceparent`.
 #[tokio::test]
 async fn an_agent_teammate_gets_no_trace_the_publisher_did_not_send() {
     let (exporter, _guard, writer) = sender_trace();
