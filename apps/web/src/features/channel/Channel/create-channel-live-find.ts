@@ -138,8 +138,10 @@ export type ChannelLiveFindCapabilities = {
   repliesVersion: Accessor<number>;
   /** Warms a thread's replies before a step opens it. */
   prefetchThread: (threadId: string) => void;
-  /** Warms the messages around one before a step loads them. */
+  /** Loads the messages around one before a step moves to them. */
   prefetchAround: (messageId: string) => Promise<void>;
+  /** Stops loading the messages around one. */
+  cancelAround: (messageId: string) => void;
 };
 
 export type ChannelLiveFindOptions = {
@@ -251,6 +253,15 @@ export function createChannelLiveFindWith(
   let retryFailedNames = () => {};
   let loadedOnly: Accessor<number> = () => 0;
   let afterStep = () => {};
+  /** Moves to a match whose window is loaded, waiting for it to render. */
+  const goTo = (hit: ChannelFindHit) => {
+    if (hit.threadId) options.goToMessage(hit.threadId, hit.messageId);
+    else options.goToMessage(hit.messageId);
+    waitForRender(hit.messageId);
+  };
+  let revealToken = 0;
+  /** The window a step is loading before it moves, while it is. */
+  let loadingAround: string | undefined;
   let atKnownEnd = () => false;
   let pendingStep = false;
 
@@ -259,12 +270,14 @@ export function createChannelLiveFindWith(
   const [revealing, setRevealing] = createSignal(false);
   let stopWaiting: (() => void) | undefined;
   const waitForRender = (messageId: string) => {
-    stopWaiting?.();
     const selector = `[data-message-id="${messageId}"]`;
     // The list can be replaced while a window loads, so each check reads
     // the list on screen now.
     const rendered = () => !!options.root()?.querySelector(selector);
-    if (!options.root() || rendered()) return;
+    if (!options.root() || rendered()) {
+      setRevealing(false);
+      return;
+    }
     setRevealing(true);
     const observer = new MutationObserver(() => {
       if (rendered()) done();
@@ -579,23 +592,44 @@ export function createChannelLiveFindWith(
         wrapPrevious: () => !serverPending() && serverComplete(),
         wrapNext: () => !serverPending() && serverComplete(),
         navigate: (hit) => {
+          const aroundId = hit.threadId ?? hit.messageId;
+          const loaded = options.isMessageLoaded(aroundId);
           const interaction = beginInteraction('find.reveal', {
             attributes: {
               'view.kind': 'channel',
               'channel.id': options.channelId(),
               'match.kind': hit.threadId ? 'reply' : 'message',
-              'match.loaded': options.isMessageLoaded(
-                hit.threadId ?? hit.messageId
-              ),
+              'match.loaded': loaded,
             },
           });
-          try {
-            if (hit.threadId) options.goToMessage(hit.threadId, hit.messageId);
-            else options.goToMessage(hit.messageId);
-          } finally {
-            interaction.end();
+          const reveal = ++revealToken;
+          stopWaiting?.();
+          if (loaded) {
+            try {
+              goTo(hit);
+            } finally {
+              interaction.end();
+            }
+            return;
           }
-          waitForRender(hit.messageId);
+          // A match outside the loaded window: its window loads first, with
+          // the bar showing it, so the channel moves once, to a window that
+          // is ready, and Escape can stop it before anything moves.
+          setRevealing(true);
+          loadingAround = aroundId;
+          fireAndForget(
+            (async () => {
+              try {
+                await capabilities.prefetchAround(aroundId);
+              } finally {
+                interaction.end();
+              }
+              if (reveal !== revealToken || !controller.isOpen()) return;
+              loadingAround = undefined;
+              goTo(hit);
+            })(),
+            'channel-find'
+          );
         },
       };
     },
@@ -629,8 +663,12 @@ export function createChannelLiveFindWith(
   }
   const close = () => {
     pendingStep = false;
-    if (revealing()) options.cancelReveal?.();
+    revealToken += 1;
+    if (loadingAround) capabilities.cancelAround(loadingAround);
+    else if (revealing()) options.cancelReveal?.();
+    loadingAround = undefined;
     stopWaiting?.();
+    setRevealing(false);
     controller.close();
   };
   const open = () => {
@@ -830,6 +868,10 @@ export function createChannelLiveFind(
         queryClient.prefetchInfiniteQuery(
           messageTimelineQueryOptions(parent(), messageId)
         ),
+      cancelAround: (messageId) =>
+        queryClient.cancelQueries({
+          queryKey: messageTimelineQueryOptions(parent(), messageId).queryKey,
+        }),
     },
     options
   );

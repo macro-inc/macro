@@ -56,17 +56,13 @@ const p95 = (samples: number[]) => {
 };
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** The active match's position in a count such as "51 of 6061". */
-const position = (count: string | undefined) =>
-  Number(count?.split(' of ')[0] ?? Number.NaN);
-
-/** The steps that crossed into a page of matches read on the way. */
-const boundaryWaits = (steps: { ms: number; count?: string }[]) =>
+/**
+ * The steps that crossed into a page of matches read on the way: step `i`
+ * lands on match `i + first`.
+ */
+const boundaryWaits = (steps: { ms: number }[], first = 1) =>
   steps
-    .filter((s) => {
-      const at = position(s.count);
-      return at > 1 && at % SEARCH_PAGE === 1;
-    })
+    .filter((_, i) => i + first > 1 && (i + first) % SEARCH_PAGE === 1)
     .map((s) => s.ms);
 
 const stalls = (steps: { ms: number; count?: string }[]) =>
@@ -334,7 +330,7 @@ test('S1 open, S2 typing a common term, S3 typing fast and S5 no matches', async
     const fastStart = log.length;
     await openFind(page);
     await page.keyboard.press('Control+a');
-    const fast = `common${(run + 7) % 33}`.padEnd(8, '0').slice(0, 8);
+    const fast = `burst${String(run).padStart(3, '0')}`;
     await typeTerm(page, fast, 75);
     await page.waitForTimeout(900);
     const fastSearches = searches(log, fastStart);
@@ -423,8 +419,17 @@ test('S6 stepping forward through 500 matches pages one at a time', async ({
   const start = log.length;
   const steps: { ms: number; count?: string }[] = [];
   let inFlightMax = 0;
-  for (let i = 0; i < 500; i++) {
-    steps.push(await step(page, 'Enter'));
+  const total = Number(process.env.CHANNEL_FIND_S6_STEPS ?? 500);
+  const slow: { at?: string; ms: number; searchesSoFar: number }[] = [];
+  for (let i = 0; i < total; i++) {
+    const taken = await step(page, 'Enter');
+    steps.push(taken);
+    if (taken.ms > 300)
+      slow.push({
+        at: taken.count,
+        ms: round(taken.ms),
+        searchesSoFar: searches(log, start).length,
+      });
     const open = searches(log).filter(
       (entry) => !entry.finishedAt && !entry.aborted
     ).length;
@@ -435,7 +440,7 @@ test('S6 stepping forward through 500 matches pages one at a time', async ({
   const waits = steps.map((s) => s.ms).filter((ms) => !Number.isNaN(ms));
   const atBoundary = boundaryWaits(steps);
   record('S6', {
-    steps: 500,
+    steps: total,
     pageRequests: firstAndPaged,
     expected: Math.ceil(500 / SEARCH_PAGE),
     maxPagesInFlight: inFlightMax,
@@ -444,6 +449,8 @@ test('S6 stepping forward through 500 matches pages one at a time', async ({
     budgetMs: 300,
     stepWaitMsP95: round(p95(waits)),
     windowsLoaded: timelines(log, start).length,
+    stepsOver300Ms: slow.length,
+    slowestSteps: [...slow].sort((a, b) => b.ms - a.ms).slice(0, 8),
     stalls: stalls(steps),
   });
   expect.soft(Math.max(0, ...atBoundary)).toBeLessThanOrEqual(300);
@@ -468,7 +475,7 @@ test('S7 stepping older with Up pages the same way and wraps only when done', as
   const start = log.length;
   const steps: { ms: number; count?: string }[] = [];
   for (let i = 0; i < 120; i++) steps.push(await step(page, 'ArrowUp'));
-  const atBoundary = boundaryWaits(steps);
+  const atBoundary = boundaryWaits(steps, 2);
   // The first page was read by typing; the steps read the rest.
   const pageRequests = 1 + searches(log, start).length;
   record('S7', {
@@ -493,6 +500,7 @@ test('S8 a single match six months back: one page, one window, Escape stops it',
   const log = await openChannel(page);
   const reaches: number[] = [];
   const pageCounts: number[] = [];
+  const windows: number[] = [];
   for (let run = 0; run < RUNS; run++) {
     const start = log.length;
     await openFind(page);
@@ -503,7 +511,9 @@ test('S8 a single match six months back: one page, one window, Escape stops it',
     const { ms, count } = await step(page, 'Enter');
     expect(count).toBe('1 of 1');
     reaches.push(ms);
-    expect(timelines(log, start).filter((t) => t.around)).toHaveLength(1);
+    // One window around it, or none when an earlier run left it cached.
+    windows.push(timelines(log, start).filter((t) => t.around).length);
+    expect(windows.at(-1)).toBeLessThanOrEqual(1);
     await closeFind(page);
     // Back to the latest messages for the next run.
     await focusList(page);
@@ -521,9 +531,10 @@ test('S8 a single match six months back: one page, one window, Escape stops it',
     .first()
     .getAttribute('data-message-id');
   await slowPage.keyboard.press('Enter');
+  // The bar shows the window loading; the channel has not moved.
   await expect(
-    slowPage.locator('[data-find-count] [aria-hidden="true"]')
-  ).toHaveCount(1);
+    slowPage.locator('[data-find-count] > [aria-hidden="true"]')
+  ).toBeVisible({ timeout: 2000 });
   await slowPage.keyboard.press('Escape');
   await slowPage.waitForTimeout(3500);
   expect(
@@ -536,6 +547,7 @@ test('S8 a single match six months back: one page, one window, Escape stops it',
   record('S8', {
     runs: RUNS,
     pageRequests: [...new Set(pageCounts)],
+    windowsPerJump: [...new Set(windows)],
     enterToMatchMsP95: round(p95(reaches)),
     budgetMs: 500,
     progressInFindBar: true,

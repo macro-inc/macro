@@ -95,7 +95,12 @@ function mount(
   client: QueryClient,
   timelineKey: readonly unknown[],
   server: ServerData = {},
-  entities: ChannelFindEntity[] = []
+  entities: ChannelFindEntity[] = [],
+  windows: {
+    loaded?: boolean;
+    prefetchAround?: (id: string) => Promise<void>;
+    cancelAround?: (id: string) => void;
+  } = {}
 ) {
   const goToMessage = vi.fn();
   const focusMessageList = vi.fn();
@@ -162,7 +167,8 @@ function mount(
         cachedReplies: () => undefined,
         repliesVersion: () => 0,
         prefetchThread: () => {},
-        prefetchAround: async () => {},
+        prefetchAround: windows.prefetchAround ?? (async () => {}),
+        cancelAround: windows.cancelAround ?? (() => {}),
       },
       {
         channelId: () => CHANNEL.id,
@@ -172,7 +178,7 @@ function mount(
         loadedMessages: () =>
           client.getQueryData<FindableTimelineMessage[]>(timelineKey) ?? [],
         goToMessage,
-        isMessageLoaded: () => true,
+        isMessageLoaded: () => windows.loaded ?? true,
         root: () => root,
         focusMessageList,
         cancelReveal,
@@ -394,6 +400,60 @@ describe('channel find as you type', () => {
     expect(find.isRevealing?.()).toBe(false);
     expect(find.activeResult()).toBeUndefined();
     expect(harness.focusMessageList).toHaveBeenCalledOnce();
+    harness.dispose();
+  });
+});
+
+describe('a step to a match outside the loaded window', () => {
+  let client: QueryClient;
+  const timelineKey = ['timeline'];
+  beforeEach(() => {
+    client = new QueryClient();
+    client.setQueryData(timelineKey, TIMELINE);
+  });
+  afterEach(() => {
+    client.clear();
+    document.body.innerHTML = '';
+  });
+
+  it('loads its window before moving, shows it loading, and Escape stops it before anything moves', async () => {
+    let finish = () => {};
+    const prefetchAround = vi.fn(
+      () => new Promise<void>((resolve) => (finish = resolve))
+    );
+    const cancelAround = vi.fn();
+    const harness = mount(client, timelineKey, {}, [], {
+      loaded: false,
+      prefetchAround,
+      cancelAround,
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    find.next();
+    expect(prefetchAround).toHaveBeenCalledWith(id(11));
+    expect(find.isRevealing?.()).toBe(true);
+    expect(harness.goToMessage).not.toHaveBeenCalled();
+    find.close();
+    expect(cancelAround).toHaveBeenCalledWith(id(11));
+    finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    // The window arrived after Escape: the channel stays where it was.
+    expect(harness.goToMessage).not.toHaveBeenCalled();
+    expect(find.isRevealing?.()).toBe(false);
+    harness.dispose();
+  });
+
+  it('moves once its window has loaded', async () => {
+    const harness = mount(client, timelineKey, {}, [], { loaded: false });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    find.next();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(harness.goToMessage).toHaveBeenCalledWith(id(11), id(12));
     harness.dispose();
   });
 });

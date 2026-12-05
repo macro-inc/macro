@@ -369,8 +369,17 @@ export function createLiveFindBarController<T>(
   const open = () => {
     if (!isOpen()) {
       focus.remember();
-      selectOnConnect = true;
       setIsOpen(true);
+      // A bar kept mounted while closed has its field already: focus it
+      // once it shows; otherwise as the field connects.
+      const el = inputEl();
+      if (!el) selectOnConnect = true;
+      else
+        queueMicrotask(() => {
+          if (!isOpen() || inputEl() !== el) return;
+          el.focus();
+          el.select();
+        });
       return;
     }
     const el = inputEl();

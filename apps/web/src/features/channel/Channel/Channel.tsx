@@ -813,6 +813,12 @@ export function Channel(props: ChannelProps) {
     cancelReveal: () => targetMessageController.reset(),
   });
   const find = () => (findInViewEnabled() ? liveFind : findBar);
+  // Once opened, the bar stays mounted while closed, so opening it again
+  // shows its field at once instead of building its editor anew.
+  const findBarMounted = createMemo<boolean>(
+    (opened) => opened || liveFind.isOpen(),
+    false
+  );
   // Search, scoped to this channel, on the text find has typed.
   const openSearch = createGlobalSearchOpener('hotkey');
   const findSearchScope = () => {
@@ -1082,9 +1088,12 @@ export function Channel(props: ChannelProps) {
                       data-channel-message-list
                       data-find-highlights
                     >
-                      <Show when={findInViewEnabled() && liveFind.isOpen()}>
+                      <Show when={findInViewEnabled() && findBarMounted()}>
                         <FindBar
-                          class="absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] flex-wrap touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]"
+                          class={cn(
+                            'absolute top-2 right-3 z-10 w-80 max-w-[calc(100%-1.5rem)] flex-wrap touch:top-[calc(var(--mobile-content-inset-top,0)+0.5rem)]',
+                            !liveFind.isOpen() && 'hidden'
+                          )}
                           controller={liveFind}
                           direction="desc"
                         >

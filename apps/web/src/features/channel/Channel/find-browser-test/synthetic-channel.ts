@@ -10,6 +10,7 @@
  * - `alpha` in every message (dense);
  * - `commonK` in every 33rd message, from `K` on (3%, a term per run);
  * - `beta` in every 33rd message (3%);
+ * - `burst000`..`burst099` in every 33rd (3%, eight letters, a term per run);
  * - `delta` in every 1,000th (200 matches, four pages);
  * - `gamma` in every 10,000th (rare: 20 matches);
  * - `omega` only in message 131,400, six months back;
@@ -62,11 +63,18 @@ function parseId(id: string): { index: number; reply: number } | undefined {
 
 const hasReplies = (index: number) => index % 20 === 0;
 
+/** A word per fast-typing run (`burst000`..`burst099`), all in the same 3%. */
+const BURSTS = Array.from(
+  { length: 100 },
+  (_, k) => `burst${String(k).padStart(3, '0')}`
+);
+
 function words(index: number, reply: number): string[] {
   const list = ['alpha', `message ${index}${reply ? ` reply ${reply}` : ''}`];
   // Replies carry their own word; the densities below count roots.
   if (reply) return [...list, 'replyword'];
   if (index % 33 === 0) list.push('beta', 'slowterm');
+  if (index % 33 === 5) list.push(...BURSTS);
   for (let k = 0; k < 33; k++) if (index % 33 === k) list.push(`common${k}`);
   if (index % 1000 === 500) list.push('delta');
   if (index % 10_000 === 5000) list.push('gamma');
