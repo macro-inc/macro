@@ -1,0 +1,22 @@
+[package]
+edition = "2024"
+name = "teammate_guest_protocol"
+publish = false
+version = "0.1.0"
+
+[features]
+default = []
+# OpenAPI schemas for the types the harness's admin API also shows.
+schema = ["dep:utoipa"]
+
+[dependencies]
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -444,6 +444,18 @@ pub async fn run() -> anyhow::Result<()> {
             admission.clone(),
         ),
     );
+    let reply_writer = Arc::new(email_reply_writer::domain::ReplyWriterService::new(
+        email_reply_writer::outbound::AgentReplyModel::new(recorder.clone()),
+        email_reply_writer::domain::ModelCatalog {
+            free: chat::domain::models::FREE_MODEL,
+            offered: chat::domain::models::model_access::CHAT_MODELS,
+            current: chat::domain::models::model_access::current_model,
+        },
+        Arc::new(scheduling::EntitlementPlans(
+            ai_billing::composition::pg_entitlement_source(pool.clone()),
+        )),
+        admission.clone(),
+    ));
     let lifecycle_publisher = Arc::new(BrokerLifecyclePublisher::new(broker.clone()));
     // Shared with every replica: runtime command forwarding, model probes,
     // and the agent session log stream.
@@ -2672,6 +2684,12 @@ pub async fn run() -> anyhow::Result<()> {
                     ),
                 ),
             )
+            .with_email_reply(email_reply_writer::inbound::reply_writer_router(
+                email_reply_writer::inbound::ReplyWriterRouterState::new(
+                    reply_writer,
+                    MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                ),
+            ))
             .with_scheduling(scheduling_router)
             .with_preview(preview_router)
             .with_agent_git(agent_git_router)

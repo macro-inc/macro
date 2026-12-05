@@ -525,3 +525,122 @@ fn the_image_is_built_only_after_the_teammate_checks_pass_at_its_commit() {
         .expect("runs the teammate check");
     assert!(image_checkout < check);
 }
+
+/// Runs the cache push in `root` against a `nix` stand-in: the store holds
+/// `before` before the build and `after` after it, `built` of them were built
+/// here (the rest substituted), and `nix copy` logs what it was given.
+fn push(before: &[&str], after: &[&str], built: &[&str], image: Option<&str>) -> String {
+    let temp = tempfile::tempdir().expect("fixture directory");
+    let root = temp.path().join("checkout");
+    let bin = temp.path().join("bin");
+    let runner = temp.path().join("runner");
+    for directory in [&root, &bin, &runner] {
+        std::fs::create_dir_all(directory).expect("fixture directory");
+    }
+    std::fs::write(runner.join("store-before"), before.join("\n") + "\n").expect("snapshot");
+    if let Some(image) = image {
+        std::os::unix::fs::symlink(image, root.join("result-image")).expect("image link");
+    }
+    let info: serde_json::Map<String, serde_json::Value> = after
+        .iter()
+        .map(|path| {
+            (
+                (*path).to_owned(),
+                serde_json::json!({ "ultimate": built.contains(path) }),
+            )
+        })
+        .collect();
+    std::fs::write(
+        temp.path().join("path-info.json"),
+        serde_json::Value::Object(info).to_string(),
+    )
+    .expect("path info");
+    std::fs::write(temp.path().join("store-after"), after.join("\n") + "\n").expect("store");
+    stub(
+        &bin,
+        "nix",
+        r#"case "$1 $2" in
+  "path-info --all") cat "$STUB_DIR/store-after" ;;
+  "path-info --json") cat >/dev/null; cat "$STUB_DIR/path-info.json" ;;
+  "copy --stdin") cat > "$STUB_DIR/copied"; printf '%s\n' "$4" > "$STUB_DIR/copied-to" ;;
+  *) exit 3 ;;
+esac"#,
+    );
+    stub(&bin, "realpath", r#"readlink "$2""#);
+    let output = std::process::Command::new("bash")
+        .args([
+            "-c",
+            "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
+        ])
+        .current_dir(&root)
+        .env("STUB_BIN", &bin)
+        .env("STUB_DIR", temp.path())
+        .env(
+            "STUB_SCRIPT",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src/workflows/scripts/firecracker_image_cache_push.sh"),
+        )
+        .env("RUNNER_TEMP", &runner)
+        .env("NIX_CACHE_URL", "s3://macro-nix-cache?region=us-east-1")
+        .env("NIX_CACHE_SIGNING_KEY", "cache-key:secret")
+        .output()
+        .expect("run the push script");
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        !runner.join("nix-cache-signing-key").exists(),
+        "the key is removed"
+    );
+    std::fs::read_to_string(temp.path().join("copied")).unwrap_or_default()
+}
+
+#[test]
+fn the_cache_push_sends_only_what_the_build_built_and_never_the_image() {
+    let copied = push(
+        &["/nix/store/a-old"],
+        &[
+            "/nix/store/a-old",
+            "/nix/store/b-substituted",
+            "/nix/store/c-built",
+            "/nix/store/d-image",
+        ],
+        &["/nix/store/c-built", "/nix/store/d-image"],
+        Some("/nix/store/d-image"),
+    );
+
+    assert_eq!(copied, "/nix/store/c-built\n");
+}
+
+#[test]
+fn the_cache_push_after_a_cancelled_build_sends_what_it_finished() {
+    // No image link: the build never finished.
+    let copied = push(
+        &[],
+        &["/nix/store/c-built", "/nix/store/e-built"],
+        &["/nix/store/c-built", "/nix/store/e-built"],
+        None,
+    );
+
+    assert_eq!(copied, "/nix/store/c-built\n/nix/store/e-built\n");
+}
+
+#[test]
+fn the_build_job_pushes_to_the_nix_cache_even_when_its_build_fails() {
+    let yaml = super::firecracker_image_rollout()
+        .to_string()
+        .expect("render rollout workflow");
+    let workflow: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("parse rollout workflow");
+    let steps = workflow["jobs"]["build"]["steps"]
+        .as_sequence()
+        .expect("build steps");
+    let position = |name: &str| {
+        steps
+            .iter()
+            .position(|step| step["name"].as_str() == Some(name))
+            .unwrap_or_else(|| panic!("{name}"))
+    };
+    let snapshot = position("Record the store before the build");
+    let build = position("Build, hash and publish the image");
+    let push = position("Push what the build built to the nix cache");
+    assert!(snapshot < build && build < push);
+    assert_eq!(steps[push]["if"].as_str(), Some("always()"));
+}
