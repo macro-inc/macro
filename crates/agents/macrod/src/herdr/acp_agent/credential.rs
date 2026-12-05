@@ -28,7 +28,7 @@ use {
 
 use super::{Adapter, Live, RpcError, Session, TuiAgent, agent_name, lock};
 use crate::herdr::cli::HerdrCli;
-use crate::herdr::store::write_private;
+use crate::private_file;
 
 #[cfg(test)]
 mod test;
@@ -59,7 +59,7 @@ fn write_launch(store: &Path, session: &str, servers: &[Value]) -> std::io::Resu
         .recursive(true)
         .mode(0o700)
         .create(path.parent().unwrap_or(store))?;
-    write_private(&path, Value::Array(servers.to_vec()).to_string().as_bytes())
+    private_file::write(&path, Value::Array(servers.to_vec()).to_string().as_bytes())
 }
 
 /// The token the session's agent was last launched with, if it had one.

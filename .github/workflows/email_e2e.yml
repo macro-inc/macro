@@ -2941,7 +2941,10 @@ jobs:
           // told about its stream: the workflow's runs on the same branch for the same
           // event (the pushes, or the sweep). A red run posts the failure when the
           // channel shows the stream passing; a green run posts that it passes again
-          // when the channel shows it failing; any other run posts nothing. Pushes and
+          // when the channel shows it failing; any other run posts nothing. A channel
+          // told only of failures (EMAIL_E2E_ALERT_POSTS_RECOVERY=false, Macro Alerts)
+          // gets no recovery post: the green run writes it to the job summary and still
+          // records the stream passing, and the failure post links the workflow's runs. Pushes and
           // the sweep are apart because only the sweep runs the tests kept for known
           // bugs: one of those that passes would otherwise turn the stream red at every
           // sweep and green at the next push.
@@ -2982,6 +2985,7 @@ jobs:
           // job summary.
 
           import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+          import { basename } from 'node:path';
 
           /**
            * Conclusions of a finished job that mean it failed. A cancelled job counts:
@@ -3081,6 +3085,11 @@ jobs:
             runUrl: string;
             /** The page "What to do" opens, a path in the repository; WHAT_TO_DO by default. */
             whatToDo?: string;
+            /**
+             * The workflow's runs on the branch, set when the channel is not told of
+             * recoveries: a failure links it so nobody waits for a "passes again" post.
+             */
+            runsUrl?: string;
           };
 
           /** A commit between the last pass and the failing run. */
@@ -3507,6 +3516,9 @@ jobs:
                 lines.push(changesLine(context, changes.commits, changes.total));
               }
             }
+            if (context.runsUrl) {
+              lines.push(`No message follows when it passes again: [its runs on ${context.branch}](${context.runsUrl}) show the current status.`);
+            }
             lines.push(
               `[Run](${context.runUrl}) · [What to do](${context.repoUrl}/blob/main/${context.whatToDo ?? WHAT_TO_DO})`,
             );
@@ -3622,9 +3634,18 @@ jobs:
             return (await github(`/repos/${repo}/actions/runs/${run}/jobs?filter=${filter}&per_page=100`)).jobs;
           }
 
+          /** A message as a Markdown quote, for the job summary. */
+          const quote = (message: string) =>
+            message
+              .split('\n')
+              .map((line) => `> ${line}`)
+              .join('\n');
+
           export async function main() {
             const repo = env('GITHUB_REPOSITORY');
             const id = Number(env('GITHUB_RUN_ID'));
+            // `false` for a channel told only of failures: a recovery goes to the job summary.
+            const postsRecovery = env('EMAIL_E2E_ALERT_POSTS_RECOVERY') === 'true';
             const names: Names = {
               job: env('EMAIL_E2E_ALERT_JOB'),
               post: env('EMAIL_E2E_ALERT_POST_STEP'),
@@ -3654,6 +3675,9 @@ jobs:
               repoUrl: `${env('GITHUB_SERVER_URL')}/${repo}`,
               runUrl: run.html_url,
               whatToDo: process.env.EMAIL_E2E_ALERT_WHAT_TO_DO || undefined,
+              runsUrl: postsRecovery
+                ? undefined
+                : `${env('GITHUB_SERVER_URL')}/${repo}/actions/workflows/${basename(run.path)}?query=${encodeURIComponent(`branch:${run.head_branch}`)}`,
             };
             // A workflow that works out the last pass itself (Main Tests' base job,
             // which checks that the commit descends from it) names it, so the alert
@@ -3670,6 +3694,10 @@ jobs:
             if (decision.post === null) {
               summary = `Nothing posted to Macro Alerts: ${decision.why}.`;
               outputs.push('post=false');
+            } else if (decision.post === 'recovery' && !postsRecovery) {
+              // The channel keeps one message per failure; the recovery stays here.
+              summary = `Nothing posted to Macro Alerts, which is told of failures only:\n\n${quote(recoveryMessage(context, decision.failingSince))}`;
+              outputs.push('post=false');
             } else {
               const lastGreen = decision.post === 'failure' ? decision.lastGreen : null;
               const changes =
@@ -3682,10 +3710,7 @@ jobs:
                   : recoveryMessage(context, decision.failingSince);
               writeFileSync(env('EMAIL_E2E_ALERT_MESSAGE'), message);
               outputs.push('post=true');
-              summary = `Posting to Macro Alerts:\n\n${message
-                .split('\n')
-                .map((line) => `> ${line}`)
-                .join('\n')}`;
+              summary = `Posting to Macro Alerts:\n\n${quote(message)}`;
             }
             appendFileSync(env('GITHUB_OUTPUT'), `${outputs.join('\n')}\n`);
             console.log(summary);
@@ -3703,6 +3728,7 @@ jobs:
           EMAIL_E2E_ALERT_POST_STEP: post to Macro Alerts
           EMAIL_E2E_ALERT_FAILING_STEP: the channel shows it failing
           EMAIL_E2E_ALERT_PASSING_STEP: the channel shows it passing
+          EMAIL_E2E_ALERT_POSTS_RECOVERY: 'false'
       - name: post to Macro Alerts
         if: steps.decide.outputs.post == 'true'
         run: |

@@ -92,8 +92,8 @@ uses the pull requests' caches (`sccache-ci`, `web-ci`), not `main`'s.
 ### When main tests fail
 
 The last job, `Tell Macro Alerts`, is the email suites' alert job (below):
-it posts when the pushes or the nightly run turn red, and `✅ Resolved` when
-they pass again. The message names the commit, the commit `Main Tests` last
+it posts when the pushes or the nightly run turn red; a pass after that is
+recorded and noted in the job summary, without a post. The message names the commit, the commit `Main Tests` last
 passed at, the commits since with their pull requests and authors, the jobs
 that failed with their step, and the test cases the JUnit reports name
 (artifacts `main-tests-report-*`: the Vitest shards and each nextest run,
@@ -169,8 +169,12 @@ The last job of each of the three workflows, `Tell Macro Alerts`
 through the webhook the `cargo deny advisories` run uses. It posts for pushes
 to `main` and for the sweep, never for a run by hand, and only when a run's
 result differs from what the channel was last told: a red run posts the
-failure when the channel shows the workflow passing, and a green run posts
-`✅ Resolved` when it shows it failing. Pushes and the sweep are counted
+failure when the channel shows the workflow passing. A green run when it
+shows it failing posts `✅ Resolved` to the connectors channel, and nothing
+to Macro Alerts, which is told of failures only (the channel webhook cannot
+edit or thread): there the job summary holds the recovery, the job records
+the workflow passing, and the failure post links the workflow's runs for the
+current status. Pushes and the sweep are counted
 apart, since only the sweep runs the tests kept for known bugs. The job's last
 step records what the channel then shows, and the next run's job reads it; a
 workflow's alert jobs run one at a time. A red run while the channel already
@@ -184,7 +188,7 @@ commit. A run is red when one of its jobs failed or ran out of time; GitHub
 lists a run with a job that ran out of time as cancelled, but its alert job
 runs. A failed post records nothing, so the next run posts it again, as does
 re-running the alert job while no newer run has ended. A re-run of a
-flaky failure that passes posts that it passes again only while no newer run
+flaky failure that passes records the workflow passing only while no newer run
 has ended; otherwise the newer run's result stands.
 
 The alert names the commit and its pull request, the failed jobs with the
@@ -239,7 +243,8 @@ last pass.
    defect of the test or the product.
 
 Run the fix on its branch by hand, as above, before merging it. The next push
-or sweep that passes posts `✅ Resolved`.
+or sweep that passes records the workflow passing; nothing is posted to Macro
+Alerts (the connectors channel still gets a recovery post).
 
 ## RustSec advisories
 

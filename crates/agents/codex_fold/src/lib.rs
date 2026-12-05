@@ -10,11 +10,8 @@
 
 #![deny(missing_docs)]
 
+use agent_fold_core::transcript::{Fold, LogEvent, StopReason, truncate};
 use std::collections::HashSet;
-use {
-    agent_fold_core::transcript::Fold, agent_fold_core::transcript::LogEvent,
-    agent_fold_core::transcript::truncate,
-};
 
 use serde_json::{Value, json};
 
@@ -76,11 +73,11 @@ impl Fold for CodexLog {
             }
             Some("task_complete") => {
                 self.in_turn = false;
-                vec![LogEvent::TurnEnded("end_turn")]
+                vec![LogEvent::TurnEnded(StopReason::EndTurn)]
             }
             Some("turn_aborted") => {
                 self.in_turn = false;
-                vec![LogEvent::TurnEnded("cancelled")]
+                vec![LogEvent::TurnEnded(StopReason::Cancelled)]
             }
             _ => Vec::new(),
         }

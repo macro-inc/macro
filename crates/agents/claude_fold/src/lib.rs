@@ -9,11 +9,8 @@
 
 #![deny(missing_docs)]
 
+use agent_fold_core::transcript::{Fold, LogEvent, StopReason, truncate};
 use std::collections::HashSet;
-use {
-    agent_fold_core::transcript::Fold, agent_fold_core::transcript::LogEvent,
-    agent_fold_core::transcript::truncate,
-};
 
 use serde_json::{Value, json};
 
@@ -99,9 +96,9 @@ fn assistant(message: &Value) -> Vec<LogEvent> {
         events.insert(0, LogEvent::ModelChanged(model.to_owned()));
     }
     let stop = match message.get("stop_reason").and_then(Value::as_str) {
-        Some("end_turn" | "stop_sequence") => Some("end_turn"),
-        Some("max_tokens") => Some("max_tokens"),
-        Some("refusal") => Some("refusal"),
+        Some("end_turn" | "stop_sequence") => Some(StopReason::EndTurn),
+        Some("max_tokens") => Some(StopReason::MaxTokens),
+        Some("refusal") => Some(StopReason::Refusal),
         _ => None,
     };
     events.extend(stop.map(LogEvent::TurnEnded));
@@ -140,7 +137,7 @@ fn user_message(entry: &Value, message: &Value) -> Vec<LogEvent> {
             .join("\n"),
     };
     if entry.get("interruptedMessageId").is_some() || text.starts_with(INTERRUPTED) {
-        events.push(LogEvent::TurnEnded("cancelled"));
+        events.push(LogEvent::TurnEnded(StopReason::Cancelled));
         return events;
     }
     // Only a prompt may open a turn: a user chunk outside a Macro prompt

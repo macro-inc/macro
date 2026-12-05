@@ -131,6 +131,16 @@ The gate is that preview:
 - **1 downtime to create**, muting `[PROD] Notification consumer: no
   telemetry`, which fires by design until the DSS consumer health
   instrumentation ships. Delete it then.
+- **The 2026-12-05 alert cleanup**: adopted `alb-high-response-time` (prod
+  only, without the legacy compare and convert ALBs), `rds-connection-anomaly`
+  (without macro-db-prod) and `dynamodb-read-capacity` (without the on-demand
+  connection-gateway tables) change their `query`; `sqs-work-queue-age` its
+  `query` (no retired AI projection queue) and `sqs-link-maintenance-age` its
+  thresholds (no warning); `graphql-soup-db-connections`, `-dss-cpu`,
+  `-dss-tasks`, `-alb-bytes`, `-alb-connections` and
+  `sqs-email-backfill-backlog-anomaly` are deleted (none adopted, so none
+  `protect`ed); `dss-cpu-at-capacity` and `gateway-alb-rejected-connections`
+  are created; the queue alerts dashboard updates.
 - **Any other update, a replace, or a delete** — the hand-written code in
   `monitors/*.ts` drifted from the live monitor. Reconcile against
   `imported.generated.ts` before deploying.
@@ -270,11 +280,11 @@ not activate these alerts.
 
 ## GraphQL soup rollout coverage
 
-`monitors/graphql-soup.ts` declares 19 monitors for GraphQL soup, added for
+`monitors/graphql-soup.ts` declares 16 monitors for GraphQL soup, added for
 its rollout: GraphQL latency, errors and volume, per-operation errors and latency,
-unauthenticated mutations, websocket upgrades, cloud-storage-service capacity
-and 5xx, macro-db-prod connections and CPU, the gateway ALB, and web-app cache
-logs.
+unauthenticated mutations, websocket upgrades, cloud-storage-service memory,
+5xx and CPU at its task cap, macro-db-prod CPU, gateway ALB connection
+rejections, and web-app cache logs.
 
 Resolver errors still return HTTP 200, so the endpoint error monitors are
 proxies; the per-operation monitors read the `graphql.execute` span instead.

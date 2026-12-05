@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::super::test::{save_transcript, test_adapter};
+use agent_client_protocol::schema::v1::StopReason;
+
 use super::*;
 
 fn macro_servers(token: &str) -> Value {
@@ -247,7 +249,7 @@ async fn a_replaced_token_relaunches_the_idle_agent_before_the_prompt() {
     .unwrap()
     .unwrap();
 
-    assert_eq!(stop, "end_turn");
+    assert_eq!(stop, StopReason::EndTurn);
     assert_eq!(
         fixture.file("prompts"),
         "/exit\nfrom macro\n",
@@ -293,7 +295,7 @@ async fn a_busy_agent_keeps_its_replaced_token_for_the_prompt() {
     .unwrap()
     .unwrap();
 
-    assert_eq!(stop, "end_turn");
+    assert_eq!(stop, StopReason::EndTurn);
     assert_eq!(fixture.file("prompts"), "from macro\n");
     assert_eq!(fixture.file("starts"), "");
     assert!(session.credential_stale.load(Ordering::SeqCst));
@@ -350,7 +352,7 @@ async fn a_session_without_a_native_id_is_not_exited_on_stale_relaunch() {
     .unwrap()
     .unwrap();
 
-    assert_eq!(stop, "end_turn");
+    assert_eq!(stop, StopReason::EndTurn);
     assert_eq!(fixture.file("prompts"), "from macro\n");
     assert_eq!(fixture.file("starts"), "");
     assert!(session.credential_stale.load(Ordering::SeqCst));

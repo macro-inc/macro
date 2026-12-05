@@ -2,7 +2,10 @@
 # rules, in shadow: each rule evaluates beside its Datadog monitor, carries
 # `shadow = "datadog"`, and notifies GoAlert's `Notify` service without ever
 # paging (alerting.nix routes it), until it has fired when Datadog did. A
-# monitor that sends nothing in Datadog (`route = "silent"`) sends nothing here.
+# monitor that sends nothing in Datadog (`route = "silent"`) sends nothing here,
+# and neither does one whose Datadog monitor is shown to post the same alerts
+# (`duplicateDelivery = true`, labelled `duplicate_delivery = "datadog"`): it
+# keeps evaluating for the comparison while Datadog's notification stands.
 #
 # One file per Datadog source file, listing each of its monitors:
 #
@@ -544,6 +547,7 @@ let
           "known"
           "resolve"
           "status"
+          "duplicateDelivery"
         ]
       );
     in
@@ -572,19 +576,27 @@ let
       # A rule label overrides the series label of the same name, and
       # Grafana tells alert instances apart by their merged labels, so a
       # label the series carry (a `tagLabels` value) is left to them.
-      labels = removeAttrs {
-        shadow = "datadog";
-        datadog_monitor = monitor.monitor;
-        datadog_route = monitor.route;
-        inherit severity;
-        inherit (monitor) environment service;
-      } (lib.attrValues (monitor.tagLabels or { }));
+      labels = removeAttrs (
+        {
+          shadow = "datadog";
+          datadog_monitor = monitor.monitor;
+          datadog_route = monitor.route;
+          inherit severity;
+          inherit (monitor) environment service;
+        }
+        // lib.optionalAttrs (monitor.duplicateDelivery or false) {
+          duplicate_delivery = "datadog";
+        }
+      ) (lib.attrValues (monitor.tagLabels or { }));
       annotations = {
         # A tag is the label of the same name unless `tagLabels` names the
         # series label it became (`Series`, `DBInstanceIdentifier`).
         summary =
           templated (tag: "{{ $labels.${(monitor.tagLabels or { }).${tag} or tag} }}") monitor.name + part;
-        description = "Shadow of Datadog monitor `${monitor.monitor}` (${monitor.route} in Datadog): it notifies, never pages, until it has fired when Datadog did. Value {{ $values.B.Value }}, fires ${threshold monitor severity}. ${monitor.translation}";
+        description = "Shadow of Datadog monitor `${monitor.monitor}` (${monitor.route} in Datadog): it notifies, never pages, until it has fired when Datadog did. Value {{ $values.B.Value }}, fires ${threshold monitor severity}.${
+          lib.optionalString (monitor.duplicateDelivery or false
+          ) " Datadog's monitor posts the same alerts, so this copy is muted."
+        } ${monitor.translation}";
         datadog_source = sourceUrl file.source;
         mapping_url = mappingUrl;
       }

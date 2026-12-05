@@ -33,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 160 monitors, 121 are ported, 15 were Grafana rules already and 24 are not ported.
+Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -97,13 +97,10 @@ Of 160 monitors, 121 are ported, 15 were Grafana rules already and 24 are not po
 | `cloud-storage-cache-high-cpu` | [1062685](https://us5.datadoghq.com/monitors/1062685) | notify | not ported |
 | `cloud-storage-cache-low-memory` | [1062687](https://us5.datadoghq.com/monitors/1062687) | notify | not ported |
 | `graphql-soup-dss-5xx` | [23404593](https://us5.datadoghq.com/monitors/23404593) | page | ported, 2 rules |
-| `graphql-soup-db-connections` | [23404592](https://us5.datadoghq.com/monitors/23404592) | page | ported, 2 rules |
-| `graphql-soup-dss-cpu` | [23404584](https://us5.datadoghq.com/monitors/23404584) | notify | ported, 2 rules |
+| `gateway-alb-rejected-connections` | not deployed | notify | ported, 1 rule |
+| `dss-cpu-at-capacity` | not deployed | notify | ported, 1 rule |
 | `graphql-soup-dss-memory` | [23404579](https://us5.datadoghq.com/monitors/23404579) | notify | ported, 2 rules |
-| `graphql-soup-dss-tasks` | [23404586](https://us5.datadoghq.com/monitors/23404586) | notify | ported, 2 rules |
 | `graphql-soup-db-cpu` | [23404585](https://us5.datadoghq.com/monitors/23404585) | notify | ported, 2 rules |
-| `graphql-soup-alb-bytes` | [23404578](https://us5.datadoghq.com/monitors/23404578) | notify | ported, 2 rules |
-| `graphql-soup-alb-connections` | [23404583](https://us5.datadoghq.com/monitors/23404583) | notify | ported, 2 rules |
 | `graphql-soup-resolver-error-logs` | [23404573](https://us5.datadoghq.com/monitors/23404573) | notify | ported, 2 rules |
 | `graphql-soup-web-cache-logs` | [23404589](https://us5.datadoghq.com/monitors/23404589) | notify | ported, 2 rules |
 | `graphql-soup-latency-p50` | [23404569](https://us5.datadoghq.com/monitors/23404569) | notify | ported, 2 rules |
@@ -195,8 +192,7 @@ Of 160 monitors, 121 are ported, 15 were Grafana rules already and 24 are not po
 | `sqs-dlq-inflow` | [23404603](https://us5.datadoghq.com/monitors/23404603) | notify | ported, 2 rules |
 | `sqs-email-backfill-age` | [23404611](https://us5.datadoghq.com/monitors/23404611) | notify | already a Grafana rule |
 | `sqs-work-queue-age` | [23404605](https://us5.datadoghq.com/monitors/23404605) | notify | already a Grafana rule |
-| `sqs-link-maintenance-age` | not deployed | notify | ported, 2 rules |
-| `sqs-email-backfill-backlog-anomaly` | [23404602](https://us5.datadoghq.com/monitors/23404602) | notify | ported, 1 rule |
+| `sqs-link-maintenance-age` | not deployed | notify | ported, 1 rule |
 
 ## `monitors/computers.ts`
 
@@ -738,12 +734,12 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: fired in neither, on ei
 Comparison: Not compared yet.
 
 - Rules: `dd-1c7d5f015a7e-crit` (critical, >= 2), in `Datadog rds every 5m`
-- `recent`: min over 1h, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="fusionauthdb-prod")', 'Average', 300)`
-- `mean`: mean over 24h, ending 1h earlier, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="fusionauthdb-prod")', 'Average', 300)`
-- `square`: mean over 24h, ending 1h earlier, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="fusionauthdb-prod")', 'Average', 300)^2`
-- `peak`: max over 15m, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="fusionauthdb-prod")', 'Average', 300)`
+- `recent`: min over 1h, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" DBInstanceIdentifier="fusionauthdb-prod"', 'Average', 300)`
+- `mean`: mean over 24h, ending 1h earlier, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" DBInstanceIdentifier="fusionauthdb-prod"', 'Average', 300)`
+- `square`: mean over 24h, ending 1h earlier, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" DBInstanceIdentifier="fusionauthdb-prod"', 'Average', 300)^2`
+- `peak`: max over 15m, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="DatabaseConnections" DBInstanceIdentifier="fusionauthdb-prod"', 'Average', 300)`
 - Value: `($recent - $mean) / (($square - $mean * $mean + 1) ** 0.5)`; no data keeps the last state, and a missing series keeps its state for a day; it fires only while `($peak - $mean) / (($square - $mean * $mean + 1) ** 0.5)` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
-- Translation: Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod` is macro-db-prod and fusionauthdb-prod. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.
+- Translation: Datadog's `anomalies(…, 'basic', 2)` with 99% of its one-hour alert window above the band, as a band of 2 standard deviations around the mean of the day before the hour, which every five-minute point of the hour that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. `name:*-prod,!name:macro-db-prod` is fusionauthdb-prod; an instance added later needs adding here. Datadog's basic model follows a rolling window rather than a fixed day, so the two disagree near the band's edge.
 
 ### `macrodb-low-burst-balance`
 
@@ -941,27 +937,28 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: each of Datadog's 129 w
 - Value: `$errors`.
 - Translation: The target group's 5xx count on prod-gateway-alb, its only load balancer, summed over 15 minutes. No 5xx means no datapoints, which is OK.
 
-### `graphql-soup-db-connections`
+### `gateway-alb-rejected-connections`
 
-[PROD] GraphQL soup: macro-db-prod connections high · Datadog [23404592](https://us5.datadoghq.com/monitors/23404592) · pages in Datadog
+[PROD] prod-gateway-alb rejecting connections · Datadog not deployed · notifies in Datadog
 
-Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: 66 of Datadog's 70 warning episodes overlap one of Grafana's 52, which runs some of Datadog's short flaps together; they start and end a median 0 minutes apart, 48 within 5 minutes at both ends. Grafana missed four Datadog flaps of 1 to 3 minutes (11-18 17:33, 11-19 01:01, 11-24 12:17 and 12:20), and every Grafana episode overlaps a Datadog one. Same state in 99.6% of minutes, critical in neither. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
-- Rules: `dd-add1694e3413-crit` (critical, > 1400), `dd-add1694e3413-warn` (warning, > 1100)
-- `connections`: mean over 15m. CloudWatch us-east-1: `AWS/RDS DatabaseConnections {DBInstanceIdentifier=macro-db-prod} Average` per minute
-- Value: `$connections`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: The same CloudWatch metric Datadog reads. Datadog sees it after its AWS crawl, minutes late, and has no evaluation delay, so its last minutes are often empty; Grafana reads CloudWatch directly.
+- Rules: `dd-6d61e2efba20-crit` (critical, > 4)
+- `rejected`: sum over 15m. CloudWatch us-east-1: `AWS/ApplicationELB RejectedConnectionCount {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9} Sum` per minute
+- Value: `$rejected`.
+- Translation: Connections the load balancer rejected in 15 minutes. It reports the metric only when it rejects some, so no data is OK.
 
-### `graphql-soup-dss-cpu`
+### `dss-cpu-at-capacity`
 
-[PROD] GraphQL soup: cloud-storage-service CPU high · Datadog [23404584](https://us5.datadoghq.com/monitors/23404584) · notifies in Datadog
+[PROD] cloud-storage-service CPU high at its task cap · Datadog not deployed · notifies in Datadog
 
-Comparison: Not compared yet.
+Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
-- Rules: `dd-f00cd0de5171-crit` (critical, > 60), `dd-f00cd0de5171-warn` (warning, > 40)
+- Rules: `dd-ec8799040af0-crit` (critical, > 70)
 - `cpu`: mean over 15m. CloudWatch us-east-1: `AWS/ECS CPUUtilization {ClusterName=cloud-storage-cluster-prod, ServiceName=cloud-storage-service-a05d5e6} Average` per minute
-- Value: `$cpu`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: The ECS service's CPU utilization averaged over 15 minutes. `cloud-storage-service*` is cloud-storage-service-a05d5e6, the only match in the cluster; a renamed service needs its name here.
+- `desired`: min over 15m. CloudWatch us-east-1: `ECS/ContainerInsights DesiredTaskCount {ClusterName=cloud-storage-cluster-prod, ServiceName=cloud-storage-service-a05d5e6} Average` per minute
+- Value: `$cpu * ($desired >= 7)`; no data keeps the last state, and a missing series keeps its state for a day.
+- Translation: The ECS service's CPU utilization averaged over 15 minutes, counted only while Container Insights' desired task count stayed at the autoscaling cap of 7 the whole window. Datadog multiplies each minute's CPU by whether that minute's desired count is at the cap, so a window that reaches the cap partway counts here only once it holds.
 
 ### `graphql-soup-dss-memory`
 
@@ -974,17 +971,6 @@ Comparison: Not compared yet.
 - Value: `$memory`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: The ECS service's memory utilization averaged over 15 minutes, for cloud-storage-service-a05d5e6.
 
-### `graphql-soup-dss-tasks`
-
-[PROD] GraphQL soup: cloud-storage-service scaled out · Datadog [23404586](https://us5.datadoghq.com/monitors/23404586) · notifies in Datadog
-
-Comparison: Not compared yet.
-
-- Rules: `dd-7b40471539a0-crit` (critical, >= 10), `dd-7b40471539a0-warn` (warning, >= 9)
-- `tasks`: max over 15m. CloudWatch us-east-1: `ECS/ContainerInsights RunningTaskCount {ClusterName=cloud-storage-cluster-prod, ServiceName=cloud-storage-service-a05d5e6} Average` per minute
-- Value: `$tasks`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Container Insights' running task count, its highest minute in 15 minutes, as Datadog's `max(last_15m)` of `aws.ecs.service.running`.
-
 ### `graphql-soup-db-cpu`
 
 [PROD] GraphQL soup: macro-db-prod CPU high · Datadog [23404585](https://us5.datadoghq.com/monitors/23404585) · notifies in Datadog
@@ -995,28 +981,6 @@ Comparison: Not compared yet.
 - `cpu`: mean over 15m. CloudWatch us-east-1: `AWS/RDS CPUUtilization {DBInstanceIdentifier=macro-db-prod} Average` per minute
 - Value: `$cpu`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: macro-db-prod's CPU utilization averaged over 15 minutes.
-
-### `graphql-soup-alb-bytes`
-
-[PROD] GraphQL soup: prod-gateway-alb processed bytes surge · Datadog [23404578](https://us5.datadoghq.com/monitors/23404578) · notifies in Datadog
-
-Comparison: Not compared yet.
-
-- Rules: `dd-8bcd81d22e0f-crit` (critical, > 8000000000), `dd-8bcd81d22e0f-warn` (warning, > 6000000000)
-- `bytes`: sum over 15m. CloudWatch us-east-1: `AWS/ApplicationELB ProcessedBytes {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9} Sum` per minute
-- Value: `$bytes`.
-- Translation: Bytes the load balancer processed in 15 minutes.
-
-### `graphql-soup-alb-connections`
-
-[PROD] GraphQL soup: prod-gateway-alb active connections high · Datadog [23404583](https://us5.datadoghq.com/monitors/23404583) · notifies in Datadog
-
-Comparison: Not compared yet.
-
-- Rules: `dd-9faf0b2728eb-crit` (critical, > 15000), `dd-9faf0b2728eb-warn` (warning, > 12000)
-- `connections`: mean over 15m. CloudWatch us-east-1: `AWS/ApplicationELB ActiveConnectionCount {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9} Sum` per minute
-- Value: `$connections`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Active connections per minute (CloudWatch's Sum), averaged over 15 minutes. Datadog sums the load balancer's per-zone series, which add up to CloudWatch's load balancer series (6284 = 2168 + 2115 + 2001 when compared).
 
 ### `graphql-soup-resolver-error-logs`
 
@@ -1174,16 +1138,16 @@ Comparison: Not compared yet.
 #### us-east-1
 
 - Rules: `dd-c377cbee37e8-crit` (critical, > 3), in `Datadog load-balancer every 5m`
-- `seconds`: mean over 1h, 15m late. CloudWatch Metrics Insights us-east-1: `SELECT AVG(TargetResponseTime) FROM SCHEMA("AWS/ApplicationELB", AvailabilityZone, LoadBalancer, TargetGroup) GROUP BY LoadBalancer`
+- `seconds`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/ApplicationELB TargetResponseTime {LoadBalancer=app/authentication-service-alb-prod/c238552e2c16f0e5|app/convert-service-alb-prod/48ced5a77f1728bc|app/document-processing-alb-prod/868781496a437fe3|app/fusionauth-alb-prod/a700e4b7eedde8bc|app/macro-connect-prod-alb-6b22a57/41074eb7b1361a9b|app/macro-gql-service-lb-prod/56da482c282f5e77|app/prod-gateway-alb/8e99d35bdc70b1c9|app/pvgw-http-prod-c1f9698/a8ce0455a73fcc7b|app/static-file-service-alb-prod/1fb34755c33ec300} Average` per minute
 - Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Target response time per load balancer, over its target groups and zones, averaged over the hour; every load balancer in the region, dev too, as Datadog's `{*}` less two it excludes by name, neither of which exists any more. A rule per region. Metrics Insights' AVG weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.
+- Translation: Target response time per load balancer, averaged over the hour: Datadog's prod set when this was written less the two legacy document load balancers it excludes, a rule per region. CloudWatch's load balancer series weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.
 
 #### us-east-2
 
 - Rules: `dd-e35e582dc671-crit` (critical, > 3), in `Datadog load-balancer every 5m`
-- `seconds`: mean over 1h, 15m late. CloudWatch Metrics Insights us-east-2: `SELECT AVG(TargetResponseTime) FROM SCHEMA("AWS/ApplicationELB", AvailabilityZone, LoadBalancer, TargetGroup) GROUP BY LoadBalancer`
+- `seconds`: mean over 1h, 15m late. CloudWatch us-east-2: `AWS/ApplicationELB TargetResponseTime {LoadBalancer=app/observability-a77ca6f/fbcdce04c386aea2} Average` per minute
 - Value: `$seconds`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Target response time per load balancer, over its target groups and zones, averaged over the hour; every load balancer in the region, dev too, as Datadog's `{*}` less two it excludes by name, neither of which exists any more. A rule per region. Metrics Insights' AVG weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.
+- Translation: Target response time per load balancer, averaged over the hour: Datadog's prod set when this was written less the two legacy document load balancers it excludes, a rule per region. CloudWatch's load balancer series weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.
 
 ## `monitors/compute.ts`
 
@@ -1904,10 +1868,10 @@ Comparison: Not compared yet.
 #### tables with an index
 
 - Rules: `dd-c681d1072055-crit` (critical, > 60), `dd-c681d1072055-warn` (warning, > 40), in `Datadog dynamodb every 5m`
-- `tables`: sum over 1h, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/DynamoDB,TableName} MetricName="ConsumedReadCapacityUnits" (TableName="bulk-upload-dev" OR TableName="bulk-upload-prod" OR TableName="bulk-upload-test" OR TableName="config_table_prod-a0b676c0-433b-11f1-9c26-123e6f8cc0c5" OR TableName="connection-gateway-table-dev-f2b369a" OR TableName="connection-gateway-table-local" OR TableName="connection-gateway-table-prod-b7d67f7" OR TableName="frecency" OR TableName="frecency-dev" OR TableName="frecency-prod" OR TableName="gitai-service-index-dev" OR TableName="job-submission-table-dev" OR TableName="job-submission-table-prod" OR TableName="macroai-llm-table-dev-efb3e6f" OR TableName="macroai-llm-table-prod-c64876d" OR TableName="static-file-metadata-dev" OR TableName="static-file-metadata-prod")', 'Sum', 60)`
-- `indexes`: sum over 1h, 15m late. CloudWatch Metrics Insights us-east-1: `SELECT SUM(ConsumedReadCapacityUnits) FROM SCHEMA("AWS/DynamoDB", TableName, GlobalSecondaryIndexName) GROUP BY TableName`
+- `tables`: sum over 1h, 15m late. CloudWatch us-east-1: `SEARCH('{AWS/DynamoDB,TableName} MetricName="ConsumedReadCapacityUnits" (TableName="bulk-upload-dev" OR TableName="bulk-upload-prod" OR TableName="bulk-upload-test" OR TableName="config_table_prod-a0b676c0-433b-11f1-9c26-123e6f8cc0c5" OR TableName="connection-gateway-table-local" OR TableName="frecency" OR TableName="frecency-dev" OR TableName="frecency-prod" OR TableName="gitai-service-index-dev" OR TableName="job-submission-table-dev" OR TableName="job-submission-table-prod" OR TableName="macroai-llm-table-dev-efb3e6f" OR TableName="macroai-llm-table-prod-c64876d" OR TableName="static-file-metadata-dev" OR TableName="static-file-metadata-prod")', 'Sum', 60)`
+- `indexes`: sum over 1h, 15m late. CloudWatch Metrics Insights us-east-1: `SELECT SUM(ConsumedReadCapacityUnits) FROM SCHEMA("AWS/DynamoDB", TableName, GlobalSecondaryIndexName) WHERE TableName != 'connection-gateway-table-prod-b7d67f7' AND TableName != 'connection-gateway-table-dev-f2b369a' GROUP BY TableName`
 - Value: `($tables + $indexes) / 2 / 3600`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Read capacity units consumed per second over the hour, per table listed in dynamodb.nix with an index: Datadog averages a table's series with its indexes', so these read (table + indexes) / 2. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units. A listed table that loses its index has no `indexes` series and drops out of both parts until the list is updated (an index reports every minute, zeros included, while it exists); one that gains another is still divided by 2, above Datadog's value, until its count is updated.
+- Translation: Read capacity units consumed per second over the hour, per table listed in dynamodb.nix with an index except connection-gateway-table-prod-b7d67f7 and connection-gateway-table-dev-f2b369a, which Datadog's query leaves out: Datadog averages a table's series with its indexes', so these read (table + indexes) / 2. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units. A listed table that loses its index has no `indexes` series and drops out of both parts until the list is updated (an index reports every minute, zeros included, while it exists); one that gains another is still divided by 2, above Datadog's value, until its count is updated.
 
 #### tables without an index
 
@@ -2011,7 +1975,7 @@ Already a Grafana rule: `sqs-email-backfill-age-crit`, `sqs-email-backfill-age-w
 
 [PROD] Prod work queue falling behind · Datadog [23404605](https://us5.datadoghq.com/monitors/23404605) · notifies in Datadog
 
-Already a Grafana rule: `sqs-work-queue-age-crit`, `sqs-work-queue-age-warn`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: `ApproximateAgeOfOldestMessage` Maximum of the same five queues, averaged over 15 minutes, warning above 1800 and critical above 7200 seconds. Grafana pages on critical; Datadog's copy only notifies.
+Already a Grafana rule: `sqs-work-queue-age-crit`, `sqs-work-queue-age-warn`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: `ApproximateAgeOfOldestMessage` Maximum of the same four queues, averaged over 15 minutes, warning above 1800 and critical above 7200 seconds. Grafana pages on critical; Datadog's copy only notifies.
 
 ### `sqs-link-maintenance-age`
 
@@ -2019,21 +1983,7 @@ Already a Grafana rule: `sqs-work-queue-age-crit`, `sqs-work-queue-age-warn`. Th
 
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
-- Rules: `dd-966546e0837b-crit` (critical, > 21600), `dd-966546e0837b-warn` (warning, > 10800)
+- Rules: `dd-966546e0837b-crit` (critical, > 21600)
 - `age`: mean over 15m. CloudWatch us-east-1: `AWS/SQS ApproximateAgeOfOldestMessage {QueueName=email-service-link-maintenance-queue-prod} Maximum` per minute
 - Value: `$age`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: The same CloudWatch metric, averaged over 15 minutes.
-
-### `sqs-email-backfill-backlog-anomaly`
-
-[PROD] Email backfill backlog growing abnormally · Datadog [23404602](https://us5.datadoghq.com/monitors/23404602) · notifies in Datadog
-
-Comparison: Not compared yet.
-
-- Rules: `dd-72a2745db8c3-crit` (critical, >= 3)
-- `recent`: min over 30m. CloudWatch us-east-1: `SEARCH('{AWS/SQS,QueueName} MetricName="ApproximateNumberOfMessagesVisible" QueueName="email-service-backfill-queue-prod"', 'Average', 300)`
-- `mean`: mean over 24h, ending 30m earlier. CloudWatch us-east-1: `SEARCH('{AWS/SQS,QueueName} MetricName="ApproximateNumberOfMessagesVisible" QueueName="email-service-backfill-queue-prod"', 'Average', 300)`
-- `square`: mean over 24h, ending 30m earlier. CloudWatch us-east-1: `SEARCH('{AWS/SQS,QueueName} MetricName="ApproximateNumberOfMessagesVisible" QueueName="email-service-backfill-queue-prod"', 'Average', 300)^2`
-- `peak`: max over 15m. CloudWatch us-east-1: `SEARCH('{AWS/SQS,QueueName} MetricName="ApproximateNumberOfMessagesVisible" QueueName="email-service-backfill-queue-prod"', 'Average', 300)`
-- Value: `($recent - $mean) / (($square - $mean * $mean + 1) ** 0.5)`; no data keeps the last state, and a missing series keeps its state for a day; it fires only while `($peak - $mean) / (($square - $mean * $mean + 1) ** 0.5)` is past the threshold too (no value there keeps the state), and once firing it resolves only when both are back.
-- Translation: Datadog's `anomalies(…, 'agile', 3)` with its whole 30-minute alert window above the band, as a band of 3 standard deviations around the mean of the day before the window, which every five-minute point of the last 30 minutes that has data must clear (Datadog's `requireFullWindow` is off too). Once firing, it resolves when no point of the last 15 minutes is outside the band, Datadog's 15-minute recovery window. Datadog's agile model also follows the weekly and daily pattern and adjusts to level shifts, so it fires on less than this band does after a lasting rise.

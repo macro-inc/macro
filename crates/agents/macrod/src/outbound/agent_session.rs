@@ -17,9 +17,8 @@ use {
     agent_session_inbound::axum_router::ThreadSessionExistsResponse,
 };
 
-use crate::config::{HarnessCredentials, MacroApi};
+use crate::config::{HARNESS_TOKEN_HEADER, HarnessCredentials, MacroApi};
 
-const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
 const HARNESS_ACTING_USER_HEADER: &str = "x-macro-harness-for-macro-user-id";
 
 /// How long the service has to answer one call, so a request it accepts and
