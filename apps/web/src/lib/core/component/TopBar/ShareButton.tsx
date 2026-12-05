@@ -275,7 +275,7 @@ const permissionsBlockResource = createBlockResource(
     const id = useBlockId();
     const blockName = useBlockName();
     const itemType = blockNameToItemType(blockName);
-    if (itemType === 'email') return;
+    if (itemType === 'email' || itemType === 'call') return;
     return fetchSharePermissions(id, itemType);
   },
   { initialValue: undefined }
@@ -429,6 +429,8 @@ interface LinkSharingControlsProps {
   teamShare?: TeamShareControls;
   /** The current link setting is still loading; don't show it as off. */
   loading?: boolean;
+  unavailable?: boolean;
+  retry?: () => void;
 }
 
 /** Owner-only explicit team sharing, present only for entity types that support it. */
@@ -494,6 +496,30 @@ function TeamAccessSection(props: { teamShare: TeamShareControls }) {
   );
 }
 
+function CallChannelAccessNote() {
+  return (
+    <p class="px-4 pb-3 text-sm text-ink-muted">
+      Deleting a shared message does not remove channel access. Remove the
+      channel here to revoke access for its members. Other shares and link
+      access still apply.
+    </p>
+  );
+}
+
+function SharePermissionsError(props: { retry?: () => void }) {
+  return (
+    <div
+      role="alert"
+      class="flex items-center justify-between gap-3 p-4 text-sm text-ink-muted"
+    >
+      <span>Could not load sharing permissions.</span>
+      <Button variant="secondary" onClick={props.retry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
 function LinkSharingControls(props: LinkSharingControlsProps) {
   const scope = () => getLinkShareScope(props.linkShare);
   const scopeCopy = () => getLinkShareScopeCopy(scope());
@@ -505,65 +531,71 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
     );
 
   return (
-    <Show when={!props.loading} fallback={<LinkSharingSkeleton />}>
-      <div class="flex flex-col gap-3 p-4 text-sm text-ink">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <span class="font-medium">{scopeCopy().title}</span>
-            <Tooltip label={shareStatus().tooltip}>
-              <div
-                class={cn(
-                  'flex items-center justify-center rounded-xl border px-2 py-0.5',
-                  shareStatus().label === 'Just me'
-                    ? 'border-edge-muted bg-edge-muted text-ink-extra-muted'
-                    : 'border-accent/30 bg-accent/10 text-accent'
-                )}
-              >
-                <span class="text-xs font-medium whitespace-nowrap">
-                  {shareStatus().label}
-                </span>
-              </div>
-            </Tooltip>
-          </div>
-          <Tabs
-            touch="segmented"
-            aria-label="Link sharing scope"
-            size="sm"
-            value={scope()}
-            options={LINK_SHARE_SCOPE_OPTIONS}
-            onChange={props.setLinkShareScope}
-          />
-        </div>
-        <p class="text-sm text-ink-muted">{scopeCopy().description}</p>
-        <Show when={scope() !== 'NONE'}>
+    <Show
+      when={!props.unavailable}
+      fallback={<SharePermissionsError retry={props.retry} />}
+    >
+      <Show when={!props.loading} fallback={<LinkSharingSkeleton />}>
+        <div class="flex flex-col gap-3 p-4 text-sm text-ink">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2 text-ink-muted">
-              <span>Access level</span>
-              <ShareOptions
-                editPermissionEnabled={props.editPermissionEnabled}
-                allowedAccessLevels={props.allowedAccessLevels}
-                permissions={props.linkShareAccessLevel ?? 'view'}
-                hideNoAccess={true}
-                setPermissions={props.setLinkShareAccessLevel}
-              />
+            <div class="flex items-center gap-2">
+              <span class="font-medium">{scopeCopy().title}</span>
+              <Tooltip label={shareStatus().tooltip}>
+                <div
+                  class={cn(
+                    'flex items-center justify-center rounded-xl border px-2 py-0.5',
+                    shareStatus().label === 'Just me'
+                      ? 'border-edge-muted bg-edge-muted text-ink-extra-muted'
+                      : 'border-accent/30 bg-accent/10 text-accent'
+                  )}
+                >
+                  <span class="text-xs font-medium whitespace-nowrap">
+                    {shareStatus().label}
+                  </span>
+                </div>
+              </Tooltip>
             </div>
-            <CopyButton
-              variant="secondary"
-              onClick={() => props.copyLink()}
-              icon={<CopyIcon class="size-4" />}
-            >
-              <span>Copy Link</span>
-            </CopyButton>
+            <Tabs
+              touch="segmented"
+              wrap={isMobile()}
+              aria-label="Link sharing scope"
+              size="sm"
+              value={scope()}
+              options={LINK_SHARE_SCOPE_OPTIONS}
+              onChange={props.setLinkShareScope}
+            />
           </div>
-        </Show>
-        <Show when={props.teamShare}>
-          {(teamShare) => (
-            <div class="border-t border-edge-muted pt-3">
-              <TeamAccessSection teamShare={teamShare()} />
+          <p class="text-sm text-ink-muted">{scopeCopy().description}</p>
+          <Show when={scope() !== 'NONE'}>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2 text-ink-muted">
+                <span>Access level</span>
+                <ShareOptions
+                  editPermissionEnabled={props.editPermissionEnabled}
+                  allowedAccessLevels={props.allowedAccessLevels}
+                  permissions={props.linkShareAccessLevel ?? 'view'}
+                  hideNoAccess={true}
+                  setPermissions={props.setLinkShareAccessLevel}
+                />
+              </div>
+              <CopyButton
+                variant="secondary"
+                onClick={() => props.copyLink()}
+                icon={<CopyIcon class="size-4" />}
+              >
+                <span>Copy Link</span>
+              </CopyButton>
             </div>
-          )}
-        </Show>
-      </div>
+          </Show>
+          <Show when={props.teamShare}>
+            {(teamShare) => (
+              <div class="border-t border-edge-muted pt-3">
+                <TeamAccessSection teamShare={teamShare()} />
+              </div>
+            )}
+          </Show>
+        </div>
+      </Show>
     </Show>
   );
 }
@@ -666,6 +698,7 @@ interface MobileShareDrawerProps {
   linkShareAccessLevel: AccessLevel | null | undefined;
   teamShare?: TeamShareControls;
   permissionsLoading: boolean;
+  permissionsUnavailable: boolean;
   refetch: () => void;
   navigateToChannel: (channelId: string) => void;
   removeChannelAccess: (channelId: string) => void;
@@ -832,6 +865,15 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
             </Show>
           </div>
           <Show when={effectiveActiveTab() === 'people'}>
+            <Show
+              when={
+                props.itemType === 'call' &&
+                props.userPermissions === Permissions.OWNER &&
+                (props.recipients?.length ?? 0) > 0
+              }
+            >
+              <CallChannelAccessNote />
+            </Show>
             <AccessRequestError source={props.requests} />
             <PermissionRequestsView source={props.requests} />
             <div class="grid gap-3 text-ink text-sm select-none py-3 px-4">
@@ -854,6 +896,12 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                 exclude={props.directPeopleIds}
               />
               <Dynamic component={props.people} />
+              <Show when={props.permissionsLoading}>
+                <RecipientsSkeleton />
+              </Show>
+              <Show when={props.permissionsUnavailable}>
+                <SharePermissionsError retry={props.refetch} />
+              </Show>
               <For each={props.recipients || []}>
                 {(recipient) => (
                   <div class="flex justify-between">
@@ -946,6 +994,8 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                     props.blockAlias
                   )}
                   loading={props.permissionsLoading}
+                  unavailable={props.permissionsUnavailable}
+                  retry={props.refetch}
                   editPermissionEnabled={props.editPermissionEnabled}
                   linkShare={props.linkShare}
                   linkShareAccessLevel={props.linkShareAccessLevel}
@@ -1012,6 +1062,7 @@ export function ShareModal(props: ShareModalProps) {
     !!enclosingBlockId &&
     enclosingBlockId === props.id &&
     props.itemType !== 'email' &&
+    props.itemType !== 'call' &&
     props.itemType !== 'agent_session' &&
     props.itemType !== 'initiative' &&
     props.itemType !== 'crm_pipeline' &&
@@ -1024,12 +1075,12 @@ export function ShareModal(props: ShareModalProps) {
     enabled:
       !isBlockContext() &&
       !!props.id &&
-      (props.itemType !== 'email' ||
+      (!['email', 'call'].includes(props.itemType) ||
         (props.open && props.userPermissions === Permissions.OWNER)),
   }));
   const sharePermission = () => {
     if (
-      props.itemType === 'email' &&
+      ['email', 'call'].includes(props.itemType) &&
       props.userPermissions !== Permissions.OWNER
     )
       return undefined;
@@ -1046,6 +1097,8 @@ export function ShareModal(props: ShareModalProps) {
       ? permissionsBlockResource[0].loading &&
         !permissionsBlockResource[0].latest
       : fallbackPermissionsQuery.isLoading;
+  const permissionsUnavailable = () =>
+    props.itemType === 'call' && fallbackPermissionsQuery.isError;
   const refetch = async () => {
     if (isBlockContext()) {
       await permissionsBlockResource[1].refetch();
@@ -1539,6 +1592,7 @@ export function ShareModal(props: ShareModalProps) {
           linkShareAccessLevel={linkShareAccessLevel()}
           teamShare={teamShareControls()}
           permissionsLoading={permissionsLoading()}
+          permissionsUnavailable={permissionsUnavailable()}
           refetch={refetch}
           navigateToChannel={navigateToChannel}
           removeChannelAccess={removeChannelAccess}
@@ -1663,6 +1717,15 @@ export function ShareModal(props: ShareModalProps) {
               </span>
             </Panel.Header>
             <Panel.Body class="text-ink">
+              <Show
+                when={
+                  props.itemType === 'call' &&
+                  props.userPermissions === Permissions.OWNER &&
+                  (recipients()?.length ?? 0) > 0
+                }
+              >
+                <CallChannelAccessNote />
+              </Show>
               <div class="relative">
                 <ScrollIndicators
                   scrollRef={recipientScrollRef}
@@ -1705,6 +1768,9 @@ export function ShareModal(props: ShareModalProps) {
                     <Dynamic component={props.people} />
                     <Show when={permissionsLoading()}>
                       <RecipientsSkeleton />
+                    </Show>
+                    <Show when={permissionsUnavailable()}>
+                      <SharePermissionsError retry={refetch} />
                     </Show>
                     <For each={recipients() || []}>
                       {(recipient) => (
@@ -1830,6 +1896,8 @@ export function ShareModal(props: ShareModalProps) {
                       props.blockAlias
                     )}
                     loading={permissionsLoading()}
+                    unavailable={permissionsUnavailable()}
+                    retry={refetch}
                     editPermissionEnabled={editPermissionEnabled()}
                     linkShare={linkShare()}
                     linkShareAccessLevel={linkShareAccessLevel()}
@@ -1925,7 +1993,7 @@ export function ShareTrigger(props: {
   // Hovering or focusing Share loads what the dialog shows first, so a click
   // opens it with its roster instead of waiting on the network.
   const warmShareDialog = () => {
-    if (!isAuthenticated() || itemType() === 'email') return;
+    if (!isAuthenticated() || ['email', 'call'].includes(itemType())) return;
     if (inBlock) {
       const result = permissionsBlockResource[0].latest;
       fireAndForget(
