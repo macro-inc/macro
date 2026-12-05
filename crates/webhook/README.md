@@ -75,43 +75,67 @@ bookkeeping (including success/failure timestamp updates) do not produce them.
 
 ## Event ingestion and matching
 
-The `webhook-event-ingestion` Kafka consumer reads `macro.documents`,
-`macro.channels`, `macro.call_notifications`, `macro.messages`,
+The `webhook-event-ingestion` Kafka consumer reads every topic with public
+events: today `macro.documents`, `macro.channels`, `macro.messages`,
 `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
-`macro.users`, `macro.passwords`, and `macro.agent_mail`. It supports these
-event names:
+`macro.users`, `macro.call_notifications`, `macro.passwords` and
+`macro.agent_mail` among them (declared once in
+`crates/event_stream/src/topics.rs`, shared with the live stream consumer; every
+other topic is listed there as internal). The group starts at `Latest` on a
+partition it has never committed, so a topic added to it does not replay its
+retention.
 
-- Documents: `document.created`, `document.updated`, `document.deleted`, and
-  `document.copied`.
-- Channels: `channel.created`, `channel.updated`, `channel.deleted`,
+What is delivered, to whom, and in what shape is declared by each event's
+`EventAccess::access()` in its producing crate (vocabulary in
+`crates/event_access`, model in `crates/event_access/ACCESS_MODEL.md`) and
+normalized by `event_stream::domain::normalize`,
+shared with live streams; `src/domain/ingestion.rs` only maps the declared
+`Audience` to webhook workspaces. Internal events are skipped. `Preview`
+events reach a webhook only when its creator has the `public-event-stream`
+feature flag. Live streams (`GET /events/stream`) live in
+`crates/event_stream`. It supports these event names:
+
+- Documents: `document.created`, `document.updated`, `document.deleted`,
+  `document.copied`, and `document.interaction` (a peer joined or left, or a
+  periodic save). An update that only changes the icon or color is not
+  delivered.
+- Channels: `channel.created`, `channel.updated`, `channel.picture_changed`,
+  `channel.deleted`,
   `channel.participant_added`, `channel.participant_removed`, and
   `channel.access_requested` (someone outside a private or team channel asked
-  to join; the payload carries the request id).
+  to join; the payload carries the request id). Participant events reach the
+  channel's current members: a removed participant does not receive their own
+  `channel.participant_removed`.
 - Messages, on every message parent alike: `message.posted`,
   `message.patched`, `message.deleted`, `message.attachment_created`,
   `message.attachment_removed`, `message.mentioned`, `message.reaction_added`,
   and `message.reaction_removed`. Each payload carries the message's `parent`
   (`{"type": "channel" | "document" | "call" | "initiative" | "crm_company" |
-  "crm_contact", "id": ...}`). Reaction payloads add the
-  `emoji`, the reacting `actor`, and `added_at` or `removed_at`; re-adding a
-  reaction the user already has publishes nothing.
+  "crm_contact", "id": ...}`), which is also the event's `entity_type`.
+  Reaction payloads add the `emoji`, the reacting `actor`, and `added_at` or
+  `removed_at`; re-adding a reaction the user already has publishes nothing.
 - Webhooks: `webhook.created`, `webhook.updated`, `webhook.deleted`, and
   `webhook.validated`.
 - Agent triggers: `agent_trigger.new` and `agent_trigger.existing`.
 - Agent sessions: `agent_session.opened`, `agent_session.turn_started`,
   `agent_session.turn_ended`, `agent_session.settled`,
   `agent_session.waiting_for_input`, `agent_session.input_received`,
+  `agent_session.command_rejected`,
   `agent_session.stopped`, `agent_session.renamed`, and
   `agent_session.deleted`.
 - Users: `user.picture_changed` (`entity_type = "user"`, entity and ordering key
   are the user id; `file_id` and `url` are both null when the picture was
-  removed). Persisted webhooks go only to the changed user's own personal and
-  team workspaces. The live SSE stream also reaches everyone who has the user in
-  their contact directory (user scope only) and the team-scoped streams of the
+  removed). Persisted webhooks go only to the changed user's personal
+  workspace. The live stream also reaches everyone who has the user in their
+  contact directory (user scope only) and the team-scoped streams of the
   user's teams.
-- Passwords: `passwords.access_request.resolved` (`entity_type =
-  "password_item"`, entity is the vault item), addressed to the requesting
-  account.
+- Passwords: `passwords.access_request.resolved` and
+  `passwords.credential.changed` (`entity_type = "password_item"`, entity is
+  the vault item), and `passwords.credential_request.created` and
+  `passwords.credential_request.answered` (`entity_type =
+  "password_credential_request"`, entity is the request), each addressed to
+  the agent account. The `macro.password_vault` topic (id-only hints for the
+  web app's live vault view) is internal.
 - Agent mail: `mail.received` (`entity_type = "agent_mail_message"`, entity is
   the mailbox message id; metadata `messageId`, `receivedAt`, `injectionRisk`,
   and an optional `traceparent`), addressed to the agent whose mailbox
@@ -123,8 +147,9 @@ event names:
   `call.ringing`, `call.answered`, `call.declined`, and `call.invited`.
 
 Call events use `entity_type = "call"` and the call ID as the entity and
-ordering key. Public events resolve the call's current accessor set before
-matching personal and team webhooks or streaming to a subscriber. Ringing,
+ordering key. Public events resolve the call's current accessor set (and the
+team owning the call's channel) before matching personal and team webhooks or
+streaming to a subscriber. Ringing,
 answered, declined, and invited events address one user: only that user's
 personal webhook workspace and personal event stream may receive them. The
 broker's recipient routing field is removed from delivered metadata.
@@ -133,12 +158,23 @@ Password and agent mail events reach only the addressed account's personal
 webhook workspace and personal event stream; the broker's `recipientUserId`
 routing field is removed from delivered metadata.
 
-For document, channel, and message events, ingestion asks `EntityAccessService`
-for the people who currently have access to the entity; a message's entity is
-its parent channel or document. The matching workspace set
-contains each person's Macro user ID, for personal webhooks, plus every team ID
-to which any of those people belongs. The set is deduplicated before matching,
-so one person or team is considered only once.
+For entity audiences (document, channel, message and every other entity
+family), ingestion asks `entity_access`, uncached, so a grant or revocation
+just before the event counts; a message's entity is its parent channel or
+document. The matching workspace set holds:
+
+- each person who currently has access to the entity, as their Macro user ID
+  (their personal webhooks);
+- each team that holds access to the entity itself
+  (`EntityTeamAccess::get_teams_by_entity`): the entity is granted to the team,
+  or to a channel the team owns, or it is the team's own channel (or a call in
+  it), or a CRM record the team owns that every member may see.
+
+A team webhook never receives an event only because one of its members can
+see the entity: a member's private DM or a document shared with them alone
+reaches their personal workspace, not their teams'. Owner, contact and
+"teams of" audiences likewise match only the named user's personal
+workspace. The set is deduplicated before matching.
 
 `message.mentioned` is emitted once per distinct entity `@`-mentioned in a
 message — users (`macro|<email>`), bots (`bot|<uuid>`), documents, and
@@ -150,8 +186,9 @@ travels in the payload's `mentioned` field for consumers to filter on (e.g.
 the SDK's `events.onSelfMention`).
 
 Agent trigger events use `entity_type = "bot"`: a filter's `ids` selects one
-bot's whole trigger stream. Access is gated by the channel the mention sits in
-for `agent_trigger.new`, and by the session for `agent_trigger.existing`.
+bot's whole trigger stream. Access is gated by the message's parent (the
+channel or document the mention, assignment or follow-up sits in); a composer
+request reaches only its requester. Agent conversation messages are internal.
 
 Agent session lifecycle events use `entity_type = "agent_session"` with the
 session as entity and ordering key, so `ids` selects one session and events of
@@ -168,16 +205,39 @@ workspace expansion, and actor membership does not make another workspace
 eligible.
 
 A webhook matches only when it is active, valid, not soft-deleted, owned by an
-eligible workspace, and has one filter element that matches both the exact
-event name and entity ID. An event match in one filter element cannot be
+eligible workspace, and has one filter element that matches the event name,
+the entity ID and, when present, the entity type. An event match in one filter element cannot be
 combined with an ID match in another element. Because deletion is published
 after soft deletion, a webhook cannot receive its own `webhook.deleted` event;
-other eligible webhooks in the same owner workspace can receive it.
+other eligible webhooks in the same owner workspace can receive it. Ingestion
+caches per event name whether any webhook names it (`INTEREST_TTL`, 5 s), so
+a new webhook, or a filter widened to an event no other webhook names, can
+miss events for up to 5 s after the write.
 
-### Filter-ID semantics
+Team and GitHub audiences: a team event for every member matches the team's
+workspace; an admin-only team event (invites) matches only the personal
+workspaces of the team's current admins and owners, never the team workspace,
+whose webhook creator need not be an admin. A GitHub installation's events
+match the personal workspaces of the users who hold a claim on it (its user
+and team owners with a linked GitHub account, the rule routines use) and the
+webhooks of the owning teams' workspaces whose creator holds such a claim.
 
-Each filter requires `events`. `ids` is optional; an absent or `null` value
-matches every entity ID for that filter's events:
+### Filter semantics
+
+Each filter requires `events`. `ids` and `entity_types` are optional; an
+absent or `null` value matches every entity ID or type for that filter's
+events. A webhook holds at most 50 filters (a live stream 32, the routine
+trigger cap) of at most 100 events and 100 ids each; every other rule is
+shared with live streams.
+
+`events` entries are exact names, a family wildcard such as `document.*`, or
+`*`. Wildcards expand at match time against the event catalog
+(`event_stream::domain::catalog`), so a new event in a family arrives without
+editing the webhook. They need the `public-event-stream` feature flag for the
+webhook's creator; without it a wildcard, `*` included, is a literal name that
+matches nothing, as before, and any `*` string is accepted as such. (Live
+streams honour `*` without the flag.) For a flagged creator a `*` entry that
+is neither `*` nor `family.*` is a 400.
 
 ```json
 [
@@ -198,13 +258,29 @@ an absent or `null` `ids` field matches every webhook ID in the strict owner
 workspace.
 
 The matching query stores filters in the `webhook.filters` `JSONB NOT NULL`
-column, protected by the `webhook_filters_is_array` constraint. It uses the
-`webhook_filters_gin_idx` `jsonb_path_ops` GIN index for the event containment
-probe and an exact JSONPath recheck to enforce same-filter event/ID matching.
+column, protected by the `webhook_filters_is_array` constraint. It narrows by
+owner workspace (`webhook_workspace_status_idx`), probes the
+`webhook_filters_gin_idx` `jsonb_path_ops` GIN index for the exact name, the
+family wildcard and `*`, and rechecks with JSONPath that one filter element
+matches both the event and the ID. Ingestion then applies the creator's flag
+to wildcard and preview matches and checks `entity_types`.
+
+### Ordering and delivery guarantees
+
+- Events of one entity arrive in order (the Kafka key); there is no order
+  across entities or topics.
+- Webhooks are at least once from ingestion (below), and are the durable
+  delivery. Live streams are at least once within the last 2 minutes when a
+  client asks to `resume=true` with its last event id, best effort beyond it. Live streams also send
+  heartbeats, open with an `: open` comment and give agent teammates a
+  `traceparent`: see `docs/architecture/event-streams.md`.
+- Upstream publication is at most once relative to the write: producers
+  publish after commit with no outbox, so a committed change can have no
+  event. Clients that need certainty reconcile through the list APIs.
 
 Ingestion concurrently enqueues one message for every matched webhook and waits
 for every send. It succeeds only if all sends complete. Repository,
-workspace-resolution, queue, and database/internal access failures are
+directory, queue, and database/internal access failures are
 transient: the consumer makes up to five in-process attempts with 1, 2, 4, and
 8-second delays. If all five fail, it exits without committing the Kafka offset;
 the service supervisor restarts it and Kafka redelivers the event. Invalid
@@ -214,27 +290,28 @@ Kafka messages are traced and skipped so they do not block a partition.
 ## Live event stream and resuming
 
 `GET /webhook/events/stream` is ephemeral: each process consumes every event
-from the moment it starts and fans it out to its open streams. Each SSE event's
+from two minutes before it starts (delivering live only what was published
+after) and fans it out to its open streams. Each SSE event's
 `id` is the broker event id (a UUIDv7), and its `data` is the envelope persisted
 webhooks deliver. The process also keeps the last two minutes of events, up to
 4,096 (`StreamFeed`). A client that opens the stream
 with `resume=true` and the standard SSE `Last-Event-ID` header first receives the retained events
-minted from five seconds before it on (except the cursor's own event), through
+minted or published from five seconds before it on (except the cursor's own event), through
 the same filters and access checks, then live events. Replicas consume the
-topics in their own order, so replay goes by when an event was minted rather
-than where it sits in this replica's feed, and the lookback repeats some events
+topics in their own order, so replay goes by when an event was minted or
+published rather than where it sits in this replica's feed, and the lookback repeats some events
 the client saw: the client drops repeats by id (macrod remembers its last 4,096, as many as the service retains).
 A cursor minted from a timestamp works the same way. A `Last-Event-ID` that is not
 a UUIDv7 is ignored and the stream opens live, never refused. Events older than the
-retention, or published while the process was not consuming, are still missed.
+retention are still missed.
 macrod sends its last seen id on every reconnect, and a floor minted when it
 started on its first open, so a session requested before its stream covered a
 newly bound agent still reaches it. That floor uses macrod's clock against the
 service's, so it assumes the two agree to within the seconds between macrod
 starting and the first request. The header is the standard SSE one and is not
-listed in the OpenAPI spec, and without `resume=true` it is ignored: a browser
-`EventSource` reconnecting or an SDK listener gets exactly the live stream it
-always got.
+listed in the OpenAPI spec, and without `resume=true` it is ignored, so a
+browser `EventSource` reconnecting never replays. The SDK sends `resume=true`
+with its last event id on every reconnect, `listen()` included.
 
 Every stream starts with an `: open` comment, written as soon as it opens. The
 gateway forwards a response's headers only with its first body bytes, so without
@@ -295,15 +372,18 @@ reuse the same delivery record.
 
 FIFO preserves the order in which the current consumer enqueues events for one
 webhook. It does not create a global order across Kafka partitions or across the
-`macro.documents`, `macro.channels`, `macro.messages`, and `macro.webhooks`
-topics. Consumers must
+subscribed topics. Consumers must
 therefore treat the order as observed order, not total event order.
 
 ## HTTP delivery contract
 
 Delivery is an HTTPS `POST` with a five-second timeout and redirects disabled.
-The complete broker envelope is serialized as the exact request body; normalized
-queue and delivery fields are not wrapped around or merged into it. Its shape is:
+The broker envelope around the event's declared public payload is serialized
+as the exact request body; normalized queue and delivery fields are not wrapped
+around or merged into it. For every event delivered today the public payload is
+the event's metadata, unchanged except for a call's recipient routing field, so
+the body is the broker envelope. A field a producer adds to an internal event
+is never delivered. Its shape is:
 
 ```json
 {

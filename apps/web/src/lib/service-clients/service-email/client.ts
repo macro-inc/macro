@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import {
   type FetchWithTokenErrorCode,
@@ -5,7 +6,8 @@ import {
 } from '@core/util/fetchWithToken';
 import type { ObjectLike, ResultError } from '@core/util/result';
 import type { SafeFetchInit } from '@core/util/safeFetch';
-import type { Span } from '@macro-inc/observability';
+import { sleep } from '@core/util/sleep';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import type {
   CalendarEvent,
   CalendarEventProviderUrl,
@@ -28,18 +30,30 @@ import type { SetTimeZoneSettingsBody } from '@service-calendar/generated/schema
 import type { TeamCalendarSharingBody } from '@service-calendar/generated/schemas/teamCalendarSharingBody';
 import type { TimeZoneSettings } from '@service-calendar/generated/schemas/timeZoneSettings';
 import type { Result } from 'neverthrow';
+import {
+  type AI_USAGE_LIMIT_ERROR,
+  readAiUsageLimitError,
+} from '../ai-usage-limit';
 import type {
+  AccountMailSettings,
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
   ApiMessageOperation,
   ApiPaginatedThreadCursor,
   CreateDraftRequest,
   CreateDraftResponse,
+  Discovery,
+  DraftReplyOrigins,
+  DraftReplyResponse,
+  DraftReplySettings,
   EmailFilterDeletePushStatus,
   GetAttachmentDocumentIDResponse,
   GetAttachmentResponse,
   GetScheduledResponse,
   GetThreadResponse,
+  ImapConnectRequest,
+  ImapConnectResponse,
+  ImapSuggestion,
   InitConflictResponse,
   InitResponse,
   ListBackfillJobsResponse,
@@ -59,6 +73,7 @@ import type {
   TransferDraftRequest,
   TransferDraftResponse,
   TransferRecoveryResponse,
+  UpdateFolderSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -72,7 +87,9 @@ import type { EmptyResponse } from './generated/schemas/emptyResponse';
 import { ForwardCalendarEventErrorCode } from './generated/schemas/forwardCalendarEventErrorCode';
 import type { ForwardCalendarEventRequest } from './generated/schemas/forwardCalendarEventRequest';
 import type { ForwardCalendarEventResponse } from './generated/schemas/forwardCalendarEventResponse';
+import { ImapConnectionErrorCode } from './generated/schemas/imapConnectionErrorCode';
 import type { InvitationResolution } from './generated/schemas/invitationResolution';
+import { isImapRefusalCode } from './imap-refusal-code';
 
 const emailHost: string = SERVER_HOSTS['email-service'];
 const calendarHost: string = SERVER_HOSTS['calendar-service'];
@@ -139,6 +156,67 @@ async function forwardCalendarEventErrorHandler(response: Response) {
   };
 }
 
+async function imapConnectionError(response: Response) {
+  const body: unknown = await response.json().catch(() => null);
+  const code =
+    typeof body === 'object' && body !== null && 'code' in body
+      ? body.code
+      : undefined;
+
+  return {
+    code: isImapRefusalCode(code)
+      ? code
+      : ImapConnectionErrorCode.connection_unavailable,
+    message: 'IMAP connection refused',
+  };
+}
+
+async function messageDownloadError(response: Response) {
+  if (response.status !== 413) return;
+  return {
+    code: 'HTTP_ERROR' as const,
+    message: t('imap.messageTooLarge'),
+  };
+}
+
+/** Surface mailbox contention and replay only explicitly fixed-state requests. */
+async function emailRequest<T extends ObjectLike | Uint8Array>(
+  url: string,
+  init?: SafeFetchInit,
+  replay: 'never' | 'fixed_state' = 'never'
+): Promise<Result<T, ResultError<FetchWithTokenErrorCode>[]>> {
+  let retryAfter: number | undefined;
+  const parentSpan = init?.trace?.parentSpan ?? Telemetry.captureContext();
+  const request = () =>
+    fetchWithToken<T>(`${emailHost}${url}`, {
+      ...init,
+      trace: { ...init?.trace, parentSpan },
+      errorResponseFilter: async (response) => {
+        if (response.status === 429) {
+          const seconds = Number(response.headers.get('Retry-After') ?? '1');
+          retryAfter = Number.isFinite(seconds)
+            ? Math.min(5, Math.max(0, seconds))
+            : 1;
+          return {
+            code: 'HTTP_ERROR' as const,
+            message: t('imap.mailboxBusy'),
+          };
+        }
+        // Let the shared fetch preserve its status classification and retry policy.
+        return init?.errorResponseFilter?.(response);
+      },
+    });
+  const result = await request();
+  // Mutations require an explicit fixed-state contract before a busy response
+  // can be replayed. A send or operation resolution has no such contract.
+  const retryable = replay === 'fixed_state';
+  if (result.isErr() && retryAfter !== undefined && retryable) {
+    await sleep(retryAfter * 1000);
+    if (!init?.signal?.aborted) return request();
+  }
+  return result;
+}
+
 function emailFetch(
   url: string,
   init?: SafeFetchInit
@@ -153,7 +231,41 @@ function emailFetch<T extends ObjectLike = never>(
 ):
   | Promise<Result<T, ResultError<FetchWithTokenErrorCode>[]>>
   | Promise<Result<void, ResultError<FetchWithTokenErrorCode>[]>> {
-  return fetchWithToken<T>(`${emailHost}${url}`, init);
+  return emailRequest<T>(url, init);
+}
+
+/** Codes the Draft reply route refuses with, besides AI usage limits. */
+export type DraftReplyErrorCode =
+  | 'rollout_disabled'
+  | 'thread_not_found'
+  | 'nothing_to_reply'
+  | 'model_refused'
+  | 'timeout'
+  | 'ai_billing_unavailable'
+  | 'HTTP_ERROR';
+
+const DRAFT_REPLY_CODES: readonly DraftReplyErrorCode[] = [
+  'rollout_disabled',
+  'thread_not_found',
+  'nothing_to_reply',
+  'model_refused',
+  'timeout',
+  'ai_billing_unavailable',
+];
+
+/** A usage limit as every metered route reports it; otherwise the route's own code. */
+async function draftReplyErrorResponseHandler(response: Response) {
+  const limit = await readAiUsageLimitError(response);
+  if (limit) return limit;
+  const body: unknown = await response.json().catch(() => null);
+  const code =
+    typeof body === 'object' && body !== null && 'code' in body
+      ? DRAFT_REPLY_CODES.find((known) => known === body.code)
+      : undefined;
+  return {
+    code: code ?? ('HTTP_ERROR' as const),
+    message: `HTTP error! status: ${response.status}`,
+  };
 }
 
 /**
@@ -360,9 +472,9 @@ export const emailClient = {
   },
   /** The message's original source as `.eml` bytes. */
   async getMessageEml(args: { message_id: string }) {
-    return fetchWithToken<Uint8Array<ArrayBuffer>>(
-      `${emailHost}/email/messages/${args.message_id}/eml`,
-      { method: 'GET' }
+    return emailRequest<Uint8Array<ArrayBuffer>>(
+      `/email/messages/${args.message_id}/eml`,
+      { method: 'GET', errorResponseFilter: messageDownloadError }
     );
   },
   async getUserLabels() {
@@ -401,10 +513,14 @@ export const emailClient = {
   async updateMessageLabelBatch(args: UpdateLabelBatchRequest) {
     const { message_ids, label_id, value } = args;
     return (
-      await emailFetch<UpdateLabelBatchResponse>(`/email/messages/labels`, {
-        method: 'PATCH',
-        body: JSON.stringify({ value, label_id, message_ids }),
-      })
+      await emailRequest<UpdateLabelBatchResponse>(
+        `/email/messages/labels`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ value, label_id, message_ids }),
+        },
+        'fixed_state'
+      )
     ).map((result) => result);
   },
   async messageOperation(messageId: string) {
@@ -513,6 +629,73 @@ export const emailClient = {
     );
   },
 
+  imapSuggestion(signal: AbortSignal) {
+    return emailFetch<ImapSuggestion>('/email/links/suggestion', { signal });
+  },
+
+  imapDiscover(signal: AbortSignal, parentSpan?: Span) {
+    return fetchWithToken<Discovery, ImapConnectionErrorCode>(
+      `${emailHost}/email/links/imap/discover`,
+      {
+        errorResponseHandler: imapConnectionError,
+        method: 'POST',
+        signal,
+        trace: { parentSpan },
+      }
+    );
+  },
+
+  getImapMailboxSettings(
+    linkId: string,
+    signal: AbortSignal,
+    parentSpan?: Span
+  ) {
+    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+      `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
+      {
+        signal,
+        trace: { parentSpan },
+        errorResponseHandler: imapConnectionError,
+      }
+    );
+  },
+
+  updateImapMailboxSettings(
+    linkId: string,
+    change: UpdateFolderSettings,
+    signal: AbortSignal,
+    parentSpan?: Span
+  ) {
+    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+      `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(change),
+        signal,
+        trace: { parentSpan },
+        errorResponseHandler: imapConnectionError,
+      }
+    );
+  },
+
+  imapConnect(
+    request: ImapConnectRequest,
+    signal: AbortSignal,
+    parentSpan?: Span
+  ) {
+    return fetchWithToken<ImapConnectResponse, ImapConnectionErrorCode>(
+      `${emailHost}/email/links/imap`,
+      {
+        method: 'POST',
+        personalSession: true,
+        body: JSON.stringify(request),
+        signal,
+        trace: { parentSpan },
+        errorResponseHandler: imapConnectionError,
+      }
+    );
+  },
+
   async getLinks() {
     return (
       await emailFetch<ListLinksResponse>('/email/links', {
@@ -564,6 +747,44 @@ export const emailClient = {
         };
       },
     });
+  },
+
+  /** Write a reply draft to the thread's latest message, unless it has one. */
+  async draftReply(threadId: string, parentSpan?: Span) {
+    return fetchWithToken<
+      DraftReplyResponse,
+      typeof AI_USAGE_LIMIT_ERROR | DraftReplyErrorCode
+    >(
+      `${emailHost}/email/threads/${encodeURIComponent(threadId)}/draft-reply`,
+      {
+        method: 'POST',
+        trace: { parentSpan },
+        errorResponseHandler: draftReplyErrorResponseHandler,
+      }
+    );
+  },
+
+  async draftReplyOrigins(threadId: string) {
+    return (
+      await emailFetch<DraftReplyOrigins>(
+        `/email/threads/${encodeURIComponent(threadId)}/draft-reply/origins`
+      )
+    ).map((result) => result);
+  },
+
+  async getDraftReplySettings() {
+    return (
+      await emailFetch<DraftReplySettings>('/email/draft-reply/settings')
+    ).map((result) => result);
+  },
+
+  async putDraftReplySettings(settings: DraftReplySettings) {
+    return (
+      await emailFetch<DraftReplySettings>('/email/draft-reply/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings),
+      })
+    ).map((result) => result);
   },
 
   async deleteLink(args: { linkId: string }) {
@@ -628,6 +849,7 @@ export const emailClient = {
     return (
       await emailFetch<GetAttachmentResponse>(`/email/attachments/${id}`, {
         method: 'GET',
+        errorResponseFilter: messageDownloadError,
       })
     ).map((result) => result);
   },

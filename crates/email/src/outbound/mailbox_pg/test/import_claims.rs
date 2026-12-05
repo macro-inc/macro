@@ -53,6 +53,7 @@ async fn claim(repo: &PgMailboxSync) -> Option<MessageLease> {
     repo.claim_message(macro_uuid::generate_uuid_v7())
         .await
         .unwrap()
+        .into_lease()
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -64,7 +65,7 @@ async fn a_new_imports_messages_are_read_after_new_mail_and_before_older_imports
     queue(&db, past_window, true, 1, 600.0).await;
     queue(&db, past_window, false, 1, 0.0).await;
     queue(&db, new, true, 1, 0.0).await;
-    let repo = PgMailboxSync::new(db.clone());
+    let repo = PgMailboxSync::new(db.clone(), crate::domain::models::UserProvider::Outlook);
 
     let mut order = Vec::new();
     while let Some(lease) = claim(&repo).await {
@@ -89,7 +90,7 @@ async fn an_import_claim_passes_over_a_mailbox_reading_in_both_import_slots(db: 
     let second = importing_mailbox(&db, "second@example.com", 7200.0).await;
     queue(&db, first, true, 5, 600.0).await;
     queue(&db, second, true, 1, 0.0).await;
-    let repo = PgMailboxSync::new(db.clone());
+    let repo = PgMailboxSync::new(db.clone(), crate::domain::models::UserProvider::Outlook);
 
     let held = [claim(&repo).await.unwrap(), claim(&repo).await.unwrap()];
     assert!(held.iter().all(|lease| lease.mailbox.link_id == first));

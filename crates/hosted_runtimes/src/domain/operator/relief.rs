@@ -179,7 +179,7 @@ pub enum DispatchWake {
     Awake,
     /// The computer woke and its macrod connected.
     Connected,
-    /// The host has no room yet, or macrod did not connect in time; the
+    /// The host has no room yet, or its daemon did not connect in time; the
     /// overcommit pass keeps waking it and the prompt waits for macrod's dial.
     Waiting,
 }
@@ -563,7 +563,7 @@ where
     }
 
     /// Wake the computer that runs `agent` as its agent teammate, for
-    /// something it must hear about. Doesn't wait for its macrod.
+    /// something it must hear about. Doesn't wait for its guest daemon.
     #[tracing::instrument(name = "computer.overcommit.agent_wake", skip_all, fields(computer_id = tracing::field::Empty, outcome = tracing::field::Empty), err)]
     pub async fn wake_agent(&self, agent: &MacroUserIdStr<'_>) -> Result<AgentWake, ComputerError> {
         let Some(computer_id) = self

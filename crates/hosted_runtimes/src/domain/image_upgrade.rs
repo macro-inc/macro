@@ -411,7 +411,7 @@ pub enum ComputerUpgradeState {
     Skipped,
     /// Back on its previous image with macrod connected; finished.
     RolledBack,
-    /// The rollback did not bring macrod back; finished, needs an operator.
+    /// The rollback did not bring the computer's daemon back; finished, needs an operator.
     RollbackFailed,
     /// The host refused, or failed before the computer left its own disk:
     /// it runs its old image; finished.
@@ -676,6 +676,10 @@ pub trait ImageUpgrades: Send + Sync + 'static {
         files: &ImageFiles,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Result<ImageUpgrade, StartUpgradeError>, Self::Err>> + Send;
+
+    /// Every agent teammate's computer that is not being destroyed, oldest
+    /// first: what an operator's rollout to every agent computer names.
+    fn agent_computers(&self) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
     /// Lease the unfinished upgrade for `holder` until `until`, unless
     /// another replica holds it; with its computers.
