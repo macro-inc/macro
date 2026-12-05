@@ -1,6 +1,8 @@
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AlertChannel } from './channel';
+import type { GoAlertApi } from './goalert-api';
 import type { AlertStore } from './store';
+import type { ServiceSummaries } from './summary';
 
 /** Run `operation` in a child span named `name`, marking it failed on error. */
 async function traced<T>(
@@ -67,6 +69,38 @@ export function tracedStore(store: AlertStore): AlertStore {
     put: (alertId, posted) =>
       traced('goalert_bot.kv.put', { 'goalert.alert_id': alertId }, () =>
         store.put(alertId, posted)
+      ),
+  };
+}
+
+/** Summaries with one span per upsert, recording whether it posted or edited. */
+export function tracedSummaries(summaries: ServiceSummaries): ServiceSummaries {
+  return {
+    upsert: (bundle) =>
+      traced(
+        'goalert_bot.summary.upsert',
+        { 'goalert.service_id': bundle.ServiceID },
+        async (span) => {
+          const outcome = await summaries.upsert(bundle);
+          span.setAttr('goalert.outcome', outcome);
+          return outcome;
+        }
+      ),
+  };
+}
+
+/** GoAlert lookups with one span per request. */
+export function tracedGoAlertApi(api: GoAlertApi): GoAlertApi {
+  return {
+    unacknowledgedAlerts: (serviceId) =>
+      traced(
+        'goalert_bot.goalert.unacknowledged_alerts',
+        { 'goalert.service_id': serviceId },
+        async (span) => {
+          const found = await api.unacknowledgedAlerts(serviceId);
+          span.setAttr('goalert.alert_count', found.alerts.length);
+          return found;
+        }
       ),
   };
 }

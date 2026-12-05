@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { Agent } from '@macro-inc/muppet/core/agent';
 import type { Guard } from '../behavior/agent/guard.ts';
+import { mailEvent } from '../behavior/agent/guards/mail-wake.ts';
 import { agentPi } from '../behavior/agent/pi/index.ts';
 import { modelName } from '../behavior/agent/pi/models.ts';
 import {
@@ -123,7 +124,7 @@ const pi =
         // Nobody takes over the screen in the eval: desktop calls are always the agent's.
         screenDriver: async () => 'agent',
         // As the live agent: a reply's request lists its conversation's messages already.
-        shownInRequest: [conversationsSource],
+        shownInRequest: [conversationsSource, mailEvent],
         // Nobody writes in an eval case's thread while it runs: nothing to steer.
         notes: async () => undefined,
         running: { started: async () => {}, ended: async () => {} },
