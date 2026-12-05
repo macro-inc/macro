@@ -15,9 +15,6 @@ impl<'a> Parser<'a> {
             return self.expected(i, "a name");
         };
         if is_reserved(word) {
-            if self.speculative.get() > 0 {
-                return self.expected(i, "a name");
-            }
             let start = self.offset(i);
             return self.refuse(
                 ErrorCode::Reserved,
