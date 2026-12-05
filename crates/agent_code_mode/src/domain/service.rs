@@ -254,9 +254,35 @@ impl CodeModeService {
                     return Ok((receipt(&record), None));
                 }
             }
-            Planned::Permissions { program, gate, .. } => {
+            Planned::Permissions {
+                program,
+                gate,
+                timeout_ms,
+            } => {
+                let methods = match gate.analyze(program) {
+                    Ok(methods) => methods,
+                    Err(stop) => {
+                        return self.stop(&identity, record, &gate_span, Ok(stop)).await;
+                    }
+                };
+                // Type-checked after the analyzer and before anyone is asked
+                // or a credential is minted.
+                if let Err(outcome) = executor
+                    .check_program(
+                        &program.request(*timeout_ms),
+                        SESSION_PROGRAM,
+                        cancel.clone(),
+                    )
+                    .await
+                {
+                    gate_span.record("outcome", "type_errors");
+                    (record.status, record.result, record.error) =
+                        settle_unrun(outcome, Reviews::Allowed);
+                    self.0.store.save(identity.session, &record).await?;
+                    return Ok((receipt(&record), None));
+                }
                 match gate
-                    .admit(&identity, program)
+                    .resolve(&identity, methods)
                     .instrument(gate_span.clone())
                     .await
                 {

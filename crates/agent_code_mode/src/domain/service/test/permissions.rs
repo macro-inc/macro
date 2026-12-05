@@ -532,3 +532,22 @@ async fn routine_runs_and_unseen_sessions_keep_typescript_whatever_the_flag() {
     }
     assert!(permissions_apply(&gated().session));
 }
+
+#[tokio::test]
+async fn a_program_that_doesnt_type_check_fails_before_anyone_is_asked() {
+    let gated = gated();
+    gated.set("Task.rename", PermissionState::Ask);
+    let receipt = gated.run(sdk("@Task.rename TYPE_ERROR")).await.unwrap();
+    assert_eq!(receipt.status, ExecutionStatus::Failed);
+    assert!(
+        receipt
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("doesn't type-check against the Macro SDK")
+    );
+    assert_eq!(permission(&receipt), serde_json::Value::Null);
+    assert_eq!(gated.holds.count(), 0);
+    assert_eq!(gated.runner.count(), 0);
+    assert_eq!(gated.minted(), 0);
+}

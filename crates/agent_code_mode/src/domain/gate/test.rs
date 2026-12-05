@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 /// Records the module it was asked to run.
 #[derive(Default)]
-struct Recording(Mutex<Vec<String>>);
+struct Recording(Mutex<Vec<(String, Option<String>)>>);
 
 #[async_trait]
 impl ProgramExecutor for Recording {
@@ -21,7 +21,10 @@ impl ProgramExecutor for Recording {
         _: RunEnvironment,
         _: CancellationToken,
     ) -> Outcome {
-        self.0.lock().unwrap().push(request.source);
+        self.0
+            .lock()
+            .unwrap()
+            .push((request.source, request.module));
         Outcome::Succeeded {
             value: serde_json::json!({"data": 1}),
         }
@@ -31,26 +34,11 @@ impl ProgramExecutor for Recording {
 const SDK: &str = "export async function main({ macro }: CodeContext) {\n  return { data: await macro.tasks.list() };\n}\n";
 
 #[tokio::test]
-async fn the_interim_runner_runs_sdk_as_the_module_and_refuses_a_module() {
+async fn the_runner_runs_sdk_as_the_program_and_hands_over_its_module() {
     let executor = Arc::new(Recording::default());
-    let runner = InterimSdkRunner(executor.clone());
+    let runner = ExecutorSdkRunner(executor.clone());
     let (progress, _) = tokio::sync::mpsc::channel(1);
     let outcome = runner
-        .run(
-            &SdkProgram {
-                sdk: SDK.into(),
-                module: None,
-            },
-            1000,
-            RunEnvironment::default(),
-            CancellationToken::new(),
-            progress.clone(),
-        )
-        .await;
-    assert!(matches!(outcome, Outcome::Succeeded { .. }));
-    assert_eq!(*executor.0.lock().unwrap(), [SDK]);
-
-    let refused = runner
         .run(
             &SdkProgram {
                 sdk: SDK.into(),
@@ -62,9 +50,9 @@ async fn the_interim_runner_runs_sdk_as_the_module_and_refuses_a_module() {
             progress,
         )
         .await;
-    let Outcome::Failed { error } = refused else {
-        panic!("a module is refused");
-    };
-    assert_eq!(error.message, MODULE_UNAVAILABLE);
-    assert_eq!(executor.0.lock().unwrap().len(), 1, "nothing more ran");
+    assert!(matches!(outcome, Outcome::Succeeded { .. }));
+    assert_eq!(
+        *executor.0.lock().unwrap(),
+        [(SDK.to_owned(), Some("export const f = () => 1;".to_owned()))]
+    );
 }

@@ -87,8 +87,8 @@ pub struct SdkProgram {
     pub module: Option<String>,
 }
 
-/// Runs a checked [`SdkProgram`]. Real: the two-piece runtime in
-/// `crates/code_execution`; until it lands, [`InterimSdkRunner`].
+/// Runs a checked [`SdkProgram`]. Real: [`ExecutorSdkRunner`], the
+/// two-piece runtime in `crates/code_execution`.
 // `async_trait`: the service holds it as `Arc<dyn SdkRunner>`.
 #[async_trait]
 pub trait SdkRunner: Send + Sync + 'static {
@@ -104,17 +104,13 @@ pub trait SdkRunner: Send + Sync + 'static {
     ) -> Outcome;
 }
 
-/// The interim [`SdkRunner`] until the two-piece runtime lands: `sdk` is a
-/// module exporting `main`, so it runs as today's session program through
-/// the executor; a `module` is refused, so nothing unanalyzed shares its
-/// isolate. Swapping in the real runtime replaces this one type.
-pub struct InterimSdkRunner(pub Arc<dyn ProgramExecutor>);
-
-/// What the interim runner says of a program that sends a module.
-pub const MODULE_UNAVAILABLE: &str = "module isn't available on this server yet; nothing ran.";
+/// Runs a checked [`SdkProgram`] on code execution's two-piece runtime:
+/// `sdk` is the program module (in the trusted realm with the SDK) and
+/// `module` runs in its credential-less worker.
+pub struct ExecutorSdkRunner(pub Arc<dyn ProgramExecutor>);
 
 #[async_trait]
-impl SdkRunner for InterimSdkRunner {
+impl SdkRunner for ExecutorSdkRunner {
     async fn run(
         &self,
         program: &SdkProgram,
@@ -123,25 +119,25 @@ impl SdkRunner for InterimSdkRunner {
         cancel: CancellationToken,
         progress: tokio::sync::mpsc::Sender<serde_json::Value>,
     ) -> Outcome {
-        if program.module.is_some() {
-            return code_execution::domain::ExecutionFailure::new(
-                code_execution::domain::FailureCode::Compile,
-                MODULE_UNAVAILABLE,
-            )
-            .into();
-        }
         self.0
             .execute_program_with_progress(
-                ExecuteRequest {
-                    source: program.sdk.clone(),
-                    timeout_ms,
-                    module: None,
-                },
+                program.request(timeout_ms),
                 environment,
                 cancel,
                 progress,
             )
             .await
+    }
+}
+
+impl SdkProgram {
+    /// What code execution checks and runs for it.
+    pub fn request(&self, timeout_ms: u64) -> ExecuteRequest {
+        ExecuteRequest {
+            source: self.sdk.clone(),
+            timeout_ms,
+            module: self.module.clone(),
+        }
     }
 }
 
@@ -373,15 +369,13 @@ pub(super) struct Admitted {
 }
 
 impl PermissionGate {
-    /// Steps 1-3: analyze, resolve, refuse on any deny. `Err(Ok(stop))` is
-    /// a refusal for the record; `Err(Err(error))` a failure to check.
-    pub(super) async fn admit(
-        &self,
-        identity: &ExecutionIdentity,
-        program: &SdkProgram,
-    ) -> Result<Admitted, Result<GateStop, CodeModeError>> {
-        let analysis = self.analyzer.analyze(&program.sdk).map_err(|diagnostics| {
-            Ok(GateStop {
+    /// Step 1: the methods `program` may call, or the analyzer's
+    /// diagnostics as the record's refusal.
+    pub(super) fn analyze(&self, program: &SdkProgram) -> Result<Vec<MethodKey>, GateStop> {
+        let analysis = self
+            .analyzer
+            .analyze(&program.sdk)
+            .map_err(|diagnostics| GateStop {
                 error: diagnostics
                     .into_iter()
                     .map(|diagnostic| diagnostic.rendered)
@@ -389,9 +383,17 @@ impl PermissionGate {
                     .join("\n\n"),
                 permission: None,
                 outcome: "cannot_analyze",
-            })
-        })?;
-        let methods: Vec<MethodKey> = analysis.methods.into_iter().collect();
+            })?;
+        Ok(analysis.methods.into_iter().collect())
+    }
+
+    /// Steps 2-3: resolve `methods`, refuse on any deny. `Err(Ok(stop))` is
+    /// a refusal for the record; `Err(Err(error))` a failure to check.
+    pub(super) async fn resolve(
+        &self,
+        identity: &ExecutionIdentity,
+        methods: Vec<MethodKey>,
+    ) -> Result<Admitted, Result<GateStop, CodeModeError>> {
         if methods.is_empty() {
             return Ok(Admitted::default());
         }
