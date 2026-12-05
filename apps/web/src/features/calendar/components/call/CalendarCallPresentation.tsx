@@ -148,7 +148,7 @@ export function CalendarCallSummary(props: {
             <button
               ref={props.triggerRef}
               type="button"
-              class="min-w-0 flex-1 rounded-lg px-3 py-1 text-left before:absolute before:inset-0 before:rounded-lg before:content-[''] keyboard:focus-visible:outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+              class="min-w-0 flex-1 rounded-lg px-3 py-1 text-left before:absolute before:inset-y-0 before:-left-8 before:right-0 before:rounded-lg before:content-[''] keyboard:focus-visible:outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
               disabled={props.disabled}
               aria-label={
                 props.editable
@@ -171,7 +171,7 @@ export function CalendarCallSummary(props: {
           {(renderTrigger) =>
             renderTrigger()(
               content(),
-              "min-w-0 flex-1 rounded-lg px-3 py-1 text-left before:absolute before:inset-0 before:rounded-lg before:content-[''] keyboard:focus-visible:outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
+              "min-w-0 flex-1 rounded-lg px-3 py-1 text-left before:absolute before:inset-y-0 before:-left-8 before:right-0 before:rounded-lg before:content-[''] keyboard:focus-visible:outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
               `${t('calendar.conferencing')}: ${title()}`
             )
           }

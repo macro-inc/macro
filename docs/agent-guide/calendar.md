@@ -282,8 +282,9 @@ saves the event without a link and offers a separate Retry action.
 ## Phone composer
 
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
-creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
-and guest permissions. The compact title overlays scrolling without shifting
+creation kind, date summary, description, guests, call, location, and calendar summary.
+Date, guest, and calendar groups stay expanded for the current composer session.
+The compact title overlays scrolling without shifting
 content. Title Enter saves without inserting a line. Description and Location use
 the same plain-rest/filled-edit states as desktop and have no removal affordance.
 Description shows all its text at rest; its editor retains markdown-lite shortcuts.
@@ -296,8 +297,8 @@ the same sheet, never stacked drawers. Custom repeat stages edits: Done applies,
 Back discards. People stages contacts or literal-address invites until Done;
 Back or permission loss discards the selection. Availability marks only reported
 team conflicts; unsupported guests and failed reads remain unknown.
-Guest permissions use one inline, multi-select menu; selecting a permission keeps
-the menu open, and opening another field closes it.
+Guest permissions appear as inline checkboxes once guests are present; desktop
+uses one multi-select field with checkmarked menu choices.
 The call field keeps its summary visible while neutral choices expand below it
 inside the same grouped card, without a chevron or hairline dividers. Provider logos
 replace the camera. Leading icons align with the first line; actions stay centered.
