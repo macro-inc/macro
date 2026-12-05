@@ -22,6 +22,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux';
+import { OwnerTimeZoneUnavailable } from '../../../context/owner-time-zone.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sessionFiles } from '../../../context/sessions.ts';
 import { startToolHost } from '../../../context/tool-host/index.ts';
@@ -1134,10 +1135,10 @@ test("every prompt's system prompt says the time, and a session under way is sen
   ]);
 });
 
-test("a zone that can't be read leaves the time in the prompt", async () => {
+test("a zone that can't be read leaves the time in UTC alone in the prompt, never asking the owner", async () => {
   const { agent, faux } = await rig({
     ownerZone: async () => {
-      throw new Error('Macro unreachable');
+      throw new OwnerTimeZoneUnavailable();
     },
   });
   let time: unknown;
@@ -1152,5 +1153,7 @@ test("a zone that can't be read leaves the time in the prompt", async () => {
     },
   ]);
   await agent.wake(wake());
-  expect(time).toContain('It is Thursday, December 3, 2026 at 5:04 PM UTC.');
+  expect(time).toBe(
+    '<current_time>\nIt is Thursday, December 3, 2026 at 5:04 PM UTC.\n</current_time>'
+  );
 });

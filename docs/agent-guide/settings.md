@@ -89,9 +89,9 @@ same rows. Outlook appears only once `/link/email/providers` offers it to the
 account (the `enable-outlook` flag); Integrations keeps an Outlook row with
 Manage alone for an account that already has an Outlook inbox. Its **Email settings**
 gear opens the dedicated page, and Email links to Notifications and Calendar.
-Outlook is in beta: the Connect email chooser's Outlook option, each Outlook
-inbox row, **Connect an Outlook account**, and the Integrations Outlook row
-carry a **Beta** badge (`OutlookBetaBadge`).
+Outlook and IMAP / SMTP are in beta: their Connect email chooser options, each
+Outlook or IMAP inbox row, **Connect an Outlook account**, the IMAP connect row,
+and their Integrations rows carry a **Beta** badge (`BetaBadge`).
 With a composer open, save a changed signature or reply-signature preference and
 verify its preview updates. Once the account refresh completes, reopen a composer
 offline and confirm it uses the saved settings.
@@ -519,7 +519,8 @@ previous scroll position. `API Keys` is desktop-only and has no row here; `Accou
 access can be revoked from a phone.
 **Close settings** at the top right, Escape, an
 outside tap, or a downward swipe dismisses the sheet. A tap that dismisses a
-menu opened inside the sheet leaves the sheet itself open. Opening Settings again
+menu opened inside the sheet leaves the sheet itself open. Tapping controls in a
+dialog opened from Settings also keeps the current settings page behind it. Opening Settings again
 starts at the main page; explicit links (for example Account) open their
 section directly. Existing settings URLs open the requested section in the sheet
 and restore the underlying app route. The header stays visible while forms

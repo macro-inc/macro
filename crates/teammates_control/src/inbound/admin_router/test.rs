@@ -21,13 +21,16 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::areas::agents::{AgentsCommand, AgentsCommandKind};
-use crate::domain::areas::computers::{ComputersCommand, ComputersCommandKind};
-use crate::domain::areas::hosts::{HostsCommand, HostsCommandKind};
+use crate::domain::areas::computers::{
+    ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
+};
+use crate::domain::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
 use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
 use crate::domain::areas::mail::{MailCommand, MailCommandKind, MailOutcome};
 use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
 use crate::domain::{
-    AdminAudit, AdminCommandKind, AuditRecord, ControlPlane, ImagesArea, MailArea, RuntimeArea,
+    AdminAudit, AdminCommandKind, AuditRecord, ComputersArea, ControlPlane, HostsArea, ImagesArea,
+    MailArea, RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
@@ -86,8 +89,39 @@ impl MailArea for Arc<RecordingMail> {
     }
 }
 
+/// Records each hosts command; answers with no hosts.
+#[derive(Default)]
+struct RecordingHosts {
+    received: Mutex<Vec<HostCommand>>,
+}
+
+impl HostsArea for Arc<RecordingHosts> {
+    async fn run(&self, command: HostCommand) -> Result<HostOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(HostOutcome::Hosts { hosts: Vec::new() })
+    }
+}
+
+/// Records each computers command; answers with what a wake found.
+#[derive(Default)]
+struct RecordingComputers {
+    received: Mutex<Vec<ComputerCommand>>,
+}
+
+impl ComputersArea for Arc<RecordingComputers> {
+    async fn run(&self, command: ComputerCommand) -> Result<ComputerOutcome, AdminError> {
+        self.received.lock().unwrap().push(command);
+        Ok(ComputerOutcome::Wake {
+            found: WakeFound::Awake,
+        })
+    }
+}
+
+/// Every built area's recorder, behind one router.
 struct Recording {
     runtime: Arc<RecordingRuntime>,
+    hosts: Arc<RecordingHosts>,
+    computers: Arc<RecordingComputers>,
     mail: Arc<RecordingMail>,
     images: Arc<RecordingImages>,
     router: Router,
@@ -98,11 +132,15 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
         received: Mutex::new(Vec::new()),
         answer,
     });
+    let hosts = Arc::new(RecordingHosts::default());
+    let computers = Arc::new(RecordingComputers::default());
     let mail = Arc::new(RecordingMail::default());
     let images = Arc::new(RecordingImages::default());
     let router = router(AdminRouterState {
         control_plane: Arc::new(
             ControlPlane::new(Arc::new(RecordingAudit::default()), Arc::clone(&runtime))
+                .with_hosts(Arc::clone(&hosts))
+                .with_computers(Arc::clone(&computers))
                 .with_mail(Arc::clone(&mail))
                 .with_images(Arc::clone(&images)),
         ),
@@ -110,6 +148,8 @@ fn recording(answer: Result<RuntimeOutcome, AdminError>) -> Recording {
     });
     Recording {
         runtime,
+        hosts,
+        computers,
         mail,
         images,
         router,
@@ -190,6 +230,70 @@ fn images_example(kind: ImagesCommandKind) -> ImagesCommand {
     }
 }
 
+/// A host's settings as the operator reads them.
+fn host_settings(admitting: bool) -> HostSettings {
+    HostSettings {
+        admitting,
+        max_concurrent_starts: 8,
+        cpu_allocation_percent: 600,
+        ram_allocation_percent: 400,
+        reserved_vcpus: 2,
+        reserved_memory_gib: 16,
+        oversell_factor: 2,
+        memory_low_watermark_percent: 70,
+        memory_high_watermark_percent: 80,
+        memory_hard_ceiling_percent: 90,
+        start_resident_memory_mib: 1536,
+        minimum_idle_seconds: 900,
+        memory_report_freshness_seconds: 30,
+    }
+}
+
+/// One example of each hosts command.
+fn hosts_example(kind: HostCommandKind) -> HostCommand {
+    match kind {
+        HostCommandKind::List => HostCommand::List {},
+        HostCommandKind::Register => HostCommand::Register {
+            name: "firecracker-prod-1".to_owned(),
+            endpoint: "https://10.0.0.7:8444".to_owned(),
+            server_certificate_pem: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+                .to_owned(),
+        },
+        HostCommandKind::Edit => HostCommand::Edit {
+            host: "firecracker-prod-1".to_owned(),
+            expected: host_settings(false),
+            settings: host_settings(true),
+            confirm: "firecracker-prod-1".to_owned(),
+        },
+    }
+}
+
+/// One example of each computers command.
+fn computers_example(kind: ComputerCommandKind) -> ComputerCommand {
+    let agent = "macro|agent@agents.example.com".to_owned();
+    match kind {
+        ComputerCommandKind::Moves => ComputerCommand::Moves {
+            computer: computer(),
+        },
+        ComputerCommandKind::Move => ComputerCommand::Move {
+            computer: computer(),
+            to_host: serde_json::from_value(serde_json::json!(Uuid::from_u128(2))).unwrap(),
+            confirm: computer(),
+        },
+        ComputerCommandKind::Retry => ComputerCommand::Retry {
+            computer: computer(),
+            confirm: computer(),
+        },
+        ComputerCommandKind::Redeliver => ComputerCommand::Redeliver {
+            teammate: Teammate::Agent {
+                user_id: agent.clone(),
+            },
+            confirm: agent,
+        },
+        ComputerCommandKind::Wake => ComputerCommand::Wake { user_id: agent },
+    }
+}
+
 /// One example of each command of every area. A new area or command
 /// fails to compile here until it has one.
 fn examples() -> Vec<AdminCommand> {
@@ -203,17 +307,13 @@ fn examples() -> Vec<AdminCommand> {
                 .map(images_example)
                 .map(AdminCommand::Images)
                 .collect(),
-            AdminCommandKind::Hosts => HostsCommandKind::iter()
-                .map(|kind| match kind {
-                    HostsCommandKind::Status => AdminCommand::Hosts(HostsCommand::Status),
-                })
+            AdminCommandKind::Hosts => HostCommandKind::iter()
+                .map(hosts_example)
+                .map(AdminCommand::Hosts)
                 .collect(),
-            AdminCommandKind::Computers => ComputersCommandKind::iter()
-                .map(|kind| match kind {
-                    ComputersCommandKind::Status => {
-                        AdminCommand::Computers(ComputersCommand::Status)
-                    }
-                })
+            AdminCommandKind::Computers => ComputerCommandKind::iter()
+                .map(computers_example)
+                .map(AdminCommand::Computers)
                 .collect(),
             AdminCommandKind::Proxies => ProxiesCommandKind::iter()
                 .map(|kind| match kind {
@@ -267,6 +367,8 @@ async fn send(router: &Router, request: Request<Body>) -> (StatusCode, serde_jso
 async fn every_command_round_trips_and_reaches_its_area() {
     let Recording {
         runtime,
+        hosts,
+        computers,
         mail,
         images,
         router,
@@ -301,6 +403,24 @@ async fn every_command_round_trips_and_reaches_its_area() {
                 );
                 assert_eq!(images.received.lock().unwrap().pop(), Some(sent));
             }
+            AdminCommand::Hosts(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Hosts(HostOutcome::Hosts { hosts: Vec::new() })
+                );
+                assert_eq!(hosts.received.lock().unwrap().pop(), Some(sent));
+            }
+            AdminCommand::Computers(sent) => {
+                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    serde_json::from_value::<AdminOutcome>(body).unwrap(),
+                    AdminOutcome::Computers(ComputerOutcome::Wake {
+                        found: WakeFound::Awake
+                    })
+                );
+                assert_eq!(computers.received.lock().unwrap().pop(), Some(sent));
+            }
             AdminCommand::Mail(sent) => {
                 assert_eq!(status, StatusCode::OK, "{body}");
                 assert_eq!(
@@ -309,10 +429,7 @@ async fn every_command_round_trips_and_reaches_its_area() {
                 );
                 assert_eq!(mail.received.lock().unwrap().pop(), Some(sent));
             }
-            AdminCommand::Hosts(_)
-            | AdminCommand::Computers(_)
-            | AdminCommand::Proxies(_)
-            | AdminCommand::Agents(_) => {
+            AdminCommand::Proxies(_) | AdminCommand::Agents(_) => {
                 assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
                 assert_eq!(body["error"], "notYet");
             }
@@ -359,6 +476,7 @@ async fn a_command_is_flat_json_tagged_by_area_and_command() {
 async fn an_unknown_field_or_command_is_refused_before_any_area() {
     let Recording {
         runtime,
+        hosts,
         mail,
         router,
         ..
@@ -366,9 +484,11 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
 
     for body in [
         serde_json::json!({ "area": "runtime", "command": "desired", "confim": "x" }),
+        serde_json::json!({ "area": "computers", "command": "wake", "userId": "macro|a@b.c", "cause": "x" }),
         serde_json::json!({ "area": "runtime", "command": "promote" }),
         serde_json::json!({ "area": "channels", "command": "list" }),
         serde_json::json!({ "area": "runtime", "command": "status", "id": Uuid::from_u128(7), "ide": "x" }),
+        serde_json::json!({ "area": "hosts", "command": "list", "host": "x" }),
         serde_json::json!({ "area": "mail", "command": "list", "mailbox": "x" }),
         serde_json::json!({ "area": "mail", "command": "release", "agent": "not-an-id", "confirm": "not-an-id" }),
     ] {
@@ -377,6 +497,7 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
         assert_eq!(answer["error"], "invalid");
     }
     assert!(runtime.received.lock().unwrap().is_empty());
+    assert!(hosts.received.lock().unwrap().is_empty());
     assert!(mail.received.lock().unwrap().is_empty());
 }
 

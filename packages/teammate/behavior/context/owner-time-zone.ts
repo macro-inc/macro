@@ -9,6 +9,7 @@
  * the agent's state so the scripts it starts read the same day. Each
  * prompt's `<current_time>` reads Macro's answer again (`current`).
  */
+import type { Trace } from '../agent/trace.ts';
 import type { Disk } from './disk.ts';
 
 const stateOwner = 'owner-time-zone';
@@ -21,6 +22,22 @@ export const ownerTimeZoneFile = (
 
 /** How long Macro's answer serves `<current_time>` before it is read again. */
 export const ownerTimeZoneFreshMs = 5 * 60_000;
+
+/** The span of each read of Macro's answer for a prompt, and its outcome: `known`, `none` or `unavailable`. */
+export const ownerTimeZoneReadSpan = 'agent.owner_time_zone.read';
+export const ownerTimeZoneOutcome = 'agent.owner_time_zone.outcome';
+
+/**
+ * Thrown by `current` when Macro can't be read (unreachable, a missing route,
+ * an error) and no earlier answer is known: the zone is unavailable, which is
+ * not Macro saying the owner has none, so nobody is asked for it.
+ */
+export class OwnerTimeZoneUnavailable extends Error {
+  constructor() {
+    super("Macro couldn't be read for the owner's time zone");
+    this.name = 'OwnerTimeZoneUnavailable';
+  }
+}
 
 /** How long the agent's start waits on Macro before it keeps the last answer. */
 const learnTimeoutMs = 10_000;
@@ -53,8 +70,9 @@ export type OwnerTimeZone = {
   /**
    * The owner's zone for a prompt's `<current_time>`: Macro's answer, read
    * again once it is `ownerTimeZoneFreshMs` old, so a wake's prompts and a
-   * call's lines don't each wait on it; undefined while Macro knows none.
-   * When Macro can't be read, the last answer.
+   * call's lines don't each wait on it; undefined only when Macro answered
+   * that it knows none. When Macro can't be read, the last answer; with none,
+   * it throws `OwnerTimeZoneUnavailable`.
    */
   readonly current: () => Promise<string | undefined>;
 };
@@ -65,6 +83,7 @@ export const ownerTimeZone = ({
   file,
   disk,
   now,
+  trace,
 }: {
   /** Macro's answer: the owner's IANA zone, or undefined when Macro knows none. Throws when Macro can't be read. */
   readonly read: () => Promise<string | undefined>;
@@ -74,6 +93,7 @@ export const ownerTimeZone = ({
   readonly disk: Pick<Disk, 'write'>;
   /** Milliseconds on a clock that only moves forward. */
   readonly now: () => number;
+  readonly trace: Trace;
 }): OwnerTimeZone => {
   let day = zoneIn(initial);
   let last:
@@ -112,15 +132,24 @@ export const ownerTimeZone = ({
     current: async () => {
       if (last !== undefined && now() - last.at < ownerTimeZoneFreshMs)
         return last.zone;
-      try {
-        return await answer();
-      } catch (error) {
-        console.warn(
-          "could not read the owner's time zone; using the last answer",
-          error
-        );
-        return last === undefined ? day : last.zone;
-      }
+      return trace(ownerTimeZoneReadSpan, async (span) => {
+        try {
+          const zone = await answer();
+          span.set(ownerTimeZoneOutcome, zone === undefined ? 'none' : 'known');
+          return zone;
+        } catch (error) {
+          span.set(ownerTimeZoneOutcome, 'unavailable');
+          console.warn(
+            "could not read the owner's time zone; using the last answer",
+            error
+          );
+          // Only an answer Macro gave counts: this process's last, else the
+          // zone its start was given. Without one the zone is unavailable.
+          if (last !== undefined) return last.zone;
+          if (day !== undefined) return day;
+          throw new OwnerTimeZoneUnavailable();
+        }
+      });
     },
   };
 };

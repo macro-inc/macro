@@ -5,10 +5,12 @@ pub mod agent_redelivery;
 #[cfg(feature = "ports")]
 pub mod channel_admin;
 pub mod claude_sign_in;
+pub mod computer_admin;
 pub mod enrollment;
 #[cfg(test)]
 pub(crate) mod fakes;
 pub mod guest;
+pub mod host_admin;
 pub mod ids;
 pub mod image;
 pub mod image_admin;

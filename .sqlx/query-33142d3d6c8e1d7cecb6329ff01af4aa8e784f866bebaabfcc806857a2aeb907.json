@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM email_mailbox_work_decode_deferrals\n        WHERE work = $1\n            AND work_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33142d3d6c8e1d7cecb6329ff01af4aa8e784f866bebaabfcc806857a2aeb907"
+}

@@ -22,6 +22,7 @@ on:
       - flake.lock
       - .config/nextest.toml
       - .github/workflows/email_e2e.yml
+      - docker/imap-lab/**
   schedule:
     - cron: 0 21 * * * # cron is UTC: 21:00 UTC is 4pm EST and 5pm EDT.
   workflow_dispatch:
@@ -579,6 +580,8 @@ jobs:
             # The search indexer, without the PDF text extraction the scenarios do not use.
             cargo build "${flags[@]}" -p search_processing_service --bin search_processing_service --features no_pdf
           fi
+      - name: start the real IMAP and SMTP lab
+        run: bash docker/imap-lab/start.sh
       - name: run the email end-to-end scenarios
         run: |
           set -euo pipefail
