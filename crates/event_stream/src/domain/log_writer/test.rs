@@ -172,3 +172,38 @@ async fn the_kill_switch_stops_appending() {
     assert_eq!(outcome, WriteOutcome::Skipped("killed"));
     assert!(log.entries.lock().unwrap().is_empty());
 }
+
+/// The log stores the event's declared public projection, never the broker
+/// record: a routing field the producer strips (a password event's
+/// recipient) is absent from the stored entry, and the audience carries it.
+#[tokio::test]
+async fn the_log_stores_the_public_projection_not_the_broker_record() {
+    use password_events::{CredentialChangedMetadata, PasswordMacroEvent};
+
+    let log = FakeLog::default();
+    let writer = LogWriter::new(Arc::new(log.clone()), Switches::default());
+    let agent = user("agent@example.com");
+    let event = LogMacroEvent::PasswordMacroEvent(PasswordMacroEvent::credential_changed(
+        Uuid::from_u128(1),
+        CredentialChangedMetadata {
+            recipient_user_id: agent.clone(),
+            team_id: TEAM,
+            item_id: Uuid::from_u128(2),
+        },
+    ));
+
+    writer.write("macro.passwords", &event, false).await.unwrap();
+
+    let entries = log.entries.lock().unwrap();
+    let stored = entries[0].1.event.as_ref().expect("a public event");
+    assert_eq!(
+        stored.event.broker_envelope["metadata"],
+        serde_json::json!({
+            "teamId": TEAM.to_string(),
+            "itemId": Uuid::from_u128(2).to_string(),
+        })
+    );
+    assert_eq!(stored.audience, Audience::Recipient { user_id: agent });
+    let encoded = serde_json::to_string(&entries[0].1).unwrap();
+    assert!(!encoded.contains("recipientUserId"), "{encoded}");
+}
