@@ -286,9 +286,9 @@ impl GithubClaims for Unconfigured {
     }
 }
 
-/// A [`PreviewFlag`] no user has; it lives with the management service,
-/// which builds without ingestion.
-pub use crate::domain::service::NoPreview;
+// The [`PreviewFlag`] no user has lives with the management service, which
+// builds without ingestion.
+use crate::domain::service::NoPreview;
 
 impl<A, R, Q> WebhookEventIngestionServiceImpl<A, R, Q> {
     /// Create a webhook event ingestion service with no preview access and
