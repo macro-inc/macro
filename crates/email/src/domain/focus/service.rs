@@ -21,8 +21,9 @@ use super::{
     input::{due_date_input, jev_input, last_written_on},
     models::{
         CheckOutcome, FocusAnswers, FocusCheck, FocusDates, FocusInbox, FocusInboxOwner,
-        FocusMessage, FocusRecord, FocusThread, FocusVerdict, PagedThread, StaleCursor, StalePhase,
-        StaleQuery, StaleThread, StoredClassification, ThreadDates, ThreadFocus,
+        FocusInboxProgress, FocusMessage, FocusRecord, FocusThread, FocusVerdict, PagedThread,
+        StaleCursor, StalePhase, StaleQuery, StaleThread, StoredClassification, ThreadDates,
+        ThreadFocus,
     },
     ports::{
         ClassifierLane, DueDateExtractor, FocusClassifier, FocusClassifierError, FocusEnrollment,
@@ -119,7 +120,7 @@ pub struct EnrolledInboxes {
     /// Inboxes in the rollout.
     pub enrolled: Vec<FocusInboxOwner>,
     /// Inboxes whose place could not be read; the next look tries again.
-    pub unknown: usize,
+    pub unknown: Vec<Uuid>,
 }
 
 /// Which newly classified mail gets its due date read, for a thread that can be
@@ -164,21 +165,26 @@ const DRY_PAGES_AHEAD: usize = 4;
 const SWEEP_PAGES: usize = 40;
 
 /// How often the sweep reads each inbox's stale threads in full. In between
-/// it reads only threads with mail from the last [`REREAD_MAIL`] and signal
-/// threads: the others had the same mail when last read in full, so what can
+/// it reads only threads with mail since its last read (see [`REREAD_MARGIN`])
+/// and signal threads: the others had the same mail when last read in full, so what can
 /// put them in now is the owner writing to a sender for the first time, or a
 /// thread back in the inbox without new mail, which waits for the next full
 /// read. A full read costs a page read per message in the window's threads,
 /// which are seldom in memory an hour on.
 const FULL_READ_EVERY: Duration = Duration::days(1);
 
-/// Mail this recent is read again by every sweep between full reads, so mail
-/// that syncs late or a read that fails is covered by the next sweep.
-const REREAD_MAIL: Duration = Duration::days(1);
+/// How far before an inbox's last read that got through a sweep between full
+/// reads looks for mail, so mail that syncs a little late is still read; mail
+/// later than that waits for the next full read. A read that fails or stops
+/// short records nothing, so the next sweep reads from the same point; one
+/// where a thread's check hit an error goes on from that point for up to
+/// [`FULL_READ_EVERY`].
+const REREAD_MARGIN: Duration = Duration::hours(2);
 
-/// How long before a start an inbox's first full read counts as made: a
-/// share of [`FULL_READ_EVERY`] set by the inbox, so the inboxes that start
-/// reads in full come due again spread over the day, not in one sweep.
+/// How long before a backfill fills an inbox its read in full counts as made:
+/// a share of [`FULL_READ_EVERY`] set by the inbox, so the inboxes a rollout
+/// step or a first start fills come due again spread over the day, not in
+/// one sweep.
 fn full_read_offset(link_id: Uuid) -> Duration {
     let every = u128::try_from(FULL_READ_EVERY.num_seconds())
         .unwrap_or(1)
@@ -284,6 +290,9 @@ struct SweepProgress {
     /// Whether a walk of the inbox being swept failed to read part of it,
     /// counted once per inbox however many of its walks did.
     inbox_failed: bool,
+    /// Threads whose check hit an error, which unlike a rejection records
+    /// nothing, so the thread is stale again for the next sweep.
+    errors: usize,
 }
 
 /// Classifies threads for inboxes in the Focus rollout: those with anyone
@@ -295,14 +304,6 @@ pub struct FocusService<S, P, C, N, D, E> {
     notifier: N,
     due_dates: D,
     enrollment: E,
-    /// Inboxes last seen in the rollout, which the sweep covers along with
-    /// every inbox holding Focus. In memory: after a restart an inbox with no
-    /// Focus yet joins again with its next mail.
-    enrolled: Mutex<HashMap<Uuid, FocusInboxOwner>>,
-    /// When the sweep last read each inbox's stale threads in full; see
-    /// [`FULL_READ_EVERY`]. In memory: the first sweep after a start reads
-    /// every inbox in full.
-    full_reads: Mutex<HashMap<Uuid, DateTime<Utc>>>,
     /// Reads in full a sweep left at [`SWEEP_PAGES`], by inbox. In memory: after
     /// a start the read begins again from the newest threads.
     reads_partway: Mutex<HashMap<Uuid, ReadPartway>>,
@@ -352,8 +353,6 @@ where
             notifier,
             due_dates,
             enrollment,
-            enrolled: Mutex::default(),
-            full_reads: Mutex::default(),
             reads_partway: Mutex::default(),
             backfilling: Mutex::default(),
         }
@@ -365,24 +364,13 @@ where
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn full_reads(&self) -> MutexGuard<'_, HashMap<Uuid, DateTime<Utc>>> {
-        self.full_reads
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn reads_partway(&self) -> MutexGuard<'_, HashMap<Uuid, ReadPartway>> {
         self.reads_partway
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn enrolled(&self) -> MutexGuard<'_, HashMap<Uuid, FocusInboxOwner>> {
-        self.enrolled.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Whether inbox `link_id` is in the rollout now, remembering the answer
-    /// so the sweep covers the inbox while it is.
+    /// Whether inbox `link_id` is in the rollout now.
     ///
     /// An inbox is in when anyone whose Focus tab shows it is: its owner or a
     /// user it is linked to, so a linked inbox follows the flag of the person
@@ -391,7 +379,6 @@ where
     /// when nobody else's says yes.
     async fn is_enrolled(
         &self,
-        link_id: Uuid,
         owner: &MacroUserIdStr<'static>,
         delegates: &[MacroUserIdStr<'static>],
     ) -> Result<bool, Report> {
@@ -411,20 +398,6 @@ where
         }
         if !enrolled && let Some(error) = unknown {
             return Err(error);
-        }
-
-        let mut inboxes = self.enrolled();
-        if enrolled {
-            inboxes.insert(
-                link_id,
-                FocusInboxOwner {
-                    link_id,
-                    owner: owner.clone(),
-                    delegates: delegates.to_vec(),
-                },
-            );
-        } else {
-            inboxes.remove(&link_id);
         }
         Ok(enrolled)
     }
@@ -467,10 +440,7 @@ where
             return Ok(ClassifyOutcome::NotSignal);
         }
         // Checked after the single-row read, and before any message content.
-        if !self
-            .is_enrolled(inbox.link_id, &inbox.owner, &inbox.delegates)
-            .await?
-        {
+        if !self.is_enrolled(&inbox.owner, &inbox.delegates).await? {
             return Ok(ClassifyOutcome::NotEnabled);
         }
         // Recorded below for outcomes that only new mail, or a change the check
@@ -716,9 +686,8 @@ where
     }
 
     /// Which connected inboxes are in the rollout now, checking up to
-    /// `checks_at_once` inboxes at a time. Every inbox found in it is
-    /// remembered for the sweep, so a person who joins is found without mail
-    /// of theirs arriving, and a restart forgets nobody for longer than one look.
+    /// `checks_at_once` inboxes at a time, so a person who joins is found
+    /// without mail of theirs arriving.
     #[tracing::instrument(
         name = "email_focus.enrollment_scan",
         skip(self),
@@ -731,9 +700,7 @@ where
         span.record("inboxes", inboxes.len());
         let mut checks = stream::iter(inboxes)
             .map(|inbox| async move {
-                let enrolled = self
-                    .is_enrolled(inbox.link_id, &inbox.owner, &inbox.delegates)
-                    .await;
+                let enrolled = self.is_enrolled(&inbox.owner, &inbox.delegates).await;
                 (inbox, enrolled)
             })
             .buffer_unordered(checks_at_once.max(1));
@@ -744,12 +711,12 @@ where
                 Ok(false) => {}
                 Err(error) => {
                     tracing::warn!(error = ?error, link_id = %inbox.link_id, "focus rollout unknown for an inbox");
-                    found.unknown += 1;
+                    found.unknown.push(inbox.link_id);
                 }
             }
         }
         span.record("enrolled", found.enrolled.len());
-        span.record("unknown", found.unknown);
+        span.record("unknown", found.unknown.len());
         Ok(found)
     }
 
@@ -777,10 +744,7 @@ where
         due_dates: DueDates,
     ) -> Result<SweepReport, Report> {
         let mut progress = SweepProgress::default();
-        if !self
-            .is_enrolled(inbox.link_id, &inbox.owner, &inbox.delegates)
-            .await?
-        {
+        if !self.is_enrolled(&inbox.owner, &inbox.delegates).await? {
             return Ok(progress.report);
         }
         self.backfilling().insert(inbox.link_id);
@@ -807,23 +771,64 @@ where
         Ok(progress.report)
     }
 
+    /// Every inbox the worker has started to fill, and how far it got.
+    pub async fn inbox_progress(&self) -> Result<Vec<FocusInboxProgress>, Report> {
+        self.store.inbox_progress().await
+    }
+
+    /// Record that a backfill begun at `started` filled the top of inbox
+    /// `link_id`'s Focus tab.
+    pub async fn top_filled(&self, link_id: Uuid, started: DateTime<Utc>) -> Result<(), Report> {
+        self.store.inbox_top_filled(link_id, started).await
+    }
+
+    /// Record that a backfill begun at `started` read inbox `link_id`'s whole
+    /// window, as `report` says, so the sweep covers the inbox from now on.
+    /// That read counts as a full one made up to [`FULL_READ_EVERY`] earlier,
+    /// so the inboxes a rollout step fills come due spread over the day; if a
+    /// thread failed, the next sweep reads the inbox in full instead.
+    pub async fn filled(
+        &self,
+        link_id: Uuid,
+        started: DateTime<Utc>,
+        report: &SweepReport,
+    ) -> Result<(), Report> {
+        let full_read_at = (report.failed == 0).then(|| started - full_read_offset(link_id));
+        self.store
+            .inbox_filled(link_id, started, full_read_at)
+            .await
+    }
+
+    /// Forget what was done for `link_ids`, inboxes that left the rollout, so
+    /// the sweep leaves them and one that joins again is filled again.
+    pub async fn forget_inboxes(&self, link_ids: &[Uuid]) -> Result<(), Report> {
+        if link_ids.is_empty() {
+            return Ok(());
+        }
+        self.store.forget_inboxes(link_ids).await
+    }
+
     /// Check up to `limit` stale threads from the last `window` in the inboxes
-    /// in the rollout, each inbox newest first, and classify those that need
-    /// it. Stops at the first sign the classifier is
-    /// unavailable, or after a run of rejections. An inbox whose threads can't
-    /// be read is counted in [`SweepReport::inboxes_failed`] and the sweep goes
-    /// on to the next.
+    /// the backfill has filled, each inbox newest first, and classify those
+    /// that need it. Stops at the first sign the classifier is unavailable, or
+    /// after a run of rejections. An inbox whose threads can't be read is
+    /// counted in [`SweepReport::inboxes_failed`] and the sweep goes on to the
+    /// next.
     ///
-    /// The inboxes are every inbox holding Focus, so none is forgotten across a
-    /// restart, and every inbox seen in the rollout since; an inbox that left the
-    /// rollout drops out here, and an inbox being backfilled is left to the
-    /// backfill. Each inbox is read a page of threads at a time; a thread
-    /// checked without storing a classification is recorded as checked, so no
-    /// read hands it back until its mail or state changes or its check comes
-    /// due. `limit` bounds the checks, not the threads a read rules out.
+    /// The inboxes are read from the store each sweep, the longest unread
+    /// first, so none is forgotten across a restart; one that left the rollout
+    /// drops out here, and one being backfilled is left to the backfill. One
+    /// not yet filled is the backfill's too: a rollout step's new inboxes are
+    /// filled at the backfill's pace, not read in full by a sweep. Each inbox
+    /// is read a page of threads at a time; a thread checked without storing a
+    /// classification is recorded as checked, so no read hands it back until
+    /// its mail or state changes or its check comes due. `limit` bounds the
+    /// checks, not the threads a read rules out.
     ///
     /// Each inbox is read in full about once every [`FULL_READ_EVERY`], and in
-    /// between only its threads with recent mail and its signal threads.
+    /// between only its threads with mail since its last read that got through
+    /// and its signal threads. What each read got through is kept in the store,
+    /// so a restart reads no inbox in full before it is due.
     #[tracing::instrument(skip(self), err)]
     pub async fn sweep(&self, window: Duration, limit: i64) -> Result<SweepReport, Report> {
         let started = Utc::now();
@@ -836,31 +841,27 @@ where
             at_once: 1,
             due_dates: DueDates::Read,
         };
-        let mut inboxes: HashMap<Uuid, FocusInboxOwner> = self
+        let mut inboxes: Vec<FocusInboxProgress> = self
             .store
-            .inboxes_with_focus()
+            .inbox_progress()
             .await?
             .into_iter()
-            .map(|inbox| (inbox.link_id, inbox))
+            .filter(|state| state.filled_at.is_some())
             .collect();
-        // Who an inbox is linked to as just read beats what was remembered.
-        for (link_id, inbox) in self.enrolled().iter() {
-            inboxes.entry(*link_id).or_insert_with(|| inbox.clone());
-        }
+        inboxes.sort_by_key(|state| state.read_at);
 
         let mut progress = SweepProgress::default();
         let mut saw_them_all = true;
         let mut swept = HashSet::new();
-        for (link_id, inbox) in inboxes {
+        for state in inboxes {
+            let inbox = &state.inbox;
+            let link_id = inbox.link_id;
             if self.backfilling().contains(&link_id) {
                 saw_them_all = false;
                 swept.insert(link_id);
                 continue;
             }
-            match self
-                .is_enrolled(link_id, &inbox.owner, &inbox.delegates)
-                .await
-            {
+            match self.is_enrolled(&inbox.owner, &inbox.delegates).await {
                 Ok(true) => {}
                 Ok(false) => continue,
                 Err(error) => {
@@ -872,15 +873,29 @@ where
             }
             progress.report.inboxes += 1;
             swept.insert(link_id);
-            let last_full_read = self.full_reads().get(&link_id).copied();
             let partway = self.reads_partway().remove(&link_id);
             let pages_before = progress.pages;
-            let in_full = partway.is_some()
-                || last_full_read.is_none_or(|at| started - at >= FULL_READ_EVERY);
+            let errors = progress.errors;
+            let full_due = match (state.read_at, state.full_read_at) {
+                (Some(_), Some(full_read_at)) => started - full_read_at >= FULL_READ_EVERY,
+                _ => true,
+            };
+            let in_full = partway.is_some() || full_due;
+            // Where the mail a walk of recent mail reads begins: the last read
+            // that got through, or when a read in full left partway began if
+            // that is earlier, since mail after it may sit above where it
+            // stopped; a day back for an inbox never read.
+            let read_from = match (&partway, state.read_at) {
+                (Some(read), Some(read_at)) => read_at.min(read.began),
+                (Some(read), None) => read.began,
+                (None, Some(read_at)) => read_at,
+                (None, None) => started - FULL_READ_EVERY,
+            };
             let recent = Walk {
-                mail_since: Some((started - REREAD_MAIL).max(walk.since)),
+                mail_since: Some((read_from - REREAD_MARGIN).max(walk.since)),
                 ..walk
             };
+            let mut recent_read = true;
             let walked = match &partway {
                 // A read in full left partway: the recent mail from the top
                 // first, so none waits for the read to end, then on from where
@@ -898,7 +913,8 @@ where
                     )
                     .await
                 {
-                    Ok((WalkEnd::Read | WalkEnd::Partway, _)) => {
+                    Ok((end @ (WalkEnd::Read | WalkEnd::Partway), _)) => {
+                        recent_read = matches!(end, WalkEnd::Read);
                         let read_so_far = progress.pages - pages_before;
                         let rest = Walk {
                             pages: walk.pages.map(|pages| pages.saturating_sub(read_so_far)),
@@ -926,13 +942,24 @@ where
                 Ok((WalkEnd::Read, _)) => {
                     if in_full {
                         progress.report.inboxes_read_in_full += 1;
-                        // Spread over the day the full reads that a start
-                        // lined up, so each sweep reads about as many.
-                        let at = match last_full_read {
-                            Some(_) => began,
-                            None => began - full_read_offset(link_id),
-                        };
-                        self.full_reads().insert(link_id, at);
+                    }
+                    // A thread whose check hit an error is read again by the
+                    // next sweeps, which start from the read before, for up
+                    // to a day: one that always fails can't hold the reads
+                    // back further. So is mail a walk of recent mail left.
+                    let read_at = if progress.errors > errors || !recent_read {
+                        read_from.max(started - FULL_READ_EVERY)
+                    } else {
+                        started
+                    };
+                    // Not kept, the next sweep reads from the read before:
+                    // more than it needs, never less.
+                    if let Err(error) = self
+                        .store
+                        .inbox_read(link_id, read_at, in_full.then_some(began))
+                        .await
+                    {
+                        tracing::warn!(error = ?error, %link_id, "focus sweep could not record an inbox's read");
                     }
                 }
                 Ok((WalkEnd::Left, _)) => {}
@@ -955,11 +982,10 @@ where
             }
         }
 
-        // A sweep that got through every inbox forgets the inboxes it no
-        // longer covers; one that stopped short hasn't seen the rest.
+        // A sweep that got through every inbox forgets the reads in full left
+        // partway of inboxes it no longer covers; one that stopped short
+        // hasn't seen the rest.
         if saw_them_all {
-            self.full_reads()
-                .retain(|link_id, _| swept.contains(link_id));
             self.reads_partway()
                 .retain(|link_id, _| swept.contains(link_id));
         }
@@ -1211,6 +1237,7 @@ where
                 Err(error) => {
                     tracing::warn!(error = ?error, %thread_id, %link_id, "focus sweep could not classify a thread");
                     report.failed += 1;
+                    progress.errors += 1;
                 }
             }
         }
@@ -1227,8 +1254,8 @@ where
     /// `sent_in`: threads from them that a check ruled out can now be from a
     /// recent contact, so their checks are made due and the next sweep that
     /// covers them reads them again. Returns how many. Only for an inbox in
-    /// the rollout: as this worker has seen it, else as the sent thread's
-    /// inbox says now, so a worker that has just started misses no write.
+    /// the rollout, as the sent thread's inbox says now, so a worker that has
+    /// just started misses no write.
     #[tracing::instrument(
         name = "email_focus.owner_wrote",
         skip(self, recipients),
@@ -1252,18 +1279,11 @@ where
         if senders.is_empty() {
             return Ok(0);
         }
-        let seen = self.enrolled().contains_key(&link_id);
-        if !seen {
-            let Some(inbox) = self.store.thread_inbox(sent_in).await? else {
-                return Ok(0);
-            };
-            if inbox.link_id != link_id
-                || !self
-                    .is_enrolled(inbox.link_id, &inbox.owner, &inbox.delegates)
-                    .await?
-            {
-                return Ok(0);
-            }
+        let Some(inbox) = self.store.thread_inbox(sent_in).await? else {
+            return Ok(0);
+        };
+        if inbox.link_id != link_id || !self.is_enrolled(&inbox.owner, &inbox.delegates).await? {
+            return Ok(0);
         }
         // As far back as the Focus list can read.
         let since = Utc::now() - Duration::days(i64::from(MAX_WINDOW_DAYS));
