@@ -25,11 +25,12 @@ pub use metadata::{
     GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState, GithubPrStatusChanged,
     GithubReviewRequested, InboxReauthRequiredMetadata, InitiativeDiscussionMetadata,
     InitiativeDiscussionReason, InviteToTeamMetadata, InviteePlan, ItemSharedMetadata,
-    MentionedInDocumentCommentMetadata, NewEmailMetadata, NotificationDocumentSubType,
-    NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
-    ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
-    RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
-    TaskAssignedMetadata, channel_message_without_reply_quotes,
+    MentionedInDocumentCommentMetadata, MessageAttachmentKind, NewEmailMetadata,
+    NotificationDocumentSubType, NotificationTitle, PasswordAccessRequestedMetadata, PingAgent,
+    PingMessage, PingMetadata, ReminderMetadata, RepliedToDocumentCommentThreadMetadata,
+    RequestedAccessLevel, RoutineRunFinishedMetadata, RoutineRunOutcome,
+    RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    channel_message_without_reply_quotes,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

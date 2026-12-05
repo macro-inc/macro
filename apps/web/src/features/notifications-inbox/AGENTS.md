@@ -26,7 +26,8 @@ standard feature layering.
 - **Inert previews & reply quotes:** Mark preview `StaticMarkdown` instances
   `inert` so tapping links opens the row instead of navigating away. Strip
   `<m-reply-target>` quotes via `channelMessagePreview` (`withoutReplyQuotes`
-  in `features/notifications/notification-metadata.ts`).
+  in `features/notifications/notification-metadata.ts`); a message of only
+  attachments says what it sent from `attachmentKinds`, as pushes do.
 - **Keyed sender avatars:** Render changing sender/reactor avatars inside a
   keyed `<Match>` (or reactive props), never a non-keyed `<Match>` child.
 - **Group chats:** Show the chat name/picture with the sender in the body

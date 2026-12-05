@@ -720,6 +720,7 @@ fn channel_reply_title_uses_reply_sender_from_metadata() {
         sender_display_name: None,
         message_content: "hello".to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         thread_parent_sender_id: None,
         common: CommonChannelMetadata {
             channel_type: ChannelType::Team,
@@ -742,6 +743,7 @@ fn bot_channel_message_send() -> ChannelMessageSendMetadata {
         message_content: "hello".to_string(),
         message_id: Uuid::nil().to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         common: CommonChannelMetadata {
             channel_type: ChannelType::Team,
             channel_name: "AI Team".to_string(),
@@ -788,6 +790,7 @@ fn channel_reply_title_falls_back_to_bot_display_name() {
         sender_display_name: Some("Helper Bot".to_string()),
         message_content: "hello".to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         thread_parent_sender_id: None,
         common: CommonChannelMetadata {
             channel_type: ChannelType::Team,
@@ -807,6 +810,7 @@ fn channel_mention_title_falls_back_to_bot_display_name() {
         message_id: Uuid::nil().to_string(),
         message_content: "hello".to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         thread_id: None,
         sender_display_name: Some("Helper Bot".to_string()),
         common: CommonChannelMetadata {
@@ -829,6 +833,7 @@ fn channel_message_body_renders_mentioned_agent_by_its_own_name() {
         message_content: r#"<m-user-mention>{"userId":"bot|00000000-0000-0000-0000-00000000c5c5","email":"Cursor","displayName":"Cursor"}</m-user-mention> push notifications resolve mentions wrong"#.to_string(),
         message_id: Uuid::nil().to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         common: CommonChannelMetadata {
             channel_type: ChannelType::Team,
             channel_name: "AI Team".to_string(),
@@ -852,6 +857,7 @@ fn document_mention(sub_type: Option<NotificationDocumentSubType>) -> DocumentMe
             message_id: Uuid::nil().to_string(),
             message_content: "check this out".to_string(),
             has_attachments: false,
+            attachment_kinds: None,
             thread_id: None,
             sender_display_name: None,
             common: CommonChannelMetadata {
@@ -2033,14 +2039,18 @@ fn an_admin_stop_says_how_many_records_went_to_the_trash() {
 /// A reply's leading quote of the message it answers, as the composer writes it.
 const REPLY_TARGET: &str = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","targetThreadId":"m1","displayText":"Is a > b?","senderId":"macro|someone@example.com"}</m-reply-target>"#;
 
-fn channel_reply(message_content: &str, has_attachments: bool) -> ChannelReplyMetadata {
+fn channel_reply(
+    message_content: &str,
+    attachment_kinds: &[MessageAttachmentKind],
+) -> ChannelReplyMetadata {
     ChannelReplyMetadata {
         thread_id: Uuid::nil().to_string(),
         message_id: Uuid::nil().to_string(),
         user_id: Some(uid("macro|reply.sender@macro.com")),
         sender_display_name: None,
         message_content: message_content.to_string(),
-        has_attachments,
+        has_attachments: !attachment_kinds.is_empty(),
+        attachment_kinds: Some(attachment_kinds.to_vec()),
         thread_parent_sender_id: None,
         common: CommonChannelMetadata {
             channel_type: ChannelType::Team,
@@ -2050,11 +2060,15 @@ fn channel_reply(message_content: &str, has_attachments: bool) -> ChannelReplyMe
     }
 }
 
-fn channel_mention(message_content: &str, has_attachments: bool) -> ChannelMentionMetadata {
+fn channel_mention(
+    message_content: &str,
+    attachment_kinds: &[MessageAttachmentKind],
+) -> ChannelMentionMetadata {
     ChannelMentionMetadata {
         message_id: Uuid::nil().to_string(),
         message_content: message_content.to_string(),
-        has_attachments,
+        has_attachments: !attachment_kinds.is_empty(),
+        attachment_kinds: Some(attachment_kinds.to_vec()),
         thread_id: None,
         sender_display_name: None,
         common: CommonChannelMetadata {
@@ -2074,13 +2088,13 @@ fn stored(event: NotifEvent) -> NotifEvent {
 fn channel_reply_body_leaves_out_the_quoted_message() {
     let reply = NotifEvent::ChannelMessageReply(channel_reply(
         &format!("{REPLY_TARGET}\n\nOn it, rolling back now"),
-        false,
+        &[],
     ));
 
     assert_eq!(reply.format_body(None).unwrap(), "On it, rolling back now");
 
     let mention =
-        NotifEvent::ChannelMention(channel_mention(&format!("{REPLY_TARGET}\n\nOn it"), false));
+        NotifEvent::ChannelMention(channel_mention(&format!("{REPLY_TARGET}\n\nOn it"), &[]));
     assert_eq!(mention.format_body(None).unwrap(), "On it");
 }
 
@@ -2099,29 +2113,52 @@ fn channel_message_without_reply_quotes_keeps_the_rest() {
 }
 
 #[test]
-fn channel_message_of_only_an_attachment_says_so_once_stored() {
-    let mut send = bot_channel_message_send();
-    send.message_content = String::new();
-    send.has_attachments = true;
-    let events = [
-        NotifEvent::ChannelMessageSend(send),
-        NotifEvent::ChannelMessageReply(channel_reply("", true)),
+fn channel_message_of_only_attachments_says_what_it_sent_once_stored() {
+    use MessageAttachmentKind::{File, Image, Video, VoiceMemo};
+    let send = |kinds: &[MessageAttachmentKind]| {
+        let mut send = bot_channel_message_send();
+        send.message_content = String::new();
+        send.has_attachments = !kinds.is_empty();
+        send.attachment_kinds = Some(kinds.to_vec());
+        NotifEvent::ChannelMessageSend(send)
+    };
+    let cases = [
+        (send(&[Image]), "Sent an image"),
+        (send(&[Image, Image, Image]), "Sent 3 images"),
+        (send(&[Video]), "Sent a video"),
+        (send(&[VoiceMemo]), "Sent a voice memo"),
+        (send(&[File]), "Sent a file"),
+        (send(&[File, File]), "Sent 2 files"),
+        (send(&[Image, Video]), "Sent 2 attachments"),
+        (
+            NotifEvent::ChannelMessageReply(channel_reply("", &[Video, Video])),
+            "Sent 2 videos",
+        ),
         // A reply whose only text is its quote of the message it answers.
-        NotifEvent::ChannelMessageReply(channel_reply(&format!("{REPLY_TARGET}\n\n"), true)),
-        NotifEvent::ChannelMention(channel_mention("", true)),
+        (
+            NotifEvent::ChannelMessageReply(channel_reply(
+                &format!("{REPLY_TARGET}\n\n"),
+                &[Image],
+            )),
+            "Sent an image",
+        ),
+        (
+            NotifEvent::ChannelMention(channel_mention("", &[File])),
+            "Sent a file",
+        ),
     ];
 
-    for event in events {
-        assert_eq!(
-            stored(event).format_body(None).unwrap(),
-            "Sent an attachment"
-        );
+    for (event, body) in cases {
+        assert_eq!(stored(event).format_body(None).unwrap(), body);
     }
 }
 
 #[test]
 fn channel_message_with_text_and_an_attachment_shows_the_text() {
-    let reply = NotifEvent::ChannelMessageReply(channel_reply("Here's the screenshot", true));
+    let reply = NotifEvent::ChannelMessageReply(channel_reply(
+        "Here's the screenshot",
+        &[MessageAttachmentKind::Image],
+    ));
 
     assert_eq!(
         stored(reply).format_body(None).unwrap(),
@@ -2130,24 +2167,73 @@ fn channel_message_with_text_and_an_attachment_shows_the_text() {
 }
 
 #[test]
-fn channel_notifications_stored_without_attachment_flag_read_as_none() {
-    let event: NotifEvent = serde_json::from_value(serde_json::json!({
-        "tag": "channel_message_reply",
-        "content": {
+fn channel_message_of_only_a_quote_has_nothing_to_preview() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply(&format!("{REPLY_TARGET}\n\n"), &[]));
+
+    assert_eq!(stored(reply).format_body(None).unwrap(), "");
+}
+
+#[test]
+fn attachment_kinds_round_trip_and_read_a_newer_kind_as_a_file() {
+    let reply = NotifEvent::ChannelMessageReply(channel_reply(
+        "",
+        &[
+            MessageAttachmentKind::VoiceMemo,
+            MessageAttachmentKind::Image,
+        ],
+    ));
+    let json = serde_json::to_value(&reply).unwrap();
+    assert_eq!(
+        json["content"]["attachmentKinds"],
+        serde_json::json!(["voiceMemo", "image"])
+    );
+
+    let newer: Vec<MessageAttachmentKind> =
+        serde_json::from_value(serde_json::json!(["image", "hologram"])).unwrap();
+    assert_eq!(
+        newer,
+        [MessageAttachmentKind::Image, MessageAttachmentKind::File]
+    );
+}
+
+/// Notifications stored before they recorded attachments, either at all or by
+/// kind. A channel message needs text or an attachment, so one with no text,
+/// not even a quote, had an attachment.
+#[test]
+fn channel_notifications_stored_without_attachment_kinds_say_an_attachment_was_sent() {
+    let stored_reply = |content: serde_json::Value| -> ChannelReplyMetadata {
+        let mut json = serde_json::json!({
             "threadId": "t1",
             "messageId": "m1",
             "userId": "macro|reply.sender@macro.com",
-            "messageContent": "hello",
             "channelType": "team",
             "channelName": "AI Team",
-        },
-    }))
-    .unwrap();
-
-    let NotifEvent::ChannelMessageReply(reply) = event else {
-        panic!("expected a channel reply, got {event:?}");
+        });
+        json.as_object_mut()
+            .unwrap()
+            .extend(content.as_object().unwrap().clone());
+        serde_json::from_value(json).unwrap()
     };
-    assert!(!reply.has_attachments);
+
+    let before_flag = stored_reply(serde_json::json!({ "messageContent": "" }));
+    assert!(!before_flag.has_attachments);
+    assert_eq!(before_flag.attachment_kinds, None);
+    assert_eq!(before_flag.format_body(None).unwrap(), "Sent an attachment");
+
+    let with_flag = stored_reply(serde_json::json!({
+        "messageContent": format!("{REPLY_TARGET}\n\n"),
+        "hasAttachments": true,
+    }));
+    assert_eq!(with_flag.format_body(None).unwrap(), "Sent an attachment");
+
+    // Only a quote, and nothing said it attached anything.
+    let quoted = stored_reply(serde_json::json!({
+        "messageContent": format!("{REPLY_TARGET}\n\n"),
+    }));
+    assert_eq!(quoted.format_body(None).unwrap(), "");
+
+    let text = stored_reply(serde_json::json!({ "messageContent": "hello" }));
+    assert_eq!(text.format_body(None).unwrap(), "hello");
 }
 
 #[test]

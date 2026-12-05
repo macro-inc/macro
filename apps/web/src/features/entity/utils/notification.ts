@@ -4,6 +4,7 @@ import type { Entity, NotificationType } from '@core/types';
 import {
   channelMessagePreview,
   stoppedAgentsText,
+  withoutReplyQuotes,
 } from '@notifications/notification-metadata';
 import type { NotificationStack } from '@notifications/notification-stacking';
 import type { UnifiedNotification } from '@notifications/types';
@@ -346,11 +347,15 @@ export function extractMessageContent(notification: Notification): string {
         tag: P.union(
           'channel_mention',
           'channel_message_send',
-          'channel_message_reaction',
           'channel_message_reply'
         ),
       },
       (m) => channelMessagePreview(m.content)
+    )
+    .with(
+      { tag: 'channel_message_reaction' },
+      // A reaction doesn't record what the message attached.
+      (m) => withoutReplyQuotes(m.content.messageContent).trim()
     )
     .with({ tag: 'document_mention' }, (m) => m.content.documentName || '')
     .with({ tag: 'mentioned_in_document_comment' }, (m) => m.content.text || '')

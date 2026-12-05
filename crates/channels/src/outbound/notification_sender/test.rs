@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::side_effects::NotificationSender;
 use macro_user_id::cowlike::CowLike;
 use model_entity::Entity;
 use models_pagination::{CreatedAt, Paginated, Query};
@@ -413,4 +414,62 @@ async fn completion_continues_after_a_recipient_failure() {
         recipients
     );
     assert!(attempts.iter().all(|(_, id)| *id == notification_id));
+}
+
+/// The notification request sent for a message of only `attachment_kinds`.
+async fn attachment_only_message_request(attachment_kinds: Vec<AttachmentKind>) -> Value {
+    let ingress = Arc::new(CapturingIngress::default());
+    let sender = MacroUserIdStr::try_from_email("sender@example.com").unwrap();
+    NotificationChannelSender::new(ingress.clone())
+        .send(ChannelNotificationEffect::ChannelMessage {
+            channel_id: Uuid::from_u128(1),
+            message_id: Uuid::from_u128(2),
+            sender: NotificationSender::User(sender),
+            message_content: String::new(),
+            attachment_kinds,
+            metadata: ChannelMetadata {
+                channel_type: ChannelType::Team,
+                channel_name: "general".to_string(),
+                named: true,
+            },
+            sender_profile_picture_url: None,
+            recipient_ids: HashSet::from([
+                MacroUserIdStr::try_from_email("member@example.com").unwrap()
+            ]),
+            mention_fallback_ids: HashSet::new(),
+        })
+        .await
+        .unwrap();
+
+    let sent = ingress.sent.lock().unwrap();
+    let [request] = sent.as_slice() else {
+        panic!("expected one notification, got {sent:?}");
+    };
+    request.clone()
+}
+
+#[tokio::test]
+async fn a_message_of_only_attachments_pushes_what_it_sent() {
+    let request =
+        attachment_only_message_request(vec![AttachmentKind::Image, AttachmentKind::Image]).await;
+    let content = &request["req"]["notification"]["content"];
+    assert_eq!(content["hasAttachments"], true);
+    assert_eq!(content["attachmentKinds"], json!(["image", "image"]));
+    assert_eq!(
+        request["build_apns"]["notif"]["aps"]["alert"]["body"],
+        "Sent 2 images"
+    );
+}
+
+#[tokio::test]
+async fn a_shared_channel_or_company_is_only_an_attachment() {
+    let request =
+        attachment_only_message_request(vec![AttachmentKind::Image, AttachmentKind::Other]).await;
+    let content = &request["req"]["notification"]["content"];
+    assert_eq!(content["hasAttachments"], true);
+    assert!(content["attachmentKinds"].is_null(), "{content}");
+    assert_eq!(
+        request["build_apns"]["notif"]["aps"]["alert"]["body"],
+        "Sent an attachment"
+    );
 }

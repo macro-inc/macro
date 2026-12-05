@@ -8,10 +8,12 @@ import type { GithubPrEventAction } from '@service-notification/generated/schema
 import type { GithubPrEventStatus } from '@service-notification/generated/schemas/githubPrEventStatus';
 import type { GithubPrMentionLocation } from '@service-notification/generated/schemas/githubPrMentionLocation';
 import type { GithubPrReviewState } from '@service-notification/generated/schemas/githubPrReviewState';
+import type { MessageAttachmentKind } from '@service-notification/generated/schemas/messageAttachmentKind';
 import type { NotifEvent } from '@service-notification/generated/schemas/notifEvent';
 import type { NotificationDocumentSubType } from '@service-notification/generated/schemas/notificationDocumentSubType';
 import type {
   ChannelListNotificationFieldsFragment,
+  GraphqlMessageAttachmentKind,
   GraphqlNotificationChannelType,
   SoupNotificationFieldsFragment,
   SoupNotificationNavigationMetadataFieldsFragment,
@@ -36,6 +38,28 @@ function notificationChannelType(
       // name every channel but a direct message: never as a group chat, which
       // would take a channel message's sender away from its row.
       .exhaustive(() => 'public' as const)
+  );
+}
+
+/**
+ * What a channel message notification says the message attached, as the
+ * notification service spells it. Null for a notification stored before it
+ * recorded them (`onlyAttachmentsSent` reads one).
+ */
+function notificationAttachmentKinds(
+  kinds: readonly GraphqlMessageAttachmentKind[] | null | undefined
+): MessageAttachmentKind[] | null {
+  return (
+    kinds?.map((kind) =>
+      match(kind)
+        .with('IMAGE', () => 'image' as const)
+        .with('VIDEO', () => 'video' as const)
+        .with('VOICE_MEMO', () => 'voiceMemo' as const)
+        .with('FILE', () => 'file' as const)
+        // A kind this client doesn't know reads as a file, as the server
+        // reads one it doesn't know.
+        .exhaustive(() => 'file' as const)
+    ) ?? null
   );
 }
 
@@ -119,6 +143,9 @@ function mapGraphqlNotificationMetadata(
             messageId: metadata.channelMentionMessageId,
             messageContent: metadata.channelMentionMessageContent,
             hasAttachments: metadata.channelMentionHasAttachments,
+            attachmentKinds: notificationAttachmentKinds(
+              metadata.channelMentionAttachmentKinds
+            ),
             threadId: metadata.channelMentionThreadId,
             senderDisplayName: metadata.channelMentionSenderDisplayName,
             channelType: notificationChannelType(
@@ -145,6 +172,9 @@ function mapGraphqlNotificationMetadata(
             messageId: metadata.documentMentionMessageId,
             messageContent: metadata.documentMentionMessageContent,
             hasAttachments: metadata.documentMentionHasAttachments,
+            attachmentKinds: notificationAttachmentKinds(
+              metadata.documentMentionAttachmentKinds
+            ),
             threadId: metadata.documentMentionThreadId,
             senderDisplayName: metadata.documentMentionSenderDisplayName,
             channelType: notificationChannelType(
@@ -337,6 +367,9 @@ function mapGraphqlNotificationMetadata(
             messageContent: metadata.channelMessageSendMessageContent,
             messageId: metadata.channelMessageSendMessageId,
             hasAttachments: metadata.channelMessageSendHasAttachments,
+            attachmentKinds: notificationAttachmentKinds(
+              metadata.channelMessageSendAttachmentKinds
+            ),
             channelType: notificationChannelType(
               metadata.channelMessageSendChannelType
             ),
@@ -393,6 +426,9 @@ function mapGraphqlNotificationMetadata(
             senderDisplayName: metadata.channelReplySenderDisplayName,
             messageContent: metadata.channelReplyMessageContent,
             hasAttachments: metadata.channelReplyHasAttachments,
+            attachmentKinds: notificationAttachmentKinds(
+              metadata.channelReplyAttachmentKinds
+            ),
             threadParentSenderId: metadata.channelReplyThreadParentSenderId,
             channelType: notificationChannelType(
               metadata.channelReplyChannelType

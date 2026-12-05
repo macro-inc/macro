@@ -325,17 +325,17 @@ const rootMessage = (row: NotificationInboxRow) => {
   for (const { notification_metadata: metadata } of row.content.notifications) {
     const root = match(metadata)
       .with(
-        {
-          tag: P.union(
-            'channel_message_send',
-            'channel_mention',
-            'channel_message_reaction'
-          ),
-        },
+        { tag: P.union('channel_message_send', 'channel_mention') },
         ({ content }) =>
           content.messageId === row.threadId
             ? channelMessagePreview(content)
             : undefined
+      )
+      // A reaction doesn't record what the message attached.
+      .with({ tag: 'channel_message_reaction' }, ({ content }) =>
+        content.messageId === row.threadId
+          ? withoutReplyQuotes(content.messageContent).trim()
+          : undefined
       )
       .otherwise(() => undefined);
     if (root) return root;

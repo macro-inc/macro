@@ -178,7 +178,9 @@ const NOTICES = new URLSearchParams(location.search).has('notices');
 
 // `?previews`: the list starts with messages whose preview has more than text
 // to show: quotes of the message they answer, in a direct message, a group
-// chat and a reaction, and a message that is only an image.
+// chat and a reaction, and messages of only attachments: an image, images in a
+// group chat, a video, a file, and one stored before notifications said what
+// a message attached.
 const PREVIEWS = new URLSearchParams(location.search).has('previews');
 
 /** The quote a reply starts with, as the composer writes it. */
@@ -238,27 +240,66 @@ const previewRow = (
 const DM = (name: string) => ({ channelType: 'directMessage', name });
 const PREVIEW_ROWS: NotificationInboxRow[] = PREVIEWS
   ? [
-      previewRow('dm-reply', 'Mara', NOW + 4_000, DM('Mara'), {
+      previewRow('dm-reply', 'Mara', NOW + 8_000, DM('Mara'), {
         tag: 'channel_message_send',
         content: { messageContent: QUOTING_REPLY },
       }),
       previewRow(
         'group-reply',
         'Mara',
-        NOW + 3_000,
+        NOW + 7_000,
         { channelType: 'private', name: 'Release crew' },
         {
           tag: 'channel_message_send',
           content: { messageContent: QUOTING_REPLY },
         }
       ),
-      previewRow('reaction-reply', 'Leo', NOW + 2_000, DM('Leo'), {
+      previewRow('reaction-reply', 'Leo', NOW + 6_000, DM('Leo'), {
         tag: 'channel_message_reaction',
         content: { messageContent: QUOTING_REPLY, emoji: '👍' },
       }),
-      previewRow('dm-image', 'Sam', NOW + 1_000, DM('Sam'), {
+      previewRow('dm-image', 'Sam', NOW + 5_000, DM('Sam'), {
         tag: 'channel_message_send',
-        content: { messageContent: '', hasAttachments: true },
+        content: {
+          messageContent: '',
+          hasAttachments: true,
+          attachmentKinds: ['image'],
+        },
+      }),
+      previewRow(
+        'group-images',
+        'Noor',
+        NOW + 4_000,
+        { channelType: 'private', name: 'Release crew' },
+        {
+          tag: 'channel_message_send',
+          content: {
+            messageContent: '',
+            hasAttachments: true,
+            attachmentKinds: ['image', 'image', 'image'],
+          },
+        }
+      ),
+      previewRow('dm-video', 'Uma', NOW + 3_000, DM('Uma'), {
+        tag: 'channel_message_send',
+        content: {
+          messageContent: '',
+          hasAttachments: true,
+          attachmentKinds: ['video'],
+        },
+      }),
+      previewRow('dm-file', 'Vic', NOW + 2_000, DM('Vic'), {
+        tag: 'channel_message_send',
+        content: {
+          messageContent: '',
+          hasAttachments: true,
+          attachmentKinds: ['file'],
+        },
+      }),
+      // Stored before notifications recorded attachments at all.
+      previewRow('dm-old-image', 'Ana', NOW + 1_000, DM('Ana'), {
+        tag: 'channel_message_send',
+        content: { messageContent: '' },
       }),
     ]
   : [];

@@ -418,6 +418,7 @@ fn api_user_notification_and_realtime_notif_metadata_serialize_identically() {
         message_id: "msg-1".to_string(),
         message_content: "Hello @user".to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         thread_id: None,
         sender_display_name: None,
         common: model_notifications::CommonChannelMetadata {
@@ -498,6 +499,7 @@ fn realtime_notif_has_identical_serialization() {
         message_id: "testing".to_string(),
         message_content: "some data".to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         thread_id: Some("threadid".to_string()),
         sender_display_name: None,
         common: model_notifications::CommonChannelMetadata {

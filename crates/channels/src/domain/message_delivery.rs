@@ -2,8 +2,8 @@
 use super::{
     events::{ChannelEvent, ReactionNotificationContext},
     models::{
-        ChannelMetadata, MutatedMessage, ReferenceShareOutcome, ReferenceShareResult,
-        ReferencedShareItem, ReferencedShareItemType, Sender,
+        AttachmentKind, ChannelMetadata, MutatedMessage, ReferenceShareOutcome,
+        ReferenceShareResult, ReferencedShareItem, ReferencedShareItemType, Sender,
     },
     ports::{
         AgentCreations, ChannelEventDispatcher, ChannelReferenceSharePermissions, ChannelRepo,
@@ -492,7 +492,11 @@ where
                 participants,
                 message: persisted(channel_id, message),
                 mentions: mentions.clone(),
-                has_attachments: !message.attachments.is_empty(),
+                attachment_kinds: message
+                    .attachments
+                    .iter()
+                    .map(|attachment| AttachmentKind::of(&attachment.entity_type))
+                    .collect(),
                 notification_policy,
             });
         }

@@ -856,6 +856,18 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -901,6 +913,18 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -1430,6 +1454,18 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -1476,6 +1512,18 @@ export const listTypedNotificationsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -3313,6 +3361,18 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -3358,6 +3418,18 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -3887,6 +3959,18 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -3933,6 +4017,18 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -5720,6 +5816,18 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -5765,6 +5873,18 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -6294,6 +6414,18 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -6340,6 +6472,18 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                         )
                         .and(
                           zod.object({
+                            attachmentKinds: zod
+                              .array(
+                                zod
+                                  .enum(['image', 'video', 'voiceMemo', 'file'])
+                                  .describe(
+                                    'What a message attachment is, as a notification about the message names it.'
+                                  )
+                              )
+                              .nullish()
+                              .describe(
+                                'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                              ),
                             hasAttachments: zod
                               .boolean()
                               .optional()
@@ -8215,6 +8359,18 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    attachmentKinds: zod
+                      .array(
+                        zod
+                          .enum(['image', 'video', 'voiceMemo', 'file'])
+                          .describe(
+                            'What a message attachment is, as a notification about the message names it.'
+                          )
+                      )
+                      .nullish()
+                      .describe(
+                        'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                      ),
                     hasAttachments: zod
                       .boolean()
                       .optional()
@@ -8258,6 +8414,18 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    attachmentKinds: zod
+                      .array(
+                        zod
+                          .enum(['image', 'video', 'voiceMemo', 'file'])
+                          .describe(
+                            'What a message attachment is, as a notification about the message names it.'
+                          )
+                      )
+                      .nullish()
+                      .describe(
+                        'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                      ),
                     hasAttachments: zod
                       .boolean()
                       .optional()
@@ -8731,6 +8899,18 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    attachmentKinds: zod
+                      .array(
+                        zod
+                          .enum(['image', 'video', 'voiceMemo', 'file'])
+                          .describe(
+                            'What a message attachment is, as a notification about the message names it.'
+                          )
+                      )
+                      .nullish()
+                      .describe(
+                        'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                      ),
                     hasAttachments: zod
                       .boolean()
                       .optional()
@@ -8775,6 +8955,18 @@ export const getTypedNotificationByIdResponse = zod
                 .describe('Common metadata for notifications on channels')
                 .and(
                   zod.object({
+                    attachmentKinds: zod
+                      .array(
+                        zod
+                          .enum(['image', 'video', 'voiceMemo', 'file'])
+                          .describe(
+                            'What a message attachment is, as a notification about the message names it.'
+                          )
+                      )
+                      .nullish()
+                      .describe(
+                        'What the message attached, one kind per attachment, so a message\nwithout text says what it sent. Absent from a notification stored\nbefore kinds were recorded.'
+                      ),
                     hasAttachments: zod
                       .boolean()
                       .optional()

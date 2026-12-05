@@ -3,8 +3,8 @@ import { expect, it } from 'vitest';
 import {
   itemContent,
   notifiedAttachments,
+  onlyAttachmentsSummary,
   replyCardContent,
-  sentOnlyAttachments,
 } from './utils';
 
 it.each(['view', 'comment', 'edit'] as const)(
@@ -88,9 +88,13 @@ it("shows a reply's own words without the quotes it opens with", () => {
 it('says what a reply of only attachments sent', () => {
   const summary = (reply: Parameters<typeof replyCardContent>[0]) =>
     replyCardContent(reply).content;
-  expect(summary({ messageContent: QUOTE, previewAttachments: 2 })).toBe(
-    'sent 2 attachments'
+  expect(
+    summary({ messageContent: QUOTE, attachmentKinds: ['image', 'image'] })
+  ).toBe('sent 2 images');
+  expect(summary({ messageContent: '', attachmentKinds: ['file'] })).toBe(
+    'sent a file'
   );
+  // Stored before notifications recorded kinds.
   expect(summary({ messageContent: QUOTE, hasAttachments: true })).toBe(
     'sent an attachment'
   );
@@ -101,7 +105,7 @@ it('says what a reply of only attachments sent', () => {
 it('claims no attachment for a reply of only quotes', () => {
   for (const reply of [
     { messageContent: QUOTE },
-    { messageContent: QUOTE, previewAttachments: 0 },
+    { messageContent: QUOTE, attachmentKinds: [] },
   ]) {
     expect(replyCardContent(reply)).toEqual({
       content: '',
@@ -141,7 +145,9 @@ it('shows a message naming a document without the quote it opens with', () => {
 });
 
 it('reads attachments only from a notification about the same message', () => {
-  const notification = (hasAttachments?: boolean): Notification => ({
+  const notification = (
+    content: { hasAttachments?: boolean; attachmentKinds?: ['video'] } = {}
+  ): Notification => ({
     id: 'notification',
     entity_id: 'channel',
     entity_type: 'channel',
@@ -157,37 +163,53 @@ it('reads attachments only from a notification about the same message', () => {
         sender: 'sender',
         messageId: 'message',
         messageContent: QUOTE,
-        hasAttachments,
+        ...content,
       },
     },
   });
-  expect(notifiedAttachments('message', notification(true))).toBe(true);
-  expect(notifiedAttachments('message', notification(false))).toBe(false);
-  expect(notifiedAttachments('another', notification(true))).toBeUndefined();
-  expect(notifiedAttachments('message', notification())).toBeUndefined();
+  const video = notification({
+    hasAttachments: true,
+    attachmentKinds: ['video'],
+  });
+  expect(notifiedAttachments('message', video)).toEqual({
+    hasAttachments: true,
+    attachmentKinds: ['video'],
+  });
+  expect(notifiedAttachments('another', video)).toBeUndefined();
   expect(notifiedAttachments('message')).toBeUndefined();
 });
 
-it('says a channel message sent an attachment only when it did', () => {
-  // The notification about the message says whether it had attachments.
+it('says what a channel message sent only when it sent something', () => {
+  // The notification about the message says what it attached.
   expect(
-    sentOnlyAttachments('', { content: QUOTE, hasAttachments: true })
-  ).toBe(true);
-  expect(
-    sentOnlyAttachments('', { content: QUOTE, hasAttachments: false })
-  ).toBe(false);
-  // Without it, or from before notifications said, only a message with no
-  // text at all needed one.
-  expect(sentOnlyAttachments('', { content: '', hasAttachments: false })).toBe(
-    true
-  );
-  expect(sentOnlyAttachments('', { content: '' })).toBe(true);
-  expect(sentOnlyAttachments('', { content: QUOTE })).toBe(false);
-  expect(
-    sentOnlyAttachments('On it', {
-      content: `${QUOTE}On it`,
-      hasAttachments: true,
+    onlyAttachmentsSummary('', {
+      messageContent: QUOTE,
+      attachmentKinds: ['image'],
     })
-  ).toBe(false);
-  expect(sentOnlyAttachments('', undefined)).toBe(false);
+  ).toBe('sent an image');
+  expect(
+    onlyAttachmentsSummary('', {
+      messageContent: '',
+      attachmentKinds: ['image', 'voiceMemo'],
+    })
+  ).toBe('sent 2 attachments');
+  expect(
+    onlyAttachmentsSummary('', { messageContent: QUOTE, attachmentKinds: [] })
+  ).toBeUndefined();
+  // Stored before notifications said what, or whether: only a message with
+  // no text at all, not even a quote, needed one.
+  expect(
+    onlyAttachmentsSummary('', { messageContent: QUOTE, hasAttachments: true })
+  ).toBe('sent an attachment');
+  expect(onlyAttachmentsSummary('', { messageContent: '' })).toBe(
+    'sent an attachment'
+  );
+  expect(onlyAttachmentsSummary('', { messageContent: QUOTE })).toBeUndefined();
+  expect(
+    onlyAttachmentsSummary('On it', {
+      messageContent: `${QUOTE}On it`,
+      attachmentKinds: ['image'],
+    })
+  ).toBeUndefined();
+  expect(onlyAttachmentsSummary('', undefined)).toBeUndefined();
 });

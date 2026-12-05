@@ -39,9 +39,9 @@ use model_notifications::{
     GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation, GithubPrNotificationCommon,
     GithubPrReview, GithubPrReviewState, GithubPrStatusChanged, GithubReviewRequested,
     InboxReauthRequiredMetadata, InviteToTeamMetadata, MentionedInDocumentCommentMetadata,
-    NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
-    RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
-    RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    MessageAttachmentKind, NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata,
+    ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata,
+    RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
 };
 
 /// GraphQL channel type used by notification metadata.
@@ -66,6 +66,38 @@ impl From<ChannelType> for GraphqlNotificationChannelType {
             ChannelType::Team => Self::Team,
         }
     }
+}
+
+/// What a message attachment is, as a notification about the message names it.
+#[derive(Clone, Copy, Debug, Eq, Enum, PartialEq)]
+pub enum GraphqlMessageAttachmentKind {
+    /// A picture.
+    Image,
+    /// A video.
+    Video,
+    /// A recorded voice memo.
+    VoiceMemo,
+    /// Anything else, such as an uploaded file or a document.
+    File,
+}
+
+impl From<MessageAttachmentKind> for GraphqlMessageAttachmentKind {
+    fn from(value: MessageAttachmentKind) -> Self {
+        match value {
+            MessageAttachmentKind::Image => Self::Image,
+            MessageAttachmentKind::Video => Self::Video,
+            MessageAttachmentKind::VoiceMemo => Self::VoiceMemo,
+            MessageAttachmentKind::File => Self::File,
+        }
+    }
+}
+
+/// What a channel message notification says the message attached, one kind
+/// per attachment; `None` for a notification stored before it recorded them.
+fn graphql_attachment_kinds(
+    kinds: Option<&[MessageAttachmentKind]>,
+) -> Option<Vec<GraphqlMessageAttachmentKind>> {
+    kinds.map(|kinds| kinds.iter().copied().map(Into::into).collect())
 }
 
 /// GraphQL document subtype used by notification metadata.
@@ -313,6 +345,12 @@ impl GraphqlChannelMentionMetadata {
     /// Whether the message has attachments.
     async fn has_attachments(&self) -> bool {
         self.0.has_attachments
+    }
+
+    /// What the message attached, one kind per attachment. Null for a
+    /// notification stored before it recorded them.
+    async fn attachment_kinds(&self) -> Option<Vec<GraphqlMessageAttachmentKind>> {
+        graphql_attachment_kinds(self.0.attachment_kinds.as_deref())
     }
 
     /// Thread identifier, when the mention is in a thread.
@@ -592,6 +630,12 @@ impl GraphqlChannelMessageSendMetadata {
         self.0.has_attachments
     }
 
+    /// What the message attached, one kind per attachment. Null for a
+    /// notification stored before it recorded them.
+    async fn attachment_kinds(&self) -> Option<Vec<GraphqlMessageAttachmentKind>> {
+        graphql_attachment_kinds(self.0.attachment_kinds.as_deref())
+    }
+
     /// Channel metadata.
     #[graphql(flatten)]
     async fn channel(&self) -> GraphqlChannelNotificationCommon {
@@ -676,6 +720,12 @@ impl GraphqlChannelReplyMetadata {
     /// Whether the reply has attachments.
     async fn has_attachments(&self) -> bool {
         self.0.has_attachments
+    }
+
+    /// What the message attached, one kind per attachment. Null for a
+    /// notification stored before it recorded them.
+    async fn attachment_kinds(&self) -> Option<Vec<GraphqlMessageAttachmentKind>> {
+        graphql_attachment_kinds(self.0.attachment_kinds.as_deref())
     }
 
     /// Root-message sender identifier.

@@ -4680,6 +4680,11 @@ type GraphqlChannelMentionMetadata {
 	"""
 	hasAttachments: Boolean!
 	"""
+	What the message attached, one kind per attachment. Null for a
+	notification stored before it recorded them.
+	"""
+	attachmentKinds: [GraphqlMessageAttachmentKind!]
+	"""
 	Thread identifier, when the mention is in a thread.
 	"""
 	threadId: String
@@ -4760,6 +4765,11 @@ type GraphqlChannelMessageSendMetadata {
 	"""
 	hasAttachments: Boolean!
 	"""
+	What the message attached, one kind per attachment. Null for a
+	notification stored before it recorded them.
+	"""
+	attachmentKinds: [GraphqlMessageAttachmentKind!]
+	"""
 	Channel type.
 	"""
 	channelType: GraphqlNotificationChannelType!
@@ -4819,6 +4829,11 @@ type GraphqlChannelReplyMetadata {
 	Whether the reply has attachments.
 	"""
 	hasAttachments: Boolean!
+	"""
+	What the message attached, one kind per attachment. Null for a
+	notification stored before it recorded them.
+	"""
+	attachmentKinds: [GraphqlMessageAttachmentKind!]
 	"""
 	Root-message sender identifier.
 	"""
@@ -6030,6 +6045,11 @@ type GraphqlDocumentMentionMetadata {
 	Whether the message has attachments.
 	"""
 	hasAttachments: Boolean!
+	"""
+	What the message attached, one kind per attachment. Null for a
+	notification stored before it recorded them.
+	"""
+	attachmentKinds: [GraphqlMessageAttachmentKind!]
 	"""
 	Thread identifier, when the mention is in a thread.
 	"""
@@ -8281,6 +8301,28 @@ type GraphqlMentionedInDocumentCommentMetadata {
 	Display name for a non-user sender.
 	"""
 	senderDisplayName: String
+}
+
+"""
+What a message attachment is, as a notification about the message names it.
+"""
+enum GraphqlMessageAttachmentKind {
+	"""
+	A picture.
+	"""
+	IMAGE
+	"""
+	A video.
+	"""
+	VIDEO
+	"""
+	A recorded voice memo.
+	"""
+	VOICE_MEMO
+	"""
+	Anything else, such as an uploaded file or a document.
+	"""
+	FILE
 }
 
 """

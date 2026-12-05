@@ -509,6 +509,32 @@ describe('platform notification sender and conversation', () => {
     }
   );
 
+  it('says what a message of only images sent, as its push does', async () => {
+    const result = await toPlatformNotificationData(
+      baseNotification({
+        entity_id: 'channel-1',
+        sender_id: 'macro|ada@example.com',
+        notification_event_type: 'channel_message_send',
+        notification_metadata: {
+          tag: 'channel_message_send',
+          content: {
+            messageId: 'message-1',
+            messageContent: '',
+            hasAttachments: true,
+            attachmentKinds: ['image', 'image'],
+            sender: 'macro|ada@example.com',
+            channelType: 'directMessage',
+          },
+        },
+      } as Partial<UnifiedNotification>),
+      async () => 'Ada',
+      async () => undefined,
+      async () => undefined
+    );
+
+    expect(result?.options?.body).toBe('Sent 2 images');
+  });
+
   function reaction(
     channelType: 'public' | 'directMessage',
     messageContent = 'Ship it\n\non Friday'

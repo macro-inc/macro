@@ -1,5 +1,6 @@
 mod access_request;
 mod agent_sign_in;
+mod attachment_preview;
 mod calendar_join_request;
 mod channel_push;
 mod computer_setup;
@@ -10,6 +11,8 @@ pub use access_request::{
     RequestedAccessLevel, RuntimeAccessRemovedMetadata, StoppedAgent,
 };
 pub use agent_sign_in::{AgentSignInExpiryMetadata, AgentSignInExpiryStage};
+pub use attachment_preview::MessageAttachmentKind;
+use attachment_preview::{ATTACHMENT_ONLY_PREVIEW, attachment_preview};
 pub use calendar_join_request::CalendarEventJoinRequestMetadata;
 use chrono::{DateTime, NaiveDate, Utc};
 pub use computer_setup::{ComputerSetupAgent, ComputerSetupMetadata, ComputerSetupOutcome};
@@ -556,6 +559,11 @@ pub struct ChannelMessageSendMetadata {
     /// so a message that is only an attachment still has a preview.
     #[serde(default)]
     pub has_attachments: bool,
+    /// What the message attached, one kind per attachment, so a message
+    /// without text says what it sent. Absent from a notification stored
+    /// before kinds were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_kinds: Option<Vec<MessageAttachmentKind>>,
     #[serde(flatten)]
     pub common: CommonChannelMetadata,
     #[serde(default)]
@@ -622,6 +630,11 @@ pub struct ChannelMentionMetadata {
     /// so a message that is only an attachment still has a preview.
     #[serde(default)]
     pub has_attachments: bool,
+    /// What the message attached, one kind per attachment, so a message
+    /// without text says what it sent. Absent from a notification stored
+    /// before kinds were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_kinds: Option<Vec<MessageAttachmentKind>>,
     /// the id of the thread
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "thread_id")]
@@ -659,6 +672,11 @@ pub struct ChannelReplyMetadata {
     /// so a message that is only an attachment still has a preview.
     #[serde(default)]
     pub has_attachments: bool,
+    /// What the message attached, one kind per attachment, so a message
+    /// without text says what it sent. Absent from a notification stored
+    /// before kinds were recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_kinds: Option<Vec<MessageAttachmentKind>>,
     /// The user who sent the root message of the thread
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(alias = "thread_parent_sender_id")]
@@ -945,7 +963,11 @@ impl NotificationTitle for ChannelMentionMetadata {
         &self,
         _sender_id: Option<MacroUserIdStr<'_>>,
     ) -> Result<String, rootcause::Report> {
-        parse_message_plain_text_or_attachment(&self.message_content, self.has_attachments)
+        channel_message_preview(
+            &self.message_content,
+            self.has_attachments,
+            self.attachment_kinds.as_deref(),
+        )
     }
 }
 
@@ -996,7 +1018,11 @@ impl NotificationTitle for ChannelMessageSendMetadata {
         &self,
         _sender_id: Option<MacroUserIdStr<'_>>,
     ) -> Result<String, rootcause::Report> {
-        parse_message_plain_text_or_attachment(&self.message_content, self.has_attachments)
+        channel_message_preview(
+            &self.message_content,
+            self.has_attachments,
+            self.attachment_kinds.as_deref(),
+        )
     }
 }
 
@@ -1095,7 +1121,11 @@ impl NotificationTitle for ChannelReplyMetadata {
         &self,
         _sender_id: Option<MacroUserIdStr<'_>>,
     ) -> Result<String, rootcause::Report> {
-        parse_message_plain_text_or_attachment(&self.message_content, self.has_attachments)
+        channel_message_preview(
+            &self.message_content,
+            self.has_attachments,
+            self.attachment_kinds.as_deref(),
+        )
     }
 }
 
@@ -1121,9 +1151,6 @@ pub struct TaskAssignedMetadata {
     pub sender_profile_picture_url: Option<String>,
 }
 
-/// The preview of a message that has attachments and no text.
-const ATTACHMENT_ONLY_PREVIEW: &str = "Sent an attachment";
-
 /// Helper to parse XML message content to plain text. Markup the formatter
 /// drops, such as a reply's quoted target, leaves blank lines behind, so the
 /// text is trimmed.
@@ -1142,17 +1169,28 @@ pub fn channel_message_without_reply_quotes(content: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-/// A channel message's preview: its text, or [`ATTACHMENT_ONLY_PREVIEW`] when
-/// the message is only an attachment.
-fn parse_message_plain_text_or_attachment(
+/// A channel message's preview: its text, or what it sent when it has none.
+fn channel_message_preview(
     content: &str,
     has_attachments: bool,
+    attachment_kinds: Option<&[MessageAttachmentKind]>,
 ) -> Result<String, Report> {
     let text = parse_message_plain_text(content)?;
-    if text.is_empty() && has_attachments {
-        return Ok(ATTACHMENT_ONLY_PREVIEW.to_string());
+    if !text.is_empty() {
+        return Ok(text);
     }
-    Ok(text)
+    let Some(kinds) = attachment_kinds else {
+        // Stored before kinds were recorded. The message had an attachment if
+        // the notification said so, or if it isn't even a quote, since a
+        // message needs text or an attachment.
+        let had_one = has_attachments || content.trim().is_empty();
+        return Ok(if had_one {
+            ATTACHMENT_ONLY_PREVIEW.to_string()
+        } else {
+            text
+        });
+    };
+    Ok(attachment_preview(kinds).unwrap_or(text))
 }
 
 /// Helper to create an alert-style APNS notification with title and body.

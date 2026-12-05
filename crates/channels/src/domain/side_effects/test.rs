@@ -445,7 +445,7 @@ async fn message_posted_derives_notification_effects_without_legacy_realtime() {
                 deleted_at: None,
             },
             mentions: Vec::new(),
-            has_attachments: false,
+            attachment_kinds: Vec::new(),
             notification_policy: PostMessageNotificationPolicy::Default,
         })
         .await;
@@ -512,7 +512,7 @@ fn bot_message_posted_event(
             deleted_at: None,
         },
         mentions: Vec::new(),
-        has_attachments: false,
+        attachment_kinds: Vec::new(),
         notification_policy: PostMessageNotificationPolicy::Default,
     }
 }
@@ -571,7 +571,7 @@ async fn silent_message_posted_skips_notifications_only() {
                 deleted_at: None,
             },
             mentions: Vec::new(),
-            has_attachments: false,
+            attachment_kinds: Vec::new(),
             notification_policy: PostMessageNotificationPolicy::Silent,
         })
         .await;
@@ -634,7 +634,7 @@ async fn mentions_only_skips_failing_invite_lookup_and_sends_mention() {
                 deleted_at: None,
             },
             mentions: vec![SimpleMention::user(&mentioned)],
-            has_attachments: false,
+            attachment_kinds: Vec::new(),
             notification_policy: PostMessageNotificationPolicy::MentionsOnly,
         })
         .await;
@@ -930,7 +930,7 @@ async fn a_mention_of_someone_connected_to_the_threads_call_is_delivered() {
                 deleted_at: None,
             },
             mentions: vec![SimpleMention::user(&connected), SimpleMention::user(&away)],
-            has_attachments: false,
+            attachment_kinds: Vec::new(),
             notification_policy: PostMessageNotificationPolicy::MentionsOnly,
         })
         .await;
@@ -1055,7 +1055,7 @@ async fn document_mentions_notify_participants_except_sender() {
                     entity_id: "doc-1".to_string(),
                 },
             ],
-            has_attachments: false,
+            attachment_kinds: Vec::new(),
             notification_policy: PostMessageNotificationPolicy::Default,
         })
         .await;
@@ -1138,7 +1138,7 @@ async fn document_mentions_in_a_reply_notify_only_thread_participants() {
                 entity_type: "document".to_string(),
                 entity_id: "doc-1".to_string(),
             }],
-            has_attachments: false,
+            attachment_kinds: Vec::new(),
             notification_policy: PostMessageNotificationPolicy::Default,
         })
         .await;
@@ -1605,7 +1605,7 @@ fn mention_broker_events_map_message_posted_mentions() {
                 entity_id: "doc-1".to_string(),
             },
         ],
-        has_attachments: false,
+        attachment_kinds: Vec::new(),
         notification_policy: PostMessageNotificationPolicy::Default,
     });
 

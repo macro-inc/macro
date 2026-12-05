@@ -592,6 +592,7 @@ fragment SoupNotificationMetadataFields on GraphqlNotifEvent {
 	...SoupNotificationNavigationMetadataFields
 	... on GraphqlChannelMentionMetadata {
 		channelMentionHasAttachments: hasAttachments
+		channelMentionAttachmentKinds: attachmentKinds
 		channelMentionSenderDisplayName: senderDisplayName
 		channelMentionChannelName: channelName
 		channelMentionSenderProfilePictureUrl: senderProfilePictureUrl
@@ -599,12 +600,14 @@ fragment SoupNotificationMetadataFields on GraphqlNotifEvent {
 	... on GraphqlChannelMessageSendMetadata {
 		channelMessageSendMessageContent: messageContent
 		channelMessageSendHasAttachments: hasAttachments
+		channelMessageSendAttachmentKinds: attachmentKinds
 		channelMessageSendSenderDisplayName: senderDisplayName
 		channelMessageSendChannelName: channelName
 		channelMessageSendSenderProfilePictureUrl: senderProfilePictureUrl
 	}
 	... on GraphqlChannelReplyMetadata {
 		channelReplyHasAttachments: hasAttachments
+		channelReplyAttachmentKinds: attachmentKinds
 		channelReplySenderDisplayName: senderDisplayName
 		channelReplyChannelName: channelName
 		channelReplySenderProfilePictureUrl: senderProfilePictureUrl
@@ -634,6 +637,7 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 		documentMentionMessageId: messageId
 		documentMentionMessageContent: messageContent
 		documentMentionHasAttachments: hasAttachments
+		documentMentionAttachmentKinds: attachmentKinds
 		documentMentionThreadId: threadId
 		documentMentionSenderDisplayName: senderDisplayName
 		documentMentionChannelType: channelType

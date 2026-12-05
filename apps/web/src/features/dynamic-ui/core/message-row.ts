@@ -1,4 +1,7 @@
-import { channelMessagePreview } from '@app/features/notifications/notification-metadata';
+import {
+  channelMessagePreview,
+  messageAttachmentKinds,
+} from '@app/features/notifications/notification-metadata';
 import { getBotDisplayName } from '@queries/messages/message-sender';
 import { isChannelPreviewItem, type PreviewItem } from '@queries/preview';
 import type { MessageContext } from '@queries/preview/types';
@@ -61,6 +64,7 @@ export function messageRow(
       snippet: channelMessagePreview({
         messageContent: message.content,
         hasAttachments: message.attachments.length > 0,
+        attachmentKinds: messageAttachmentKinds(message.attachments),
       }),
       threadId:
         message.thread_id && message.thread_id !== messageId

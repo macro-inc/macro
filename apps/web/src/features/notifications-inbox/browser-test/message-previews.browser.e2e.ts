@@ -29,7 +29,7 @@ for (const size of SIZES) {
       isMobile: size.touch,
     });
 
-    test('a reply previews its own text and an image-only message says it sent an attachment', async ({
+    test('a reply previews its own text and a message of only attachments says what it sent', async ({
       page,
     }) => {
       await openInbox(page);
@@ -50,7 +50,15 @@ for (const size of SIZES) {
       expect(await rowText(page, 'reaction-reply')).toContain(
         'Reacted 👍 to: On it, rolling back now'
       );
-      expect(await rowText(page, 'dm-image')).toContain('Sent an attachment');
+      expect(await rowText(page, 'dm-image')).toContain('Sent an image');
+      expect(await rowText(page, 'group-images')).toContain(
+        'Noor: Sent 3 images'
+      );
+      expect(await rowText(page, 'dm-video')).toContain('Sent a video');
+      expect(await rowText(page, 'dm-file')).toContain('Sent a file');
+      expect(await rowText(page, 'dm-old-image')).toContain(
+        'Sent an attachment'
+      );
     });
   });
 }

@@ -380,6 +380,12 @@ export type ChannelInviteMetadata = {
 
 export type ChannelMentionMetadata = CommonChannelMetadata & {
     /**
+     * What the message attached, one kind per attachment, so a message
+     * without text says what it sent. Absent from a notification stored
+     * before kinds were recorded.
+     */
+    attachmentKinds?: Array<MessageAttachmentKind> | null;
+    /**
      * Whether the message includes attachments. Stored with the notification
      * so a message that is only an attachment still has a preview.
      */
@@ -430,6 +436,12 @@ export type ChannelMessageReactionMetadata = CommonChannelMetadata & {
 };
 
 export type ChannelMessageSendMetadata = CommonChannelMetadata & {
+    /**
+     * What the message attached, one kind per attachment, so a message
+     * without text says what it sent. Absent from a notification stored
+     * before kinds were recorded.
+     */
+    attachmentKinds?: Array<MessageAttachmentKind> | null;
     /**
      * Whether the message includes attachments. Stored with the notification
      * so a message that is only an attachment still has a preview.
@@ -483,6 +495,12 @@ export type ChannelNotificationSettingsResponse = {
 };
 
 export type ChannelReplyMetadata = CommonChannelMetadata & {
+    /**
+     * What the message attached, one kind per attachment, so a message
+     * without text says what it sent. Absent from a notification stored
+     * before kinds were recorded.
+     */
+    attachmentKinds?: Array<MessageAttachmentKind> | null;
     /**
      * Whether the message includes attachments. Stored with the notification
      * so a message that is only an attachment still has a preview.
@@ -1335,6 +1353,11 @@ export type MentionedInDocumentCommentMetadata = {
      */
     threadId: CommentRef;
 };
+
+/**
+ * What a message attachment is, as a notification about the message names it.
+ */
+export type MessageAttachmentKind = 'image' | 'video' | 'voiceMemo' | 'file';
 
 export type NewEmailMetadata = {
     sender?: string | null;

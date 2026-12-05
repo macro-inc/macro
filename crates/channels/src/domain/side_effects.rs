@@ -10,7 +10,8 @@ use crate::domain::{
     events::ChannelEvent,
     mention_events::{EntityRef, MentionMacroEvent, MentionMetadata},
     models::{
-        BotId, BotSenderProfile, ChannelMetadata, ChannelParticipant, ChannelType, MutatedMessage,
+        AttachmentKind, BotId, BotSenderProfile, ChannelMetadata, ChannelParticipant, ChannelType,
+        MutatedMessage,
     },
     ports::{
         ChannelContactsDispatcher, ChannelEventDispatcher, ChannelEventHandler,
@@ -103,8 +104,8 @@ pub struct ChannelMentionNotification {
     pub message_content: String,
     /// Message id.
     pub message_id: Uuid,
-    /// Whether the message has attachments.
-    pub has_attachments: bool,
+    /// What the message attached, one kind per attachment.
+    pub attachment_kinds: Vec<AttachmentKind>,
     /// Optional thread parent id.
     pub thread_id: Option<Uuid>,
     /// Channel display metadata.
@@ -172,8 +173,8 @@ pub enum ChannelNotificationEffect {
         sender: NotificationSender,
         /// Reply body.
         message_content: String,
-        /// Whether the reply has attachments.
-        has_attachments: bool,
+        /// What the reply attached, one kind per attachment.
+        attachment_kinds: Vec<AttachmentKind>,
         /// Sender of the thread parent message.
         thread_parent_sender_id: Option<MacroUserIdStr<'static>>,
         /// Channel display metadata.
@@ -218,8 +219,8 @@ pub enum ChannelNotificationEffect {
         sender: NotificationSender,
         /// Message body.
         message_content: String,
-        /// Whether the message has attachments.
-        has_attachments: bool,
+        /// What the message attached, one kind per attachment.
+        attachment_kinds: Vec<AttachmentKind>,
         /// Channel display metadata.
         metadata: ChannelMetadata,
         /// Optional sender profile picture URL.
@@ -395,7 +396,7 @@ where
                 participants,
                 message,
                 mentions,
-                has_attachments,
+                attachment_kinds,
                 notification_policy,
             } => {
                 // A silent post skips only notifications; its mention events
@@ -408,7 +409,7 @@ where
                         participants,
                         message,
                         mentions,
-                        has_attachments,
+                        attachment_kinds,
                         bot_profile,
                         notification_policy,
                     })
@@ -603,7 +604,7 @@ where
             participants,
             message,
             mentions,
-            has_attachments,
+            attachment_kinds,
             bot_profile,
             notification_policy,
         } = inputs;
@@ -653,9 +654,9 @@ where
                 .await;
         }
 
-        self.send_user_mention_notifications(channel_id, &message, has_attachments, &context)
+        self.send_user_mention_notifications(channel_id, &message, &attachment_kinds, &context)
             .await;
-        self.send_document_mention_notifications(channel_id, &message, has_attachments, &context)
+        self.send_document_mention_notifications(channel_id, &message, &attachment_kinds, &context)
             .await;
 
         if notification_policy == PostMessageNotificationPolicy::MentionsOnly {
@@ -667,7 +668,7 @@ where
                 thread_id,
                 channel_id,
                 &message,
-                has_attachments,
+                &attachment_kinds,
                 &context,
             )
             .await;
@@ -675,11 +676,16 @@ where
             // Bot first messages fall through to a regular channel-message
             // notification; invites (which can email unregistered users) are
             // only sent on behalf of user senders.
-            self.send_first_message_notifications(channel_id, &message, has_attachments, context)
+            self.send_first_message_notifications(channel_id, &message, &attachment_kinds, context)
                 .await;
         } else {
-            self.send_channel_message_notification(channel_id, &message, has_attachments, &context)
-                .await;
+            self.send_channel_message_notification(
+                channel_id,
+                &message,
+                &attachment_kinds,
+                &context,
+            )
+            .await;
         }
     }
 
@@ -859,7 +865,7 @@ where
         &self,
         channel_id: Uuid,
         message: &MutatedMessage,
-        has_attachments: bool,
+        attachment_kinds: &[AttachmentKind],
         context: &PostedMessageNotificationContext,
     ) {
         if context.user_mentions.is_empty() {
@@ -871,7 +877,7 @@ where
                 channel_id,
                 message_content: message.content.clone(),
                 message_id: message.id,
-                has_attachments,
+                attachment_kinds: attachment_kinds.to_vec(),
                 thread_id: message.thread_id,
                 metadata: context.metadata.clone(),
                 sender_profile_picture_url: context.sender_profile_picture_url.clone(),
@@ -890,7 +896,7 @@ where
         &self,
         channel_id: Uuid,
         message: &MutatedMessage,
-        has_attachments: bool,
+        attachment_kinds: &[AttachmentKind],
         context: &PostedMessageNotificationContext,
     ) {
         if context.document_mentions.is_empty() {
@@ -920,7 +926,7 @@ where
                     channel_id,
                     message_content: message.content.clone(),
                     message_id: message.id,
-                    has_attachments,
+                    attachment_kinds: attachment_kinds.to_vec(),
                     thread_id: message.thread_id,
                     metadata: context.metadata.clone(),
                     sender_profile_picture_url: context.sender_profile_picture_url.clone(),
@@ -938,7 +944,7 @@ where
         thread_id: Uuid,
         channel_id: Uuid,
         message: &MutatedMessage,
-        has_attachments: bool,
+        attachment_kinds: &[AttachmentKind],
         context: &PostedMessageNotificationContext,
     ) {
         if context.thread_audience.is_empty() {
@@ -952,7 +958,7 @@ where
             message_id: message.id,
             sender: context.sender.clone(),
             message_content: message.content.clone(),
-            has_attachments,
+            attachment_kinds: attachment_kinds.to_vec(),
             thread_parent_sender_id: context.thread_context.parent_sender_id.clone(),
             metadata: context.metadata.clone(),
             sender_profile_picture_url: context.sender_profile_picture_url.clone(),
@@ -981,7 +987,7 @@ where
         &self,
         channel_id: Uuid,
         message: &MutatedMessage,
-        has_attachments: bool,
+        attachment_kinds: &[AttachmentKind],
         mut context: PostedMessageNotificationContext,
     ) {
         let Some(invited_by_user_id) = context.sender.as_user().cloned() else {
@@ -1019,7 +1025,7 @@ where
         if !context.recipients_without_sender_and_mentions.is_empty()
             || !context.mentioned_members.is_empty()
         {
-            self.send_channel_message_notification(channel_id, message, has_attachments, &context)
+            self.send_channel_message_notification(channel_id, message, attachment_kinds, &context)
                 .await;
         }
         recipient_user_ids.retain(|id| !existing_user_ids.contains(id.as_ref()));
@@ -1045,7 +1051,7 @@ where
         &self,
         channel_id: Uuid,
         message: &MutatedMessage,
-        has_attachments: bool,
+        attachment_kinds: &[AttachmentKind],
         context: &PostedMessageNotificationContext,
     ) {
         self.send_notification(ChannelNotificationEffect::ChannelMessage {
@@ -1053,7 +1059,7 @@ where
             message_id: message.id,
             sender: context.sender.clone(),
             message_content: message.content.clone(),
-            has_attachments,
+            attachment_kinds: attachment_kinds.to_vec(),
             metadata: context.metadata.clone(),
             sender_profile_picture_url: context.sender_profile_picture_url.clone(),
             recipient_ids: context.recipients_without_sender_and_mentions.clone(),
@@ -1137,7 +1143,7 @@ struct PostedMessageNotificationInputs {
     participants: Vec<ChannelParticipant>,
     message: MutatedMessage,
     mentions: Vec<SimpleMention>,
-    has_attachments: bool,
+    attachment_kinds: Vec<AttachmentKind>,
     bot_profile: Option<BotSenderProfile>,
     notification_policy: PostMessageNotificationPolicy,
 }

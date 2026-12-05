@@ -108,3 +108,52 @@ fn malformed_metadata_is_rejected_before_graphql_resolution() {
 
     assert!(!error.to_string().is_empty());
 }
+
+/// A channel message notification names what the message attached, and one
+/// stored before it recorded that leaves the kinds null.
+#[tokio::test]
+async fn channel_message_notifications_expose_attachment_kinds() {
+    let query = "{ notification { metadata { ... on GraphqlChannelMessageSendMetadata { hasAttachments attachmentKinds } } } }";
+    let stored = |content: serde_json::Value| {
+        let mut metadata = json!({
+            "messageId": "m1",
+            "sender": "macro|sender@example.com",
+            "messageContent": "",
+            "channelType": "team",
+            "channelName": "general",
+        });
+        metadata
+            .as_object_mut()
+            .unwrap()
+            .extend(content.as_object().unwrap().clone());
+        let mut row = raw_notification(metadata);
+        row.notification_event_type = "channel_message_send".into();
+        row.entity = EntityType::Channel.with_entity_string("channel-1".into());
+        GraphqlNotification::try_from(row).unwrap()
+    };
+
+    for (content, expected) in [
+        (
+            json!({ "hasAttachments": true, "attachmentKinds": ["image", "voiceMemo"] }),
+            json!({ "hasAttachments": true, "attachmentKinds": ["IMAGE", "VOICE_MEMO"] }),
+        ),
+        (
+            json!({}),
+            json!({ "hasAttachments": false, "attachmentKinds": null }),
+        ),
+    ] {
+        let schema = Schema::new(
+            Query {
+                notification: stored(content),
+            },
+            EmptyMutation,
+            EmptySubscription,
+        );
+        let response = schema.execute(query).await;
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        assert_eq!(
+            response.data.into_json().unwrap()["notification"]["metadata"],
+            expected
+        );
+    }
+}
