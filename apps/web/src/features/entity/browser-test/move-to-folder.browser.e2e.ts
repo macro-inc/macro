@@ -379,9 +379,10 @@ test('Cancel with a new folder’s name typed creates nothing', async ({
   const { dialog } = picker;
 
   await dialog.getByRole('button', { name: 'New folder' }).click();
+  // Typed at a person's pace: the field commits on blur once it has settled.
   await dialog
     .getByRole('textbox', { name: 'New folder name' })
-    .fill('Half typed');
+    .pressSequentially('Half typed', { delay: 30 });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
   await expect(dialog).toBeHidden();
