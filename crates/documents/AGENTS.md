@@ -42,3 +42,8 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   fence or stale statistics read every Source row.
 - Realtime sync is `services/sync_service`; discussion comments are the
   `messages` toolset (only the mark-placing `CommentOnText` lives here).
+- Presentation slide previews are best effort: a render or storage failure
+  never fails `EditPresentation`, whose edit is already applied. Renders are
+  stored through `RenderedImageStore` as `presentation-{id}-…` and read back
+  only by that prefix, so `GET /{id}/presentation/renders/{file_id}` serves
+  that deck's renders alone.

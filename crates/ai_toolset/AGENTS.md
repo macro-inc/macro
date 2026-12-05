@@ -25,3 +25,7 @@ the `src/lib.rs` doc comment before changing it or defining a tool (skill
 - Gemini rejects schemas nested deeper than `GEMINI_MAX_SCHEMA_DEPTH` (30) with
   a bare 400; generation lifts optional unions out of `anyOf` and rejects what
   is still too deep (`src/schema/validate/depth.rs`).
+- A result's top-level `transientModelMedia` pixels are for the live call
+  only: wherever a result leaves it (history, stream, span content, MCP JSON),
+  take them with `take_transient_images` or drop them with
+  `strip_transient_images`.
