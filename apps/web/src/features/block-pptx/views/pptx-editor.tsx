@@ -143,7 +143,7 @@ import {
 import { linkAction, linkAt } from '../core/links';
 import { deleteBlocker, type MasterPage } from '../core/master-view';
 import { STANDARD_SWATCHES, themeGrid, themeSwatches } from '../core/palette';
-import { unionBounds } from '../core/selection';
+import { type Rect, unionBounds } from '../core/selection';
 import { clickSlide, type SlideSelection } from '../core/slide-selection';
 import { nodeAt } from '../core/smartart';
 import {
@@ -155,6 +155,7 @@ import {
   rangeBox,
   tableGeometry,
 } from '../core/table';
+import { textBoxFromDrag } from '../core/text-box-tool';
 import { paragraphCommand } from '../core/text-commands';
 import { createClipboard } from '../primitives/create-clipboard';
 import { createComments } from '../primitives/create-comments';
@@ -823,6 +824,11 @@ export function PptxEditor() {
 
   // ---- pointer ---------------------------------------------------------------
 
+  /** Where an armed Insert ▸ Text box press started, while it is held. */
+  let textBoxStart: Point | null = null;
+  const [textBoxPreview, setTextBoxPreview] = createSignal<Rect | null>(null);
+  const slideSize = () => ({ w: slideW(), h: slideH() });
+
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
     if (cellEdit())
@@ -839,6 +845,13 @@ export function PptxEditor() {
       return;
     }
     stage.setPointerCapture(e.pointerId);
+    if (commands.textBoxTool.armed() && !readonly()) {
+      e.preventDefault();
+      if (editor.editing()) editor.stopEditing();
+      textBoxStart = at;
+      setTextBoxPreview(textBoxFromDrag(at, at, slideSize()));
+      return;
+    }
     const toggle = e.metaKey || e.ctrlKey;
     // A click on the slide stops a clip playing over it.
     setPlaying(undefined);
@@ -977,6 +990,10 @@ export function PptxEditor() {
       );
       return;
     }
+    if (textBoxStart) {
+      setTextBoxPreview(textBoxFromDrag(textBoxStart, at, slideSize()));
+      return;
+    }
     if (guides.drag()) {
       guides.move(at, { copy: e.ctrlKey || e.metaKey, free: e.altKey });
       return;
@@ -1011,6 +1028,13 @@ export function PptxEditor() {
   const onPointerUp = (e: PointerEvent) => {
     if (stage.hasPointerCapture(e.pointerId))
       stage.releasePointerCapture(e.pointerId);
+    if (textBoxStart) {
+      const box = textBoxFromDrag(textBoxStart, toSlide(e), slideSize());
+      textBoxStart = null;
+      setTextBoxPreview(null);
+      fireAndForget(commands.textBoxTool.place(box), 'pptx-editor');
+      return;
+    }
     if (guides.drag()) {
       fireAndForget(guides.end(), 'pptx-editor');
       return;
@@ -1249,6 +1273,11 @@ export function PptxEditor() {
     if (key === 'Escape' && painter.active()) {
       e.preventDefault();
       painter.cancel();
+      return;
+    }
+    if (key === 'Escape' && commands.textBoxTool.armed()) {
+      e.preventDefault();
+      commands.textBoxTool.cancel();
       return;
     }
     if (sharedShortcut(e)) {
@@ -1857,7 +1886,7 @@ export function PptxEditor() {
             ? []
             : editor.dragBoxes(d).map((b) => b.box)
           : [],
-      marquee: editor.marquee(),
+      marquee: textBoxPreview() ?? editor.marquee(),
       cellRange:
         range && rangeShape && g
           ? rangeBox(rangeShape, g, range.from, range.to)
@@ -2678,13 +2707,17 @@ export function PptxEditor() {
                         style={{
                           cursor: painter.active()
                             ? PAINT_CURSOR
-                            : guideCursor(),
+                            : commands.textBoxTool.armed()
+                              ? 'crosshair'
+                              : guideCursor(),
                         }}
                         data-format-painter={painter.active() || undefined}
                         onPointerDown={onPointerDown}
                         onPointerMove={onPointerMove}
                         onPointerUp={onPointerUp}
                         onPointerCancel={() => {
+                          textBoxStart = null;
+                          setTextBoxPreview(null);
                           guides.cancel();
                           tableGesture = null;
                           setBorderGuide(null);
