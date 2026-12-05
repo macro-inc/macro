@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-NOMEMBER] 8:19
+      const f = tasks.flat();
+                      ^^^^
+found: `flat` called on a list of Tasks
+why:   `flat()` flattens a list of lists
+write: use `flatMap` to build one list
