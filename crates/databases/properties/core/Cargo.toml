@@ -22,6 +22,7 @@ macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 mockall = { workspace = true, optional = true }
+model_owner = { workspace = true }
 properties_types = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
