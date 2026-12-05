@@ -195,7 +195,6 @@ use model_providers::{
     CursorModels, InMemoryModels, MacrodModels, PgKnownModels, VisibleHarnessAccess,
 };
 use permission_policy::PgPermissionPolicySource;
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use sqlx::postgres::PgPoolOptions;
 use tokio_retry::{Retry, strategy::FixedInterval};
@@ -238,10 +237,12 @@ macro_event_broker::declare_topics!(DeclaredMacroEvent: AgentSessionMacroEvent);
 type HarnessKafkaAdapter = KafkaConsumerAdapter<AgentHarnessConsumerGroup, DeclaredMacroEvent>;
 type HarnessConsumer = MacroEventConsumerService<DeclaredMacroEvent, HarnessKafkaAdapter>;
 
-fn commit_message(consumer: &HarnessConsumer, message: &BorrowedMessage<'_>) -> anyhow::Result<()> {
+// Committed before a command runs, not marked: a replay would run the harness
+// command again.
+fn commit_handled(consumer: &HarnessConsumer, message: &BorrowedMessage<'_>) -> anyhow::Result<()> {
     consumer
         .inner()
-        .commit_message(message, CommitMode::Sync)
+        .commit_handled(message)
         .map_err(|error| anyhow::anyhow!("failed to commit agent session offset: {error:?}"))
 }
 
@@ -3038,7 +3039,7 @@ pub async fn run() -> anyhow::Result<()> {
                                 offset = kafka_message.offset(),
                                 "dropping undecodable agent session event"
                             );
-                            commit_message(&consumer, kafka_message)?;
+                            commit_handled(&consumer, kafka_message)?;
                             return Ok::<_, anyhow::Error>(None);
                         }
                     };
@@ -3057,7 +3058,7 @@ pub async fn run() -> anyhow::Result<()> {
                             // of a mention this deployment chose not to serve,
                             // and debugging "the bot did not answer" starts here.
                             tracing::info!(?skipped, "skipped an agent session event");
-                            commit_message(&consumer, kafka_message)?;
+                            commit_handled(&consumer, kafka_message)?;
                             return Ok(None);
                         }
                     };
@@ -3082,7 +3083,7 @@ pub async fn run() -> anyhow::Result<()> {
                                         // journal did record is still run by recovery.
                                         record_span_error(&tracing::Span::current(), &error);
                                         tracing::error!(error = ?error, %session_id, "acknowledging a conversation message the journal could not take");
-                                        commit_message(&consumer, kafka_message)?;
+                                        commit_handled(&consumer, kafka_message)?;
                                         return Ok(None);
                                     }
                                 };
@@ -3090,7 +3091,7 @@ pub async fn run() -> anyhow::Result<()> {
                                     // Its conversation is gone, or its sender may not
                                     // prompt it: every redelivery would be refused too.
                                     tracing::warn!(%session_id, "dropping a conversation message that can no longer be admitted");
-                                    commit_message(&consumer, kafka_message)?;
+                                    commit_handled(&consumer, kafka_message)?;
                                     return Ok(None);
                                 };
                                 (session_id, HarnessCommand::ConversationMessage(open))
@@ -3165,7 +3166,7 @@ pub async fn run() -> anyhow::Result<()> {
 
                     // Conversation messages are journaled before commit and recovered independently
                     // of Kafka. Existing mention traffic keeps its admission policy.
-                    commit_message(&consumer, kafka_message)?;
+                    commit_handled(&consumer, kafka_message)?;
                     Ok(Some(pending))
                 }
                 .instrument(span.clone())

@@ -1,10 +1,10 @@
 //! Resolves suggestions from the events that end them: the person's own sent email
 //! or posted message, a deleted item, a change to who can open one.
 //!
-//! Records are handled one at a time and committed after. Resolving twice is a
-//! no-op, so a redelivered record does nothing new; a record that can't be
-//! decoded, or keeps failing, is logged and committed so it never stalls the
-//! partition. A missed resolution is covered by the feed's access filter and
+//! Records are handled one at a time and marked handled after; the client
+//! commits the marks every second. Resolving twice is a no-op, so a
+//! redelivered record does nothing new; a record that can't be decoded, or
+//! keeps failing, is logged and marked so it never stalls the partition. A missed resolution is covered by the feed's access filter and
 //! the next generation session.
 
 #[cfg(test)]
@@ -26,7 +26,6 @@ use messages::domain::models::MessageParent;
 use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
 use model_entity::EntityType;
 use projects::domain::events::{ProjectMacroEvent, ProjectTopicEvent};
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
 use tracing::Instrument as _;
@@ -57,15 +56,15 @@ const MAX_ATTEMPTS: u8 = 4;
 // Three delays (1+2+4 seconds) before the fourth and final attempt.
 const RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 
-// Transport-only seam, so tests run the receive/resolve/commit loop without a
+// Transport-only seam, so tests run the receive/resolve/mark loop without a
 // broker.
-trait CommittingConsumer: EventConsumer<SuggestionEvent> {
-    fn commit(&self, message: &Self::MessageType<'_>) -> Result<(), Report>;
+trait MarkingConsumer: EventConsumer<SuggestionEvent> {
+    fn mark_handled(&self, message: &Self::MessageType<'_>);
 }
 
-impl CommittingConsumer for SuggestionKafkaAdapter {
-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
-        self.commit_message(message, CommitMode::Sync)
+impl MarkingConsumer for SuggestionKafkaAdapter {
+    fn mark_handled(&self, message: &BorrowedMessage<'_>) {
+        KafkaConsumerAdapter::mark_handled(self, message);
     }
 }
 
@@ -175,12 +174,12 @@ async fn resolve_with_retry(
     );
 }
 
-async fn process_message<C: CommittingConsumer>(
+async fn process_message<C: MarkingConsumer>(
     consumer: &C,
     resolver: &impl ResolveSuggestions,
     message: &MessageWrapper<C::MessageType<'_>, SuggestionEvent>,
     base_delay: Duration,
-) -> Result<(), Report> {
+) {
     match message.decode_payload() {
         Ok(event) => {
             if let Some(event) = resolution_event(&event) {
@@ -192,9 +191,7 @@ async fn process_message<C: CommittingConsumer>(
             tracing::warn!(outcome = "undecodable", "broker record skipped");
         }
     }
-    consumer
-        .commit(message.inner())
-        .map_err(|_| rootcause::report!("suggestions offset commit failed"))
+    consumer.mark_handled(message.inner());
 }
 
 async fn consume<C>(
@@ -204,7 +201,7 @@ async fn consume<C>(
     base_delay: Duration,
 ) -> Result<(), Report>
 where
-    C: CommittingConsumer,
+    C: MarkingConsumer,
     for<'a> C::MessageType<'a>: Message,
 {
     let consumer = MacroEventConsumerService::new(consumer);
@@ -221,20 +218,18 @@ where
             kafka_util::consumer_span(message.inner(), SuggestionResolutionGroup::GROUP_NAME);
         tokio::select! {
             biased;
-            // Uncommitted: the record is redelivered, and resolving again is
-            // a no-op.
+            // Unmarked: the record is redelivered, and resolving again is a
+            // no-op.
             _ = &mut shutdown => return Ok(()),
-            result = process_message(consumer.inner(), &resolver, &message, base_delay)
-                .instrument(span.clone()) => {
-                result.inspect_err(|error| kafka_util::record_span_error(&span, error))?;
-            }
+            () = process_message(consumer.inner(), &resolver, &message, base_delay)
+                .instrument(span) => {}
         }
     }
 }
 
 /// Resolve suggestions from the declared topics under their own consumer group,
-/// until `shutdown`. Receive and commit failures end it; restart it with a
-/// fresh consumer.
+/// until `shutdown`. A receive failure ends it; restart it with a fresh
+/// consumer.
 pub async fn run_suggestion_resolution_consumer(
     brokers: &str,
     resolver: impl ResolveSuggestions,
