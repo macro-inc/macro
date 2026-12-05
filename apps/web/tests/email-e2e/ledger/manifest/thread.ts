@@ -725,7 +725,7 @@ export const thread = {
       surface: 'SL-40',
       fn: ['F-157'],
       action:
-        'Connect calendar (starts the add-inbox flow with calendar scope)',
+        "Connect calendar (asks the inbox's own consent for calendar access, or connects a Google account with mail and calendar)",
       trigger: 'card "Connect calendar" button when no calendar is connected',
       source: [CARD, INVITATION],
     },
@@ -1259,7 +1259,7 @@ export const thread = {
       trigger: 'Add to calendar succeeds',
       source: [INVITATION],
       toasts: [
-        'src/features/email-thread/calendar-invitation.tsx#Added to your calendar',
+        'src/features/email-thread/calendar-invitation.tsx#calendar.addedToCalendar',
       ],
       flag: 'enable-calendar-add-shared-event',
       needs: 'the calendar service',

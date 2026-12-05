@@ -24,9 +24,9 @@ operations guide, with per-family recipes.
 - After changing `nixos/grafana.nix`, `nixos/backend-config.nix`,
   `nixos/grafana-provisioning/` or `nixos/ingest.alloy`, run `nix run .#render`
   in `infra/k8s/observability/cluster` and commit its output, or its CI fails.
-- A prod alert rule also needs its Datadog copy in
-  `infra/stacks/monitoring/monitors/` by
-  hand; new entries take the next free `panelId`, never renumbered. Shadow rules
+- A prod warning/critical alert pair also needs its Datadog copy in
+  `infra/stacks/monitoring/monitors/` by hand (a `recover` entry only where
+  `prod-alerts.nix` says); new entries take the next free `panelId`, never renumbered. Shadow rules
   notify, never page. A new SLO service needs its target group tagged and
   `nix run .#backfill-alb` in `infra/k8s/observability/cluster`.
 - A runtime setting runs `settings.ts` → `render.ts` (bump the schema version) →

@@ -1,27 +1,32 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime` and `hosts`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
-//! computer operator. Internal callers only, so the operator needs neither
-//! database nor AWS access.
+//! computer operator. The control plane's `mail` area is forwarded to
+//! email_service, which holds the mail provider key. Internal callers only,
+//! so the operator needs neither database nor AWS access.
 
 use std::sync::Arc;
 
 use axum::Router;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
+use hosted_runtimes::domain::host_admin::HostAdmin;
 use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::inbound::operator_router::{
     ReleaseChannelsRouterState, RuntimeUpdatesRouterState, release_channels_router,
     runtime_updates_router,
 };
-use hosted_runtimes::outbound::pg::PgReleaseChannels;
+use hosted_runtimes::outbound::pg::{PgComputerRepo, PgReleaseChannels};
 use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use macro_service_urls::EmailServiceUrl;
 use sqlx::PgPool;
 use teammates_control::domain::ControlPlane;
-use teammates_control::inbound::admin_router::{self, AdminRouterState};
+use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
+use teammates_control::outbound::PgAdminAudit;
+use teammates_control::outbound::mail::EmailServiceMail;
 
 use crate::computers::Operator;
 use crate::config::Config;
@@ -33,19 +38,29 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
     authorization_state: MacroAuthorizationState<Auth>,
-) -> Router {
+) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
         macro_aws_config::s3_client().await,
         config.teammate_runtime_bucket.clone(),
     );
     let control_plane = admin_router::router(AdminRouterState {
-        control_plane: Arc::new(ControlPlane::new(RuntimeAdmin::new(
-            PgReleaseChannels::new(pool.clone()),
-            catalog.clone(),
-            SystemClock,
-            operator.clone(),
-        ))),
-        authorization_state: authorization_state.clone(),
+        control_plane: Arc::new(
+            ControlPlane::new(
+                PgAdminAudit::new(pool.clone()),
+                RuntimeAdmin::new(
+                    PgReleaseChannels::new(pool.clone()),
+                    catalog.clone(),
+                    SystemClock,
+                    operator.clone(),
+                ),
+            )
+            .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
+            .with_mail(EmailServiceMail::new(
+                EmailServiceUrl::new()?.as_str(),
+                &config.internal_api_key,
+            )?),
+        ),
+        operator_key: OperatorKey::new(config.teammates_operator_key.as_ref().to_owned()),
     });
     let channels = release_channels_router(ReleaseChannelsRouterState {
         admin: Arc::new(ChannelAdmin::new(
@@ -56,11 +71,11 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
         authorization_state: authorization_state.clone(),
     })
     .merge(control_plane);
-    match operator {
+    Ok(match operator {
         Some(updates) => channels.merge(runtime_updates_router(RuntimeUpdatesRouterState {
             updates,
             authorization_state,
         })),
         None => channels,
-    }
+    })
 }

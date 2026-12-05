@@ -55,6 +55,7 @@ data:
       retention_period: 720h
       shard_streams:
         enabled: false
+      tsdb_max_query_parallelism: 4
       volume_enabled: true
     memberlist:
       abort_if_cluster_join_fails: true
@@ -72,7 +73,7 @@ data:
           grpc_compression: snappy
       enabled: true
     querier:
-      max_concurrent: 4
+      max_concurrent: 2
     query_range:
       align_queries_with_step: true
     ruler:
@@ -119,6 +120,7 @@ data:
         at: 250ms
         max_per_second: 20
         up_to: 3
+      max_chunk_batch_size: 10
       tsdb_shipper:
         index_gateway_client:
           server_address: ""

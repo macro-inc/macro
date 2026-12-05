@@ -8,6 +8,8 @@ pub mod claude_sign_in;
 pub mod enrollment;
 #[cfg(test)]
 pub(crate) mod fakes;
+pub mod guest;
+pub mod host_admin;
 pub mod ids;
 pub mod image;
 pub mod image_upgrade;
@@ -22,6 +24,7 @@ pub mod release_channel;
 pub mod release_rollout;
 pub mod rollout;
 pub mod runtime_admin;
+pub mod runtime_publish;
 pub mod runtime_release;
 pub mod runtime_update;
 pub mod service;

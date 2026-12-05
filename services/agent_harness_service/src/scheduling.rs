@@ -48,6 +48,7 @@ use scheduled_action::domain::suggestions::{
 use scheduled_action::domain::target_runner::TargetRunner;
 use scheduled_action::domain::target_validation::TargetValidation;
 use scheduled_action::domain::templates::RoutineTemplateServiceImpl;
+use scheduled_action::domain::usage::RoutineUsageServiceImpl;
 use scheduled_action::inbound::axum_router::{ScheduledActionRouterState, scheduled_action_router};
 use scheduled_action::inbound::draft_job_router::{
     RoutineDraftJobRouterState, routine_draft_job_router,
@@ -62,6 +63,7 @@ use scheduled_action::inbound::task_dates::RoutineTaskDates;
 use scheduled_action::inbound::template_router::{
     RoutineTemplateRouterState, routine_template_router,
 };
+use scheduled_action::inbound::usage_router::{RoutineUsageRouterState, routine_usage_router};
 use scheduled_action::outbound::agent_session_client::AgentSessionClient;
 use scheduled_action::outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
 use scheduled_action::outbound::email_owner_inboxes::EmailOwnerInboxes;
@@ -77,6 +79,7 @@ use scheduled_action::outbound::pg_polling_dispatcher::{
     PgPollingDispatcher, PgPollingDispatcherLifecycle,
 };
 use scheduled_action::outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
+use scheduled_action::outbound::pg_routine_usage::PgRoutineUsage;
 use scheduled_action::outbound::pg_run_stops::{PgStopRelay, listen_for_stops};
 use scheduled_action::outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
 use scheduled_action::outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
@@ -1236,6 +1239,14 @@ where
         access_service: Arc::clone(&access),
         authorization_state: authorization_state.clone(),
     };
+    let usage_state = RoutineUsageRouterState {
+        service: Arc::new(RoutineUsageServiceImpl::new(
+            Arc::clone(&repo),
+            Arc::new(PgRoutineUsage::new(db.clone())),
+        )),
+        access_service: Arc::clone(&access),
+        authorization_state: authorization_state.clone(),
+    };
     let draft_state = RoutineDraftRouterState {
         service: drafts,
         authorization_state: authorization_state.clone(),
@@ -1251,6 +1262,7 @@ where
     };
     let authed_routes = scheduled_action_router::<_, _, _, ()>(state)
         .merge(routine_template_router::<_, _, _, ()>(template_state))
+        .merge(routine_usage_router::<_, _, _, ()>(usage_state))
         .merge(routine_draft_router::<_, _, ()>(draft_state))
         .merge(routine_draft_job_router::<_, _, ()>(draft_job_state))
         .merge(routine_suggestion_router::<_, _, ()>(suggestion_state))

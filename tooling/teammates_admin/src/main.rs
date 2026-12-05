@@ -3,15 +3,26 @@
 //! adapters and reads only the config it needs. See `AGENTS.md` for the
 //! layout and the rules every subcommand keeps.
 
+//! Without the `operator` feature it is only `guest serve`.
+
+#[cfg(feature = "operator")]
 mod channels;
+#[cfg(feature = "operator")]
 mod computers;
+#[cfg(feature = "operator")]
 mod confirm;
-#[cfg(feature = "mail")]
-mod environment;
+#[cfg(feature = "operator")]
+mod control_plane;
+mod guest;
+#[cfg(feature = "operator")]
 mod harness;
-#[cfg(feature = "mail")]
+#[cfg(feature = "operator")]
+mod hosts;
+#[cfg(feature = "operator")]
 mod mail;
+#[cfg(feature = "operator")]
 mod proxies;
+#[cfg(feature = "operator")]
 mod runtime;
 
 use std::process::ExitCode;
@@ -28,32 +39,50 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Agent teammates' mailboxes at the mail provider.
-    #[cfg(feature = "mail")]
+    #[cfg(feature = "operator")]
     #[command(subcommand)]
-    Mail(mail::MailCommand),
+    Mail(mail::MailCommandLine),
     /// Residential browser proxies leased by agent teammates.
+    #[cfg(feature = "operator")]
     #[command(subcommand)]
     Proxies(proxies::ProxyCommand),
+    /// Firecracker hosts: register one, and its admission and overcommit.
+    #[cfg(feature = "operator")]
+    #[command(subcommand)]
+    Hosts(hosts::HostCommandLine),
     /// Agent teammates' Firecracker computers.
+    #[cfg(feature = "operator")]
     #[command(subcommand)]
     Computers(computers::ComputerCommand),
     /// Teammate runtime release channels.
+    #[cfg(feature = "operator")]
     #[command(subcommand)]
     Channels(channels::ChannelCommand),
     /// The runtime every teammate runs, and one computer's update.
+    #[cfg(feature = "operator")]
     #[command(subcommand)]
     Runtime(runtime::RuntimeCommandLine),
+    /// The teammate guest daemon, on an agent teammate's computer.
+    #[command(subcommand)]
+    Guest(guest::GuestCommand),
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
-        #[cfg(feature = "mail")]
+        #[cfg(feature = "operator")]
         Command::Mail(command) => mail::run(command).await,
+        #[cfg(feature = "operator")]
         Command::Proxies(command) => proxies::run(command).await,
+        #[cfg(feature = "operator")]
+        Command::Hosts(command) => hosts::run(command).await,
+        #[cfg(feature = "operator")]
         Command::Computers(command) => computers::run(command).await,
+        #[cfg(feature = "operator")]
         Command::Channels(command) => channels::run(command).await,
+        #[cfg(feature = "operator")]
         Command::Runtime(command) => runtime::run(command).await,
+        Command::Guest(command) => guest::run(command).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
