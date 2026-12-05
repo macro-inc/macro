@@ -32,7 +32,9 @@ channels, the release rollout and runtime updates.
 - Both fleets run only the runtime updater as root (`exec_as_root`, `-u 0`).
 - `runtime_version` is written only with the outcome that applied it
   (`finish_runtime_update`, same transaction, computer row first) and cleared
-  by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
+  by `record_image`, `rollback_failed` and `forget_runtime_version`.
+  `record_image` stamps `image_changed_at`: a rollout ignores attempts that
+  finished before it (no skip, no backoff from the old image's runtime). Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target;
   `host_admin`, `computer_admin`: hosts, computers.
