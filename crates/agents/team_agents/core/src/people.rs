@@ -45,8 +45,7 @@ const PERSON_KEY_CHARS: usize = 16;
 
 /// A person in the agent's records, opaquely: the first 16 lowercase hex
 /// characters of the SHA-256 of their id. Keeps ids (emails) out of URLs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(try_from = "String", into = "String")]
 pub struct PersonKey(String);
 
@@ -91,8 +90,7 @@ impl From<PersonKey> for String {
 
 /// How the agent feels about someone, -100 to 100 on each dimension; or,
 /// on an interaction, what its act moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Feeling {
     /// Liking.
     pub like: i8,
@@ -103,8 +101,7 @@ pub struct Feeling {
 }
 
 /// The agent's stance toward someone, from its feeling.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Stance {
     /// Good feeling.
@@ -116,8 +113,7 @@ pub enum Stance {
 }
 
 /// Where something was said.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Channel {
     /// A chat message.
@@ -129,8 +125,7 @@ pub enum Channel {
 }
 
 /// How much an act counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize_repr, Deserialize_repr)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize_repr, Deserialize_repr, utoipa::ToSchema)]
 #[repr(u8)]
 pub enum Importance {
     /// Counts half, fades at the act's pace.
@@ -142,8 +137,7 @@ pub enum Importance {
 }
 
 /// One person the agent knows, as the list shows them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonRow {
     /// Their key, for reading their card.
@@ -165,8 +159,7 @@ pub struct PersonRow {
 }
 
 /// How often the agent dealt with someone, by channel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ByChannel {
     /// Chat messages.
     pub chat: u32,
@@ -177,8 +170,7 @@ pub struct ByChannel {
 }
 
 /// The agent's own words about someone, the shared one only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Reflection {
     /// When it wrote them.
     pub at: DateTime<Utc>,
@@ -187,8 +179,7 @@ pub struct Reflection {
 }
 
 /// One notable thing someone did, as the agent recorded it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Interaction {
     /// Opaque; never a message id.
     pub id: String,
@@ -210,8 +201,7 @@ pub struct Interaction {
 }
 
 /// The feeling on one day.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct FeelingPoint {
     /// The day's moment it was worked out for.
     pub at: DateTime<Utc>,
@@ -224,8 +214,7 @@ pub struct FeelingPoint {
 }
 
 /// Everything the person view shows of someone.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonView {
     /// What the list shows.
@@ -248,8 +237,7 @@ pub struct PersonView {
 }
 
 /// The people an agent knows, as its computer worked them out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PeopleList {
     /// The moment the feelings were worked out for.
@@ -261,8 +249,7 @@ pub struct PeopleList {
 }
 
 /// One person's card, as the agent's computer worked it out.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonCard {
     /// The moment the feelings were worked out for.
@@ -272,8 +259,17 @@ pub struct PersonCard {
 }
 
 /// Why the agent's people can't be read now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr)]
-#[derive(utoipa::ToSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    strum::IntoStaticStr,
+    utoipa::ToSchema,
+)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum UnavailableReason {
@@ -288,8 +284,7 @@ pub enum UnavailableReason {
 }
 
 /// `GET /teammates/{agent}/people`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum PeopleAnswer {
     /// Read.
@@ -304,8 +299,7 @@ pub enum PeopleAnswer {
 }
 
 /// `GET /teammates/{agent}/people/{person_key}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum PersonAnswer {
     /// Read.
