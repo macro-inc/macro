@@ -27,8 +27,7 @@ use crate::domain::areas::images::{ImagesCommand, ImagesCommandKind};
 use crate::domain::areas::mail::{MailCommand, MailCommandKind, MailOutcome};
 use crate::domain::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
 use crate::domain::{
-    AdminAudit, AdminCommandKind, AuditRecord, ControlPlane, ImagesArea, MailArea,
-    RuntimeArea,
+    AdminAudit, AdminCommandKind, AuditRecord, ControlPlane, ImagesArea, MailArea, RuntimeArea,
 };
 
 const OPERATOR_KEY: &str = "operator-key";
@@ -362,6 +361,7 @@ async fn an_unknown_field_or_command_is_refused_before_any_area() {
         runtime,
         mail,
         router,
+        ..
     } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
     for body in [
@@ -463,8 +463,7 @@ fn the_openapi_description_names_the_command_outcome_and_error() {
 
 #[tokio::test]
 async fn an_images_command_is_flat_json_and_checked_before_its_area() {
-    let Recording { images, router, .. } =
-        recording(Ok(RuntimeOutcome::Desired { desired: None }));
+    let Recording { images, router, .. } = recording(Ok(RuntimeOutcome::Desired { desired: None }));
 
     let (status, body) = send(
         &router,
