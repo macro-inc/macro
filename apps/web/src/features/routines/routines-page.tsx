@@ -12,7 +12,10 @@ import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import { toast } from '@core/component/Toast/Toast';
-import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
+import {
+  enableRoutineStarterTemplates,
+  routineUsage,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Show, Suspense } from 'solid-js';
@@ -25,6 +28,7 @@ import {
 } from './core/routine-templates';
 import { useRoutineCatalog } from './queries/catalog';
 import { createRoutineListSource } from './queries/routine-sources';
+import { createRoutinesUsage } from './queries/usage';
 import { RoutineDetail } from './routine-detail';
 import { startRoutineDraft } from './routine-draft-start';
 import { routineContent, routineIdFromContent } from './routine-navigation';
@@ -71,6 +75,7 @@ function RoutinesContent() {
     openInNewTab: (id) => openInNewTab(() => open(id)),
   });
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
+  const usageFlag = useFeatureFlag(routineUsage);
   const hasPaidAccess = useHasPaidAccess();
   const catalog = useRoutineCatalog();
   const discover = useRoutinesDiscover();
@@ -121,6 +126,7 @@ function RoutinesContent() {
           onTemplate={startFrom}
           discover={discover()}
           menu={menu}
+          createUsage={usageFlag().enabled ? createRoutinesUsage : undefined}
         />
       }
     >

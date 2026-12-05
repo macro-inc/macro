@@ -92,6 +92,8 @@ export function RoutinesList(props: {
   onTemplate?: (template: RoutineTemplate) => void;
   /** Suggestions and the Discover tab; absent where they are off. */
   discover?: RoutinesDiscover;
+  /** What a routine spent on AI lately, as text; absent where not shown. */
+  usage?: (id: string) => string | undefined;
 }) {
   const [search, setSearch] = createSignal('');
   const [show, setShowState] = createSignal<ListTab>('all');
@@ -345,6 +347,7 @@ type ListBodyProps = {
   discover?: RoutinesDiscover;
   discoverHost: RoutinesDiscoverHost;
   onOpenDiscover(): void;
+  usage?: (id: string) => string | undefined;
 };
 
 /**
@@ -434,6 +437,7 @@ function RoutineCardsPage(props: ListBodyProps) {
             onOpen={props.onOpen}
             onToggle={props.onToggle}
             menu={props.menu}
+            usage={props.usage}
           />
         </Match>
         <Match when={props.loading}>
@@ -521,6 +525,7 @@ function RoutinesTable(
                       >
                         <RoutineListRow
                           row={row()}
+                          usage={props.usage?.(row().id)}
                           pending={props.pendingId === row().id}
                           onOpen={props.onOpen}
                           onToggle={props.onToggle}
@@ -549,6 +554,7 @@ function RoutinesTable(
                                 nested
                                 caretGutter
                                 row={child()}
+                                usage={props.usage?.(child().id)}
                                 pending={props.pendingId === child().id}
                                 onOpen={props.onOpen}
                                 onToggle={props.onToggle}

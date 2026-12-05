@@ -6,6 +6,8 @@ const PORT = process.env.ROUTINE_CODE_BROWSER_PORT ?? '3076';
 export default defineConfig({
   testDir: '.',
   testMatch: '*.browser.e2e.ts',
+  // The usage suite has its own config, with desktop and phone projects.
+  testIgnore: 'usage/**',
   workers: 1,
   // The first page load on a fresh checkout pre-bundles the app's dependencies.
   timeout: 240_000,

@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import { cn } from '@ui';
-import { For, Show } from 'solid-js';
+import { children, For, type JSX, Show } from 'solid-js';
 import type { HistoryRecord } from '../core/history';
 import { failurePoint } from '../core/run-summary';
 import { runOutcome } from '../core/step-history';
@@ -36,7 +36,10 @@ export function RunHeader(props: {
   startLine?: string;
   /** Opens the item the run's event was about, when the app can. */
   onOpenItem?: () => void;
+  /** At the end of the top line, such as what the run spent on AI. */
+  aside?: JSX.Element;
 }) {
+  const aside = children(() => props.aside);
   const outcome = () => runOutcome(props.record);
   const outcomeLabel = () => {
     const failed = outcome() === 'failed' && failurePoint(props.record);
@@ -93,6 +96,9 @@ export function RunHeader(props: {
             </span>
           )}
         </For>
+        <Show when={aside()}>
+          <div class="ml-auto shrink-0">{aside()}</div>
+        </Show>
       </div>
       <h2 class="min-w-0 break-words text-lg font-semibold leading-6 text-ink">
         {props.title}

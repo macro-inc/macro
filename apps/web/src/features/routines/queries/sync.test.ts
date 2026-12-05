@@ -81,6 +81,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Settle the usage refresh a stop scheduled, before its timer is lost.
+  vi.runOnlyPendingTimers();
   queryClient.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -231,6 +233,42 @@ describe('scheduled-action websocket synchronization', () => {
     send(update('started', { resource: agent }));
     expect(history()).toHaveLength(1);
     expect(schedules()).toBeUndefined();
+  });
+
+  it('reads usage again once a burst of finished runs settles', () => {
+    const summaryKey = (scheduleId: string) =>
+      scheduledActionKeys.usageSummary({
+        scheduleId,
+        from: 'all',
+        timeZone: 'UTC',
+      }).queryKey;
+    const runKey = (scheduleId: string) =>
+      scheduledActionKeys.runUsage({ scheduleId, runId: 'run' }).queryKey;
+    const listKey = scheduledActionKeys.routinesUsage({
+      routineIds: ['routine'],
+      since: '2026-09-01T00:00:00Z',
+    }).queryKey;
+    for (const key of [
+      summaryKey('routine'),
+      summaryKey('creator'),
+      runKey('routine'),
+      runKey('untouched'),
+      listKey,
+    ])
+      queryClient.setQueryData(key, {});
+    const invalidated = (key: readonly unknown[]) =>
+      queryClient.getQueryState(key)?.isInvalidated;
+
+    send(update('stopped', { resource: agent }));
+    send(update('stopped', { resource: agent }));
+    expect(invalidated(summaryKey('routine'))).toBe(false);
+    vi.advanceTimersByTime(2000);
+    expect(invalidated(summaryKey('routine'))).toBe(true);
+    // A created routine's run counts toward its creator's summary.
+    expect(invalidated(summaryKey('creator'))).toBe(true);
+    expect(invalidated(listKey)).toBe(true);
+    expect(invalidated(runKey('routine'))).toBe(true);
+    expect(invalidated(runKey('untouched'))).toBe(false);
   });
 
   it('isolates history by routine ID', () => {

@@ -50,6 +50,7 @@ import routineMenu from './en/routine-menu';
 import routineRuns from './en/routine-runs';
 import routineSuggestions from './en/routine-suggestions';
 import routineTemplates from './en/routine-templates';
+import routineUsage from './en/routine-usage';
 import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
@@ -134,6 +135,7 @@ export default {
   routineTemplates,
   routineSuggestions,
   planRaise,
+  routineUsage,
   routinesList,
   settingsAgents,
   settingsBilling,

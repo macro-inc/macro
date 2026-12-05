@@ -1,3 +1,4 @@
+import { throttle } from '@core/util/debounce';
 import { queryClient } from '@queries/client';
 import { createConnectionWebsocketEffect } from '@service-connection/websocket';
 import type {
@@ -118,6 +119,29 @@ function removePendingHistoryRow(
   );
 }
 
+/** How long a burst of finished runs waits before usage is read again. */
+const USAGE_REFRESH_MS = 2000;
+/** Routines whose runs finished since usage was last read again. */
+const finishedRoutines = new Set<string>();
+
+/**
+ * Reads usage again once a burst of finished runs settles. Any routine's
+ * summary can count a finished run: its own, or its creator's.
+ */
+const refreshUsage = throttle(() => {
+  queryClient.invalidateQueries({
+    queryKey: scheduledActionKeys.usageSummary._def,
+  });
+  queryClient.invalidateQueries({
+    queryKey: scheduledActionKeys.routinesUsage._def,
+  });
+  for (const scheduleId of finishedRoutines)
+    queryClient.invalidateQueries({
+      queryKey: [...scheduledActionKeys.runUsage._def, scheduleId],
+    });
+  finishedRoutines.clear();
+}, USAGE_REFRESH_MS);
+
 createConnectionWebsocketEffect((data) => {
   if (data.type !== UPDATE) return;
   const payload = parsePayload(data.data);
@@ -158,4 +182,6 @@ createConnectionWebsocketEffect((data) => {
       scheduleId: payload.action_id,
     }).queryKey,
   });
+  finishedRoutines.add(payload.action_id);
+  refreshUsage();
 });
