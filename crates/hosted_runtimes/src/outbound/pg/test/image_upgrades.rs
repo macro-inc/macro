@@ -354,3 +354,31 @@ async fn runtime_update_and_image_replacement_hold_the_computer_exclusively(pool
             .is_some()
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn every_agent_computer_is_each_live_teammate_computer_oldest_first(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "upgrade-host", 32, 0, 3).await;
+    // A person's computer: no agent teammate.
+    let person = bought(&repo, 1).await;
+    let newer = super::runtime_updates::another_agent_computer(&pool, person.id, 1).await;
+    let older = super::runtime_updates::another_agent_computer(&pool, person.id, 2).await;
+    let destroyed = super::runtime_updates::another_agent_computer(&pool, person.id, 3).await;
+    sqlx::query!(
+        "UPDATE hosted_runtime SET created_at = created_at - interval '1 day' WHERE id = $1",
+        older.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"UPDATE hosted_runtime SET state = jsonb_set(state, '{phase,phase}', '"destroying"') WHERE id = $1"#,
+        destroyed.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(repo.agent_computers().await.unwrap(), vec![older, newer]);
+}

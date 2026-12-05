@@ -19,9 +19,10 @@ on:
         required: true
         type: string
       computers:
-        description: Computer ids, comma-separated, in the order they move
-        required: true
+        description: 'Computer ids, comma-separated, in the order they move; empty: every agent computer in the environment'
+        required: false
         type: string
+        default: ''
       batch_size:
         description: Computers under way at once
         required: true
@@ -93,11 +94,15 @@ jobs:
           git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \
             || fail "source_sha $SOURCE_SHA predates $TRACE_WIRING (agent trace wiring)"
 
-          uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-          [[ "$COMPUTERS" =~ ^$uuid(,$uuid)*$ ]] || fail "computers must be comma-separated computer ids"
-          count=$(tr ',' '\n' <<<"$COMPUTERS" | sort -u | wc -l)
-          [ "$count" -eq "$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)" ] || fail "a computer is named twice"
-          [ "$count" -le 50 ] || fail "at most 50 computers per rollout"
+          # Empty: every agent computer in the environment, which image-upgrade reads
+          # from its database (at most 50 there too).
+          if [ -n "$COMPUTERS" ]; then
+            uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+            [[ "$COMPUTERS" =~ ^$uuid(,$uuid)*$ ]] || fail "computers must be comma-separated computer ids"
+            count=$(tr ',' '\n' <<<"$COMPUTERS" | sort -u | wc -l)
+            [ "$count" -eq "$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)" ] || fail "a computer is named twice"
+            [ "$count" -le 50 ] || fail "at most 50 computers per rollout"
+          fi
 
           [[ "$BATCH_SIZE" =~ ^[1-5]$ ]] || fail "batch_size must be 1 to 5"
           [[ "$IDLE_WAIT_MINUTES" =~ ^[0-9]+$ ]] && [ "$IDLE_WAIT_MINUTES" -le 1440 ] \
@@ -553,16 +558,20 @@ jobs:
           echo "::add-mask::$database_url"
           printf '%s' "$database_url" >"$secrets/database.url"
 
+          # No computers named: every agent computer, which image-upgrade reads.
+          computers=(--every-agent-computer)
+          [ -z "$COMPUTERS" ] || computers=(--computers "$COMPUTERS")
           upgrade_id=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
             "$bin" start --environment dev --database-url-file "$secrets/database.url" \
-            --manifest "$secrets/manifest.json" --computers "$COMPUTERS" --batch-size "$BATCH_SIZE" \
+            --manifest "$secrets/manifest.json" "${computers[@]}" --batch-size "$BATCH_SIZE" \
             --idle-wait-minutes "$IDLE_WAIT_MINUTES" --reconnect-timeout-minutes "$RECONNECT_TIMEOUT_MINUTES" \
             --created-by "$RUN_URL")
           echo "upgrade $upgrade_id recorded"
 
           # Idle wait, plus per computer a replacement and a reconnect window, plus
           # staging; the control plane carries on if this job stops waiting.
-          count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)
+          # Every agent computer counts as the most an upgrade moves.
+          if [ -n "$COMPUTERS" ]; then count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l); else count=50; fi
           timeout=$((IDLE_WAIT_MINUTES + 60 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
           # Under the job's 360 minutes, so the cleanup above runs.
           if [ "$timeout" -gt 300 ]; then timeout=300; fi
