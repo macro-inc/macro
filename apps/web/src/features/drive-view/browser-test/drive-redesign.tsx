@@ -59,6 +59,7 @@ import {
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
+import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { type DriveHostActions, DriveProvider } from '../context/drive-context';
 import {
   type DriveRedesignHostActions,
@@ -174,13 +175,14 @@ if (params.get('theme') === 'dark') {
   document.documentElement.setAttribute('data-theme-light', 'true');
   document.documentElement.style.colorScheme = 'light';
 }
-// The theme's color tokens, as boot applies them: without them a light
-// document keeps the dark default surfaces.
-for (const [token, value] of Object.entries(
-  (params.get('theme') === 'dark' ? macroDarkTheme : macroLightTheme)
-    .colorTokens
+// The theme's CSS variables, resolved as the app's root resolves them:
+// without them a light document keeps the dark default surfaces.
+for (const [name, value] of Object.entries(
+  themeCssVars(
+    params.get('theme') === 'dark' ? macroDarkTheme : macroLightTheme
+  )
 )) {
-  document.documentElement.style.setProperty(`--color-${token}`, value);
+  document.documentElement.style.setProperty(name, value);
 }
 
 const ALICE_ID = 'user-alice';
