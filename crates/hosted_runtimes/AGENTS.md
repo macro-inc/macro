@@ -36,8 +36,7 @@ channels, the release rollout and runtime updates.
   (`finish_runtime_update`, same transaction, computer row first) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
-- The desired runtime (`runtime_admin`) is the default channel's target;
-  desired images (`image_admin`) converge via `image_convergence`.
+- The desired runtime (`runtime_admin`) is the default channel's target.
 - Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
   (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
   picks the major's newest release (`followed` span); `max_unavailable` is stored only.

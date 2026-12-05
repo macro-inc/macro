@@ -2,8 +2,8 @@
 
 The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
-(teammate runtime release channels), `runtime` (the desired runtime, and
-one computer's update) and `images` (publish, `set-desired <family>`), both via `src/control_plane.rs`
+(release channels), `runtime` (the desired runtime, and
+one computer's update) and `images`, both via `src/control_plane.rs`
 (`POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, `GITHUB_RUN_ID`); `guest serve` is the root guest daemon on an agent computer; its runtime commands run the update transaction in Rust (`guest/transaction`, on the script's files and lock until the cut-over) and keep outcomes until acked. Add provisioning and removal under `agents`. Default features: `operator` (all but `guest`) and `mail` (Kafka's C library). The rollout
 workflow builds `--no-default-features --features operator` musl-static; the computer image
 `--no-default-features`, free of sqlx, axum and AWS (so this crate is outside workspace-hack).
