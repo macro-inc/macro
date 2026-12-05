@@ -1360,7 +1360,9 @@ async fn run_server() -> anyhow::Result<()> {
             webhook_repository.clone(),
             webhook_event_queue.clone(),
         )
-        .with_interest(Arc::new(webhook_repository))
+        .with_interest(Arc::new(webhook::domain::interest::CachedInterest::new(
+            webhook_repository,
+        )))
         .with_preview_flag(Arc::new(
             event_stream::outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
         ))
