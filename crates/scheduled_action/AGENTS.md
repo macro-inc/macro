@@ -38,16 +38,13 @@ before treating a gap as unintentional.
 - A past `once` trigger runs on save unless the stored routine consumed it, so
   edits and re-enabling never re-run it.
 - Stops reach every instance through Postgres `NOTIFY`; one sent while a
-  listener reconnects is lost.
-- `template_id` is a plain pointer, not a foreign key.
-- Dispatchers log a refused run's kind and app count only: app names are the
-  owner's configuration.
+  listener reconnects is lost. `template_id` is a plain pointer, not a foreign key.
+- Dispatchers log a refused run's kind and app count only (app names are config).
 - Routine usage reads (`src/domain/usage.rs`) stop at a row budget per path;
   keep it, or a routine running every few minutes reads hundreds of thousands
   of `ai_usage` rows per request.
 
 ## Related
 
-- [Routine suggestions runbook](../../docs/runbooks/routine-suggestions.md),
-  [GitHub App setup](../github/README.md), `crates/email/AGENTS.md` (label
-  events)
+- [Suggestions runbook](../../docs/runbooks/routine-suggestions.md),
+  [GitHub App setup](../github/README.md), `crates/email/AGENTS.md` (labels)
