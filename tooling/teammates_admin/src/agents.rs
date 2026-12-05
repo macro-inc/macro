@@ -31,7 +31,7 @@ pub enum AgentCommandLine {
         /// The team.
         #[arg(long, conflicts_with = "owner", required_unless_present = "owner")]
         team: Option<Uuid>,
-        /// The inviter's user id (`macro|<email>`).
+        /// The inviter: their email, or their user id (`macro|<email>`).
         #[arg(long)]
         owner: Option<String>,
     },
@@ -92,7 +92,9 @@ impl std::str::FromStr for Agent {
 fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failure> {
     let of = match (team, owner) {
         (Some(team), None) => AgentsOf::Team { team },
-        (None, Some(user_id)) => AgentsOf::Owner { user_id },
+        (None, Some(owner)) => AgentsOf::Owner {
+            user_id: owner_user_id(owner)?,
+        },
         _ => {
             return Err(Failure::new(
                 Exit::Usage,
@@ -101,6 +103,21 @@ fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failu
         }
     };
     Ok(AgentCommand::List { of })
+}
+
+/// An inviter's user id from what the operator typed: a user id as is, an
+/// email as the user id it signs in as.
+fn owner_user_id(owner: String) -> Result<String, Failure> {
+    if owner.starts_with("macro|") {
+        Ok(owner)
+    } else if owner.contains('@') {
+        Ok(format!("macro|{owner}"))
+    } else {
+        Err(Failure::new(
+            Exit::Usage,
+            rootcause::report!("--owner takes an email or a user id (macro|<email>)"),
+        ))
+    }
 }
 
 /// The command for `remove`, decided from `read`.
