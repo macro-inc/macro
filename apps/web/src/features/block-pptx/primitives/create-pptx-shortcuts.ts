@@ -37,12 +37,17 @@ export function eventHotkey(event: KeyboardEvent, mac = IS_MAC): string {
 export function createPptxShortcuts(options: {
   scopeId: string;
   handlers: PptxShortcutHandlers;
-  /** Whether the editor takes keys now (not while presenting, not in other fields). */
-  allowed: () => boolean;
+  /**
+   * Whether the editor takes this key now (not while presenting, not in
+   * other fields). No event: run from the command palette.
+   */
+  allowed: (event?: KeyboardEvent) => boolean;
 }) {
   const table = pptxShortcuts(IS_MAC);
-  const run = (shortcut: PptxShortcut) =>
-    options.allowed() && options.handlers[shortcut.id]();
+  const run = (shortcut: PptxShortcut, event?: KeyboardEvent) =>
+    !event?.isComposing &&
+    options.allowed(event) &&
+    options.handlers[shortcut.id]();
 
   // Registered under the caller's owner, which disposes them.
   for (const shortcut of table)
@@ -54,7 +59,7 @@ export function createPptxShortcuts(options: {
       // slide when nothing is selected); each runs only where it applies.
       registrationType: 'add',
       runWithInputFocused: true,
-      keyDownHandler: () => run(shortcut),
+      keyDownHandler: (event) => run(shortcut, event),
     });
 
   /**
@@ -69,7 +74,7 @@ export function createPptxShortcuts(options: {
       return false;
     const pressed = eventHotkey(event) as ValidHotkey;
     return table.some(
-      (shortcut) => shortcut.keys.includes(pressed) && run(shortcut)
+      (shortcut) => shortcut.keys.includes(pressed) && run(shortcut, event)
     );
   };
   return { dispatch };

@@ -10,12 +10,13 @@ import {
   MenuItem,
   MenuSeparator,
 } from '@core/component/ContextMenu';
+import { IS_MAC } from '@core/constant/isMac';
+import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import type {
   CellRef,
   ShapeOutline,
   SlideOutline,
 } from '@core/pptx-engine/types';
-import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
@@ -157,8 +158,7 @@ import {
   rangeBox,
   tableGeometry,
 } from '../core/table';
-import { nextCase } from '../core/shortcuts';
-import { advance, isCollapsed, paragraphCommand } from '../core/text-commands';
+import { changeCaseCommand, paragraphCommand } from '../core/text-commands';
 import { createClipboard } from '../primitives/create-clipboard';
 import { createComments } from '../primitives/create-comments';
 import { createCropMode } from '../primitives/create-crop-mode';
@@ -179,11 +179,11 @@ import {
   pageAddressedEngine,
 } from '../primitives/create-master-view';
 import { createMediaUrls } from '../primitives/create-media-urls';
+import { createPictureImages } from '../primitives/create-picture-images';
 import {
   createPptxShortcuts,
   type PptxShortcutHandlers,
 } from '../primitives/create-pptx-shortcuts';
-import { createPictureImages } from '../primitives/create-picture-images';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createSlideEditor } from '../primitives/create-slide-editor';
@@ -1164,12 +1164,6 @@ export function PptxEditor() {
 
   const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
-  /** The session reports a failed save itself; the key need not again. */
-  const saveQuietly = async () => {
-    try {
-      await session.save();
-    } catch {}
-  };
   const undo = async () => {
     if (editor.editing()) editor.stopEditing();
     await session.undo();
@@ -1194,9 +1188,15 @@ export function PptxEditor() {
   /** Text a format applies to: the text being edited or the selected shapes. */
   const textTarget = () => !readonly() && (editingText() || shapesPicked());
 
+  /**
+   * Cmd+] and [ step the font a point; on a Mac, while typing, they promote
+   * and demote the paragraph instead, as PowerPoint for Mac does.
+   */
+  const onePointTarget = () => textTarget() && !(IS_MAC && editingText());
   /** Moves the selected slides so they land before the slide now at `at`. */
   const moveSelectedSlides = (at: (first: number, last: number) => number) => {
-    if (readonly() || masterActive() || !slidePicked()) return false;
+    if (readonly() || masterActive() || !(railFocused() || slidePicked()))
+      return false;
     const order = (session.outline()?.slides ?? []).map((s) => s.id);
     const ids = selectedSlideIds();
     const first = order.indexOf(ids[0]);
@@ -1209,7 +1209,7 @@ export function PptxEditor() {
   };
   /** Nudges or grows the selected shapes; false while typing or with none. */
   const onShapes = (fn: () => unknown) =>
-    !readonly() && shapesPicked() && take(fn);
+    !readonly() && !railFocused() && shapesPicked() && take(fn);
   /** Ctrl+Enter: the next title or body placeholder, or a new slide after the last. */
   const nextPlaceholder = () => {
     if (readonly()) return false;
@@ -1231,26 +1231,27 @@ export function PptxEditor() {
    * (Alt+Right turning a shape) builds on the last turn instead of the
    * outline from before it.
    */
-  let shortcutEdits: Promise<unknown> = Promise.resolve();
+  let shortcutEdits: Promise<void> = Promise.resolve();
+  let queuedEdits = 0;
   const inTurn = (work: () => Promise<unknown>) => {
+    // A held key repeats faster than edits land; drop presses past a couple
+    // waiting, so nothing runs on after the key is let go.
+    if (queuedEdits >= 2) return;
+    queuedEdits++;
     const previous = shortcutEdits;
     shortcutEdits = (async () => {
       await previous;
-      await work();
+      try {
+        await work();
+      } catch (error) {
+        Telemetry.error(error, { surface: 'pptx-editor' });
+      } finally {
+        queuedEdits--;
+      }
     })();
-    fireAndForget(shortcutEdits, 'pptx-editor');
   };
   /** Shift+F3: the selected text's next case, kept selected to press again. */
-  const changeCase = async () => {
-    const edit = editor.editing();
-    if (!edit || isCollapsed(edit.selection)) return;
-    const [start] = [edit.selection.anchor, edit.selection.focus].sort(
-      (a, b) => a.paragraph - b.paragraph || a.offset - b.offset
-    );
-    const changed = nextCase(editor.selectedText());
-    await editor.typeText(changed);
-    editor.selectText(start, advance(start, changed));
-  };
+  const changeCase = () => editor.editSelection(changeCaseCommand);
   const setParagraphLevel = (delta: 1 | -1) => {
     const level = commands.paragraphStyle()?.level ?? 0;
     fireAndForget(
@@ -1283,7 +1284,7 @@ export function PptxEditor() {
     moveSlideDown: () => moveSelectedSlides((_, last) => last + 2),
     moveSlideToStart: () => moveSelectedSlides(() => 0),
     moveSlideToEnd: () => moveSelectedSlides(() => Number.MAX_SAFE_INTEGER),
-    save: () => take(() => fireAndForget(saveQuietly(), 'pptx-editor')),
+    save: () => take(() => fireAndForget(session.save(), 'pptx-editor')),
     saveAs: () => take(() => fireAndForget(download(), 'pptx-editor')),
     print: () => take(() => setPrinting(true)),
     undo: () => take(() => fireAndForget(undo(), 'pptx-editor')),
@@ -1294,6 +1295,7 @@ export function PptxEditor() {
     present: () => take(() => present(false)),
     presentFromCurrent: () => take(() => present(true)),
     presenterView: () => take(() => present(false, true)),
+    presenterViewFromCurrent: () => take(() => present(true, true)),
     zoomIn: () => (readonly() || slidePicked()) && take(() => zoomBy(1.25)),
     zoomOut: () => take(() => zoomBy(1 / 1.25)),
     zoomFit: () => take(() => setZoom('fit')),
@@ -1304,7 +1306,10 @@ export function PptxEditor() {
     selectionPane: () => take(toggleSelectionPane),
     spelling: () => take(openSpelling),
     comment: () => take(() => comments.newComment()),
-    link: () => takeEdit(() => fireAndForget(openLinkDialog(), 'pptx-editor')),
+    // With nothing to link, Cmd+K stays the app's Command K.
+    link: () =>
+      textTarget() &&
+      take(() => fireAndForget(openLinkDialog(), 'pptx-editor')),
     equation: () => takeEdit(startEquation),
     formatPane: () =>
       editor.selection().length > 0 && take(() => setPane('shape')),
@@ -1395,7 +1400,7 @@ export function PptxEditor() {
       textTarget() &&
       take(() => fireAndForget(commands.stepSize(-1), 'pptx-editor')),
     growFontOnePoint: () =>
-      textTarget() &&
+      onePointTarget() &&
       take(() =>
         fireAndForget(
           commands.setFontSize((commands.format().size ?? 18) + 1),
@@ -1403,7 +1408,7 @@ export function PptxEditor() {
         )
       ),
     shrinkFontOnePoint: () =>
-      textTarget() &&
+      onePointTarget() &&
       take(() =>
         fireAndForget(
           commands.setFontSize((commands.format().size ?? 18) - 1),
@@ -1428,8 +1433,16 @@ export function PptxEditor() {
    * Whether the editor takes a shortcut now: not during a slide show, and
    * not from another field, menu, or dialog (its own text input is fine).
    */
-  const shortcutsAllowed = () => {
-    if (presenting() !== null) return false;
+  /** Keys Edit Points and crop mode take for themselves (their own listeners). */
+  const modeOwnsKey = (e: KeyboardEvent) => {
+    const arrow = e.key.startsWith('Arrow');
+    const mod = e.ctrlKey || e.metaKey;
+    if (editPoints.active())
+      return arrow || (mod && ['z', 'y'].includes(e.key.toLowerCase()));
+    return crop.active() && arrow && !mod;
+  };
+  const shortcutsAllowed = (e?: KeyboardEvent) => {
+    if (presenting() !== null || (e && modeOwnsKey(e))) return false;
     const active = document.activeElement;
     if (active === input) return true;
     if (isEditableInput(active)) return false;

@@ -30,6 +30,7 @@ export type PptxShortcutId =
   | 'present'
   | 'presentFromCurrent'
   | 'presenterView'
+  | 'presenterViewFromCurrent'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomFit'
@@ -218,8 +219,15 @@ export function pptxShortcuts(mac: boolean): PptxShortcut[] {
       description: 'Presenter View',
     },
     {
+      id: 'presenterViewFromCurrent',
+      keys: ['opt+shift+f5'],
+      section: view,
+      description: 'Presenter View from the current slide',
+    },
+    {
       id: 'zoomIn',
-      keys: ['cmd+=', 'shift+cmd+='],
+      // `cmd++`: a keypad plus, or a layout (German) where + needs no Shift.
+      keys: ['cmd+=', 'shift+cmd+=', 'cmd++'],
       section: view,
       description: 'Zoom in (nothing selected)',
     },
@@ -495,32 +503,16 @@ export function pptxShortcuts(mac: boolean): PptxShortcut[] {
     { id: 'justify', keys: ['cmd+j'], section: text, description: 'Justify' },
     {
       id: 'promoteParagraph',
-      keys: ['opt+shift+arrowleft'],
+      // A Mac's Option+Shift+arrow extends the selection by a word.
+      keys: [mac ? 'cmd+[' : 'opt+shift+arrowleft'],
       section: text,
       description: 'Promote paragraph (while typing)',
     },
     {
       id: 'demoteParagraph',
-      keys: ['opt+shift+arrowright'],
+      keys: [mac ? 'cmd+]' : 'opt+shift+arrowright'],
       section: text,
       description: 'Demote paragraph (while typing)',
     },
   ];
-}
-
-/**
- * Shift+F3's next case: lowercase, then UPPERCASE, then Sentence case, and
- * round again; mixed text goes to lowercase first.
- */
-export function nextCase(text: string): string {
-  const lower = text.toLowerCase();
-  const upper = text.toUpperCase();
-  if (lower === upper) return text;
-  if (text === lower) return upper;
-  if (text === upper)
-    return lower.replace(
-      /(^\s*|[.!?]\s+)(\p{L})/gu,
-      (_, gap: string, letter: string) => `${gap}${letter.toUpperCase()}`
-    );
-  return lower;
 }

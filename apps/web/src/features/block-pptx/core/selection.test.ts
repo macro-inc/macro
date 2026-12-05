@@ -134,6 +134,11 @@ describe('keyboard rotate and resize', () => {
       rotation: 345,
     });
   });
+  it('keeps a flat line flat', () => {
+    expect(growOps(1, [shape(1, 0, 0, 100, 0)], { w: 1, h: 0 })).toEqual([
+      { op: 'setTransform', slide: 1, shape: 1, w: 101 },
+    ]);
+  });
   it('grows from the top-left corner and never below 1pt', () => {
     expect(growOps(1, [shape(1, 5, 5, 10, 2)], { w: 1, h: -3 })).toEqual([
       { op: 'setTransform', slide: 1, shape: 1, w: 11, h: 1 },

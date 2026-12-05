@@ -155,6 +155,8 @@ for (const mode of MODES) {
       await expect
         .poll(async () => (await titleText(page)).text)
         .toBe(before.text?.toUpperCase());
+      // Only the letters changed: the run keeps the size set above.
+      expect((await titleText(page)).size).toBe((before.size ?? 18) + 1);
     });
 
     test('moves the caret to the end of the text with Ctrl+End', async ({

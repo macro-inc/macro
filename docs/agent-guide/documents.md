@@ -1590,7 +1590,11 @@ one table (`block-pptx/core/shortcuts.ts`). The app's hotkey system runs it
 the editor runs the same table itself, so an iPad's hardware keyboard keeps
 every shortcut. Where two rows share keys, what is selected decides: with
 nothing selected, Cmd/Ctrl+arrows move slides and Cmd/Ctrl+= zooms; with
-shapes or text, they nudge and set subscript.
+shapes or text, they nudge and set subscript. On a Mac, Cmd+] and [ promote
+and demote a paragraph while typing (Option+Shift+arrows extend the
+selection by a word there) and step the font a point otherwise. Shift+F3
+replaces only the letters that change, so formatting, links and equations
+stay.
 
 | Action | Windows, Linux | macOS |
 | --- | --- | --- |
@@ -1614,7 +1618,8 @@ shapes or text, they nudge and set subscript.
 | Slide show from the beginning | F5 | F5 |
 | Slide show from the current slide | Shift+F5 | Shift+F5 |
 | Presenter View | Alt+F5 | Option+F5 |
-| Zoom in (nothing selected) | Ctrl+=, Ctrl+Shift+= | Cmd+=, Cmd+Shift+= |
+| Presenter View from the current slide | Alt+Shift+F5 | Option+Shift+F5 |
+| Zoom in (nothing selected) | Ctrl+=, Ctrl+Shift+=, Ctrl+keypad + | Cmd+=, Cmd+Shift+=, Cmd+keypad + |
 | Zoom out | Ctrl+- | Cmd+- |
 | Fit slide to window | Ctrl+Alt+O, Ctrl+0 | Cmd+Option+O, Cmd+0 |
 | Show guides | Alt+F9 | Option+F9 |
@@ -1667,8 +1672,8 @@ shapes or text, they nudge and set subscript.
 | Center | Ctrl+E | Cmd+E |
 | Align right | Ctrl+R | Cmd+R |
 | Justify | Ctrl+J | Cmd+J |
-| Promote paragraph (while typing) | Alt+Shift+Left | Option+Shift+Left |
-| Demote paragraph (while typing) | Alt+Shift+Right | Option+Shift+Right |
+| Promote paragraph (while typing) | Alt+Shift+Left | Cmd+[ |
+| Demote paragraph (while typing) | Alt+Shift+Right | Cmd+] |
 | **Without modifiers** | | |
 | Nudge 1 point | Arrow keys | Arrow keys |
 | Select the next or previous object | Tab, Shift+Tab | Tab, Shift+Tab |

@@ -34,6 +34,7 @@ import {
   moveParagraph,
   moveVertical,
   moveWord,
+  orderRange,
   positionAt,
   textEnd,
   textInRange,
@@ -1011,6 +1012,29 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   /** Applies formatting to the edited range, or to every selected text shape. */
+  /** Applies a command built for the selected text, then selects what it says. */
+  async function editSelection(
+    build: (
+      target: TextTarget,
+      layout: TextLayoutInfo,
+      range: [TextPos, TextPos]
+    ) => { ops: EditOp[]; select: TextSelection } | null
+  ) {
+    await editReady;
+    const edit = editing();
+    const t = edit && target(edit);
+    if (!edit?.layout || !t || isCollapsed(edit.selection)) return;
+    const command = build(
+      t,
+      edit.layout,
+      orderRange(edit.selection.anchor, edit.selection.focus)
+    );
+    if (!command || command.ops.length === 0) return;
+    await session.apply(command.ops);
+    await refreshEditing();
+    setEditingSelection(command.select);
+  }
+
   async function formatWith(
     build: (target: TextTarget, range: [TextPos, TextPos] | null) => EditOp
   ) {
@@ -1107,6 +1131,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     moveCaret,
     selectAllText,
     selectText,
+    editSelection,
     selectedText,
     formatWith,
     formatSource,

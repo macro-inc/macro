@@ -197,7 +197,8 @@ export function rotateByOps(
 
 /**
  * Grows (or shrinks, for negative deltas) each shape from its top-left
- * corner, never below 1pt, as PowerPoint's Shift+arrow keys do.
+ * corner, never below 1pt, as PowerPoint's Shift+arrow keys do. Only the
+ * side that changes is set, so a flat line stays flat.
  */
 export function growOps(
   slide: number,
@@ -208,8 +209,8 @@ export function growOps(
     op: 'setTransform' as const,
     slide,
     shape: s.id,
-    w: Math.max(1, s.w + delta.w),
-    h: Math.max(1, s.h + delta.h),
+    ...(delta.w !== 0 ? { w: Math.max(1, s.w + delta.w) } : {}),
+    ...(delta.h !== 0 ? { h: Math.max(1, s.h + delta.h) } : {}),
   }));
 }
 
