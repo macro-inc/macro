@@ -692,6 +692,8 @@ interface MobileShareDrawerProps {
   canForward: boolean;
   /** The roster lists only the owner, so it is titled for them alone. */
   ownerOnlyRoster: boolean;
+  /** Only the item's owner can stop or restore parent access inheritance. */
+  canChangeAccessInheritance: boolean;
   isOpen: boolean;
   setIsOpen: (value: boolean) => void;
   blockAlias: ShareBlockType;
@@ -894,8 +896,9 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                 itemType={props.itemType}
                 id={props.id}
                 open={props.isOpen}
-                isOwner={props.userPermissions === Permissions.OWNER}
+                canChange={props.canChangeAccessInheritance}
                 onChanged={props.refetch}
+                class="rounded-xl border border-edge-muted px-3.5 py-3"
               />
             </div>
             <div class="grid gap-3 text-ink text-sm select-none py-3 px-4">
@@ -1241,6 +1244,16 @@ export function ShareModal(props: ShareModalProps) {
     props.owner !== userId() &&
     (recipients()?.length ?? 0) === 0 &&
     !props.hasDirectShares;
+
+  // Only the item's owner gets the inheritance toggle. Drive rows open this
+  // modal as owner for everyone, so a known owner id decides. The server also
+  // lets a parent folder's owner change it, but stopping would remove the
+  // inherited grant that gives them access, and they couldn't restore it.
+  const canChangeAccessInheritance = () => {
+    if (userPermissions() !== Permissions.OWNER) return false;
+    const owner = props.owner ?? requests.state()?.owner;
+    return !owner || owner === userId();
+  };
 
   // Function to navigate to a channel
   const navigateToChannel = createCallback((channelId: string) => {
@@ -1600,6 +1613,7 @@ export function ShareModal(props: ShareModalProps) {
           editPermissionEnabled={editPermissionEnabled()}
           canForward={canForward()}
           ownerOnlyRoster={ownerOnlyRoster()}
+          canChangeAccessInheritance={canChangeAccessInheritance()}
           isOpen={props.open}
           setIsOpen={props.onOpenChange}
           blockAlias={props.blockAlias}
@@ -1711,9 +1725,9 @@ export function ShareModal(props: ShareModalProps) {
           itemType={props.itemType}
           id={props.id}
           open={props.open}
-          isOwner={userPermissions() === Permissions.OWNER}
+          canChange={canChangeAccessInheritance()}
           onChanged={() => fireAndForget(refetch(), 'share-modal')}
-          class="elevated-surface rounded-[20px] bg-dialog px-4 py-3"
+          class="elevated-surface rounded-[24px] bg-dialog px-4 py-3.5"
         />
         <Show
           when={
