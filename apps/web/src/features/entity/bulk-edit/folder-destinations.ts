@@ -268,6 +268,18 @@ function spreadOut(entities: readonly EntityData[]): boolean {
   return locations.size > 1 && !locations.has(undefined);
 }
 
+/** Whether a row's children are on screen: it and every row above it are open. */
+export function showsChildren(
+  picker: FolderPicker,
+  expanded: readonly string[],
+  key: string
+): boolean {
+  return (
+    picker.byKey.has(key) &&
+    [key, ...ancestorKeys(picker, key)].every((row) => expanded.includes(row))
+  );
+}
+
 /** Expands every row above `key` and chooses it. */
 export function revealFolder(
   picker: FolderPicker,

@@ -16,6 +16,7 @@ import {
   reconcileFolderView,
   searchFolderRows,
   searchRowKey,
+  showsChildren,
   toggleFolder,
   visibleFolders,
 } from './folder-destinations';
@@ -209,6 +210,18 @@ describe('initialFolderView', () => {
     });
 
     expect(view.active).toBeUndefined();
+  });
+});
+
+describe('showsChildren', () => {
+  const tree = picker(TREE);
+
+  it('is true only when the row and every row above it are open', () => {
+    expect(showsChildren(tree, [ROOT_KEY, 'work', 'q4'], 'q4')).toBe(true);
+    expect(showsChildren(tree, [ROOT_KEY, 'q4'], 'q4')).toBe(false);
+    expect(showsChildren(tree, [ROOT_KEY, 'work'], 'q4')).toBe(false);
+    expect(showsChildren(tree, [ROOT_KEY], ROOT_KEY)).toBe(true);
+    expect(showsChildren(tree, [ROOT_KEY], 'gone')).toBe(false);
   });
 });
 

@@ -431,7 +431,9 @@ test('creates a folder inside the chosen one and moves there', async ({
   );
 });
 
-test('search waits while a new folder is being written', async ({ page }) => {
+test('search and the tree wait while a new folder is being written', async ({
+  page,
+}) => {
   const landed = gate();
   const picker = await openPicker(page, '', { createsLanded: landed.opened });
   const { dialog, search, selected } = picker;
@@ -443,6 +445,11 @@ test('search waits while a new folder is being written', async ({ page }) => {
   await expect.poll(() => picker.creates.length).toBe(1);
   // Results would replace the tree, and the field whose write is running.
   await expect(search).toBeDisabled();
+  await expect(nameField).toBeVisible();
+  // So would closing the branch the field is in.
+  const myDrive = picker.tree.getByRole('treeitem', { name: 'My Drive' });
+  await myDrive.locator('[data-folder-row]').first().locator('button').click();
+  await expect(myDrive).toHaveAttribute('aria-expanded', 'true');
   await expect(nameField).toBeVisible();
 
   landed.open();

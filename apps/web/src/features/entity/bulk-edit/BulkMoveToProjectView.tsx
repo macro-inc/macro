@@ -47,6 +47,7 @@ import {
   revealFolder,
   searchFolderRows,
   searchRowKey,
+  showsChildren,
   toggleFolder,
   visibleFolders,
 } from './folder-destinations';
@@ -303,6 +304,16 @@ export const BulkMoveToProjectView = (props: {
     if (folder?.state === 'available') move({ kind: 'folder', folder });
   };
 
+  // The new folder's field stays on screen until it closes: closing a branch
+  // above it would drop the name, or a write still running.
+  const changeTree = (next: FolderPickerView) => {
+    const naming = createIn();
+    if (next === view()) return;
+    if (naming !== undefined && !showsChildren(picker(), next.expanded, naming))
+      return;
+    setUserView(next);
+  };
+
   const startCreate = () => {
     const parentKey = newFolderParentKey(picker(), view().active);
     setUserView(revealFolder(picker(), view(), parentKey));
@@ -331,7 +342,7 @@ export const BulkMoveToProjectView = (props: {
   // A failed write leaves the field open with the name, to retry or cancel.
   const commitCreate = async (name: string) => {
     const parentKey = createIn();
-    if (parentKey === undefined || dismissed) return;
+    if (parentKey === undefined || dismissed || isCreating()) return;
     const folder = await createInTree(name, parentKey);
     if (!folder || dismissed) return;
     setUserView(revealFolder(picker(), view(), folder.id));
@@ -358,8 +369,7 @@ export const BulkMoveToProjectView = (props: {
       );
     } else {
       event.preventDefault();
-      const next = folderTreeKeyStep(picker(), view(), key);
-      if (next !== view()) setUserView(next);
+      changeTree(folderTreeKeyStep(picker(), view(), key));
     }
   };
 
@@ -418,7 +428,7 @@ export const BulkMoveToProjectView = (props: {
                 createIn={createIn()}
                 onChoose={(key) => setUserView({ ...view(), active: key })}
                 onToggle={(key) =>
-                  setUserView(toggleFolder(picker(), view(), key))
+                  changeTree(toggleFolder(picker(), view(), key))
                 }
                 onMove={moveToKey}
                 onCommitCreate={commitCreate}
