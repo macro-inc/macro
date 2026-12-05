@@ -85,3 +85,6 @@ export function UserIcon(props: { name?: string }) {
 export function useContactFilterSource(): never {
   throw new Error('Fixture must inject its contact source');
 }
+
+// The full share dialog also consumes display helpers beyond the recipient picker.
+export * from '@core/user/displayName';

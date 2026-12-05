@@ -130,7 +130,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const startAddInbox = useAddInboxFlow();
   const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
-  const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
+  const links = () =>
+    linksQuery.isSuccess
+      ? linksQuery.data.links.filter((link) => link.provider !== 'IMAP')
+      : [];
   const loadingCalendars = () =>
     calendarsQuery.isPending || linksQuery.isPending;
   const calendarLoadFailed = () => calendarsQuery.isError || linksQuery.isError;
