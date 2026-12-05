@@ -1,0 +1,19 @@
+.github/workspace-dep-closures.json
+  s_5171f1112662af::t_cdd77750f1da9f 19477-19479,19487,19491-19492,19495,19504,19511-19512,19535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2c3048dfb20ff7def880dac2fe8516c8c2368c3c",
+  "prompts": {},
+  "sessions": {
+    "s_5171f1112662af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d6d36bc-e348-413d-a2cf-434e9b408a51",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
