@@ -472,7 +472,7 @@ function AccessStatus(props: {
               >
                 Try again? Turning off a document's link now also removes{' '}
                 {peopleCount(props.retrySweeps)} added to it since the first
-                try.
+                try, and anyone added before it runs.
               </ConfirmAction>
             </Show>
           </div>

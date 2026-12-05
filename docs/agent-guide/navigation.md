@@ -2465,8 +2465,9 @@ runs, as the document's own Share dialog does, so on a document Turn off link
 sharing asks first (`Keep link sharing` or `Turn off link sharing`), names how
 many people on how many items it removes now, and says anyone added before it
 runs goes too. Just before turning a document's link off, the card reads its
-people again; if anyone was added since the card read them, it leaves that
-document as is and says so. `Restrict access` asks to confirm (`Keep access`
+people again; if that read finds anyone added since the card read them, it
+leaves that document as is and says so. Someone added after that read is still
+removed, as the confirmation says. `Restrict access` asks to confirm (`Keep access`
 or `Restrict N items`), then removes everyone and turns off link and team
 sharing; access through a folder that isn't selected stays. It waits while
 channel names load, and its confirmation counts conversations whose names
