@@ -116,6 +116,13 @@ impl<T: GroupName, M> KafkaConsumerAdapter<T, M> {
         self.inner.take_revoked()
     }
 
+    /// Marks a partition's records before `next_offset` handled
+    /// ([`KafkaEventConsumer::mark_position`]). Returns whether the mark was
+    /// stored.
+    pub fn mark_position(&self, topic: &str, partition: i32, next_offset: i64) -> bool {
+        self.inner.mark_position(topic, partition, next_offset)
+    }
+
     /// Commits a message using the caller-selected commit mode.
     pub fn commit_message(
         &self,

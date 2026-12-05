@@ -670,6 +670,50 @@ async fn the_timer_commits_marked_records_only() {
 }
 
 #[tokio::test]
+async fn a_marked_position_commits_the_records_before_it() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("position", 1, 1).expect("topic");
+    publish(&cluster, "position", 1, 5).await;
+    let brokers = cluster.bootstrap_servers();
+    // The timer never fires during the test, so closing commits the mark.
+    let consumer = group_member(&brokers, "position", "3600000");
+    consumer.subscribe(&["position"]).expect("subscribe");
+    for _ in 0..5 {
+        next(&consumer).await;
+    }
+    consumer.mark_position("position", 0, 4);
+
+    drop(consumer);
+
+    assert_eq!(
+        committed(&brokers, "position", "position", 1),
+        [Offset::Offset(4)]
+    );
+}
+
+#[tokio::test]
+async fn a_position_at_offset_zero_is_committed() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("start", 1, 1).expect("topic");
+    publish(&cluster, "start", 1, 2).await;
+    let brokers = cluster.bootstrap_servers();
+    // The timer never fires during the test, so closing commits the mark.
+    let consumer = group_member(&brokers, "start-group", "3600000");
+    consumer.subscribe(&["start"]).expect("subscribe");
+    next(&consumer).await;
+    // Nothing is handled yet, which a group starting at the latest offset
+    // must still save, or a restart skips the records it hadn't reached.
+    consumer.mark_position("start", 0, 0);
+
+    drop(consumer);
+
+    assert_eq!(
+        committed(&brokers, "start-group", "start", 1),
+        [Offset::Offset(0)]
+    );
+}
+
+#[tokio::test]
 async fn dropping_the_consumer_commits_its_marks_and_nothing_unmarked() {
     let cluster = MockCluster::new(1).expect("mock cluster");
     cluster.create_topic("close", 1, 1).expect("topic");

@@ -4,8 +4,8 @@ Shared environment-aware Kafka producer and consumer transports for backend adap
 
 The crate centralizes plaintext-local versus MSK-IAM construction, provides a delivery-confirmed event producer, and exposes two type-safe consumption modes:
 
-- Named consumer groups implement `GroupName` and may subscribe, pause, receive, and commit, and declare where new partitions start (`INITIAL_OFFSET`) and how far ahead of the application they fetch (`PREFETCH`).
-- `Ungrouped` consumers use manual partition assignment and may pause and receive, but cannot subscribe or commit.
+- Named consumer groups implement `GroupName` and may subscribe, pause, receive, and mark records handled (`mark_handled`, `mark_position`; the client commits the marks about once a second, on revocation and on close), and declare where new partitions start (`INITIAL_OFFSET`) and how far ahead of the application they fetch (`PREFETCH`).
+- `Ungrouped` consumers use manual partition assignment and may pause and receive, but cannot subscribe, mark or commit.
 
 Ungrouped consumers assign every current partition at an explicit earliest or latest offset. Application adapters remain responsible for domain mapping, decoding, retries, poison-message handling, and refreshing assignments if topic partition counts change.
 
@@ -33,12 +33,16 @@ that way held 1.27 GiB in a local test, against 15 MiB marking.
   flight, forgets a partition's once `take_revoked` names it (call it after each
   receive): the client forgets its marks for a lost partition, and the partition
   comes back at the group's committed offset, which another member may have
-  moved. A refused mark (`mark_handled` returns false) is not enough: a
-  partition can be lost and come back with no mark attempted in between.
+  moved. A refused mark (`mark_handled` or `mark_position` returns false) is not
+  enough: a partition can be lost and come back with no mark attempted in
+  between.
 - Mark each partition's records in received order. A mark below the group's
   committed offset can be committed, moving the group back (for one from state
   kept across a lost and regained partition), and closing hung in tests after a
   mark moved back below an earlier one.
+- A consumer that finishes records out of order tracks them itself and marks a
+  partition's next offset (`mark_position`), as the search processing service's
+  offset ledger does.
 - Read-ahead is bounded by default (`Prefetch::DEFAULT`); a group opts out with
   `Prefetch::Unbounded` only after measuring it needs the throughput.
 - The mock broker refuses commits while a group rebalances (real Kafka accepts
