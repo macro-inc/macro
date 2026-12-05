@@ -19,6 +19,12 @@ export type InlineNameInputProps = {
   ariaLabel: string;
   disabled?: boolean;
   class?: string;
+  /**
+   * False keeps a named field open when it loses focus, so only Enter
+   * commits; an empty one still closes. For a dialog whose Cancel the
+   * keyboard can reach by Tab.
+   */
+  commitOnBlur?: boolean;
   onCommit: (nextName: string) => Promise<unknown> | void;
   onCancel: () => void;
 };
@@ -26,7 +32,8 @@ export type InlineNameInputProps = {
 /**
  * Finder-style inline name field. Auto-focuses on mount, selects only the
  * filename stem before the extension for files (and the whole name for
- * folders), commits on Enter or blur, and cancels on Escape. Its states live
+ * folders), commits on Enter or blur (unless `commitOnBlur` is false), and
+ * cancels on Escape or an empty blur. Its states live
  * in `core/inline-name-field.ts`; this component runs the settling window,
  * focus and the write.
  */
@@ -138,6 +145,8 @@ export function InlineNameInput(props: InlineNameInputProps) {
       onInput={(event) => setValue(event.currentTarget.value)}
       onKeyDown={(event) => {
         event.stopPropagation();
+        // Keys that pick an input method's candidate belong to it.
+        if (event.isComposing) return;
         if (event.key === 'Enter') {
           event.preventDefault();
           machine.dispatch({ t: 'enter', ...submission() });
@@ -146,7 +155,11 @@ export function InlineNameInput(props: InlineNameInputProps) {
           machine.dispatch({ t: 'escape' });
         }
       }}
-      onBlur={() => machine.dispatch({ t: 'blur', ...submission() })}
+      onBlur={() => {
+        const commit = submission();
+        if (props.commitOnBlur !== false || !commit.name)
+          machine.dispatch({ t: 'blur', ...commit });
+      }}
     />
   );
 }
