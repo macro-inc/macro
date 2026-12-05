@@ -1,0 +1,69 @@
+crates/agent_language/harness/harness_test.ts
+  s_2726fb4a6cbd79::t_f5b0b147e5c8f4 5,79-159
+crates/agent_language/tests/fixtures/examples-typed/README.md
+  s_f484fe43dff4f8::t_91130d7be24d3b 1-17
+crates/agent_language/tests/fixtures/examples-typed/example01.ts
+  s_ed6f990f9fb697::t_a3756a8ec42d09 1-12
+crates/agent_language/tests/fixtures/examples-typed/example02.ts
+  s_ed6f990f9fb697::t_49f53b2ac1da43 1-21
+crates/agent_language/tests/fixtures/examples-typed/example03.ts
+  s_ed6f990f9fb697::t_29671bad56c988 1-9
+crates/agent_language/tests/fixtures/examples-typed/example04.ts
+  s_ed6f990f9fb697::t_d6dfba6de04103 1-11
+crates/agent_language/tests/fixtures/examples-typed/example05.ts
+  s_f484fe43dff4f8::t_c46ba3b28c4c7d 1-28
+crates/agent_language/tests/fixtures/examples-typed/example06.ts
+  s_ed6f990f9fb697::t_c662d6c9682cd1 1-19
+crates/agent_language/tests/fixtures/examples-typed/example07.ts
+  s_ed6f990f9fb697::t_c5c626f07fe279 1-8
+crates/agent_language/tests/fixtures/examples-typed/example08.ts
+  s_ed6f990f9fb697::t_2054d71c93107d 1-8
+crates/agent_language/tests/fixtures/examples-typed/example09.ts
+  s_ed6f990f9fb697::t_b35b4d4bc67a56 1-16
+crates/agent_language/tests/fixtures/examples-typed/example10.ts
+  s_f484fe43dff4f8::t_8b30781a2e7883 1-12
+crates/agent_language/tests/fixtures/examples-typed/example11.ts
+  s_ed6f990f9fb697::t_56ec338ab9359d 1-15
+crates/agent_language/tests/fixtures/examples-typed/example12.ts
+  s_ed6f990f9fb697::t_267f3c8bcfc5f0 1-12
+crates/agent_language/tests/fixtures/examples-typed/example13.ts
+  s_ed6f990f9fb697::t_1c3776fd8accd1 1-15
+crates/agent_language/tests/fixtures/examples-typed/example14.ts
+  s_ed6f990f9fb697::t_57fd1a8661f985 1-15
+crates/agent_language/tests/fixtures/examples-typed/example15.ts
+  s_ed6f990f9fb697::t_fa6d94be9fa2d3 1-10
+crates/agent_language/tests/fixtures/examples-typed/example16.ts
+  s_ed6f990f9fb697::t_8ea7f9ae487d31 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "be577a529b15fe8759e357bd19ea5e89de8ef974",
+  "prompts": {},
+  "sessions": {
+    "s_2726fb4a6cbd79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e6dc23b-bd12-455e-ad96-2cb0f560ccac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ed6f990f9fb697": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fdb9b98-b988-4901-9fa1-2713d9972986",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f484fe43dff4f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1a94dfe-86b3-4357-bed0-1a60f73af5aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
