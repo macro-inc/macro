@@ -158,6 +158,7 @@ import {
 import { paragraphCommand } from '../core/text-commands';
 import { createClipboard } from '../primitives/create-clipboard';
 import { createComments } from '../primitives/create-comments';
+import { createCommonFontSource } from '../primitives/create-common-font-source';
 import { createCropMode } from '../primitives/create-crop-mode';
 import { createDeckSetup } from '../primitives/create-deck-setup';
 import {
@@ -1803,6 +1804,7 @@ export function PptxEditor() {
     };
   };
   const [recentFonts, setRecentFonts] = createSignal<string[]>([]);
+  const fontSource = createCommonFontSource(recentFonts);
   const setFont = commands.setFont;
   commands.setFont = (font: string) => {
     if (!font.startsWith('+'))
@@ -1971,7 +1973,8 @@ export function PptxEditor() {
     notesVisible,
     toggleNotes: () => setNotesVisible((v) => !v),
     download: () => fireAndForget(download(), 'pptx-download'),
-    recentFonts,
+    fontSource,
+    refocus,
     deckSetup,
     openSlideMaster: () => fireAndForget(openSlideMaster(), 'pptx-editor'),
     review: { comments, spelling: openSpelling },
