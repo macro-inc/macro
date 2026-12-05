@@ -1,10 +1,10 @@
 //! Converts model fills and lines into display-list paints and strokes.
 
-use super::image::{apply_effects, with_border};
+use super::image::prepare;
 use super::scene::{LineCap, LineJoin, Paint, Raster, Stroke};
 use crate::model::color::Rgba;
 use crate::model::fill::{
-    Cap, Fill, Gradient, GradientKind, ImageFill, ImageMode, Join, Line, PathShape,
+    BlipEffect, Cap, Fill, Gradient, GradientKind, ImageFill, ImageMode, Join, Line, PathShape,
 };
 use crate::path::{Affine, Point, Rect};
 use std::sync::Arc;
@@ -13,6 +13,21 @@ use std::sync::Arc;
 pub trait ImageSource {
     /// The decoded picture for an image part, without border.
     fn raster(&mut self, part: &str) -> Option<Arc<Raster>>;
+
+    /// The picture for an image part with `effects` applied and, when
+    /// `bordered`, a transparent pixel around it. Implementations may cache it.
+    fn prepared(
+        &mut self,
+        part: &str,
+        effects: &[BlipEffect],
+        bordered: bool,
+    ) -> Option<Arc<Raster>> {
+        let base = self.raster(part)?;
+        if effects.is_empty() && !bordered {
+            return Some(base);
+        }
+        Some(Arc::new(prepare(&base, effects, bordered)))
+    }
 }
 
 /// Points per image pixel for pictures without DPI information (96 DPI).
@@ -187,11 +202,7 @@ fn image_paint(
 ) -> Option<Paint> {
     let part = img.part.as_deref()?;
     let base = images.raster(part)?;
-    let mut raster = (*base).clone();
-    if !img.effects.is_empty() {
-        apply_effects(&mut raster, &img.effects);
-    }
-    let (iw, ih) = (raster.width as f32, raster.height as f32);
+    let (iw, ih) = (base.width as f32, base.height as f32);
     match &img.mode {
         ImageMode::Stretch(fill_rect) => {
             let dest = Rect::from_ltrb(
@@ -204,7 +215,7 @@ fn image_paint(
             let (sx0, sy0) = (s.l * iw, s.t * ih);
             let (sx1, sy1) = ((1.0 - s.r) * iw, (1.0 - s.b) * ih);
             let (sw, sh) = ((sx1 - sx0).abs().max(1e-3), (sy1 - sy0).abs().max(1e-3));
-            let bordered = Arc::new(with_border(&raster));
+            let bordered = images.prepared(part, &img.effects, true)?;
             let t = world
                 .pre_concat(&Affine::translate(f64::from(dest.x), f64::from(dest.y)))
                 .pre_concat(&Affine::scale(
@@ -252,7 +263,7 @@ fn image_paint(
                     f64::from(PT_PER_PX * sy),
                 ));
             Some(Paint::Image {
-                image: Arc::new(raster),
+                image: images.prepared(part, &img.effects, false)?,
                 transform: t,
                 repeat: true,
                 opacity: 1.0,

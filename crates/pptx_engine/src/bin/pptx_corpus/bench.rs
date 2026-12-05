@@ -113,7 +113,11 @@ fn pass(bytes: &[u8], args: &Args, fonts: &FontDb) -> Result<[f64; 6], Box<dyn s
         pres.render_slide(i, args.thumbnail, fonts)?;
     }
     let thumbnails = ms(t);
-    let target = if count > 0 { text_target(&mut pres, 0) } else { None };
+    let target = if count > 0 {
+        text_target(&mut pres, 0)
+    } else {
+        None
+    };
     let slide = pres.slides().first().map(|s| s.id);
     let mut ed = Editor::new(pres);
     let t = Instant::now();
@@ -133,7 +137,8 @@ fn pass(bytes: &[u8], args: &Args, fonts: &FontDb) -> Result<[f64; 6], Box<dyn s
             fonts,
         )?;
         ed.presentation_mut().render_slide(0, args.stage, fonts)?;
-        ed.presentation_mut().render_slide(0, args.thumbnail, fonts)?;
+        ed.presentation_mut()
+            .render_slide(0, args.thumbnail, fonts)?;
     }
     let edit = ms(t);
     let t = Instant::now();
@@ -205,7 +210,11 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         if corpus::is_lfs_pointer(&bytes) {
             continue;
         }
-        let name = path.strip_prefix(&root).unwrap_or(&path).display().to_string();
+        let name = path
+            .strip_prefix(&root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
         decks.push((name, bytes));
     }
     for path in &args.extra {
@@ -228,7 +237,15 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
             Some(e) => println!("{name:<58} error: {e}"),
             None => println!(
                 "{:<58} {:>6} {:>8.1} {:>8.1} {:>8.1} {:>9.1} {:>8.1} {:>8.1} {:>9.1}",
-                name, t.slides, t.open, t.outline, t.first_slide, t.thumbnails, t.edit, t.save, t.first_paint
+                name,
+                t.slides,
+                t.open,
+                t.outline,
+                t.first_slide,
+                t.thumbnails,
+                t.edit,
+                t.save,
+                t.first_paint
             ),
         }
         timings.push(t);
