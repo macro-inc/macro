@@ -175,7 +175,10 @@ single host's `infra/stacks/observability/nixos/backend-config.nix`, so the
 two stay the same while both run; CI re-checks the render when it changes.
 
 - **Loki** runs the chart's monolithic mode: every replica runs every
-  component.
+  component, so queries take memory from the pods that ingest. Each replica
+  runs two subqueries at a time, one query at most four, and a subquery
+  takes about ten chunks from S3 per batch; a long search over prod queues
+  and runs slower instead of running the replicas out of memory.
 - **Tempo** uses tempo-distributed 2.26.2 (Tempo 2.10), the last chart with
   the classic ingesters; later charts run Tempo 3, whose write path needs
   Kafka. Reads go through a hand-written memcached (`tempo-memcached`, its
