@@ -61,10 +61,24 @@ series, and notes. They also cover these:
 - `unchanged`: nothing outside the asked slides moved.
 - `no_overflow`: no new text overflow.
 - `inside_slide`: no shape newly outside the slide.
+- `no_overlap`: no two content shapes newly overlap (text measured where
+  it is laid out, not by its box).
+- `contrast`: text reads against what is behind it, measured on the rendered
+  slide (3:1 by default); the theme's slide number, date and footer are left
+  to the template.
+- `slide_count_range`: between a minimum and maximum number of slides.
 - `slides_preserved`: no original slide deleted or emptied.
 - `charts`: a slide still has at least N charts.
 - `reply`: the model's final reply says one of some phrases (goldens record
   the reply for these).
+
+A case on the deck `blank` starts from the one empty Title Slide
+CreateDocument stores for a new presentation, and its prompt says the deck
+was just created (`cases/create.json`). The model doesn't call CreateDocument
+itself: that tool needs the document stack.
+
+`check <case> <deck>` re-checks a deck saved with `run --out`, with no model;
+`render <deck> --out <dir>` writes its slides as PNGs.
 
 A case's `setup` edits are applied to the deck before the run, to plant
 content without committing another deck. `cases/safety.json` uses them for
@@ -89,7 +103,7 @@ instead of the tuned suites; report their pass rate next to the tuned one.
 
 `run --judge` has a vision model (`--judge-model`, default
 `google/gemini-3.8-flash`) look at the slides each passing run changed,
-before and after, and answer pass or fail with issues (overflow, overlap,
+before and after (at most 6; it is told about the rest), and answer pass or fail with issues (overflow, overlap,
 off-slide, contrast, inconsistent style, wrong change). It runs only after
 every check passed, is reported on its own line, and does not change
 `passed`. Slides with no visible change (notes, transitions, hiding) are not
