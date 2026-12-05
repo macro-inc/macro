@@ -312,6 +312,24 @@ describe('TypeDoc documentation packaging', () => {
     }
   });
 
+  it("shows each search result's type before its hit's camelCase kind", async () => {
+    const docs = JSON.parse(await readFile(artifact, 'utf8')) as SdkDocs;
+    const reference = docs.symbols.SearchResult;
+    // Programs compare `result.type` to the first literal they see, so the
+    // camelCase hit kind must not come first.
+    expect(reference).toContain('`Entry`\\<`"channel_message"`, `Message`');
+    expect(reference).toContain(
+      '`Entry`\\<`"calendar_event"`, `CalendarEvent`'
+    );
+    expect(reference).toContain('`Entry`\\<`"agent_session"`, `AgentSession`');
+    expect(reference).not.toContain('`Entry`\\<`"channelMessage"`');
+    expect(reference).toContain('`type` is snake_case');
+    const listing = docs.symbols.WorkspaceItem;
+    expect(listing).toContain('`Entry`\\<`"agent_session"`, `AgentSession`');
+    expect(listing).toContain('`Entry`\\<`"email"`, `EmailThread`');
+    expect(listing).toContain('`type` is snake_case');
+  });
+
   it('keeps every entity index below 16 KiB', async () => {
     const docs = JSON.parse(await readFile(artifact, 'utf8')) as SdkDocs;
     for (const doc of docs.entities) {

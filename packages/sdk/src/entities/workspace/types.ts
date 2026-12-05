@@ -84,10 +84,12 @@ export type WorkspaceListOptions = WorkspaceFilters & {
 /** Resume a page with its opaque cursor and the same options. */
 export type WorkspacePageOptions = WorkspaceListOptions & { cursor?: string };
 
+/** `Tag` is the snapshot's own camelCase `tag`, which differs from `Type` for
+ * multi-word kinds, email and chats. */
 type Entry<
-  Tag extends SoupApiItem['tag'],
   Type extends WorkspaceType,
   Entity,
+  Tag extends SoupApiItem['tag'] = Extract<Type, SoupApiItem['tag']>,
 > = {
   type: Type;
   id: string;
@@ -99,16 +101,20 @@ type Entry<
   tags: WorkspaceTag[];
 };
 
-/** Discriminated listing result. Read snapshot data without additional API calls. */
+/**
+ * Discriminated listing result. Read snapshot data without additional API
+ * calls. `type` is snake_case, as in `item.type === 'agent_session'`,
+ * `'calendar_event'` or `'email'`; only `item.snapshot.tag` is camelCase.
+ */
 export type WorkspaceItem =
-  | (Entry<'document', 'document', Document> & {
+  | (Entry<'document', Document> & {
       name: string;
       fileType?: string | null;
       subType?: string | null;
     })
-  | (Entry<'chat', 'ai_chat', Chat> & { name: string })
-  | (Entry<'project', 'project', Project> & { name: string })
-  | (Entry<'emailThread', 'email', EmailThread> &
+  | (Entry<'ai_chat', Chat, 'chat'> & { name: string })
+  | (Entry<'project', Project> & { name: string })
+  | (Entry<'email', EmailThread, 'emailThread'> &
       Pick<
         Extract<SoupApiItem, { tag: 'emailThread' }>['data'],
         | 'snippet'
@@ -118,10 +124,10 @@ export type WorkspaceItem =
         | 'isRead'
         | 'isDraft'
       > & { subject?: string | null })
-  | (Entry<'channel', 'channel', Channel> & { name?: string | null })
-  | (Entry<'channelThread', 'channel_thread', Thread> & { channelId: string })
-  | (Entry<'call', 'call', CallRecord> & { createdBy: string })
-  | (Entry<'calendarEvent', 'calendar_event', CalendarEvent> &
+  | (Entry<'channel', Channel> & { name?: string | null })
+  | (Entry<'channel_thread', Thread, 'channelThread'> & { channelId: string })
+  | (Entry<'call', CallRecord> & { createdBy: string })
+  | (Entry<'calendar_event', CalendarEvent, 'calendarEvent'> &
       Pick<
         Extract<SoupApiItem, { tag: 'calendarEvent' }>['data'],
         | 'title'
@@ -131,12 +137,12 @@ export type WorkspaceItem =
         | 'conferenceProvider'
         | 'time'
       >)
-  | (Entry<'agentSession', 'agent_session', AgentSession> &
+  | (Entry<'agent_session', AgentSession, 'agentSession'> &
       Pick<
         Extract<SoupApiItem, { tag: 'agentSession' }>['data'],
         'name' | 'archivedAt' | 'pullRequestUrl' | 'repoUrl'
       >)
-  | (Entry<'foreignEntity', 'foreign_entity', ForeignEntity> &
+  | (Entry<'foreign_entity', ForeignEntity, 'foreignEntity'> &
       Pick<
         Extract<SoupApiItem, { tag: 'foreignEntity' }>['data'],
         'foreignEntityId' | 'foreignEntitySource' | 'metadata'
