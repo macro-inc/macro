@@ -22268,6 +22268,7 @@ dependencies = [
  "futures",
  "hosted_runtimes",
  "http 1.4.0",
+ "libc",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",

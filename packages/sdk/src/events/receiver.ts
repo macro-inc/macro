@@ -14,7 +14,10 @@ import { hydrateCallEvent } from './hydrate/call';
 import { hydrateCallRecordEvent } from './hydrate/callRecord';
 import { hydrateChannelEvent } from './hydrate/channel';
 import { hydrateChatEvent } from './hydrate/chat';
-import { hydrateCredentialChangedEvent } from './hydrate/credential';
+import {
+  hydrateCredentialChangedEvent,
+  hydrateCredentialRequestAnsweredEvent,
+} from './hydrate/credential';
 import { hydrateDatabaseEvent } from './hydrate/database';
 import { hydrateDocumentEvent } from './hydrate/document';
 import { hydrateEmailEvent } from './hydrate/email';
@@ -166,11 +169,13 @@ function hydrate(
   client: MacroClient,
   event: MacroEvent,
 ): EventMap[EventName] | undefined {
-  // Of the vault's events only the credential-change hint is delivered: the
-  // one an agent's runtime acts on, sent only to that agent.
+  // Of the vault's events only `passwords.credential.changed` and
+  // `passwords.credential_request.answered` are delivered: the ones an
+  // agent's runtime acts on, sent only to that agent.
   if (
     event.event_type.startsWith('passwords.') &&
-    event.event_type !== 'passwords.credential.changed'
+    event.event_type !== 'passwords.credential.changed' &&
+    event.event_type !== 'passwords.credential_request.answered'
   ) {
     return undefined;
   }
@@ -199,6 +204,11 @@ function hydrate(
     )
     .with({ event_type: 'passwords.credential.changed' }, (credentialEvent) =>
       hydrateCredentialChangedEvent(client, credentialEvent),
+    )
+    .with(
+      { event_type: 'passwords.credential_request.answered' },
+      (answeredEvent) =>
+        hydrateCredentialRequestAnsweredEvent(client, answeredEvent),
     )
     .with(
       { event_type: P.string.startsWith('agent_session.') },

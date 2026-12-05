@@ -15,6 +15,7 @@ import type {
   Line,
   Posted,
 } from '../../behavior/capabilities/chat/macro.ts';
+import { type Body, textOf } from '../../behavior/capabilities/chat/macro.ts';
 import { AlreadyAnswered } from '../../behavior/capabilities/chat/receipts.ts';
 import { parseUserId } from '../../behavior/context/user-id.ts';
 import { mirror } from './mirror.ts';
@@ -84,10 +85,10 @@ export const postMessage = async (
     screenshots,
   }: {
     readonly channelId: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: Screenshots;
   }
-): Promise<Posted> => posted(context, channelId, text, shown(screenshots));
+): Promise<Posted> => posted(context, channelId, textOf(text), shown(screenshots));
 
 /**
  * Reply in the thread of a Macro message.
@@ -104,11 +105,11 @@ export const replyInThread = async (
   }: {
     readonly channelId: string;
     readonly root: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: Screenshots;
   }
 ): Promise<Posted> =>
-  posted(context, channelId, text, { root, ...shown(screenshots) });
+  posted(context, channelId, textOf(text), { root, ...shown(screenshots) });
 
 /** React to a message with an emoji, e.g. `👍`; `remove` takes it back. */
 export const react = async (
@@ -141,9 +142,9 @@ export const dmOwner = async (
   {
     text,
     screenshots,
-  }: { readonly text: string; readonly screenshots?: Screenshots }
+  }: { readonly text: Body; readonly screenshots?: Screenshots }
 ): Promise<Posted> =>
-  posted(context, dmChannel(context.world.seed.owner), text, {
+  posted(context, dmChannel(context.world.seed.owner), textOf(text), {
     to: context.world.seed.owner,
     ...shown(screenshots),
   });
@@ -161,12 +162,12 @@ export const dmPerson = async (
     screenshots,
   }: {
     readonly userId: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: Screenshots;
   }
 ): Promise<Posted> => {
   const to = parseUserId(userId, 'userId');
-  return posted(context, dmChannel(to), text, {
+  return posted(context, dmChannel(to), textOf(text), {
     to,
     ...shown(screenshots),
   });

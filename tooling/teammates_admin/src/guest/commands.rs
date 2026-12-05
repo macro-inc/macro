@@ -31,7 +31,7 @@ use super::telemetry::adopt_remote_parent;
 pub(super) mod test;
 
 /// The commands this guest serves, as its hello lists them.
-pub(crate) const CAPABILITIES: [Capability; 9] = [
+pub(crate) const CAPABILITIES: [Capability; 10] = [
     Capability::AgentDeliver,
     Capability::AgentRemove,
     Capability::RuntimeInstall,
@@ -40,6 +40,7 @@ pub(crate) const CAPABILITIES: [Capability; 9] = [
     Capability::HomeRebuild,
     Capability::ScreenTake,
     Capability::ScreenRelease,
+    Capability::ScreenIdentify,
     Capability::ClipboardCheck,
 ];
 
@@ -396,6 +397,15 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                         command_id = %id,
                         deadline_ms = envelope.deadline_ms,
                         drive_id = tracing::field::Empty,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                    ScreenCommand::Identify { .. } => tracing::info_span!(
+                        "teammates.guest.screen.identify",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        harness_id = tracing::field::Empty,
+                        changed = tracing::field::Empty,
                         outcome = tracing::field::Empty,
                         deadline_passed = tracing::field::Empty,
                     ),
