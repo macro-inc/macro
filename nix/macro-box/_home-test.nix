@@ -89,11 +89,13 @@ pkgs.testers.runNixOSTest {
     };
 
   testScript = ''
+    import json
     import shlex
 
     home = "/home/macro/agent"
     workspace = f"{home}/workspace"
     status = f"{home}/.local/state/macro-home/status"
+    activations = f"{home}/.local/state/macro-home/activations.jsonl"
 
     def boot():
         agent.wait_for_unit("multi-user.target")
@@ -137,6 +139,11 @@ pkgs.testers.runNixOSTest {
         as_agent(f"home-manager switch --flake {workspace}/home")
         assert "Hello, world!" in as_agent("hello")
         as_agent("! command -v cowsay")
+        # The activation's record, which the runtime exports as a span.
+        switched = json.loads(as_agent(f"tail -n 1 {activations}"))
+        assert switched["kind"] == "activation" and switched["source"] == "switch", switched
+        assert any(name.startswith("hello-") for name in switched["added"]), switched
+        assert switched["removed"] == [] and switched["activationMs"] >= 0, switched
         # macro-base's everyday tools come with it.
         assert "tmux" in as_agent("home-manager packages")
         as_agent(f"test -x {home}/.nix-profile/bin/tmux")
@@ -182,6 +189,9 @@ pkgs.testers.runNixOSTest {
         # home.nix), not the generation that was rolled back to.
         agent.wait_for_unit("macro-home-rebuild.service")
         agent.succeed("journalctl -b -u macro-home-rebuild.service | grep -q 'macro-home: rebuilt and activated'")
+        records = [json.loads(line) for line in as_agent(f"tail -n 2 {activations}").splitlines()]
+        assert records[0]["kind"] == "activation" and records[0]["source"] == "rebuild", records
+        assert records[1]["kind"] == "rebuild" and records[1]["outcome"] == "rebuilt", records
         assert agent.succeed(f"cat {status}").strip() == "active"
         assert "moo" in as_agent("cowsay moo")
         assert "Hello, world!" in as_agent("hello")

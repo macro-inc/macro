@@ -28,8 +28,8 @@ test.describe('the header of a thread open on a desktop', () => {
 
   // When this fails, Previous item stays pressable on the first thread of
   // the list or Next item on the last (or one is disabled where there is a
-  // thread to go to), or Copy Share Link says nothing when it copies, or
-  // says nothing when the clipboard refuses the link.
+  // thread to go to), or Copy Share Link does not turn to a check when it
+  // copies, or says nothing when the clipboard refuses the link.
   test('Previous and Next item stop at the ends of the list; Copy Share Link says whether it copied', async ({
     page,
     mailbox,
@@ -66,7 +66,8 @@ test.describe('the header of a thread open on a desktop', () => {
       .getByRole('group', { name: 'Sharing' })
       .getByRole('button', { name: 'Copy Share Link' });
     await copyLink.click();
-    await expect(notice(page, 'Link copied to clipboard.')).toBeVisible();
+    // The button's icon turns to a check for a moment; no notice.
+    await expect(copyLink.locator('[data-copy-feedback]')).toBeAttached();
     saw('STL-615');
     await expectClipboard(page, new RegExp(last));
 
