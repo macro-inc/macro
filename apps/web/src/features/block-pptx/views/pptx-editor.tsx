@@ -1963,8 +1963,12 @@ export function PptxEditor() {
     view,
     present,
     find: (replace) => setFind({ replace }),
-    zoom,
-    zoomLevel: () => scale() / PX_PER_PT,
+    // Fit's zoom is the drawn scale; a set zoom is read as set, since the
+    // stage measures 0 while Slide Sorter hides it.
+    zoomLevel: () => {
+      const z = zoom();
+      return z === 'fit' ? scale() / PX_PER_PT : z;
+    },
     setZoom,
     sorter,
     setSorter,

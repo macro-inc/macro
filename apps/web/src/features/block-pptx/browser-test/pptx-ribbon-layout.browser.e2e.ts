@@ -316,6 +316,14 @@ test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
   await expect
     .poll(async () => Number.parseInt((await status.textContent()) ?? '', 10))
     .toBeCloseTo(fit * 1.25, -0.5);
+  // Slide Sorter hides the slide; a set zoom still reads and steps as set.
+  const zoomed = Number(await box.inputValue());
+  await page.getByTestId('pptx-tab-view-sorter').click();
+  await expect(box).toHaveValue(String(zoomed));
+  await page.getByRole('button', { name: 'Zoom in' }).first().click();
+  await expect
+    .poll(async () => Number(await box.inputValue()))
+    .toBeCloseTo(zoomed * 1.25, -0.5);
   // Fit is a command, not a toggle.
   await expect(
     page.getByRole('button', { name: 'Fit to window' })

@@ -689,7 +689,7 @@ export function RibbonPopover(props: {
         size="sm"
         class={
           sheet
-            ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5'
+            ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight'
             : large()
               ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
               : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
@@ -719,7 +719,12 @@ export function RibbonPopover(props: {
             </>
           }
         >
-          <span class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6">
+          <span
+            class={cn(
+              'flex size-7 shrink-0 items-center justify-center',
+              sheet ? '[&_svg]:size-5' : '[&_svg]:size-6'
+            )}
+          >
             {props.icon}
           </span>
           {/* The ▾ flows with the words, held to the last one, so a long
