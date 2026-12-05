@@ -7,6 +7,7 @@
 //! mailboxes were tagged; no environment can tell whose). Only an orphan is
 //! ever deleted here. Ids, times and counts only; never mail content.
 
+mod commands;
 /// Fakes shared with agent_mailbox_inbound's tests.
 #[cfg(any(test, feature = "test-utils"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
@@ -17,9 +18,6 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use teammates_control_core::areas::mail::{
-    MailCommand, MailOutcome, MailboxOwnership, MailboxView, NewestMail,
-};
 use tracing::Instrument;
 
 use crate::models::{AgentMailboxError, MessagePage, ProviderMailbox, ProviderMailboxId};
@@ -28,6 +26,11 @@ use crate::ports::{
     ProviderError, TeammatesRollout,
 };
 use crate::service::AgentMailboxService;
+
+pub use commands::{
+    MAIL_ADMIN_PATH, MailAdminRefusal, MailCommand, MailCommandKind, MailOutcome, MailboxOwnership,
+    MailboxView, NewestMail,
+};
 
 /// Whose a provider mailbox is.
 #[derive(Clone, Debug, PartialEq, Eq)]

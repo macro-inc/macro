@@ -10,7 +10,6 @@ wire = ["uuid/serde"]
 test-utils = ["dep:tokio"]
 
 [dependencies]
-teammates_control_core = { workspace = true }
 # Only for `#[tokio::test]` in the fakes' modules under `test-utils`: no runtime.
 tokio = { workspace = true, optional = true, features = ["macros"] }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -11,7 +11,7 @@ use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;
 
-use teammates_control_core::areas::mail::MAIL_ADMIN_PATH;
+use agent_mailbox_core::admin::MAIL_ADMIN_PATH;
 
 use super::*;
 use agent_mailbox_core::admin::test::{Admin, admin, agent};

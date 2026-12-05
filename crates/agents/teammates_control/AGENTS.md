@@ -46,5 +46,5 @@ Layers: core/inbound/outbound.
   content such as a presigned URL.
 - `mail` runs in email_service, which holds the provider key:
   `outbound/src/mail.rs` forwards it to `POST /internal/admin/mail` with the
-  internal key and passes its `AdminError` back; `agent_mailbox` names its core
-  types. A release's target is never recorded: an agent's user id is an email.
+  internal key, mapping `MailAdminRefusal` to `AdminError`; its types are
+  `agent_mailbox`'s. A release's target is never recorded (it is an email).
