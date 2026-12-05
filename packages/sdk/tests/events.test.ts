@@ -422,7 +422,9 @@ describe('MacroEvents', () => {
 
     expect(seen).toEqual(['doc_1', 'doc_1']);
     expect(requests).toHaveLength(2);
-    expect(new URL(requests[0]?.url ?? '').searchParams.get('resume')).toBeNull();
+    expect(
+      new URL(requests[0]?.url ?? '').searchParams.get('resume'),
+    ).toBeNull();
     expect(new URL(requests[1]?.url ?? '').searchParams.get('resume')).toBe(
       'true',
     );

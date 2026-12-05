@@ -5,6 +5,7 @@
 // and typed errors.
 
 import { match } from 'ts-pattern';
+import { v7 as uuidv7 } from 'uuid';
 import type {
   WebhookFilter,
   WebhookScope,
@@ -267,6 +268,11 @@ export class EventStream<T> implements AsyncIterable<T> {
 
   private revokedReason: string | undefined;
   private position: string | undefined;
+  /**
+   * When the server first accepted the stream: a reconnect before any event
+   * resumes from then, with an id minted at that time.
+   */
+  private liveSince: number | undefined;
   private closed: EventStreamCloseReason | undefined;
   private started = false;
   /** Servers older than `/events/stream` serve only the original path. */
@@ -280,7 +286,10 @@ export class EventStream<T> implements AsyncIterable<T> {
   constructor(
     private readonly client: MacroClient,
     private readonly request: StreamRequest,
-    private readonly map: (event: MacroEvent, delivery: Delivery) => T | undefined,
+    private readonly map: (
+      event: MacroEvent,
+      delivery: Delivery,
+    ) => T | undefined,
   ) {
     this.position = request.cursor;
     // The caller already had the event it resumes after.
@@ -326,7 +335,8 @@ export class EventStream<T> implements AsyncIterable<T> {
     const signal = this.controller.signal;
     const retry = { attempt: 0, idle: 0, revoked: 0 };
     while (!signal.aborted) {
-      const { end, delivered, opened, lastedMs } = yield* this.connection(signal);
+      const { end, delivered, opened, lastedMs } =
+        yield* this.connection(signal);
       if (signal.aborted) break;
       if (opened) this.request.onDrop?.();
       // A connection that delivered, or was accepted and stayed up past two
@@ -385,11 +395,14 @@ export class EventStream<T> implements AsyncIterable<T> {
   }
 
   /** Read one connection to its end, yielding its new events. */
-  private async *connection(
-    signal: AbortSignal,
-  ): AsyncGenerator<
+  private async *connection(signal: AbortSignal): AsyncGenerator<
     T,
-    { end: ConnectionEnd; delivered: boolean; opened: boolean; lastedMs: number },
+    {
+      end: ConnectionEnd;
+      delivered: boolean;
+      opened: boolean;
+      lastedMs: number;
+    },
     undefined
   > {
     const started = Date.now();
@@ -508,7 +521,11 @@ export class EventStream<T> implements AsyncIterable<T> {
     let status: number | undefined;
     let failure: unknown;
     let pending: { event?: string; id?: string } = {};
-    const lastEventId = this.position;
+    const lastEventId =
+      this.position ??
+      (this.liveSince === undefined
+        ? undefined
+        : uuidv7({ msecs: this.liveSince }));
     const options = {
       query: {
         scope: this.request.scope,
@@ -523,7 +540,10 @@ export class EventStream<T> implements AsyncIterable<T> {
             lastEventId ? resuming(request) : request,
           );
           status = response.status;
-          if (response.ok) onOpen();
+          if (response.ok) {
+            this.liveSince ??= Date.now();
+            onOpen();
+          }
           return response;
         },
         { preconnect: globalThis.fetch.preconnect },

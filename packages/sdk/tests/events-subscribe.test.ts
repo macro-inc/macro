@@ -210,6 +210,43 @@ describe('macro.events.subscribe', () => {
     expect(requests[1]?.headers.get('last-event-id')).toBe('e2');
   });
 
+  test('resumes from when it opened when it drops before its first event', async () => {
+    const requests = fakeServer([
+      { frames: [] },
+      {
+        frames: [frame('document.created', created('e1'), 'e1')],
+        hang: true,
+      },
+    ]);
+    const before = Date.now();
+
+    const stream = new EventStream(
+      macro()._client,
+      {
+        filters: [{ events: ['document.created'] }],
+        scope: 'user',
+        backoff: () => 0,
+      },
+      (_, delivery) => delivery.id,
+    );
+    const [id] = await take(stream, 1);
+
+    expect(id).toBe('e1');
+    expect(requests).toHaveLength(2);
+    expect(requests[0]?.headers.get('last-event-id')).toBeNull();
+    const reconnect = new URL(requests[1]?.url ?? '');
+    expect(reconnect.searchParams.get('resume')).toBe('true');
+    // A UUIDv7 minted when the first connection was accepted.
+    const resumed = requests[1]?.headers.get('last-event-id') ?? '';
+    expect(resumed[14]).toBe('7');
+    const mintedMs = Number.parseInt(
+      resumed.replaceAll('-', '').slice(0, 12),
+      16,
+    );
+    expect(mintedMs).toBeGreaterThanOrEqual(before);
+    expect(mintedMs).toBeLessThanOrEqual(Date.now());
+  });
+
   test('reconnects at once after the event lagged names', async () => {
     const requests = fakeServer([
       {

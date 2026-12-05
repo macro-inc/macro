@@ -1078,7 +1078,8 @@ const stop = await macro.events.listen({
 - Every reconnect asks the server (`resume=true` with `Last-Event-ID`) to
   replay the events after the last one the stream saw; `resume.lastEventId`
   (one `onEventId` stored before a restart) does the same on the first
-  connection. The server replays the events it still holds from shortly
+  connection; a reconnect before the first event replays from when the
+  stream opened. The server replays the events it still holds from shortly
   before that id was minted, at most the last two minutes, and doesn't say
   when a gap was longer, so resync as well. The stream drops the repeats a
   replay brings; after a restart, drop repeats by id yourself. Persisted
