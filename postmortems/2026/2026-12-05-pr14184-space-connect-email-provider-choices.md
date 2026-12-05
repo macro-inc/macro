@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14184
 title: "fix(email): space the Connect email provider choices on desktop"
 date: 2026-12-05
 area: "email"
@@ -12,6 +12,8 @@ source: written
 ---
 
 # fix(email): space the Connect email provider choices on desktop
+
+[#14184](https://github.com/macro-inc/macro/pull/14184).
 
 ## Symptom
 
