@@ -1,0 +1,984 @@
+Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 10,289-293,436,596
+crates/teammates_control/src/inbound/admin_router/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 13-14,25,27-29,59-78,83,85-88,91-101,168-176,178,211-215,236-243,258-260,293-297,304-305,312,317-319,340-342,359
+infra/stacks/monitoring/monitors/rds.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 120-121,126
+crates/agent_harness/src/domain/owner_wakes/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 51,60-63,78-82,84-85,90,92,98-99,221,223,232-233
+infra/stacks/observability/nixos/grafana-provisioning/datadog/macrodb.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 2,33-40
+postmortems/2026/2026-12-05-pr14071-save-macrod-toml-by-replacing-it-not-truncating-it.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-49
+docs/development/ci.md
+  s_d507f15b9d0636::t_296c8e5a596b91 95-96,172-177,191,246-247
+crates/imap_engine/src/outbound/protocol/smtp/telemetry_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-107
+packages/teammate/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 41,685-686
+crates/imap_engine/src/outbound/postgres/test/folder_index.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-2220
+.github/workflows/channels_e2e.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 941-944,985,1085-1089,1516-1518,1634-1640,1644-1645,1675-1677,1694-1697,1710,1728
+crates/coding_agent_worker/src/herdr/repositories.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 56
+crates/imap_engine/src/domain/account_settings.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-213
+crates/imap_engine/src/outbound/protocol/message.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-85
+.github/workflows/agent-runtime-rollout.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 8,13,39,42-43,54-66,71,315,339,360,390-396,399,405,419
+.github/workspace-dep-closures.json
+  s_d507f15b9d0636::t_296c8e5a596b91 1523,1528-1530,1533-1534,1537-1538,1541-1542,1545-1546,1549-1551,1555-1556,1564-1565,1568-1569,1571-1578,1580-1582,2914,5289,6770,8125-8126,8156,8166-8167,8218,8221,8238-8239,11887,12550-12580,12582-12648,19254
+  s_d507f15b9d0636::t_2ff386ea775c25 12581
+crates/folds/agent_fold/src/domain/transcript.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 3,24
+crates/imap_engine/src/domain/bounce/corpus.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-187
+crates/imap_engine/src/domain/service/folder_sync/headers.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-160
+crates/imap_engine/src/domain/service/test/ownership.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-450
+crates/imap_engine/src/outbound/postgres/test/restart.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-125
+infra/k8s/observability/cluster/modules/derived-metrics/errors.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 345-352,368,424-430
+  s_d507f15b9d0636::t_6e1bf048b87c47 431
+packages/teammate/behavior/capabilities/mailbox/test/links.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-82
+infra/stacks/monitoring/README.md
+  s_d507f15b9d0636::t_296c8e5a596b91 117-123,127-129,142-151,291,293-295
+crates/imap_engine/src/outbound/network/circuit/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-68
+infra/stacks/email-suppression/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 10-13,71-93
+tooling/teammates_admin/Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 12
+crates/imap_engine/src/domain/service/folder_sync/departures.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-233
+crates/imap_engine/src/domain/folder_health/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-82
+crates/imap_engine/src/domain/service/scheduler.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-158
+crates/imap_engine/src/outbound/crypto/health.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-107
+crates/imap_engine/src/domain/service/folder_sync.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-532
+docs/design/agent-session-notifications.md
+  s_d507f15b9d0636::t_296c8e5a596b91 79-81,100-101
+infra/stacks/monitoring/monitors/macrodb.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 4,12-23,174-177,340,342-343,345-346,349
+crates/imap_engine/src/outbound/discovery/xml.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-189
+crates/agent_mailbox/Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 19,67
+crates/agent_code_mode/src/outbound/reviews/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 104-106,113
+crates/imap_engine/src/domain/sync_core/test/reconcile.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-391
+docs/runbooks/regressions.md
+  s_d507f15b9d0636::t_296c8e5a596b91 14-15
+crates/imap_engine/src/outbound/protocol/folder_roles/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-101
+crates/imap_engine/src/outbound/protocol.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-876
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 5-6
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/email_e2e_alert.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 535-554
+crates/imap_engine/src/domain/folder_health.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-142
+crates/agent_code_mode/src/domain/reviews/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 736,1126,1162,1198-1201,1614
+crates/imap_engine/src/domain/service/test/interrupted_send.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-468
+crates/imap_engine/src/outbound/protocol/gmail/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-41
+crates/imap_engine/src/outbound/postgres/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1329
+crates/imap_engine/src/outbound/protocol/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-987
+crates/teammates_control/src/domain/areas/mail.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-6,8-9,12-14,17-22,31-51,56-60,63-153,162-163,166-167
+crates/teammates_control/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 14-22,27-30,45-49
+crates/agent_harness/src/domain/owner_wakes.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 71-73,81,102-103,106-110,112-116,118-119
+crates/imap_engine/src/outbound/provider_hint.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-140
+packages/teammate/behavior/capabilities/mailbox/prompt.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 3,9-16,20-28
+infra/stacks/observability/nixos/grafana-provisioning/datadog/regressions.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 123,133
+services/bots_service/goalert-bot/test/webhook.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 4,7,36-58,61-63,69-84,246,252-264,271,278,280-297,302,305-310,316-325,332-524
+  s_d507f15b9d0636::t_72e6978ec318c0 525
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 2-6,9-12,16,21,27,37,49,59-60,62,165,173,177-178
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/alert_native_build_failures.sh
+  s_d507f15b9d0636::t_296c8e5a596b91 37
+services/bots_service/goalert-bot/src/traced.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 3,5,75-106
+tooling/teammates_admin/src/main.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 19,40,42,67
+deny.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 265
+crates/coding_agent_worker/src/tui/config_form.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 358
+crates/imap_engine/src/outbound/protocol/identity.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-187
+crates/agent_session/src/outbound/notifications.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 22-23,29,136-142,144,164-165,175
+crates/imap_engine/src/outbound/protocol/test/fault.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-170
+infra/stacks/monitoring/monitors/ses.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 9-11,22,24,55-58,63,65
+crates/imap_engine/src/outbound/protocol/test/fence.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-38
+crates/hosted_runtimes/src/domain/runtime_admin/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 113,128-129,134,137-146,148-161,163,241-259
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 314-320
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_run.sh
+  s_d507f15b9d0636::t_296c8e5a596b91 2,32-38,41,47
+crates/imap_engine/src/domain/service/test/folder_sync.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-2011
+crates/imap_engine/src/outbound/postgres/test/sync_cost.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-63
+crates/imap_engine/src/domain/service/folder_sync/arrivals.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-409
+packages/teammate/behavior/capabilities/mailbox/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 181-183
+crates/imap_engine/src/domain/sync_core/plan.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-267
+packages/teammate/behavior/prompt/charter/trust.md
+  s_d507f15b9d0636::t_296c8e5a596b91 12-16,50-58
+crates/agent_harness/src/domain/app_connections/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 98
+packages/teammate/eval/fixture.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 20-21
+crates/folds/claude_fold/src/lib.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 12,99-101,140
+.github/workflows/connectors_e2e.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 773-776,817,917-921,1348-1350,1466-1472,1476-1477,1507-1509,1526-1529,1542,1560
+crates/hosted_runtimes/src/domain/fakes/release_channels.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 14,190-191,195,199
+infra/stacks/observability/nixos/grafana-provisioning/email-focus.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 10-11,238,295-317,319
+crates/imap_engine/src/outbound/discovery.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-289
+crates/imap_engine/catalog/providers.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 1-212
+services/email_service/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 44
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/dev_deploy_alert.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 678,689,705,737,832,991,1000-1004
+crates/agent_session/src/domain/notifications/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 9,21-24,28
+crates/imap_engine/src/domain/discovery.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-205
+crates/agent_runtime_protocol/src/domain/notification/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 20-29,46,64-66,71-73,79-88,92,96,99-129
+packages/teammate/behavior/agent/guards/test/mail-wake.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-545
+tooling/xtask/crates/xtask_workflows/src/workflows/email_e2e_alert/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 191-207
+crates/imap_engine/LICENSE_EMAILENGINE.txt
+  s_d507f15b9d0636::t_296c8e5a596b91 1-118
+crates/hosted_runtimes/src/outbound/pg/test/release_channels.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 652-682
+crates/imap_engine/src/domain/service/folder_sync/page_write.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-162
+crates/workspace-hack/Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 37-38,51,97,114,124,217-218,232,280,297,307
+infra/k8s/observability/cluster/manifests/prod/mimir/ConfigMap-mimir-rules.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 25-26
+crates/imap_engine/src/outbound/protocol/test/submission.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-203
+crates/imap_engine/src/domain/service/test/admission.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-697
+docs/development/infrastructure.md
+  s_d507f15b9d0636::t_296c8e5a596b91 228-231,246
+packages/teammate/eval/fixtures/chat.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 199-206,480-503
+  s_d507f15b9d0636::t_5d7d2ecc2f2047 504
+packages/teammate/eval/world/mailbox.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 2-4,29,31-50,53,56-70,93,96,103-111
+crates/hosted_runtimes/src/domain/ports/runtime_releases.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 36-37,42-74,76,79
+services/bots_service/goalert-bot/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 16-20
+services/bots_service/goalert-bot/src/worker.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 4,6,8-9,12-34,38-40,47-50,52-53,68-69,71,74-130,134-138,149,151-156,159,162,170-178
+crates/agent_mailbox/src/domain/admin/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 4,52-255
+crates/imap_engine/src/domain/service/test/idle.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-310
+crates/imap_engine/src/outbound/discovery/xml/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-68
+crates/imap_engine/src/outbound/postgres/configuration_feed.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-73
+infra/stacks/monitoring/monitors/queues.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1,43,54-56,58,120,131-132,138
+crates/coding_agent_worker/src/herdr/acp_agent/credential.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 29,60
+crates/imap_engine/src/outbound/protocol/smtp/timeout_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-162
+crates/imap_engine/src/outbound/network/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-141
+.github/workflows/main_tests.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 162-165,206,306-310,737-739,855-861,865-866,896-898,915-918,931,949
+crates/imap_engine/src/domain/sync_core.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-170
+crates/teammates_control/src/domain/control_plane.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 7-12,14-15,21-69,71-80,83-88,91-93,95-125,128-225,263,294,299-314,318-334
+infra/stacks/monitoring/monitors/graphql-soup.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 4-8,11-12,21-26,59,153,234-240,242,244-245,260-265,267,269,271-273,289-293,295,297-298
+services/email_service/src/composition/agent_mailboxes.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 7,94-112
+  s_d507f15b9d0636::t_3fe85936ecd8d5 113-114
+crates/import/src/domain/service/workspace/events.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 87-90,119-122,162-165
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_build.sh
+  s_d507f15b9d0636::t_296c8e5a596b91 4
+packages/teammate/eval/arms.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 9,127
+crates/email_e2e/coverage/waivers.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 175-177
+  s_d507f15b9d0636::t_66412cdc3f03b7 174
+docs/architecture/imap-engine.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-921
+crates/imap_engine/src/domain/service/organization/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-130
+crates/imap_engine/src/outbound/protocol/commands/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-704
+services/agent_harness_service/src/lib.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 2415
+infra/stacks/observability/nixos/grafana-provisioning/datadog/dynamodb.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 37-38,58-64,83,90-93,139-144
+crates/imap_engine/src/domain/fingerprint.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-84
+crates/imap_engine/src/outbound/protocol/polling.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-69
+crates/agent_session/src/domain/action_history/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 226-234
+services/bots_service/goalert-bot/test/goalert-api.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-68
+crates/imap_engine/src/domain/service/sync.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-339
+crates/agent_mailbox/src/domain/service.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 16,885-901
+  s_d507f15b9d0636::t_9874ea3e98604f 902
+crates/teammates_control/src/domain/ports.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 8-14,25-87
+  s_d507f15b9d0636::t_c1658f271ca0d4 88
+crates/imap_engine/src/domain/service/folder_sync/maintenance.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-44
+crates/folds/agent_fold/src/domain/test/replay.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 709,824
+services/bots_service/goalert-bot/README.md
+  s_d507f15b9d0636::t_296c8e5a596b91 29-33,57-62,83-87,100,105-110,123-125
+crates/coding_agent_worker/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 10-11
+crates/imap_engine/src/domain/bounce/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-40
+crates/imap_engine/src/domain/service/folder_sync/changes.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-117
+crates/imap_engine/src/domain/sync_core/test/plan.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-440
+infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 33,541-542
+.config/nextest.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 18-24
+.github/workflows/email_e2e_browser.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 1649-1652,1693,1793-1797,2224-2226,2342-2348,2352-2353,2383-2385,2402-2405,2418,2436
+crates/imap_engine/src/domain/service/test/gmail.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-185
+crates/imap_engine/src/outbound/protocol/wire.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-151
+crates/agent_mailbox/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 40-44
+tooling/xtask/crates/xtask_workflows/src/workflows/email_e2e_alert.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 7-8,39-41,51-53,211-214
+crates/imap_engine/src/outbound/postgres/settings.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-158
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/dev_deploy_alert.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-2,39-43,550-552,649-655,727-735,737,740
+services/notification_service/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 40-41
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/MAPPING.md
+  s_d507f15b9d0636::t_296c8e5a596b91 21,134-136
+packages/teammate/behavior/capabilities/mailbox/context.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 3,32-52
+crates/imap_engine/src/domain/server_features.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-29
+crates/imap_engine/src/domain/sync_core/test/identity.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-488
+crates/imap_engine/Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 1-50
+crates/folds/codex_fold/src/lib.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 13,76,80
+crates/imap_engine/src/domain/service/actor.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-434
+crates/imap_engine/src/outbound/protocol/commands.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-186
+crates/imap_engine/src/outbound/protocol/smtp/extensions_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-27
+crates/imap_engine/proptest-regressions/domain/service/test/folder_sync/address_space.txt
+  s_d507f15b9d0636::t_296c8e5a596b91 1-11
+crates/imap_engine/src/domain/service.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1020
+infra/k8s/observability/cluster/README.md
+  s_d507f15b9d0636::t_296c8e5a596b91 491-493
+crates/agent_runtime_protocol/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 16-21
+crates/imap_engine/src/domain/service/verification/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-115
+crates/imap_engine/src/outbound/protocol/smtp/authentication_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-58
+packages/teammate/behavior/prompt/charter/macro.md
+  s_d507f15b9d0636::t_296c8e5a596b91 49-51
+crates/teammates_control/src/outbound.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 3
+crates/imap_engine/src/domain/service/test/fingerprint.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-121
+tooling/xtask/crates/xtask_workflows/src/workflows/connectors_e2e.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 46
+crates/imap_engine/src/outbound/postgres/storage.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1279
+crates/imap_engine/src/domain/service/host_notifications.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-201
+crates/agent_harness/src/domain/service/test/chat_reply/conversations/notifications.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 47
+crates/agent_runtime_protocol/src/domain/action/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 558
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 29
+crates/coding_agent_worker/src/herdr/acp_agent/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 413,533,667,784,887,1235,1284,1325,1354,1433
+.github/workflows/email_e2e_full_stack.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 872-875,916,1016-1020,1447-1449,1565-1571,1575-1576,1606-1608,1625-1628,1641,1659
+crates/imap_engine/src/domain/bounce/text.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-126
+crates/imap_engine/src/domain/service/organization.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-384
+crates/coding_agent_worker/src/telemetry/operational.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 603
+crates/imap_engine/src/outbound/protocol/test/authentication.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-184
+infra/stacks/observability/nixos/grafana-provisioning/datadog/graphql-soup.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 62,65,68-69,71,75,83,85-90,93,96-99,104-122,124-125,133-137,139-143,195
+services/email_service/src/composition/api.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 305-308
+crates/imap_engine/src/outbound/protocol/sent.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-164
+crates/import/src/domain/service/workspace/run/test/events.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 51-54,372,374,423,583,757
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/email_e2e_alert.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 11-14,55,155-159,586-588,704-710,714-715,745-747,764-767,780
+services/bots_service/goalert-bot/test/summary.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-43
+apps/web/src/features/teammate-sidebar/browser-test/people-fixture.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 14,17-21,23-24,115-116,456,460,465-466,473,480,494,518,521,528,532,547,559
+crates/imap_engine/src/domain/ids.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-419
+crates/imap_engine/src/domain/ports.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-840
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/queues.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 78,83,88-89,101
+packages/teammate/behavior/agent/guards/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 9,19-20
+services/email_service/src/api/context.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 184-185,275-285
+  s_d507f15b9d0636::t_4ca4b1f6f69226 286-289
+infra/stacks/monitoring/monitors/load-balancer.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 49-51,56
+crates/imap_engine/src/outbound/postgres/folder_index.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1892
+crates/imap_engine/src/outbound/crypto/test/fleet.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-146
+services/bots_service/goalert-bot/src/format.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 7-12,237-281
+packages/teammate/eval/fixtures/mail.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-67
+crates/imap_engine/src/domain/discovery/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-50
+crates/imap_engine/src/outbound/protocol/login.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-69
+infra/stacks/observability/README.md
+  s_d507f15b9d0636::t_296c8e5a596b91 912
+crates/agent_mailbox/src/inbound/admin_router.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-135
+crates/imap_engine/src/domain/models.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1132
+docs/runbooks/queues.md
+  s_d507f15b9d0636::t_296c8e5a596b91 22,32-34
+crates/teammates_control/src/inbound/admin_router.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 16,58-61,66,76,78,122-123
+packages/teammate/eval/world/state.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 53-54,112-113
+services/bots_service/goalert-bot/src/summary.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-128
+packages/teammate/eval/site.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 4-6,33-35,38-40,121-141,206-228,230
+  s_d507f15b9d0636::t_1c03fb28b02e15 229
+crates/imap_engine/src/domain.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-14
+crates/imap_engine/src/domain/adaptive_idle/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-73
+crates/imap_engine/src/outbound/postgres/test/reads.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-273
+crates/teammates_control/Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 16-27,32,35-38,40,56
+crates/imap_engine/src/domain/service/test/credential_health.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-620
+crates/agent_code_mode/src/domain/reviews.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 565-571,612,797-800,862-864
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_validate.sh
+  s_d507f15b9d0636::t_296c8e5a596b91 2-3,14-26
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-5,10-20,38-44,47-74,77,92,104,130,140,146,155,164,181,184-185,208,231
+crates/imap_engine/src/domain/service/send.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-652
+crates/imap_engine/src/outbound/postgres/reads.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-68
+crates/imap_engine/src/outbound/protocol/test/gmail.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-156
+tooling/xtask/crates/xtask_workflows/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 39-41
+infra/stacks/observability/nixos/grafana-provisioning/alerting.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 110,125-130,149-151,322-336,424-429,436-488
+crates/imap_engine/src/outbound/protocol/folder_reader/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-510
+crates/imap_engine/src/domain/service/test/fakes.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1447
+crates/imap_engine/src/domain/service/test/fake_server.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-791
+infra/stacks/notification-service/service.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 526-582
+crates/coding_agent_worker/src/private_file.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-32
+crates/imap_engine/src/domain/service/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-702
+crates/coding_agent_worker/src/private_file/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-74
+crates/imap_engine/src/domain/service/scheduler/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-101
+crates/imap_engine/src/outbound/crypto.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-187
+crates/imap_engine/src/outbound/protocol/folder_roles/names.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-824
+services/bots_service/goalert-bot/src/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 9,11,17,20,26,28-34,43-47,50-52,59-62,97,99-101,121-159,162-163,169,193-194,205-206,245,248-250
+crates/imap_engine/src/domain/sync_core/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-28
+docs/runbooks/email-focus.md
+  s_d507f15b9d0636::t_296c8e5a596b91 68,71-72
+docs/runbooks/db-migrator-runner.md
+  s_d507f15b9d0636::t_296c8e5a596b91 11
+crates/coding_agent_worker/src/herdr/mcp.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 4,89,106
+crates/imap_engine/src/domain/service/folder_sync/folder.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-428
+.github/workflows/email_e2e.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 2944-2947,2988,3088-3092,3519-3521,3637-3643,3647-3648,3678-3680,3697-3700,3713,3731
+crates/hosted_runtimes/src/domain/runtime_admin.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 6-9,25,27,49-51,68,208-210,276-305,390-413,423-425,431
+docs/runbooks/macrodb.md
+  s_d507f15b9d0636::t_296c8e5a596b91 145-147,156-158
+crates/teammates_control/src/outbound/runtime.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 35
+packages/teammate/behavior/capabilities/mailbox/test/arrivals.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 261-265
+crates/macro_service_urls/src/lib.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 889-897
+services/bots_service/goalert-bot/src/goalert.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 77,80-83
+  s_d507f15b9d0636::t_dff1b362ad8a57 84
+crates/imap_engine/src/domain/sync_core/reconcile.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-216
+crates/imap_engine/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-46
+crates/imap_engine/src/domain/service/folder_sync/catalog.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-205
+tooling/xtask/crates/xtask_workflows/src/workflows/dev_deploy_alert.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 2
+services/email_service/src/api.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 120,167-171
+crates/imap_engine/src/domain/service/test/folder_sync/address_space.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-521
+crates/imap_engine/src/outbound/postgres/test_schema.sql
+  s_d507f15b9d0636::t_296c8e5a596b91 1-14
+crates/imap_engine/src/domain/service/admission.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-156
+crates/agent_harness/src/outbound/connected_apps/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 138
+crates/imap_engine/src/outbound/postgres/test/verification.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-34
+crates/imap_engine/src/domain/service/folder_sync/scan.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-457
+crates/imap_engine/src/outbound/postgres.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-748
+infra/k8s/observability/cluster/modules/grafana.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 429-461
+crates/email_e2e/coverage/functions.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 1274
+crates/import/src/domain/service/workspace/run/test/hubspot/cancel.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 33-36
+infra/stacks/observability/nixos/grafana-provisioning/datadog/queues.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 124
+packages/teammate/behavior/capabilities/mailbox/arrived-expected.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-6
+crates/imap_engine/proptest-regressions/domain/sync_core/test/identity.txt
+  s_d507f15b9d0636::t_296c8e5a596b91 1-7
+crates/imap_engine/src/outbound/postgres/test/folder_index/audit4.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-1003
+packages/teammate/behavior/capabilities/mailbox/arrived.md
+  s_d507f15b9d0636::t_296c8e5a596b91 10-12
+services/bots_service/goalert-bot/src/goalert-api.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-81
+crates/agent_harness/src/domain/app_connections.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 186-189
+crates/agent_mailbox/src/domain/admin.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-3,11-13,17-20,22-27,75-79,94-180,183-186,191,193,197,199,205-271,274-275,280,315-316,326-327,332,335,338,346-355,390-411
+  s_d507f15b9d0636::t_9d63a011b8a5a6 412
+infra/stacks/observability/nixos/grafana-provisioning/datadog/rds.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 6-11,115-117,119,229
+crates/imap_engine/src/outbound/network/circuit.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-131
+crates/imap_engine/src/outbound/protocol/smtp.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-650
+crates/teammates_control/src/domain.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 12,14-17
+crates/folds/agent_fold/src/domain/fold/turn.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 184,189,191
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-email-focus.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 3
+packages/teammate/behavior/capabilities/mailbox/arrivals.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 13,171-221
+  s_d507f15b9d0636::t_7cc1571a9f94b1 222
+packages/teammate/behavior/capabilities/mailbox/macro.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 135-140
+crates/folds/codex_fold/src/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 53,106,173
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-dd-macrodb-alerts.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 3
+crates/agent_session/src/outbound/notifications/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 13,62,86,132,145,153,191,257,274,287,307,345,370,402,483-485,490-493,513-520
+crates/imap_engine/src/domain/service/test/sync_cost.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-441
+crates/coding_agent_worker/src/config.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 83-85
+crates/imap_engine/src/domain/service/verification.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-69
+crates/imap_engine/src/outbound/postgres/test/send_lifetime.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-148
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-prod-alerts.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 3
+crates/coding_agent_worker/Cargo.toml
+  s_d507f15b9d0636::t_296c8e5a596b91 63
+infra/stacks/observability/nixos/grafana-provisioning/datadog/default.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 5-8,550,579-590,596-599
+crates/imap_engine/src/outbound/postgres/test/credential_health.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-46
+crates/hosted_runtimes/src/domain/ports/release_channels.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 80-83
+infra/stacks/monitoring/monitors/dynamodb.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 29-31,36
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 41
+services/agent_harness_service/src/runtime_operations.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 6-8,23,28,40,46-60,72,78
+tooling/teammates_admin/src/mail/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-48
+crates/imap_engine/src/outbound/protocol/test/idle_gap.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-509
+infra/stacks/notification-service/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 17,210-217
+crates/imap_engine/PROVENANCE.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-253
+crates/coding_agent_worker/src/outbound/agent_session.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 15
+crates/imap_engine/src/outbound/protocol/folder_reader.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-760
+crates/imap_engine/src/outbound/crypto/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-126
+crates/folds/claude_fold/src/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 63,156,238-241,260
+docs/design/agent-mailboxes.md
+  s_d507f15b9d0636::t_296c8e5a596b91 185-203
+crates/agent_runtime_protocol/src/domain/notification.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 8-9,11,17,21-57,60-65,67-72,74-79,82-83,89-96,101-103,107-201,489-490,495,505,507-511,515
+crates/imap_engine/src/domain/service/folder_sync/gmail_feeds.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-437
+crates/folds/agent_fold/src/domain/model/metadata.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 175
+crates/agent_session/src/outbound/postgres/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 3639,3764
+.github/workflows/dev-deploy-alert.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 29-30,67-71,578-580,677-683,755-763,765,768
+crates/teammates_control/src/outbound/mail/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-79
+packages/teammate/PROMPTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 86
+crates/imap_engine/src/outbound/network.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-566
+crates/coding_agent_worker/src/service.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 30-32,90-92,96-98,101-103,105-106,170-171,176-177,184-185,207-212,232-233,249-250
+crates/imap_engine/src/outbound/protocol/idle.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-33
+crates/coding_agent_worker/src/herdr/acp_agent/credential/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 10-11,252,298,355
+crates/imap_engine/src/outbound/postgres/storage/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-31
+infra/stacks/observability/nixos/grafana-provisioning/email-focus-dashboard.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 11-59,84-86
+packages/teammate/behavior/agent/guards/mail-wake.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-570
+packages/teammate/eval/fixtures/index.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 3-6,13,24
+crates/folds/agent_fold/src/domain/test/notifications.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 21,75,111,140,164,170-171,174-175,182,233,265,321,366,412,449,509
+docs/runbooks/firecracker-computers-rollout.md
+  s_d507f15b9d0636::t_296c8e5a596b91 405-407,413-418
+crates/coding_agent_worker/src/outbound/stream.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 29
+crates/imap_engine/src/outbound.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-7
+crates/imap_engine/src/domain/service/inbound.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-363
+crates/teammates_control/src/outbound/mail.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-103
+services/bots_service/goalert-bot/src/server.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 2,5,14-15,24-30,33,35-40,45-56
+tooling/teammates_admin/src/mail.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 2-7,11-14,17,19-20,22-26,38-42,51-53,57-61,63-65,67-91,93-110,113,116-126,128-129,132-141,143-146,148,150-153,155,158,161,163,166,168,174-175,178-180
+crates/agent_session/src/domain/notifications.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 5-7,18,22,30-66,86,89-91,94
+crates/imap_engine/src/domain/sync_core/range.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-78
+crates/imap_engine/src/lib.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-5
+infra/stacks/observability/nixos/grafana-provisioning/datadog/logs.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 55
+crates/imap_engine/src/domain/service/recent.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-128
+crates/agent_mailbox/src/domain/service/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 10,15,22,45-46,53-70
+crates/imap_engine/src/outbound/postgres/acquisition.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-175
+crates/imap_engine/src/outbound/protocol/smtp/reuse_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-567
+packages/teammate/behavior/agent/guards/reply-run.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 100-103
+crates/imap_engine/proptest-regressions/domain/sync_core/test/reconcile.txt
+  s_d507f15b9d0636::t_296c8e5a596b91 1-7
+crates/imap_engine/src/outbound/protocol/smtp/retry_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-302
+crates/imap_engine/src/outbound/protocol/smtp/transcript_test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-506
+crates/imap_engine/src/outbound/postgres/location_fingerprints.sql
+  s_d507f15b9d0636::t_296c8e5a596b91 1-50
+crates/hosted_runtimes/src/outbound/pg/release_channels.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 392-397,400-405,410,421
+infra/stacks/observability/nixos/grafana-provisioning/datadog/load-balancer.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 2,22-27,89,97,103,105-108,116
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/macrodb.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 180-183
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-6,56-57,75-76,108,110-112,173
+crates/agent_mailbox/src/inbound.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 3
+infra/stacks/observability/nixos/grafana-provisioning/datadog/MAPPING.md
+  s_d507f15b9d0636::t_296c8e5a596b91 36,92,95,99-101,170,195,737-740,742,856-857,861,863,865,903,905,907,909-911,913,915,917,919-922,924,926,928,930,932-934,1114,1116,1121,1123,1710,1714,1716,1835-1836,1838,1942,1950
+infra/stacks/observability/nixos/grafana-provisioning/datadog/ses.nix
+  s_d507f15b9d0636::t_296c8e5a596b91 40,47-51,56,59,63
+crates/imap_engine/src/outbound/protocol/test/scale.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-555
+packages/teammate/behavior/capabilities/mailbox/links.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1-36
+crates/agent_harness/src/domain/service/test/notifications.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 177,182-183,185-194,215,220,230,253-254,300,333,361,400,432,485,527,538,563,598,648,703,741-742,770-797,799,909,1049,1185,1252-1259,1390,1447,1515
+crates/coding_agent_worker/src/herdr/store.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 5,37
+crates/imap_engine/src/domain/ids/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-74
+crates/imap_engine/src/outbound/provider_hint/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-55
+packages/teammate/eval/fixtures/browser.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 1,3-4,7,64-111,216-234
+tooling/xtask/crates/xtask_workflows/src/workflows/alert_native_build_failures.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 10-11,29
+crates/imap_engine/src/domain/adaptive_idle.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-273
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-dd-queue-alerts.yaml
+  s_d507f15b9d0636::t_296c8e5a596b91 3
+infra/stacks/notification-service/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 22-25
+postmortems/2026/2026-12-05-pr14073-stop-serving-when-the-embedders-stdout-is-gone.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-43
+crates/imap_engine/src/domain/inbound.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-231
+crates/imap_engine/src/domain/service/test/reads.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-371
+crates/imap_engine/src/domain/service/test/send_lifetime.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-336
+crates/imap_engine/src/domain/sync_core/test/range.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-189
+crates/imap_engine/src/domain/bounce.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-350
+crates/agent_mailbox/src/inbound/admin_router/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-165
+crates/coding_agent_worker/src/herdr/acp_agent.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 35,37,39,45-47,407-416,429,812-818,834,890-893,895-897,904,1025,1036,1049,1187,1202,1225,1306,1326,1352,1362
+packages/teammate/eval/fixtures/common.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 60
+packages/teammate/eval/test/eval.test.ts
+  s_d507f15b9d0636::t_296c8e5a596b91 55,61,64,149,369-476
+crates/coding_agent_worker/src/main.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 38,334-335
+crates/email_e2e/coverage/entrypoints.tsv
+  s_d507f15b9d0636::t_296c8e5a596b91 80,93-95,107,118,136-137,139,144,146
+crates/imap_engine/src/domain/sync_core/identity.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-252
+docs/runbooks/teammates-prod-launch.md
+  s_d507f15b9d0636::t_296c8e5a596b91 40,85
+crates/imap_engine/src/outbound/protocol/login/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-66
+postmortems/2026/2026-12-05-pr14068-keep-git-output-out-of-the-worktree-span.md
+  s_d507f15b9d0636::t_296c8e5a596b91 1-42
+crates/imap_engine/src/outbound/protocol/folder_roles/LICENSE.txt
+  s_d507f15b9d0636::t_296c8e5a596b91 1-16
+services/bots_service/goalert-bot/wrangler.jsonc
+  s_d507f15b9d0636::t_296c8e5a596b91 11-12,29-30,42-53
+tooling/teammates_admin/AGENTS.md
+  s_d507f15b9d0636::t_296c8e5a596b91 3-12,19-20,24,27-29
+.github/workflows/alert-native-build-failures.yml
+  s_d507f15b9d0636::t_296c8e5a596b91 57
+crates/coding_agent_worker/src/outbound/link.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 27
+crates/coding_agent_worker/src/tui/api.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 12
+crates/imap_engine/src/outbound/protocol/gmail.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-91
+crates/imap_engine/src/domain/account_settings/test.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-132
+crates/imap_engine/src/outbound/protocol/folder_roles.rs
+  s_d507f15b9d0636::t_296c8e5a596b91 1-206
+.sqlx/query-0072c24ece0da6180e6f50f8e3af773f045f5b9c5a5f721b26cbe6e39516e872.json
+  s_d507f15b9d0636::t_cdd0ffdf5ad855 1-26
+.sqlx/query-0572aa543395fd0cb2752bd06e70b05cb11327af6a52eb7f4af00feb5ebe557e.json
+  s_d507f15b9d0636::t_3e78f0fcc0041c 1-15
+.sqlx/query-0ae7a46800ec7e5eaf86fbbe086c8e05ac18baf03a6fdc37bc7ff6298b97c9c2.json
+  s_d507f15b9d0636::t_d4f143e4b5e028 1-31
+.sqlx/query-0c11bd177115eb49ec14b9ed8a9952ec81b656ab5d4740fffe265ec23fa6f786.json
+  s_d507f15b9d0636::t_484bde3b56405f 1-46
+.sqlx/query-0de3b9ca0952128e4132300ba54e5c0b13d6b76f5289bf5ec046c25897e5ca78.json
+  s_d507f15b9d0636::t_34e9b7ee538355 1-56
+.sqlx/query-100e51b612a7af0f26598eb566696dc15e15611f7ee653dd8bc244c9fc47d695.json
+  s_d507f15b9d0636::t_fa52e1dbe0ee77 1-66
+.sqlx/query-1120d6179d323e717c4292f42bf69fa686ba8306e0bfe0b452f02fe6b7f78936.json
+  s_d507f15b9d0636::t_bc5ead895a2596 1-5,7-9,11-29
+.sqlx/query-16e85ad1bdcab15a181a179b9797201220755626f1bf05f9453e35161e634aef.json
+  s_d507f15b9d0636::t_8e20793c8b55dc 1-35
+.sqlx/query-19d2d2a8a7e2fbe02dba5f988fe1eb8c5b2ae44124b00ebd2ee66ad3542cbbfb.json
+  s_d507f15b9d0636::t_1ebc5744eb0550 1-14
+.sqlx/query-1ba7e7d11cc7bc86e34038ae2e43f2b952b6bf29a2c8ba287134bc0f7577e590.json
+  s_d507f15b9d0636::t_2f98fb2c24b301 1-35
+.sqlx/query-2195f3564418bf003ad752816e0c3623e55085fa44506f8702b565a8530af146.json
+  s_d507f15b9d0636::t_8a1e75091fc702 1-77
+.sqlx/query-270313c7b4c764985cbcbe30c7d5ece707505934eb57fa06712278026e6d66da.json
+  s_d507f15b9d0636::t_de26f317f4ce2f 1-15
+.sqlx/query-27b32542a8f531961830e64044922716b08c11f60cb6e10e2af13a858e7cfce5.json
+  s_d507f15b9d0636::t_a2abda3cddfbe6 1-15
+.sqlx/query-27eca05ac6436c695e638ba1e5492f05c5cdfcfd27f295ed4c5a1a2b61275332.json
+  s_d507f15b9d0636::t_19e5152b4a3beb 1-26
+.sqlx/query-29408f19914f275a7e274e7eb6dfb7440607f03e6dd1acc5215253239864fb12.json
+  s_d507f15b9d0636::t_ab694312ac3eb1 1-36
+.sqlx/query-2be1f6b15d5d65e0911fdd761a34058da1f5593e187e1581e19f36cc32be73bf.json
+  s_d507f15b9d0636::t_ba8275e13495a2 1-38
+.sqlx/query-2e8c506f75238fe53f85a12491a4f9d5f3b7e91b213ad7b3ff69b78c23412288.json
+  s_d507f15b9d0636::t_836b27ac9ec71c 1-78
+.sqlx/query-2f81fdf229099d778f3305ac51932c567485fadcd9149895a7f55a238cf56306.json
+  s_d507f15b9d0636::t_79d687ac85b606 1-30
+.sqlx/query-3032996c70d1f8be5603721944654fa9e7fe96fa967efcc3514d2fe2752751a5.json
+  s_d507f15b9d0636::t_af79a456ff9eb7 1-16
+.sqlx/query-32332d0a6b7bcdbc8f1f9eb5be4abaefec9c7e80e2f1a2471ae8d658a7673803.json
+  s_d507f15b9d0636::t_f7519839b875dd 1-16
+.sqlx/query-33e214924a5685ad21db977a8921c2bd339a782afecc3c64362666eb4fa62128.json
+  s_d507f15b9d0636::t_b73bcc93ffb0fc 1-27
+.sqlx/query-34d861f01f67839dd1e04dce967ca6d5273dbf7a46c58fdd957124e617366799.json
+  s_d507f15b9d0636::t_c48802af6bbd41 1-30
+.sqlx/query-3a78ec04d2c8934b9ed7a84289625944927393b21b3c1fdd75fab76472bca27d.json
+  s_d507f15b9d0636::t_63b1a3482d6152 1-26
+.sqlx/query-3dd03d989f7eb0ee45e675a139e7c0f7307892dc193db4c1870097339efc9a97.json
+  s_d507f15b9d0636::t_9e0a849296f3b2 1-30
+.sqlx/query-3e0ad7f7882d39a8e21cc7d78e29b0991bbacd9212fe3d9beedf9e32a1736dbb.json
+  s_d507f15b9d0636::t_f4947e6c7bc104 1-30
+.sqlx/query-406b5d1d33211f1a4082ef97fdeebd5f388d7385b829f6052160fd68d75a3e67.json
+  s_d507f15b9d0636::t_db51813c996c43 1-12
+.sqlx/query-43e97f89be0f6836a03c431d24d83687f7f0cd586b7f6f22b26993d0e17e0356.json
+  s_d507f15b9d0636::t_a705283f2aae73 1-22
+.sqlx/query-520e3ef94ae8a6f8611ed8a3cc8a2830d982943bc9234c857168d499ca6c4b3f.json
+  s_d507f15b9d0636::t_a193a4a8f42417 1-19
+.sqlx/query-5466c2a3863a367d9cd4195f04fb4bc732d20f593ccd6ec551bdb43304d035e4.json
+  s_d507f15b9d0636::t_e57dfbe61497b9 1-78
+.sqlx/query-55643005f61adde15a2cead35cace0aa785934e904354dfc34f471f6e8ccba96.json
+  s_d507f15b9d0636::t_c9b0a7e4a24f96 1-42
+.sqlx/query-56f527d522846d9995e880ab4c230a4b888d4ab351047ba4bb2d09fdaa817ee0.json
+  s_d507f15b9d0636::t_18ba1c9cc3cd22 1-16
+.sqlx/query-56f6d1d4f485832f82206cae547cb2cb014c74298cc2c4931823bf645f6c5061.json
+  s_d507f15b9d0636::t_dd05ab79251c37 1-65
+.sqlx/query-573a147ce33d2d9786df0bd6039d35c228a2506b0af7b86628b490a5fbfd8105.json
+  s_d507f15b9d0636::t_4bd846a2542442 1-21
+.sqlx/query-5ede093873cdd5fa859f9bb82ac9a9d17a2f1eb32e50dedc9593f42b37cd8c6f.json
+  s_d507f15b9d0636::t_b2d85515074673 1-23
+.sqlx/query-62f80a6f9d6d535a96231c811583e878d038673557f27c04273e661fa031b24a.json
+  s_d507f15b9d0636::t_651a0b670f7e45 1-28
+.sqlx/query-63d18643adaebf218b9cbfdf2b32cd9adb936d7fc587055e40496dc683797530.json
+  s_d507f15b9d0636::t_23875cd7007e19 1-16
+.sqlx/query-67079c8e9a9f263a85e18aa857dd5c811f7c0d3b8c9bbe6c8c8adb1c2c5efe62.json
+  s_d507f15b9d0636::t_6d9e75fcef0dc7 1-40
+.sqlx/query-6b6d12b492aab67b8c0573f63ff416ef5946d3fc7d6eacab1c6b65937e8dc806.json
+  s_d507f15b9d0636::t_3c52cd71c211b7 1-22
+.sqlx/query-6e4041c69bd5e711cfdba3090b84b8372a3ca51f5ac8f6580449ba30c3191fe3.json
+  s_d507f15b9d0636::t_6ad283b2064673 1-64
+.sqlx/query-70f8aefbc0ff74df4ddb7002eb603181aaa1b1699696f0b490cdc7fb4b1ca8ef.json
+  s_d507f15b9d0636::t_6ab13e75dc0573 1-15
+.sqlx/query-74478abe073008ae67b61556f0fc448e0d30675034b323771ae021ec4c4985a8.json
+  s_d507f15b9d0636::t_447da491465a79 1-25
+.sqlx/query-74516b20fa1a4864e81e6c458588ec33808dffd08912478d96ef636524efbf14.json
+  s_d507f15b9d0636::t_390616de8d0595 1-23
+.sqlx/query-74bc6abe44ff3b666cf4ced382a674a1a7ff282b2b289b811c99eda0aa287fc2.json
+  s_d507f15b9d0636::t_b62213fa9aa0a2 1-65
+.sqlx/query-74e936987e54826fd029edbf0868cf0dd9dfe62719d1151d6c2d87b7caa06ba5.json
+  s_d507f15b9d0636::t_912ae120a66ace 1-48
+.sqlx/query-772bdcc1fa9363c730f62ad3f3a4be81fd058f1153465d3d69ccb46d3e4cfe88.json
+  s_d507f15b9d0636::t_623a19d6ddb9ed 1-15
+.sqlx/query-79a6cffe105e284bf4a24e5fc30ba4f78d57916a2801a6047827babaf368d69b.json
+  s_d507f15b9d0636::t_6555d0d2320048 1-15
+.sqlx/query-7cf3ddc2b8faeab2381bc2e0f0223e398cade64c361064c8c187d441ea2055a6.json
+  s_d507f15b9d0636::t_f07314cb28ed4a 1-23
+.sqlx/query-808a13d6549f1f884b6f9e9ed0d00810157a3cbf99f160f53f9447167c85cb9d.json
+  s_d507f15b9d0636::t_d4a5b648707759 1-12
+.sqlx/query-82d97df6d5197bd51524948485530d321575ca856b288b82985f50099594e74a.json
+  s_d507f15b9d0636::t_50220d8b14498a 1-24
+.sqlx/query-83f097f9d6e9e037d2a5184f83d18747fbeb26cd19f74edd5aae2d59c203883a.json
+  s_d507f15b9d0636::t_a3285221f8b398 1-30
+.sqlx/query-84907869961dc985dcd34fae6a9cfa46d44a89beefdd1d68eaa5c2305663dca0.json
+  s_d507f15b9d0636::t_d76cfce662b502 1-24
+.sqlx/query-885d85abbca791048ba83522bb231c14727f3aed1b02344bbd6a34371d06e049.json
+  s_d507f15b9d0636::t_eef0fa0801d574 1-12
+.sqlx/query-94a77a74ec6e65a946cf9966159e46b5d6e9ff4a40b7ee3fb6cad35cccd0f650.json
+  s_d507f15b9d0636::t_2bf63fb2a27b77 1-15
+.sqlx/query-9506037b41754a425f38f76e05520cfa622fc9fa42ce503989c38c57298250ec.json
+  s_d507f15b9d0636::t_f9907131277ccf 1-66
+.sqlx/query-956eb54e54056a273a038cd889a599deb2e06818df7dce7c2bada1042b5aeac2.json
+  s_d507f15b9d0636::t_ceb92ce60fddee 1-29
+.sqlx/query-96c1de282f42e767f9ea14cc768244cf3a499e75630efe06f7102f63f2b8d3bb.json
+  s_d507f15b9d0636::t_49bc7c53816f72 1-25
+.sqlx/query-96ed7b03243296cccf9dff95ec9da7a60399966ee8a23d91f6e8f85439174330.json
+  s_d507f15b9d0636::t_e9e576bf4d66ef 1-50
+.sqlx/query-98292548b5abe8377c63a0c58e737d53f9fab489c0093101f65cd48e07591f77.json
+  s_d507f15b9d0636::t_a378a455933461 1-16
+.sqlx/query-9c7349a69129d510ec11805a8c9e2b489e039eee758af2d59aac41ddf84dae2d.json
+  s_d507f15b9d0636::t_66f24db565cd65 1-16
+.sqlx/query-9cf287dc7edf2362c5a29ce7193313c1731ca725e6e4a02d50637a0b11a431eb.json
+  s_d507f15b9d0636::t_bce8b77e44f0b3 1-12
+.sqlx/query-a0ec5a5d51051ed6718d471c5305bec05949ea07bb5df1be675beb50f2ccda32.json
+  s_d507f15b9d0636::t_39091f2cfa89b3 3,87-88,109
+.sqlx/query-a1854af55d27d38d47eb9d1498400891f71ca0c1c172f8860430abdeb6e613f4.json
+  s_d507f15b9d0636::t_cbd006bde04700 1-15
+.sqlx/query-a407a501188cb2d69a088253c8b587bccea48b3a4113087ca860f28bd93abff2.json
+  s_d507f15b9d0636::t_443680b1f0e116 1-15
+.sqlx/query-a4fdd202bfac62ef2757ca9b5c01b59c5b945447374aac0548d1b59c0b6207ce.json
+  s_d507f15b9d0636::t_c28d2d4485a6cc 1-15
+.sqlx/query-a6d58153893a60036d1c080611968a30a05aee312a2353e842e35375b12a2081.json
+  s_d507f15b9d0636::t_993e78099c37ee 1-22
+.sqlx/query-a75d00c31b85a79bf9ced8e1e51b9f9dbf1f500a70ea306b2abe1367aa7a6a59.json
+  s_d507f15b9d0636::t_0bd7a8aa050061 1-64
+.sqlx/query-a85e73e29329fdb613ca20775c16217666df834b958db7ed62ac851231f5027e.json
+  s_d507f15b9d0636::t_43cc9068d2f9e0 1-22
+.sqlx/query-a876846f9f921dc1003264120295c12ceb3c6522795dcf4551bbaaf477326b0e.json
+  s_d507f15b9d0636::t_07aa7d939889ed 1-26
+.sqlx/query-a8b18fa9a6c78346944a75082aa49738420b3ab5d7d0c20c90f7b88062f7dd45.json
+  s_d507f15b9d0636::t_deae22638be3c5 1-19
+.sqlx/query-ab30aabfc7e3a986b32fa6a2ff85f9113ebf12b69a240bd1b6cfb12c9bafe1e8.json
+  s_d507f15b9d0636::t_954cc8230c7eca 1-25
+.sqlx/query-b9b0418e01fdba73b312e27aee3c03bc887921d793894c922a8c3a8c63548fc3.json
+  s_d507f15b9d0636::t_4d4559d5203e25 1-12
+.sqlx/query-ba3b97f7ec599dc7996b880fd11a59b351ccb6922d26d987b67350164cb762f6.json
+  s_d507f15b9d0636::t_eea4c520c95ce8 1-12
+.sqlx/query-c408eaf30b26e78ac45646f05358f0fee8f3fd78a6eb2491f1b45314330860f6.json
+  s_d507f15b9d0636::t_66960429ed66fc 1-15
+.sqlx/query-c759014637d74ab53166369e82c0f27fc1176edcf80450915386ca330de9bba2.json
+  s_d507f15b9d0636::t_3106e39e65fb24 1-17
+.sqlx/query-c7dc2ef89b713e0478068804c82294435efe753848105822665686f119e9b3a5.json
+  s_d507f15b9d0636::t_ed4f2fa5166138 1-33
+.sqlx/query-ccc66dde2fdb225e870c9651be47a90a29502e6f75f19d13e78c5e0ebf64c35c.json
+  s_d507f15b9d0636::t_68faecd910111b 1-65
+.sqlx/query-cd0ee2fe4a6a80586c8dce65e5e0b7d93ee445ba686092bcbfbb9bcb52e72596.json
+  s_d507f15b9d0636::t_3df3ee0d05d210 1-44
+.sqlx/query-ce8f55c0a3155deeabfcefe8194d80042f39690c052c639b941b0abff9a02f54.json
+  s_d507f15b9d0636::t_03d2628314a473 1-77
+.sqlx/query-cf5f6f3627efec461e38fa7a955c43ee39dfd80a48d749a69a03eb751f9e5dd8.json
+  s_d507f15b9d0636::t_7af788eb61a28b 1-16
+.sqlx/query-d772e481837d40e648e7b88ab993fec138dc867aabac7166b0e6d55d3acad000.json
+  s_d507f15b9d0636::t_507ac27fe4a91e 1-80
+.sqlx/query-dc343fa6f2b426b7521c2970391686a08d27e807967132f24339ad3117ecd2d2.json
+  s_d507f15b9d0636::t_eb31888fc0b8ed 1-31
+.sqlx/query-de882da8face93a25093952021451a43e804edd680984e2007a90176242588ca.json
+  s_d507f15b9d0636::t_047128293d3a3f 1-19
+.sqlx/query-e1c875ab35eb0d60f06c2eb804328c7852e875ce88baf7e6b2262d84b75af2fc.json
+  s_d507f15b9d0636::t_7bc338fcb6d503 1-79
+.sqlx/query-e3eac5a85690d519be75eff8c3b492425d214df4441f8b9fef832500dbd9aab0.json
+  s_d507f15b9d0636::t_3cf77389339e51 1-26
+.sqlx/query-ea047b814c251346f2f62fd005e77312294d2979508d4b3eeeb84207a380b065.json
+  s_d507f15b9d0636::t_03c95f77507f7a 1-55
+.sqlx/query-ea4841521d3ea8b33a9bdd783fa1df48807510ca6f6cfc098e233691b1bdbe2b.json
+  s_d507f15b9d0636::t_2fd1d8fae65ce6 1-81
+.sqlx/query-eb69786c2bd3d7b90ad78261a99c8f2657c814afa37858a485e63a7d4bb04963.json
+  s_d507f15b9d0636::t_18e4d8e46e18a5 1-45
+.sqlx/query-eb69db5a402b29244db75929f32e739b13f3a9195eee10df26bcaeb48e608a53.json
+  s_d507f15b9d0636::t_713fceb7cc5132 1-15
+.sqlx/query-ef156f845cf8919d19669bd4da5745f92299f66e4ecb885dc48a34382c4cbc65.json
+  s_d507f15b9d0636::t_aacd27d8157ae8 1-22
+.sqlx/query-f15b3c00d375591a961b994f02b5667a4cb214c859b727a3fb7195d8a3a34665.json
+  s_d507f15b9d0636::t_d277886f78ceba 1-78
+.sqlx/query-f5d7eaa06c991d3dd153516061cd65d7573a7956e7ceace1c1d0ab720328c648.json
+  s_d507f15b9d0636::t_10cd9304974cd7 1-148
+.sqlx/query-f67f5ab58d020188a806700c7972b066f9944102d3e4a8ed295e38e5b8ec1c38.json
+  s_d507f15b9d0636::t_c603915ebdca39 1-17
+.sqlx/query-f76cf7283057373ca22f55e966851fc0187f715dba1862cf900f4133066ab0c7.json
+  s_d507f15b9d0636::t_1a0c94dbfd760f 1-16
+.sqlx/query-f80c31f02f3298939c2ff834f6f60a7eb0d520d5f97f160f7d1fef4eb78c4aa8.json
+  s_d507f15b9d0636::t_b2600a2c8be825 1-15
+.sqlx/query-fae73b4ed6f3f7e6b2fb777a62dd8be2948c588b9360193c48c70dc2421cf82b.json
+  s_d507f15b9d0636::t_60f2e50fe64a4c 1-16
+.sqlx/query-fd09f0d5c1737634a8a4820a1beee3a5fdf9d87a6ed10e30ab383e4f281fe249.json
+  s_d507f15b9d0636::t_79cb6225437eb2 1-30
+Cargo.lock
+  s_d507f15b9d0636::t_446b689eb292ed 1012,2129-2151,11950-12004,14080,14082,19830-19835,21371-21382,22304,22307,22309-22311,22323,25394,25494
+crates/imap_engine/CLAUDE.md
+  s_d507f15b9d0636::t_31da70e778274c 1
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_d507f15b9d0636::t_3a47a30127db9f 322-324,331-356,840-844,879-887,989-991
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_d507f15b9d0636::t_8a72b38407fdea 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b31bc148cc37984a6c814d4daa0affb48fe2fca3",
+  "prompts": {},
+  "sessions": {
+    "s_d507f15b9d0636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c040451-2b19-4690-afbe-4ffbb6d36ec7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
