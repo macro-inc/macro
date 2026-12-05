@@ -511,7 +511,7 @@ fn orphan_delete(
     table: &str,
     entry: &StoredConnectionEntity,
 ) -> DeleteItemFluentBuilder {
-    let request = client
+    let mut request = client
         .delete_item()
         .table_name(table)
         .key("PK", AttributeValue::S(entry.pk.clone()))
@@ -523,28 +523,43 @@ fn orphan_delete(
             ":created_at",
             AttributeValue::N(entry.created_at.to_string()),
         );
+    if entry.gateway_id.is_none() || entry.last_ping.is_none() {
+        request = request
+            .expression_attribute_values(NULL_TYPE_VALUE, AttributeValue::S(NULL_TYPE.to_owned()));
+    }
     let (gateway_condition, request) = match &entry.gateway_id {
         Some(gateway) => (
-            "#gateway_id = :gateway_id",
+            "#gateway_id = :gateway_id".to_owned(),
             request
                 .expression_attribute_values(":gateway_id", AttributeValue::S(gateway.0.clone())),
         ),
-        None => ("attribute_not_exists(#gateway_id)", request),
+        None => (unset("#gateway_id"), request),
     };
     let (ping_condition, request) = match entry.last_ping {
         Some(last_ping) => (
-            "#last_ping = :last_ping",
+            "#last_ping = :last_ping".to_owned(),
             request.expression_attribute_values(
                 ":last_ping",
                 AttributeValue::N(last_ping.to_string()),
             ),
         ),
-        None => ("attribute_not_exists(#last_ping)", request),
+        None => (unset("#last_ping"), request),
     };
     request.condition_expression(format!(
         "{gateway_condition} AND #created_at = :created_at AND {ping_condition}"
     ))
 }
+
+/// A condition that `name` holds no value: absent, or stored as NULL, as
+/// `serde_dynamo` writes a `None` field without `skip_serializing_if` (a new
+/// row's `last_ping`). `attribute_not_exists` alone fails on a NULL.
+fn unset(name: &str) -> String {
+    format!("(attribute_not_exists({name}) OR attribute_type({name}, {NULL_TYPE_VALUE}))")
+}
+
+/// The DynamoDB type name of NULL, and the placeholder that carries it.
+const NULL_TYPE: &str = "NULL";
+const NULL_TYPE_VALUE: &str = ":null_type";
 
 /// The attribute naming the gateway instance that wrote a row.
 const GATEWAY_ID_ATTRIBUTE: &str = "gateway_id";

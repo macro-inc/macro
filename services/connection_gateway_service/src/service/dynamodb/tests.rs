@@ -276,12 +276,35 @@ fn an_orphan_delete_applies_only_to_the_row_as_it_was_read() {
 }
 
 #[test]
-fn an_orphan_delete_of_a_row_read_without_a_gateway_or_ping_requires_both_still_absent() {
+fn an_orphan_delete_of_a_row_never_pinged_matches_the_null_a_new_row_stores() {
+    let entry = orphaned_entry(Some("dead"), None);
+    let stored: HashMap<String, AttributeValue> = serde_dynamo::to_item(entry.clone()).unwrap();
+    assert_eq!(
+        stored["last_ping"],
+        AttributeValue::Null(true),
+        "a row is written with its missing ping as NULL, not without the attribute"
+    );
+
+    let (condition, values) = orphan_delete_condition(&entry);
+
+    assert_eq!(
+        condition,
+        "#gateway_id = :gateway_id AND #created_at = :created_at \
+         AND (attribute_not_exists(#last_ping) OR attribute_type(#last_ping, :null_type))"
+    );
+    assert_eq!(values[":null_type"], AttributeValue::S("NULL".to_owned()));
+}
+
+#[test]
+fn an_orphan_delete_of_a_row_read_without_a_gateway_or_ping_requires_both_still_unset() {
     let (condition, values) = orphan_delete_condition(&orphaned_entry(None, None));
 
     assert_eq!(
         condition,
-        "attribute_not_exists(#gateway_id) AND #created_at = :created_at AND attribute_not_exists(#last_ping)"
+        "(attribute_not_exists(#gateway_id) OR attribute_type(#gateway_id, :null_type)) \
+         AND #created_at = :created_at \
+         AND (attribute_not_exists(#last_ping) OR attribute_type(#last_ping, :null_type))"
     );
-    assert_eq!(values.len(), 1);
+    assert_eq!(values.len(), 2);
+    assert_eq!(values[":null_type"], AttributeValue::S("NULL".to_owned()));
 }
