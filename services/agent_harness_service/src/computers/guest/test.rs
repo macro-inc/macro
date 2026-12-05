@@ -15,7 +15,9 @@ use teammate_guest_protocol::command::{
     Capability, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };
 use teammate_guest_protocol::frame::{Build, HomeStatus, PROTOCOL_VERSION, Progress};
-use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeUpdateProgress};
+use teammate_guest_protocol::runtime::{
+    GuestRuntimeOutcome, RuntimeRefusal, RuntimeUpdateProgress,
+};
 use tokio_tungstenite::tungstenite;
 use uuid::Uuid;
 
@@ -552,7 +554,7 @@ async fn a_forwarded_command_reaches_the_guest_and_its_outcome_is_recorded_then_
     );
 
     let outcome = GuestOutcome::Runtime(RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::Applied,
+        result: GuestRuntimeOutcome::Applied {},
         from: None,
     });
     client
@@ -766,7 +768,9 @@ async fn an_applied_first_install_is_recorded_as_the_computers_release() {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let refusing = GuestCommandService::new(
         AnsweredCommands {
-            outcome: finished(GuestRuntimeOutcome::Refused),
+            outcome: finished(GuestRuntimeOutcome::Refused {
+                reason: RuntimeRefusal::AgentRunning,
+            }),
             sent: Arc::clone(&sent),
         },
         FakeBus::default(),
@@ -777,7 +781,7 @@ async fn an_applied_first_install_is_recorded_as_the_computers_release() {
 
     let applying = GuestCommandService::new(
         AnsweredCommands {
-            outcome: finished(GuestRuntimeOutcome::Applied),
+            outcome: finished(GuestRuntimeOutcome::Applied {}),
             sent: Arc::clone(&sent),
         },
         FakeBus::default(),

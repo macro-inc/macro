@@ -131,9 +131,10 @@ impl crate::runtime_update::GuestRuntimeUpdate for FakeFleet {
             release.await.unwrap();
         }
         Ok(crate::runtime_update::GuestRuntimeUpdateReport {
-            outcome: self
+            result: self
                 .runtime_outcome
-                .unwrap_or(crate::runtime_update::RuntimeUpdateOutcome::Applied),
+                .unwrap_or(crate::runtime_update::RuntimeUpdateOutcome::Applied)
+                .into(),
             from_version,
         })
     }

@@ -379,11 +379,11 @@ async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
     );
 
     let applied = GuestOutcome::Runtime(RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::Applied,
+        result: GuestRuntimeOutcome::Applied {},
         from: Some("c".repeat(40)),
     });
     let rolled_back = GuestOutcome::Runtime(RuntimeOutcome::Finished {
-        result: GuestRuntimeOutcome::RolledBack,
+        result: GuestRuntimeOutcome::RolledBack {},
         from: None,
     });
     let first = guests

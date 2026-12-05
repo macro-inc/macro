@@ -57,7 +57,7 @@ use hosted_runtimes_core::release_channel::{
     ReleaseChannel, ReleaseChannelError, RuntimeMajor,
 };
 use hosted_runtimes_core::runtime_update::{
-    RuntimeBundle, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
+    RuntimeBundle, RuntimeRefusal, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
 use hosted_runtimes_core::service::{Clock, ComputerError};
 
@@ -368,6 +368,8 @@ pub struct UpdateView {
 pub struct OutcomeView {
     /// `None` while it is pending.
     pub outcome: Option<RuntimeUpdateOutcome>,
+    /// Why the guest refused it, when it did.
+    pub refusal: Option<RuntimeRefusal>,
 }
 
 /// A refused or failed request.
@@ -700,6 +702,9 @@ where
     Updates: RuntimeUpdateAdmin,
     Auth: MacroAuthorizationService,
 {
-    let outcome = state.updates.outcome(id).await?;
-    Ok(Json(OutcomeView { outcome }))
+    let result = state.updates.outcome(id).await?;
+    Ok(Json(OutcomeView {
+        outcome: result.map(|result| result.outcome),
+        refusal: result.and_then(|result| result.refusal),
+    }))
 }

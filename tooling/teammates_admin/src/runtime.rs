@@ -233,16 +233,6 @@ async fn desired(control_plane: &ControlPlane) -> Result<Option<DesiredRuntime>,
     }
 }
 
-async fn status(
-    control_plane: &ControlPlane,
-    id: Uuid,
-) -> Result<Option<RuntimeUpdateOutcome>, Failure> {
-    match runtime(control_plane, RuntimeCommand::Status { id }).await? {
-        RuntimeOutcome::Status { result, .. } => Ok(result),
-        other => Err(unexpected(&other)),
-    }
-}
-
 fn unexpected(outcome: &RuntimeOutcome) -> Failure {
     Failure::failed(format!(
         "the harness answered another command's outcome: {outcome:?}"
@@ -284,10 +274,17 @@ pub fn human(outcome: &RuntimeOutcome) -> String {
             "not recorded: the computer is not a running agent teammate's, or something else holds it"
                 .to_owned()
         }
-        RuntimeOutcome::Status { id, result } => format!(
-            "runtime update {id}: {}",
-            result.as_ref().map_or("pending", |result| result.as_ref())
-        ),
+        RuntimeOutcome::Status {
+            id,
+            result,
+            refusal,
+        } => {
+            let result = result.as_ref().map_or("pending", |result| result.as_ref());
+            match refusal {
+                Some(refusal) => format!("runtime update {id}: {result} ({})", refusal.as_ref()),
+                None => format!("runtime update {id}: {result}"),
+            }
+        }
     }
 }
 
@@ -295,14 +292,12 @@ pub fn human(outcome: &RuntimeOutcome) -> String {
 async fn wait_for(control_plane: &ControlPlane, id: Uuid, context: Context) -> Outcome {
     let deadline = tokio::time::Instant::now() + WAIT_LIMIT;
     loop {
-        if let Some(result) = status(control_plane, id).await? {
-            context.print(
-                &RuntimeOutcome::Status {
-                    id,
-                    result: Some(result),
-                },
-                human,
-            )?;
+        let outcome = runtime(control_plane, RuntimeCommand::Status { id }).await?;
+        let RuntimeOutcome::Status { result, .. } = outcome else {
+            return Err(unexpected(&outcome));
+        };
+        if let Some(result) = result {
+            context.print(&outcome, human)?;
             return match result {
                 RuntimeUpdateOutcome::Applied => Ok(()),
                 RuntimeUpdateOutcome::Refused
