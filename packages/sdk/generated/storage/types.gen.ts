@@ -8999,14 +8999,50 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */
@@ -21562,9 +21598,9 @@ export type SetCompanyHiddenRequest = {
      * soft-hides every contact under it (`crm_contacts.hidden = true`).
      * Contact rows and `crm_contact_sources` are preserved across the
      * cycle, so un-hide is a true reverse. Setting to `false`
-     * un-hides the company and soft-restores its contacts;
-     * `email_sync` is left untouched and the team must re-enable it
-     * explicitly.
+     * un-hides the company and soft-restores its contacts. Email sync resumes
+     * unless a company domain is team-blocked, and consent-aware history
+     * backfill is queued in the same transaction.
      */
     hidden: boolean;
 };
@@ -29796,6 +29832,33 @@ export type GetCallParticipantsResponses = {
 };
 
 export type GetCallParticipantsResponse = GetCallParticipantsResponses[keyof GetCallParticipantsResponses];
+
+export type GetCallSharePermissionsData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/permissions';
+};
+
+export type GetCallSharePermissionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallSharePermissionsError = GetCallSharePermissionsErrors[keyof GetCallSharePermissionsErrors];
+
+export type GetCallSharePermissionsResponses = {
+    200: SharePermissionV2;
+};
+
+export type GetCallSharePermissionsResponse = GetCallSharePermissionsResponses[keyof GetCallSharePermissionsResponses];
 
 export type GetCallRecordingData = {
     body?: never;

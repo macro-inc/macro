@@ -3989,6 +3989,77 @@
         }
       }
     },
+    "/call/record/{call_id}/permissions": {
+      "get": {
+        "tags": ["call::inbound::axum_router::share_permissions"],
+        "summary": "Read all saved channel, link, and team grants for a call's share menu.",
+        "operationId": "get_call_share_permissions",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "description": "Call ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharePermissionV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/record/{call_id}/recording": {
       "get": {
         "tags": ["call::inbound::axum_router"],
@@ -9580,7 +9651,7 @@
     "/crm/companies/{company_id}/hidden": {
       "put": {
         "tags": ["crm::inbound::axum_router::set_company_hidden"],
-        "summary": "Toggle `hidden` on a CRM company. Hiding also disables\n`email_sync` and soft-hides every contact under the company.\nUn-hide restores contact visibility only; `email_sync` is left\nuntouched (the team must re-enable it explicitly). Contact rows\nand contact sources survive the cycle.",
+        "summary": "Toggle `hidden` on a CRM company. Hiding also disables\n`email_sync` and soft-hides every contact under the company.\nUn-hide restores contacts and enables email sync unless a company domain\nis team-blocked, queuing consent-aware history backfill in the same\ntransaction. Contact rows and contact sources survive the cycle.",
         "operationId": "set_company_hidden",
         "parameters": [
           {
@@ -48840,20 +48911,65 @@
           },
           {
             "type": "object",
-            "description": "Changes a chart's type (the chart must be `editable` in the outline).",
+            "description": "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close).",
             "required": ["slide", "shape", "kind", "op"],
             "properties": {
               "grouping": {
                 "type": ["string", "null"],
-                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
               },
               "kind": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`."
+                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
               },
               "op": {
                 "type": "string",
                 "enum": ["setChartType"]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              },
+              "style": {
+                "type": ["string", "null"],
+                "description": "Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine.",
+            "required": ["slide", "shape", "series", "kind", "op"],
+            "properties": {
+              "grouping": {
+                "type": ["string", "null"],
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted)."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`bar`, `column`, `line`, or `area`."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setSeriesChartType"]
+              },
+              "secondaryAxis": {
+                "type": ["boolean", "null"],
+                "description": "On the secondary axis (kept when omitted)."
+              },
+              "series": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The series' index in the outline's `series`.",
+                "minimum": 0
               },
               "shape": {
                 "type": "integer",
@@ -68975,7 +69091,7 @@
         "properties": {
           "hidden": {
             "type": "boolean",
-            "description": "New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts;\n`email_sync` is left untouched and the team must re-enable it\nexplicitly."
+            "description": "New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts. Email sync resumes\nunless a company domain is team-blocked, and consent-aware history\nbackfill is queued in the same transaction."
           }
         }
       },

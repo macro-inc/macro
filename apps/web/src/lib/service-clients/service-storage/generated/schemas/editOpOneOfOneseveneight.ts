@@ -4,20 +4,36 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { EditOpOneOfOneseveneightName } from './editOpOneOfOneseveneightName';
+import type { EditOpOneOfOneseveneightFit } from './editOpOneOfOneseveneightFit';
 import type { EditOpOneOfOneseveneightOp } from './editOpOneOfOneseveneightOp';
-import type { ThemeColor } from './themeColor';
+import type { GeometryPath } from './geometryPath';
 
 /**
- * Recolors the deck: sets theme color slots in every slide master's
-theme, so everything that uses theme colors (most text, shapes,
-charts, and tables) follows. Omitted slots keep their color.
+ * Replaces a shape's outline with custom geometry (PowerPoint's Edit
+Points; a preset shape becomes a freeform). Fill, outline, effects,
+text, rotation, and flips stay. Works on drawn shapes, text boxes,
+placeholders, and pictures (it reshapes their crop outline). The
+text area keeps its place on the slide.
  */
 export type EditOpOneOfOneseveneight = {
-  /** Slots to set. */
-  colors: ThemeColor[];
-  /** New name of the color scheme. */
-  name?: EditOpOneOfOneseveneightName;
+  /** When true (the default when omitted or null), the shape's box is
+moved and resized to the paths' bounds so the outline stays
+exactly where it is drawn on the slide, as PowerPoint does after
+Edit Points; points may then lie outside the current box. When
+false, the box stays and the paths are drawn in it as given
+(resizing the shape later stretches them). */
+  fit?: EditOpOneOfOneseveneightFit;
   op: EditOpOneOfOneseveneightOp;
+  /** The outline's paths, in shape-local points (see `PathCommand`). */
+  paths: GeometryPath[];
+  /**
+   * Shape id.
+   * @minimum 0
+   */
+  shape: number;
+  /**
+   * Slide id.
+   * @minimum 0
+   */
+  slide: number;
 };

@@ -60,6 +60,7 @@ import {
   AnimationTags,
 } from '../components/animation-pane';
 import {
+  CHART_CHOICES,
   ChartDataEditor,
   ChartDesignTab,
   ChartGallery,
@@ -2045,6 +2046,7 @@ export function PptxEditor() {
 
   const chartInsertMenu = (close: () => void) => (
     <ChartGallery
+      groups={CHART_CHOICES}
       onPick={(choice) => {
         close();
         fireAndForget(

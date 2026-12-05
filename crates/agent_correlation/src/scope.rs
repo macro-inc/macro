@@ -255,6 +255,8 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/search"),
     ("POST", "/search/simple"),
     ("POST", "/scheduled-actions/check"),
+    ("POST", "/scheduled-actions/{id}/runs/usage"),
+    ("POST", "/scheduled-actions/usage"),
     ("POST", "/unfurl/bulk"),
     ("POST", "/calendar-events/preview"),
     ("POST", "/call/record/preview"),

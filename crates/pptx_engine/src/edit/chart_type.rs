@@ -1,12 +1,17 @@
-//! `setChartType`: rebuilds a chart's plot element as another chart type.
+//! `setChartType` and `setSeriesChartType`: rebuild a chart's plots as other
+//! chart types.
 //!
-//! The plot element (`c:barChart`, `c:lineChart`...) is replaced by one of
+//! A plot element (`c:barChart`, `c:scatterChart`...) is replaced by one of
 //! the target type that takes over the old series, converted to the target's
-//! series schema, and the plot's data labels. Bar, line, and area plots get
-//! a category/value axis pair (reused when the plot area has one); pies and
-//! doughnuts have none. New charts build their plot through the same code.
+//! series schema and roles (categories and values become x and y values for
+//! scatter and bubble charts, and back), and the plot's data labels. Each
+//! type gets the axes it is drawn against, reused (and converted between
+//! category and value axes) where the plot area has them. New charts build
+//! their plot through the same code.
 
-use super::chart::{AXES, SER_ORDER, child_val, import_chart_fragment};
+use super::chart::{
+    self, AXES, CHART_ORDER, DLBLS_ORDER, SER_ORDER, child_val, import_chart_fragment,
+};
 use super::xmlutil::{FILL_NAMES, LN_ORDER, SP_PR_ORDER, replace_fill};
 use crate::error::{Error, Result};
 use crate::xml::{NodeId, Ns, XmlDoc};
@@ -26,6 +31,16 @@ pub(crate) enum Kind {
     Doughnut,
     /// Filled areas.
     Area,
+    /// Points at x and y values.
+    Scatter,
+    /// Scatter points sized by a third value.
+    Bubble,
+    /// Values on spokes around a center.
+    Radar,
+    /// High, low, and close (and open) prices per category.
+    Stock,
+    /// A surface over categories and series.
+    Surface,
 }
 
 /// How a plot combines its series.
@@ -41,8 +56,65 @@ pub(crate) enum Grouping {
     Standard,
 }
 
+/// How a scatter chart draws its series.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScatterStyle {
+    /// Markers only.
+    Marker,
+    /// Straight lines with markers.
+    LineMarker,
+    /// Straight lines.
+    Line,
+    /// Smooth lines with markers.
+    SmoothMarker,
+    /// Smooth lines.
+    Smooth,
+}
+
+/// How a radar chart draws its series.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RadarStyle {
+    /// Lines.
+    Standard,
+    /// Lines with markers.
+    Marker,
+    /// Filled areas.
+    Filled,
+}
+
+/// The variant of a chart type that has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Style {
+    /// The type has no variants.
+    Plain,
+    /// A scatter chart's lines and markers.
+    Scatter(ScatterStyle),
+    /// A radar chart's lines, markers, or fill.
+    Radar(RadarStyle),
+    /// A surface chart: wireframe or filled, 3-D or seen from above (contour).
+    Surface {
+        /// Only the grid lines are drawn.
+        wireframe: bool,
+        /// Drawn in perspective rather than from above.
+        three_d: bool,
+    },
+}
+
+/// The axes a chart type is drawn against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Axes {
+    /// None (pies and doughnuts).
+    None,
+    /// A category and a value axis.
+    CategoryValue,
+    /// Two value axes, x and y.
+    ValueValue,
+    /// A category, a value, and a series axis.
+    CategoryValueSeries,
+}
+
 impl Kind {
-    /// Parses a kind name (`bar`, `column`, `line`, `pie`, `doughnut`, `area`).
+    /// Parses a kind name.
     pub(crate) fn parse(name: &str) -> Result<Kind> {
         Ok(match name {
             "bar" => Kind::Bar,
@@ -51,16 +123,21 @@ impl Kind {
             "pie" => Kind::Pie,
             "doughnut" => Kind::Doughnut,
             "area" => Kind::Area,
+            "scatter" => Kind::Scatter,
+            "bubble" => Kind::Bubble,
+            "radar" => Kind::Radar,
+            "stock" => Kind::Stock,
+            "surface" => Kind::Surface,
             other => {
                 return Err(Error::InvalidEdit(format!(
-                    "unknown chart type `{other}` (use bar, column, line, pie, doughnut, or area)"
+                    "unknown chart type `{other}` (use bar, column, line, pie, doughnut, area, scatter, bubble, radar, stock, or surface)"
                 )));
             }
         })
     }
 
     /// The kind of an existing plot element, if the editor produces it.
-    fn of_plot(doc: &XmlDoc, plot: NodeId) -> Option<Kind> {
+    pub(crate) fn of_plot(doc: &XmlDoc, plot: NodeId) -> Option<Kind> {
         Some(match doc.local(plot) {
             "barChart" | "bar3DChart" if child_val(doc, plot, "barDir") == Some("bar") => Kind::Bar,
             "barChart" | "bar3DChart" => Kind::Column,
@@ -68,33 +145,49 @@ impl Kind {
             "pieChart" | "pie3DChart" => Kind::Pie,
             "doughnutChart" => Kind::Doughnut,
             "areaChart" | "area3DChart" => Kind::Area,
+            "scatterChart" => Kind::Scatter,
+            "bubbleChart" => Kind::Bubble,
+            "radarChart" => Kind::Radar,
+            "stockChart" => Kind::Stock,
+            "surfaceChart" | "surface3DChart" => Kind::Surface,
             _ => return None,
         })
     }
 
-    /// The plot element name.
-    fn element(self) -> &'static str {
+    /// Whether new charts (`addShape`) can be this kind: their workbook is
+    /// laid out as categories and one column per series.
+    pub(crate) fn is_basic(self) -> bool {
+        matches!(
+            self,
+            Kind::Bar | Kind::Column | Kind::Line | Kind::Pie | Kind::Doughnut | Kind::Area
+        )
+    }
+
+    /// Whether the kind can share a chart with others as a combination.
+    pub(crate) fn combines(self) -> bool {
+        matches!(self, Kind::Bar | Kind::Column | Kind::Line | Kind::Area)
+    }
+
+    fn axes(self) -> Axes {
         match self {
-            Kind::Bar | Kind::Column => "barChart",
-            Kind::Line => "lineChart",
-            Kind::Pie => "pieChart",
-            Kind::Doughnut => "doughnutChart",
-            Kind::Area => "areaChart",
+            Kind::Pie | Kind::Doughnut => Axes::None,
+            Kind::Scatter | Kind::Bubble => Axes::ValueValue,
+            Kind::Surface => Axes::CategoryValueSeries,
+            _ => Axes::CategoryValue,
         }
     }
 
-    /// Whether the plot is drawn against a category and a value axis.
-    fn has_axes(self) -> bool {
-        !matches!(self, Kind::Pie | Kind::Doughnut)
+    fn has_grouping(self) -> bool {
+        matches!(self, Kind::Bar | Kind::Column | Kind::Line | Kind::Area)
     }
 
     fn is_bar(self) -> bool {
         matches!(self, Kind::Bar | Kind::Column)
     }
 
-    /// Whether series are colored by their line.
-    pub(crate) fn is_line(self) -> bool {
-        self == Kind::Line
+    /// Whether series hold x and y values (`c:xVal`, `c:yVal`).
+    fn is_xy(self) -> bool {
+        matches!(self, Kind::Scatter | Kind::Bubble)
     }
 
     /// Whether points (rather than series) get the automatic colors.
@@ -121,7 +214,7 @@ impl Kind {
                 "shape",
                 "extLst",
             ],
-            Kind::Line => &[
+            Kind::Line | Kind::Stock => &[
                 "idx",
                 "order",
                 "tx",
@@ -162,6 +255,41 @@ impl Kind {
                 "val",
                 "extLst",
             ],
+            Kind::Scatter => &[
+                "idx",
+                "order",
+                "tx",
+                "spPr",
+                "marker",
+                "dPt",
+                "dLbls",
+                "trendline",
+                "errBars",
+                "xVal",
+                "yVal",
+                "smooth",
+                "extLst",
+            ],
+            Kind::Bubble => &[
+                "idx",
+                "order",
+                "tx",
+                "spPr",
+                "invertIfNegative",
+                "dPt",
+                "dLbls",
+                "trendline",
+                "errBars",
+                "xVal",
+                "yVal",
+                "bubbleSize",
+                "bubble3D",
+                "extLst",
+            ],
+            Kind::Radar => &[
+                "idx", "order", "tx", "spPr", "marker", "dPt", "dLbls", "cat", "val", "extLst",
+            ],
+            Kind::Surface => &["idx", "order", "tx", "spPr", "cat", "val", "extLst"],
         }
     }
 }
@@ -205,19 +333,72 @@ impl Grouping {
     }
 }
 
+impl Style {
+    /// Parses `kind`'s style name; without one, the kind's default.
+    fn parse(kind: Kind, name: Option<&str>) -> Result<Style> {
+        let style = match (kind, name) {
+            (Kind::Scatter, None | Some("marker")) => Style::Scatter(ScatterStyle::Marker),
+            (Kind::Scatter, Some("lineMarker")) => Style::Scatter(ScatterStyle::LineMarker),
+            (Kind::Scatter, Some("line")) => Style::Scatter(ScatterStyle::Line),
+            (Kind::Scatter, Some("smoothMarker")) => Style::Scatter(ScatterStyle::SmoothMarker),
+            (Kind::Scatter, Some("smooth")) => Style::Scatter(ScatterStyle::Smooth),
+            (Kind::Radar, None | Some("standard")) => Style::Radar(RadarStyle::Standard),
+            (Kind::Radar, Some("marker")) => Style::Radar(RadarStyle::Marker),
+            (Kind::Radar, Some("filled")) => Style::Radar(RadarStyle::Filled),
+            (Kind::Surface, None | Some("3d")) => Style::Surface {
+                wireframe: false,
+                three_d: true,
+            },
+            (Kind::Surface, Some("wireframe3d")) => Style::Surface {
+                wireframe: true,
+                three_d: true,
+            },
+            (Kind::Surface, Some("contour")) => Style::Surface {
+                wireframe: false,
+                three_d: false,
+            },
+            (Kind::Surface, Some("wireframeContour")) => Style::Surface {
+                wireframe: true,
+                three_d: false,
+            },
+            (_, None) => Style::Plain,
+            (_, Some(other)) => {
+                let options = match kind {
+                    Kind::Scatter => "marker, lineMarker, line, smoothMarker, or smooth",
+                    Kind::Radar => "standard, marker, or filled",
+                    Kind::Surface => "3d, wireframe3d, contour, or wireframeContour",
+                    _ => "none: this chart type has no styles",
+                };
+                return Err(Error::InvalidEdit(format!(
+                    "unknown chart style `{other}` (use {options})"
+                )));
+            }
+        };
+        Ok(style)
+    }
+}
+
 /// The type a plot is rebuilt as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Target {
     /// Chart type.
     pub kind: Kind,
-    /// Series arrangement (ignored by pies and doughnuts).
+    /// Series arrangement (used by bar, line, and area plots).
     pub grouping: Grouping,
+    /// The type's variant (scatter, radar, and surface charts).
+    pub style: Style,
 }
 
 impl Target {
-    /// The target for `kind` and `grouping`; without a grouping, the plot's
-    /// `current` one (when the new kind supports it) or the kind's default.
-    pub(crate) fn new(kind: &str, grouping: Option<&str>, current: Option<&str>) -> Result<Target> {
+    /// The target for `kind`, `grouping`, and `style`; without a grouping,
+    /// the plot's `current` one (when the new kind supports it) or the kind's
+    /// default.
+    pub(crate) fn new(
+        kind: &str,
+        grouping: Option<&str>,
+        style: Option<&str>,
+        current: Option<&str>,
+    ) -> Result<Target> {
         let kind = Kind::parse(kind)?;
         let grouping = match grouping {
             Some(g) => Grouping::parse(g)?,
@@ -228,8 +409,44 @@ impl Target {
         Ok(Target {
             kind,
             grouping: grouping.for_kind(kind),
+            style: Style::parse(kind, style)?,
         })
     }
+
+    /// Whether series take their color from their line (not their fill).
+    pub(crate) fn colors_line(self) -> bool {
+        match self.kind {
+            Kind::Line | Kind::Scatter | Kind::Stock => true,
+            Kind::Radar => self.style != Style::Radar(RadarStyle::Filled),
+            _ => false,
+        }
+    }
+
+    /// The plot element name.
+    fn element(self) -> &'static str {
+        match self.kind {
+            Kind::Bar | Kind::Column => "barChart",
+            Kind::Line => "lineChart",
+            Kind::Pie => "pieChart",
+            Kind::Doughnut => "doughnutChart",
+            Kind::Area => "areaChart",
+            Kind::Scatter => "scatterChart",
+            Kind::Bubble => "bubbleChart",
+            Kind::Radar => "radarChart",
+            Kind::Stock => "stockChart",
+            Kind::Surface => match self.style {
+                Style::Surface { three_d: true, .. } => "surface3DChart",
+                _ => "surfaceChart",
+            },
+        }
+    }
+}
+
+/// A series a rebuilt plot takes over.
+struct CarriedSeries {
+    node: NodeId,
+    /// Whether its plot colored it by its line (`None` for a new series).
+    colored_by_line: Option<bool>,
 }
 
 /// What a rebuilt plot keeps from the plot it replaces.
@@ -237,7 +454,7 @@ impl Target {
 struct Carried {
     kind: Option<Kind>,
     grouping: Option<String>,
-    series: Vec<NodeId>,
+    series: Vec<CarriedSeries>,
     labels: Option<NodeId>,
     gap_width: Option<String>,
     overlap: Option<String>,
@@ -249,21 +466,32 @@ struct Carried {
 impl Carried {
     fn take(doc: &XmlDoc, plot: NodeId) -> Carried {
         let val = |name: &str| child_val(doc, plot, name).map(str::to_owned);
+        let colored_by_line = Some(chart::colors_line(doc, plot));
         Carried {
             kind: Kind::of_plot(doc, plot),
             grouping: val("grouping"),
-            series: doc.children_named(plot, Ns::C, "ser").collect(),
+            series: doc
+                .children_named(plot, Ns::C, "ser")
+                .map(|node| CarriedSeries {
+                    node,
+                    colored_by_line,
+                })
+                .collect(),
             labels: doc.child(plot, Ns::C, "dLbls"),
             gap_width: val("gapWidth"),
             overlap: val("overlap"),
             first_slice: val("firstSliceAng"),
             hole_size: val("holeSize"),
-            ax_ids: doc
-                .children_named(plot, Ns::C, "axId")
-                .filter_map(|a| doc.attr_i64(a, "val"))
-                .collect(),
+            ax_ids: plot_axis_ids(doc, plot),
         }
     }
+}
+
+/// The `c:axId`s of a plot.
+fn plot_axis_ids(doc: &XmlDoc, plot: NodeId) -> Vec<i64> {
+    doc.children_named(plot, Ns::C, "axId")
+        .filter_map(|a| doc.attr_i64(a, "val"))
+        .collect()
 }
 
 /// Creates `<c:{local} val="{val}"/>`.
@@ -273,12 +501,43 @@ fn val_element(doc: &mut XmlDoc, local: &str, val: &str) -> NodeId {
     el
 }
 
-/// Removes data label positions: each chart type allows different ones.
-fn strip_label_positions(doc: &mut XmlDoc, labels: NodeId) {
-    doc.remove_children_named(labels, Ns::C, "dLblPos");
+/// What a data label shows besides a percentage.
+const LABEL_CONTENTS: &[&str] = &["showVal", "showCatName", "showSerName", "showBubbleSize"];
+
+/// Fits a `c:dLbls` (and its per-point `c:dLbl`s) to `to`, as PowerPoint
+/// does on a type change: positions are dropped (each type allows different
+/// ones), and off a pie or doughnut a percentage becomes the value, its
+/// percent number format and the leader lines go.
+fn fit_labels(doc: &mut XmlDoc, labels: NodeId, to: Kind) {
     let per_point: Vec<NodeId> = doc.children_named(labels, Ns::C, "dLbl").collect();
-    for l in per_point {
+    for l in std::iter::once(labels).chain(per_point) {
         doc.remove_children_named(l, Ns::C, "dLblPos");
+        if to.varies_colors() {
+            continue;
+        }
+        let on = |doc: &XmlDoc, name: &str| {
+            doc.child(l, Ns::C, name)
+                .and_then(|c| doc.attr(c, "val"))
+                .is_some_and(|v| v == "1" || v == "true")
+        };
+        if on(doc, "showPercent") {
+            if let Some(p) = doc.child(l, Ns::C, "showPercent") {
+                doc.set_attr(p, "val", "0");
+            }
+            if !LABEL_CONTENTS.iter().any(|&n| on(doc, n)) {
+                let val = doc.ensure_child(l, Ns::C, "showVal", DLBLS_ORDER);
+                doc.set_attr(val, "val", "1");
+            }
+            let percent_format = doc
+                .child(l, Ns::C, "numFmt")
+                .and_then(|f| doc.attr(f, "formatCode"))
+                .is_some_and(|code| code.contains('%'));
+            if percent_format {
+                doc.remove_children_named(l, Ns::C, "numFmt");
+            }
+        }
+        doc.remove_children_named(l, Ns::C, "showLeaderLines");
+        doc.remove_children_named(l, Ns::C, "leaderLines");
     }
 }
 
@@ -338,8 +597,77 @@ fn fill_from_line(doc: &mut XmlDoc, ser: NodeId) {
     doc.detach(ln);
 }
 
-/// Converts a series to the schema and look of `to`.
-fn convert_series(doc: &mut XmlDoc, ser: NodeId, from: Option<Kind>, to: Kind) -> Result<()> {
+/// Renames a series' data elements to `to`'s roles: categories and values
+/// are a scatter or bubble series' x and y values.
+fn convert_roles(doc: &mut XmlDoc, ser: NodeId, to: Kind) {
+    let renames = if to.is_xy() {
+        [("cat", "xVal"), ("val", "yVal")]
+    } else {
+        [("xVal", "cat"), ("yVal", "val")]
+    };
+    for (from, into) in renames {
+        if let Some(el) = doc.child(ser, Ns::C, from) {
+            doc.rename(el, into);
+        }
+    }
+}
+
+/// Sets a line-drawn series' marker: none, or the automatic one.
+fn set_marker(doc: &mut XmlDoc, ser: NodeId, shown: bool) -> Result<()> {
+    match (doc.child(ser, Ns::C, "marker"), shown) {
+        (None, false) => {
+            let marker =
+                import_chart_fragment(doc, "<c:marker><c:symbol val=\"none\"/></c:marker>")?;
+            doc.insert_in_order(ser, marker, SER_ORDER);
+        }
+        (Some(m), true) => {
+            let hidden = doc
+                .child(m, Ns::C, "symbol")
+                .and_then(|s| doc.attr(s, "val"))
+                == Some("none");
+            if hidden {
+                doc.detach(m);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Sets a series' `c:smooth`.
+fn set_smooth(doc: &mut XmlDoc, ser: NodeId, smooth: bool) {
+    let el = doc.ensure_child(ser, Ns::C, "smooth", SER_ORDER);
+    doc.set_attr(el, "val", if smooth { "1" } else { "0" });
+}
+
+/// Hides (or shows again) a series' connecting line.
+fn set_line_hidden(doc: &mut XmlDoc, ser: NodeId, hidden: bool) {
+    let sp_pr = doc.ensure_child(ser, Ns::C, "spPr", SER_ORDER);
+    let ln = doc.ensure_child(sp_pr, Ns::A, "ln", SP_PR_ORDER);
+    let has_no_fill = doc.child(ln, Ns::A, "noFill").is_some();
+    if hidden && !has_no_fill {
+        if doc.attr(ln, "w").is_none() {
+            doc.set_attr(ln, "w", "25400");
+        }
+        let fill = doc.create_element(Ns::A, "noFill");
+        replace_fill(doc, ln, fill, LN_ORDER);
+    } else if !hidden && has_no_fill {
+        doc.remove_children_named(ln, Ns::A, "noFill");
+    }
+}
+
+/// Converts a series to the schema and look of `target`; `from_line` says
+/// whether it was colored by its line.
+fn convert_series(
+    doc: &mut XmlDoc,
+    ser: NodeId,
+    from_line: Option<bool>,
+    target: Target,
+    position: usize,
+    count: usize,
+) -> Result<()> {
+    let to = target.kind;
+    convert_roles(doc, ser, to);
     let allowed = to.series_children();
     let doomed: Vec<NodeId> = doc
         .children(ser)
@@ -356,38 +684,68 @@ fn convert_series(doc: &mut XmlDoc, ser: NodeId, from: Option<Kind>, to: Kind) -
         }
     }
     if let Some(labels) = doc.child(ser, Ns::C, "dLbls") {
-        strip_label_positions(doc, labels);
+        fit_labels(doc, labels, to);
     }
-    if let Some(from) = from {
-        match (from.is_line(), to.is_line()) {
+    if let Some(from_line) = from_line {
+        match (from_line, target.colors_line()) {
             (false, true) => line_from_fill(doc, ser),
             (true, false) => fill_from_line(doc, ser),
             _ => {}
         }
     }
-    match to {
-        Kind::Bar | Kind::Column if doc.child(ser, Ns::C, "invertIfNegative").is_none() => {
+    match (to, target.style) {
+        (Kind::Bar | Kind::Column | Kind::Bubble, _)
+            if doc.child(ser, Ns::C, "invertIfNegative").is_none() =>
+        {
             let el = val_element(doc, "invertIfNegative", "0");
             doc.insert_in_order(ser, el, SER_ORDER);
         }
-        Kind::Line => {
+        (Kind::Line, _) => {
             if doc.child(ser, Ns::C, "marker").is_none() {
-                let marker =
-                    import_chart_fragment(doc, "<c:marker><c:symbol val=\"none\"/></c:marker>")?;
-                doc.insert_in_order(ser, marker, SER_ORDER);
+                set_marker(doc, ser, false)?;
             }
             if doc.child(ser, Ns::C, "smooth").is_none() {
-                let el = val_element(doc, "smooth", "0");
-                doc.insert_in_order(ser, el, SER_ORDER);
+                set_smooth(doc, ser, false);
             }
+        }
+        (Kind::Scatter, Style::Scatter(style)) => {
+            let markers = matches!(
+                style,
+                ScatterStyle::Marker | ScatterStyle::LineMarker | ScatterStyle::SmoothMarker
+            );
+            set_marker(doc, ser, markers)?;
+            set_line_hidden(doc, ser, style == ScatterStyle::Marker);
+            set_smooth(
+                doc,
+                ser,
+                matches!(style, ScatterStyle::Smooth | ScatterStyle::SmoothMarker),
+            );
+        }
+        (Kind::Radar, Style::Radar(style)) => {
+            set_marker(doc, ser, style == RadarStyle::Marker)?;
+        }
+        (Kind::Stock, _) => {
+            // Prices are drawn by the high-low lines (and up-down bars);
+            // the close shows as a dash.
+            set_line_hidden(doc, ser, true);
+            doc.remove_children_named(ser, Ns::C, "marker");
+            let close = position + 1 == count;
+            let marker = if close {
+                "<c:marker><c:symbol val=\"dash\"/><c:size val=\"7\"/></c:marker>"
+            } else {
+                "<c:marker><c:symbol val=\"none\"/></c:marker>"
+            };
+            let marker = import_chart_fragment(doc, marker)?;
+            doc.insert_in_order(ser, marker, SER_ORDER);
+            set_smooth(doc, ser, false);
         }
         _ => {}
     }
     Ok(())
 }
 
-/// Two axis ids no element of the chart uses yet.
-fn fresh_axis_ids(doc: &XmlDoc) -> (i64, i64) {
+/// Axis ids no element of the chart uses yet.
+fn fresh_ids<const N: usize>(doc: &XmlDoc) -> [i64; N] {
     let taken: std::collections::HashSet<i64> = doc
         .descendants(doc.root())
         .into_iter()
@@ -395,27 +753,44 @@ fn fresh_axis_ids(doc: &XmlDoc) -> (i64, i64) {
         .filter_map(|n| doc.attr_i64(n, "val"))
         .collect();
     let mut free = (500_000_001_i64..).filter(|id| !taken.contains(id));
-    let first = free.next().unwrap_or(500_000_001);
-    (first, free.next().unwrap_or(first + 1))
+    std::array::from_fn(|i| free.next().unwrap_or(600_000_001 + i as i64))
 }
 
-/// The XML of a new category/value axis pair.
-fn axes_xml(cat: i64, val: i64, kind: Kind) -> String {
-    let (cat_pos, val_pos) = if kind == Kind::Bar {
-        ("l", "b")
-    } else {
-        ("b", "l")
-    };
-    let between = if kind == Kind::Area {
-        "midCat"
-    } else {
-        "between"
-    };
+/// A new category axis.
+fn category_axis_xml(id: i64, crosses: i64, pos: &str, deleted: bool) -> String {
+    let deleted = u8::from(deleted);
     format!(
-        "<c:catAx><c:axId val=\"{cat}\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{cat_pos}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"1\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"{val}\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx><c:valAx><c:axId val=\"{val}\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{val_pos}\"/><c:majorGridlines/><c:numFmt formatCode=\"General\" sourceLinked=\"1\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"{cat}\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"{between}\"/></c:valAx>"
+        "<c:catAx><c:axId val=\"{id}\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"{deleted}\"/><c:axPos val=\"{pos}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"1\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"{crosses}\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>"
     )
 }
 
+/// A new value axis; `secondary` ones cross at the maximum, without gridlines.
+fn value_axis_xml(id: i64, crosses: i64, pos: &str, between: &str, secondary: bool) -> String {
+    let (grid, cross) = if secondary {
+        ("", "max")
+    } else {
+        ("<c:majorGridlines/>", "autoZero")
+    };
+    format!(
+        "<c:valAx><c:axId val=\"{id}\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{pos}\"/>{grid}<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"{crosses}\"/><c:crosses val=\"{cross}\"/><c:crossBetween val=\"{between}\"/></c:valAx>"
+    )
+}
+
+/// A new series axis (3-D surfaces).
+fn series_axis_xml(id: i64, crosses: i64) -> String {
+    format!(
+        "<c:serAx><c:axId val=\"{id}\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"{crosses}\"/><c:crosses val=\"autoZero\"/></c:serAx>"
+    )
+}
+
+/// How a value axis meets the category axis: between categories for bars,
+/// lines, and the like, at them for areas and x/y charts.
+fn crosses_between(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Area | Kind::Scatter | Kind::Bubble => "midCat",
+        _ => "between",
+    }
+}
 /// The `c:axId` value of an axis element.
 fn axis_id(doc: &XmlDoc, axis: NodeId) -> Option<i64> {
     doc.child(axis, Ns::C, "axId")
@@ -437,13 +812,114 @@ fn turn_axis(doc: &mut XmlDoc, axis: NodeId) {
     doc.set_attr(pos, "val", turned);
 }
 
-/// Makes the plot area hold exactly the axes `kind` needs; returns their ids.
-fn ensure_axes(
-    doc: &mut XmlDoc,
-    area: NodeId,
-    old_ids: &[i64],
-    kind: Kind,
-) -> Result<Option<(i64, i64)>> {
+/// Children an axis keeps when it turns between a category and a value axis.
+const SHARED_AXIS_CHILDREN: &[&str] = &[
+    "axId",
+    "scaling",
+    "delete",
+    "axPos",
+    "majorGridlines",
+    "minorGridlines",
+    "title",
+    "numFmt",
+    "majorTickMark",
+    "minorTickMark",
+    "tickLblPos",
+    "spPr",
+    "txPr",
+    "crossAx",
+    "crosses",
+    "crossesAt",
+];
+
+/// Child order of `c:catAx`.
+const CAT_AX_ORDER: &[&str] = &[
+    "axId",
+    "scaling",
+    "delete",
+    "axPos",
+    "majorGridlines",
+    "minorGridlines",
+    "title",
+    "numFmt",
+    "majorTickMark",
+    "minorTickMark",
+    "tickLblPos",
+    "spPr",
+    "txPr",
+    "crossAx",
+    "crosses",
+    "crossesAt",
+    "auto",
+    "lblAlgn",
+    "lblOffset",
+    "tickLblSkip",
+    "tickMarkSkip",
+    "noMultiLvlLbl",
+    "extLst",
+];
+
+/// Drops what only a category (or only a value) axis has.
+fn keep_shared_children(doc: &mut XmlDoc, axis: NodeId) {
+    let doomed: Vec<NodeId> = doc
+        .children(axis)
+        .filter(|&c| !SHARED_AXIS_CHILDREN.contains(&doc.local(c)))
+        .collect();
+    for d in doomed {
+        doc.detach(d);
+    }
+}
+
+/// Turns a category axis into a value axis (an x axis); returns whether it changed.
+fn to_value_axis(doc: &mut XmlDoc, axis: NodeId) -> bool {
+    if doc.local(axis) == "valAx" {
+        return false;
+    }
+    keep_shared_children(doc, axis);
+    doc.rename(axis, "valAx");
+    true
+}
+
+/// Turns a value axis into a category axis; returns whether it changed.
+fn to_category_axis(doc: &mut XmlDoc, axis: NodeId) -> bool {
+    if matches!(doc.local(axis), "catAx" | "dateAx") {
+        return false;
+    }
+    keep_shared_children(doc, axis);
+    doc.rename(axis, "catAx");
+    for (local, val) in [
+        ("auto", "1"),
+        ("lblAlgn", "ctr"),
+        ("lblOffset", "100"),
+        ("noMultiLvlLbl", "0"),
+    ] {
+        chart::set_child_val(doc, axis, local, val, CAT_AX_ORDER);
+    }
+    true
+}
+
+/// Inserts axes (`xml` holds one or more) into the plot area.
+fn insert_axes(doc: &mut XmlDoc, area: NodeId, xml: &str) -> Result<()> {
+    let wrapper = import_chart_fragment(doc, &format!("<w>{xml}</w>"))?;
+    let new_axes: Vec<NodeId> = doc.children(wrapper).collect();
+    let last_axis = doc
+        .children(area)
+        .filter(|&c| doc.ns(c) == Ns::C && AXES.contains(&doc.local(c)))
+        .last();
+    let mut previous = last_axis;
+    for a in new_axes {
+        match previous {
+            Some(p) => doc.insert_after(p, a),
+            None => doc.insert_in_order(area, a, &plot_area_order()),
+        }
+        previous = Some(a);
+    }
+    Ok(())
+}
+
+/// Makes the plot area hold exactly the axes `kind` needs (reusing those
+/// with `old_ids`); returns their ids in a plot's `c:axId` order.
+fn ensure_axes(doc: &mut XmlDoc, area: NodeId, old_ids: &[i64], kind: Kind) -> Result<Vec<i64>> {
     let axes: Vec<NodeId> = doc
         .children(area)
         .filter(|&c| doc.ns(c) == Ns::C && AXES.contains(&doc.local(c)))
@@ -453,57 +929,125 @@ fn ensure_axes(
         .copied()
         .filter(|&a| old_ids.is_empty() || axis_id(doc, a).is_some_and(|id| old_ids.contains(&id)))
         .collect();
-    let cat = candidates
+    // The axis across (categories or x values), then the values.
+    let across = candidates
         .iter()
         .copied()
-        .find(|&a| matches!(doc.local(a), "catAx" | "dateAx"));
-    let val = candidates
+        .find(|&a| matches!(doc.local(a), "catAx" | "dateAx"))
+        .or_else(|| {
+            candidates.iter().copied().find(|&a| {
+                doc.local(a) == "valAx" && matches!(child_val(doc, a, "axPos"), Some("b" | "t"))
+            })
+        });
+    let values = candidates
         .iter()
         .copied()
-        .find(|&a| doc.local(a) == "valAx");
-    let keep = match (cat, val) {
-        (Some(c), Some(v)) if kind.has_axes() => Some((c, v)),
+        .find(|&a| doc.local(a) == "valAx" && Some(a) != across);
+    let series_axis = candidates
+        .iter()
+        .copied()
+        .find(|&a| doc.local(a) == "serAx");
+    let shape = kind.axes();
+    let keep = match (across, values) {
+        (Some(c), Some(v)) if shape != Axes::None => Some((c, v)),
         _ => None,
     };
-    // A single-plot chart's other axes (3-D series axes, strays) would be unused.
+    let keep_series = series_axis.filter(|_| keep.is_some() && shape == Axes::CategoryValueSeries);
+    // A single-plot chart's other axes (secondary pairs, strays) would be unused.
     for a in axes {
-        if keep.is_none_or(|(c, v)| a != c && a != v) {
+        if keep.is_none_or(|(c, v)| a != c && a != v) && Some(a) != keep_series {
             doc.detach(a);
         }
     }
-    if !kind.has_axes() {
-        return Ok(None);
+    if shape == Axes::None {
+        return Ok(Vec::new());
     }
-    if let Some((c, v)) = keep {
-        let (Some(cat_id), Some(val_id)) = (axis_id(doc, c), axis_id(doc, v)) else {
-            return Err(Error::InvalidEdit("a chart axis has no id".into()));
-        };
-        for (axis, crosses) in [(c, val_id), (v, cat_id)] {
-            if let Some(x) = doc.child(axis, Ns::C, "crossAx") {
-                doc.set_attr(x, "val", &crosses.to_string());
+    let mut ids = match keep {
+        Some((c, v)) => {
+            let turned = match shape {
+                Axes::ValueValue => to_value_axis(doc, c),
+                _ => to_category_axis(doc, c),
+            };
+            if turned || kind.is_xy() {
+                chart::set_child_val(doc, v, "crossBetween", crosses_between(kind), VAL_AX_ORDER);
             }
+            let (Some(cat_id), Some(val_id)) = (axis_id(doc, c), axis_id(doc, v)) else {
+                return Err(Error::InvalidEdit("a chart axis has no id".into()));
+            };
+            for (axis, crosses) in [(c, val_id), (v, cat_id)] {
+                if let Some(x) = doc.child(axis, Ns::C, "crossAx") {
+                    doc.set_attr(x, "val", &crosses.to_string());
+                }
+            }
+            let horizontal = matches!(child_val(doc, c, "axPos"), Some("l" | "r"));
+            if horizontal != (kind == Kind::Bar) {
+                turn_axis(doc, c);
+                turn_axis(doc, v);
+            }
+            vec![cat_id, val_id]
         }
-        let horizontal = matches!(child_val(doc, c, "axPos"), Some("l" | "r"));
-        if horizontal != (kind == Kind::Bar) {
-            turn_axis(doc, c);
-            turn_axis(doc, v);
+        None => {
+            let [across_id, values_id] = fresh_ids::<2>(doc);
+            let (across_pos, values_pos) = if kind == Kind::Bar {
+                ("l", "b")
+            } else {
+                ("b", "l")
+            };
+            let across_xml = if shape == Axes::ValueValue {
+                value_axis_xml(across_id, values_id, across_pos, "midCat", false)
+                    .replace("<c:majorGridlines/>", "")
+            } else {
+                category_axis_xml(across_id, values_id, across_pos, false)
+            };
+            let values_xml = value_axis_xml(
+                values_id,
+                across_id,
+                values_pos,
+                crosses_between(kind),
+                false,
+            );
+            insert_axes(doc, area, &format!("{across_xml}{values_xml}"))?;
+            vec![across_id, values_id]
         }
-        return Ok(Some((cat_id, val_id)));
+    };
+    if shape == Axes::CategoryValueSeries {
+        let series_id = match keep_series.and_then(|s| axis_id(doc, s)) {
+            Some(id) => id,
+            None => {
+                let [id] = fresh_ids::<1>(doc);
+                let values_id = ids.last().copied().unwrap_or_default();
+                insert_axes(doc, area, &series_axis_xml(id, values_id))?;
+                id
+            }
+        };
+        ids.push(series_id);
     }
-    let (cat_id, val_id) = fresh_axis_ids(doc);
-    let pair = import_chart_fragment(doc, &format!("<w>{}</w>", axes_xml(cat_id, val_id, kind)))?;
-    let mut new_axes = doc.children(pair).collect::<Vec<_>>().into_iter();
-    if let Some(first) = new_axes.next() {
-        doc.insert_in_order(area, first, &plot_area_order());
-        let mut previous = first;
-        for a in new_axes {
-            doc.insert_after(previous, a);
-            previous = a;
-        }
-    }
-    Ok(Some((cat_id, val_id)))
+    Ok(ids)
 }
 
+/// Whether the axis pair `ids` is a secondary one (its value axis crosses at
+/// the maximum, on the right).
+fn is_secondary(doc: &XmlDoc, area: NodeId, ids: &[i64]) -> bool {
+    doc.children_named(area, Ns::C, "valAx")
+        .filter(|&a| axis_id(doc, a).is_some_and(|id| ids.contains(&id)))
+        .any(|a| child_val(doc, a, "crosses") == Some("max"))
+}
+
+/// Removes axes no plot is drawn against.
+fn prune_axes(doc: &mut XmlDoc, area: NodeId) {
+    let used: Vec<i64> = chart::plots(doc, area)
+        .into_iter()
+        .flat_map(|p| plot_axis_ids(doc, p))
+        .collect();
+    let unused: Vec<NodeId> = doc
+        .children(area)
+        .filter(|&c| doc.ns(c) == Ns::C && AXES.contains(&doc.local(c)))
+        .filter(|&a| axis_id(doc, a).is_none_or(|id| !used.contains(&id)))
+        .collect();
+    for a in unused {
+        doc.detach(a);
+    }
+}
 /// Child order of `c:plotArea`: layout, plots, axes, data table, formatting.
 fn plot_area_order() -> Vec<&'static str> {
     let mut order = vec![
@@ -530,26 +1074,17 @@ fn plot_area_order() -> Vec<&'static str> {
     order
 }
 
-/// Replaces plot `old` (or, with `None`, creates the plot with one empty
-/// series) by a plot of `target`'s type; returns the new plot element.
-pub(crate) fn set_plot(
-    doc: &mut XmlDoc,
-    area: NodeId,
-    old: Option<NodeId>,
-    target: Target,
-) -> Result<NodeId> {
-    let mut carried = match old {
-        Some(plot) => Carried::take(doc, plot),
-        None => Carried::default(),
-    };
-    if old.is_none() {
-        let ser =
-            import_chart_fragment(doc, "<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/></c:ser>")?;
-        carried.series.push(ser);
-    }
+/// Builds a plot element of `target`'s type over `carried`'s series (and
+/// labels), without its axes.
+fn build_plot(doc: &mut XmlDoc, target: Target, carried: &Carried) -> Result<NodeId> {
     let kind = target.kind;
-    let grouping = target.grouping.as_str();
-    let plot = doc.create_element(Ns::C, kind.element());
+    let count = carried.series.len();
+    if kind == Kind::Stock && !(3..=4).contains(&count) {
+        return Err(Error::InvalidEdit(format!(
+            "a stock chart needs 3 series (high, low, close) or 4 (open, high, low, close); this chart has {count}"
+        )));
+    }
+    let plot = doc.create_element(Ns::C, target.element());
     let mut head = Vec::new();
     if kind.is_bar() {
         head.push(val_element(
@@ -558,23 +1093,49 @@ pub(crate) fn set_plot(
             if kind == Kind::Bar { "bar" } else { "col" },
         ));
     }
-    if kind.has_axes() {
-        head.push(val_element(doc, "grouping", grouping));
+    if kind.has_grouping() {
+        head.push(val_element(doc, "grouping", target.grouping.as_str()));
     }
-    head.push(val_element(
-        doc,
-        "varyColors",
-        if kind.varies_colors() { "1" } else { "0" },
-    ));
+    match target.style {
+        Style::Scatter(style) => {
+            let smooth = matches!(style, ScatterStyle::Smooth | ScatterStyle::SmoothMarker);
+            let name = if smooth { "smoothMarker" } else { "lineMarker" };
+            head.push(val_element(doc, "scatterStyle", name));
+        }
+        Style::Radar(style) => {
+            let name = if style == RadarStyle::Filled {
+                "filled"
+            } else {
+                "marker"
+            };
+            head.push(val_element(doc, "radarStyle", name));
+        }
+        Style::Surface { wireframe, .. } => {
+            head.push(val_element(
+                doc,
+                "wireframe",
+                if wireframe { "1" } else { "0" },
+            ));
+        }
+        Style::Plain => {}
+    }
+    if !matches!(kind, Kind::Stock | Kind::Surface) {
+        head.push(val_element(
+            doc,
+            "varyColors",
+            if kind.varies_colors() { "1" } else { "0" },
+        ));
+    }
     for el in head {
         doc.append_child(plot, el);
     }
-    for &ser in &carried.series {
-        convert_series(doc, ser, carried.kind, kind)?;
-        doc.append_child(plot, ser);
+    for (i, s) in carried.series.iter().enumerate() {
+        convert_series(doc, s.node, s.colored_by_line, target, i, count)?;
+        doc.append_child(plot, s.node);
     }
-    if let Some(labels) = carried.labels {
-        strip_label_positions(doc, labels);
+    // Surfaces have no data labels.
+    if let Some(labels) = carried.labels.filter(|_| kind != Kind::Surface) {
+        fit_labels(doc, labels, kind);
         doc.append_child(plot, labels);
     }
     let was_bar = carried.kind.is_some_and(Kind::is_bar);
@@ -583,10 +1144,11 @@ pub(crate) fn set_plot(
         Kind::Bar | Kind::Column => {
             let gap = carried
                 .gap_width
+                .clone()
                 .filter(|_| was_bar)
                 .unwrap_or_else(|| "150".into());
             tail.push(val_element(doc, "gapWidth", &gap));
-            let kept_overlap = carried.overlap.filter(|_| {
+            let kept_overlap = carried.overlap.clone().filter(|_| {
                 was_bar && carried.grouping.as_deref().is_none_or(|g| g == "clustered")
             });
             match (target.grouping.stacked(), kept_overlap) {
@@ -597,20 +1159,128 @@ pub(crate) fn set_plot(
         }
         Kind::Line => tail.push(val_element(doc, "marker", "1")),
         Kind::Pie => {
-            let first = carried.first_slice.unwrap_or_else(|| "0".into());
+            let first = carried.first_slice.clone().unwrap_or_else(|| "0".into());
             tail.push(val_element(doc, "firstSliceAng", &first));
         }
         Kind::Doughnut => {
-            let first = carried.first_slice.unwrap_or_else(|| "0".into());
+            let first = carried.first_slice.clone().unwrap_or_else(|| "0".into());
             tail.push(val_element(doc, "firstSliceAng", &first));
-            let hole = carried.hole_size.unwrap_or_else(|| "50".into());
+            let hole = carried.hole_size.clone().unwrap_or_else(|| "50".into());
             tail.push(val_element(doc, "holeSize", &hole));
         }
-        Kind::Area => {}
+        Kind::Bubble => {
+            tail.push(val_element(doc, "bubbleScale", "100"));
+            tail.push(val_element(doc, "showNegBubbles", "0"));
+        }
+        Kind::Stock => {
+            tail.push(doc.create_element(Ns::C, "hiLowLines"));
+            if count == 4 {
+                tail.push(import_chart_fragment(
+                    doc,
+                    "<c:upDownBars><c:gapWidth val=\"150\"/><c:upBars/><c:downBars/></c:upDownBars>",
+                )?);
+            }
+        }
+        Kind::Area | Kind::Scatter | Kind::Radar | Kind::Surface => {}
     }
     for el in tail {
         doc.append_child(plot, el);
     }
+    Ok(plot)
+}
+
+/// Gives the chart the 3-D view a surface needs (in perspective, or from
+/// above for a contour), and drops a surface's view and walls when the
+/// chart stops being one.
+fn fit_view(doc: &mut XmlDoc, area: NodeId, target: Target, was_surface: bool) -> Result<()> {
+    let Some(element) = doc.parent(area) else {
+        return Ok(());
+    };
+    match target.style {
+        Style::Surface { three_d, .. } => {
+            let (rot_x, rot_y, perspective) = if three_d { (15, 20, 30) } else { (90, 0, 0) };
+            let view = import_chart_fragment(
+                doc,
+                &format!(
+                    "<c:view3D><c:rotX val=\"{rot_x}\"/><c:rotY val=\"{rot_y}\"/><c:rAngAx val=\"0\"/><c:perspective val=\"{perspective}\"/></c:view3D>"
+                ),
+            )?;
+            doc.remove_children_named(element, Ns::C, "view3D");
+            doc.insert_in_order(element, view, CHART_ORDER);
+        }
+        _ if was_surface => {
+            for local in ["view3D", "floor", "sideWall", "backWall"] {
+                doc.remove_children_named(element, Ns::C, local);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Replaces plot `old` (or, with `None`, creates the plot with one empty
+/// series) by a plot of `target`'s type; returns the new plot element.
+pub(crate) fn set_plot(
+    doc: &mut XmlDoc,
+    area: NodeId,
+    old: Option<NodeId>,
+    target: Target,
+) -> Result<NodeId> {
+    let carried = match old {
+        Some(plot) => Carried::take(doc, plot),
+        None => {
+            let ser = import_chart_fragment(
+                doc,
+                "<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/></c:ser>",
+            )?;
+            Carried {
+                series: vec![CarriedSeries {
+                    node: ser,
+                    colored_by_line: None,
+                }],
+                ..Carried::default()
+            }
+        }
+    };
+    replace_plot(doc, area, old, target, carried)
+}
+
+/// Rebuilds a whole chart, every plot of a combination included, as one
+/// plot of `target`'s type.
+pub(crate) fn set_chart(doc: &mut XmlDoc, area: NodeId, target: Target) -> Result<NodeId> {
+    let plots = chart::plots(doc, area);
+    // The plot drawn against the primary axes leads.
+    let Some(&lead) = plots
+        .iter()
+        .find(|&&p| !is_secondary(doc, area, &plot_axis_ids(doc, p)))
+        .or(plots.first())
+    else {
+        return Err(Error::InvalidEdit("the chart has no plot".into()));
+    };
+    let mut carried = Carried::take(doc, lead);
+    if plots.len() > 1 {
+        carried.series = chart::all_series(doc, area)
+            .into_iter()
+            .map(|node| CarriedSeries {
+                node,
+                colored_by_line: doc.parent(node).map(|p| chart::colors_line(doc, p)),
+            })
+            .collect();
+        for &p in plots.iter().filter(|&&p| p != lead) {
+            doc.detach(p);
+        }
+    }
+    replace_plot(doc, area, Some(lead), target, carried)
+}
+
+fn replace_plot(
+    doc: &mut XmlDoc,
+    area: NodeId,
+    old: Option<NodeId>,
+    target: Target,
+    carried: Carried,
+) -> Result<NodeId> {
+    let plot = build_plot(doc, target, &carried)?;
     match old {
         Some(o) => {
             doc.insert_before(o, plot);
@@ -618,21 +1288,165 @@ pub(crate) fn set_plot(
         }
         None => doc.insert_in_order(area, plot, &plot_area_order()),
     }
-    if let Some((cat, val)) = ensure_axes(doc, area, &carried.ax_ids, kind)? {
-        for id in [cat, val] {
-            let el = val_element(doc, "axId", &id.to_string());
-            doc.append_child(plot, el);
-        }
+    let ids = ensure_axes(doc, area, &carried.ax_ids, target.kind)?;
+    for id in &ids {
+        let el = val_element(doc, "axId", &id.to_string());
+        doc.append_child(plot, el);
+    }
+    if let [_, val, ..] = ids[..] {
         let was_percent = carried.grouping.as_deref() == Some("percentStacked");
         percent_format(
             doc,
             area,
             val,
-            target.grouping == Grouping::PercentStacked,
+            target.grouping == Grouping::PercentStacked && target.kind.has_grouping(),
             was_percent,
         );
     }
+    fit_view(doc, area, target, carried.kind == Some(Kind::Surface))?;
     Ok(plot)
+}
+
+/// `setSeriesChartType`: moves series `index` (in the chart's series order)
+/// into a plot of `target`'s type on the primary or `secondary` axes,
+/// creating that plot (and a secondary axis pair) when the chart has none,
+/// and removing the plot (and axes) it leaves empty. `grouping_given` says
+/// whether `target.grouping` was asked for, or may follow an existing plot.
+pub(crate) fn set_series_plot(
+    doc: &mut XmlDoc,
+    area: NodeId,
+    index: usize,
+    target: Target,
+    grouping_given: bool,
+    secondary: Option<bool>,
+) -> Result<()> {
+    if !target.kind.combines() {
+        return Err(Error::InvalidEdit(
+            "a series can become a bar, column, line, or area series".into(),
+        ));
+    }
+    let plots = chart::plots(doc, area);
+    if let Some(&other) = plots
+        .iter()
+        .find(|&&p| !Kind::of_plot(doc, p).is_some_and(Kind::combines))
+    {
+        return Err(Error::InvalidEdit(format!(
+            "only bar, column, line, and area charts combine; this chart has a `{}` plot",
+            doc.local(other)
+        )));
+    }
+    let series = chart::all_series(doc, area);
+    let ser = *series.get(index).ok_or_else(|| {
+        Error::InvalidEdit(format!(
+            "the chart has {} series; there is no series {index}",
+            series.len()
+        ))
+    })?;
+    let from = doc
+        .parent(ser)
+        .ok_or_else(|| Error::InvalidEdit("the series is detached".into()))?;
+    let from_ids = plot_axis_ids(doc, from);
+    let on_secondary = is_secondary(doc, area, &from_ids);
+    let secondary = secondary.unwrap_or(on_secondary);
+    let pair = if secondary == on_secondary {
+        from_ids.clone()
+    } else {
+        let existing = plots
+            .iter()
+            .map(|&p| plot_axis_ids(doc, p))
+            .find(|ids| is_secondary(doc, area, ids) == secondary);
+        match existing {
+            Some(ids) => ids,
+            None => {
+                let [across, values] = fresh_ids::<2>(doc);
+                let xml = if secondary {
+                    category_axis_xml(across, values, "b", true)
+                        + &value_axis_xml(values, across, "r", "between", true)
+                } else {
+                    category_axis_xml(across, values, "b", false)
+                        + &value_axis_xml(values, across, "l", "between", false)
+                };
+                insert_axes(doc, area, &xml)?;
+                vec![across, values]
+            }
+        }
+    };
+    let into = plots.iter().copied().find(|&p| {
+        plot_axis_ids(doc, p) == pair
+            && Kind::of_plot(doc, p) == Some(target.kind)
+            && (!grouping_given || child_val(doc, p, "grouping") == Some(target.grouping.as_str()))
+    });
+    if into == Some(from) {
+        return Ok(());
+    }
+    let from_line = Some(chart::colors_line(doc, from));
+    match into {
+        Some(plot) => {
+            let grouping = child_val(doc, plot, "grouping")
+                .and_then(|g| Grouping::parse(g).ok())
+                .unwrap_or(target.grouping);
+            let joined = Target { grouping, ..target };
+            let last = doc.children_named(plot, Ns::C, "ser").last();
+            doc.detach(ser);
+            convert_series(doc, ser, from_line, joined, 0, 1)?;
+            match last {
+                Some(l) => doc.insert_after(l, ser),
+                None => doc.append_child(plot, ser),
+            }
+        }
+        None => {
+            let carried = Carried {
+                kind: Kind::of_plot(doc, from),
+                series: vec![CarriedSeries {
+                    node: ser,
+                    colored_by_line: from_line,
+                }],
+                ..Carried::default()
+            };
+            doc.detach(ser);
+            let plot = build_plot(doc, target, &carried)?;
+            doc.insert_after(from, plot);
+            for id in &pair {
+                let el = val_element(doc, "axId", &id.to_string());
+                doc.append_child(plot, el);
+            }
+        }
+    }
+    if doc.children_named(from, Ns::C, "ser").next().is_none() {
+        doc.detach(from);
+    }
+    prune_axes(doc, area);
+    promote_lone_secondary(doc, area);
+    Ok(())
+}
+
+/// When every series has moved to the secondary axes, they become the
+/// primary ones: categories shown, values on the left with gridlines.
+fn promote_lone_secondary(doc: &mut XmlDoc, area: NodeId) {
+    let plots = chart::plots(doc, area);
+    let all_secondary = !plots.is_empty()
+        && plots
+            .iter()
+            .all(|&p| is_secondary(doc, area, &plot_axis_ids(doc, p)));
+    if !all_secondary {
+        return;
+    }
+    let axes: Vec<NodeId> = doc
+        .children(area)
+        .filter(|&c| doc.ns(c) == Ns::C && AXES.contains(&doc.local(c)))
+        .collect();
+    for axis in axes {
+        if doc.local(axis) == "valAx" {
+            chart::set_child_val(doc, axis, "axPos", "l", VAL_AX_ORDER);
+            chart::set_child_val(doc, axis, "crosses", "autoZero", VAL_AX_ORDER);
+            if doc.child(axis, Ns::C, "majorGridlines").is_none() {
+                let grid = doc.create_element(Ns::C, "majorGridlines");
+                doc.insert_in_order(axis, grid, VAL_AX_ORDER);
+            }
+        } else {
+            chart::set_child_val(doc, axis, "delete", "0", CAT_AX_ORDER);
+        }
+    }
 }
 
 /// Child order of `c:valAx`.

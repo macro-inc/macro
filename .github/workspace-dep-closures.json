@@ -573,6 +573,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -1076,6 +1077,7 @@
       "crates/email",
       "crates/email_api_client",
       "crates/email_db_client",
+      "crates/email_reply_writer",
       "crates/email_service_client",
       "crates/email_utils",
       "crates/email_validator",
@@ -1231,6 +1233,7 @@
       "crates/task_dedup",
       "crates/team_agents",
       "crates/teammate_billing",
+      "crates/teammate_guest_protocol",
       "crates/teammate_work_log",
       "crates/teammates_control",
       "crates/teams",
@@ -1450,6 +1453,7 @@
       "crates/system_skills",
       "crates/task_date_firings",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -2445,6 +2449,7 @@
       "crates/system_skills",
       "crates/task_date_firings",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -2657,6 +2662,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -2845,6 +2851,7 @@
       "crates/system_status",
       "crates/task_dedup",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
@@ -3166,6 +3173,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -3335,6 +3343,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -3509,6 +3518,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -4130,6 +4140,7 @@
       "crates/system_skills",
       "crates/task_date_firings",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -4728,6 +4739,7 @@
       "crates/system_properties",
       "crates/system_skills",
       "crates/task_dedup",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/trigger_context",
       "crates/user_events",
@@ -5216,6 +5228,7 @@
       "crates/task_date_firings",
       "crates/task_dedup",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -5228,8 +5241,7 @@
       "crates/workspace-hack"
     ],
     "computer_id": [
-      "crates/computer_id",
-      "crates/workspace-hack"
+      "crates/computer_id"
     ],
     "computer_screen": [
       "crates/computer_id",
@@ -5240,8 +5252,7 @@
       "crates/workspace-hack"
     ],
     "computer_types": [
-      "crates/computer_types",
-      "crates/workspace-hack"
+      "crates/computer_types"
     ],
     "computer_wake_client": [
       "crates/computer_wake_client",
@@ -6199,6 +6210,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -6682,6 +6694,7 @@
       "crates/task_dedup",
       "crates/task_templates",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/time_tracking",
       "crates/trigger_context",
@@ -7299,6 +7312,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -7535,6 +7549,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -7782,6 +7797,105 @@
       "crates/workspace-hack",
       "services/email_refresh_service"
     ],
+    "email_reply_writer": [
+      "crates/activity",
+      "crates/agent",
+      "crates/agent_correlation",
+      "crates/ai_billing",
+      "crates/ai_toolset",
+      "crates/ai_usage",
+      "crates/analytics_client",
+      "crates/attachment",
+      "crates/authentication_service_client",
+      "crates/bot_id",
+      "crates/bot_token",
+      "crates/broadcast",
+      "crates/channel_sender",
+      "crates/channels",
+      "crates/connection_gateway_client",
+      "crates/connection_gateway_models",
+      "crates/contacts",
+      "crates/cowlike",
+      "crates/database_env_vars",
+      "crates/document_sub_type",
+      "crates/email_reply_writer",
+      "crates/email_utils",
+      "crates/entity_access",
+      "crates/entity_access_db_utils",
+      "crates/entity_mutation",
+      "crates/entity_registry/entity_registry",
+      "crates/entity_registry/entity_registry_db_utils",
+      "crates/entity_registry/shared_entity_registry",
+      "crates/feature_flags",
+      "crates/filter_ast",
+      "crates/frecency",
+      "crates/genai_telemetry",
+      "crates/generic_email_domains",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/harnessd_protocol",
+      "crates/initiative",
+      "crates/invite_email",
+      "crates/ip_extractor",
+      "crates/item_filters",
+      "crates/kafka_util",
+      "crates/last_online_tracker",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_aws_config",
+      "crates/macro_db_client",
+      "crates/macro_entrypoint",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_event_broker",
+      "crates/macro_event_topics",
+      "crates/macro_service_urls",
+      "crates/macro_tower_layers",
+      "crates/macro_user_id",
+      "crates/macro_uuid",
+      "crates/media_shape",
+      "crates/mention_utils",
+      "crates/messages",
+      "crates/model",
+      "crates/model-entity",
+      "crates/model-error-response",
+      "crates/model_file_type",
+      "crates/model_notifications",
+      "crates/model_owner",
+      "crates/model_user",
+      "crates/models_bulk_upload",
+      "crates/models_dcs",
+      "crates/models_email",
+      "crates/models_entity_access_management",
+      "crates/models_opensearch",
+      "crates/models_pagination",
+      "crates/models_permissions",
+      "crates/models_properties",
+      "crates/models_sfs",
+      "crates/models_team",
+      "crates/non_empty",
+      "crates/notification",
+      "crates/notification_state",
+      "crates/password_events",
+      "crates/pg_conflict_retry",
+      "crates/prompt",
+      "crates/properties",
+      "crates/rate_limit",
+      "crates/remote_env_var",
+      "crates/roles_and_permissions",
+      "crates/s3_key",
+      "crates/share_permission_db_utils",
+      "crates/single_flight",
+      "crates/sqs_client",
+      "crates/sqs_worker",
+      "crates/static_file_service_client",
+      "crates/subsequence_match",
+      "crates/system_properties",
+      "crates/teams",
+      "crates/user_events",
+      "crates/user_quota",
+      "crates/workspace-hack"
+    ],
     "email_scheduled_handler": [
       "crates/activity",
       "crates/agent",
@@ -7896,6 +8010,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -8027,6 +8142,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",
@@ -8147,6 +8263,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -9627,6 +9744,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -9795,6 +9913,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -9914,6 +10033,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -10081,6 +10201,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -10249,6 +10370,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -10417,6 +10539,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -10632,6 +10755,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -10991,6 +11115,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -11316,6 +11441,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -11457,6 +11583,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/user_api_key",
       "crates/user_events",
@@ -11626,6 +11753,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -11795,6 +11923,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/work_feed",
@@ -11914,6 +12043,7 @@
       "crates/prompt",
       "crates/remote_env_var",
       "crates/single_flight",
+      "crates/teammate_guest_protocol",
       "crates/workspace-hack"
     ],
     "image_generation": [
@@ -14027,6 +14157,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -14154,6 +14285,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -14494,6 +14626,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -14736,6 +14869,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -14894,8 +15028,7 @@
       "crates/workspace-hack"
     ],
     "pairing_id": [
-      "crates/pairing_id",
-      "crates/workspace-hack"
+      "crates/pairing_id"
     ],
     "password_events": [
       "crates/agent_correlation",
@@ -15508,6 +15641,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -16010,6 +16144,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -16175,6 +16310,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack",
@@ -16314,6 +16450,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -16438,6 +16575,7 @@
       "crates/system_properties",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -16858,6 +16996,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -17288,6 +17427,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -17433,6 +17573,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -17573,6 +17714,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -17726,6 +17868,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -18194,6 +18337,7 @@
       "crates/teams",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/workspace-hack"
@@ -18647,6 +18791,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teams",
       "crates/user_api_key",
       "crates/user_events",
@@ -18673,6 +18818,9 @@
       "crates/teammate_billing",
       "crates/user_api_key",
       "crates/workspace-hack"
+    ],
+    "teammate_guest_protocol": [
+      "crates/teammate_guest_protocol"
     ],
     "teammate_work_log": [
       "crates/cowlike",
@@ -18788,6 +18936,7 @@
       "crates/subsequence_match",
       "crates/system_properties",
       "crates/team_agents",
+      "crates/teammate_guest_protocol",
       "crates/teammates_control",
       "crates/teams",
       "crates/user_api_key",
@@ -18845,6 +18994,7 @@
       "crates/prompt",
       "crates/remote_env_var",
       "crates/single_flight",
+      "crates/teammate_guest_protocol",
       "crates/teammates_control",
       "crates/workspace-hack"
     ],
@@ -19940,6 +20090,7 @@
       "crates/time_tracking",
       "crates/trigger_context",
       "crates/unfurl",
+      "crates/upstream_error",
       "crates/user_events",
       "crates/user_quota",
       "crates/work_feed",

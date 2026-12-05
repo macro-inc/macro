@@ -7,15 +7,21 @@
 import type { EditOpOneOfOnetwothreeOp } from './editOpOneOfOnetwothreeOp';
 
 /**
- * Changes a slide's layout. Placeholders are matched to the new layout's
-placeholders by type and index and take their position; placeholders
-without a match stay where they are. Content is kept, and the new
-layout's other placeholders are added empty.
+ * Pastes shapes copied with `copyShapes` (from this or another
+presentation) on top of a slide, with fresh ids, offset by (dx, dy)
+points. Pictures, media, charts, and links come along. Theme colors,
+theme fonts, and style references take this presentation's theme
+(PowerPoint's "Use Destination Theme"). The new top-level shape ids are
+reported in the result, back to front.
  */
 export type EditOpOneOfOnetwothree = {
-  /** Layout name (e.g. "Title Only"), as listed in the deck's layouts. */
-  layout: string;
+  /** Horizontal offset in points. */
+  dx?: number;
+  /** Vertical offset in points. */
+  dy?: number;
   op: EditOpOneOfOnetwothreeOp;
+  /** The clipboard payload JSON returned by `copyShapes`. */
+  payload: string;
   /**
    * Slide id.
    * @minimum 0
