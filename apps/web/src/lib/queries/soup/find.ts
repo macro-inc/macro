@@ -346,7 +346,7 @@ const snapshotOf = (state: PagerState): ListFindSnapshot | undefined =>
       source: 'server' as const,
       loadedOnlyKinds: grouped.loadedOnlyKinds,
     }))
-    .exhaustive();
+    .exhaustive(() => undefined);
 
 /**
  * The pages of one term over a Soup list's own query: from the cache, a
@@ -450,7 +450,7 @@ async function readPage(
       };
       return { ...grouped, bins };
     })
-    .exhaustive();
+    .exhaustive(async () => state);
 }
 
 const collectFlatPage = (

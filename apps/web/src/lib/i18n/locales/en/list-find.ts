@@ -6,7 +6,10 @@ export default {
   matchesMore: { one: '{{count}}+ match', other: '{{count}}+ matches' },
   positionMore: '{{index}} of {{count}}+',
   noMatchesYet: 'No matches yet',
-  loadingRows: { one: 'Loading {{count}} row…', other: 'Loading {{count}} rows…' },
+  loadingRows: {
+    one: 'Loading {{count}} row…',
+    other: 'Loading {{count}} rows…',
+  },
   loadingPages: 'Loading the list…',
   noMatches: 'No matches',
   reading: 'Finding…',
