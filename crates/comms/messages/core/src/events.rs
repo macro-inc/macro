@@ -13,6 +13,8 @@ use macro_event_topics::MacroMessagesTopic;
 use super::models::{Message, MessageParent, SimpleMention};
 use channel_sender::ChannelSender;
 use chrono::{DateTime, Utc};
+#[cfg(feature = "broker")]
+use macro_event_broker_core::access::EventAccess;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -368,4 +370,43 @@ pub struct MessageReactionRemovedMetadata {
     pub emoji: String,
     /// When the removal was published, just after it committed.
     pub removed_at: DateTime<Utc>,
+}
+
+#[cfg(feature = "broker")]
+impl EventAccess for MessageTopicEvent {
+    type PublicPayload = Self;
+
+    fn access(
+        &self,
+    ) -> Result<
+        macro_event_broker_core::access::Access<'_, Self::PublicPayload>,
+        macro_event_broker_core::access::AccessError,
+    > {
+        use macro_event_broker_core::access::{Access, Audience, EntityRef, PublicEvent, Stage};
+        use std::borrow::Cow;
+
+        // The entity is the message's parent: access and `ids` filters are by
+        // the channel or document that owns the conversation.
+        let (name, parent) = match self {
+            Self::Posted(metadata) => ("message.posted", &metadata.parent),
+            Self::Patched(metadata) => ("message.patched", &metadata.parent),
+            Self::Deleted(metadata) => ("message.deleted", &metadata.parent),
+            Self::Mentioned(metadata) => ("message.mentioned", &metadata.parent),
+            Self::AttachmentCreated(metadata) => ("message.attachment_created", &metadata.parent),
+            Self::AttachmentRemoved(metadata) => ("message.attachment_removed", &metadata.parent),
+            Self::ReactionAdded(metadata) => ("message.reaction_added", &metadata.parent),
+            Self::ReactionRemoved(metadata) => ("message.reaction_removed", &metadata.parent),
+        };
+        let entity_id = parent.entity_id();
+        Ok(Access::Public(PublicEvent {
+            name,
+            entity: EntityRef::new(parent.access_entity_type(), entity_id.clone()),
+            audience: Audience::Entity {
+                entity_type: parent.access_entity_type(),
+                entity_id,
+            },
+            stage: Stage::Stable,
+            payload: Cow::Borrowed(self),
+        }))
+    }
 }

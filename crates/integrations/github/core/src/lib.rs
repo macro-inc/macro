@@ -11,6 +11,9 @@
 //!
 //! Domain layer: models, ports (trait interfaces), and service implementation.
 
+/// Who receives GitHub App deliveries outside Macro.
+pub mod events;
+
 pub mod models;
 
 pub mod ports;

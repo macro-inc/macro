@@ -12,8 +12,11 @@ pub mod ports;
 pub mod service;
 
 pub use models::{
-    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitKeyBuilder,
-    RateLimitResult, TokenBucketConfig, TokenBucketResult,
+    ConcurrencyLease, ConcurrencyLimitConfig, RateLimitCheckResult, RateLimitConfig,
+    RateLimitExceeded, RateLimitKey, RateLimitKeyBuilder, RateLimitResult, TokenBucketConfig,
+    TokenBucketResult,
 };
-pub use ports::{RateBudgetPort, RateLimitPort, RateLimitService, TokenBucketPort};
+pub use ports::{
+    ConcurrencyLimitPort, RateBudgetPort, RateLimitPort, RateLimitService, TokenBucketPort,
+};
 pub use service::RateLimitServiceImpl;

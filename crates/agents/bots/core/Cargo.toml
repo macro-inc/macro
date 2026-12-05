@@ -20,7 +20,7 @@ harnesses_core = { workspace = true }
 hex = { workspace = true }
 macro_event_broker_core = { workspace = true }
 macro_event_topics = { workspace = true }
-macro_user_id = { workspace = true }
+macro_user_id = { workspace = true, features = ["schema"] }
 messages_core = {workspace = true, default-features = true, features = ["schema"]}
 mockall = { workspace = true, optional = true }
 rand = { workspace = true }

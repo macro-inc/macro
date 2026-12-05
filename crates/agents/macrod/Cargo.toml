@@ -71,7 +71,6 @@ messages_core = {workspace = true, features = ["broker"], default-features = fal
 agent_trigger_core = {workspace = true, default-features = false}
 harnesses_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
-webhook_core = {workspace = true, default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
 agent_runtime_protocol_outbound = {workspace = true, default-features = true}
@@ -105,6 +104,8 @@ zip = { workspace = true }
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
+# Wire-compatibility test only: the daemon itself must not link the stream's adapters.
+event_stream_core = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }

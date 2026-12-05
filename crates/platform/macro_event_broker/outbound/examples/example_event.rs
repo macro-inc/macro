@@ -1,3 +1,8 @@
+use macro_event_broker_core::access::EventAccess;
+use macro_event_broker_core::{
+    Event, EventBrokerError, EventPublisher, GlobalSpawner, MacroEvent, MacroEventBroker,
+    MacroEventBrokerService, TopicEvent,
+};
 use macro_event_topics::{MacroExampleTopic, Topic};
 use serde::{Deserialize, Serialize};
 use {
@@ -60,6 +65,21 @@ impl TopicEvent for ExampleTopicEvent {
     type Topic = MacroExampleTopic;
 
     const SCHEMA_VERSION: u8 = 1;
+}
+
+impl EventAccess for ExampleTopicEvent {
+    type PublicPayload = macro_event_broker_core::access::Unexposed;
+
+    fn access(
+        &self,
+    ) -> Result<
+        macro_event_broker_core::access::Access<'_, Self::PublicPayload>,
+        macro_event_broker_core::access::AccessError,
+    > {
+        Ok(macro_event_broker_core::access::Access::Internal {
+            reason: "broker example topic",
+        })
+    }
 }
 
 /// Publishable event for [`MacroExampleTopic`].

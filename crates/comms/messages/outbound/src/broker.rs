@@ -1,12 +1,12 @@
 //! Broker envelopes and publication for committed message facts.
 
-use macro_event_broker_core::MacroEvent;
+pub use messages_core::events::MessageTopicEvent;
 use messages_core::events::{
     MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
     MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
     MessageReactionAddedMetadata, MessageReactionRemovedMetadata,
 };
-#[cfg(test)]
+use macro_event_broker_core::{Event, MacroEvent};
 use uuid::Uuid;
 
 #[cfg(test)]

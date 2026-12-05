@@ -481,12 +481,11 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest(
             "/webhook",
-            webhook_inbound::axum_router::webhook_router(state.webhook_state.clone()).merge(
-                webhook_inbound::stream_router::webhook_stream_router(
-                    state.sse_stream_state.clone(),
-                ),
-            ),
+            webhook_inbound::axum_router::webhook_router(state.webhook_state.clone()),
         )
+        .merge(event_stream_inbound::stream_router::event_stream_router(
+            state.sse_stream_state.clone(),
+        ))
         .nest(
             "/crm",
             crm_inbound::axum_router::crm_router(state.crm_state.clone())

@@ -5,6 +5,9 @@
 //! agent-session adapters are `soup_realtime_outbound`. No composition root;
 //! starts no tasks.
 
+/// Who receives realtime Soup events outside Macro.
+pub mod events;
+
 /// Versioned output message models.
 pub mod models;
 

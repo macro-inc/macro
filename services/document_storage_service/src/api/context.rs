@@ -131,72 +131,11 @@ use {
     agent_session_core::search::AgentSessionSearchMetadataServiceImpl,
     agent_session_outbound::postgres::PgAgentSessionRepo,
 };
-use {
-    databases_inbound::axum_router::DatabasesRouterState,
-    databases_outbound::gateway_event_publisher::GatewayTableEventPublisher,
-    databases_outbound::wiring::PgDatabasesService,
-};
-use {
-    folder_core::service::ProjectServiceImpl, folder_inbound::axum_router::ProjectRouterState,
-    folder_outbound::DynamoBulkUploadAdapter, folder_outbound::PgProjectRepo,
-    folder_outbound::S3ProjectUploadAdapter, folder_outbound::ShaCountAdapter,
-    folder_outbound::SqsProjectSearchIndexer,
-};
-use {
-    foreign_entity_core::service::ForeignEntityServiceImpl,
-    foreign_entity_inbound::axum_router::ForeignEntityRouterState,
-    foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
-};
-use {
-    frecency_core::services::FrecencyQueryServiceImpl,
-    frecency_outbound::postgres::FrecencyPgStorage,
-};
-use {github_core::service::GithubSyncServiceImpl, github_core::service::PullRequestIndexService};
-use {
-    github_pull_requests_core::service::GithubPullRequestChangesServiceImpl,
-    github_pull_requests_core::service::GithubPullRequestChangesetStore,
-    github_pull_requests_core::service::GithubPullRequestServiceImpl,
-    github_pull_requests_inbound::axum_router::GithubPullRequestRouterState,
-    github_pull_requests_inbound::changes_router::GithubPullRequestChangesRouterState,
-    github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
-    github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore,
-};
-use {
-    macro_authorization_core::service::MacroAuthorizationServiceImpl,
-    macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_outbound::MacroAuthJwtValidator,
-};
-use {
-    project_core::service::InitiativeServiceImpl,
-    project_inbound::axum_router::InitiativeRouterState, project_outbound::PgInitiativeRepo,
-};
-use {
-    properties_core::PropertiesServiceImpl,
-    properties_outbound::notification_service::NotificationServiceImpl,
-    properties_outbound::permission_service::PermissionServiceImpl,
-    properties_outbound::properties_pg_repo::PropertiesPgRepo,
-};
-use {
-    reminders_inbound::axum_router::RemindersRouterState,
-    reminders_outbound::pg_reminders_repo::PgRemindersRepo,
-};
-use {
-    soup_core::service::SoupImpl, soup_inbound::axum_router::SoupRouterState,
-    soup_outbound::pg_soup_repo::PgSoupRepo,
-};
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-    system_properties_core::service::SystemPropertiesService as _,
-    system_properties_core::service::SystemPropertiesServiceImpl,
-    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
-};
-use {
-    webhook_core::service::WebhookServiceImpl, webhook_core::stream::WebhookEventStreamServiceImpl,
-    webhook_inbound::axum_router::WebhookRouterState as MacroWebhookRouterState,
-    webhook_inbound::stream_router::WebhookStreamRouterState,
-    webhook_outbound::http_validator::ReqwestWebhookValidationClient,
-    webhook_outbound::pg_repository::PgRepository as PgWebhookRepo,
-};
+use tokio_util::task::TaskTracker;
+use webhook_core::service::WebhookServiceImpl;
+use webhook_inbound::axum_router::WebhookRouterStateasMacroWebhookRouterState;
+use webhook_outbound::http_validator::ReqwestWebhookValidationClient;
+use webhook_outbound::pg_repository::PgRepositoryasPgWebhookRepo;
 
 /// Event broker shared by DSS services.
 pub(crate) type DssEventBroker = MacroEventBrokerService<
@@ -673,17 +612,10 @@ pub(crate) type DssCallWebhookState = WebhookRouterState<DssCallService>;
 /// Type alias for the internal call router state.
 pub(crate) type DssCallInternalState = InternalCallRouterState<DssCallService>;
 
-/// Chat service used by the unified entity mutation adapter.
+/// Chat service used by the unified entity mutation adapter and owner-checked
+/// permanent deletes. It publishes chat lifecycle events, which is how search,
+/// activity and event subscribers learn a chat changed or is gone.
 pub(crate) type DssChatMutationService = ai_chat_core::service::ChatServiceImpl<
-    ai_chat_outbound::postgres::PgChatRepo<PgBotsRepo>,
-    (),
-    EntityAccessManagementService,
->;
-
-/// Chat service for owner-checked permanent deletes. Unlike
-/// [`DssChatMutationService`] it publishes chat events, which is how search
-/// and activity learn a chat is gone.
-pub(crate) type DssChatPurgeService = ai_chat_core::service::ChatServiceImpl<
     ai_chat_outbound::postgres::PgChatRepo<PgBotsRepo>,
     (),
     EntityAccessManagementService,
@@ -692,7 +624,7 @@ pub(crate) type DssChatPurgeService = ai_chat_core::service::ChatServiceImpl<
 
 /// State of `DELETE /internal/owned/{entity_type}/{entity_id}`.
 pub(crate) type DssOwnedPurgeState =
-    super::internal::OwnedPurgeState<DssDocumentPurger, DssChatPurgeService, ProjectService>;
+    super::internal::OwnedPurgeState<DssDocumentPurger, DssChatMutationService, ProjectService>;
 
 /// Concrete unified entity mutation service wired into GraphQL.
 pub(crate) type DssEntityMutationService =
@@ -1027,8 +959,14 @@ pub(crate) type CalWebhookServiceType = CalWebhookServiceImpl<AnalyticsClientSin
 pub(crate) type DssCalWebhookState = CalWebhookRouterState<CalWebhookServiceType>;
 
 /// Type alias for the product webhook service.
-pub(crate) type DssWebhookService =
-    WebhookServiceImpl<PgWebhookRepo, ReqwestWebhookValidationClient, DssEventBroker>;
+pub(crate) type DssWebhookService = WebhookServiceImpl<
+    PgWebhookRepo,
+    ReqwestWebhookValidationClient,
+    DssEventBroker,
+    event_stream_outbound::preview_flag::FeatureFlagPreview<
+        feature_flags_outbound::posthog::PostHogFeatureFlags,
+    >,
+>;
 
 /// Type alias for the product webhook rate limiter.
 pub(crate) type DssWebhookRateLimiter = rate_limit_core::RateLimitServiceImpl<
@@ -1039,19 +977,42 @@ pub(crate) type DssWebhookRateLimiter = rate_limit_core::RateLimitServiceImpl<
 pub(crate) type DssWebhookState =
     MacroWebhookRouterState<DssWebhookService, DssWebhookRateLimiter, AuthorizationService>;
 
-/// Type alias for the service backing the webhook-event SSE endpoint.
-pub(crate) type DssSseStreamService = WebhookEventStreamServiceImpl<
-    EntityAccessService,
-    PgWebhookRepo,
+/// Type alias for the audience resolver shared by event stream fan-out and
+/// replay.
+pub(crate) type DssEventAudienceResolver = event_stream_core::access::AudienceResolver<
+    event_stream_outbound::entity_access::EntityAccessDirectory<EntityAccessService>,
+    event_stream_outbound::pg_teams::PgTeamDirectory,
     crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
-    crate::outbound::stream_team_agents::TeamAgentStreamChecker<
-        team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    crate::outbound::event_stream::InstallationClaims<
+        github_outbound::pg_installation_claims::PgGithubInstallationClaims,
+        github_outbound::pg_github_sync_repo::PgGithubSyncRepo,
     >,
 >;
 
-/// Type alias for the webhook-event SSE router state.
-pub(crate) type DssSseStreamState =
-    WebhookStreamRouterState<DssSseStreamService, AuthorizationService>;
+/// Type alias for the service behind the public event stream endpoints.
+pub(crate) type DssEventStreamService = event_stream_core::stream::StreamService<
+    event_stream_outbound::entity_access::EntityAccessDirectory<EntityAccessService>,
+    event_stream_outbound::pg_teams::PgTeamDirectory,
+    crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
+    crate::outbound::event_stream::InstallationClaims<
+        github_outbound::pg_installation_claims::PgGithubInstallationClaims,
+        github_outbound::pg_github_sync_repo::PgGithubSyncRepo,
+    >,
+    event_stream_outbound::preview_flag::FeatureFlagPreview<
+        feature_flags_outbound::posthog::PostHogFeatureFlags,
+    >,
+    event_stream_outbound::stream_limiter::LeaseStreamLimiter<
+        rate_limit::RedisConcurrencyLimitAdapter,
+    >,
+>;
+
+/// Type alias for the event stream router state (`/events/stream`, its
+/// `/webhook/events/stream` alias, `/events/catalog`).
+pub(crate) type DssSseStreamState = event_stream_inbound::stream_router::EventStreamRouterState<
+    DssEventStreamService,
+    crate::outbound::event_stream::RepoBotOwners<bots_outbound::pg_bots_repo::PgBotsRepo>,
+    AuthorizationService,
+>;
 
 /// Type alias for the dictation router state; shares the webhook Redis limiter.
 pub(crate) type DssDictationState = dictation_inbound::axum_router::DictationRouterState<

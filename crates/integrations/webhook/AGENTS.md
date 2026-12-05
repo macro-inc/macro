@@ -1,9 +1,12 @@
 # webhook
 
-Outbound webhooks: management, Kafka event ingestion, FIFO SQS fan-out, tracked
-HTTP delivery and the live SSE stream. [README.md](README.md) has the contract
-(event names, filters, retry schedule, queue config, stream resuming, tracing
-fields); read it before changing ingestion or delivery. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+Outbound webhooks: management, Kafka event ingestion, FIFO SQS fan-out and
+tracked HTTP delivery. [README.md](README.md) has the contract (event names,
+filters, retry schedule, queue config, tracing fields); read it before changing
+ingestion or delivery. Normalization, filters, the event catalog and union,
+webhook lifecycle event types and the live SSE stream live in
+`crates/platform/event_stream`; who receives each event is its `EventAccess`
+(`crates/platform/event_access/ACCESS_MODEL.md`).
 
 ## Checks
 
@@ -11,23 +14,21 @@ fields); read it before changing ingestion or delivery. Layers: [`core`](core/AG
 
 ## Gotchas
 
-- A new ingestible event goes in `core/src/ingestion.rs`, both
-  `kafka_consumer.rs` and `kafka_stream_consumer.rs`, and README's event table.
-  Retry changes in `core/src/delivery.rs` update README's schedule table.
-- Private call notifications, password and agent mail events match only the
-  addressed user's personal workspace and stream. `mail.changed` is for the web
-  app and skipped here (`AgentMailWebhookEvent` leaves it out).
+- A new ingestible family follows `crates/platform/event_stream/AGENTS.md` ("Make a
+  family public"): ingestion needs only its `ingest_public_event` arm in
+  `inbound/src/kafka_consumer.rs` and README's event table. A new `Audience`
+  class needs its workspace mapping in `core/src/ingestion.rs`.
+- Retry changes in `core/src/delivery.rs` update README's schedule table.
+- A new or widened webhook can miss events for up to 5 s (`INTEREST_TTL`,
+  `core/src/interest.rs`): ingestion caches whether any webhook names an event.
+- Preview events and wildcard matches (`*` included, unlike live streams) need
+  the creator's `public-event-stream` flag (`admitted_webhooks`); wildcard
+  syntax is validated only for a flagged creator.
+- Team-workspace webhooks match only when the team itself holds access, and
+  only while their creator is a member (and, for CRM records, may see them):
+  `teams_with_access`, `creator_member_gated`, `crm_gated`.
+- `Recipient`, `Owner` and `Snapshot` audiences (private call notifications,
+  password and agent mail events) match only personal workspaces.
 - `core/src/blocked_address.rs` is the one blocked-address classifier, for
   validation and delivery; `outbound/src/address_guard.rs` enforces it at
   connect time. Never add a second classifier or a preflight-only check.
-- The stream keeps two minutes of events (`StreamFeed`) for `resume=true` with
-  `Last-Event-ID`; without it the stream is live-only. Heartbeats flow while
-  the stream's Kafka consumer progresses; a lagging resuming subscriber's
-  stream ends.
-- Only agent-teammate subscribers (`WebhookTeamAgentChecker`, once per stream)
-  get a `webhook.stream.deliver` span under the broker record's context and its
-  `traceparent` in the SSE data; the persisted envelope never does.
-- `ContactsOf` is decided per subscriber by one exact
-  `WebhookContactChecker::is_contact(subscriber, user)` lookup; directories are
-  directed, so keep the subscriber first. Never page a contact list in the
-  stream. `user.picture_changed` resolves the user's teams once per event.

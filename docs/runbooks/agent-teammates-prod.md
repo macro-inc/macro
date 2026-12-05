@@ -539,3 +539,12 @@ Never delete a host's durable disk or its pool: it holds every computer.
   credential stay. An image upgrade needs no connected daemon (it replaces
   the refused one); it still waits for an idle computer, with no turn or open
   screen, before the idle deadline.
+- **Stored daemon state changes need a recreate.** The guest daemon keeps its
+  credential, generation and deployment under `/home/.system/teammate-guest/`,
+  which an image upgrade keeps, and there is no compatibility shim. An image
+  whose daemon reads that state differently (a new required field, as #14162's
+  `environment` in `deployment.json`) cannot start on a computer that stored it
+  under an older image: its daemon never connects, the upgrade rolls the
+  computer back, and with a protocol bump the rollback fails too. Recreate the
+  computers enrolled before such a change instead of upgrading them; the image
+  changes that need this are listed in the rollout runbook (section 4).

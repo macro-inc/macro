@@ -254,6 +254,7 @@ deny = [
     "email_suppression_handler", # Notification TRACE field test only (dev-dependency)
     "entity_access_core",             # Access-check span field and user-id leak tests only (dev-dependency)
     "entity_access_outbound",    # Adapter span field and source-id count tests only (dev-dependency)
+    "event_stream_core",         # Stream deliver-span parenting tests only (dev-dependency)
     "firecracker_guest_agent",   # Guest-image daemon logging to journald; the guest reaches no collector, only the host over vsock
     "forms_core",                     # Anonymous-response span and log leak tests only (dev-dependency)
     "fusionauth",                # Credential log leak tests only (dev-dependency)
@@ -300,7 +301,6 @@ deny = [
     "tracing-web",               # External WASM tracing layer
     "turso_core",                # External Turso crate requires tracing-subscriber directly
     "universal_input",           # Failover reason span tests only (dev-dependency)
-    "webhook",                   # Stream deliver-span parenting tests only (dev-dependency)
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only
     "worker_rs_otel",             # Cloudflare/WASM OpenTelemetry integration

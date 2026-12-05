@@ -28,6 +28,9 @@ assignment with automatic commits and stores off.
   fetcher keeps current while the application isn't receiving, so they work
   where statistics go stale. A high watermark stops once the prefetch queue
   is full.
+- `assign_topics_since` looks offsets up by time; librdkafka's mock broker
+  answers every time lookup with the end, so test the catch-up math
+  (`catch_up`) directly and the lookup against a real broker.
 - `KafkaEventProducer::send` records the event type on the `kafka.publish`
   span as `macro.event.type`.
 - With `auto.offset.reset` set, librdkafka silently resets a partition after an

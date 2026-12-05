@@ -14,7 +14,7 @@ entity_kind = {workspace = true}
 generic_email_domains = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
-macro_user_id = { workspace = true }
+macro_user_id = { workspace = true, features = ["schema"] }
 macro_uuid = { workspace = true }
 model_notifications = {workspace = true}
 model_owner = { workspace = true }

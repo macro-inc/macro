@@ -19,6 +19,7 @@ explain_binary = [
 ]
 
 [dependencies]
+entity_access_db_utils = { workspace = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
 cached = { workspace = true }

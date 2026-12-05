@@ -9,7 +9,7 @@ test-utils = ["dep:mockall"]
 default = ["link", "sync"]
 installation_claims = []
 link = ["dep:entity_access_core"]
-schema = ["github_pull_requests_core/schema"]
+schema = ["dep:utoipa", "github_pull_requests_core/schema"]
 sync = ["dep:documents_core", "dep:entity_access_core", "dep:foreign_entity_core", "dep:entity_kind", "dep:github_pr_notification_types", "dep:tokio", "dep:notification_core"]
 
 [dependencies]
@@ -46,6 +46,7 @@ url = { workspace = true }
 uuid = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
 mockall = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
 document_sub_type = { workspace = true, default-features = true }

@@ -72,6 +72,9 @@ axum = { workspace = true, features = [
 axum-extra = { workspace = true }
 base64 = { workspace = true }
 bot_id = { workspace = true }
+event_stream_core = { workspace = true }
+event_stream_inbound = { workspace = true }
+event_stream_outbound = { workspace = true }
 # Thread-share query records decode the shared ChannelType through SQLx.
 channels_inbound = { workspace = true, features = ["kafka_consumer", "list"] }
 channels_outbound = { workspace = true, default-features = true }

@@ -12,15 +12,8 @@ use macro_uuid::Uuid;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use strum::IntoEnumIterator as _;
 use trigger_context::{TriggerContext, TriggerOrigin};
-use webhook_core::models::WebhookFilter;
-use {
-    agent_trigger_core::broker_events::AgentSessionRequestedEvent,
-    agent_trigger_core::broker_events::AgentTriggerEventName,
-    agent_trigger_core::broker_events::AgentTriggerTopicEvent,
-    agent_trigger_core::broker_events::NewAgentSessionEvent,
-    agent_trigger_core::broker_events::OpeningMention,
-    agent_trigger_core::broker_events::SessionMessage,
-};
+
+use crate::outbound::stream::StreamFilter;
 
 use crate::telemetry::operational::{self, OperationalLogs, Record, TriggerDetails};
 
@@ -215,9 +208,9 @@ pub fn trigger_to_work(event: AgentTriggerTopicEvent) -> Result<TriggerWork, Ski
 /// A name this daemon does not yet handle is still worth subscribing to -
 /// it arrives, is recognised as unsupported, and is skipped - which beats
 /// silently never being sent it.
-pub fn trigger_filters(bots: impl IntoIterator<Item = impl ToString>) -> Vec<WebhookFilter> {
+pub fn trigger_filters(bots: impl IntoIterator<Item = impl ToString>) -> Vec<StreamFilter> {
     let ids: Vec<String> = bots.into_iter().map(|bot| bot.to_string()).collect();
-    vec![WebhookFilter {
+    vec![StreamFilter {
         events: AgentTriggerEventName::iter()
             .map(|event| event.to_string())
             .collect(),

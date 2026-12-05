@@ -309,20 +309,20 @@ use email_policy::EmailPolicySchemas;
 
 /// Keeps each operation's tag as the published clients know it. utoipa tags a
 /// path with its handler's module path, and moving handlers into layer crates
-/// renamed those paths (`call_inbound::...` was `call::inbound::...`); the SDK and
+/// renamed those paths (`call_inbound::...` was `call_inbound::...`); the SDK and
 /// the generated clients group operations by tag, so the tag text is contract.
 struct StableTags;
 
 /// Layer-crate module prefixes and the module prefixes they had before the
 /// split.
 const STABLE_TAG_PREFIXES: &[(&str, &str)] = &[
-    ("call_inbound::", "call::inbound::"),
-    ("crm_inbound::", "crm::inbound::"),
+    ("call_inbound::", "call_inbound::"),
+    ("crm_inbound::", "crm_inbound::"),
     ("folder_inbound::", "projects_hex::inbound::"),
-    ("github_inbound::", "github::inbound::"),
-    ("messages_inbound::", "messages::inbound::"),
-    ("soup_inbound::", "soup::inbound::"),
-    ("whatsapp_linked_inbound::", "whatsapp_linked::inbound::"),
+    ("github_inbound::", "github_inbound::"),
+    ("messages_inbound::", "messages_inbound::"),
+    ("soup_inbound::", "soup_inbound::"),
+    ("whatsapp_linked_inbound::", "whatsapp_linked_inbound::"),
 ];
 
 impl Modify for StableTags {
@@ -653,7 +653,9 @@ impl Modify for StableTags {
         webhook_inbound::axum_router::list_webhooks,
         webhook_inbound::axum_router::patch_webhook,
         webhook_inbound::axum_router::validate_webhook,
-        webhook_inbound::stream_router::stream_events,
+        event_stream_inbound::stream_router::stream_events,
+        event_stream_inbound::stream_router::stream_events_alias,
+        event_stream_inbound::stream_router::event_catalog,
         call_inbound::axum_router::ring_status_handler,
         call_inbound::axum_router::decline_ring_handler,
         call_inbound::axum_router::transcript_handler,
@@ -1467,6 +1469,9 @@ impl Modify for StableTags {
             webhook_core::models::ValidateWebhookResponse,
             webhook_core::models::Webhook,
             webhook_core::models::WebhookFilter,
+            event_stream_inbound::stream_router::EventCatalog,
+            event_stream_core::catalog::CatalogEntry,
+            event_stream_core::catalog::AudienceClass,
             webhook_core::models::WebhookStatus,
             webhook_core::models::WebhookValidationTestEvent,
             dictation_inbound::axum_router::TranscribeResponse,

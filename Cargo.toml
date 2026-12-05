@@ -422,6 +422,10 @@ members = [
   "crates/platform/macro_event_broker/core",
   "crates/platform/macro_event_broker/inbound",
   "crates/platform/macro_event_broker/outbound",
+  "crates/platform/event_access",
+  "crates/platform/event_stream/core",
+  "crates/platform/event_stream/inbound",
+  "crates/platform/event_stream/outbound",
   "crates/platform/macro_event_topics",
   "crates/platform/macro_queues",
   "crates/platform/pg_conflict_retry",
@@ -1194,6 +1198,10 @@ entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }
 entity_registry_inbound = { path = "crates/entities/entity_registry/inbound", default-features = false }
 entity_registry_outbound = { path = "crates/entities/entity_registry/outbound", default-features = false }
 entity_templates = { path = "crates/projects/entity_templates" }
+event_access = { path = "crates/platform/event_access" }
+event_stream_core = { path = "crates/platform/event_stream/core" }
+event_stream_inbound = { path = "crates/platform/event_stream/inbound" }
+event_stream_outbound = { path = "crates/platform/event_stream/outbound" }
 external_chat_core = { path = "crates/comms/external_chat/core", default-features = false }
 external_chat_inbound = { path = "crates/comms/external_chat/inbound", default-features = false }
 external_chat_outbound = { path = "crates/comms/external_chat/outbound", default-features = false }
