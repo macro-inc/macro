@@ -46,4 +46,5 @@ channels, the release rollout and runtime updates.
   logs. Halting evidence older than `resumed_at` is ignored.
 - A bundle runs only if `valid` against the deployment's
   `TeammateRuntimeBucketUrl` origin, the one enrollment and the updater accept.
-- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`.
+- Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`. Guest claims take the
+  enrollment guard; `RevokeHarness` revokes `mgc_`.

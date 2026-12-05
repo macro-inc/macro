@@ -28,6 +28,8 @@ mod admission;
 mod apply;
 mod effect_signals;
 pub use effect_signals::PgEffectSignals;
+mod guests;
+pub use guests::PgGuests;
 mod hosts;
 mod image_upgrades;
 mod moves;
@@ -205,6 +207,25 @@ impl ComputerRepo for PgComputerRepo {
             .execute(&mut *guard)
             .await?;
         Ok(guard)
+    }
+
+    #[tracing::instrument(skip(self, secret_hash), err)]
+    async fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> Result<(), PgComputerError> {
+        self.insert_guest_secret(computer_id, generation, secret_hash)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<(), PgComputerError> {
+        self.revoke_guests(computer_id).await
     }
 
     #[tracing::instrument(skip(self, reservation), fields(computer_id = %reservation.id), err)]
