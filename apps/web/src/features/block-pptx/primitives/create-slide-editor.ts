@@ -31,6 +31,7 @@ import {
   lineEdge,
   logicalArrow,
   moveHorizontal,
+  moveParagraph,
   moveVertical,
   moveWord,
   positionAt,
@@ -902,6 +903,22 @@ export function createSlideEditor(options: SlideEditorOptions) {
     }
     let focus = selection.focus;
     let goalX: number | undefined;
+    // Ctrl+Up/Down (Option on a Mac) moves by paragraph; Cmd+Up/Down and
+    // Ctrl+Home/End go to the start or end of all the text.
+    const vertical = key === 'up' || key === 'down';
+    const edge = key === 'home' || key === 'end';
+    const toTextEdge = (vertical && opts.line) || (edge && opts.word);
+    if (toTextEdge || (vertical && opts.word)) {
+      const forward = key === 'down' || key === 'end';
+      const start = { paragraph: 0, offset: 0 };
+      if (!toTextEdge) focus = moveParagraph(layout, focus, forward ? 1 : -1);
+      else focus = forward ? textEnd(layout) : start;
+      setEditingSelection({
+        anchor: opts.extend ? selection.anchor : focus,
+        focus,
+      });
+      return;
+    }
     switch (key) {
       case 'left':
       case 'right': {

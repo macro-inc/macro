@@ -181,6 +181,38 @@ export function sizeOps(
   }));
 }
 
+/** Turns each shape by `degrees` (clockwise) about its own center. */
+export function rotateByOps(
+  slide: number,
+  shapes: ShapeOutline[],
+  degrees: number
+): EditOp[] {
+  return shapes.map((s) => ({
+    op: 'setTransform' as const,
+    slide,
+    shape: s.id,
+    rotation: (((s.rotation + degrees) % 360) + 360) % 360,
+  }));
+}
+
+/**
+ * Grows (or shrinks, for negative deltas) each shape from its top-left
+ * corner, never below 1pt, as PowerPoint's Shift+arrow keys do.
+ */
+export function growOps(
+  slide: number,
+  shapes: ShapeOutline[],
+  delta: { w: number; h: number }
+): EditOp[] {
+  return shapes.map((s) => ({
+    op: 'setTransform' as const,
+    slide,
+    shape: s.id,
+    w: Math.max(1, s.w + delta.w),
+    h: Math.max(1, s.h + delta.h),
+  }));
+}
+
 /** Rotates or flips each shape about its own center. */
 export function rotateOps(
   slide: number,
