@@ -52,7 +52,6 @@ const snapshot = {
       effectiveRole: 'inbox',
       roleOverride: null,
       excluded: false,
-      watched: false,
     },
     {
       id: 'review',
@@ -62,7 +61,6 @@ const snapshot = {
       effectiveRole: 'other',
       roleOverride: null,
       excluded: false,
-      watched: true,
     },
   ],
 };
@@ -103,7 +101,7 @@ it.each([
   expect(link?.getAttribute('href') ?? null).toBe(linked ? helpUrl : null);
 });
 
-it('keeps Inbox included and drops the extra watch when its folder is excluded', async () => {
+it('keeps Inbox included and saves role and sync choices', async () => {
   api.update.mockResolvedValue(ok(snapshot));
   render(() => (
     <ImapMailboxSettings
@@ -113,11 +111,7 @@ it('keeps Inbox included and drops the extra watch when its folder is excluded',
     />
   ));
   fireEvent.click(screen.getByRole('button', { name: 'Server settings' }));
-  const watched = await screen.findByLabelText(
-    'Watch for new mail alongside Inbox'
-  );
-  expect(watched.textContent).toContain('Review');
-  expect(screen.getByText('Outside the latest sync')).toBeTruthy();
+  expect(await screen.findByText('Outside the latest sync')).toBeTruthy();
   expect(screen.getByText('IDLE, UIDPLUS, SMTPUTF8')).toBeTruthy();
   expect(screen.getByText('35 MiB')).toBeTruthy();
   expect(screen.queryByLabelText('Sync Inbox')).toBeNull();
@@ -130,7 +124,6 @@ it('keeps Inbox included and drops the extra watch when its folder is excluded',
   );
   fireEvent.click(await screen.findByRole('option', { name: 'Archive' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Sync Review' }));
-  expect(watched.textContent).toContain('Inbox only');
   fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith(
@@ -139,7 +132,6 @@ it('keeps Inbox included and drops the extra watch when its folder is excluded',
         expectedRevision: 3,
         roleOverrides: { review: 'archive' },
         excludedFolderIds: ['review'],
-        watchedFolderIds: [],
       },
       expect.any(AbortSignal),
       expect.anything()
@@ -211,7 +203,6 @@ it('explains server Drafts without reporting an omitted sync folder', async () =
           effectiveRole: 'drafts',
           roleOverride: null,
           excluded: false,
-          watched: false,
         },
       ],
     })

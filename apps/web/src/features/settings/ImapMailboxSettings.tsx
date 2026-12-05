@@ -127,7 +127,6 @@ function SettingsDialog(props: {
   const [settings, setSettings] = createSignal<AccountMailSettings>();
   const [roles, setRoles] = createSignal<Record<string, FolderRole>>({});
   const [excluded, setExcluded] = createSignal<string[]>([]);
-  const [watch, setWatch] = createSignal('');
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<TranslationKey>();
 
@@ -160,7 +159,6 @@ function SettingsDialog(props: {
       )
     );
     setExcluded(value.folders.filter((f) => f.excluded).map((f) => f.id));
-    setWatch(value.folders.find((f) => f.watched)?.id ?? '');
     setSettings(value);
   }
   onMount(() =>
@@ -186,7 +184,6 @@ function SettingsDialog(props: {
         expectedRevision: data.revision,
         roleOverrides: roles(),
         excludedFolderIds: excluded(),
-        watchedFolderIds: watch() ? [watch()] : [],
       };
       const result = await updateImapMailboxSettings(
         props.linkId,
@@ -419,13 +416,11 @@ function SettingsDialog(props: {
                                           (id) => id !== folder.id
                                         )
                                       );
-                                    else {
+                                    else
                                       setExcluded((previous) => [
                                         ...previous,
                                         folder.id,
                                       ]);
-                                      if (watch() === folder.id) setWatch('');
-                                    }
                                   }}
                                 >
                                   <Checkbox.Control />
@@ -446,31 +441,6 @@ function SettingsDialog(props: {
                         </div>
                       )}
                     </For>
-                    <div class="grid gap-1 text-sm">
-                      <span>{t('imap.watchFolder')}</span>
-                      <SettingsSelect
-                        label={t('imap.watchFolder')}
-                        value={watch() || 'inbox-only'}
-                        disabled={saving()}
-                        onChange={(id) =>
-                          setWatch(id === 'inbox-only' ? '' : id)
-                        }
-                        options={[
-                          { id: 'inbox-only', name: t('imap.inboxOnly') },
-                          ...data()
-                            .folders.filter(
-                              (folder) =>
-                                folder.detectedRole !== 'inbox' &&
-                                folder.effectiveRole !== 'drafts' &&
-                                !excluded().includes(folder.id)
-                            )
-                            .map((folder) => ({
-                              id: folder.id,
-                              name: folder.name,
-                            })),
-                        ]}
-                      />
-                    </div>
                   </Show>
                 </fieldset>
               </>
