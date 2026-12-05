@@ -33,13 +33,15 @@ impl AdminAudit for PgAdminAudit {
                 area,
                 command,
                 target,
+                reason,
             } => {
                 let run_id = actor.run_id().and_then(|run| i64::try_from(run).ok());
                 sqlx::query!(
                     r#"
                     INSERT INTO teammates_admin_audit
-                        (id, command_id, phase, actor, github_run_id, area, command, target)
-                    VALUES ($1, $2, 'requested', $3, $4, $5, $6, $7)
+                        (id, command_id, phase, actor, github_run_id, area, command, target,
+                         reason)
+                    VALUES ($1, $2, 'requested', $3, $4, $5, $6, $7, $8)
                     "#,
                     id,
                     command_id,
@@ -48,6 +50,7 @@ impl AdminAudit for PgAdminAudit {
                     area,
                     command,
                     target,
+                    reason,
                 )
                 .execute(&self.pool)
                 .await?;

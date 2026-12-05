@@ -71,17 +71,13 @@ fn an_agent_is_named_by_its_computer_or_its_user_id() {
 }
 
 #[test]
-fn remove_needs_a_reason() {
+fn remove_needs_a_reason_from_the_closed_set() {
     assert!(parse(&["remove", COMPUTER]).is_err());
-    let AgentCommandLine::Remove { dry_run, yes, .. } = parse(&[
-        "remove",
-        COMPUTER,
-        "--reason",
-        "the owner asked",
-        "--dry-run",
-    ])
-    .unwrap() else {
+    let AgentCommandLine::Remove { dry_run, yes, .. } =
+        parse(&["remove", COMPUTER, "--reason", "seat-ended", "--dry-run"]).unwrap()
+    else {
         panic!("not remove");
     };
     assert!(dry_run && !yes);
+    assert!(parse(&["remove", COMPUTER, "--reason", "the owner asked"]).is_err());
 }

@@ -4,5 +4,5 @@
 
 pub use team_agents::domain::agent_admin::{
     AgentCommand, AgentCommandKind, AgentDetail, AgentOutcome, AgentRead, AgentRef, AgentSummary,
-    AgentsOf, ExpectedAgent, MailboxState, RemovalPlan,
+    AgentsOf, ExpectedAgent, MailboxState, RemovalPlan, RemovalReason,
 };

@@ -20,6 +20,7 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::areas::agents::{
     AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, ExpectedAgent,
+    RemovalReason,
 };
 use crate::domain::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
@@ -328,7 +329,7 @@ fn agents_example(kind: AgentCommandKind) -> AgentCommand {
                     computer: Some(computer()),
                 },
             },
-            reason: "the owner asked".to_owned(),
+            reason: RemovalReason::SeatEnded,
             dry_run: true,
         },
         AgentCommandKind::Restart => AgentCommand::Restart {

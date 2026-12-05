@@ -461,6 +461,28 @@ with `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY` from `agent-harness-service` `pr
 loaded without printing them. It prints its status; a conflict means it has
 not given up.
 
+### 6.1 Remove a teammate on its owner's behalf — **Needs approval** on prod
+
+When a teammate's owner asks for it to be removed, or can't do it themselves,
+run the same removal as Members, recorded as done by whoever invited the
+teammate. It releases the computer, keys, connections, mailbox and repository,
+then the membership and the seat; the account stays deactivated. The control
+plane audits it with a reason. Load `TEAMMATES_OPERATOR_KEY` as for `computers
+retry` above; on dev, use `--env dev` and the `dev` config.
+
+```sh
+teammates_admin --env prod agents list --owner <their email>
+teammates_admin --env prod agents show <user id or computer id>
+teammates_admin --env prod agents remove <user id or computer id> \
+  --reason <seat-ended|misbehaving|recreate|other> --dry-run
+teammates_admin --env prod agents remove <user id or computer id> \
+  --reason <seat-ended|misbehaving|recreate|other>
+```
+
+`remove` asks for the id typed again (`--yes` skips that), and is refused when
+the teammate's status or computer changed since you read it: read it again.
+Running it again finishes a removal that stopped part way.
+
 ## 7. Monitoring
 
 Defined in `infra/stacks/monitoring/monitors/`; the stack is applied by hand,

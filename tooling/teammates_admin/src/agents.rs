@@ -9,7 +9,7 @@ use hosted_runtimes::domain::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control::domain::areas::agents::{
     AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, ExpectedAgent,
-    RemovalPlan,
+    RemovalPlan, RemovalReason,
 };
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
@@ -46,9 +46,9 @@ pub enum AgentCommandLine {
     Remove {
         /// Its computer's id, or its user id.
         agent: Agent,
-        /// Why, for the audit trail.
-        #[arg(long)]
-        reason: String,
+        /// Why, for the audit log: a closed set, never free text.
+        #[arg(long, value_enum)]
+        reason: Reason,
         /// Show what would be released; change nothing.
         #[arg(long)]
         dry_run: bool,
@@ -65,6 +65,30 @@ pub enum AgentCommandLine {
         #[arg(long)]
         yes: bool,
     },
+}
+
+/// Why an agent is removed, as typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Reason {
+    /// Its owner's or team's use of it ended.
+    SeatEnded,
+    /// It misbehaves.
+    Misbehaving,
+    /// It is removed to be invited again.
+    Recreate,
+    /// None of these.
+    Other,
+}
+
+impl From<Reason> for RemovalReason {
+    fn from(reason: Reason) -> Self {
+        match reason {
+            Reason::SeatEnded => Self::SeatEnded,
+            Reason::Misbehaving => Self::Misbehaving,
+            Reason::Recreate => Self::Recreate,
+            Reason::Other => Self::Other,
+        }
+    }
 }
 
 /// An agent as typed: a computer id, or a user id.
@@ -124,14 +148,14 @@ fn owner_user_id(owner: String) -> Result<String, Failure> {
 fn remove(
     agent: AgentRef,
     read: &AgentSummary,
-    reason: String,
+    reason: Reason,
     confirm: String,
     dry_run: bool,
 ) -> AgentCommand {
     AgentCommand::Remove {
         agent,
         expected: ExpectedAgent::Read { read: read.read() },
-        reason,
+        reason: reason.into(),
         confirm,
         dry_run,
     }

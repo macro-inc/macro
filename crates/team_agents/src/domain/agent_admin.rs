@@ -32,8 +32,24 @@ use crate::domain::ports::{Computers, TeamAgentRepository};
 #[cfg(test)]
 mod test;
 
-/// The longest removal reason, in characters.
-pub const MAX_REASON_CHARS: usize = 500;
+/// Why an operator removes an agent: a closed set, never free text, since
+/// the audit log keeps it forever and free text can carry names.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr, strum::EnumIter,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum RemovalReason {
+    /// The owner's or the team's use of it ended.
+    SeatEnded,
+    /// It misbehaves.
+    Misbehaving,
+    /// It is removed to be invited again.
+    Recreate,
+    /// None of these.
+    Other,
+}
 
 /// An agent teammate, by its computer or its account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,8 +154,8 @@ pub enum AgentCommand {
         agent: AgentRef,
         /// What the operator read.
         expected: ExpectedAgent,
-        /// Why, for the audit trail.
-        reason: String,
+        /// Why, for the audit log.
+        reason: RemovalReason,
         /// The agent's computer or user id as the operator typed it.
         confirm: String,
         /// Plan only.
@@ -181,6 +197,14 @@ impl AgentCommand {
     /// Its kind, for spans and tests.
     pub fn kind(&self) -> AgentCommandKind {
         AgentCommandKind::from(self)
+    }
+
+    /// Why it runs, for the audit log; only a removal says.
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Remove { reason, .. } => Some((*reason).into()),
+            Self::List { .. } | Self::Show { .. } | Self::Restart { .. } => None,
+        }
     }
 
     /// What it acts on, for spans: a team or computer, never a user id.
@@ -346,9 +370,6 @@ pub enum AgentAdminError {
     /// A user id is not a Macro user id.
     #[error("the user id is not a Macro user id")]
     UserId,
-    /// The reason is empty or too long.
-    #[error("give a reason of 1 to {MAX_REASON_CHARS} characters")]
-    Reason,
     /// No such agent.
     #[error("no such agent")]
     NotFound,
@@ -458,18 +479,19 @@ where
             AgentCommand::Remove {
                 agent,
                 expected,
-                reason,
+                // The audit row records it.
+                reason: _,
                 confirm,
                 dry_run,
             } => {
                 if confirm != agent.typed() {
                     return Err(AgentAdminError::Unconfirmed);
                 }
-                let reason = reason.trim();
-                if reason.is_empty() || reason.chars().count() > MAX_REASON_CHARS {
-                    return Err(AgentAdminError::Reason);
-                }
                 let (record, summary) = self.find(&agent).await?;
+                // The guard catches a stale read, not a race: removal crosses
+                // services (its first write releases the computer through
+                // hosted_runtimes), so it can't share a transaction with this
+                // check, and removing again is safe.
                 let ExpectedAgent::Read { read } = expected;
                 if summary.read() != read {
                     return Err(AgentAdminError::Changed(summary.read()));

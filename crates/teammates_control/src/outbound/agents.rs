@@ -29,9 +29,7 @@ where
 fn admin_error(error: AgentAdminError) -> AdminError {
     let message = error.to_string();
     match error {
-        AgentAdminError::Unconfirmed | AgentAdminError::UserId | AgentAdminError::Reason => {
-            AdminError::Invalid { message }
-        }
+        AgentAdminError::Unconfirmed | AgentAdminError::UserId => AdminError::Invalid { message },
         AgentAdminError::NotFound => AdminError::NotFound { message },
         AgentAdminError::Changed(_) | AgentAdminError::NotRestartable(_) => {
             AdminError::Conflict { message }
