@@ -639,6 +639,7 @@ impl Modify for StableTags {
         call_inbound::axum_router::leave_or_end_call_handler,
         call_inbound::axum_router::decline_call_handler,
         call_inbound::axum_router::get_call_record_handler,
+        call_inbound::axum_router::share_permissions::get_call_share_permissions_handler,
         call_inbound::axum_router::get_call_recording_handler,
         call_inbound::axum_router::edit_call_record_handler,
         call_inbound::axum_router::edit_call_transcript_handler,

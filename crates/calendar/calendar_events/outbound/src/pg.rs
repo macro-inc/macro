@@ -2622,6 +2622,7 @@ impl CalendarRepository for PgCalendarRepository {
             JOIN calendars calendar ON calendar.account_id = account.id
             WHERE NOT calendar.is_deleted
               AND account.sync_status <> 'disabled'
+              AND link.provider IN ('GMAIL', 'OUTLOOK')
               AND (
                     ($3::uuid IS NOT NULL AND calendar.id = $3)
                     OR ($3::uuid IS NULL AND calendar.is_primary)
@@ -2899,7 +2900,8 @@ impl CalendarRepository for PgCalendarRepository {
                       AND calendar.access_role IN ('owner', 'writer')
                 ) AS "writable_calendar_ids!"
             FROM email_links link
-            WHERE link.macro_id = $1
+            -- Only providers this binary knows; a newer binary can store others.
+            WHERE link.macro_id = $1 AND link.provider IN ('GMAIL', 'OUTLOOK')
             "#,
             requester_id,
         )

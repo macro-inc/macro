@@ -19,6 +19,7 @@ chrono = { workspace = true }
 entity_mutation_core = { workspace = true }
 ip_extractor = {workspace = true}
 model_error_response = {workspace = true}
+permissions_types = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

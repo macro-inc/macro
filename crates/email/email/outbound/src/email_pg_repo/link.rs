@@ -9,6 +9,9 @@ use uuid::Uuid;
 
 use super::db_types::{DbLink, DbUserProvider};
 
+// The user-wide lists read only the providers this binary decodes; a newer
+// binary can store links of another provider (see `email_db_client::links::get`).
+
 #[tracing::instrument(err, skip(pool, macro_id))]
 pub(super) async fn link_by_fusionauth_and_macro_id(
     pool: &PgPool,
@@ -131,13 +134,13 @@ pub(super) async fn inboxes_for_macro_id(
             SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
                    el.provider, el.is_sync_active, el.is_primary, el.created_at, el.updated_at
             FROM email_links el
-            WHERE el.macro_id = $1
+            WHERE el.macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
             UNION
             SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
                    el.provider, el.is_sync_active, el.is_primary, el.created_at, el.updated_at
             FROM email_links el
             JOIN macro_user_links mul ON el.id = mul.link_id
-            WHERE mul.primary_macro_id = $1
+            WHERE mul.primary_macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
         ) AS combined
         ORDER BY created_at DESC
         "#,
@@ -336,14 +339,14 @@ pub(super) async fn inbox_details_for_macro_id(
                    el.is_sync_active, el.needs_reauth, el.is_primary,
                    el.created_at, el.updated_at, el.sync_generation, el.mailbox_unavailable_at
             FROM email_links el
-            WHERE el.macro_id = $1
+            WHERE el.macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
             UNION
             SELECT el.id, el.macro_id, el.email_address, el.provider,
                    el.is_sync_active, el.needs_reauth, el.is_primary,
                    el.created_at, el.updated_at, el.sync_generation, el.mailbox_unavailable_at
             FROM email_links el
             JOIN macro_user_links mul ON el.id = mul.link_id
-            WHERE mul.primary_macro_id = $1
+            WHERE mul.primary_macro_id = $1 AND el.provider IN ('GMAIL', 'OUTLOOK')
         ) l
         LEFT JOIN email_link_google_scopes g ON g.link_id = l.id
         LEFT JOIN email_settings s ON s.link_id = l.id

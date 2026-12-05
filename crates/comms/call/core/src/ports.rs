@@ -10,13 +10,16 @@ use std::pin::Pin;
 
 use chrono::{DateTime, Utc};
 
-use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{
+    EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use item_filters::ast::{LiteralTree, call::CallLiteral};
 use notification_core::models::apple::VoipPushPayload;
 
+use permissions_types::share_permission::SharePermissionV2;
 use permissions_types::share_permission::team_share::TeamShareFacts;
 
 use crate::models::{
@@ -561,6 +564,12 @@ pub trait CallRepository: Send + Sync + 'static {
         &self,
         call_id: &Uuid,
     ) -> impl Future<Output = Result<Option<CallRecord>, Self::Err>> + Send;
+
+    /// Read the saved link, team, and channel grants for a durable call identity.
+    fn get_call_share_permissions(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<SharePermissionV2>, Self::Err>> + Send;
 
     /// Batch-fetch lightweight previews for the given call ids.
     ///
@@ -1311,6 +1320,12 @@ pub trait CallService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<CallRecord, CallError>> + Send;
+
+    /// Read a call's sharing policy for its owner, without loading its transcript.
+    fn get_call_share_permissions(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> impl Future<Output = Result<SharePermissionV2, CallError>> + Send;
 
     /// Stream a recording after checking the same access as the call record:
     /// one part of a recording that was stopped and resumed, or its first.

@@ -16,7 +16,7 @@ use recording::RecordingChanges;
 use connection_core::ports::ConnectionService;
 use entity_access_core::models::{
     CallListReach, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
-    EntityType, ViewAccessLevel,
+    EntityType, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_access_core::ports::EntityAccessService;
 use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
@@ -31,6 +31,7 @@ use notification_core::models::{
 };
 use notification_core::ports::VoipPushSender;
 use notification_core::service::NotificationIngress;
+use permissions_types::share_permission::SharePermissionV2;
 use permissions_types::share_permission::access_level::AccessLevel;
 use permissions_types::share_permission::team_share::{
     AuthorizedTeamShareCommand, TeamShareLevel, TeamShareRequest, authorize_team_share,
@@ -2136,6 +2137,26 @@ impl<
         };
 
         Ok(record)
+    }
+
+    #[tracing::instrument(err, skip(self, receipt), fields(call.id = %receipt.entity().entity_id))]
+    async fn get_call_share_permissions(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> Result<SharePermissionV2, CallError> {
+        let entity = receipt.entity();
+        if entity.entity_type != EntityType::Call {
+            return Err(CallError::Internal(anyhow::anyhow!(
+                "expected Call entity in receipt"
+            )));
+        }
+        let call_id = macro_uuid::string_to_uuid(&entity.entity_id)
+            .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid call entity receipt")))?;
+        self.repo
+            .get_call_share_permissions(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?
+            .ok_or_else(|| CallError::NotFound(call_id.to_string()))
     }
 
     #[tracing::instrument(err, skip(self, receipt), fields(call.id = %receipt.entity().entity_id))]

@@ -2,7 +2,7 @@
 
 Calls on LiveKit: lifecycle, rooms, scheduled-meeting sessions, recordings,
 transcripts and in-call chat. Keep start/join/leave policy in `core/src/`,
-never in HTTP handlers. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+never in HTTP handlers. Layers: core, inbound, outbound.
 
 ## Gotchas
 
@@ -33,6 +33,7 @@ never in HTTP handlers. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AG
   (`docs/design/call-chat-in-channel.md`).
 - Decline stops ringing on every device through shared call state. Bot
   identities are `bot|<uuid>`; webhooks never write bot attendance.
+- The owner reads the full saved sharing policy at `GET /call/record/{call_id}/permissions`, keyed by `call_entities`; `CallRecord` alone lacks channel and link grants.
 - Sharing edits from a scoped agent session are refused (`refuse_sharing`);
   new sharing fields join it.
 - A channel-less call is standalone (never team-shared) unless imported
@@ -45,5 +46,5 @@ never in HTTP handlers. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AG
 
 ## Checks
 
-- `cargo test -p call_core -p call_inbound -p call_outbound` (`SQLX_OFFLINE` unset);
+- `cargo test -p 'call_[cio]*'` (`SQLX_OFFLINE` unset);
   `just -f crates/comms/call/justfile check` compiles every feature.

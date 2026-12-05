@@ -46,6 +46,7 @@ call_core = { workspace = true, default-features = false, features = ["test-util
 base64 = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 connection_core = { workspace = true, default-features = false }
+entity_access_outbound = { workspace = true }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
