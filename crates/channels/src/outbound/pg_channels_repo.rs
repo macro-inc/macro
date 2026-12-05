@@ -2957,6 +2957,7 @@ impl ChannelRepo for PgChannelsRepo {
             auto_join_team,
             participants,
         } = req;
+        let channel_type = ChannelType::from(channel_type);
         let channel_id = macro_uuid::generate_uuid_v7();
         let mut transaction = self.pool.begin().await?;
         sqlx::query!(
