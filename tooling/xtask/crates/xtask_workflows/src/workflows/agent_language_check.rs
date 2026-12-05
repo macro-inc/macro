@@ -56,6 +56,9 @@ pub fn language_job(name: &str, minutes: u32) -> Job {
         .add_step(steps::setup_nix_with_seed())
         .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
         .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
+        // The tests' real-table cases build `code_mode_assets` (through
+        // `sdk_catalog`'s `embedded` feature); the fuzz crate does not.
+        .add_step(steps::code_mode_assets())
         .add_step(
             DenolandSetupDeno::new("Set up Deno")
                 .deno_version(DENO_VERSION)
