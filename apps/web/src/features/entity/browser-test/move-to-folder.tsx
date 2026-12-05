@@ -14,6 +14,7 @@ import { EntityProvider } from '@entity';
 import { authKeys } from '@queries/auth/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
+import { createFolderList } from '@queries/storage/folder-list';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { onMount } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -89,6 +90,9 @@ const entities: EntityData[] = params.has('folder')
 /** Move to folder for a selection, as a row menu, File actions or the
  * command menu opens it. */
 function Fixture() {
+  // The app keeps a folder list mounted beside the modal, as Drive's sidebar
+  // does, so a create still reads it again after the modal closes.
+  createFolderList();
   onMount(() =>
     openBulkEditModal({
       view: 'moveToProject',

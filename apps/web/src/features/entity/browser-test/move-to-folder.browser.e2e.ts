@@ -550,7 +550,7 @@ test('Cancel while a new folder is being made moves nothing there', async ({
   await expect(picker.dialog).toBeHidden();
 
   // The create records the folder in history, then reads the folder list
-  // again; a move would follow that.
+  // the fixture keeps mounted again; a move would follow that.
   const loaded = picker.folderLoads();
   landed.open();
   await expect.poll(() => picker.folderLoads()).toBeGreaterThan(loaded);
