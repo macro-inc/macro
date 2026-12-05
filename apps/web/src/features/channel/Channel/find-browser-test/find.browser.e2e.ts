@@ -736,11 +736,15 @@ test('S14 reopening find on the same term reuses its pages', async ({
   const log = await openChannel(page);
   let refetched = 0;
   for (let run = 0; run < RUNS; run++) {
-    const term = `common${(run + 3) % 33}`;
+    // Two digits: `common1` would also match `common10` to `common19`.
+    const term = `common${10 + (run % 23)}`;
     await openFind(page);
     await page.keyboard.press('Control+a');
     await typeTerm(page, term);
-    await page.waitForTimeout(700);
+    // Once the search has answered, the count is exact.
+    await expect
+      .poll(() => countText(page), { timeout: 5000 })
+      .toMatch(/^\d+$/);
     const count = await countText(page);
     await closeFind(page);
     const start = log.length;
