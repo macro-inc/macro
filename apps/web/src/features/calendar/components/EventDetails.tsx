@@ -557,7 +557,7 @@ export function EventDetails(props: {
       </span>
       <div class="flex min-w-0 flex-col gap-1">
         <div class="select-text text-lg font-semibold leading-snug text-ink sm:text-base">
-          {props.event.title}
+          {props.event.title || t('calendar.agendaUntitled')}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
           {formatEventSchedule(props.event, props.timeFormat)}

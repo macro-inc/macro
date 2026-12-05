@@ -55,7 +55,7 @@ export function ComposerGuestPermissions(props: ComposerGuestPermissionsProps) {
         <MenuLayer>
           <Dropdown.Content
             portalScope="local"
-            class="min-w-64 max-w-[calc(100vw-2rem)]"
+            class="min-w-[max(16rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
             onPointerDownOutside={closeMenuWithoutCreatingEvent}
           >
             <Dropdown.Group>

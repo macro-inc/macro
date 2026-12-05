@@ -189,7 +189,7 @@ export function DesktopCalendarTime(props: {
         ref={anchor}
         class={cn(
           'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
-          'h-8 min-w-0 flex-1 rounded-lg text-sm',
+          'h-8 touch:h-11 min-w-0 flex-1 rounded-lg text-sm',
           props.compact && 'w-24.5 flex-none'
         )}
       >
@@ -234,7 +234,7 @@ export function DesktopCalendarTime(props: {
         <ScopedPortal scope="local">
           <MenuLayer>
             <Popover.Content
-              class="menu-surface z-action-menu min-w-48 p-1 outline-none"
+              class="menu-surface z-action-menu min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] p-1 outline-none"
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
               onPointerDownOutside={props.onPointerDownOutside}

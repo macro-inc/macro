@@ -425,7 +425,7 @@ export function Page(props: {
       const draft = selection.allDay ? undefined : createDayDraftRange(range);
       if (draft) setDayDraft(draft);
       else selection.view.calendar.select(range);
-      // Keep the full selected hour above the low sheet after its layout settles.
+      // Keep the selected slot above the low sheet after its layout settles.
       const scrollFrame = requestAnimationFrame(() => {
         if (isActive())
           selection.view.calendar.scrollToTime({

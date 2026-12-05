@@ -13,6 +13,7 @@ import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { focusFirstControl } from '../../../utils/composer-focus';
 import { formatReminderOffset } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
+import { ComposerCustomReminder } from '../parts/ComposerCustomReminder';
 import { PhoneMenu } from '../phone-menu/PhoneMenu';
 import { PhoneMenuChoice } from '../phone-menu/PhoneMenuChoice';
 import { ComposerSummary } from './ComposerSummary';
@@ -21,6 +22,7 @@ export function PhoneCalendarGroup() {
   const model = useCalendarComposer();
   const menus = usePhoneComposerMenu();
   const [open, setOpen] = createSignal(false);
+  const [customReminder, setCustomReminder] = createSignal(false);
   let group: HTMLDivElement | undefined;
   const controller = model.controller;
   const reminders = createComposerReminders({
@@ -167,6 +169,27 @@ export function PhoneCalendarGroup() {
                 />
               )}
             </For>
+            <Show
+              when={customReminder()}
+              fallback={
+                <PhoneMenuChoice
+                  label={t('calendar.customReminder')}
+                  disabled={!controller.canAddReminder()}
+                  onChoose={() => setCustomReminder(true)}
+                />
+              }
+            >
+              <ComposerCustomReminder
+                disabled={
+                  model.fieldIsDisabled('reminders') ||
+                  !controller.canAddReminder()
+                }
+                onAdd={(offset) => {
+                  reminders.add(offset);
+                  setCustomReminder(false);
+                }}
+              />
+            </Show>
             <Show when={controller.preservedReminderCount() > 0}>
               <p class="px-3 pb-2 text-xs text-ink-muted">
                 {t('calendar.otherNotificationsPreserved', {

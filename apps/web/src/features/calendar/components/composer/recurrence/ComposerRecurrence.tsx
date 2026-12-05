@@ -52,7 +52,7 @@ export function ComposerRecurrence(props: { size?: 'sm' | 'md' } = {}) {
         <MenuLayer>
           <Dropdown.Content
             portalScope="local"
-            class="min-w-48"
+            class="min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
             onPointerDownOutside={closeMenuWithoutCreatingEvent}
           >
             <Dropdown.Group>

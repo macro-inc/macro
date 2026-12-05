@@ -1,17 +1,15 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { ScopedPortal } from '@core/component/ScopedPortal';
-import { UserIcon } from '@core/component/UserIcon';
-import CloseIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { MenuLayer } from '@ui';
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { composerGuestName } from '../../../core/composer-guests';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { ComposerGuestPicker } from '../guests/ComposerGuestPicker';
 import { ComposerGuestPermissions } from '../parts/ComposerGuestPermissions';
+import { ComposerGuestRows } from '../parts/ComposerGuestRows';
 
 export function ComposerGuestsGroup() {
   const model = useCalendarComposer();
@@ -46,7 +44,7 @@ export function ComposerGuestsGroup() {
             <MenuLayer>
               <Popover.Content
                 ref={menu}
-                class="menu-surface z-action-menu w-[var(--kb-popper-anchor-width)] min-w-64 max-w-[calc(100vw-2rem)] p-1.5 outline-none"
+                class="menu-surface z-action-menu min-w-[max(16rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] p-1.5 outline-none"
                 onPointerDownOutside={closeMenuWithoutCreatingEvent}
                 onOpenAutoFocus={() => {
                   queueMicrotask(() =>
@@ -64,6 +62,7 @@ export function ComposerGuestsGroup() {
                   selected={added()}
                   excluded={current()}
                   onChange={selection.replace}
+                  organizerEmail={model.guests.organizer?.email}
                   onClose={() => {
                     setOpen(false);
                     trigger?.focus();
@@ -74,50 +73,11 @@ export function ComposerGuestsGroup() {
           </ScopedPortal>
         </Popover>
       </Show>
-      <For each={model.guests.selected}>
-        {(guest) => (
-          <div
-            class="calendar-composer-guest-row group/guest relative flex min-h-8 items-center gap-2 rounded-lg px-1 not-touch:hover:bg-ink/6 focus-within:bg-ink/6"
-            data-removable={
-              !disabled() && selection.canRemove(guest) ? '' : undefined
-            }
-          >
-            <span class="size-6 shrink-0">
-              <UserIcon
-                id={guest.id}
-                name={composerGuestName(guest)}
-                size="fill"
-                suppressClick
-                showTooltip={false}
-              />
-            </span>
-            <span class="calendar-composer-guest-name min-w-0 flex-1 truncate text-sm font-medium">
-              {composerGuestName(guest)}
-            </span>
-            <Show when={!disabled() && selection.canRemove(guest)}>
-              <button
-                type="button"
-                class="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-2 opacity-0 transition-opacity not-touch:hover:opacity-100 focus:opacity-100 group-hover/guest:opacity-100 group-focus-within/guest:opacity-100 touch:opacity-100 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-                aria-label={t('calendar.removeGuest', {
-                  name: composerGuestName(guest),
-                })}
-                onClick={() => {
-                  const interaction = beginInteraction(
-                    'calendar.composer.guest.remove'
-                  );
-                  try {
-                    selection.remove(guest);
-                  } finally {
-                    interaction.end();
-                  }
-                }}
-              >
-                <CloseIcon class="size-4" />
-              </button>
-            </Show>
-          </div>
-        )}
-      </For>
+      <ComposerGuestRows
+        selected={model.guests.selected}
+        canRemove={(guest) => !disabled() && selection.canRemove(guest)}
+        remove={selection.remove}
+      />
       <Show when={model.guests.selected.length > 0 && model.showsGuestPolicy()}>
         <ComposerGuestPermissions {...model.guestPolicy} />
       </Show>

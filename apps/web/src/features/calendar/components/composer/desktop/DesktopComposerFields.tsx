@@ -13,10 +13,7 @@ import { match } from 'ts-pattern';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { whenSummary } from '../../../core/when-summary';
 import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
-import {
-  namedTimeZoneLabel,
-  withComposerTimeZone,
-} from '../../../primitives/composer-time-zone';
+import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { focusFirstControl } from '../../../utils/composer-focus';
 import { formatReminderOffset } from '../../../utils/event-reminders';
@@ -85,23 +82,13 @@ export function DesktopComposerFields(props: {
       ', '
     );
   const dateDetail = () => {
-    const time = controller.eventTime();
-    const zoned =
-      time?.kind === 'timed'
-        ? withComposerTimeZone(time, model.state(), model.timeZone())
-        : undefined;
-    const instant =
-      zoned?.kind === 'timed' ? new Date(zoned.startsAt) : undefined;
-    const short = instant
-      ? new Intl.DateTimeFormat(formatLocale(), {
-          timeZone: model.timeZone(),
-          timeZoneName: 'short',
-        })
-          .formatToParts(instant)
-          .find((part) => part.type === 'timeZoneName')?.value
-      : undefined;
-    const zone =
-      short && namedTimeZoneLabel(short, model.timeZone(), namesPlace());
+    const zone = model.state().allDay
+      ? undefined
+      : composerTimeZoneLabel(
+          model.timeZone(),
+          namesPlace(),
+          model.state().start
+        );
     const repeat = controller.selectedRecurrenceOption().label;
     return summaryDetails(zone, zone ? continuingLabel(repeat) : repeat);
   };

@@ -2,20 +2,18 @@ import { t } from '@app/lib/i18n';
 import { TraceFlow } from '@app/observability/flow';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { SheetRow } from '@components/app/mobile/SheetRow';
-import { UserIcon } from '@core/component/UserIcon';
 import UsersIcon from '@icon/system/regular/users.svg';
-import CloseIcon from '@icon/system/regular/x.svg';
 import { Checkbox } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
-import { composerGuestName } from '../../../core/composer-guests';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
 import {
   createComposerGuestPermissions,
   GUEST_PERMISSIONS,
 } from '../../../primitives/create-composer-guest-permissions';
 import { MobileComposerPeoplePage } from '../../../views/composer/mobile/MobileComposerPeoplePage';
+import { ComposerGuestRows } from '../parts/ComposerGuestRows';
 import { PhoneMenuTrigger } from '../phone-menu/PhoneMenuTrigger';
 import { ComposerSummary } from './ComposerSummary';
 
@@ -88,45 +86,9 @@ export function PhoneGuestsGroup() {
             </TraceFlow>
           </Show>
         </Show>
-        <For each={model.guests.selected}>
-          {(guest, index) => (
-            <SheetRow
-              icon={index() === 0 ? <UsersIcon class="size-4" /> : undefined}
-            >
-              <div
-                class="calendar-composer-guest-row group/guest relative flex min-h-11 items-center gap-2 rounded-lg px-3 not-touch:hover:bg-ink/6 focus-within:bg-ink/6"
-                data-removable={
-                  !disabled() && selection.canRemove(guest) ? '' : undefined
-                }
-              >
-                <span class="size-6 shrink-0">
-                  <UserIcon
-                    id={guest.id}
-                    name={composerGuestName(guest)}
-                    size="fill"
-                    suppressClick
-                    showTooltip={false}
-                  />
-                </span>
-                <span class="calendar-composer-guest-name min-w-0 flex-1 truncate text-sm font-medium">
-                  {composerGuestName(guest)}
-                </span>
-                <Show when={!disabled() && selection.canRemove(guest)}>
-                  <button
-                    type="button"
-                    class="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-2 opacity-0 not-touch:hover:opacity-100 focus:opacity-100 group-hover/guest:opacity-100 group-focus-within/guest:opacity-100 touch:opacity-100 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-                    aria-label={t('calendar.removeGuest', {
-                      name: composerGuestName(guest),
-                    })}
-                    onClick={() => selection.remove(guest)}
-                  >
-                    <CloseIcon class="size-4" />
-                  </button>
-                </Show>
-              </div>
-            </SheetRow>
-          )}
-        </For>
+        <SheetRow icon={<UsersIcon class="size-4" />}>
+          <ComposerGuestRows selected={model.guests.selected} />
+        </SheetRow>
         <Show
           when={model.guests.selected.length > 0 && model.showsGuestPolicy()}
         >

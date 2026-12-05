@@ -125,7 +125,7 @@ export function EventContent(props: EventContentProps) {
                 : 'truncate'
             )}
           >
-            {props.event.title}
+            {props.event.title || t('calendar.agendaUntitled')}
           </span>
         </span>
         <Show when={isMonthView() && timeText()}>

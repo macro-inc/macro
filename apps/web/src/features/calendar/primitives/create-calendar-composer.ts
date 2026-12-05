@@ -169,6 +169,12 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const guests = {
     options: controller.guestOptions,
+    get organizer() {
+      return options.organizer;
+    },
+    get attendees() {
+      return options.attendees;
+    },
     get selected() {
       return controller.selectedGuests();
     },

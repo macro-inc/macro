@@ -50,7 +50,7 @@ export function ComposerVisibility(props: { size?: 'sm' | 'md' } = {}) {
         <Dropdown.Content
           onPointerDownOutside={closeMenuWithoutCreatingEvent}
           portalScope="local"
-          class="min-w-48"
+          class="min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
         >
           <Dropdown.Group>
             <Dropdown.RadioGroup

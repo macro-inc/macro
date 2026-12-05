@@ -555,13 +555,10 @@ export function createCalendarEventFormController(
       // buildEventTime), the same shape Google Calendar stores its own all-day
       // out-of-office events as. The hidden guest, location, and conference
       // values stay in state for a switch back; a save while out of office never
-      // submits them. The description resets instead: its editor re-initializes
-      // from the initial value when it reappears, so kept edits would be
-      // invisible.
+      // submits them.
       replaceState({
         ...state(),
         eventType: 'out_of_office',
-        description: initialValue().description,
         outOfOffice: state().outOfOffice ?? {
           autoDeclineMode: 'decline_none',
           declineMessage: '',
@@ -569,7 +566,7 @@ export function createCalendarEventFormController(
       });
       return;
     }
-    replaceState({ ...state(), eventType: undefined, outOfOffice: undefined });
+    replaceState({ ...state(), eventType: undefined });
   };
 
   const setOutOfOffice = (outOfOffice: EventEditorOutOfOffice) =>

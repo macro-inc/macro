@@ -2,13 +2,13 @@ import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import { Button, Dropdown, Input, MenuLayer } from '@ui';
-import { For, Show } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { Dropdown, MenuLayer } from '@ui';
+import { createSignal, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { createComposerReminders } from '../../../primitives/create-composer-reminders';
 import { formatReminderOffset } from '../../../utils/event-reminders';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
+import { ComposerCustomReminder } from '../parts/ComposerCustomReminder';
 
 /** Full-width reminder picker for the desktop composer. */
 export function ComposerReminderSelect() {
@@ -29,18 +29,7 @@ export function ComposerReminderSelect() {
     },
     onChange: controller.setReminderMinutes,
   });
-  const [custom, setCustom] = createStore({ open: false, minutes: '' });
-  const customOffset = () => {
-    if (custom.minutes.trim() === '') return undefined;
-    const offset = Number(custom.minutes);
-    return Number.isSafeInteger(offset) && offset >= 0 ? offset : undefined;
-  };
-  const addCustom = () => {
-    const offset = customOffset();
-    if (offset === undefined) return;
-    reminders.add(offset);
-    setCustom({ open: false, minutes: '' });
-  };
+  const [custom, setCustom] = createSignal(false);
   const minutes = controller.reminderMinutes;
   const disabled = () => model.fieldIsDisabled('reminders');
   return (
@@ -48,7 +37,7 @@ export function ComposerReminderSelect() {
       <Dropdown
         placement="bottom-start"
         onOpenChange={(open) => {
-          if (!open) setCustom({ open: false, minutes: '' });
+          if (!open) setCustom(false);
         }}
       >
         <Dropdown.Trigger
@@ -70,7 +59,7 @@ export function ComposerReminderSelect() {
           <Dropdown.Content
             onPointerDownOutside={closeMenuWithoutCreatingEvent}
             portalScope="local"
-            class="w-[var(--kb-popper-anchor-width)] min-w-48"
+            class="min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
           >
             <Dropdown.Group>
               <For each={reminders.offsets()}>
@@ -113,60 +102,23 @@ export function ComposerReminderSelect() {
                   );
                 }}
               </For>
-              <Show when={!custom.open}>
+              <Show when={!custom()}>
                 <Dropdown.Item
                   disabled={disabled() || !controller.canAddReminder()}
                   closeOnSelect={false}
-                  onSelect={() => setCustom('open', true)}
+                  onSelect={() => setCustom(true)}
                 >
                   {t('calendar.customReminder')}
                 </Dropdown.Item>
               </Show>
-              <Show when={custom.open}>
-                <div class="flex items-center gap-2 p-1">
-                  <Input
-                    ref={(element) =>
-                      queueMicrotask(() => {
-                        if (element.isConnected) element.focus();
-                      })
-                    }
-                    type="number"
-                    min="0"
-                    step="1"
-                    variant="value"
-                    size="md"
-                    class="flex-1 rounded-lg text-sm"
-                    aria-label={t('calendar.customReminderMinutes')}
-                    aria-invalid={
-                      custom.minutes !== '' && customOffset() === undefined
-                    }
-                    disabled={disabled() || !controller.canAddReminder()}
-                    value={custom.minutes}
-                    onInput={(event) =>
-                      setCustom('minutes', event.currentTarget.value)
-                    }
-                    onKeyDown={(event) => {
-                      // The menu must not type-ahead or submit the surrounding form.
-                      if (event.key !== 'Escape') event.stopPropagation();
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        addCustom();
-                      }
-                    }}
-                  />
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    disabled={
-                      disabled() ||
-                      !controller.canAddReminder() ||
-                      customOffset() === undefined
-                    }
-                    onClick={addCustom}
-                  >
-                    {t('calendar.add')}
-                  </Button>
-                </div>
+              <Show when={custom()}>
+                <ComposerCustomReminder
+                  disabled={disabled() || !controller.canAddReminder()}
+                  onAdd={(offset) => {
+                    reminders.add(offset);
+                    setCustom(false);
+                  }}
+                />
               </Show>
             </Dropdown.Group>
           </Dropdown.Content>

@@ -25,13 +25,10 @@ import { focusFirstControl } from '../../../utils/composer-focus';
 import { useCalendarPreferences } from '../../../utils/preferences';
 import { MobileComposerRecurrence } from '../../../views/composer/mobile/MobileComposerRecurrence';
 import { MobileComposerTimeZone } from '../../../views/composer/mobile/MobileComposerTimeZone';
-import {
-  PhoneTimePill,
-  PhoneTimeWheels,
-} from '../../../views/composer/mobile/PhoneTime';
 import { ComposerRangeFeedback } from '../when/ComposerRangeFeedback';
 import { WhenDate } from '../when/WhenDate';
 import { WhenMonth } from '../when/WhenMonth';
+import { WhenTime } from '../when/WhenTime';
 import { ComposerSummary } from './ComposerSummary';
 
 export function PhoneDateGroup(props: {
@@ -52,11 +49,9 @@ export function PhoneDateGroup(props: {
   const datePart = (endpoint: 'start' | 'end') =>
     splitLocalDateTime(model.state()[endpoint]).date;
   const inlineStart = () =>
-    !model.fieldIsDisabled('start') &&
-    (when.state.active === 'start-date' || when.state.active === 'start-time');
+    !model.fieldIsDisabled('start') && when.state.active === 'start-date';
   const inlineEnd = () =>
-    !model.fieldIsDisabled('end') &&
-    (when.state.active === 'end-date' || when.state.active === 'end-time');
+    !model.fieldIsDisabled('end') && when.state.active === 'end-date';
   let frame: number | undefined;
   const reveal = () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
@@ -73,15 +68,7 @@ export function PhoneDateGroup(props: {
   });
   const outside = (event: PointerEvent) => {
     if (!(event.target instanceof Element)) return;
-    const timeIsOpen =
-      when.state.active === 'start-time' || when.state.active === 'end-time';
-    const inTimeControl =
-      group?.contains(event.target) &&
-      event.target.closest(
-        '[data-phone-time-control], [data-phone-time-wheels]'
-      );
-    if (timeIsOpen && !inTimeControl) when.close();
-    else if (
+    if (
       group &&
       !group.contains(event.target) &&
       (inlineStart() || inlineEnd())
@@ -123,7 +110,11 @@ export function PhoneDateGroup(props: {
                 detail={[
                   model.state().allDay
                     ? undefined
-                    : composerTimeZoneLabel(model.timeZone(), namesPlace()),
+                    : composerTimeZoneLabel(
+                        model.timeZone(),
+                        namesPlace(),
+                        model.state().start
+                      ),
                   model.controller.selectedRecurrenceOption().label,
                 ]
                   .filter(Boolean)
@@ -142,12 +133,12 @@ export function PhoneDateGroup(props: {
             <div class="flex min-h-11 flex-wrap items-center gap-2 py-1">
               <WhenDate endpoint="start" desktop />
               <Show when={!model.state().allDay}>
-                <PhoneTimePill endpoint="start" controls={startId} />
+                <WhenTime endpoint="start" compact />
               </Show>
               <ArrowIcon class="size-4 shrink-0 text-ink-muted" />
               <WhenDate endpoint="end" desktop />
               <Show when={!model.state().allDay}>
-                <PhoneTimePill endpoint="end" controls={endId} />
+                <WhenTime endpoint="end" compact />
               </Show>
             </div>
           </SheetRow>
@@ -204,14 +195,6 @@ export function PhoneDateGroup(props: {
                           }}
                         />
                       </div>
-                    </Show>
-                    <Show
-                      when={
-                        when.state.active === `${endpoint}-time` &&
-                        !model.state().allDay
-                      }
-                    >
-                      <PhoneTimeWheels endpoint={endpoint} />
                     </Show>
                   </div>
                 </Show>

@@ -4,15 +4,23 @@ import type {
   EventEditorGuestOption,
   SelectedEventEditorGuest,
 } from '../components/composer/event-form-model';
-import { composerGuestKey, composerGuestUser } from '../core/composer-guests';
+import {
+  composerGuestKey,
+  composerGuestUser,
+  orderedComposerGuests,
+} from '../core/composer-guests';
 
 export function createComposerGuestSelection(options: {
   options: Accessor<EventEditorGuestOption[]>;
   selected: Accessor<SelectedEventEditorGuest[]>;
   excluded: Accessor<SelectedEventEditorGuest[]>;
   onChange: (selected: SelectedEventEditorGuest[]) => void;
+  organizerEmail?: Accessor<string | undefined>;
 }) {
   const known = () => [...options.excluded(), ...options.selected()];
+  const isOrganizer = (guest: SelectedEventEditorGuest) =>
+    guest.data.email.toLowerCase() ===
+    options.organizerEmail?.()?.toLowerCase();
   const users = createMemo(() => {
     const byId = new Map<string, IUser>();
     for (const guest of [...options.options(), ...known()]) {
@@ -59,7 +67,21 @@ export function createComposerGuestSelection(options: {
     commit: (ids: Set<string>) => {
       const pending = picked;
       picked = undefined;
-      options.onChange([...ids].map((id) => guestForId(id, pending)));
+      const selected = orderedComposerGuests(
+        [...ids].map((id) => guestForId(id, pending)),
+        options.organizerEmail?.()
+      );
+      for (const guest of options.selected()) {
+        if (
+          isOrganizer(guest) &&
+          !selected.some(
+            (item) => composerGuestKey(item) === composerGuestKey(guest)
+          )
+        ) {
+          selected.unshift(guest);
+        }
+      }
+      options.onChange(selected);
     },
   };
 }

@@ -88,7 +88,7 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
         />
         <MenuLayer>
           <Dropdown.Content
-            class="min-w-56"
+            class="min-w-[max(14rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
             onPointerDownOutside={closeMenuWithoutCreatingEvent}
           >
             <Dropdown.Group>

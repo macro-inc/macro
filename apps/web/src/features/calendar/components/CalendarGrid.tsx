@@ -741,7 +741,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       // A zero-distance selection lets a click create one snapped time slot,
       // while pointer movement still supports selecting a longer range.
       selectMinDistance={0}
-      snapDuration="00:30:00"
+      snapDuration="00:15:00"
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={

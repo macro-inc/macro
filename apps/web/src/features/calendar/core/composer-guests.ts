@@ -1,4 +1,5 @@
 import type { IUser } from '@core/user';
+import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import {
   guestEmail,
   type SelectedEventEditorGuest,
@@ -18,4 +19,28 @@ export function composerGuestUser(guest: SelectedEventEditorGuest): IUser {
     email: guestEmail(guest),
     name: composerGuestName(guest),
   };
+}
+
+/** Keep the organizer at the top without adding an unsaved organizer to the attendee list. */
+export function orderedComposerGuests(
+  guests: SelectedEventEditorGuest[],
+  organizerEmail?: string
+): SelectedEventEditorGuest[] {
+  if (!organizerEmail) return guests;
+  const organizer = guests.find(
+    (guest) => guestEmail(guest).toLowerCase() === organizerEmail.toLowerCase()
+  );
+  return organizer
+    ? [organizer, ...guests.filter((guest) => guest !== organizer)]
+    : guests;
+}
+
+export function composerGuestAttendee(
+  guest: SelectedEventEditorGuest,
+  attendees?: CalendarAttendee[]
+): CalendarAttendee | undefined {
+  return attendees?.find(
+    (attendee) =>
+      attendee.email.toLowerCase() === guestEmail(guest).toLowerCase()
+  );
 }

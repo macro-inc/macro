@@ -1,8 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { cn, Scroll, TextField } from '@ui';
-import { type ComponentProps, Show } from 'solid-js';
+import { cn, TextField } from '@ui';
+import type { ComponentProps } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   calendarDescriptionToEditorHtml,
@@ -75,20 +75,7 @@ export function ComposerDescriptionEditor(
             : '2.5rem',
       }}
     >
-      <Show when={props.plain} fallback={editor()}>
-        <Scroll
-          fill={false}
-          autoHide={false}
-          class="max-h-30"
-          viewportProps={{
-            class: 'max-h-30',
-            'data-composer-description-scroll': '',
-          }}
-          contentProps={{ class: 'pr-2' }}
-        >
-          {editor()}
-        </Scroll>
-      </Show>
+      {editor()}
     </TextField.Surface>
   );
 }

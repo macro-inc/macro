@@ -720,10 +720,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       buildEventTime(options.state(), options.clockTimeZone?.()) ??
       unchangedImportedPoint()
   );
-  const canSave = () =>
-    options.state().title.trim() !== '' &&
-    eventTime() !== undefined &&
-    customValid();
+  const canSave = () => eventTime() !== undefined && customValid();
   const replaceInitialValues = (next: EventEditorInitialValues) => {
     batch(() => {
       setInitialValues(() => next);

@@ -1,6 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
+import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { triggerFocusInput } from '@core/directive/focusInput';
+import { openExternalUrl } from '@core/util/url';
 import {
   type ComponentProps,
   createSignal,
@@ -9,7 +11,10 @@ import {
   Show,
 } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { calendarDescriptionText } from '../../../utils/calendar-description';
+import {
+  parseMacroAppLink,
+  sanitizeCalendarDescription,
+} from '../../../utils/calendar-description';
 import { ComposerDescription } from '../parts/ComposerDescription';
 
 type TextRowProps = {
@@ -38,7 +43,7 @@ export function ComposerTextRow(props: TextRowProps) {
     );
   const value = () =>
     props.field === 'description'
-      ? calendarDescriptionText(model.state().description)
+      ? sanitizeCalendarDescription(model.state().description)
       : model.state().location;
   const menuTarget = (target: EventTarget | null) =>
     target instanceof Element &&
@@ -88,6 +93,24 @@ export function ComposerTextRow(props: TextRowProps) {
       interaction.end();
     }
   };
+  const openLink = (event: MouseEvent) => {
+    const anchor =
+      event.target instanceof Element
+        ? event.target.closest('a[href]')
+        : undefined;
+    if (!(anchor instanceof HTMLAnchorElement)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = parseMacroAppLink(anchor.href);
+    if (target)
+      openDocument(
+        target.blockName,
+        target.documentId,
+        undefined,
+        event.shiftKey
+      );
+    else openExternalUrl(anchor.href);
+  };
   return (
     <div
       ref={root}
@@ -106,24 +129,35 @@ export function ComposerTextRow(props: TextRowProps) {
       <Show
         when={editing()}
         fallback={
-          <button
-            ref={summary}
-            type="button"
-            class="flex min-h-8 touch:min-h-11 w-full items-center rounded-lg px-3 py-1 text-left text-sm not-touch:hover:bg-ink/6 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-            disabled={model.fieldIsDisabled(props.field)}
-            onClick={(event) => reveal(event.currentTarget)}
-          >
-            <span
-              class={
-                props.field === 'location'
-                  ? 'truncate'
-                  : 'whitespace-pre-wrap break-words'
+          <div class="relative min-h-8 touch:min-h-11 rounded-lg not-touch:hover:bg-ink/6">
+            <button
+              ref={summary}
+              type="button"
+              aria-label={label()}
+              class="absolute inset-0 w-full rounded-lg keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+              disabled={model.fieldIsDisabled(props.field)}
+              onClick={(event) => reveal(event.currentTarget)}
+            />
+            <Show
+              when={props.field === 'description' && value()}
+              fallback={
+                <div class="pointer-events-none flex min-h-8 touch:min-h-11 items-center px-3 py-1 text-sm">
+                  <span
+                    class="truncate"
+                    classList={{ 'text-ink-extra-muted': !value() }}
+                  >
+                    {value() || label()}
+                  </span>
+                </div>
               }
-              classList={{ 'text-ink-extra-muted': !value() }}
             >
-              {value() || label()}
-            </span>
-          </button>
+              <div
+                class="pointer-events-none relative min-h-8 px-3 py-1 text-sm break-words [&_a]:pointer-events-auto [&_a]:text-link [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4 [&_p+p]:mt-1"
+                innerHTML={value()}
+                onClick={openLink}
+              />
+            </Show>
+          </div>
         }
       >
         <Show

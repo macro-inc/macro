@@ -26,7 +26,7 @@ export function ComposerBusy() {
         <Dropdown.Content
           onPointerDownOutside={closeMenuWithoutCreatingEvent}
           portalScope="local"
-          class="min-w-40"
+          class="min-w-[max(10rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
         >
           <Dropdown.Group>
             <Dropdown.RadioGroup

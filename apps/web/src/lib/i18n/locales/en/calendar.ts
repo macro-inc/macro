@@ -331,7 +331,12 @@ export default {
   busy: 'Busy',
   free: 'Free',
   availability: 'Availability',
-  customReminder: 'Custom',
+  customReminder: 'Custom...',
+  customReminderAmount: 'Reminder amount',
+  reopen: 'Reopen',
+  reminderUnitMinutes: 'minutes',
+  reminderUnitHours: 'hours',
+  reminderUnitDays: 'days',
   customReminderMinutes: 'Minutes before event',
   reminderAtStart: 'At start',
   reminderMinutesBefore: { other: '{{count}} min before' },
@@ -374,7 +379,7 @@ export default {
   agendaSignIn: 'Sign in to view events.',
   agendaLoadError: 'Events could not be loaded.',
   agendaNoEvents: 'No events',
-  agendaUntitled: '(Untitled)',
+  agendaUntitled: '(No title)',
   // Agenda and phone Month are translated; untitledTask's other surfaces (the
   // composer, grid chips, session details) aren't yet.
   agendaUntitledTask: 'Untitled task',

@@ -27,10 +27,3 @@
   box-shadow: none;
   background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
 }
-
-
-/* Fade text beneath the overlaid remove action without painting a second row surface. */
-.calendar-composer-guest-row[data-removable]:is(:hover, :focus-within) .calendar-composer-guest-name,
-html[data-touch-device='true'] .calendar-composer-guest-row[data-removable] .calendar-composer-guest-name {
-  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent calc(100% - 0.75rem));
-}
