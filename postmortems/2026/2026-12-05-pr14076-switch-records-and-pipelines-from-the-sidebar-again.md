@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14076
 title: "fix(crm): switch records and pipelines from the sidebar again"
 date: 2026-12-05
 area: "crm"
@@ -14,7 +14,7 @@ source: written
 
 # fix(crm): switch records and pipelines from the sidebar again
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-05.
+[#14076](https://github.com/macro-inc/macro/pull/14076), merged 2026-12-05.
 
 ## Symptom
 
