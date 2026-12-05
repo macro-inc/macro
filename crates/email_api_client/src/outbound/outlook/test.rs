@@ -805,6 +805,103 @@ async fn recent_inbox_messages_retry_a_rejected_token_and_read_one_newest_first_
 }
 
 #[tokio::test]
+async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_limit() {
+    let (server, api, token) = setup().await;
+    let folders = [
+        "inbox",
+        "sentitems",
+        "drafts",
+        "archive",
+        "deleteditems",
+        "junkemail",
+    ];
+    let mut catalog = Vec::new();
+    for folder in folders {
+        let row = json!({"id": format!("id-{folder}"), "displayName": folder,
+            "childFolderCount": u32::from(folder == "deleteditems")});
+        Mock::given(method("GET"))
+            .and(path(format!("/v1.0/me/mailFolders/{folder}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&row))
+            .expect(1)
+            .mount(&server)
+            .await;
+        catalog.push(row);
+    }
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/mailFolders"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": catalog})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/mailFolders/id-deleteditems/childFolders"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": [{
+            "id": "trashed-folder", "parentFolderId": "id-deleteditems", "displayName": "Filed"
+        }]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/messages"))
+        .and(query_param("$top", "3"))
+        .and(query_param("$orderby", "receivedDateTime desc"))
+        .and(query_param("$filter", "receivedDateTime ge 2026-11-01T00:00:00Z"))
+        .and(query_param("$expand", "singleValueExtendedProperties($filter=id eq 'Integer 0x0E07')"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "value": [
+                {"id": "deleted", "conversationId": "deleted-c", "parentFolderId": "trashed-folder"},
+                {"id": "junk", "conversationId": "junk-c", "parentFolderId": "id-junkemail"},
+                {"id": "draft", "conversationId": "draft-c", "parentFolderId": "id-archive", "isDraft": true}
+            ],
+            "@odata.nextLink": format!("{}/v1.0/me/messages?$skip=3", server.uri())
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/messages"))
+        .and(query_param("$skip", "3"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": [
+            {"id": "received", "conversationId": "conversation", "parentFolderId": "id-archive",
+             "receivedDateTime": "2026-11-21T00:00:00Z", "isRead": false, "categories": ["Work"]},
+            {"id": "sent", "conversationId": "conversation", "parentFolderId": "id-archive",
+             "receivedDateTime": "2026-11-20T00:00:00Z", "isRead": true,
+             "singleValueExtendedProperties": [{"id": "Integer 0x0E07", "value": "32"}]},
+            {"id": "inbox", "conversationId": "another", "parentFolderId": "id-inbox",
+             "receivedDateTime": "2026-11-19T00:00:00Z", "isRead": true}
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let messages = api
+        .recent_inbox_messages(
+            &token,
+            Uuid::now_v7(),
+            RecentMailFolder::All,
+            3,
+            "2026-11-01T00:00:00Z".parse().ok(),
+            &[],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(messages.len(), 3);
+    let received = &messages[0];
+    assert_eq!(
+        received.content.message.provider_thread_id.as_deref(),
+        Some("conversation")
+    );
+    assert_eq!(received.tags, ["Work"]);
+    assert!(!received.state.is_read);
+    assert!(!received.state.in_inbox);
+    assert!(!received.content.message.is_sent);
+    assert!(messages[1].content.message.is_sent);
+    assert!(messages[2].state.in_inbox);
+}
+
+#[tokio::test]
 async fn an_invitation_whose_source_fails_reads_without_calendar_parts() {
     let (server, api, token) = setup().await;
     Mock::given(method("GET"))

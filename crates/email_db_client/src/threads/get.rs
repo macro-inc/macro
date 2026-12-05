@@ -153,6 +153,39 @@ pub async fn get_threads_by_link_id_and_provider_ids(
     Ok(thread_map)
 }
 
+/// Resolves a bounded set of mailbox/provider thread keys in one read.
+#[tracing::instrument(name = "email.recent_mail.thread_ids", skip_all, fields(key_count = threads.len()))]
+pub async fn get_thread_ids_by_provider_keys(
+    pool: &PgPool,
+    threads: &HashSet<(Uuid, String)>,
+) -> anyhow::Result<HashMap<(Uuid, String), Uuid>> {
+    let (link_ids, provider_ids): (Vec<_>, Vec<_>) = threads.iter().cloned().unzip();
+
+    // Keep one unique-index probe per key even when mailbox statistics lag.
+    let rows = sqlx::query!(
+        r#"
+        SELECT thread.id, thread.link_id, thread.provider_id AS "provider_id!"
+        FROM unnest($1::uuid[], $2::text[]) AS key(link_id, provider_id)
+        CROSS JOIN LATERAL (
+            SELECT id, link_id, provider_id
+            FROM email_threads
+            WHERE link_id = key.link_id AND provider_id = key.provider_id
+              AND provider_id IS NOT NULL
+            OFFSET 0
+        ) AS thread
+        "#,
+        &link_ids,
+        &provider_ids,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| ((row.link_id, row.provider_id), row.id))
+        .collect())
+}
+
 /// For a user, get threads where user has sent a message, paginated.
 #[tracing::instrument(skip(pool), err)]
 pub async fn get_threads_by_user_with_outbound(

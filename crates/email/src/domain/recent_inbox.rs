@@ -1,7 +1,8 @@
 //! Recent mail across a user's own mailboxes, read straight from Gmail and
 //! Outlook before Macro has synchronized them: the newest inbox messages or
-//! the last days of inbox or sent mail, with text for only the newest.
+//! the last days of inbox, sent or all mail, with text for only the newest.
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 
 use chrono::{DateTime, Duration, Utc};
@@ -10,6 +11,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_email::email::service::message::RecentInboxMessage;
 use models_email::service::link::UserProvider;
 use tracing::{Instrument, Span};
+use uuid::Uuid;
 
 pub use models_email::email::service::message::RecentMailFolder;
 
@@ -80,6 +82,13 @@ pub trait RecentInboxMailboxes: Send + Sync + 'static {
         &self,
         actor: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Vec<RecentInboxMailbox>, MailboxError>> + Send;
+
+    /// Macro thread IDs keyed by the owned mailbox link and provider thread ID.
+    /// Threads that have not synced are absent.
+    fn synced_thread_ids(
+        &self,
+        threads: &HashSet<(Uuid, String)>,
+    ) -> impl Future<Output = Result<HashMap<(Uuid, String), Uuid>, MailboxError>> + Send;
 }
 
 pub trait RecentInboxReader: Send + Sync + 'static {
@@ -208,9 +217,11 @@ impl<R: RecentInboxMailboxes, P: RecentInboxReader> RecentInboxService<R, P> {
 
         let mut messages = Vec::new();
         let mut failed = 0usize;
-        for read in reads {
+        for (inbox, read) in inboxes.iter().zip(reads) {
             match read {
-                Some(read) => messages.extend(read),
+                Some(read) => {
+                    messages.extend(read.into_iter().map(|message| (inbox.key.link_id, message)))
+                }
                 None => failed += 1,
             }
         }
@@ -218,11 +229,30 @@ impl<R: RecentInboxMailboxes, P: RecentInboxReader> RecentInboxService<R, P> {
         // A provider may answer a little past the window's start; a message
         // with no date can't be placed in it.
         if let Some(since) = read.since {
-            messages.retain(|message| message.received_at.is_some_and(|at| at >= since));
+            messages.retain(|(_, message)| message.received_at.is_some_and(|at| at >= since));
         }
-        messages.sort_by(|a, b| b.received_at.cmp(&a.received_at));
+        messages.sort_by(|(_, a), (_, b)| b.received_at.cmp(&a.received_at));
         messages.truncate(usize::from(read.limit));
-        for (index, message) in messages.iter_mut().enumerate() {
+
+        let threads = messages
+            .iter()
+            .filter_map(|(link_id, message)| Some((*link_id, message.thread_id.clone()?)))
+            .collect::<HashSet<_>>();
+        let synced_threads = if threads.is_empty() {
+            HashMap::new()
+        } else {
+            self.repository
+                .synced_thread_ids(&threads)
+                .await
+                .inspect_err(|_| tracing::warn!("could not resolve synced recent mail threads"))
+                .unwrap_or_default()
+        };
+
+        for (index, (link_id, message)) in messages.iter_mut().enumerate() {
+            message.macro_thread_id = message
+                .thread_id
+                .as_ref()
+                .and_then(|thread_id| synced_threads.get(&(*link_id, thread_id.clone())).copied());
             cap(&mut message.subject, MAX_SUBJECT_CHARS);
             let body = message.body.take();
             if index >= usize::from(read.texts) {
@@ -241,7 +271,7 @@ impl<R: RecentInboxMailboxes, P: RecentInboxReader> RecentInboxService<R, P> {
 
         span.record("failed_inbox_count", span_count(failed));
         span.record("message_count", span_count(messages.len()));
-        Ok(messages)
+        Ok(messages.into_iter().map(|(_, message)| message).collect())
     }
 
     /// One inbox's newest messages, or `None` when the provider read failed.
