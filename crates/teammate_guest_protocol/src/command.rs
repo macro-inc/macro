@@ -89,6 +89,32 @@ impl GuestCommand {
 #[serde(transparent)]
 pub struct Environment(pub BTreeMap<String, String>);
 
+/// The variable the computer's browser network key is in: only ever in
+/// [`AgentCommand::Deliver`]'s `browser_network`, never the agent's own.
+pub const BROWSER_NETWORK_KEY: &str = "MACRO_BROWSER_NETWORK_KEY";
+
+impl Environment {
+    /// Whether `name` is a variable an environment may set: upper-case ASCII
+    /// letters, digits and underscores, starting with a letter.
+    pub fn valid_name(name: &str) -> bool {
+        let mut chars = name.chars();
+        chars.next().is_some_and(|first| first.is_ascii_uppercase())
+            && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    }
+
+    /// Whether `value` is one line, so it can't inject another variable.
+    pub fn valid_value(value: &str) -> bool {
+        !value.contains(['\n', '\r', '\0'])
+    }
+
+    /// Whether every name and value is valid.
+    pub fn well_formed(&self) -> bool {
+        self.0
+            .iter()
+            .all(|(name, value)| Self::valid_name(name) && Self::valid_value(value))
+    }
+}
+
 impl fmt::Debug for Environment {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_set().entries(self.0.keys()).finish()
@@ -180,6 +206,31 @@ pub enum AgentOutcome {
     Delivered {},
     /// The agent is stopped and its environment gone.
     Removed {},
+    /// The environment was refused: nothing changed.
+    Refused {
+        /// Why.
+        reason: AgentRefusal,
+    },
+    /// A file could not be written or removed, or the agent could not be
+    /// stopped. Sending it again may help.
+    Failed {},
+}
+
+/// Why an environment was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::EnumIter)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentRefusal {
+    /// A name is not [`Environment::valid_name`], a value spans lines, or
+    /// the agent's environment is empty.
+    Malformed,
+    /// The agent's environment holds [`BROWSER_NETWORK_KEY`], which the
+    /// agent must never read.
+    BrowserNetworkKeyInEnvironment,
+    /// The browser network's environment is not empty but lacks
+    /// [`BROWSER_NETWORK_KEY`].
+    BrowserNetworkWithoutKey,
+    /// A file would be larger than a computer installs.
+    TooLarge,
 }
 
 /// How a runtime command ended.
