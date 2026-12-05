@@ -364,7 +364,7 @@ documents_core = {workspace = true, features = ["ai_tools", "schema", "document_
 documents_inbound = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"], default-features = true}
 documents_outbound = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "markdown_init", "purge", "service"], default-features = true}
 hosted_runtimes_core = {workspace = true,  default-features = false}
-hosted_runtimes_outbound = {workspace = true,  default-features = false}
+hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 search_service_core = {workspace = true, default-features = false}
 search_service_inbound = {workspace = true, default-features = false}
 search_service_outbound = {workspace = true, default-features = false}

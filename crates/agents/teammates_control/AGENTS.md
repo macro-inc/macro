@@ -19,8 +19,7 @@ Layers: core/inbound/outbound.
   insert only); a `finished` row follows. `Actor` (`core/src/audit.rs`) is a
   GitHub run or an operator, never a name.
 - `inbound/src/admin_router.rs`: the route over any `AdminCommands`, its
-  status per `AdminError`, and `AdminApi`; `core/src/wire.rs`: the headers the CLI
-  shares.
+  status per `AdminError`, and `AdminApi`; `core/src/wire.rs`: the CLI's headers.
 - `core/src/runtime_area.rs`: the `runtime` area's port impl over
   `hosted_runtimes_core`'s admin service (no I/O, so it lives in core).
 
@@ -45,3 +44,7 @@ Layers: core/inbound/outbound.
   the typed id (`confirm`). The handler checks both, not the CLI.
 - Outcomes and errors carry ids, versions and counts only, never request
   content such as a presigned URL.
+- `mail` runs in email_service, which holds the provider key:
+  `outbound/src/mail.rs` forwards it to `POST /internal/admin/mail` with the
+  internal key and passes its `AdminError` back; `agent_mailbox` names its core
+  types. A release's target is never recorded: an agent's user id is an email.

@@ -44,6 +44,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 proptest = { workspace = true }
 tokio = {workspace = true, features = ["macros", "rt-multi-thread", "time"]}

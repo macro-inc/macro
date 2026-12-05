@@ -236,7 +236,7 @@ cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], defau
 agent_git_outbound = {workspace = true, features = ["client"], default-features = false}
 hosted_runtimes_core = {workspace = true, features = ["schema"], default-features = false}
 hosted_runtimes_inbound = {workspace = true,  default-features = false}
-hosted_runtimes_outbound = {workspace = true,  default-features = false}
+hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 
 [dev-dependencies]
 feature_flags_core = { workspace = true, features = ["test-utils"] }

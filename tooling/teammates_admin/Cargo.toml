@@ -9,7 +9,7 @@ name = "teammates_admin"
 path = "src/main.rs"
 
 [features]
-default = ["operator", "mail"]
+default = ["operator"]
 # The operator subcommands, through the harness's internal routes. Without it
 # the binary is only `guest serve`, the guest daemon the Macro computer image
 # bakes in (`.#macro-box-teammate-guest`), which must stay free of the
@@ -28,31 +28,20 @@ operator = [
   "dep:team_agents_core",
   "dep:team_agents_inbound",
 ]
-# `mail` reaches the mail provider and MacroDB directly, which pulls in
-# Kafka's C library; the Agent runtime rollout workflow builds a static
-# binary with `operator` only.
-mail = [
-  "operator",
-  "dep:agent_credentials",
-  "dep:agent_mailbox_core",
-  "dep:agent_mailbox_outbound",
-  "dep:feature_flags_outbound",
-  "dep:sqlx",
-]
+# `runtime publish`: the release bucket over the AWS SDK. Only the release
+# workflow's build enables it; every other build holds no AWS.
+release = ["operator", "dep:hosted_runtimes_outbound", "hosted_runtimes_outbound/release-bucket"]
 
 [dependencies]
-agent_credentials = { workspace = true, optional = true, features = ["postgres"] }
-agent_mailbox_core = { workspace = true, default-features = false, optional = true }
-agent_mailbox_outbound = { workspace = true, default-features = false, optional = true }
 chrono = { workspace = true, optional = true }
 clap = { workspace = true }
 computer_id = { workspace = true }
 computer_types = { workspace = true }
-feature_flags_outbound = { workspace = true, default-features = false, optional = true }
 firecracker_host_api = { workspace = true }
 futures = { workspace = true }
 hosted_runtimes_core = { workspace = true, optional = true, default-features = false }
 hosted_runtimes_inbound = { workspace = true, optional = true, default-features = false }
+hosted_runtimes_outbound = { workspace = true, optional = true, default-features = false }
 http = { workspace = true }
 macro_authorization_inbound = { workspace = true, optional = true, default-features = false }
 macro_env_var = { workspace = true, optional = true }
@@ -76,7 +65,6 @@ semver = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-sqlx = { workspace = true, optional = true }
 tar = { workspace = true }
 teammate_guest_protocol = { workspace = true }
 teammates_control_core = { workspace = true, optional = true }

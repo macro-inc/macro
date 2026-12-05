@@ -194,7 +194,7 @@ agent_code_mode_inbound = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "ai_tools", "schema"], default-features = true}
 agent_session_inbound = {workspace = true, features = ["ai_tools", "schema"], default-features = true}
 agent_session_outbound = {workspace = true, features = ["ai_tools", "schema"], default-features = true}
-hosted_runtimes_outbound = {workspace = true,  default-features = false}
+hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 databases_core = {workspace = true, features = ["ai_tools", "entity_mutation"], default-features = false}
 databases_inbound = {workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "postgres"], default-features = false}
 databases_outbound = {workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "postgres"], default-features = false}

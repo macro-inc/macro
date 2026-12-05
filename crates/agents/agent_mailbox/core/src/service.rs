@@ -12,8 +12,11 @@
 
 mod provisioning;
 mod queued;
-#[cfg(test)]
-mod test;
+/// Fakes shared with agent_mailbox_inbound's tests.
+#[cfg(any(test, feature = "test-utils"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+#[doc(hidden)]
+pub mod test;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -880,6 +883,24 @@ where
             .map_err(internal)?;
         tracing::Span::current().record("agent_mailbox.arrival_count", arrivals.len());
         Ok(WakeArrivals { arrivals })
+    }
+
+    /// Every provider mailbox this environment records, with its agent.
+    pub async fn recorded_mailboxes(
+        &self,
+    ) -> Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, AgentMailboxError> {
+        self.repository.recorded_mailboxes().await.map_err(internal)
+    }
+
+    /// Whether `agent` is a seated agent teammate, whose mailbox the
+    /// reconciler would make again after a release.
+    pub async fn seated(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, AgentMailboxError> {
+        Ok(self
+            .directory
+            .agent_name(agent)
+            .await
+            .map_err(internal)?
+            .is_some())
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent

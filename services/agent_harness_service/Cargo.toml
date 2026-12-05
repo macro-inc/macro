@@ -352,7 +352,7 @@ documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "sc
 documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "schema", "document_create", "document_create_adapters", "markdown_init", "service"], default-features = true}
 hosted_runtimes_core = {workspace = true,  default-features = false}
 hosted_runtimes_inbound = {workspace = true,  default-features = false}
-hosted_runtimes_outbound = {workspace = true,  default-features = false}
+hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 stream_core = {workspace = true, default-features = false}
 stream_outbound = {workspace = true, default-features = false}
 service_urls = {workspace = true}
