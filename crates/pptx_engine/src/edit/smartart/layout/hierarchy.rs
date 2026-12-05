@@ -305,8 +305,8 @@ fn share(width: f32, count: usize, gap: f32) -> (f32, f32) {
 /// Table Hierarchy (`hierarchy4`): no connectors; each node is a rounded
 /// box as wide as its subtree, over its children, which share its width
 /// equally. Every box has the same height, and the rows fill the frame.
-/// Top-level text is one font group and every level below another, the
-/// lower never larger.
+/// Each of the first four rows fits its text at one size, never larger
+/// than the row above's.
 pub(super) fn table_hierarchy(
     d: &Diagram,
     w: f32,
@@ -339,7 +339,9 @@ pub(super) fn table_hierarchy(
             let top = (n.depth - 1) as f32 * (row_h + row_gap);
             let r = Rect::from_xywh(left, top, width, row_h);
             let mut text = TextBox::new(TextSource::Node(i), inner_round_rect(r, 0.1), 0.3);
-            text.group = usize::from(n.depth > 1);
+            // `txOne`…`txFour` each fit their own size; deeper rows share
+            // the fourth's.
+            text.group = (n.depth - 1).min(TABLE_GAP_LEVELS - 1);
             // Only the top row has a style label in the layout definition;
             // the rows below take PowerPoint's per-depth default.
             let label = if n.depth == 1 {

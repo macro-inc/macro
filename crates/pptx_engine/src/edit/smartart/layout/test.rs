@@ -320,3 +320,25 @@ fn table_hierarchy_keeps_many_siblings_inside_their_parent() {
 fn parent_span(parent: Rect) -> Rect {
     Rect::from_xywh(parent.x, parent.y, parent.w, 1000.0)
 }
+
+#[test]
+fn table_hierarchy_fits_each_row_on_its_own() {
+    let depths = [1, 2, 3, 3, 2];
+    let fit = |chars: Vec<usize>| {
+        lay_out(
+            Kind::TableHierarchy,
+            &diagram(&depths),
+            648.0,
+            360.0,
+            &mut Approx { chars },
+        )
+        .sizes
+    };
+    let short = fit(vec![10, 10, 5, 5, 10]);
+    let crowded = fit(vec![10, 10, 5, 400, 10]);
+    // A crowded third row shrinks only itself.
+    assert!(crowded.lower[0] < short.lower[0]);
+    assert_eq!(crowded.secondary, short.secondary);
+    assert_eq!(crowded.primary, short.primary);
+    assert!(short.lower[0] <= short.secondary && short.secondary <= short.primary);
+}
