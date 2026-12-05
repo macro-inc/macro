@@ -1,130 +1,45 @@
-use std::future::Future;
-use std::path::PathBuf;
-use std::pin::Pin;
-use std::process::Stdio;
+use hosted_runtimes_core::guest::command::GuestCommandError;
+use teammate_guest_protocol::command::{Capability, HomeOutcome};
 
 use super::*;
-use crate::computers::screen::tunnel::GuestProgram;
+use crate::computers::screen::fake_guest::FakeGuestCommands;
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(uuid::Uuid::from_u128(0xC1));
 
-/// Runs the check with this machine's `sh`, on `marks` in place of the
-/// guest's directory.
-struct LocalShell {
-    marks: PathBuf,
-}
-
-impl GuestExec for LocalShell {
-    fn exec<'a>(
-        &'a self,
-        _computer: ComputerId,
-        argv: &'a [&'a str],
-    ) -> Pin<Box<dyn Future<Output = Result<GuestProgram, TunnelError>> + Send + 'a>> {
-        Box::pin(async move {
-            let (program, args) = argv.split_first().unwrap();
-            let mut args = args.to_vec();
-            let marks = self.marks.to_string_lossy().into_owned();
-            *args.last_mut().unwrap() = marks.as_str();
-            let mut child = tokio::process::Command::new(program)
-                .args(&args)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap();
-            let stdin = child.stdin.take().unwrap();
-            let stdout = child.stdout.take().unwrap();
-            Ok(GuestProgram {
-                stdin: Box::pin(stdin),
-                stdout: Box::pin(stdout),
-                exit: Box::pin(async move {
-                    let status = child.wait().await.map_err(|error| error.to_string())?;
-                    Ok(status.code().unwrap_or(-1))
-                }),
-            })
-        })
+#[tokio::test]
+async fn the_guest_says_whether_a_secret_is_marked() {
+    for (outcome, state) in [
+        (ClipboardOutcome::Clear {}, ClipboardState::Clear),
+        (ClipboardOutcome::Secret {}, ClipboardState::Secret),
+        (ClipboardOutcome::Failed {}, ClipboardState::Unknown),
+    ] {
+        let guest =
+            FakeGuestCommands::answering(move |_| Ok(GuestOutcome::Clipboard(outcome.clone())));
+        let secrets = GuestClipboardSecrets::new(guest.shared());
+        assert_eq!(secrets.state(COMPUTER).await, state);
+        assert_eq!(
+            guest.sent(),
+            [GuestCommand::Clipboard(ClipboardCommand::Check {})]
+        );
+        assert_eq!(guest.deadlines(), [3_000]);
     }
 }
 
-/// A guest whose check answers `answer` with exit `code`.
-struct Answering {
-    answer: &'static str,
-    code: i32,
-}
-
-impl GuestExec for Answering {
-    fn exec<'a>(
-        &'a self,
-        _computer: ComputerId,
-        _argv: &'a [&'a str],
-    ) -> Pin<Box<dyn Future<Output = Result<GuestProgram, TunnelError>> + Send + 'a>> {
-        let code = self.code;
-        Box::pin(async move {
-            Ok(GuestProgram {
-                stdin: Box::pin(tokio::io::sink()),
-                stdout: Box::pin(std::io::Cursor::new(self.answer.as_bytes().to_vec())),
-                exit: Box::pin(async move { Ok(code) }),
-            })
-        })
-    }
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-}
-
 #[tokio::test]
-async fn a_mark_counts_until_its_time_is_up_and_one_that_is_no_time_counts_too() {
-    let marks = tempfile::tempdir().unwrap();
-    let secrets = GuestClipboardSecrets::new(Arc::new(LocalShell {
-        marks: marks.path().to_path_buf(),
-    }));
-    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Clear);
-
-    // A shell that was killed (or is frozen) after its time was up.
-    std::fs::write(marks.path().join("101"), format!("{}\n", unix_now() - 5)).unwrap();
-    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Clear);
-
-    let current = marks.path().join("102");
-    std::fs::write(&current, format!("{}\n", unix_now() + 20)).unwrap();
-    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
-
-    std::fs::write(&current, "soon\n").unwrap();
-    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
-
-    // Past what `[ -gt ]` compares, which would read as false.
-    std::fs::write(&current, "99999999999999999999999\n").unwrap();
-    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Secret);
-}
-
-/// The teammate writes its marks under its own `$HOME`; this is where they land.
-#[test]
-fn the_marks_are_where_the_agent_writes_them() {
-    assert_eq!(
-        format!("{}/{MARKS_DIRECTORY}", GUEST_USER.home),
-        "/home/macro/agent/state/shared/clipboard-secrets"
-    );
-}
-
-#[tokio::test]
-async fn no_marks_directory_is_clear() {
-    let marks = tempfile::tempdir().unwrap();
-    let secrets = GuestClipboardSecrets::new(Arc::new(LocalShell {
-        marks: marks.path().join("missing"),
-    }));
-    assert_eq!(secrets.state(COMPUTER).await, ClipboardState::Clear);
-}
-
-#[tokio::test]
-async fn a_check_that_fails_or_says_something_else_is_unknown() {
-    for (answer, code) in [("clear\n", 1), ("maybe\n", 0), ("", 0)] {
-        let secrets = GuestClipboardSecrets::new(Arc::new(Answering { answer, code }));
+async fn a_guest_that_cant_be_asked_is_unknown() {
+    let failures: [Box<dyn Fn() -> Result<GuestOutcome, GuestCommandError> + Send + Sync>; 4] = [
+        Box::new(|| Err(GuestCommandError::NotConnected)),
+        Box::new(|| Err(GuestCommandError::TimedOut)),
+        Box::new(|| Err(GuestCommandError::Unsupported(Capability::ClipboardCheck))),
+        Box::new(|| Ok(GuestOutcome::Home(HomeOutcome::Busy {}))),
+    ];
+    for (index, failure) in failures.into_iter().enumerate() {
+        let guest = FakeGuestCommands::answering(move |_| failure());
+        let secrets = GuestClipboardSecrets::new(guest.shared());
         assert_eq!(
             secrets.state(COMPUTER).await,
             ClipboardState::Unknown,
-            "{answer:?} exit {code}"
+            "{index}"
         );
     }
 }

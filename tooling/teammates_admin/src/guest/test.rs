@@ -19,7 +19,9 @@ use url::Url;
 use uuid::Uuid;
 
 use super::agent::test::{FakeUnit, agent_environment};
+use super::agent_home::test::{FakeHomeManager, agent_home};
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
+use super::commands::{CAPABILITIES, Commands};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
 use super::hello::{Machine, build};
 
@@ -339,7 +341,12 @@ fn the_hello_reports_the_machine() {
                 Capability::RuntimeInstall,
                 Capability::RuntimeUpdate,
                 Capability::RuntimeStatus,
-            ],
+                Capability::HomeRebuild,
+                Capability::ScreenTake,
+                Capability::ScreenRelease,
+                Capability::ClipboardCheck,
+            ]
+            .into(),
             image: None,
             generation: 9,
             runtime: None,
@@ -588,13 +595,18 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         },
     };
     let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
+    let commands = Commands::new(
+        transaction,
+        agent_environment(directory.path(), FakeUnit::default()),
+        agent_home(directory.path(), FakeHomeManager::default()),
+        StateDirectory::new(state.clone()),
+    );
     let daemon = Daemon::new(
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
         bundle_origin.clone(),
         machine,
-        transaction,
-        agent_environment(directory.path(), FakeUnit::default()),
+        commands,
         timing,
     )
     .unwrap();
@@ -643,16 +655,7 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     assert_eq!(hello.build, build());
     assert_eq!(hello.image.as_deref(), Some("macro-box:test"));
     assert_eq!(hello.home, HomeStatus::Active);
-    assert_eq!(
-        hello.capabilities,
-        [
-            Capability::AgentDeliver,
-            Capability::AgentRemove,
-            Capability::RuntimeInstall,
-            Capability::RuntimeUpdate,
-            Capability::RuntimeStatus,
-        ]
-    );
+    assert_eq!(hello.capabilities, CAPABILITIES.to_vec().into());
     assert_eq!(hello.runtime.as_deref(), Some(VERSION));
     let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
     assert_eq!(mode(&state.join("credential")) & 0o777, 0o600);

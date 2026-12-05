@@ -6,8 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use teammate_guest_protocol::command::{
-    AgentCommand, AgentOutcome, Environment, GuestCommand, GuestOutcome, RuntimeCommand,
-    RuntimeOutcome,
+    AgentCommand, AgentOutcome, ClipboardCommand, ClipboardOutcome, Environment, GuestCommand,
+    GuestOutcome, HandBack, HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
+    ScreenCommand, ScreenDrive, ScreenOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
 use teammate_guest_protocol::runtime::{
@@ -18,6 +19,7 @@ use uuid::Uuid;
 
 use super::Commands;
 use crate::guest::agent::test::{FakeUnit, agent_environment};
+use crate::guest::agent_home::test::{FakeHomeManager, agent_home};
 use crate::guest::runtime::RuntimeTransaction;
 use crate::guest::state::StateDirectory;
 
@@ -126,15 +128,18 @@ struct Computer {
     commands: Arc<Commands<Scripted>>,
     frames: mpsc::UnboundedReceiver<GuestFrame>,
     runs: Arc<AtomicU32>,
+    home_manager: FakeHomeManager,
 }
 
 impl Computer {
     fn new(transaction: Scripted) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let runs = transaction.runs.clone();
+        let home_manager = FakeHomeManager::default();
         let commands = Arc::new(Commands::new(
             transaction,
             agent_environment(directory.path(), FakeUnit::default()),
+            agent_home(directory.path(), home_manager.clone()),
             StateDirectory::new(directory.path().join("state")),
         ));
         let (sender, frames) = mpsc::unbounded_channel();
@@ -144,6 +149,7 @@ impl Computer {
             commands,
             frames,
             runs,
+            home_manager,
         }
     }
 
@@ -380,6 +386,7 @@ async fn outcomes_are_replayed_after_each_hello_until_acked() {
     let restarted = Commands::new(
         Scripted::new(Vec::new(), applied(None)),
         agent_environment(computer.directory.path(), FakeUnit::default()),
+        agent_home(computer.directory.path(), FakeHomeManager::default()),
         StateDirectory::new(computer.path("state")),
     );
     let (sender, mut replayed) = mpsc::unbounded_channel();
@@ -455,4 +462,105 @@ async fn a_deliver_installs_the_environment_and_a_remove_takes_it_away() {
         }
     );
     assert!(!computer.path("browser-network.env").exists());
+}
+
+fn envelope(id: &str, command: GuestCommand) -> Envelope {
+    Envelope {
+        id: Uuid::parse_str(id).unwrap(),
+        traceparent: Some("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01".to_owned()),
+        deadline_ms: 15_000,
+        command,
+    }
+}
+
+#[tokio::test]
+async fn a_take_over_and_its_hand_back_write_the_drive_files() {
+    let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
+    let drive = ScreenDrive {
+        id: "0123456789abcdef01234567".to_owned(),
+        driver: Some("Driver Name".to_owned()),
+        taken_at_ms: 1_764_892_800_000,
+    };
+    computer.commands.receive(envelope(
+        FIRST_ID,
+        GuestCommand::Screen(ScreenCommand::Take {
+            drive: drive.clone(),
+        }),
+    ));
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(FIRST_ID).unwrap(),
+            outcome: GuestOutcome::Screen(ScreenOutcome::Taken {}),
+        }
+    );
+    assert!(computer.path("gate/driver").exists());
+    assert!(computer.path("agent/state/screen-driver").exists());
+
+    computer.commands.receive(envelope(
+        SECOND_ID,
+        GuestCommand::Screen(ScreenCommand::Release {
+            drive,
+            hand_back: HandBack {
+                returned_at_ms: 1_764_892_860_000,
+                note: Some("hand-back note".to_owned()),
+            },
+        }),
+    ));
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(SECOND_ID).unwrap(),
+            outcome: GuestOutcome::Screen(ScreenOutcome::Released {}),
+        }
+    );
+    assert!(!computer.path("gate/driver").exists());
+    assert!(!computer.path("agent/state/screen-driver").exists());
+    // The stored outcome is a kind: neither the name nor the note.
+    let stored =
+        std::fs::read_to_string(computer.path(&format!("state/outcomes/{SECOND_ID}.json")))
+            .unwrap();
+    assert!(
+        !stored.contains("Driver Name") && !stored.contains("hand-back note"),
+        "{stored}"
+    );
+}
+
+#[tokio::test]
+async fn a_clipboard_check_answers_from_the_marks() {
+    let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
+    let marks = computer.path("agent/state/shared/clipboard-secrets");
+    std::fs::create_dir_all(&marks).unwrap();
+    std::fs::write(marks.join("1"), "999999999999\n").unwrap();
+    computer.commands.receive(envelope(
+        FIRST_ID,
+        GuestCommand::Clipboard(ClipboardCommand::Check {}),
+    ));
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(FIRST_ID).unwrap(),
+            outcome: GuestOutcome::Clipboard(ClipboardOutcome::Secret {}),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_home_rebuild_runs_the_images_rebuild_once() {
+    let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
+    let status = computer.path("agent/.local/state/macro-home/status");
+    std::fs::create_dir_all(status.parent().unwrap()).unwrap();
+    std::fs::write(&status, "switch-failed\n").unwrap();
+    *computer.home_manager.writes.lock().unwrap() = Some((status, "active"));
+    let rebuild = envelope(FIRST_ID, GuestCommand::Home(HomeCommand::Rebuild {}));
+    computer.commands.receive(rebuild.clone());
+    let outcome = GuestFrame::Outcome {
+        id: Uuid::parse_str(FIRST_ID).unwrap(),
+        outcome: GuestOutcome::Home(HomeOutcome::Rebuilt {}),
+    };
+    assert_eq!(computer.next().await, outcome);
+    // A repeat of the id answers its outcome and runs nothing.
+    computer.commands.receive(rebuild);
+    assert_eq!(computer.next().await, outcome);
+    assert_eq!(computer.home_manager.runs.load(Ordering::SeqCst), 1);
 }

@@ -46,6 +46,12 @@ fn each_refusal_has_its_own_exit_code() {
             },
             9,
         ),
+        (
+            AdminError::Busy {
+                message: String::new(),
+            },
+            11,
+        ),
         (AdminError::Internal, 1),
     ];
 

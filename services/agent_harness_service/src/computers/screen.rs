@@ -37,7 +37,9 @@ use {
 
 pub mod access;
 pub mod clipboard_secrets;
-pub mod guest_files;
+#[cfg(test)]
+pub(crate) mod fake_guest;
+pub mod guest_screen;
 pub mod media;
 mod rfb;
 mod socket;
@@ -56,7 +58,7 @@ pub(crate) async fn test_screens(pool: sqlx::PgPool) -> Arc<Screens> {
     let shutdown = CancellationToken::new();
     Arc::new(ScreenService::new(
         PgScreenRepo::new(pool.clone()),
-        guest_files::GuestFiles::new(None, &tasks, shutdown.clone()),
+        guest_screen::GuestScreen::new(None, &tasks, shutdown.clone()),
         PgLeaseChanges::listen(pool.clone(), &tasks, shutdown).await,
         access::HarnessScreenAccess::new(
             Arc::new(harnesses_core::service::HarnessServiceImpl::new(
@@ -76,7 +78,7 @@ const MAX_VIEWER_MESSAGE_BYTES: usize = 1 << 20;
 /// The screen service this process runs.
 pub type Screens = ScreenService<
     PgScreenRepo,
-    guest_files::GuestFiles,
+    guest_screen::GuestScreen,
     PgLeaseChanges,
     access::HarnessScreenAccess,
     access::MacroPeople,

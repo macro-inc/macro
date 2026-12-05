@@ -116,6 +116,7 @@ impl IntoResponse for TeamAgentApiError {
             TeamAgentError::ComputerUnavailable(_)
             | TeamAgentError::NoRoom
             | TeamAgentError::PurchaseConfirming
+            | TeamAgentError::ComputerBusy
             | TeamAgentError::InviteInProgress
             | TeamAgentError::ImportContended => StatusCode::CONFLICT,
             TeamAgentError::RepoUnavailable(_)
@@ -145,6 +146,7 @@ impl IntoResponse for TeamAgentApiError {
         let code = match &team_error {
             TeamAgentError::NoRoom => Some(PurchaseRefusalCode::NoRoom),
             TeamAgentError::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
+            TeamAgentError::ComputerBusy => Some(PurchaseRefusalCode::ComputerBusy),
             _ => None,
         };
         (status, Json(TeamAgentErrorBody { message, code })).into_response()

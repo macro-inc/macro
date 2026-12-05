@@ -15,7 +15,8 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use teammate_guest_protocol::command::{
-    AgentOutcome, Capability, GuestOutcome, HomeOutcome, RuntimeOutcome,
+    AgentOutcome, Capability, ClipboardOutcome, GuestOutcome, HomeOutcome, RuntimeOutcome,
+    ScreenOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, Progress};
 use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeRefusal};
@@ -311,9 +312,17 @@ pub fn outcome_kind(outcome: &GuestOutcome) -> &'static str {
         GuestOutcome::Runtime(RuntimeOutcome::Selected { .. }) => "runtime.selected",
         GuestOutcome::Runtime(RuntimeOutcome::Busy {}) => "runtime.busy",
         GuestOutcome::Home(HomeOutcome::Rebuilt {}) => "home.rebuilt",
+        GuestOutcome::Home(HomeOutcome::Current {}) => "home.current",
         GuestOutcome::Home(HomeOutcome::Failed {}) => "home.failed",
         GuestOutcome::Home(HomeOutcome::NoConfiguration {}) => "home.no_configuration",
         GuestOutcome::Home(HomeOutcome::Busy {}) => "home.busy",
+        GuestOutcome::Screen(ScreenOutcome::Taken {}) => "screen.taken",
+        GuestOutcome::Screen(ScreenOutcome::Released {}) => "screen.released",
+        GuestOutcome::Screen(ScreenOutcome::Superseded {}) => "screen.superseded",
+        GuestOutcome::Screen(ScreenOutcome::Failed {}) => "screen.failed",
+        GuestOutcome::Clipboard(ClipboardOutcome::Clear {}) => "clipboard.clear",
+        GuestOutcome::Clipboard(ClipboardOutcome::Secret {}) => "clipboard.secret",
+        GuestOutcome::Clipboard(ClipboardOutcome::Failed {}) => "clipboard.failed",
     }
 }
 
