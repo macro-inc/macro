@@ -1,0 +1,1531 @@
+.github/workflows/firecracker-image-rollout.yml
+  s_4589635e515725::t_3ea10e66ce4bdb 22-23,25,97-105,561-563,566,573-574
+.github/workflows/teammate-runtime-release.yml
+  s_4589635e515725::t_ea18cb5e1cd22b 44,67-142,257-282,284-292,295-298,300-308,311-319,322-333,335-341,343-345,348-360,362-368,371-380,383-387,389-394,396-398,401-402
+.sqlx/query-0046e2ab2f0b5a08f998ce54af5a9347ed0f6204c8457a24af60058f97ae48f1.json
+  s_4589635e515725::t_40015f6d709daf 1-21
+.sqlx/query-02322b42d06115f927a8962ec383f312d5b83e4c5f003b349a8a8adee1ce4907.json
+  s_4589635e515725::t_f9454764750465 1-23
+.sqlx/query-037e5c2f2fed6b74abbabb2ca12abd57649eab012e8833a4a94fad5f21cd40f8.json
+  s_4589635e515725::t_c34849624d6c9c 3,21
+.sqlx/query-055f055175b68577a6dc21c4134f6f24ec03f0d6779e1f6e7a40f118cb849560.json
+  s_4589635e515725::t_b4b30c64f7c144 1-17
+.sqlx/query-097633eb068aa9beb5a177fc17a1b152d3451094c38da9fc6db6949f34ca1e86.json
+  s_4589635e515725::t_d58bf5f2d91bf4 1-14
+.sqlx/query-0a50fa17339a504e10debae589e23b92cae67a04299499491318f38023bae515.json
+  s_4589635e515725::t_4c2583be0cc3c4 1-16
+.sqlx/query-0c6526c4e4591e221873a208a974ad4b496cb0eef3aa9199bb76483d906d6fe7.json
+  s_4589635e515725::t_6589b8467a231c 1-22
+.sqlx/query-0e3592fd3c20c570a6dbf180a445a36bfd213265c9e0cd052909385210c1d409.json
+  s_4589635e515725::t_7bf3c052f49821 1-17
+.sqlx/query-0ea21b8bee556df06dd06f6a7c97b5258031ca29a1bfc7616e80a51228f2565d.json
+  s_4589635e515725::t_2bf750732b8139 1-26
+.sqlx/query-0f11f626902d36809a9abb96f9497dad64b9ab30781a6e5bd0ba36733bab0889.json
+  s_4589635e515725::t_6fe971954f573b 1-23
+.sqlx/query-0f76bdaa176df7ad141b51a92c71273f94f64fabfca70af84ef919b22ea8c12d.json
+  s_4589635e515725::t_49774f4b8a2898 1-15
+.sqlx/query-10689f53d56afbc4bc58213b59a5ac728fd53f43008a7bb5be61ae3ebf0d9a81.json
+  s_4589635e515725::t_d5606e0d2a1d75 1-36
+.sqlx/query-11a0b0844186b7e6abad9684fe7f7cfd582fc4e2f7b764b35c1d5e60a735139a.json
+  s_4589635e515725::t_6c66ed7aef17ec 1-15
+.sqlx/query-1461ac950007fab2c5dcf5aa9e5e583a21feaad513778f6f419e046a8a630f11.json
+  s_4589635e515725::t_a80c75cb5acc46 35-36,73-74
+.sqlx/query-17a9090f5e0a5128f468305e626b339b7b54ef87bf0bad8d1acd7693f56ac58f.json
+  s_4589635e515725::t_538916f6948f13 1-23
+.sqlx/query-17a9a489404ddb2160a994e901c958d20820d156b588c81f2f5d0681ea7d9e76.json
+  s_4589635e515725::t_43d1075ca64b05 1-22
+.sqlx/query-1884ede0956eb6e3382eb329c2a72b818dbffe3afc41b5ebd21153e99d2ca84f.json
+  s_4589635e515725::t_aa28bf6878b13f 1-24
+.sqlx/query-18fc800cf22e4e9c5e4a1837c6ce3432748f4f090abb6fe4cc1fbcc56c711822.json
+  s_4589635e515725::t_172d4598812036 3,35-36,80
+.sqlx/query-1ade1e24651f5a61a7768069dcb92001827d954776bb88f3248183ec12b77df9.json
+  s_4589635e515725::t_e8d088de8fb859 1-19
+.sqlx/query-1d06692b9469d4b982e5781847f7e8d816985aa97fe0167ee2364ad3be34fe22.json
+  s_4589635e515725::t_7e81c9423cd9d8 1-22
+.sqlx/query-1da05dd83656f16f3d7849aedbef67bb841272bcb978da82caaf0ed92efa9901.json
+  s_4589635e515725::t_69bf83e369c837 1-23
+.sqlx/query-1f88ec26f63d0bff112e5a81cea5701db1408a105cb1fd705f8908ba1ef5a67b.json
+  s_4589635e515725::t_067cde14047ec2 1-29
+.sqlx/query-249caf7ed5b6ce04f10cc6c488597154851581847330bb64c83ea17c67fd3f37.json
+  s_4589635e515725::t_2cc27760ea4658 1-22
+.sqlx/query-2529175e404a54f5d93a5a89d891a4923f3e864d7f1d860c4ba3c9d41aba8bb4.json
+  s_4589635e515725::t_676320c91a1c1d 1-15
+.sqlx/query-2532536c403ad871bbcd284b22386394bd3e5e84a4cc9cc9a106466b85183d62.json
+  s_4589635e515725::t_ffb544f6011901 1-23
+.sqlx/query-285379128243f67d8f11ba325729e03107e620726abef9d40ff30475e01560e3.json
+  s_4589635e515725::t_51b2647c261eef 1-15
+.sqlx/query-2ba42e1b8b6e432c5cbe966076ca05523a4b1f4be0798ae362a325c172b19a43.json
+  s_4589635e515725::t_9799dd1150fa79 21-22
+.sqlx/query-2d64de9be7abff927c4225f863427106a8c36f24ef7942e396e74209a50a6fc5.json
+  s_4589635e515725::t_87d0ea3721fda8 1-16
+.sqlx/query-2d75503f9dbc9a548bfd0737f7cf557b5bc3ca68a2cabd601fc6c91542ca3938.json
+  s_4589635e515725::t_1f748a3f3485f4 35-36
+.sqlx/query-2da3f464e28155a870f230539012a52fb34d79461fd34e8b11b411a6c3781162.json
+  s_4589635e515725::t_c922db479890ed 3,35-36,92
+.sqlx/query-2da8698bc86cbbef134b7da744ae83d2c904b6fb2e797f1f26ef98a5689ca3a9.json
+  s_4589635e515725::t_e0ab7bf6041253 1-38
+.sqlx/query-2e47269b176020469481bfb5eab7ab353663c07da28bd12f530a1bdd2086735b.json
+  s_4589635e515725::t_b5bbe907befbc6 3,35-36,93
+.sqlx/query-33142d3d6c8e1d7cecb6329ff01af4aa8e784f866bebaabfcc806857a2aeb907.json
+  s_4589635e515725::t_23dbe6ec884b1b 1-15
+.sqlx/query-33f87d8b8281169b552cc2809689c65992472c9df515989b89a9ce45d16b6f3a.json
+  s_4589635e515725::t_9d137ab5f13070 1-40
+.sqlx/query-37c4e2ebfdda6c1c660f0a1147ba7be0cc0d79356f2d329fef1aa3f6f69acc4a.json
+  s_4589635e515725::t_1339bcded1c11e 1-14
+.sqlx/query-38d2e54e10fdbe008d2785221d52e580adac16ec5e0a7615bac42d066745736e.json
+  s_4589635e515725::t_54fb9a7ba7c010 1-17
+.sqlx/query-38fe813601e78db5089aef4c82361a2a4a1ce0817cedc176e174ea71b00e0777.json
+  s_4589635e515725::t_fed8fbcfcd9dca 1-14
+.sqlx/query-3a3e33206892edc1cd0fdea78d982faa13ecf0a34c7d7b04bfb15c6113bbee5f.json
+  s_4589635e515725::t_589e549fe3599a 1-14
+.sqlx/query-3c657e6e811cc1d1610ec73785e8e5b23e58849e43e685d2536262705f7f5e33.json
+  s_4589635e515725::t_7b6c842230ad56 1-92
+.sqlx/query-3db07a34c0f17a3686cf89b6ea87e9384a4c0a1b228ac60eecdd353474ee79a7.json
+  s_4589635e515725::t_130019613043e9 1-17
+.sqlx/query-3ec70c0cff5e51bdb505af8e9039643e339f26c80add9752553cfbb487ec0291.json
+  s_4589635e515725::t_769c160cf5b8a3 1-16
+.sqlx/query-3f15a618d1a7fab207ff9f71022ab3e3f426ecf3be61286ed980d2675e401da4.json
+  s_4589635e515725::t_a0cefe65406f8e 1-18
+.sqlx/query-400c158d7ccd01188f8cb8ba3b4b69506c9c48f7063e6579ff49d67a11d618eb.json
+  s_4589635e515725::t_655dc05b25cc93 1-23
+.sqlx/query-4062cce6e426eaf26d66b71108f680542bec36538424b8c7b64c05aa748a320a.json
+  s_4589635e515725::t_892917f96e53bf 1-49
+.sqlx/query-425b71f335548c9d2d552ac3f08b3152aaa8b6f59bd7440bc67e0ce66520e951.json
+  s_4589635e515725::t_9c9762daedbaa3 1-31
+.sqlx/query-42b4991e6b98c5c59cf719945bde57567d25e7e6b896ef664808847d9d6c90d3.json
+  s_4589635e515725::t_1fc45473eb3745 1-22
+.sqlx/query-43a280c595d4d65502b78d46b520b9b5b57b040b28a713e089cf485ec1a83336.json
+  s_4589635e515725::t_82af0b0a5edbe7 1-22
+.sqlx/query-43f28b5bf35317df6384790d39dd12c8064cc2597c7735d23fdd1610bcacfcae.json
+  s_4589635e515725::t_6fa0cdfc050613 1-14
+.sqlx/query-4498254a51a66dc38b9bab8efc0de287b9228a60b799beb416b0104869345ab9.json
+  s_4589635e515725::t_c2b3b24545ffae 3,35-36,92
+.sqlx/query-4857541516ce135939f34754fde00c114cdf9ed7f203553020cf032732892e80.json
+  s_4589635e515725::t_fa28b57725eb13 18-19
+.sqlx/query-4b089ea98194d57c7b156da8d710ed8d08e2eaa6fe3803bcbd60e5af120b5ef5.json
+  s_4589635e515725::t_8cff4972a47a49 1-57
+.sqlx/query-4b49328d7bd17415482fcd05dabf990f2d77f0b6193e05ce9a53755b18c8e3d4.json
+  s_4589635e515725::t_832212a471a106 3,33
+.sqlx/query-4ed916398df41da55ee3c7f8f3c2bef8873244b3ec8719db7c6f5ca6884497bf.json
+  s_4589635e515725::t_464c122a11bb45 29-30
+.sqlx/query-509b53efd1fa36db3b5b27bac497a45488ad69e4f5a8f8e7cf86886e228dbc56.json
+  s_4589635e515725::t_cc09945ab0f207 1-23
+.sqlx/query-50faba6492df572ac3c3f512e44a72952a5dd897542b7c619d8d5c592f9ee478.json
+  s_4589635e515725::t_d028d413250713 1-129
+.sqlx/query-530d316c06a970d75912addb7db444504b0905fdbc045cfeffc5963ec127474a.json
+  s_4589635e515725::t_a0df6bf00c9c71 1-23
+.sqlx/query-53f1e2c9ca60f35972e636f6a793293137723ce89afb945a387cd3046e457f1b.json
+  s_4589635e515725::t_5974a6ca19b659 1-34
+.sqlx/query-54449cad8582dc524fe3cda16c48f6d7f0d6700fa9a52f3b2037721e2e1fa9c6.json
+  s_4589635e515725::t_33cf0109a22a0d 1-15
+.sqlx/query-5749de32d4b57c84647fa3a7e0e1378cb946f9ca2bbeb348124a7fe2b0b07b38.json
+  s_4589635e515725::t_2cef089b43167d 1-23
+.sqlx/query-5793c2fec48958b9ef8b789e6c568e37ad58188c4da72d666c2e127366f859cf.json
+  s_4589635e515725::t_52c830e4c9f192 1-12
+.sqlx/query-594f08b09b77f8ae096008550598e93fb604e652ef0509296040a7c0c9d76597.json
+  s_4589635e515725::t_61fdd252cf6f9d 1-31
+.sqlx/query-5d0276a003f2768d729266d3a0143ef617c484e8139cb7eccaee590cc471d415.json
+  s_4589635e515725::t_511d281bfbb9d7 1-34
+.sqlx/query-600e4e40d1818977926437fc21c6bbe24854dda45e60a8cadf82dff062528493.json
+  s_4589635e515725::t_dc68da5e7320b8 1-16
+.sqlx/query-618f595d211546391550114176ce064afb95b8020eb093381290e50aebb2b718.json
+  s_4589635e515725::t_8a4a3956756c3b 1-12
+.sqlx/query-620a8c1b89365ba41467edf5b0d4b250ef9dbd3a401963230b7ced658e8c6f32.json
+  s_4589635e515725::t_07cf9a10a29597 1-14
+.sqlx/query-62d3c0e100ac941fe7c3be123ffe9ae064691fd23807b6b86be0c1479f5339ae.json
+  s_4589635e515725::t_82fdac58438187 20-21
+.sqlx/query-6307aedd73230c3bbcc06792ef9bb53a3a6e3bf5c18f9f82ecef1cf4949a754c.json
+  s_4589635e515725::t_6214f6553f8df4 3,21
+.sqlx/query-6390501293b520c4ef785bc9d3c052edaf541fa66482da0fb231e6ae65dfe5be.json
+  s_4589635e515725::t_799b5881050af2 1-71
+.sqlx/query-670bb90e80a3a9132a0564673513442c24200ce0f4fb71be37454a137c7d24fc.json
+  s_4589635e515725::t_bdf11e86a9513e 3,34
+.sqlx/query-6a2936822f34f0b6749206cac3e98d3f9f2bd458243893b77f051135ec29f204.json
+  s_4589635e515725::t_1a91f05fd50de3 1-24
+.sqlx/query-6b5a41c0c33c20537ef484ad312d80da7dfa7251e2333f8981e2a76f40e623c2.json
+  s_4589635e515725::t_dc8a0f1a824f83 20-21
+.sqlx/query-6b76b3d0a63490e68e60d8b0a2d4efe29e370d5c61eb623239d9ea93192737e5.json
+  s_4589635e515725::t_ac4612fe88170e 1-18
+.sqlx/query-6bb6d5c7e2840c0c0c716d041e60d7710095083b3b7b57adb296b5dd4a67c9cf.json
+  s_4589635e515725::t_014fa8fa2bd9ca 1-14
+.sqlx/query-6bc3ccb89f8dfd8fafd27c45e8eb163020fecce46bfbd33dbb49543462c5bb25.json
+  s_4589635e515725::t_516fe456ced69b 1-16
+.sqlx/query-6dc99bcbadd799be8425859872cdae2c1bafb3e70aa7c7371f659f7e7688b45f.json
+  s_4589635e515725::t_acd97bb09aaacf 1-25
+.sqlx/query-6eb8da6fcdd26d50d4160266c1754536fe9aa6dbce10500800ca6bfe6e1839ba.json
+  s_4589635e515725::t_7f5827a52f5e90 1-19
+.sqlx/query-6f7dff64a0f475bea7de77269d96cb9402221acbc50d9a608d1179893efc5bf2.json
+  s_4589635e515725::t_9cbb367ece83c1 1-23
+.sqlx/query-705b96ccef3b48a5b22cf9f7ad7da88fbbf03de027ef10227c78ae258a17591a.json
+  s_4589635e515725::t_57f7e262363521 1-16
+.sqlx/query-70a7e00ccfb4852adc563356336c8525847433748af09d3f5d5f9f3af8bf56e1.json
+  s_4589635e515725::t_860a2d7800612f 1-73
+.sqlx/query-718168cb244e136e07036b06c9d966eeb8c594b59f7d1b833a15b0c8ab4f0518.json
+  s_4589635e515725::t_2199049491495c 1-15
+.sqlx/query-78621956764a723dc92d3a0ff7a0b2a9a26698f59525cba046659e685d928408.json
+  s_4589635e515725::t_4a2ccb23c59a04 1-66
+.sqlx/query-7ad27760810a38a44bc8e6bc478ad18d2076db54e30ed445fc97531e13d84c4c.json
+  s_4589635e515725::t_01892b8656e927 1-19
+.sqlx/query-7c59f3df09aac2c04f146762da177900230e460cb632c41a6c4e74c596602275.json
+  s_4589635e515725::t_f107f4e0c02ff0 1-17
+.sqlx/query-7d66908742196d3468e462e24451d75ff552d02363efb98c3ddfddc3640fabf0.json
+  s_4589635e515725::t_b2e2901f055839 1-24
+.sqlx/query-7f2d2fb0bc820b856c9cb6383cddb579c264bb8539564c97a2d6271cda5a1523.json
+  s_4589635e515725::t_9d19e87485804f 1-17
+.sqlx/query-7f366896c41f0586f20a28cd8520500c7d6aa2e97f92283a0d177711f4df2d7e.json
+  s_4589635e515725::t_1b4b89471d3cce 1-58
+.sqlx/query-7ffecdb8d7505847a8077c5c548abe1a780869cf12358146628c436894d890ca.json
+  s_4589635e515725::t_b18ababece5138 1-38
+.sqlx/query-81394205040eb68f678bde06da85246c1fdf6226eb1577453f2ccb1bc30dc2d1.json
+  s_4589635e515725::t_b00d346cc53497 1-22
+.sqlx/query-824f83c77fadc7910c31e3fafb9d7de7e1fdf46124c0542dc562e13cdb6c3f6b.json
+  s_4589635e515725::t_8945898c5fedeb 1-22
+.sqlx/query-83b958f28fb5ea0d379cfedc8c462f880e2505fd482a2bce2a227ede350baaea.json
+  s_4589635e515725::t_0c941611ceb512 1-22
+.sqlx/query-83f03b91ceb817ecba8e9214e6e2cb4cfd594a36ddc4683bd9365bb046a4d8f8.json
+  s_4589635e515725::t_e282b3a1b6dfb6 1-22
+.sqlx/query-863c1f8f59612d776ce83a444d00c12b3f5bae7996b24d60d0cca35327a91243.json
+  s_4589635e515725::t_8df276a320efb8 35-36
+.sqlx/query-87a948fd5432f33e0a47e1d43fb540b365eff0edc544c20965707fd0cfef98d2.json
+  s_4589635e515725::t_d3f04687affca3 1-31
+.sqlx/query-889e52aa5c56193a7451c4a11a3ac7b40b18a5de185c6e54f49fb64bed7987c7.json
+  s_4589635e515725::t_18b7c147610947 1-41
+.sqlx/query-890f8102973eb2d2fe81b80f8342c735db204ac136ad8bb72470294169414d37.json
+  s_4589635e515725::t_2fa12534b62930 1-38
+.sqlx/query-894a9f21869eb0384f0a0315e80bc9b6a3d3c147fa45823f62b20afa038bc986.json
+  s_4589635e515725::t_2e63e978a9bd4a 1-15
+.sqlx/query-8eb654290dce91798c400df06041eb8d7ab1121b4903476c4b6ca1f70801f4c1.json
+  s_4589635e515725::t_61009a4321d5c5 1-17
+.sqlx/query-94ea6111809113878946e66fec51784020d678560dd03bb22593cf4d9f2e3bc0.json
+  s_4589635e515725::t_962f41048d62eb 1-17
+.sqlx/query-957cff60a2e05c44d3d4f950895690e68f431543180fbd78c31e2170e0c7aea7.json
+  s_4589635e515725::t_8f0b2fbf0a0594 1-22
+.sqlx/query-963ccd74851c34ec7b69afb18755c1db5ac1d03874490768e382b6a65963e4ee.json
+  s_4589635e515725::t_84b768622826e0 1-22
+.sqlx/query-967dca904ce6bc80022ba4e0615285f19b9e6371ad2989213669fa0618ba231a.json
+  s_4589635e515725::t_2eb3608a08e866 1-29
+.sqlx/query-968a029b598116325d9be3322652133529b0f8c76fa26b39b81d3612f7544302.json
+  s_4589635e515725::t_f0b7cbc1a674da 3,25-26,56
+.sqlx/query-9959dfaecfd11ebcfe7b832f9a7f3456d870ca52bae22fc2a47d8eb6602a622b.json
+  s_4589635e515725::t_a51481455a2c7d 1-25
+.sqlx/query-99b83de02264787d2472a1ebfbc6c218511a7da382c7376b18cb7944f4b00420.json
+  s_4589635e515725::t_9714082fb59103 1-17
+.sqlx/query-99cbe0d911772c770eee41ccba7e168036c2657ff43f612e12b7f46c1f652082.json
+  s_4589635e515725::t_082e9bd6f6f067 1-28
+.sqlx/query-9cb960a66d0f69d4dda0d5ca791d515029084c06e114463db0f01f52eac352de.json
+  s_4589635e515725::t_60800eec85beeb 1-18
+.sqlx/query-9e0e78d40ad6b0e6b1707802aa7047f7f8014079f98b5d45cb19b93dde20883f.json
+  s_4589635e515725::t_e5b33f769b0078 1-20
+.sqlx/query-9e2844a3a5c288eb5555742149411923b922dc6364fc8ee654392ed80ff2c6bb.json
+  s_4589635e515725::t_825dab4a5c8546 1-94
+.sqlx/query-a0757d3417c7caf46cf88b53c5964d6d7465c563b617a13196b41bbf5b943dfd.json
+  s_4589635e515725::t_674c7f34a198d6 1-16
+.sqlx/query-a10cf316e084fbd71dd19a325085079b61b077eecc8590d9aa433a5aed6bf205.json
+  s_4589635e515725::t_02ca31fc6b9d61 1-17
+.sqlx/query-a200287a85e9d2b041b78271d2ebfd3862a334ab1dc6ec7b7746837a505c045c.json
+  s_4589635e515725::t_55912e7ffafda7 1-28
+.sqlx/query-a4a010c71d4f2c535b53be062e6ecf282ab920aef597574e0383626e17803b00.json
+  s_4589635e515725::t_deb682b47092a0 1-93
+.sqlx/query-a86bc44abb34ff5313175bf279b9e164765c16d85e323d40d47b3be847320443.json
+  s_4589635e515725::t_916ca0aea2e96f 1-78
+.sqlx/query-adff6be29a4a7ae7e4d6b73d0aab97f58f177ec6406ae48251b88d037e86450c.json
+  s_4589635e515725::t_57fbb0a05603cd 1-88
+.sqlx/query-afb241189e5bafe3bfc75d336d1e69a7e631140b2d9e134071c79efe31b3b3fc.json
+  s_4589635e515725::t_350e5571a2602f 1-15
+.sqlx/query-b09f5d6837d21e5e21f325803dcf99e5f434bccb9642a2bb02519fe612fdeeda.json
+  s_4589635e515725::t_4614ae618bb953 1-17
+.sqlx/query-b226f5323a1a293f501478c28760ad36743a2190e29e7efacaec43306e114236.json
+  s_4589635e515725::t_95421221a84907 1-14
+.sqlx/query-b5e943a36681f350f544f5819ff2d72cb361a9141ea3810873d26ba64765f196.json
+  s_4589635e515725::t_f6e78c9abfa57b 1-20
+.sqlx/query-b6f084af7a23bdeca07f4e0f43511f2a835442294ec3f0b42dea44e68c9b5e75.json
+  s_4589635e515725::t_b0da8455c84591 1-12
+.sqlx/query-b7286b5c7483bde7946d25e62e0afed919e8cc8dc0347b824f4372b9325e33f3.json
+  s_4589635e515725::t_4843572a02a8c4 35-36,82-83
+.sqlx/query-b76a4d0836103546f5adb91674da7a05b6baa20f93e58e3c624e7ece12984f4e.json
+  s_4589635e515725::t_95993eca42e5a3 1-17
+.sqlx/query-b7a2c61a7a1b1ca167a4389bf226d53464792d4524d7f778a1c2f9e53e2b5ad5.json
+  s_4589635e515725::t_f3e917a7a6f337 1-20
+.sqlx/query-b7da2aaebf12a9408fb76d1f96f1ba8ce442a2f16719409a8762916228302e13.json
+  s_4589635e515725::t_1387f00d5ca912 3,18-22,27,35-36,43,48-53,58,63-65,68-78,83,88,93,98-103,121,126-127,131,136,156-159,163,171
+.sqlx/query-b9bdb7334403889caac5767ff4115254c622619a5a6f9493cc3e86d8ae03e3ac.json
+  s_4589635e515725::t_80138b3901bc8f 1-35
+.sqlx/query-ba3aa04bd39af35dc506296eb11288070afd9158544ca51859ecd6105fcaa61f.json
+  s_4589635e515725::t_15351b4b972f5e 1-48
+.sqlx/query-ba3e27437f3d692cb4fa83795cfa1485ed974c800e20e207038da96a8393f72b.json
+  s_4589635e515725::t_76da28e54e1fdb 1-54
+.sqlx/query-bc7faf54c09c767f8e1efb7f45f4bd76a2f7733476c6d50db520ce8e78197304.json
+  s_4589635e515725::t_0a55de3800af6c 3,39
+.sqlx/query-bd08fff4f778737bbb450db049695eb56ffd2776a759c0ed5f0e5c4a6ab47dfd.json
+  s_4589635e515725::t_a60cb493b8dd0f 1-25
+.sqlx/query-bd58b9344860b184b711ceeeff64772c48b1797ca7594989e762846a44331da8.json
+  s_4589635e515725::t_0c41d20a7807c1 1-40
+.sqlx/query-be46cd89ddd17d5351404e6f9adc886cc3b75ad441ef9ce5bed746b1ce7eb60f.json
+  s_4589635e515725::t_d75d7d6719fa18 1-87
+.sqlx/query-bead4597603512ea9301a68cf0130238b3e4e430b958572aca383614592cb8c0.json
+  s_4589635e515725::t_1f2a21d3ff7836 1-12
+.sqlx/query-c084a0ea281446a5e0f30cad39783d1f1156510a92ae22358d65c3b1e40e85dc.json
+  s_4589635e515725::t_0a8f45c1a9d468 1-31
+.sqlx/query-c1ace9bcc7d660bffbb6aa25e0d8ba700fd7506cfb824fda592f10bca870bc5d.json
+  s_4589635e515725::t_8dcac944c7b153 1-64
+.sqlx/query-c257d537ace48fb972490d7aba2d5e5305cc40ff3a7008d72805eb633415a117.json
+  s_4589635e515725::t_d2cc657558bb28 1-22
+.sqlx/query-c2ddbdcb038deb54ed496c89b3c55fd7be253b0d6123ad8022334d8d7824cf87.json
+  s_4589635e515725::t_93ae0d832a48ba 1-112
+.sqlx/query-c34a97c96845f7bdca10aef294ce3733ea06860f67055bbfa6a23db0f07588e0.json
+  s_4589635e515725::t_e6994b96105015 3,21
+.sqlx/query-c528192a74bedad147e34141aa017056d9666cb04e0b256f44ed4d1545e6ccda.json
+  s_4589635e515725::t_fcbd622a04563d 1-15
+.sqlx/query-c5ce3a631cad73f3deae4a405525974b0f6e0db27bd7bc222a3b0829c3f4f022.json
+  s_4589635e515725::t_a5c40d0eedad58 1-23
+.sqlx/query-c86a9bf456bc12fce39ac92dae0b9fa6521c93f0da2b75c003869dbd9b045a9a.json
+  s_4589635e515725::t_633aba6bab483d 1-16
+.sqlx/query-c8bde5e1b6cc3d3608eb7f6c0e8f96eef362c3f2a83cf6a002cf9383d4f906af.json
+  s_4589635e515725::t_e3924903cf595e 1-29
+.sqlx/query-ca3df68f667ca84518c40d8ca019dbb1ad7aa5d7f815ce8105dc98bfe06a8b76.json
+  s_4589635e515725::t_2ab51f961e6691 1-22
+.sqlx/query-cc2252247cbaee09dc28dc86daf34025effedd88a5d0fefeeb2b1c6ca5bd9fcb.json
+  s_4589635e515725::t_71d79d6f7e7af8 1-17
+.sqlx/query-cdd3b429429c9395409b5d6db54274ea09066ec34f0dce7bc7b61abfe0394add.json
+  s_4589635e515725::t_8fcd141ebe1417 3,35-36,64-73,78,83,88,93,98,103,121,126,131,136,156-157,171
+.sqlx/query-cef1f98ada0ea551b18b470e9dd152e046fa37d49c1c74c82764507c72291a9d.json
+  s_4589635e515725::t_ef6d686c735ab7 1-26
+.sqlx/query-cfee2a46b43561869186186278b375b45be8ce06b19bbee4a6bec22c1c57bbe2.json
+  s_4589635e515725::t_5447efb6f4e8f4 1-20
+.sqlx/query-d003f2567a5d7ed2b1f61d3ce4671a67e5346208ab77e131b3e68a6274792f62.json
+  s_4589635e515725::t_445c8cc2842284 1-16
+.sqlx/query-d1727232ae9c4554c9f16e3e2bca090b6bfc494b78a0431c7c6bfeb417d58c04.json
+  s_4589635e515725::t_457e228e7e241c 35-36
+.sqlx/query-d1e81d0f037e00223ff99ab11098b027a430fdbf03c38a8094c7bf16678f8424.json
+  s_4589635e515725::t_38ec043239cb51 1-46
+.sqlx/query-d334d1277d4f60993f6d5f3c2e46a0db597fbeacc3278159fcee55b20c3ca50b.json
+  s_4589635e515725::t_c544c7dfd70830 1-23
+.sqlx/query-d6677a2274032c480e79ffc64b04a5fcca18ccad999d36aae40469e4ae5dabfe.json
+  s_4589635e515725::t_69dda46aead460 1-58
+.sqlx/query-d79e98c613c1cc129ec56d0d3e5ff9ba422668311bebd7a1a4befffaca2b6cdb.json
+  s_4589635e515725::t_721659870b6a4d 1-15
+.sqlx/query-d7bbcb52de8fe2cffda188c97691a84c952a0994e216077e9d9728834b9631da.json
+  s_4589635e515725::t_dc739420179c7f 1-28
+.sqlx/query-d8ef400c95bd318afed303a09cbe014d0575cb26cd95fc188e85e378a71b0089.json
+  s_4589635e515725::t_5923c340f367f5 1-15
+.sqlx/query-d94275d98bcdfd331105fc1444f1d46f6e41f9f27d8e61df64352b4e872ab416.json
+  s_4589635e515725::t_a6cb0eeffe8f04 1-15
+.sqlx/query-d9ab461a6aeb435240bb2efcfeed8b4a5f4cca2dde9794076f2451a087fbf973.json
+  s_4589635e515725::t_1a7c1a360683dc 3,35-36,92
+.sqlx/query-db01ec232bc6b33860cc713a13aaf1e7716f389da3f6d27f6bc2db253afcc60a.json
+  s_4589635e515725::t_8502060e60ea24 1-23
+.sqlx/query-db509f197e414a6af64c769f724437823ff4ec59a6bdf53ee7ccc911540c1121.json
+  s_4589635e515725::t_768ed9689671d6 1-17
+.sqlx/query-e04e6950cd34a8c41a9d7f8388083fde87ad65f6ac3fa1616007d9ff5027777c.json
+  s_4589635e515725::t_47d41b12e6526a 35-36
+.sqlx/query-e2b6b378c75681e25da278ec9d291a5e9eb8e52c7e8dc56169d5a55d49106d4f.json
+  s_4589635e515725::t_2c50c2af89c133 1-22
+.sqlx/query-e2e0c6c7322fd239a3343b6955444f41762de3f0a32cd6fed9bbacfb86d28861.json
+  s_4589635e515725::t_b3507017c6b54c 35-36,73-74
+.sqlx/query-e479f4808f1bdef02df3eebe6ddb98ccd7f1a998c85cecb44828c9b52cacb197.json
+  s_4589635e515725::t_92bed691828f8b 1-15
+.sqlx/query-e68a835ce62c397a42107c7914a9b642f41ea635db730e7e43bc7c016c153167.json
+  s_4589635e515725::t_5eaaddea79e8b2 1-17
+.sqlx/query-e8b8bcc7421b398430b3a764d8e165f955ebbc90ae8a2e82a4b437a5d4c32866.json
+  s_4589635e515725::t_b81233061b7583 1-12
+.sqlx/query-e963cb50ae9afa8383e67f10d06b9826631781ebc67d06f03a367f7fa7d5933e.json
+  s_4589635e515725::t_c543092524410e 1-87
+.sqlx/query-e9cf95fe640572226f9e0b6a522115596e5314f4c1dba681c1a53f9cc4824550.json
+  s_4589635e515725::t_d499060249b945 1-22
+.sqlx/query-ea8317791ee7ecd443ffa12c63d7a63f9d4ef3d216e5efb26dc14b864a7da66a.json
+  s_4589635e515725::t_98dbd12b8f44b1 3,13-14,18-19,23-24,28-29,33-34,45-54,59-60,71-72,76
+.sqlx/query-ec8ccf89f4172e3367abcd2f968a7195eb70fdbf8e2a2686e5fb8f57b64728ab.json
+  s_4589635e515725::t_cd78b253e039b1 1-28
+.sqlx/query-ed9bc436c2e647730309aed4e0490aa2e7ae840a61970a25fc8003157d759a84.json
+  s_4589635e515725::t_bd75ef1a224d42 1-16
+.sqlx/query-f079a43a11b19c3acade3ad2b6ca2ef5187f0d3827a2cf7c37c01148f6079f60.json
+  s_4589635e515725::t_823037df4e2e36 1-25
+.sqlx/query-f219bd0aa4f55707f93b192feaf71e114a5a5dcc3a0d019ebdff8f95241d65ae.json
+  s_4589635e515725::t_d5defbf1d3d9f4 1-15
+.sqlx/query-f39c609d80bd6cf8a604be6b65b3b9d49cb9487cb3f82e3509e126b7371d2c5c.json
+  s_4589635e515725::t_7ef1c34d3bf62d 1-16
+.sqlx/query-f3ce69e6b22f4791e85c7b311997633affd7f9e064b2d3643c372373abea71ef.json
+  s_4589635e515725::t_69a05a662082ca 1-15
+.sqlx/query-f3f0b334c62227da0d60f16c987ec1e8d7a3640d1fc937600a967dfec34efa23.json
+  s_4589635e515725::t_db600e9e043fdc 1-15
+.sqlx/query-f57ae369b3e9ea04806f1a43175bed691958ab4175fe9fb9f89c1246aff2705d.json
+  s_4589635e515725::t_4dc3df54ff408e 1-27
+.sqlx/query-f67cbbbb70e66e57bb1f21e9f6182d8ce99efe73344e39559021b43fdaf48ec7.json
+  s_4589635e515725::t_6d4891722c22ad 1-15
+.sqlx/query-f6ac0fd3ce52e4591c1d8a26f131d1c95c8374d72d9f68263de8d7620b7f1277.json
+  s_4589635e515725::t_0b39cc2a3141b2 1-53
+.sqlx/query-f74bef3aebf095e776f69d2cede311964e505e1138e54fa4d84b4426bb60501f.json
+  s_4589635e515725::t_fe1327c3f504c2 1-22
+.sqlx/query-f8cfd6efd978356882987992ab74acd3c20df3082fe1b5238bf3d7e2c62d9f90.json
+  s_4589635e515725::t_3f1055dca6610a 1-48
+.sqlx/query-f965bd339c49d0deac735f499d827e26bec491bc8e7eff55bfd4a2007d14c146.json
+  s_4589635e515725::t_b5b0abd674f7e5 1-160
+.sqlx/query-fd8027d3f618b5b99ac8043aa0c436a39cad4b6bfe2193f3d8c0e600eb0e5637.json
+  s_4589635e515725::t_324a48aba408a8 1-17
+Cargo.lock
+  s_4589635e515725::t_b35fe1909a28ab 8018,8338,8340,8373,8375,8394,11270,22156,24368
+Cargo.toml
+  s_4589635e515725::t_584381b546763d 294
+apps/web/src/components/app/Layout.tsx
+  s_4589635e515725::t_02dcb40dbe4605 23-25,329-330
+apps/web/src/components/ui/components/Dialog.tsx
+  s_4589635e515725::t_18cc419b620baf 5,7-14,16,26,36,63-68,85-86,91-93,118-120,127-137,245-269,295
+apps/web/src/features/auth/EmailAuth.test.tsx
+  s_4589635e515725::t_964da5e34c2705 9,35-36,39-40,127,315-331,347
+apps/web/src/features/auth/EmailAuth.tsx
+  s_4589635e515725::t_0fd2462b20073a 1,37,244,276,368-370,540,569,590-602
+apps/web/src/features/auth/tests/inbox-link-deep-link.test.tsx
+  s_4589635e515725::t_7130bdf52b3ba2 17,30-31,40,280
+apps/web/src/features/calendar/hooks/use-calendar-accounts.test.ts
+  s_4589635e515725::t_06b26760043cfa 20-28
+apps/web/src/features/calendar/hooks/use-calendar-accounts.ts
+  s_4589635e515725::t_034993e5dbb02b 14-16,20,38-41,48-51
+apps/web/src/features/crm/crm-adapter.ts
+  s_4589635e515725::t_fea15b8cba9d10 10,273
+apps/web/src/features/email-compose/context/compose-capabilities.ts
+  s_4589635e515725::t_da9bb59f183a4a 275
+apps/web/src/features/email-compose/core/constants.ts
+  s_4589635e515725::t_386fd58d4c6190 1,11-15,20,23
+apps/web/src/features/email-compose/core/email-sender.ts
+  s_4589635e515725::t_0479c2a497b4b0 1,14,23
+apps/web/src/features/email-compose/core/subject-limit.ts
+  s_4589635e515725::t_c05ca9a5ab8967 1,6
+apps/web/src/features/inbox/AddInboxFlow.tsx
+  s_4589635e515725::t_50a38fbd82102a 2-3,5,14-21,23,25,27-28,30,32,34,36,38-43,45
+apps/web/src/features/settings/Email.tsx
+  s_4589635e515725::t_6772699b23430b 39,57,62
+apps/web/src/lib/core/email-link/ImapConnectDialog.test.tsx
+  s_4589635e515725::t_a604bd597a77ae 1-769
+apps/web/src/lib/core/email-link/ImapConnectDialog.tsx
+  s_4589635e515725::t_c306ce8bcb65c3 1-790
+apps/web/src/lib/core/email-link/ProviderDialog.test.tsx
+  s_4589635e515725::t_9f752c826b8497 1-151
+apps/web/src/lib/core/email-link/ProviderDialog.tsx
+  s_4589635e515725::t_7b55db674cd3db 1-4,6,10,14,16-22,36,40-44,52,54,57-61,65-68,71-76,78,82,84-87,89-98,101-132,138,140,146-201,204,208-209,211-213,215,217,220,222-223,228-238
+apps/web/src/lib/core/email-link/consent.ts
+  s_4589635e515725::t_268f38a18d0932 13-16
+apps/web/src/lib/core/email-link/external-help-link.tsx
+  s_4589635e515725::t_c55c22f684988e 1-17
+apps/web/src/lib/core/email-link/help-url.ts
+  s_4589635e515725::t_efe834e2365999 1-9
+apps/web/src/lib/core/email-link/imap-connect-machine.test.ts
+  s_4589635e515725::t_2433a870dfe9ce 1-173
+apps/web/src/lib/core/email-link/imap-connect-machine.ts
+  s_4589635e515725::t_b7cd746290c843 1-218
+apps/web/src/lib/core/email-link/imap-link.test.ts
+  s_4589635e515725::t_ccddf1e21e105e 1-174
+apps/web/src/lib/core/email-link/index.ts
+  s_4589635e515725::t_667a03a312b27d 2,17-21,40,43,46-47,281,442-499,501,503-515,517-518,520-521,528,553,582
+apps/web/src/lib/core/email-link/mailbox-health.ts
+  s_4589635e515725::t_7a1ba2f41e9041 1-15
+apps/web/src/lib/core/util/fetchWithToken-personal-session.test.ts
+  s_4589635e515725::t_79be8b87189519 1-82
+apps/web/src/lib/core/util/fetchWithToken-tracing.test.ts
+  s_4589635e515725::t_715623660babbe 126-191
+apps/web/src/lib/core/util/fetchWithToken.ts
+  s_4589635e515725::t_063a7adcc76ddf 4,29-30,38-39,59,96,98,105-116,118-132,156,164-172
+apps/web/src/lib/core/util/safeFetch-body-timing.test.ts
+  s_4589635e515725::t_d18769b6a1dca5 190-211
+apps/web/src/lib/core/util/safeFetch.ts
+  s_4589635e515725::t_e4cc63a69cdc4a 214-217,314-319,358-359
+apps/web/src/lib/i18n/locales/en.ts
+  s_4589635e515725::t_93ed04130d2550 37,121
+apps/web/src/lib/i18n/locales/en/imap.ts
+  s_4589635e515725::t_e0a90c372fed62 1-137
+apps/web/src/lib/queries/auth/keys.ts
+  s_4589635e515725::t_122ef57ff79cf6 14-17
+apps/web/src/lib/queries/auth/outlook-link.ts
+  s_4589635e515725::t_5b79f3eb19b8f1 8-12,14,35-38,40-54,58-62,64-66,77-89,91-92,95
+apps/web/src/lib/queries/email/imap.ts
+  s_4589635e515725::t_4ddb6f9dcb79ee 1-25
+apps/web/src/lib/queries/email/keys.ts
+  s_4589635e515725::t_f04a279873bff0 13-16
+apps/web/src/lib/queries/email/nested-labels.test.ts
+  s_4589635e515725::t_34718ccf658605 45-53
+apps/web/src/lib/queries/email/nested-labels.ts
+  s_4589635e515725::t_2d0c0084f550fd 1-3,15,19,21,25,43-49
+apps/web/src/lib/service-clients/service-auth/client.ts
+  s_4589635e515725::t_1e790d4a519592 162-163,581
+apps/web/src/lib/service-clients/service-auth/fetch.ts
+  s_4589635e515725::t_eb5a5ca8053bdb 15-16
+apps/web/src/lib/service-clients/service-auth/generated/client.ts
+  s_4589635e515725::t_32949b8b4eee63 82,7190-7262
+apps/web/src/lib/service-clients/service-auth/generated/schemas/emailConnectionProviders.ts
+  s_4589635e515725::t_b84036d026e64b 14-15
+apps/web/src/lib/service-clients/service-auth/generated/schemas/index.ts
+  s_4589635e515725::t_0a4631323bd49c 232-233,290,397
+apps/web/src/lib/service-clients/service-auth/generated/schemas/ownerTimeZone.ts
+  s_4589635e515725::t_7dd42a55760604 1-15
+apps/web/src/lib/service-clients/service-auth/generated/schemas/ownerTimeZoneTimeZone.ts
+  s_4589635e515725::t_7ce66e972404fb 1-9
+apps/web/src/lib/service-clients/service-auth/generated/schemas/resolvedTimeZone.ts
+  s_4589635e515725::t_1c8afadd80904c 1-17
+apps/web/src/lib/service-clients/service-auth/generated/schemas/timeZoneSource.ts
+  s_4589635e515725::t_3bdaeeeec84978 1-18
+apps/web/src/lib/service-clients/service-auth/openapi.json
+  s_4589635e515725::t_09e55203f1b747 6266-6324,9630,9635-9638,10986-11002,11607-11622,12931-12935
+apps/web/src/lib/service-clients/service-contacts/generated/schemas/contactList.ts
+  s_4589635e515725::t_6b320786f5e8e8 22
+apps/web/src/lib/service-clients/service-contacts/generated/schemas/searchPeopleResponse.ts
+  s_4589635e515725::t_4aa48db4a5d1e2 16
+apps/web/src/lib/service-clients/service-contacts/generated/schemas/searchedPerson.ts
+  s_4589635e515725::t_d332ea5424d833 18
+apps/web/src/lib/service-clients/service-contacts/openapi.json
+  s_4589635e515725::t_eb97b5395c3b72 271-278,322,344
+apps/web/src/lib/service-clients/service-email/client.test.ts
+  s_4589635e515725::t_767898479c00f6 1,16-41,47-51,103-233
+apps/web/src/lib/service-clients/service-email/client.ts
+  s_4589635e515725::t_0581ffdef19429 1,9-10,38,45,54-56,76,90,92,159-219,234,475-477,516-523,632-698,852
+apps/web/src/lib/service-clients/service-email/generated/client.ts
+  s_4589635e515725::t_2b5a2d77d0224a 8,26,35,57-60,98,747-751,771,3280-3507,3655-3766,4132-4136,4155
+apps/web/src/lib/service-clients/service-email/generated/schemas/accountMailSettings.ts
+  s_4589635e515725::t_04de34f5c0bad7 1-30
+apps/web/src/lib/service-clients/service-email/generated/schemas/accountMailSettingsFeatures.ts
+  s_4589635e515725::t_916ab4e981d812 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/accountMailSettingsHelpUrl.ts
+  s_4589635e515725::t_1f162ca29baafa 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/accountMailSettingsProvider.ts
+  s_4589635e515725::t_0e097e67cc73c4 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/apiMessageOperation.ts
+  s_4589635e515725::t_8b91a04491be8e 9-10,20-21
+apps/web/src/lib/service-clients/service-email/generated/schemas/apiMessageOperationSendRefusal.ts
+  s_4589635e515725::t_85ba152ed7adb4 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/apiMessageOperationSendRejectionReason.ts
+  s_4589635e515725::t_f6926542191b2c 1-10
+apps/web/src/lib/service-clients/service-email/generated/schemas/apiSendRejectionReason.ts
+  s_4589635e515725::t_5c7b38cbb1232c 1-18
+apps/web/src/lib/service-clients/service-email/generated/schemas/contentTooLargeCode.ts
+  s_4589635e515725::t_30c7e00800c2aa 1-14
+apps/web/src/lib/service-clients/service-email/generated/schemas/contentTooLargeResponse.ts
+  s_4589635e515725::t_c436c50a354112 1-15
+apps/web/src/lib/service-clients/service-email/generated/schemas/discovery.ts
+  s_4589635e515725::t_94601b737ea368 1-26
+apps/web/src/lib/service-clients/service-email/generated/schemas/discoveryHelpUrl.ts
+  s_4589635e515725::t_d9da61e69b3b71 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/discoveryImap.ts
+  s_4589635e515725::t_ea0b5043fe031c 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/discoveryProvider.ts
+  s_4589635e515725::t_df65bc114e2f55 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/discoverySmtp.ts
+  s_4589635e515725::t_80bb5267e4a294 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/discoverySteer.ts
+  s_4589635e515725::t_ca4ab23f3059c4 1-19
+apps/web/src/lib/service-clients/service-email/generated/schemas/discoverySteerProperty.ts
+  s_4589635e515725::t_dc85cfa2a8acde 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/endpoint.ts
+  s_4589635e515725::t_508e062cc15e22 1-25
+apps/web/src/lib/service-clients/service-email/generated/schemas/folderRole.ts
+  s_4589635e515725::t_1fca2ed0d254ac 1-22
+apps/web/src/lib/service-clients/service-email/generated/schemas/folderSetting.ts
+  s_4589635e515725::t_8ee80a0cf01180 1-27
+apps/web/src/lib/service-clients/service-email/generated/schemas/folderSettingRoleOverride.ts
+  s_4589635e515725::t_57b2ef32b8637d 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapConnectRequest.ts
+  s_4589635e515725::t_5d5765af25590b 1-25
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapConnectRequestLinkId.ts
+  s_4589635e515725::t_7ec52a7d5451aa 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapConnectResponse.ts
+  s_4589635e515725::t_62730c6a65deed 1-10
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapConnectionErrorCode.ts
+  s_4589635e515725::t_0c00a7568ca41d 1-35
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapConnectionErrorResponse.ts
+  s_4589635e515725::t_5564eb19385812 1-12
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapConnectionOffer.ts
+  s_4589635e515725::t_c9244bb5a04eb2 1-20
+apps/web/src/lib/service-clients/service-email/generated/schemas/imapSuggestion.ts
+  s_4589635e515725::t_2786087225778d 1-12
+apps/web/src/lib/service-clients/service-email/generated/schemas/index.ts
+  s_4589635e515725::t_382bbf71e01662 9-12,113-114,130,230-231,242-248,264,278-280,302-308,358,369,384,456,458,473-475,480-484,504,511-512
+apps/web/src/lib/service-clients/service-email/generated/schemas/link.ts
+  s_4589635e515725::t_8a1dc028a24bba 7,36,50-54
+apps/web/src/lib/service-clients/service-email/generated/schemas/linkMailboxIssue.ts
+  s_4589635e515725::t_8f2dc75bb47be3 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/login.ts
+  s_4589635e515725::t_ce5169a8de68b5 1-18
+apps/web/src/lib/service-clients/service-email/generated/schemas/mailboxIssue.ts
+  s_4589635e515725::t_ad84b7b808c620 1-17
+apps/web/src/lib/service-clients/service-email/generated/schemas/resyncResponse.ts
+  s_4589635e515725::t_87bf0fc47e7765 7,18-19
+apps/web/src/lib/service-clients/service-email/generated/schemas/resyncResponseProviderRetryAt.ts
+  s_4589635e515725::t_b8fddb51c585b2 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/secret.ts
+  s_4589635e515725::t_fa18c88914f034 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/serverFeatures.ts
+  s_4589635e515725::t_96863c38f952b7 1-37
+apps/web/src/lib/service-clients/service-email/generated/schemas/serverFeaturesSendLimitBytes.ts
+  s_4589635e515725::t_2bea8ca8bc15e5 1-12
+apps/web/src/lib/service-clients/service-email/generated/schemas/serverFeaturesVerifiedAt.ts
+  s_4589635e515725::t_3ec32aef063a49 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/submissionRefusal.ts
+  s_4589635e515725::t_dcdb755e93eac7 1-23
+apps/web/src/lib/service-clients/service-email/generated/schemas/submissionRefusalClass.ts
+  s_4589635e515725::t_839fc7eb6841ca 1-18
+apps/web/src/lib/service-clients/service-email/generated/schemas/submissionRefusalPhase.ts
+  s_4589635e515725::t_b789c1d6e76ceb 1-19
+apps/web/src/lib/service-clients/service-email/generated/schemas/submissionRefusalRecipientIndex.ts
+  s_4589635e515725::t_ef9f33ba5b3634 1-12
+apps/web/src/lib/service-clients/service-email/generated/schemas/submissionRefusalReplyClass.ts
+  s_4589635e515725::t_85adc78ae06d65 1-9
+apps/web/src/lib/service-clients/service-email/generated/schemas/tlsMode.ts
+  s_4589635e515725::t_ccd1cb96edb3db 1-17
+apps/web/src/lib/service-clients/service-email/generated/schemas/updateFolderSettings.ts
+  s_4589635e515725::t_d7d92a0d7e190a 1-19
+apps/web/src/lib/service-clients/service-email/generated/schemas/updateFolderSettingsRoleOverrides.ts
+  s_4589635e515725::t_176d7889de620d 1-12
+apps/web/src/lib/service-clients/service-email/generated/schemas/userProvider.ts
+  s_4589635e515725::t_2dbcbafd1c03fd 14
+apps/web/src/lib/service-clients/service-email/imap-refusal-code.ts
+  s_4589635e515725::t_d6ac7e7351d78d 1-9
+apps/web/src/lib/service-clients/service-email/openapi.json
+  s_4589635e515725::t_1a8c6e62592594 638-647,2868-3131,3276-3381,3805-3814,5127-5172,6044-6065,6132-6136,7142-7158,7217-7273,7402-7426,7551-7597,7782-7877,8304-8314,8336-8341,8435-8449,8616-8620,9280-9284,9293-9296,9435-9493,9510-9547,9743-9747,9842-9872,10056
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_4589635e515725::t_405baa557c6cae 1830-1831
+apps/web/tests/email-e2e/ledger/manifest/thread.ts
+  s_4589635e515725::t_ebd12f02999a07 1262
+crates/agent_correlation/src/scope.rs
+  s_4589635e515725::t_c0b720abadc15b 44-47
+crates/agent_correlation/src/scope/test.rs
+  s_4589635e515725::t_51d1bcc0c23279 184,194-196
+crates/agent_git/src/domain/service/test.rs
+  s_4589635e515725::t_57fc31aba860f5 941,947,974,1082-1083
+crates/calendar_events/src/outbound/pg.rs
+  s_4589635e515725::t_346ffe1569c8c6 2898
+crates/connection_gateway_client/src/client/email.rs
+  s_4589635e515725::t_7265c7db359bd7 9
+crates/contacts/AGENTS.md
+  s_4589635e515725::t_7a74faecf93c9b 45-46
+crates/contacts/src/domain/backfill.rs
+  s_4589635e515725::t_d06d768fe40201 82
+crates/contacts/src/domain/models/list.rs
+  s_4589635e515725::t_91be7c6f4f3cfa 37-38,42,44,50-51,59
+crates/contacts/src/inbound/http.rs
+  s_4589635e515725::t_5c4695d8c62ee7 69,97
+crates/contacts/src/outbound/repository/backfill.rs
+  s_4589635e515725::t_3df91185b27f72 10,140-149
+crates/contacts/src/outbound/repository/backfill/inbox_owner_page.sql
+  s_4589635e515725::t_ca9161605857b5 12
+crates/contacts/src/outbound/repository/backfill/test.rs
+  s_4589635e515725::t_73e16dd254eb57 315-376
+crates/contacts/src/outbound/repository/directory.rs
+  s_4589635e515725::t_41b2e6b8ab74ff 63,423-432
+crates/contacts/src/outbound/repository/directory/fixtures/imap_list.sql
+  s_4589635e515725::t_08293a21179c1b 1-10
+crates/contacts/src/outbound/repository/directory/list_members/imap.sql
+  s_4589635e515725::t_95c2cbda9b20a7 1-10
+crates/contacts/src/outbound/repository/directory/test.rs
+  s_4589635e515725::t_3e11b955f53086 421-450
+crates/contacts/src/outbound/repository/directory/test/people_search.rs
+  s_4589635e515725::t_43607df31fcd65 147-202
+crates/contacts/src/outbound/repository/directory/test/plans.rs
+  s_4589635e515725::t_c6a39046176664 468-469
+crates/contacts/src/outbound/repository/directory/test/plans/imap.rs
+  s_4589635e515725::t_e7bceb375075af 1-114
+crates/contacts/src/outbound/repository/lists/test.rs
+  s_4589635e515725::t_f2d0f2308e62e9 623-692
+crates/email/Cargo.toml
+  s_4589635e515725::t_501f192e605720 10,43,48,56,106
+crates/email/src/domain/backfill_jobs/worker/email_api_error.rs
+  s_4589635e515725::t_5ab0e17bd33e82 14-15
+crates/email/src/domain/backfill_jobs/worker/test/events.rs
+  s_4589635e515725::t_b7fb462ac6c8a3 17,19-27
+crates/email/src/domain/draft_attachments.rs
+  s_4589635e515725::t_66b2c5ef72d099 26-27,93,215
+crates/email/src/domain/draft_transfer.rs
+  s_4589635e515725::t_137d74dc78c506 190
+crates/email/src/domain/mailbox.rs
+  s_4589635e515725::t_f9df432a8f18f3 24-25,34-37,46,179-180,192,290-324,331,342,357,390,404,459-465,469-481,548,553-556,608,649,681,685-688,708-710,714-720,723-733,835,865,870-873,963-998
+crates/email/src/domain/mailbox/catalog.rs
+  s_4589635e515725::t_956f9d3711538d 4,13-14,67,73-78,85-89
+crates/email/src/domain/mailbox/catalog/test.rs
+  s_4589635e515725::t_e73769226133b4 77-78
+crates/email/src/domain/mailbox/claim.rs
+  s_4589635e515725::t_009de701620304 1-3,7-24
+crates/email/src/domain/mailbox/commands.rs
+  s_4589635e515725::t_ba0340427add26 3,47,100-109,132,137-140,229
+crates/email/src/domain/mailbox/commands/test.rs
+  s_4589635e515725::t_7355cb349f09b3 17,50,93-94,96,113-122,124-129,132,181,205-222,320-335
+crates/email/src/domain/mailbox/drafts.rs
+  s_4589635e515725::t_c999beeb7a782a 12,27-35,64,69-72,76-81,93-132,175-187,198-200,207-228,230-242,244,640-641,649-688,690-716,718-720,722,732-734,736-749,877
+crates/email/src/domain/mailbox/drafts/content.rs
+  s_4589635e515725::t_df51d567c8a10d 131
+crates/email/src/domain/mailbox/drafts/models.rs
+  s_4589635e515725::t_d66d14bf8f3d78 5-6,70-78
+crates/email/src/domain/mailbox/drafts/ports.rs
+  s_4589635e515725::t_2e8abcafc5de4e 2,14,55-62,153-161
+crates/email/src/domain/mailbox/drafts/test.rs
+  s_4589635e515725::t_dc21e19ed51388 20,29-31,39-42,84-86,121,129-131,136-138,147,149-151,153,156,179-180,208-222,255-259,390-392,404-407,497-606,627-643,858-1008,1068-1079,1275-1348
+crates/email/src/domain/mailbox/health.rs
+  s_4589635e515725::t_636cf27899eb79 4,37,108-110
+crates/email/src/domain/mailbox/health/test.rs
+  s_4589635e515725::t_c33b11c4366ac9 84,89
+crates/email/src/domain/mailbox/imap_catchup.rs
+  s_4589635e515725::t_cdf83fc16220c9 1-167
+crates/email/src/domain/mailbox/imap_connection.rs
+  s_4589635e515725::t_9736489efb34d9 1-363
+crates/email/src/domain/mailbox/imap_connection/test.rs
+  s_4589635e515725::t_2542ce15cdacc1 1-554
+crates/email/src/domain/mailbox/imap_notifications.rs
+  s_4589635e515725::t_de6f36f07ed575 1-45
+crates/email/src/domain/mailbox/imap_settings.rs
+  s_4589635e515725::t_b2e58a29df4ef8 1-88
+crates/email/src/domain/mailbox/imap_settings/test.rs
+  s_4589635e515725::t_9912e096fe0706 1-29
+crates/email/src/domain/mailbox/inbox_sync/error_policy.rs
+  s_4589635e515725::t_5247a136a47a11 79
+crates/email/src/domain/mailbox/inbox_sync/test/labels.rs
+  s_4589635e515725::t_ef64b9e221680b 152-153
+crates/email/src/domain/mailbox/lifecycle.rs
+  s_4589635e515725::t_9fd2d1c479a65c 91-92,114-118,211-214,227-231
+crates/email/src/domain/mailbox/link_manager/test/events.rs
+  s_4589635e515725::t_107c282a0c4c4b 69-74,92
+crates/email/src/domain/mailbox/parked_work_recovery.rs
+  s_4589635e515725::t_2663473fbf7620 1-51
+crates/email/src/domain/mailbox/projection.rs
+  s_4589635e515725::t_c54173296a9b82 31,34-35,92-104,150-164,219,262-266,292,347-348,353-356,383-387,394,477-484,614-625,753
+crates/email/src/domain/mailbox/projection/test.rs
+  s_4589635e515725::t_e2f82974e0032b 212,218-231,266-272
+crates/email/src/domain/mailbox/settings.rs
+  s_4589635e515725::t_1276bca89de393 19,23-31,218,276-280,341-342,349,368-369,398,404-407
+crates/email/src/domain/mailbox/telemetry.rs
+  s_4589635e515725::t_7a4a1d362bf851 193-196
+crates/email/src/domain/mailbox/test.rs
+  s_4589635e515725::t_59fbc376e5ad2e 128,138,148,168,174,176,178,198-208
+crates/email/src/domain/message_labels.rs
+  s_4589635e515725::t_ff94eb5b1f0e94 293,299,410,413
+crates/email/src/domain/message_labels/gmail_ops/error_policy.rs
+  s_4589635e515725::t_0cc3c08c599c19 45,177
+crates/email/src/domain/message_labels/gmail_ops/test.rs
+  s_4589635e515725::t_03c40524ef60ff 195-196
+crates/email/src/domain/models/link.rs
+  s_4589635e515725::t_b6f05c5c9c4c33 14-43,45-47,49,54-55,59-75,80
+crates/email/src/domain/models/mailbox_action.rs
+  s_4589635e515725::t_7fd3f7fdf68ee0 5-8,11-36
+crates/email/src/domain/models/mailbox_operation.rs
+  s_4589635e515725::t_96b7cf1a822f62 5-8,26-28,74-89,99,108,139-145
+crates/email/src/domain/models/mailbox_operation/test.rs
+  s_4589635e515725::t_a454bd274329da 11,63-89
+crates/email/src/domain/recent_inbox.rs
+  s_4589635e515725::t_51ad841543743d 10-12,87-97,105,120-128,151,177,205,214,233,236-237,265-268,270-273,275-278,281,287,294,306,309-327
+crates/email/src/domain/recent_inbox/test.rs
+  s_4589635e515725::t_f4c9b0838fd264 48,53,92,122,131-137,192-194,206,242-247,250,253,324,333,362,407-541
+crates/email/src/domain/service/draft.rs
+  s_4589635e515725::t_8d6fbc0f42c795 482
+crates/email/src/domain/service/followup.rs
+  s_4589635e515725::t_2dc303f1ed48b0 7,161
+crates/email/src/domain/service/thread_labels.rs
+  s_4589635e515725::t_b1b3b06a583573 18,153,155,269,322,324,374,376,423,425,558,560,635-636
+crates/email/src/domain/service/user.rs
+  s_4589635e515725::t_77e7816969a383 31
+crates/email/src/inbound/axum/api_types/operation.rs
+  s_4589635e515725::t_787e60b5a1865c 6-23,106-109,118-124
+crates/email/src/inbound/toolset/update_thread_labels.rs
+  s_4589635e515725::t_8ac46af4caeb58 182
+crates/email/src/outbound.rs
+  s_4589635e515725::t_74e28b45c79ee0 27-28
+crates/email/src/outbound/email_pg_repo.rs
+  s_4589635e515725::t_1db891f8ce5230 39,131,139,143-151,202,267-276
+crates/email/src/outbound/email_pg_repo/db_types.rs
+  s_4589635e515725::t_06c75be4870238 158-159
+crates/email/src/outbound/email_pg_repo/draft.rs
+  s_4589635e515725::t_0c4ce94c9f21e4 23-48,52-72,81,102,410-435,711-865
+crates/email/src/outbound/email_pg_repo/draft_attachments.rs
+  s_4589635e515725::t_806ef25bf4cbe9 89,246
+crates/email/src/outbound/email_pg_repo/draft_attachments/test.rs
+  s_4589635e515725::t_ecc0df7a0c25d8 366-369,377
+crates/email/src/outbound/email_pg_repo/draft_transfer.rs
+  s_4589635e515725::t_4057fd0026117e 25,96-210
+crates/email/src/outbound/email_pg_repo/link.rs
+  s_4589635e515725::t_1ac8708c12bccf 3,5,24,59,138,144,212,217-260,262
+crates/email/src/outbound/email_pg_repo/mailbox_action.rs
+  s_4589635e515725::t_1b24eeb2def6c5 29-35,42,47-65,67-72,80-81,83-95,104-133,148-159,161-164,167,171-173,175,212,215-253,259-267
+crates/email/src/outbound/email_pg_repo/mailbox_action/operations.sql
+  s_4589635e515725::t_cd7253ed861e4c 1-37
+crates/email/src/outbound/email_pg_repo/message.rs
+  s_4589635e515725::t_0689f7ace7065d 93,468-498
+crates/email/src/outbound/email_pg_repo/scheduled.rs
+  s_4589635e515725::t_98850c4f7bdbdb 45-70,158,176
+crates/email/src/outbound/email_pg_repo/send_attempt.rs
+  s_4589635e515725::t_e4daaf03f81d5d 415-424
+crates/email/src/outbound/email_pg_repo/test.rs
+  s_4589635e515725::t_85dc2659aec7f5 20
+crates/email/src/outbound/email_pg_repo/test/link.rs
+  s_4589635e515725::t_cec0ceb072fab9 258-260,279
+crates/email/src/outbound/email_pg_repo/test/recipient_order.rs
+  s_4589635e515725::t_4f1318e310fd94 1-141
+crates/email/src/outbound/email_pg_repo/test/send_attempt/deferred_deletion.rs
+  s_4589635e515725::t_e6905459005a2a 289-292
+crates/email/src/outbound/imap_catchup_pg.rs
+  s_4589635e515725::t_50daf4db6d851c 1-503
+crates/email/src/outbound/imap_catchup_pg/test.rs
+  s_4589635e515725::t_e5fd70f01ec3af 1-483
+crates/email/src/outbound/mailbox_pg.rs
+  s_4589635e515725::t_2980813835f8d8 16,22,24,26-27,31,43-45,49,53-54,58-63,83-97,105-118,124,162-169,171,173,178-179,189-195,206-207,245-248,255-264,267-274,276-280,283,353-373,421-440,447-453,466-467,476,478-486,491-492,496-519,523
+crates/email/src/outbound/mailbox_pg/catalog.rs
+  s_4589635e515725::t_9cc40755b94aa1 3,9-59,61-65,67-110,137-155,162,210,225-228,231,233-234,242-243,252-253,260-261,304,307-308,310-323,336-338,340-347,349,372-374
+crates/email/src/outbound/mailbox_pg/claims.rs
+  s_4589635e515725::t_30d6baf9d15a85 1-539
+crates/email/src/outbound/mailbox_pg/commands.rs
+  s_4589635e515725::t_45f0329bca3e99 1-2,43,47-58,63-72,75-80,84-130,132-242,244,251,254-312,314,364-375,432-433,518-519,547,556-557,561-570,588,596-601
+crates/email/src/outbound/mailbox_pg/commands/claim/acquire.sql
+  s_4589635e515725::t_8fe61fc086121d 1-118
+crates/email/src/outbound/mailbox_pg/commands/claim/window.sql
+  s_4589635e515725::t_364c0b1652224f 1-62
+crates/email/src/outbound/mailbox_pg/commands/test.rs
+  s_4589635e515725::t_83f2641d2698c0 9-13,22-34,39,48,75-108,130,192,236,250,483-488,515-520,572-577,589,631-636,638-644,654,716-722,731-884,890,896,899-900,904,907,915
+crates/email/src/outbound/mailbox_pg/commands/test/action_groups.rs
+  s_4589635e515725::t_fab631ff32d85b 1-304
+crates/email/src/outbound/mailbox_pg/commands/test/fifo.rs
+  s_4589635e515725::t_7656967b479e48 1-455
+crates/email/src/outbound/mailbox_pg/commands/test/target_budget.rs
+  s_4589635e515725::t_56a2321e6427f5 1-289
+crates/email/src/outbound/mailbox_pg/commands/test/target_facts.rs
+  s_4589635e515725::t_69aefd2f7593e3 1-207
+crates/email/src/outbound/mailbox_pg/contacts.rs
+  s_4589635e515725::t_c4287086ecade5 198-217,246-260,265-283,388-409
+crates/email/src/outbound/mailbox_pg/credentials.rs
+  s_4589635e515725::t_b0a2bc9d196e1f 28-69,72-74,82-105,107-109,139-149
+crates/email/src/outbound/mailbox_pg/credentials/test.rs
+  s_4589635e515725::t_df500381ae4651 4-61
+crates/email/src/outbound/mailbox_pg/drafts.rs
+  s_4589635e515725::t_7d0f7592215a7a 1-4,102-117,119-156,158,172,175-180,186,192,194-254,256,303,308,312-317,360-365,397-402,444-484,516-521,540-545
+crates/email/src/outbound/mailbox_pg/drafts/claim/acquire.sql
+  s_4589635e515725::t_12e37ac46d4ab3 1-78
+crates/email/src/outbound/mailbox_pg/drafts/claim/window.sql
+  s_4589635e515725::t_9c6ac2851893e6 1-81
+crates/email/src/outbound/mailbox_pg/drafts/test.rs
+  s_4589635e515725::t_d9ce416393e73b 11,17,21-22,27-120,132,143,148-153,183,187-192,220,259,299,370-375,408,441,446-451,466-474,516-518,543,548-553,628,633-638,670,708,731,754,790,827-828,854,870,879,884-889,921,928,938,966-971,985,1003,1024-1029,1071,1103-1108,1151-1156,1203-1208,1263-1268,1423-1424,1429-1457,1461-1464
+crates/email/src/outbound/mailbox_pg/drafts/test/claims.rs
+  s_4589635e515725::t_0f2a0d6899bed5 1-229
+crates/email/src/outbound/mailbox_pg/drafts/test/claims/budget.rs
+  s_4589635e515725::t_18d811893007c1 1-253
+crates/email/src/outbound/mailbox_pg/drafts/test/delivery_status.rs
+  s_4589635e515725::t_e77e85eca58322 12,20,67-174
+crates/email/src/outbound/mailbox_pg/drafts/test/lock_timeouts.rs
+  s_4589635e515725::t_1b1879d517f5a8 13,80
+crates/email/src/outbound/mailbox_pg/drafts/test/outlook_changes.rs
+  s_4589635e515725::t_d0ac949d11f925 255-262,334
+crates/email/src/outbound/mailbox_pg/drafts/test/refusal.rs
+  s_4589635e515725::t_385b8a60cbdc7a 1-257
+crates/email/src/outbound/mailbox_pg/drafts/test/rollout.rs
+  s_4589635e515725::t_6bb426597e1e65 1-326
+crates/email/src/outbound/mailbox_pg/drafts/test/sent_view.rs
+  s_4589635e515725::t_1731469ba20b64 44,51-56,88
+crates/email/src/outbound/mailbox_pg/gmail_history/test.rs
+  s_4589635e515725::t_b473cec54b501c 5-8
+crates/email/src/outbound/mailbox_pg/imap_notifications.rs
+  s_4589635e515725::t_d18d6f20454699 1-189
+crates/email/src/outbound/mailbox_pg/ingest.rs
+  s_4589635e515725::t_3783fc2dbff02a 7-8,12,329-407,410,412-461
+crates/email/src/outbound/mailbox_pg/leases.rs
+  s_4589635e515725::t_df5519233fbdfc 1-98
+crates/email/src/outbound/mailbox_pg/lifecycle.rs
+  s_4589635e515725::t_69e06437fb2789 15,19,51,175-185,289-318,326,342,349,354,362-398,409,414,433,435,457-481,490-540
+crates/email/src/outbound/mailbox_pg/lifecycle/test.rs
+  s_4589635e515725::t_435e16d99e9252 104-111,600,658,720,810-812,917-920,938,1144-1212
+crates/email/src/outbound/mailbox_pg/mutation_claims.rs
+  s_4589635e515725::t_c0578482c79acd 1-356
+crates/email/src/outbound/mailbox_pg/mutation_claims/unpark_commands.sql
+  s_4589635e515725::t_4dc9d76e866e2e 1-13
+crates/email/src/outbound/mailbox_pg/mutation_claims/unpark_drafts.sql
+  s_4589635e515725::t_39068677539d82 1-13
+crates/email/src/outbound/mailbox_pg/mutation_claims/wake.sql
+  s_4589635e515725::t_64a724a147173e 1-61
+crates/email/src/outbound/mailbox_pg/parked_work_recovery.rs
+  s_4589635e515725::t_0332736ecbe9eb 1-466
+crates/email/src/outbound/mailbox_pg/progress.rs
+  s_4589635e515725::t_ec6389e2bda619 41-49,53,62-63,79-145,147,150,186-204
+crates/email/src/outbound/mailbox_pg/progress/test.rs
+  s_4589635e515725::t_fa1522bdf13861 3-4,149-164,183-236,427-433,666,670-671,673-683,696
+crates/email/src/outbound/mailbox_pg/projection.rs
+  s_4589635e515725::t_f300bee5c77458 1-4,8,11-14,18,28-52,79,99-103,106,112,116,125,127,129-143,150-441
+crates/email/src/outbound/mailbox_pg/purge/test.rs
+  s_4589635e515725::t_beb521c6a4d523 555,567
+crates/email/src/outbound/mailbox_pg/quarantine.rs
+  s_4589635e515725::t_9228fdf5920eee 1-158
+crates/email/src/outbound/mailbox_pg/reimport.rs
+  s_4589635e515725::t_b00f84c93f0704 12-23,37-102,105,137-159,179,191
+crates/email/src/outbound/mailbox_pg/reimport/test.rs
+  s_4589635e515725::t_809a45661a9653 64,134,195,203,211,219,234,275,301
+crates/email/src/outbound/mailbox_pg/settings.rs
+  s_4589635e515725::t_bb8bcf872a7f0e 40,170,180-185,256-264,279-361,367,379,439,457-466
+crates/email/src/outbound/mailbox_pg/settings/test.rs
+  s_4589635e515725::t_ddb01c7a736cf7 32,221,253,288
+crates/email/src/outbound/mailbox_pg/settle.rs
+  s_4589635e515725::t_64c925f37a0f93 27-34,76-103,192-193
+crates/email/src/outbound/mailbox_pg/settle/test.rs
+  s_4589635e515725::t_e135a94edaba81 44,62
+crates/email/src/outbound/mailbox_pg/test.rs
+  s_4589635e515725::t_0552d87971d46e 3,9,11-12,24,27,34-40,44-45,57,79,97,133,165,178,205,214,227,246,255,275,310,315,343,348,374,384,479,488,534,543,580,589,601,605-607,624,627-629,646,650-654,658-660,692,701,794,803,812,821-826,829-834,850-855,857-862,891,900,909-914,917-922,935-940,955-960,969-974,1000,1017-1022,1044-1049,1097-1102,1146-1151
+crates/email/src/outbound/mailbox_pg/test/claim_order.rs
+  s_4589635e515725::t_f8f75f63b0751b 45,54,73,110,162,202,207,217
+crates/email/src/outbound/mailbox_pg/test/claim_windows.rs
+  s_4589635e515725::t_eea3d061df3b13 1-849
+crates/email/src/outbound/mailbox_pg/test/crm_cleanup.rs
+  s_4589635e515725::t_be7a4f12079791 50,69-74
+crates/email/src/outbound/mailbox_pg/test/imap.rs
+  s_4589635e515725::t_1a2edfb7204221 1-1123
+crates/email/src/outbound/mailbox_pg/test/imap_startup.rs
+  s_4589635e515725::t_88982037f36989 1-212
+crates/email/src/outbound/mailbox_pg/test/import_claims.rs
+  s_4589635e515725::t_3bd8c3a647171d 56,68,93
+crates/email/src/outbound/mailbox_pg/test/label_gains.rs
+  s_4589635e515725::t_d5df2bbf08e358 26,35,210
+crates/email/src/outbound/mailbox_pg/test/live_pass.rs
+  s_4589635e515725::t_e4abbcca92c837 422
+crates/email/src/outbound/mailbox_pg/test/lock_timeouts.rs
+  s_4589635e515725::t_d3220ebdec6a3f 20,179-182
+crates/email/src/outbound/mailbox_pg/test/no_mailbox.rs
+  s_4589635e515725::t_f280b3630e1ad4 37,139,144-150,174-180,282-283,291-296,395,400,421,426
+crates/email/src/outbound/mailbox_pg/test/notified_reads.rs
+  s_4589635e515725::t_40b4b9d748dc5c 32
+crates/email/src/outbound/mailbox_pg/test/outlook_import.rs
+  s_4589635e515725::t_236ce332837bb8 152,280,371
+crates/email/src/outbound/mailbox_pg/test/outlook_subscriptions.rs
+  s_4589635e515725::t_6750a606947f30 74
+crates/email/src/outbound/mailbox_pg/test/poll_schedule.rs
+  s_4589635e515725::t_138347c4b378c5 52,93
+crates/email/src/outbound/mailbox_pg/test/projection_concurrency.rs
+  s_4589635e515725::t_1070a08d0bfaa8 1-457
+crates/email/src/outbound/mailbox_pg/test/projection_order.rs
+  s_4589635e515725::t_4eeab93f19871c 1-3,5-831,849-850,853-854,868-870,874-883
+crates/email/src/outbound/mailbox_pg/test/projection_retries.rs
+  s_4589635e515725::t_635a4115dd931c 4,6-7,9-12,28-30,38-40,46-52,54,69,78,160-163,220-221,223,238-241,275-278,282-285,306-309,312-316,330-333,341-344,358-371,374,376-427
+crates/email/src/outbound/mailbox_pg/test/provider_routing.rs
+  s_4589635e515725::t_5bf8b710b0a02d 1-92
+crates/email/src/outbound/mailbox_pg/test/reauthorization.rs
+  s_4589635e515725::t_5d692ae77f0b08 62
+crates/email/src/outbound/mailbox_pg/test/retries.rs
+  s_4589635e515725::t_4ca69de6edda22 169-173,211,225-230,381-386,400,428-433,545-553,558-565,570-583,588-595,621-626,638-644,663,677-682,692-696,701-705,710,737-743,751-755,775-780
+crates/email/src/outbound/mailbox_pg/watches.rs
+  s_4589635e515725::t_f7efd4f7c951e8 200-214
+crates/email/src/outbound/mailbox_pg/watches/test.rs
+  s_4589635e515725::t_8a421c449d2188 72,100,113,357,427,465,564,651
+crates/email/src/telemetry_capture.rs
+  s_4589635e515725::t_a384246760eb24 10-22,49-50,112-124
+crates/email_api_client/src/domain/models/error.rs
+  s_4589635e515725::t_b4b086d080cbb0 5-6,73-75,82-85,87-90
+crates/email_api_client/src/domain/models/error/test.rs
+  s_4589635e515725::t_805647b3c04636 27-28
+crates/email_api_client/src/domain/models/mod.rs
+  s_4589635e515725::t_dea430d8e0903c 19
+crates/email_api_client/src/domain/models/provider.rs
+  s_4589635e515725::t_864b848d1f36f7 93-95,112-115
+crates/email_api_client/src/domain/models/send.rs
+  s_4589635e515725::t_fc58e3ed2d8301 2,24,26,46,49-51,103-111
+crates/email_api_client/src/domain/models/send/test.rs
+  s_4589635e515725::t_a6d70f3920dd2c 73-105
+crates/email_api_client/src/outbound/gmail/send.rs
+  s_4589635e515725::t_e042153d2450f3 3-5,74-78
+crates/email_api_client/src/outbound/outlook/messages.rs
+  s_4589635e515725::t_b5ef8520e7249a 177
+crates/email_api_client/src/outbound/outlook/test.rs
+  s_4589635e515725::t_0e3e345da8bc15 227,602,611,620,772
+crates/email_db_client/AGENTS.md
+  s_4589635e515725::t_2162dc3288295e 45-47
+crates/email_db_client/src/attachments/provider.rs
+  s_4589635e515725::t_97e25597e941f0 22-35
+crates/email_db_client/src/contacts/get.rs
+  s_4589635e515725::t_ac223e7d0395dd 248,304
+crates/email_db_client/src/links/get.rs
+  s_4589635e515725::t_86b9ce4d0cd997 2,64,105,148,155,215-217,240-241,278-352,354-372,374-412,414,443-446,476,615,631
+crates/email_db_client/src/links/types.rs
+  s_4589635e515725::t_3d9300f3005b53 14-15,23,58,95
+crates/email_e2e/coverage/entrypoints.tsv
+  s_4589635e515725::t_cfe5ce78f40826 48,51-53,80,86-87,95-97,109-110,121,134-135,141-142,149,151,183-184,186,189-194
+crates/email_service_client/src/get_recent_inbox_messages/test.rs
+  s_4589635e515725::t_500ecc6ba71ffb 171-209
+crates/graphql_contacts/src/user_query.rs
+  s_4589635e515725::t_e7bf04b99c5a42 25
+crates/graphql_email/AGENTS.md
+  s_4589635e515725::t_f93412ad30e849 42-43
+crates/graphql_email/src/operation.rs
+  s_4589635e515725::t_9f9a026dcd1736 3,6-8,79-82,106-132,156-211
+crates/graphql_email/src/operation/test.rs
+  s_4589635e515725::t_388b619f4e0f3d 1-90
+crates/graphql_email/src/user_objects.rs
+  s_4589635e515725::t_1bb7bee51ecd75 96-97,105
+crates/hosted_runtimes/AGENTS.md
+  s_4589635e515725::t_5b6ee99ba8daec 30-32,37-42,45-47
+crates/hosted_runtimes/Cargo.toml
+  s_4589635e515725::t_7d37cccdf890c9 26,40-48,81,88
+crates/hosted_runtimes/src/bin/image_upgrade.rs
+  s_4589635e515725::t_44add60e7daa99 14-17,58-62,64-66,115,123-131
+crates/hosted_runtimes/src/domain.rs
+  s_4589635e515725::t_34a32688ac9d3d 12,27
+crates/hosted_runtimes/src/domain/fakes/image_upgrades.rs
+  s_4589635e515725::t_63dfa76c638432 14,52-68
+crates/hosted_runtimes/src/domain/host_admin.rs
+  s_4589635e515725::t_e27d6cc1833668 1-389
+crates/hosted_runtimes/src/domain/host_admin/test.rs
+  s_4589635e515725::t_7d5a7497137c32 1-288
+crates/hosted_runtimes/src/domain/image_upgrade.rs
+  s_4589635e515725::t_5414be31324ebf 680-683
+crates/hosted_runtimes/src/domain/ports.rs
+  s_4589635e515725::t_9c43c562814b88 26-28
+crates/hosted_runtimes/src/domain/ports/hosts.rs
+  s_4589635e515725::t_77e9e0ec218d9a 1-43
+crates/hosted_runtimes/src/domain/runtime_publish.rs
+  s_4589635e515725::t_89ed39f4556ec3 1-909
+crates/hosted_runtimes/src/domain/runtime_publish/test.rs
+  s_4589635e515725::t_b391c5aee4075c 1-671
+crates/hosted_runtimes/src/lib.rs
+  s_4589635e515725::t_9368d818df79f8 12
+crates/hosted_runtimes/src/outbound.rs
+  s_4589635e515725::t_621dae999e7956 3,5,7,9,11,13,15,17-19,21
+crates/hosted_runtimes/src/outbound/pg/hosts.rs
+  s_4589635e515725::t_f7f98ed9ad3b93 9,11,13,126-376
+crates/hosted_runtimes/src/outbound/pg/image_upgrades.rs
+  s_4589635e515725::t_5b06e912c00591 131-144
+crates/hosted_runtimes/src/outbound/pg/test.rs
+  s_4589635e515725::t_fba98576683e9d 9
+crates/hosted_runtimes/src/outbound/pg/test/host_admin.rs
+  s_4589635e515725::t_1709e6c566d542 1-98
+crates/hosted_runtimes/src/outbound/pg/test/image_upgrades.rs
+  s_4589635e515725::t_9f02b35fc7cd9a 357-384
+crates/hosted_runtimes/src/outbound/pg/test/runtime_updates.rs
+  s_4589635e515725::t_1dda8017736ebc 250-254
+crates/hosted_runtimes/src/outbound/runtime_release_bucket.rs
+  s_4589635e515725::t_47c8b17b3e85e8 1-241
+crates/hosted_runtimes/src/outbound/runtime_release_bucket/test.rs
+  s_4589635e515725::t_9eef6b60890206 1-157
+crates/macro_db_client/migrations/20261204215921_imap_mailbox_decode_deferrals.down.sql
+  s_4589635e515725::t_240b5f4ac912b8 1-3
+crates/macro_db_client/migrations/20261204215921_imap_mailbox_decode_deferrals.up.sql
+  s_4589635e515725::t_2f035e4ef83237 1-17
+crates/macro_db_client/migrations/20261204223015_imap_mailbox_command_predecessor_cursor.down.sql
+  s_4589635e515725::t_c1d9702683bbf6 1-3
+crates/macro_db_client/migrations/20261204223015_imap_mailbox_command_predecessor_cursor.up.sql
+  s_4589635e515725::t_710c363284adbf 1-7
+crates/macro_db_client/migrations/20261204224452_imap_mailbox_unknown_sends_index.down.sql
+  s_4589635e515725::t_a3ffb39be49c31 1-2
+crates/macro_db_client/migrations/20261204224452_imap_mailbox_unknown_sends_index.up.sql
+  s_4589635e515725::t_e555ed7bb342f8 1-9
+crates/models_email/AGENTS.md
+  s_4589635e515725::t_7f4873e5cfd201 28-33
+crates/models_email/src/email/api/link.rs
+  s_4589635e515725::t_7584b889f89d5e 66-67,75,91,109-114
+crates/models_email/src/email/service/link.rs
+  s_4589635e515725::t_b035c951e9a350 63-64,68-75,80
+crates/models_email/src/email/service/message.rs
+  s_4589635e515725::t_aa427e8bcb0cba 550-569
+crates/team_agents/AGENTS.md
+  s_4589635e515725::t_f126b73ed83baa 45-47
+crates/team_agents/Cargo.toml
+  s_4589635e515725::t_626b4edf2e21da 15,44,90
+crates/team_agents/src/domain.rs
+  s_4589635e515725::t_aca969cf287ec6 10
+crates/team_agents/src/domain/owner_time_zone.rs
+  s_4589635e515725::t_1493bad4d9b95c 1-171
+crates/team_agents/src/domain/owner_time_zone/test.rs
+  s_4589635e515725::t_bf714714a7faa8 1-174
+crates/team_agents/src/domain/owner_time_zone/test/owner_time_zone.sql
+  s_4589635e515725::t_c7f2d7f5b71e73 1-47
+crates/team_agents/src/inbound.rs
+  s_4589635e515725::t_a10ba154ac4e99 8
+crates/team_agents/src/inbound/axum_router/test.rs
+  s_4589635e515725::t_3c2eafd37d706e 3,17-19,945-1068
+crates/team_agents/src/inbound/owner_time_zone_router.rs
+  s_4589635e515725::t_330dc1d6206c20 1-108
+crates/team_agents/src/outbound.rs
+  s_4589635e515725::t_6083071d6b972a 7
+crates/team_agents/src/outbound/calendar_time_zones.rs
+  s_4589635e515725::t_e30fec636ababf 1-22
+crates/team_agents/src/outbound/team_membership.rs
+  s_4589635e515725::t_523f8a58d2cc69 5-6,12,80-98
+crates/teammates_control/src/domain/areas/hosts.rs
+  s_4589635e515725::t_4c1673281b6bbe 1-3,5-7
+crates/teammates_control/src/domain/command.rs
+  s_4589635e515725::t_8b0301ec039e9a 11,32,53
+crates/teammates_control/src/domain/control_plane.rs
+  s_4589635e515725::t_d2d31885ffd9d9 9,41
+crates/teammates_control/src/domain/ports.rs
+  s_4589635e515725::t_c80b6a80836f6b 10,39-40
+crates/teammates_control/src/inbound/admin_router/test.rs
+  s_4589635e515725::t_7b68c6adf3e69f 23,28,72-85,88,98,103,110,153-190,205-207,268,292-299,358,361,369,378
+crates/teammates_control/src/outbound.rs
+  s_4589635e515725::t_cc39b94655a8ad 3
+crates/teammates_control/src/outbound/hosts.rs
+  s_4589635e515725::t_d02808c97ca082 1-34
+crates/webhook/Cargo.toml
+  s_4589635e515725::t_ba8a2f7a222879 64
+crates/webhook/src/domain/blocked_address.rs
+  s_4589635e515725::t_64abed2a6b841c 1,3
+docker/imap-lab/.gitignore
+  s_4589635e515725::t_b3ccbfbf8b6d28 1
+docker/imap-lab/AGENTS.md
+  s_4589635e515725::t_448090adb501df 1-47
+docker/imap-lab/CLAUDE.md
+  s_4589635e515725::t_bf83a51a713dd5 1
+docker/imap-lab/README.md
+  s_4589635e515725::t_1ee8d9127f23f1 1-77
+docker/imap-lab/browser-profile
+  s_4589635e515725::t_9e1c11d5cabb49 1
+docker/imap-lab/browser-relay.conf
+  s_4589635e515725::t_3cf1bb57ed034d 1-2
+docker/imap-lab/check.py
+  s_4589635e515725::t_2d560006347545 1-68
+docker/imap-lab/compose.yaml
+  s_4589635e515725::t_6d95912794343a 1-67
+docker/imap-lab/control.py
+  s_4589635e515725::t_9e35d61b10e69d 1-146
+docker/imap-lab/dovecot.conf
+  s_4589635e515725::t_045f3186849b83 1-33
+docker/imap-lab/flags.Caddyfile
+  s_4589635e515725::t_1d37bdacbe2f37 1-16
+docker/imap-lab/prepare.sh
+  s_4589635e515725::t_2283136ab59b84 1-31
+docker/imap-lab/server.ext
+  s_4589635e515725::t_63e9401aab0e6b 1-4
+docker/imap-lab/stalwart.py
+  s_4589635e515725::t_8b950ffcee7abb 1-87
+docker/imap-lab/start.sh
+  s_4589635e515725::t_1afe80f7f9c0a2 1-11
+docker/imap-lab/test_control.py
+  s_4589635e515725::t_f3f6391ffafd0e 1-132
+docs/README.md
+  s_4589635e515725::t_9e4b623d69db83 21-22
+docs/architecture/email-backend.md
+  s_4589635e515725::t_943563dfa9a770 47-293,365-386
+docs/architecture/imap-engine.md
+  s_4589635e515725::t_4c36556deaa3b2 223,225,273-274,344,415,420-422,427,435,643-669,710,747-749,751-752,754-759,807-872,898
+docs/design/agent-teammates.md
+  s_4589635e515725::t_a67f908a3b4365 129-140
+docs/design/imap-smtp-port-ledger.md
+  s_4589635e515725::t_6243b8aef96168 1-115
+docs/design/teammates-control-plane.md
+  s_4589635e515725::t_d2b195c8c5d179 207-210
+docs/development/running-locally.md
+  s_4589635e515725::t_915bf98800ed2b 330-336,932-936
+docs/runbooks/agent-teammates-prod.md
+  s_4589635e515725::t_e7ead62501fb24 222-225,227,229,231-233,236-240,244-245,359-360,365-366,490-491
+docs/runbooks/computer-overcommit.md
+  s_4589635e515725::t_b19f2f2ec2d941 53-57,59-66
+docs/runbooks/email-provider-routing.md
+  s_4589635e515725::t_edfa51c72094cc 1-172
+docs/runbooks/email-pubsub-workers.md
+  s_4589635e515725::t_59707b85301083 1-23
+docs/runbooks/firecracker-computers-rollout.md
+  s_4589635e515725::t_c24e6bbbec2ae2 150-152,208-211
+docs/runbooks/firecracker-computers.md
+  s_4589635e515725::t_777a39b29c2baa 65-66
+docs/runbooks/macrodb.md
+  s_4589635e515725::t_dce5770a2723fd 50-72
+docs/runbooks/opensearch.md
+  s_4589635e515725::t_1bf11919ef475b 1-23
+docs/runbooks/outlook-sync.md
+  s_4589635e515725::t_b20b2036bdd887 162,166-167,183
+docs/runbooks/queues.md
+  s_4589635e515725::t_d5cd030539d62f 39-59
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_4589635e515725::t_4566d85707302a 5-6
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-dd-macrodb-alerts.yaml
+  s_4589635e515725::t_44b8c353eb891d 3
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-prod-alerts.yaml
+  s_4589635e515725::t_27ad7f2f2d57cc 3
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_4589635e515725::t_5ccb9b913adfdd 29
+infra/stacks/email-service/Pulumi.dev.yaml
+  s_4589635e515725::t_a9ff868d9f0e37 36
+infra/stacks/email-service/Pulumi.prod.yaml
+  s_4589635e515725::t_43e1668b901cb5 36
+infra/stacks/email-service/imap_credentials.ts
+  s_4589635e515725::t_65f1f482ca4bff 1-120
+infra/stacks/email-service/index.ts
+  s_4589635e515725::t_266d399fa0c95e 21,400-412
+infra/stacks/email-service/pubsub_workers.ts
+  s_4589635e515725::t_95189bfd532aa5 19-21,133-159,161,164-168
+infra/stacks/monitoring/README.md
+  s_4589635e515725::t_889d1d37fc8b3a 495-520
+infra/stacks/monitoring/index.ts
+  s_4589635e515725::t_8d93ba9e05f789 33-35
+infra/stacks/monitoring/monitors/imap-credentials.ts
+  s_4589635e515725::t_ad68e700943d86 1-69
+infra/stacks/monitoring/monitors/imap-host-catchup.ts
+  s_4589635e515725::t_5aaf70a6733625 1-67
+infra/stacks/monitoring/monitors/imap-mailbox-backlog.ts
+  s_4589635e515725::t_7d42f8f2f17335 1-148
+infra/stacks/monitoring/monitors/macrodb.ts
+  s_4589635e515725::t_a8ed9dd13eb3c3 69-73,250-268
+infra/stacks/monitoring/routing.test.ts
+  s_4589635e515725::t_1814f3e8558519 196-203,214
+infra/stacks/observability/AGENTS.md
+  s_4589635e515725::t_52cd0721056c68 27-29
+infra/stacks/observability/README.md
+  s_4589635e515725::t_d0b64946ed9b0f 896-901,904,909-912
+infra/stacks/observability/nixos/grafana-provisioning/alerting.nix
+  s_4589635e515725::t_878ed30b45a5c5 50-51,57-58,60-62,65,73,77-78,102-194,229-233,459-475
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/MAPPING.md
+  s_4589635e515725::t_cb39ac410903f3 21,109
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/lib.nix
+  s_4589635e515725::t_88579da3d2c2c8 794-799,827-833
+infra/stacks/observability/nixos/grafana-provisioning/datadog-dashboards/macrodb.nix
+  s_4589635e515725::t_cf6bafce70f205 67
+infra/stacks/observability/nixos/grafana-provisioning/datadog/MAPPING.md
+  s_4589635e515725::t_a4a5e5444e8e08 36,176,1749-1754
+infra/stacks/observability/nixos/grafana-provisioning/datadog/macrodb.nix
+  s_4589635e515725::t_771f2d1495cd9f 71-79
+infra/stacks/observability/nixos/grafana-provisioning/prod-alerts-dashboard.nix
+  s_4589635e515725::t_3b4dae6e632fd0 9-10,13-15,24,43,52-56,130
+infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix
+  s_4589635e515725::t_65ce63f44aad05 4-16,23-24,26,31,35-48,77-86,184-199,368-480
+nix/cloud-storage.nix
+  s_4589635e515725::t_0818319f73bc03 85-87
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_4589635e515725::t_cc5cabb0f04920 119
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_4589635e515725::t_4bb531f6c0b4eb 917
+packages/sdk/generated/auth/index.ts
+  s_4589635e515725::t_768a3fa2b8a2e7 4
+packages/sdk/generated/auth/sdk.gen.ts
+  s_4589635e515725::t_2a44c60dd6a2ce 5,1180-1190
+packages/sdk/generated/auth/types.gen.ts
+  s_4589635e515725::t_6bce2bff7a349b 775-778,1706-1713,2176-2189,3120-3124,5964-5985
+packages/sdk/generated/contacts/types.gen.ts
+  s_4589635e515725::t_d120fa1ef6d6ad 22,57,76
+packages/sdk/generated/email/index.ts
+  s_4589635e515725::t_3bd743a7190ebf 4
+packages/sdk/generated/email/sdk.gen.ts
+  s_4589635e515725::t_ed6f75877a4b04 5,496-514,541-555
+packages/sdk/generated/email/types.gen.ts
+  s_4589635e515725::t_4e396c7ff7f305 12-42,467-468,492-496,1106-1115,1165-1190,1287-1309,1408-1443,1577-1626,1841,1861-1864,1918-1931,2024-2028,2288-2291,2299-2303,2396-2441,2456-2480,2548-2552,2600-2619,2727,3084,4009-4080,4135-4178,4319
+packages/sdk/specs/auth.json
+  s_4589635e515725::t_3503f6577c0e69 6266-6324,9630,9635-9638,10986-11002,11607-11622,12931-12935
+packages/sdk/specs/contacts.json
+  s_4589635e515725::t_9db3a73ba26631 271-278,322,344
+packages/sdk/specs/email.json
+  s_4589635e515725::t_dc6d9d15a45e8f 638-647,2868-3131,3276-3381,3805-3814,5127-5172,6044-6065,6132-6136,7142-7158,7217-7273,7402-7426,7551-7597,7782-7877,8304-8314,8336-8341,8435-8449,8616-8620,9280-9284,9293-9296,9435-9493,9510-9547,9743-9747,9842-9872,10056
+packages/sdk/src/coverage/skipped.ts
+  s_4589635e515725::t_cc746794463680 297-303
+packages/sdk/src/entities/me/namespace.ts
+  s_4589635e515725::t_f247cbf5fec5f5 93-100,280-298
+packages/sdk/src/utils/verbs.ts
+  s_4589635e515725::t_f5dd3914e0c2f4 116
+packages/sdk/tests/agent-usage.test.ts
+  s_4589635e515725::t_7b08a87c00d5e7 2-5,67-95
+packages/teammate/.migrations/06/MIGRATION.md
+  s_4589635e515725::t_550c4bdba44a21 1-18
+packages/teammate/.migrations/06/main.ts
+  s_4589635e515725::t_112341841f0c78 1-26
+packages/teammate/.migrations/06/test/create-utc/after/agent.json
+  s_4589635e515725::t_4a42e2886a7290 1-11
+packages/teammate/.migrations/06/test/create-utc/before/agent.json
+  s_4589635e515725::t_67c2ea55fc71ee 1-12
+packages/teammate/.migrations/06/test/example/after/agent.json
+  s_4589635e515725::t_a7da6a45d881e9 1-8
+packages/teammate/.migrations/06/test/example/before/agent.json
+  s_4589635e515725::t_bd4e98f5701cbc 1-9
+packages/teammate/PROMPTS.md
+  s_4589635e515725::t_d88d3aa4324362 44,123
+packages/teammate/behavior/agent/pi/test/cold-wake.ts
+  s_4589635e515725::t_b6a16a1baf7d2a 46-50
+packages/teammate/behavior/agent/pi/test/pi.test.ts
+  s_4589635e515725::t_a64292b99bf172 25,112-113,129-131,159,1092-1159
+packages/teammate/behavior/agent/pi/test/sol-wake.test.ts
+  s_4589635e515725::t_566c7f548aa252 143-147
+packages/teammate/behavior/agent/pi/time.ts
+  s_4589635e515725::t_10434129e57b8c 1-42
+packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts
+  s_4589635e515725::t_274ce5d9110180 69-73,225-230,242-245,268-271
+packages/teammate/behavior/capabilities/captcha/test/fallback.test.ts
+  s_4589635e515725::t_58fde84945f90d 174-178
+packages/teammate/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_4589635e515725::t_460ddfc0a2154a 58
+packages/teammate/behavior/context/config.ts
+  s_4589635e515725::t_db14c1ace75b61 45-50,83,96-97,118-120
+packages/teammate/behavior/context/index.ts
+  s_4589635e515725::t_8c1a390668c063 86-90,198-199,492-501,512,800
+packages/teammate/behavior/context/owner-time-zone.ts
+  s_4589635e515725::t_009e1191caa1ff 1-155
+packages/teammate/behavior/context/pi.ts
+  s_4589635e515725::t_a0bf5f84d44d41 18,53-54,60,66,110-113
+packages/teammate/behavior/context/settings.ts
+  s_4589635e515725::t_b1c9d69cd14ce2 11-12
+packages/teammate/behavior/context/test/settings.test.ts
+  s_4589635e515725::t_6b87d210ed5060 3-8,75-211
+packages/teammate/behavior/prompt/current-time-unknown.md
+  s_4589635e515725::t_45bfb175947d6c 1
+packages/teammate/behavior/prompt/current-time-utc.md
+  s_4589635e515725::t_9e12a899d453f2 1
+packages/teammate/behavior/prompt/current-time.md
+  s_4589635e515725::t_7cb8b0ae617b6d 1
+packages/teammate/behavior/prompt/current-time.ts
+  s_4589635e515725::t_1393670da2bd87 1-52
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_4589635e515725::t_7d50c4edf1cb66 72-77
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_4589635e515725::t_a4f46bdcb6ac9b 1,55,118-128
+packages/teammate/eval/arms.ts
+  s_4589635e515725::t_a5df64b1bcd83e 70-71,104-108
+packages/teammate/eval/fixtures/chat.ts
+  s_4589635e515725::t_a5d0784f635e2e 4-10,16,230-303,619-695
+packages/teammate/eval/fixtures/index.ts
+  s_4589635e515725::t_b96b520dfc91db 5-8
+packages/teammate/eval/run.ts
+  s_4589635e515725::t_3c07d73743bfba 353
+packages/teammate/eval/test/eval.test.ts
+  s_4589635e515725::t_cf0c339edc959b 54
+packages/teammate/eval/world/repository.ts
+  s_4589635e515725::t_47cef9d5d9943d 8-9,146-181,184,186
+packages/teammate/eval/world/state.ts
+  s_4589635e515725::t_2766e83ea183eb 62-63,87-92
+packages/teammate/index.ts
+  s_4589635e515725::t_1ebb4993863023 144-147,564-568,574,587
+postmortems/2026/2026-12-05-pr14142-never-ask-the-owner-for-their-zone-when-macro-can-t-be-read.md
+  s_4589635e515725::t_dda24bb227e22e 1-61
+services/agent_harness_service/src/code_mode/test.rs
+  s_4589635e515725::t_5d2bf86bc97cbd 365-366
+services/agent_harness_service/src/runtime_operations.rs
+  s_4589635e515725::t_7fa14815c88c5e 2,14,21,57
+services/agent_harness_service/src/scheduling/routine_suggestions.rs
+  s_4589635e515725::t_780dce936a1ee8 13-15,51,103,107-139
+services/agent_harness_service/src/scheduling/routine_suggestions/test.rs
+  s_4589635e515725::t_e40f34f48076bc 75-158
+services/authentication_service/Cargo.toml
+  s_4589635e515725::t_46b9cc954c3bc8 47
+services/authentication_service/src/api.rs
+  s_4589635e515725::t_5d78cb3f1c277c 213-221
+services/authentication_service/src/api/context.rs
+  s_4589635e515725::t_9153be3c32219a 264-277,382-383,394-395
+services/authentication_service/src/api/link/outlook.rs
+  s_4589635e515725::t_3f14fb3c7c6cd0 8,197-198,247,258,276-295,299
+services/authentication_service/src/api/link/outlook/test.rs
+  s_4589635e515725::t_d26eb552aef9fa 118-125,132-158
+services/authentication_service/src/api/swagger.rs
+  s_4589635e515725::t_d853dc398e0b82 228,438-440
+services/authentication_service/src/server.rs
+  s_4589635e515725::t_4cdf5c4adb3469 835-847,1080,1103
+services/document_storage_service/src/server.rs
+  s_4589635e515725::t_773d2ab49488a6 490-506,534-538
+services/email_refresh_service/src/outbound/postgres.rs
+  s_4589635e515725::t_e0dba2ec41e836 105,132,159
+services/email_service/AGENTS.md
+  s_4589635e515725::t_19a8bda18a9423 49
+services/email_service/Cargo.toml
+  s_4589635e515725::t_f4c432f9f97cbb 99-102,114
+services/email_service/src/api.rs
+  s_4589635e515725::t_1759b104751729 23-24,157
+services/email_service/src/api/context.rs
+  s_4589635e515725::t_f82c92f6044fb8 52-57,188
+services/email_service/src/api/email/attachments/get.rs
+  s_4589635e515725::t_8764ff84ac35fb 35
+services/email_service/src/api/email/drafts/attachment_error.rs
+  s_4589635e515725::t_ebe706d269a835 15-18
+services/email_service/src/api/email/drafts/attachment_error/test.rs
+  s_4589635e515725::t_6caa9861850332 31-42
+services/email_service/src/api/email/labels.rs
+  s_4589635e515725::t_ef62a5f9678438 30-37
+services/email_service/src/api/email/links/list.rs
+  s_4589635e515725::t_b19cc0bee65c7c 86-87
+services/email_service/src/api/email/links/resync.rs
+  s_4589635e515725::t_486724f98346d6 19-21,63
+services/email_service/src/api/email/messages/eml.rs
+  s_4589635e515725::t_9f86b6d992cb77 44
+services/email_service/src/api/email/provider_error.rs
+  s_4589635e515725::t_2ce8d4edb26ca7 27,38-63
+services/email_service/src/api/email/provider_error/test.rs
+  s_4589635e515725::t_fc860aac1ab3f1 17-20,27-28
+services/email_service/src/api/imap.rs
+  s_4589635e515725::t_ec2d1738feb2aa 1-263
+services/email_service/src/api/imap/test.rs
+  s_4589635e515725::t_0b753fdb7b8d6e 1-158
+services/email_service/src/api/imap_settings.rs
+  s_4589635e515725::t_d9e21d30be9447 1-70
+services/email_service/src/api/internal/recent_messages.rs
+  s_4589635e515725::t_72735c6af94275 125-128
+services/email_service/src/api/middleware/link.rs
+  s_4589635e515725::t_bbcca2ca1dc581 23
+services/email_service/src/api/swagger.rs
+  s_4589635e515725::t_64a727bc398cfd 85-89
+services/email_service/src/bin/pubsub_workers/pubsub_workers.rs
+  s_4589635e515725::t_b8b205cf4e5f28 28,320-341,349-352,361-365,451,514-515,547,550-552,588-658,664-674,895-898,914,1005-1013
+services/email_service/src/bin/reimport_outlook_folders/reimport_outlook_folders.rs
+  s_4589635e515725::t_1f5889a802d477 61
+services/email_service/src/composition.rs
+  s_4589635e515725::t_ec7cd25b28e528 5,27-50,77,85,87,107-108,114-115,117,119,122
+services/email_service/src/composition/api.rs
+  s_4589635e515725::t_7479714cfecc16 63-66,72,91,120-124,230,241-244,260,263,317-326,337,391,408,422-425,427-428,436-439,445-450,459,468,480,483-485
+services/email_service/src/composition/imap.rs
+  s_4589635e515725::t_e1b962c11d59cb 1-127
+services/email_service/src/composition/imap/test.rs
+  s_4589635e515725::t_bfdb088700ebd0 1-19
+services/email_service/src/config.rs
+  s_4589635e515725::t_efa5b13a698b9c 26-28,37-40,194-202
+services/email_service/src/imap_runtime.rs
+  s_4589635e515725::t_fa5a3c88cb27a6 1-77
+services/email_service/src/lib.rs
+  s_4589635e515725::t_36777a35243a99 26,33-35
+services/email_service/src/mailbox_sync_worker.rs
+  s_4589635e515725::t_38f23cbcb278ee 179-182,193-210,217-247,256,258,261,263-266,286-303
+services/email_service/src/mailbox_sync_worker/test.rs
+  s_4589635e515725::t_bb8cc8401c0244 14-67,167,183-296
+services/email_service/src/outbound.rs
+  s_4589635e515725::t_765e2477b2194a 11-14
+services/email_service/src/outbound/attachment_access.rs
+  s_4589635e515725::t_bf6bc7417d3486 2,22-26,29-30,33-38,64-106,110,119-125,256-258
+services/email_service/src/outbound/attachment_access/test.rs
+  s_4589635e515725::t_658e7f3f75600b 1-95
+services/email_service/src/outbound/email_api/gmail.rs
+  s_4589635e515725::t_d21a99e4b640f9 1-31
+services/email_service/src/outbound/email_api/imap.rs
+  s_4589635e515725::t_a93addf0b47ead 1-390
+services/email_service/src/outbound/email_api/imap/drafts.rs
+  s_4589635e515725::t_7a4ea5db480645 1-303
+services/email_service/src/outbound/email_api/imap/drafts/test.rs
+  s_4589635e515725::t_97189e9edadd73 1-202
+services/email_service/src/outbound/email_api/imap/fake.rs
+  s_4589635e515725::t_de01413c92eed8 1-428
+services/email_service/src/outbound/email_api/imap/in_process_test.rs
+  s_4589635e515725::t_13bdc6dd02d0c5 1-135
+services/email_service/src/outbound/email_api/imap/mime.rs
+  s_4589635e515725::t_dbe9eff58bcb62 1-176
+services/email_service/src/outbound/email_api/imap/mime/test.rs
+  s_4589635e515725::t_a1b6d5971f40fb 1-109
+services/email_service/src/outbound/email_api/imap/test.rs
+  s_4589635e515725::t_49ce44afff35de 1-205
+services/email_service/src/outbound/email_api/microsoft.rs
+  s_4589635e515725::t_ab3667d69265a7 107,112-114
+services/email_service/src/outbound/email_api/mod.rs
+  s_4589635e515725::t_008d8edbb1e6ba 3,5,10
+services/email_service/src/outbound/email_api/token_source.rs
+  s_4589635e515725::t_31ef74d9aeec92 229,234-237
+services/email_service/src/outbound/email_api/token_source/test.rs
+  s_4589635e515725::t_32ef000e4dc5d0 46-57,61-82
+services/email_service/src/outbound/imap_connection.rs
+  s_4589635e515725::t_1f98dbdb9cb125 1-819
+services/email_service/src/outbound/imap_connection/recovery.rs
+  s_4589635e515725::t_58123ea1b7c457 1-142
+services/email_service/src/outbound/imap_connection/test.rs
+  s_4589635e515725::t_1bbdab74da5feb 1-612
+services/email_service/src/outbound/imap_connection/test/recovery.rs
+  s_4589635e515725::t_b6f421a8a161ef 1-124
+services/email_service/src/outbound/imap_notifier.rs
+  s_4589635e515725::t_d267837dc67556 1-45
+services/email_service/src/outbound/imap_notifier/test.rs
+  s_4589635e515725::t_ac1e5a5c99e57e 1-68
+services/email_service/src/outbound/imap_settings.rs
+  s_4589635e515725::t_0f5c9a19656dcd 1-68
+services/email_service/src/outbound/inbox_catalog.rs
+  s_4589635e515725::t_156a990888ef37 21-22
+services/email_service/src/outbound/inbox_connection/grants.rs
+  s_4589635e515725::t_606281beee1e9c 51,56-60
+services/email_service/src/outbound/inbox_connection/test.rs
+  s_4589635e515725::t_583ed41b7e3e06 232-269
+services/email_service/src/outbound/inbox_connection/transactions.rs
+  s_4589635e515725::t_abd546477bbc00 62,86,160-162
+services/email_service/src/outbound/inbox_health.rs
+  s_4589635e515725::t_3d1cfb1f51a0d5 4,40,75-81,87,101,103-115,117,130,163-197
+services/email_service/src/outbound/inbox_health/test.rs
+  s_4589635e515725::t_62b9386a3c00e0 1-58
+services/email_service/src/outbound/inbox_lifecycle.rs
+  s_4589635e515725::t_eee43c9a31c032 17,26-46
+services/email_service/src/outbound/inbox_source.rs
+  s_4589635e515725::t_199ac8c104e30f 16
+services/email_service/src/outbound/inbox_source/test.rs
+  s_4589635e515725::t_778c0f13215144 29
+services/email_service/src/outbound/mailbox_init.rs
+  s_4589635e515725::t_ced25a9aea82d0 62-93,128-147,278-284,298-302,304,307,402-404,407-408,410-417,419,538
+services/email_service/src/outbound/mailbox_init/test.rs
+  s_4589635e515725::t_2bbd9372c8a729 299,336,397-403,467-469
+services/email_service/src/outbound/mailbox_projection.rs
+  s_4589635e515725::t_046f1e88b85b28 71-88,150,155-173,345
+services/email_service/src/outbound/mailbox_projection/test.rs
+  s_4589635e515725::t_aa63c88156e257 27-33,293-299,387-393,667-673,736-782,805
+services/email_service/src/outbound/mailbox_settings.rs
+  s_4589635e515725::t_9a06a357ca1466 7-8,29-35,46-57,68,76-78,87-99,114-116,153-200
+services/email_service/src/outbound/mailbox_settings/test.rs
+  s_4589635e515725::t_76fc0786391d94 1-103
+services/email_service/src/outbound/message_labels.rs
+  s_4589635e515725::t_5a6b38b148c3d6 67
+services/email_service/src/outbound/message_labels/test.rs
+  s_4589635e515725::t_15439a24d6fb99 6-68
+services/email_service/src/outbound/message_source.rs
+  s_4589635e515725::t_89af2645709ea7 18,34-38,65-71,74-76
+services/email_service/src/outbound/message_source/test.rs
+  s_4589635e515725::t_a896162b3043fb 1-13
+services/email_service/src/outbound/recent_inbox.rs
+  s_4589635e515725::t_fc3c2b86d87c96 10-11,80,98,104,136-153
+services/email_service/src/outbound/recent_inbox/test.rs
+  s_4589635e515725::t_7259e732bece84 266-317
+services/email_service/src/outbound/scheduled_delivery.rs
+  s_4589635e515725::t_18669b05e04861 106-128,638
+services/email_service/src/outbound/scheduled_delivery/test.rs
+  s_4589635e515725::t_80f06718b3d02b 47-48
+services/email_service/src/outlook_flags.rs
+  s_4589635e515725::t_8dcff84624d2da 73,75-85
+services/email_service/src/outlook_flags/test.rs
+  s_4589635e515725::t_8f72cc54676e9c 9-10,26,28-34
+services/email_service/src/pubsub/inbox_sync/worker.rs
+  s_4589635e515725::t_6afcbefc11f10b 91-94
+services/email_service/src/pubsub/link_manager/worker.rs
+  s_4589635e515725::t_20515ada1ac755 59,106,114-119,137-140,172,187
+services/email_service/src/server.rs
+  s_4589635e515725::t_397aa6807f5be2 43,125,130,159,193-218,220,239
+services/email_service/src/shutdown.rs
+  s_4589635e515725::t_88e7d84ea8bcbc 1-25
+static_assets/schema.graphql
+  s_4589635e515725::t_a36c9dfc9619af 2171-2178,2347-2360,2391-2440,5157,6368-6371
+tooling/teammates_admin/AGENTS.md
+  s_4589635e515725::t_9bf9017f0e6649 3,5,19,30-31,33-34,38-40,44-46,49
+tooling/teammates_admin/Cargo.toml
+  s_4589635e515725::t_188ec638c56a7c 29-32
+tooling/teammates_admin/src/hosts.rs
+  s_4589635e515725::t_9ee5192e5b0b2e 1-273
+tooling/teammates_admin/src/hosts/test.rs
+  s_4589635e515725::t_c74b2e580370dd 1-99
+tooling/teammates_admin/src/main.rs
+  s_4589635e515725::t_3e0dc90d15a776 20-21,49-52,78-79
+tooling/teammates_admin/src/runtime.rs
+  s_4589635e515725::t_6da28dea00cac1 26-27,72-76,121-126,216-221
+tooling/teammates_admin/src/runtime/publish.rs
+  s_4589635e515725::t_efbb06c61cdf33 1-263
+tooling/teammates_admin/src/runtime/publish/test.rs
+  s_4589635e515725::t_e960a16840bfe7 4-18,20,25-38,42-58
+tooling/xtask/crates/xtask_local/src/local/build/binaries_dir.rs
+  s_4589635e515725::t_b0045f96dc0997 67-81
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_4589635e515725::t_37759da90d21fe 80-81,105,133,136-144,148-170,213-215,905-964
+tooling/xtask/crates/xtask_local/src/local/gen_compose/test.rs
+  s_4589635e515725::t_d83610e2c97cfe 3-25
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_4589635e515725::t_ef8e4c0b8642d0 452-455
+tooling/xtask/crates/xtask_local/src/local/localstack.rs
+  s_4589635e515725::t_5dd895cfbe4faf 95-98
+tooling/xtask/crates/xtask_local/src/local/resources.rs
+  s_4589635e515725::t_87ead624210ff5 60-62
+tooling/xtask/crates/xtask_workflows/AGENTS.md
+  s_4589635e515725::t_9ec24132c136fb 47-49
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_sync_service/test.rs
+  s_4589635e515725::t_2ed51f12e10460 15-19
+tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs
+  s_4589635e515725::t_63fe5a0a7a9b52 20-24,101-106
+tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs
+  s_4589635e515725::t_0aa16a0efdc702 369-372,397,425,455,472,477-488
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_run.sh
+  s_4589635e515725::t_e06cbfd813c4fd 63-65,68,75-76
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_validate.sh
+  s_4589635e515725::t_caeb24e1dd21b6 33-41
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/teammate_runtime_release_plan.sh
+  s_4589635e515725::t_893f936a2c16c4 1-12
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/teammate_runtime_release_publish.sh
+  s_4589635e515725::t_8e9e3a8075d50b 2-5,8-10
+tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release.rs
+  s_4589635e515725::t_da61275e118b8b 5-15,17,68-83,101-102,120,129-141,143,147,149,155-167
+tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release/test.rs
+  s_4589635e515725::t_d9abd102fcb8d8 1-8,34-35,52-53,135-145,189-190,225-227,259-261,263-264,267-272,275-283,287,290,292-293,295-300,303-306,308-309,311-314,319,321-322,324,329-330,332,336,338,340,342,344,347-359,361-366,368-371,376,390-395
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3353121e37b0b13adb52c4c5b249bd9504008b4a",
+  "prompts": {},
+  "sessions": {
+    "s_4589635e515725": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9d76704e-d13e-4ff8-943c-9d393ed061b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
