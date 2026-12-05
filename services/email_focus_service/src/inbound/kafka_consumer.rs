@@ -13,11 +13,12 @@
 //! classification ends, and `kafka_util` commits the marks about once a second,
 //! on a rebalance and on shutdown. So when a worker dies the next reader replays
 //! about the last second of events, and one in flight then is lost like any
-//! failed classification. The backfill and the sweep that run when
-//! the worker starts pick those up, newest first. A recheck runs to its end
-//! even then, on a task a stopping worker waits for, since nothing else makes
-//! its checks due before they expire; only a worker that dies mid-recheck
-//! loses one.
+//! failed classification. On a partition with no committed offset yet the next
+//! reader starts at the partition's end (`Latest`) and skips them instead. The
+//! backfill and the sweep that run when the worker starts pick those up, newest
+//! first. A recheck runs to its end even then, on a task a stopping worker
+//! waits for, since nothing else makes its checks due before they expire; only
+//! a worker that dies mid-recheck loses one.
 //!
 //! A consumer that has held no partition for [`UNASSIGNED_LIMIT`] stops the
 //! worker, which then restarts with a new client. librdkafka revokes every

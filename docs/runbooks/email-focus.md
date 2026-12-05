@@ -111,8 +111,9 @@ it runs again; silence it.
   it hours later.
 - A stopped consumer: restart the worker (a new ECS deployment of
   `email-focus-worker`). It resumes from the group's committed position, or
-  from the newest event if the offsets expired (`Latest`), and, from the
-  release with #12706, drains the backlog with bounded prefetch and memory.
+  from each partition's end, after its newest event, if the offsets expired
+  (`Latest`), and, from the release with #12706, drains the backlog with
+  bounded prefetch and memory.
   A falling lag shows it is catching up; watch the memory and the restarts
   check while it drains.
 - Reading, but slower than the topic: new mail is classified at most 16
