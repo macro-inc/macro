@@ -1,0 +1,68 @@
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_183d7c308cc9b5 192-198,202
+  s_c8cd1a478013ea::t_db490b8deaec51 199,584
+  s_c8cd1a478013ea::t_15f31a8ddfa1ce 35,42,65-66,251-276,477-480,482-486,489-494,496-497,499-508,510-525,527-544,549-551,574,596-605,616,618-619,621,651
+  s_c8cd1a478013ea::t_d37d4506dff8f6 250,310-387,415-419,467,469,473-475,487-488,495,555-556,615
+  s_c8cd1a478013ea::t_98016d91261a3d 10,68,72-89,97-102,109-110,127-132,162-173,176-183,185-190,223-236,395,402
+  s_c8cd1a478013ea::t_3df69c6bb4ef51 446-447,455
+  s_c8cd1a478013ea::t_9c4aee6d4a4674 57-61,63-64,140,158-159
+  s_c8cd1a478013ea::t_8161272d2a5ee2 18-20,46,634,646,672,715-768,782-783
+  s_c8cd1a478013ea::t_025473e37c6db3 191
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_c8cd1a478013ea::t_b6c000ce93532a 8-13,16,19-21,23-26,33,35-43,75-106,112-114,119-120,122-123,128,142-143,147-155,159,161-163,166-174,176-177,180-185,188-190,194
+  s_c8cd1a478013ea::t_79f749d180a678 175,193
+crates/opensearch_client/src/search/channels.rs
+  s_c8cd1a478013ea::t_dffa7eeea0b4b4 119-120,142-144,290-295
+apps/web/src/lib/core/context/quickAccess/context.ts
+  s_c8cd1a478013ea::t_8161272d2a5ee2 17-21
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_c8cd1a478013ea::t_cfcaeef465557b 4,6,9,13,17-26,31-34,38-39,44,58-74,77-81,84-99,102-103,110,112-125,135,137-145,148-156,160-161,165,170,178,181-183,185,188-191,197-199,243-245,255-256,258-265,299-332,334-350,355-383,389-390,392,394,400-426
+  s_c8cd1a478013ea::t_9111190b277750 2,126-132,136
+  s_c8cd1a478013ea::t_a2bbd89f079b2d 333,351-354
+  s_c8cd1a478013ea::t_06e2b49af519b4 427
+apps/web/src/features/channel/Message/SenderName.tsx
+  s_c8cd1a478013ea::t_8161272d2a5ee2 8,23-26,33-54,59
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_c8cd1a478013ea::t_c94a42b3eaf924 5,17,19-26,29-30,34,36-38,44-46,51,55-57,82,84-85,104-105,111,114-147,153-154,156-158,160,165-175,180-183,189-193,198-201,204-219,222-234
+  s_c8cd1a478013ea::t_a2bbd89f079b2d 220-221
+apps/web/src/lib/core/component/FindBarLive.test.tsx
+  s_c8cd1a478013ea::t_5ad7e254a52cae 58
+crates/search_service/src/api/search/channel/test.rs
+  s_c8cd1a478013ea::t_2b05a92c8daeb3 1012
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_c8cd1a478013ea::t_183d7c308cc9b5 1101-1107
+  s_c8cd1a478013ea::t_aa0b4cf532cee9 812-813
+apps/web/src/lib/queries/soup/search.ts
+  s_c8cd1a478013ea::t_969b697116e833 248,286-287
+  s_c8cd1a478013ea::t_cc319755c05289 312-313,315,317-319
+  s_c8cd1a478013ea::t_f0aba798d29782 247,334-335
+apps/web/src/lib/i18n/locales/en/find-bar.ts
+  s_c8cd1a478013ea::t_f5eef119999b47 5-8
+  s_c8cd1a478013ea::t_183d7c308cc9b5 10-15
+crates/search_service/src/api/search/channel.rs
+  s_c8cd1a478013ea::t_dffa7eeea0b4b4 421-422,427,432,443-444,504
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_c8cd1a478013ea::t_f5eef119999b47 55-61,281-282,410
+crates/opensearch_client/src/search/channels/test.rs
+  s_c8cd1a478013ea::t_2b05a92c8daeb3 271-296
+  s_c8cd1a478013ea::t_eec9c25f41f428 270
+apps/web/src/lib/core/component/FindBarLive.tsx
+  s_c8cd1a478013ea::t_c4b20b9eb3ef63 46
+  s_c8cd1a478013ea::t_f5eef119999b47 5-6,16-18,22-37,40,42-43,45,47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "358dc62419cba557e5c5da02c13b0fca596a8556",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
