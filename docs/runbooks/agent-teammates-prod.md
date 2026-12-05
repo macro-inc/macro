@@ -483,6 +483,28 @@ teammates_admin --env prod agents remove <user id or computer id> \
 the teammate's status or computer changed since you read it: read it again.
 Running it again finishes a removal that stopped part way.
 
+### 6.2 Create a teammate on its owner's behalf — **Needs approval** on prod
+
+To recreate a removed teammate, send its owner's own invite: the harness posts
+`POST /team_agents` to authentication_service as the owner (its internal key
+plus the owner's user id), so the teammate joins their team as theirs and its
+computer is bought on their plan, exactly as inviting it in Members does. The
+owner must be an admin or owner of their team; the control plane audits it
+with a reason. Load the key as above.
+
+```sh
+teammates_admin --env prod agents create --owner <their email> --name <name> \
+  [--team <team id>] [--job <job description>] --reason <recreate|other> --dry-run
+teammates_admin --env prod agents create --owner <their email> --name <name> \
+  [--team <team id>] [--job <job description>] --reason <recreate|other>
+```
+
+The dry run checks the name, the owner's team and role, and `--team`; only the
+invite checks the rollout and the plan. `create` asks for the owner's user id
+typed again (`--yes` skips that) and prints the new teammate's computer and
+its purchase key: after a timeout, rerun with `--purchase-key <key>` to retry
+without a second teammate. A `no room` conflict created nothing.
+
 ## 7. Monitoring
 
 Defined in `infra/stacks/monitoring/monitors/`; the stack is applied by hand,
