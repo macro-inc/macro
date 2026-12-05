@@ -1,0 +1,131 @@
+crates/agent_language/fuzz/src/lib.rs
+  s_2726fb4a6cbd79::t_205c5becf437e8 1-122
+crates/agent_language/tests/productions/expressions.rs
+  s_2726fb4a6cbd79::t_9fa95fc80f3a94 259-271
+crates/agent_language/fuzz/.gitattributes
+  s_2726fb4a6cbd79::t_d6a0662cb51f05 1-4
+crates/agent_language/fuzz/.gitignore
+  s_2726fb4a6cbd79::t_cd8ba0aea129c6 1-7
+crates/agent_language/fuzz/Cargo.toml
+  s_2726fb4a6cbd79::t_891bc0b6cb460d 1-47
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-binary-08
+  s_2726fb4a6cbd79::t_20ff796368238f 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-builtin-34
+  s_2726fb4a6cbd79::t_bcf3b27973d465 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-production-21
+  s_2726fb4a6cbd79::t_eaec3cc91d0915 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-production-40
+  s_2726fb4a6cbd79::t_53412f247c8856 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A01-hidden
+  s_2726fb4a6cbd79::t_f61c14cafcfc28 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A02-index
+  s_2726fb4a6cbd79::t_69e62e5b6e36da 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A03-computed-callee
+  s_2726fb4a6cbd79::t_08330d1bfbc6c4 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A06-call-apply
+  s_2726fb4a6cbd79::t_41603bcf19ae08 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A08-constructor
+  s_2726fb4a6cbd79::t_b158f36091ee7f 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A09-computed-constructor
+  s_2726fb4a6cbd79::t_51a54d4e7507da 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A11-import
+  s_2726fb4a6cbd79::t_317817e76d2e8f 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A12-context
+  s_2726fb4a6cbd79::t_a7a6dc88e554da 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A17-thenable
+  s_2726fb4a6cbd79::t_f6494d2fdc315c 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A22-escaped-letter
+  s_2726fb4a6cbd79::t_076933ecf24841 1-13
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A23-line-separator-comment
+  s_2726fb4a6cbd79::t_1c37f3f1e75956 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A24-asi
+  s_2726fb4a6cbd79::t_d038d96c3f7e3e 1-16
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A25-angles
+  s_2726fb4a6cbd79::t_09b17cef891c76 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A26-push-sdk
+  s_2726fb4a6cbd79::t_b2852e4848e80b 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A39-throw-catch
+  s_2726fb4a6cbd79::t_8889044c4ac7f0 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A42-new-class-this
+  s_2726fb4a6cbd79::t_2cb786f2911dc7 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-hashbang-html-comment
+  s_2726fb4a6cbd79::t_c002f2154be3f6 1-13
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-01
+  s_2726fb4a6cbd79::t_420188d614ab64 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-02
+  s_2726fb4a6cbd79::t_915dc009e5e535 1-21
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-03
+  s_2726fb4a6cbd79::t_5f84b661293b4c 1-9
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-04
+  s_2726fb4a6cbd79::t_b3f1c69ce8c714 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-05
+  s_2726fb4a6cbd79::t_8357540f0b1a89 1-28
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-06
+  s_2726fb4a6cbd79::t_f54efee3448dc0 1-19
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-07
+  s_2726fb4a6cbd79::t_5efdc3f9601398 1-8
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-08
+  s_2726fb4a6cbd79::t_39165dca81b5c5 1-8
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-09
+  s_2726fb4a6cbd79::t_fa46207321b0d5 1-16
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-10
+  s_2726fb4a6cbd79::t_016bbfe2119acd 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-11
+  s_2726fb4a6cbd79::t_6e22a206a724de 1-15
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-12
+  s_2726fb4a6cbd79::t_db51a178310ca2 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-13
+  s_2726fb4a6cbd79::t_aa5df6d292b1b2 1-15
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-14
+  s_2726fb4a6cbd79::t_2caf0d204ece20 1-15
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-15
+  s_2726fb4a6cbd79::t_d7f970020b230f 1-10
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-16
+  s_2726fb4a6cbd79::t_d214a263a03bb9 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-paren-object-computed-key
+  s_2726fb4a6cbd79::t_69649c610a4ce1 1-4
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-angle-new-type-arguments-nested
+  s_2726fb4a6cbd79::t_46b26c95153615 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-early-or-removed-03
+  s_2726fb4a6cbd79::t_ca298f6a367b52 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-import-1
+  s_2726fb4a6cbd79::t_3e9549dcee4c34 1-4
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-production-12
+  s_2726fb4a6cbd79::t_98b67a64f9a22c 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-production-18
+  s_2726fb4a6cbd79::t_177b9f0a421e19 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-production-38
+  s_2726fb4a6cbd79::t_2e2d6986c69604 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-early-or-removed-03
+  s_2726fb4a6cbd79::t_e91801532b27ca 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-name-Deno
+  s_2726fb4a6cbd79::t_47dddcd8a6ea6f 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-regex-pattern
+  s_2726fb4a6cbd79::t_8cf469a34cc306 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-restricted-as
+  s_2726fb4a6cbd79::t_3e958cb6371df0 1-2
+crates/agent_language/fuzz/fuzz_targets/analyze_structured.rs
+  s_2726fb4a6cbd79::t_d0260faeeac586 1-72
+crates/agent_language/fuzz/fuzz_targets/parse_bytes.rs
+  s_2726fb4a6cbd79::t_dcd800d01b2c4c 1-22
+crates/agent_language/fuzz/fuzz_targets/parse_structured.rs
+  s_2726fb4a6cbd79::t_02f377dae50f62 1-44
+crates/agent_language/fuzz/fuzz_targets/roundtrip.rs
+  s_2726fb4a6cbd79::t_5b69a37f899cb6 1-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e97a57e673e7c20a9dd22f8cf2f8b1364d7d057",
+  "prompts": {},
+  "sessions": {
+    "s_2726fb4a6cbd79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e6dc23b-bd12-455e-ad96-2cb0f560ccac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
