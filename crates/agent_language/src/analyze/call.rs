@@ -14,7 +14,7 @@ use super::scope::{FnId, Slot};
 use crate::ast::{Argument, ArrowFunction, Expression, ExpressionKind, Ident};
 use crate::diagnostic::{ErrorCode, Span};
 use crate::kinds::{Kind, Receiver};
-use crate::table::Lookup;
+use crate::table::Member;
 
 /// The kinds a built-in passes to a callback (K-CALLBACK).
 pub(super) struct CallbackArgs {
@@ -285,16 +285,15 @@ impl Analyzer<'_> {
         arguments: &[Argument],
     ) -> Option<Kind> {
         let name = property.name.as_str();
-        let table = self.table;
-        let lookups: Vec<(&str, Lookup<'_>)> = receivers
+        let lookups: Vec<(&str, Member)> = receivers
             .iter()
-            .map(|receiver| (receiver.as_ref(), table.lookup(receiver, name)))
+            .map(|receiver| (receiver.as_ref(), self.table.lookup(receiver, name)))
             .collect();
 
         // The keys first: an error below never drops one (A49).
         let mut keys: Vec<String> = Vec::new();
         for (receiver, lookup) in &lookups {
-            if let Lookup::Call(call) = lookup {
+            if let Member::Call(call) = lookup {
                 let resolved = Resolved {
                     receiver,
                     member: name,
@@ -309,7 +308,7 @@ impl Analyzer<'_> {
         let label = keys.join("` and `");
         self.last_sdk_call = Some((whole.span, label.clone()));
 
-        if let Some((receiver, _)) = lookups.iter().find(|(_, lookup)| *lookup == Lookup::Hidden) {
+        if let Some((receiver, _)) = lookups.iter().find(|(_, lookup)| *lookup == Member::Hidden) {
             self.scan_arguments(arguments);
             self.hidden(receiver, property);
             return None;
@@ -317,7 +316,7 @@ impl Analyzer<'_> {
 
         if let Some((receiver, _)) = lookups
             .iter()
-            .find(|(_, lookup)| matches!(lookup, Lookup::Prop(_)))
+            .find(|(_, lookup)| matches!(lookup, Member::Prop(_)))
         {
             self.scan_arguments(arguments);
             let text = self.text(object.span);
@@ -342,7 +341,7 @@ impl Analyzer<'_> {
 
         let mut joined: Option<Kind> = None;
         for (_, lookup) in &lookups {
-            if let Lookup::Call(call) = lookup {
+            if let Member::Call(call) = lookup {
                 joined = match joined {
                     None => Some(call.returns.clone()),
                     Some(previous) => match previous.join(&call.returns) {

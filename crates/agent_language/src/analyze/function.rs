@@ -260,7 +260,7 @@ impl Analyzer<'_> {
                     self.scopes
                         .declare("module", name.span, false, Slot::Module);
                 }
-                context => match self.table.context(context).cloned() {
+                context => match self.table.context(context) {
                     Some(kind) => {
                         self.scopes.declare(
                             context,
@@ -626,7 +626,7 @@ impl Analyzer<'_> {
             return false;
         };
 
-        let receivers_ok = |kind: &Kind, table: &crate::table::KindTable| match kind {
+        let receivers_ok = |kind: &Kind, table: &crate::table::TableView<'_>| match kind {
             Kind::Obj(receivers) => receivers.iter().all(|receiver| table.is_image(receiver)),
             Kind::Nil => true,
             _ => false,
@@ -634,10 +634,10 @@ impl Analyzer<'_> {
 
         let ok = match &kind {
             Kind::Nil | Kind::Empty => true,
-            Kind::List(element) => receivers_ok(element, self.table),
+            Kind::List(element) => receivers_ok(element, &self.table),
             Kind::Tuple(positions) => positions
                 .iter()
-                .all(|position| receivers_ok(position, self.table)),
+                .all(|position| receivers_ok(position, &self.table)),
             _ => false,
         };
 

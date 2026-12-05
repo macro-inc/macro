@@ -1,42 +1,162 @@
 {
   "version": 1,
   "sdk": "minimal",
-  "context": { "macro": { "object": ["macro"] } },
+  "context": {
+    "macro": {
+      "object": [
+        "macro"
+      ]
+    }
+  },
   "receivers": {
     "macro": {
+      "entity": "me",
       "members": {
-        "tasks": { "prop": { "kind": { "object": ["tasks"] } } },
+        "tasks": {
+          "prop": {
+            "kind": {
+              "object": [
+                "tasks"
+              ]
+            }
+          }
+        },
         "_client": "hidden",
         "events": "hidden",
         "requestedAs": "hidden"
       }
     },
     "tasks": {
+      "entity": "tasks",
       "members": {
-        "byId": { "call": { "returns": { "object": ["Task"] }, "request": false } },
-        "create": { "call": { "returns": { "promise": { "object": ["Task"] } }, "request": true, "hint": "write" } },
-        "findSimilar": { "call": { "returns": { "promise": { "list": { "shape": "SimilarTask" } } }, "request": true, "hint": "read" } }
+        "byId": {
+          "call": {
+            "returns": {
+              "object": [
+                "Task"
+              ]
+            },
+            "request": false
+          }
+        },
+        "create": {
+          "call": {
+            "returns": {
+              "promise": {
+                "object": [
+                  "Task"
+                ]
+              }
+            },
+            "request": true,
+            "hint": "write"
+          }
+        },
+        "findSimilar": {
+          "call": {
+            "returns": {
+              "promise": {
+                "list": {
+                  "shape": "SimilarTask"
+                }
+              }
+            },
+            "request": true,
+            "hint": "read"
+          }
+        }
       }
     },
     "Task": {
       "class": "Task",
+      "entity": "tasks",
       "members": {
-        "id": { "prop": { "kind": "data" } },
-        "name": { "call": { "returns": { "promise": "data" }, "request": true, "hint": "read", "lazy": true } },
-        "completed": { "call": { "returns": { "promise": "data" }, "request": true, "hint": "read" } },
-        "rename": { "call": { "returns": { "promise": "data" }, "request": true, "hint": "write" } },
-        "delete": { "call": { "returns": { "promise": "data" }, "request": true, "hint": "delete" } },
-        "webUrl": { "call": { "returns": "data", "request": false } },
+        "id": {
+          "prop": {
+            "kind": "data"
+          }
+        },
+        "name": {
+          "call": {
+            "returns": {
+              "promise": "data"
+            },
+            "request": true,
+            "hint": "read",
+            "lazy": true
+          }
+        },
+        "completed": {
+          "call": {
+            "returns": {
+              "promise": "data"
+            },
+            "request": true,
+            "hint": "read"
+          }
+        },
+        "rename": {
+          "call": {
+            "returns": {
+              "promise": "data"
+            },
+            "request": true,
+            "hint": "write"
+          }
+        },
+        "delete": {
+          "call": {
+            "returns": {
+              "promise": "data"
+            },
+            "request": true,
+            "hint": "delete"
+          }
+        },
+        "webUrl": {
+          "call": {
+            "returns": "data",
+            "request": false
+          }
+        },
         "client": "hidden",
         "toJSON": "hidden"
       }
     }
   },
   "types": {
-    "Macro": { "object": ["macro"] },
-    "Task": { "object": ["Task"] },
-    "SimilarTask": { "record": { "task": { "object": ["Task"] } } }
+    "Macro": {
+      "object": [
+        "macro"
+      ]
+    },
+    "Task": {
+      "object": [
+        "Task"
+      ]
+    },
+    "SimilarTask": {
+      "record": {
+        "task": {
+          "object": [
+            "Task"
+          ]
+        }
+      }
+    }
   },
-  "images": ["Task"],
-  "errorFields": ["status", "data"]
+  "images": [
+    "Task"
+  ],
+  "errorFields": [
+    "status",
+    "data"
+  ],
+  "entities": [
+    {
+      "entity": "tasks",
+      "label": "Tasks",
+      "description": "Tasks."
+    }
+  ]
 }

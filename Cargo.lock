@@ -946,10 +946,9 @@ dependencies = [
  "nom 8.0.0",
  "proptest",
  "regress",
+ "sdk_catalog",
  "serde",
  "serde_json",
- "strum 0.27.2",
- "thiserror 2.0.18",
  "workspace-hack",
 ]
 

@@ -11,7 +11,7 @@ use super::report::Resolved;
 use crate::ast::{Expression, ExpressionKind, Ident};
 use crate::diagnostic::{ErrorCode, Span};
 use crate::kinds::{Kind, Receiver};
-use crate::table::Lookup;
+use crate::table::Member;
 
 /// The fields every caught value has (K-MEMBER on `Unknown`).
 const ERROR_BASICS: [&str; 3] = ["message", "name", "stack"];
@@ -192,15 +192,14 @@ impl Analyzer<'_> {
         property: &Ident,
     ) -> Option<Kind> {
         let name = property.name.as_str();
-        let table = self.table;
-        let lookups: Vec<(&str, Lookup<'_>)> = receivers
+        let lookups: Vec<(&str, Member)> = receivers
             .iter()
-            .map(|receiver| (receiver.as_ref(), table.lookup(receiver, name)))
+            .map(|receiver| (receiver.as_ref(), self.table.lookup(receiver, name)))
             .collect();
 
         // The keys first, so an error below never drops one.
         for (receiver, lookup) in &lookups {
-            if let Lookup::Prop(prop) = lookup
+            if let Member::Prop(prop) = lookup
                 && prop.request
             {
                 let resolved = Resolved {
@@ -214,14 +213,14 @@ impl Analyzer<'_> {
             }
         }
 
-        if let Some((receiver, _)) = lookups.iter().find(|(_, lookup)| *lookup == Lookup::Hidden) {
+        if let Some((receiver, _)) = lookups.iter().find(|(_, lookup)| *lookup == Member::Hidden) {
             self.hidden(receiver, property);
             return None;
         }
 
         if let Some((receiver, _)) = lookups
             .iter()
-            .find(|(_, lookup)| matches!(lookup, Lookup::Call(_)))
+            .find(|(_, lookup)| matches!(lookup, Member::Call(_)))
         {
             let text = self.text(object);
             self.error(
@@ -238,7 +237,7 @@ impl Analyzer<'_> {
 
         let mut joined: Option<Kind> = None;
         for (_, lookup) in &lookups {
-            if let Lookup::Prop(prop) = lookup {
+            if let Member::Prop(prop) = lookup {
                 joined = match joined {
                     None => Some(prop.kind.clone()),
                     Some(previous) => match previous.join(&prop.kind) {
@@ -272,7 +271,7 @@ impl Analyzer<'_> {
 
     /// E-HIDDEN.
     pub(super) fn hidden(&mut self, receiver: &str, property: &Ident) {
-        let usable = super::messages::member_list(self.table, &[receiver], "");
+        let usable = super::messages::member_list(&self.table, &[receiver], "");
         let noun = receiver_noun(receiver);
         // `member_list` starts with the receiver noun and "has:".
         let members = usable
@@ -313,7 +312,7 @@ impl Analyzer<'_> {
         } else {
             "the property cannot be matched to an SDK member"
         };
-        let write = member_list(self.table, receivers, &property.name);
+        let write = member_list(&self.table, receivers, &property.name);
         self.error(ErrorCode::NoMember, property.span, found, why, Some(write));
     }
 

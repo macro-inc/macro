@@ -16,6 +16,93 @@
    ]
   }
  },
+ "entities": [
+  {
+   "description": "Use when work happens in a code repository or with a coding agent: writing code, fixing a bug, opening or changing a pull request, or reading an agent session's history; not changes to Macro databases or documents.",
+   "entity": "agent_sessions",
+   "label": "Agent sessions"
+  },
+  {
+   "description": "Use when working with calendar events, availability, scheduling a meeting with people, or booking links; not reminders or recurring automations, which are routines, nor time set aside to work on a task (`task.planTime`).",
+   "entity": "calendar",
+   "label": "Calendar"
+  },
+  {
+   "description": "Use when finding live or recorded calls, entering a room, reading a transcript, or downloading a recording; not email, messages, tables or scheduling.",
+   "entity": "calls",
+   "label": "Calls"
+  },
+  {
+   "description": "Use when reading or sending channel and direct messages, posting a poll, reacting or managing members; not email, or WhatsApp and other external chats (`macro.externalChats`).",
+   "entity": "channels",
+   "label": "Channels"
+  },
+  {
+   "description": "Use when reading or continuing one of the user's AI chats with Macro's assistant; not agent sessions or channels.",
+   "entity": "chats",
+   "label": "Chats"
+  },
+  {
+   "description": "Use when working with CRM records and pipelines; not generic databases or email contribution.",
+   "entity": "crm",
+   "label": "CRM"
+  },
+  {
+   "description": "Use when writing, creating, reading or editing a document of any kind, such as a brief, notes, a spec, a canvas, a spreadsheet or a deck; not databases, tasks or email.",
+   "entity": "documents",
+   "label": "Documents"
+  },
+  {
+   "description": "Use when reading, searching, labelling, drafting or sending email, or working across several inboxes; not channel messages or calendar invites.",
+   "entity": "email",
+   "label": "Email"
+  },
+  {
+   "description": "Use when generating or uploading an image to post; not structured output or classification (`macro.ai`).",
+   "entity": "images",
+   "label": "Images"
+  },
+  {
+   "description": "Use when reading who the user is or changing their own name or profile picture; not looking up other people (`macro.users`).",
+   "entity": "me",
+   "label": "Me"
+  },
+  {
+   "description": "Use when organizing items into projects (folders); not initiatives, which group tasks.",
+   "entity": "projects",
+   "label": "Projects"
+  },
+  {
+   "description": "Use when the request is about an item's custom properties or tags themselves, such as defining a property, creating or editing a tag, or bulk-setting options; not creating or updating a task, deal, event or row, whose own methods set their fields.",
+   "entity": "properties",
+   "label": "Properties"
+  },
+  {
+   "description": "Use when the agent should do something later, on a schedule or whenever an event occurs: reminders, pings at a later time, recurring reports, checking back on something; not a task with a due date or a meeting.",
+   "entity": "routines",
+   "label": "Routines"
+  },
+  {
+   "description": "Use when finding or looking up the user's own Macro content by keyword, across types or in one; not browsing recent items (`macro.workspace`), the web, or one item already in context.",
+   "entity": "search",
+   "label": "Search"
+  },
+  {
+   "description": "Use when reading, calculating or editing a native spreadsheet's sheets, cells and formulas; not databases, CSV files or decks.",
+   "entity": "spreadsheets",
+   "label": "Spreadsheets"
+  },
+  {
+   "description": "Use when creating, assigning or updating tasks, logging or planning time on a task (blocking or setting aside time for one) or running a timer, reporting on open or overdue tasks, or managing reusable task templates; not reminders, which are routines.",
+   "entity": "tasks",
+   "label": "Tasks"
+  },
+  {
+   "description": "Use when looking up people, your teammates or contacts lists, or their profiles; not managing team membership, or changing the user's own profile (`macro.me`).",
+   "entity": "users",
+   "label": "Users"
+  }
+ ],
  "errorFields": [
   "column",
   "data",
@@ -34,6 +121,7 @@
  "receivers": {
   "AgentSession": {
    "class": "AgentSession",
+   "entity": "agent_sessions",
    "extends": "MacroEntity",
    "members": {
     "archive": {
@@ -418,6 +506,7 @@
   },
   "CalendarEvent": {
    "class": "CalendarEvent",
+   "entity": "calendar",
    "extends": "MacroEntity",
    "members": {
     "addToCalendar": {
@@ -648,6 +737,7 @@
   },
   "CallRecord": {
    "class": "CallRecord",
+   "entity": "calls",
    "extends": "FavoritableEntity",
    "members": {
     "byId": "hidden",
@@ -1044,6 +1134,7 @@
   },
   "CanvasRenderImage": {
    "class": "CanvasRenderImage",
+   "entity": "canvases",
    "extends": "StaticImage",
    "members": {
     "byId": "hidden",
@@ -1106,6 +1197,7 @@
   },
   "Channel": {
    "class": "Channel",
+   "entity": "channels",
    "extends": "PropertiedEntity",
    "members": {
     "activeCall": {
@@ -1524,6 +1616,7 @@
   },
   "Chat": {
    "class": "Chat",
+   "entity": "chats",
    "extends": "PropertiedEntity",
    "members": {
     "byId": "hidden",
@@ -1813,6 +1906,7 @@
   },
   "CodeExecution": {
    "class": "CodeExecution",
+   "entity": "agent_sessions",
    "extends": "MacroEntity",
    "members": {
     "byId": "hidden",
@@ -1926,6 +2020,7 @@
    }
   },
   "CodeExecution.reviews": {
+   "entity": "agent_sessions",
    "members": {
     "create": {
      "call": {
@@ -1958,6 +2053,7 @@
    }
   },
   "CodeExecution.views": {
+   "entity": "agent_sessions",
    "members": {
     "present": {
      "call": {
@@ -1972,6 +2068,7 @@
   },
   "Comment": {
    "class": "Comment",
+   "entity": "documents",
    "extends": "MacroEntity",
    "members": {
     "author": {
@@ -2099,6 +2196,7 @@
   },
   "Company": {
    "class": "Company",
+   "entity": "crm",
    "extends": "PropertiedEntity",
    "members": {
     "addDomain": {
@@ -2377,6 +2475,7 @@
   },
   "Document": {
    "class": "Document",
+   "entity": "documents",
    "extends": "PropertiedEntity",
    "members": {
     "access": {
@@ -3042,6 +3141,7 @@
    }
   },
   "Document.access": {
+   "entity": "documents",
    "members": {
     "cancel": {
      "call": {
@@ -3106,6 +3206,7 @@
    }
   },
   "Document.canvas": {
+   "entity": "documents",
    "members": {
     "apply": {
      "call": {
@@ -3174,6 +3275,7 @@
   },
   "EmailMessage": {
    "class": "EmailMessage",
+   "entity": "email",
    "extends": "MacroEntity",
    "members": {
     "addLabel": {
@@ -3364,6 +3466,7 @@
   },
   "EmailThread": {
    "class": "EmailThread",
+   "entity": "email",
    "extends": "PropertiedEntity",
    "members": {
     "accessLevel": {
@@ -3787,6 +3890,7 @@
   },
   "GeneratedImage": {
    "class": "GeneratedImage",
+   "entity": "images",
    "extends": "StaticImage",
    "members": {
     "byId": "hidden",
@@ -3839,6 +3943,7 @@
   },
   "Message": {
    "class": "Message",
+   "entity": "channels",
    "extends": "FavoritableEntity",
    "members": {
     "author": {
@@ -4087,6 +4192,7 @@
   },
   "Project": {
    "class": "Project",
+   "entity": "projects",
    "extends": "PropertiedEntity",
    "members": {
     "accessLevel": {
@@ -4344,6 +4450,7 @@
   },
   "PropertyDefinition": {
    "class": "PropertyDefinition",
+   "entity": "properties",
    "members": {
     "byId": "hidden",
     "client": "hidden",
@@ -4442,6 +4549,7 @@
   },
   "Routine": {
    "class": "Routine",
+   "entity": "routines",
    "extends": "MacroEntity",
    "members": {
     "activateTemplate": {
@@ -4700,6 +4808,7 @@
   },
   "SessionReview": {
    "class": "SessionReview",
+   "entity": "agent_sessions",
    "extends": "MacroEntity",
    "members": {
     "byId": "hidden",
@@ -4799,6 +4908,7 @@
   },
   "Spreadsheet": {
    "class": "Spreadsheet",
+   "entity": "spreadsheets",
    "extends": "Document",
    "members": {
     "access": {
@@ -5538,6 +5648,7 @@
    }
   },
   "Spreadsheet.access": {
+   "entity": "spreadsheets",
    "members": {
     "cancel": {
      "call": {
@@ -5602,6 +5713,7 @@
    }
   },
   "Spreadsheet.canvas": {
+   "entity": "spreadsheets",
    "members": {
     "apply": {
      "call": {
@@ -5670,6 +5782,7 @@
   },
   "StaticImage": {
    "class": "StaticImage",
+   "entity": "images",
    "members": {
     "byId": "hidden",
     "constructor": "hidden",
@@ -5705,6 +5818,7 @@
   },
   "Task": {
    "class": "Task",
+   "entity": "tasks",
    "extends": "Document",
    "members": {
     "access": {
@@ -6475,6 +6589,7 @@
    }
   },
   "Task.access": {
+   "entity": "tasks",
    "members": {
     "cancel": {
      "call": {
@@ -6539,6 +6654,7 @@
    }
   },
   "Task.canvas": {
+   "entity": "tasks",
    "members": {
     "apply": {
      "call": {
@@ -6607,6 +6723,7 @@
   },
   "User": {
    "class": "User",
+   "entity": "users",
    "extends": "PropertiedEntity",
    "members": {
     "activity": {
@@ -6805,6 +6922,7 @@
    }
   },
   "agentSessions": {
+   "entity": "agent_sessions",
    "members": {
     "autoArchivePreferences": {
      "call": {
@@ -6940,6 +7058,7 @@
    }
   },
   "channels": {
+   "entity": "channels",
    "members": {
     "active": "hidden",
     "activeSince": {
@@ -7036,6 +7155,7 @@
    }
   },
   "documents": {
+   "entity": "documents",
    "members": {
     "byId": {
      "call": {
@@ -7248,6 +7368,7 @@
    }
   },
   "email": {
+   "entity": "email",
    "members": {
     "archive": {
      "call": {
@@ -7409,6 +7530,7 @@
    }
   },
   "macro": {
+   "entity": "me",
    "members": {
     "_client": "hidden",
     "agentSessions": {
@@ -7503,6 +7625,7 @@
    }
   },
   "routines": {
+   "entity": "routines",
    "members": {
     "byId": {
      "call": {
@@ -7577,6 +7700,7 @@
    }
   },
   "search": {
+   "entity": "search",
    "members": {
     "all": {
      "call": {
@@ -7705,6 +7829,7 @@
    }
   },
   "tasks": {
+   "entity": "tasks",
    "members": {
     "byId": {
      "call": {
@@ -7787,6 +7912,7 @@
    }
   },
   "users": {
+   "entity": "users",
    "members": {
     "byId": {
      "call": {
@@ -7867,7 +7993,7 @@
    }
   }
  },
- "sdk": "fixture:sdk-mcp",
+ "sdk": "fixture:0.7.0+8941d45d6855",
  "types": {
   "AgentSession": {
    "object": [
