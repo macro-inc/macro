@@ -36,15 +36,12 @@ import {
   Show,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { getCalendarCall } from '../core/calendar-call';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import {
   parseMacroAppLink,
   sanitizeCalendarDescription,
 } from '../utils/calendar-description';
-import {
-  keptConferenceName,
-  safeConferenceUrl,
-} from '../utils/conference-link';
 import {
   type CalendarPerson,
   eventAttribution,
@@ -63,7 +60,7 @@ import {
   parseCalendarDate,
 } from '../utils/event-schedule';
 import {
-  calendarMacroCallUrl,
+  calendarGeneratedMacroCallUrl as calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
 import {
@@ -71,8 +68,7 @@ import {
   zoneReadsReaderClock,
 } from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
-import { CalendarCallRow } from './CalendarCallRow';
-import type { EventEditorConferenceChoice } from './composer/event-form-model';
+import { CalendarCallSummary } from './call/CalendarCallPresentation';
 
 const ATTENDEE_RESPONSE = {
   accepted: {
@@ -511,25 +507,7 @@ export function EventDetails(props: {
   defaultReminders?: EventReminderOverride[];
 }) {
   const macroMeetingUrl = () => calendarMacroCallUrl(props.event);
-  const conferenceUrl = createMemo(
-    () => macroMeetingUrl() ?? safeConferenceUrl(props.event.conferenceUrl)
-  );
-  const conferenceChoice = (): EventEditorConferenceChoice => {
-    if (macroMeetingUrl()) return 'macro';
-    if (props.event.conferenceProvider === 'google_meet') return 'google_meet';
-    if (props.event.conferenceProvider === 'microsoft_teams')
-      return 'microsoft_teams';
-    return 'existing';
-  };
-  const conferenceLabel = () => {
-    if (conferenceChoice() === 'macro') return t('calendar.macroCall');
-    if (conferenceChoice() === 'google_meet') return 'Google Meet';
-    if (conferenceChoice() === 'microsoft_teams') return 'Microsoft Teams';
-    return (
-      keptConferenceName(conferenceUrl() ?? '') ??
-      t('calendar.currentConferencing')
-    );
-  };
+  const call = createMemo(() => getCalendarCall(props.event));
   const attribution = createMemo(() => eventAttribution(props.event));
   const originalTimeZone = createMemo(() =>
     formatOriginalTimeZone(props.event, props.timeFormat)
@@ -603,16 +581,15 @@ export function EventDetails(props: {
         </Show>
       </div>
 
-      <Show when={conferenceUrl()}>
-        {(url) => (
+      <Show when={call()}>
+        {(meeting) => (
           <div class="col-span-2 min-w-0">
-            <CalendarCallRow
-              mode="view"
+            <CalendarCallSummary
+              choice={meeting().kind}
+              call={meeting()}
               mobile={isMobile()}
-              choice={conferenceChoice()}
-              title={conferenceLabel()}
-              detail={url().replace(/^https?:\/\//, '')}
-              url={url()}
+              start={props.event.start}
+              end={props.event.end}
               accountEmail={props.event.calendar.emailAddress}
             />
           </div>

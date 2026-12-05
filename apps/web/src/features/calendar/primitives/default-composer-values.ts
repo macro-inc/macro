@@ -9,7 +9,7 @@ import {
 export function defaultComposerValues(
   reference: Date,
   macroCallsEnabled: boolean,
-  conference?: Exclude<EventEditorConferenceChoice, 'existing'>
+  conference?: EventEditorConferenceChoice
 ) {
   const minutesToBoundary = reference.getMinutes() < 30 ? 30 : 60;
   const start = addMinutes(startOfHour(reference), minutesToBoundary);

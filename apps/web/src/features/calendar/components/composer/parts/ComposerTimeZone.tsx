@@ -20,6 +20,7 @@ export function ComposerTimeZone(
   return (
     <Show when={!model.state().allDay}>
       <TimezoneSelect
+        neutral
         value={model.timeZone()}
         onChange={model.setTimeZone}
         options={options()}

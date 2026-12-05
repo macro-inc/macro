@@ -15,9 +15,6 @@
   border-style: dashed;
 }
 
-.calendar-composer-sections > * + * {
-  border-top: 1px solid var(--color-divider);
-}
 
 /* Text entry uses neutral filled focus; buttons retain their keyboard rings. */
 :is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) {
@@ -28,12 +25,12 @@
   :where(input:not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']):focus-visible:not([aria-invalid='true']) {
   outline: none;
   box-shadow: none;
-  background-color: var(--color-active);
+  background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
 }
 
-/* Guest search can be bare, without the filled editor's outer surface. */
-.calendar-composer-inputs input:focus-visible:not([aria-invalid='true']) {
-  outline: 2px solid var(--color-edge-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-md);
+
+/* Fade text beneath the overlaid remove action without painting a second row surface. */
+.calendar-composer-guest-row[data-removable]:is(:hover, :focus-within) .calendar-composer-guest-name,
+html[data-touch-device='true'] .calendar-composer-guest-row[data-removable] .calendar-composer-guest-name {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent calc(100% - 0.75rem));
 }

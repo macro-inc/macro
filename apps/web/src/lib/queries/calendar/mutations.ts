@@ -969,7 +969,11 @@ async function updateCalendarEvent(
   args: UpdateCalendarEventArgs
 ): Promise<CalendarEventEntity | undefined> {
   return Telemetry.span('calendar.update_event', async (span) => {
-    const host = answeringGraphqlCalendarHost();
+    // The REST update can create and attach a Macro call atomically; the queued
+    // GraphQL update has no macroCall field and must not silently drop that intent.
+    const host = args.patch.macroCall
+      ? undefined
+      : answeringGraphqlCalendarHost();
     span.setAttr('calendar.event_id', args.eventId);
     span.setAttr('calendar.update.scope', args.scope ?? 'all');
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');

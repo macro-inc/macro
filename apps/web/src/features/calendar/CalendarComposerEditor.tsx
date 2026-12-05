@@ -105,6 +105,7 @@ export function CalendarComposerEditor(props: StandaloneComposerProps) {
         >
           <PhoneSheetComposer
             initialHeight={props.initialDrawerHeight}
+            onCancel={props.onClose}
             saveError={setup.saveError()}
             resolveAppLink={resolveAppLink}
             footerLeading={footerLeading()}

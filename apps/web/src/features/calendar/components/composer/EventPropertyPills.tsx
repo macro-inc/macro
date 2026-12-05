@@ -467,15 +467,10 @@ const NO_CONFERENCING_OPTION: EventComposerConferenceOption = {
   value: 'none',
   label: 'No meeting link',
 };
-const EXISTING_CONFERENCING_OPTION: EventComposerConferenceOption = {
-  value: 'existing',
-  label: 'Current conferencing',
-};
 
 export interface EventComposerConferencePillProps {
   provider?: 'google_meet' | 'microsoft_teams' | 'other' | null;
   value: EventEditorConferenceChoice;
-  canKeepExisting: boolean;
   macroCallsEnabled: boolean;
   onChange: (value: EventEditorConferenceChoice) => void;
   disabled?: boolean;
@@ -499,7 +494,6 @@ export function EventComposerConferencePill(
   // The provider and the existing-conferencing flag reach us through accessors
   // that read the whole event, so each one is read through its own memo.
   const provider = createMemo(() => props.provider);
-  const canKeepExisting = createMemo(() => props.canKeepExisting);
   const keepOrRemoveOnly = createMemo(() => props.keepOrRemoveOnly === true);
   const anyConferenceOptions = () => [
     ...(includesMacroCall() ? [MACRO_CALL_OPTION] : []),
@@ -508,17 +502,11 @@ export function EventComposerConferencePill(
       : provider() === null || provider() === 'other'
         ? []
         : [GOOGLE_MEET_OPTION]),
-    ...(canKeepExisting() ? [EXISTING_CONFERENCING_OPTION] : []),
     NO_CONFERENCING_OPTION,
   ];
   const options = createMemo(() =>
     keepOrRemoveOnly()
-      ? [
-          canKeepExisting()
-            ? EXISTING_CONFERENCING_OPTION
-            : MICROSOFT_TEAMS_OPTION,
-          NO_CONFERENCING_OPTION,
-        ]
+      ? [MICROSOFT_TEAMS_OPTION, NO_CONFERENCING_OPTION]
       : anyConferenceOptions()
   );
   const removed = () => keepOrRemoveOnly() && props.value === 'none';

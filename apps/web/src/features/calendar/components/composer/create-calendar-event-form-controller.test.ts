@@ -2,7 +2,6 @@ import { TZDateMini } from '@date-fns/tz';
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
-import { createComposerConference } from '../../primitives/create-composer-conference';
 import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
 import {
   type CreateCalendarEventFormControllerOptions,
@@ -75,29 +74,20 @@ function controllerFor(
   });
 }
 
-it('keeps conference choices closed after a save or permission lock ends', () => {
-  const [disabled, setDisabled] = createSignal(false);
-  const conference = createRoot((dispose) => {
-    onTestFinished(dispose);
-    return createComposerConference({
-      provider: () => 'google_meet',
-      value: () => 'macro',
-      canKeepExisting: () => false,
-      keepOrRemoveOnly: () => false,
-      disabled,
-      onChange: () => {},
-    });
-  });
-  conference.open();
-  expect(conference.opened()).toBe(true);
-  setDisabled(true);
-  expect(conference.opened()).toBe(false);
-  setDisabled(false);
-  expect(conference.opened()).toBe(false);
-  conference.open();
-  expect(conference.opened()).toBe(true);
-  conference.close();
-  expect(conference.opened()).toBe(false);
+it('replaces and removes a saved provider call only in the submitted draft', () => {
+  const controller = controllerFor(
+    { title: 'Saved event', conference: 'google_meet' },
+    { isEdit: true }
+  );
+  expect(controller.submitValues()?.conference).toBeUndefined();
+  controller.setField('conference', 'macro');
+  expect(controller.initialConferenceChoice()).toBe('google_meet');
+  expect(controller.submitValues()?.conference).toBe('none');
+  expect(controller.submitValues()?.conferenceChoice).toBe('macro');
+  controller.setField('conference', 'none');
+  expect(controller.submitValues()?.conference).toBe('none');
+  controller.setField('conference', 'google_meet');
+  expect(controller.submitValues()?.conference).toBeUndefined();
 });
 it('never uses an imported point baseline to create a new zero-duration event', () => {
   const controller = controllerFor({
@@ -496,11 +486,31 @@ describe('pastEventWarning', () => {
   });
 });
 
+it('restores the last edited clocks after toggling all-day and moving dates', () => {
+  const controller = controllerFor({
+    title: 'Planning',
+    start: '2030-01-01T12:45',
+    end: '2030-01-01T14:15',
+  });
+  controller.setEnd('2030-01-01T15:30');
+  controller.setAllDay(true);
+  controller.setStart('2030-01-03');
+  controller.setAllDay(false);
+  expect(controller.state()).toMatchObject({
+    allDay: false,
+    start: '2030-01-03T12:45',
+    end: '2030-01-03T15:30',
+  });
+  controller.setAllDay(true);
+  controller.setAllDay(false);
+  expect(controller.state().end).toBe('2030-01-03T15:30');
+});
+
 describe('conferencing selection', () => {
-  it('defaults new events to Macro without requesting provider conferencing', () => {
+  it('leaves the call unset on first use without requesting provider conferencing', () => {
     const controller = controllerFor({ title: 'Planning' });
-    expect(controller.state().conference).toBe('macro');
-    expect(controller.submitValues()?.conferenceChoice).toBe('macro');
+    expect(controller.state().conference).toBe('none');
+    expect(controller.submitValues()?.conferenceChoice).toBe('none');
     expect(controller.submitValues()?.conference).toBeUndefined();
   });
 
@@ -788,7 +798,7 @@ it('drops guest permissions picked before switching to a calendar without them',
   expect(controller.submitValues()?.guestPolicy).toBeUndefined();
 });
 
-it('preserves a requested conference on an unsupported calendar until the user resolves it', () => {
+it('clears an unsupported call when switching to an account without a remembered choice', () => {
   const controller = controllerFor(
     { ...timedRange(3), title: 'Meeting', conference: 'google_meet' },
     {
@@ -812,11 +822,8 @@ it('preserves a requested conference on an unsupported calendar until the user r
     }
   );
   controller.setField('calendarId', 'personal');
-  expect(controller.state().conference).toBe('google_meet');
-  expect(controller.conferenceError()).toContain('cannot create');
-  expect(controller.canSave()).toBe(false);
-  expect(controller.submitValues()).toBeUndefined();
-  controller.setField('conference', 'none');
+  expect(controller.state().conference).toBe('none');
+  expect(controller.conferenceError()).toBeUndefined();
   expect(controller.canSave()).toBe(true);
   expect(controller.submitValues()).toBeDefined();
 });

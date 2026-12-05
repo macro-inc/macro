@@ -181,9 +181,9 @@ afterEach(() => {
   mocks.save.mockClear();
 });
 
-it('defaults a new event to a Macro call', () => {
+it('leaves a new event without a call on first use', () => {
   render(() => <EventComposerSplit />);
-  expect(screen.getByLabelText('Conference').textContent).toBe('macro');
+  expect(screen.getByLabelText('Conference').textContent).toBe('none');
 });
 
 const GUEST_COPY = {

@@ -22,17 +22,22 @@ import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy
 import {
   addDays,
   addHours,
+  addMinutes,
   endOfDay,
   format,
   parseISO,
   startOfHour,
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
+import {
+  type CalendarCallChoice,
+  getCalendarCall,
+} from '../../core/calendar-call';
 import { clockInstantIn } from '../../primitives/composer-time-zone';
 import type { CalendarEvent, CalendarSource } from '../../types';
 import { isTimedPointEvent } from '../../utils/calendar-date';
 import {
-  calendarMacroCallUrl,
+  calendarGeneratedMacroCallUrl as calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../../utils/macro-call-link';
 import {
@@ -110,12 +115,7 @@ function defaultEditorTimes(reference: Date) {
 }
 
 /** Conferencing displayed by the editor before it is submitted. */
-export type EventEditorConferenceChoice =
-  | 'none'
-  | 'macro'
-  | 'google_meet'
-  | 'microsoft_teams'
-  | 'existing';
+export type EventEditorConferenceChoice = CalendarCallChoice;
 
 /** Values used to initialize the shared event editor form. */
 export interface EventEditorInitialValues {
@@ -155,6 +155,8 @@ export interface EventEditorCalendarOption {
   provider?: CalendarProvider;
   capabilities?: CalendarCapabilities;
   id: string;
+  /** Connected account identifier, shared by calendars in the same account. */
+  accountId?: string;
   label: string;
   name?: string;
   accountLabel?: string;
@@ -215,7 +217,7 @@ export interface EventEditorSubmitValues {
 
 export function defaultEditorInitialValues(
   reference = new Date(),
-  macroCallsEnabled = false
+  _macroCallsEnabled = false
 ): EventEditorInitialValues {
   const { start, end } = defaultEditorTimes(reference);
   return {
@@ -228,7 +230,7 @@ export function defaultEditorInitialValues(
     guests: '',
     location: '',
     description: '',
-    conference: macroCallsEnabled ? 'macro' : 'none',
+    conference: 'none',
     reminders: undefined,
     eventType: undefined,
     outOfOffice: undefined,
@@ -267,12 +269,7 @@ export function calendarSelectionToEditorInitialValues(
 function initialConferenceChoice(
   event: CalendarEvent
 ): EventEditorConferenceChoice {
-  if (calendarMacroCallUrl(event)) return 'macro';
-  if (!event.conferenceUrl) return 'none';
-  return event.conferenceProvider === 'google_meet' ||
-    event.conferenceProvider === 'microsoft_teams'
-    ? event.conferenceProvider
-    : 'existing';
+  return getCalendarCall(event)?.kind ?? 'none';
 }
 
 /**
@@ -471,7 +468,9 @@ export function initialGuestOptions(
 /** Both editor times switch representation when all-day toggles. */
 export function convertTimesForAllDay(
   state: EventEditorInitialValues,
-  allDay: boolean
+  allDay: boolean,
+  previousTimes?: Pick<EventEditorInitialValues, 'start' | 'end'>,
+  reference = new Date()
 ) {
   if (allDay === state.allDay) return state;
   if (allDay) {
@@ -482,13 +481,24 @@ export function convertTimesForAllDay(
       end: state.end.slice(0, 10),
     };
   }
-  const { start, end } = defaultEditorTimes(parseISO(state.start));
-  return {
-    ...state,
-    allDay,
-    start: format(start, DATETIME_VALUE),
-    end: `${state.end.slice(0, 10)}T${format(end, 'HH:mm')}`,
-  };
+  const nextHalfHour = addMinutes(
+    startOfHour(reference),
+    reference.getMinutes() < 30 ? 30 : 60
+  );
+  const startTime =
+    previousTimes?.start.slice(11) || format(nextHalfHour, 'HH:mm');
+  const endTime =
+    previousTimes?.end.slice(11) || format(addHours(nextHalfHour, 1), 'HH:mm');
+  const start = `${state.start.slice(0, 10)}T${startTime}`;
+  let end = `${state.end.slice(0, 10)}T${endTime}`;
+  if (
+    !previousTimes &&
+    state.start.slice(0, 10) === state.end.slice(0, 10) &&
+    parseISO(end) <= parseISO(start)
+  ) {
+    end = format(addDays(parseISO(end), 1), DATETIME_VALUE);
+  }
+  return { ...state, allDay, start, end };
 }
 
 export interface CreateEventEditorStateOptions {

@@ -198,10 +198,10 @@ keep their native glass and inline phone drafts keep their Card frame.
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
-The desktop header sizes to its controls. The body has a 20px top inset; the title
-block ends with 8px of spacing. Field sections have 8px vertical padding and
-edge-to-edge dividers only between fields, not below the title or above the footer.
-Hover fills each section's entire width. The footer has 12px vertical padding.
+The desktop header sizes to its controls. The body uses the F3 476px layout with
+spacing between rows and no dividers. Only the rounded value column fills on hover;
+icons and surrounding whitespace do not light up. Placeholders have no fill, border,
+or pill at rest. Inputs use a neutral filled focus cue; rows keep keyboard focus rings.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
@@ -213,35 +213,33 @@ Pinned event identity is captured with the split history entry and restored
 when its matching occurrence loads. Loading, filtering, and ordinary navigation
 do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
-Desktop creation shows Event/Out of office choices and session-local summary groups
-for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place; several groups can remain open. Add guests opens the picker
-on that first press, with its search focused. Other groups focus their first field.
-Tab and Shift+Tab leave Description like any field, and an Escape there that
-no menu takes moves to the next field (on touch it only leaves the field). A new
-event opened as a popover split (`b` on an email thread, a Mail draft's Create
-event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
-nothing, and a pasted line break goes in as a space at the caret; a save sends
-it on one line, except an edited event's untouched title. Dates and times join with a
-comma. The date group contains the shared All day switch, Time zone, and Repeat,
-without Duration or More/Fewer. Desktop and agent date/time controls use the same
-control surface, height, and radius. Guest/reminder multiselects preserve protected
-guests and non-popup reminders; Custom accepts minutes. Long Description/Location
-fields scroll inside. The footer keeps Cancel and Create event/Save on the right.
-Description and Location start as summary rows, including saved content. Pressing
-one mounts and focuses its filled, slightly rounded editor; the editor is absent
-before that press. Open editors retain their values through focus handoffs. Text
-inputs use neutral filled focus feedback; buttons keep keyboard-only focus rings.
-Guest permissions use one checkmarked menu; toggles keep it open, and Modify event
-requires Invite others. The description placeholder advertises the shared @mention syntax.
+Creation uses session-local summary groups for dates/repeat, guests, and calendar
+metadata. Opening replaces the summary in place; groups stay open until the composer
+closes and several may remain open. Add guests opens its picker immediately, focuses
+search, and shows suggestions. A guest's remove action appears on hover/focus and
+always on touch; the organizer cannot be removed.
+
+The title starts focused with Add title, wraps up to three lines, and then scrolls.
+Enter and Cmd/Ctrl+Enter save. Text remains one logical line when submitted.
+Description and Location are plain rows at rest, including existing values. Pressing
+one mounts a filled, slightly rounded editor at the same text inset. Location remains
+one line; Description displays its full wrapped text at rest and focuses the editor
+at the end. Outside press or Escape leaves editing; empty content restores the
+placeholder. Neither row has an x or a close control. Portalled mention/link menus
+belong to the editor and do not count as an outside press.
+
+The date group contains the shared All day switch, Time zone, and Repeat, without
+Duration or More/Fewer. All day hides clocks and Time zone and restores the last
+clocks when switched off. Guest permissions use one checkmarked menu on desktop and
+inline checkboxes on phone. Show permissions only when guests exist. The description
+placeholder advertises the shared @mention syntax.
 For recurring edits, Save opens exactly two translated choices: Apply to this event
 or Apply to all events. Enter on Save or in a single-line form field opens the
 menu; arrow keys and Enter select and save.
 Following-event updates are not supported by the current API. Cancelling the menu does not save or change scope.
 Eligible invitation forwarding appears as a labelled icon button on the left.
-Desktop field sections meet at their dividers without an extra group gap. Capped desktop/agent descriptions
-use the shared Scroll area with a visible scrollbar while overflowing and keep
-short descriptions at natural height. Guest summaries and selectors show neutral avatar stacks before
+The full description scrolls with the composer body rather than clamping at rest.
+Guest summaries and selectors show neutral avatar stacks before
 selected names. The agent draft and preview share equal columns once their container
 reaches 48rem; below that width they stack. Invalid preview drafts show composer
 date/range/zone feedback, missing-title feedback, or the calendar/conference reason;
@@ -256,39 +254,39 @@ View changes remeasure the replacement chip without remounting the editor.
 Closing discards the projection; saving keeps the existing queued-create/update path.
 
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
-intact. Desktop start changes preserve duration until an end is chosen; crossing
-that end preserves the last duration. Type clock values, use arrows to step, and
+intact. Start changes preserve duration; end changes change duration and an end before
+the start shows the range error. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
 
-The call row shows the provider's logo and name above its link. Before saving a
-new call, the second line is a placeholder host stub, not a working link. Pressing
-the row replaces its summary with inline type choices; the selected type has a
-neutral active background without an accent ring. No meeting link keeps the same
-two-line height as the other choices, with its label centered. Choosing it closes
-the choices and shows Add meeting link above the available types. While editing, saved links offer Copy
-only; it preserves the saved URL. Event details use the same two-line row with
-Copy and Join instead of a full-width Join button. A kept other-provider link shows its known provider or hostname
-and offers only keeping that link or removing it.
+The call row keeps its summary in place. With no chosen call, it shows a camera
+and Add meeting link on one line. A chosen Macro call, Google Meet, or Microsoft
+Teams shows the official provider logo, name, and an inert host stub until saved.
+Saved links offer Copy while editing. Desktop opens a shared dropdown menu;
+phone expands neutral choices inside the grouped card. Neither uses a chevron.
+The choices are the selected account's provider, Macro when enabled, and No meeting
+link. Pasted third-party URLs are not detected or offered as calls.
 
-The last explicitly selected reusable call type becomes that person's new-event
-default in this browser's persisted calendar preferences. Existing event choices
-and explicitly supplied draft choices win. An unavailable generated default falls back
-to Macro call when the selected calendar's capabilities arrive, without changing the
-saved preference or other draft edits. Explicit choices keep existing capability validation.
-That reconciliation runs once when initial capabilities arrive. Later calendar
-changes keep the conference selected for the new calendar.
-Keeping an imported event's link does not replace the saved default.
+Event details show the same provider summary with Copy and Join, including for
+guests. The row and Join open a new tab; Join uses primary emphasis only from ten
+minutes before start through the end. Copy uses the shared temporary check and
+Copied tooltip, not a toast.
+
+Call preferences are scoped to both the signed-in user and connected calendar
+account, including No meeting link. A new account starts with no call selected.
+Explicit event choices win. Switching accounts maps Meet to Teams and vice versa,
+retains Macro where enabled, or uses the new account's supported remembered choice.
+Changing a type affects the draft only until Save. A definite call-creation refusal
+saves the event without a link and offers a separate Retry action.
 
 ## Phone composer
 
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
 creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
 and guest permissions. The compact title overlays scrolling without shifting
-content. Return in the title puts the keyboard away (its key reads Done) and adds
-no line. Description and Location start as summary rows, including saved content;
-pressing a row mounts its filled editor in place and focuses it. Blur leaves an
-opened editor intact, and removing an empty editor restores its summary row.
+content. Title Enter saves without inserting a line. Description and Location use
+the same plain-rest/filled-edit states as desktop and have no removal affordance.
+Description shows all its text at rest; its editor retains markdown-lite shortcuts.
 Drawer input focus leaves already visible fields and pinned chrome in place.
 When the keyboard covers a field, only the drawer's scroll body moves enough to
 reveal that field; switching fields during keyboard opening targets the latest one.
@@ -300,10 +298,9 @@ Back or permission loss discards the selection. Availability marks only reported
 team conflicts; unsupported guests and failed reads remain unknown.
 Guest permissions use one inline, multi-select menu; selecting a permission keeps
 the menu open, and opening another field closes it.
-The call field keeps its grouped card with no hairline dividers. Its provider logo
-replaces the camera, and opening it replaces the summary with rounded inline choices
-inside that same card. Opening another field closes the call choices. Leading
-icons in two-line rows align with the first line; trailing actions stay centered.
+The call field keeps its summary visible while neutral choices expand below it
+inside the same grouped card, without a chevron or hairline dividers. Provider logos
+replace the camera. Leading icons align with the first line; actions stay centered.
 
 Time pills open hour/minute wheels, with AM/PM when applicable. Settlement applies
 values; arrows step rows. Hours carry across noon/midnight; off-step minutes survive

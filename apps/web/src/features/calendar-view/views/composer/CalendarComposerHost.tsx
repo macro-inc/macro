@@ -39,7 +39,7 @@ export function CalendarComposerHost(props: ParentProps) {
       confirmDialog(
         {
           title: t('calendar.discardTitle'),
-          body: t('calendar.discardBody'),
+
           confirmLabel: t('calendar.discard'),
           cancelLabel: t('calendar.keepEditing'),
           tone: 'danger',

@@ -20,6 +20,7 @@ export interface CreatedCalendarEvent {
 export interface CalendarComposerOptions {
   controller: CalendarEventFormController;
   pending: boolean;
+  macroCallsEnabled?: boolean;
   /** Original saved link, never a draft link generated before save. */
   existingConference?: {
     url: string;

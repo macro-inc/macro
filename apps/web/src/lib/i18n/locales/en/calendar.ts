@@ -421,6 +421,7 @@ export default {
   moreOptions: 'More options',
   applyChangesTo: 'Apply changes to',
   composerTitle: 'Title',
+  addTitle: 'Add title',
   newEvent: 'New event',
   eventKind: 'Event type',
   eventKindEvent: 'Event',
@@ -489,7 +490,7 @@ export default {
   recurrenceEndDate: 'Ends on',
   recurrenceEndCount: 'Ends after occurrences',
   recurrenceOccurrences: { one: 'occurrence', other: 'occurrences' },
-  addGuests: 'Add people',
+  addGuests: 'Add guests',
   guests: 'Guests',
   guestCount: { one: '{{count}} guest', other: '{{count}} guests' },
   noGuests: 'No guests',
@@ -530,7 +531,7 @@ export default {
   providerDeclinesWarning:
     'Macro checks for conflicts in the background while this calendar is connected. Replies already sent cannot be undone by changing this event.',
   declineReply: 'Auto-decline reply: “{{message}}”',
-  discardTitle: 'You still have remaining changes',
+  discardTitle: 'Discard changes?',
   discardBody: 'Closing this event will discard your changes.',
   discard: 'Discard',
   keepEditing: 'Keep editing',
@@ -564,7 +565,7 @@ export default {
     'Give this event a duration before adding a Macro call.',
   callDetailsNotUpdated: 'Event saved, but call details could not be updated',
   callLinkNotAdded:
-    'Your event is saved, but its call link could not be added. Save again to retry.',
+    'Your event was saved, but its call link could not be added.',
   updateEventFailed: 'Failed to update event',
   createEventFailed: 'Failed to create event',
   // An agent's event draft, in a chat or a review.

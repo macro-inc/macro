@@ -1,3 +1,4 @@
+import { CalendarMutationError } from '@queries/calendar/graphql/mutations';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCalendarEventFormController } from '../components/composer/create-calendar-event-form-controller';
@@ -105,6 +106,8 @@ const savedEvent: CalendarEvent = {
   calendar: { id: 'calendar-1', name: 'Calendar', color: '#336699' },
   visibleCalendars: [],
   location: 'https://macro.com/app/meet/8m8mGwzHqxzYjeIN5-nJRquRbzyTEhGF',
+  description:
+    '<p>Join Macro call: <a href="https://macro.com/app/meet/8m8mGwzHqxzYjeIN5-nJRquRbzyTEhGF">https://macro.com/app/meet/8m8mGwzHqxzYjeIN5-nJRquRbzyTEhGF</a></p>',
 };
 
 beforeEach(() => {
@@ -134,6 +137,7 @@ describe('editing event times', () => {
       const event: CalendarEvent = {
         ...savedEvent,
         location: '',
+        description: '',
         recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'],
         reminders: {
           useDefault: false,
@@ -163,6 +167,7 @@ describe('editing event times', () => {
         start: savedEvent.start,
         end: savedEvent.start,
         location: savedEvent.location,
+        description: savedEvent.description,
       },
       true
     );
@@ -189,6 +194,7 @@ describe('editing event times', () => {
         start: savedEvent.start,
         end: savedEvent.start,
         location: savedEvent.location,
+        description: savedEvent.description,
       },
       true
     );
@@ -779,7 +785,7 @@ describe('scheduling a Macro call', () => {
   );
 
   it('adds a Macro call when an event without a call switches to Macro', async () => {
-    const event = { ...savedEvent, location: 'Meeting room' };
+    const event = { ...savedEvent, location: 'Meeting room', description: '' };
     const [editor, dispose] = createRoot(
       (dispose) =>
         [
@@ -797,9 +803,14 @@ describe('scheduling a Macro call', () => {
       await editor.save({ ...values, conferenceChoice: 'none' });
       expect(mocks.createMeeting).not.toHaveBeenCalled();
       await editor.save(values);
-      expect(mocks.createMeeting).toHaveBeenCalledOnce();
-      expect(mocks.updateEvent.mock.lastCall?.[0].patch.description).toContain(
-        'Join Macro call'
+      expect(mocks.createMeeting).not.toHaveBeenCalled();
+      expect(mocks.updateEvent).toHaveBeenCalledTimes(2);
+      expect(mocks.updateEvent.mock.lastCall?.[0].patch).toMatchObject({
+        macroCall: true,
+        description: values.description,
+      });
+      expect(mocks.updateEvent.mock.lastCall?.[0].patch).not.toHaveProperty(
+        'conference'
       );
     } finally {
       dispose();
@@ -942,6 +953,112 @@ describe('scheduling a Macro call', () => {
     }
   });
 
+  it('preserves other edits when provider call creation is rejected', async () => {
+    mocks.updateEvent.mockRejectedValueOnce(
+      new CalendarMutationError(
+        'Conference unavailable',
+        'provider_rejected',
+        false
+      )
+    );
+    let closed = false;
+    const setup = createRoot((dispose) => ({
+      dispose,
+      editor: useEventEditor({
+        event: () => ({ ...savedEvent, location: '' }),
+        macroCallsEnabled: () => true,
+        onSaved: () => {
+          closed = true;
+        },
+      }),
+    }));
+    try {
+      await setup.editor.save({
+        ...values,
+        title: 'Updated event',
+        conferenceChoice: 'google_meet',
+        conference: 'google_meet',
+      });
+      expect(closed).toBe(true);
+      expect(mocks.updateEvent.mock.calls).toHaveLength(2);
+      expect(mocks.updateEvent.mock.lastCall?.[0].patch.title).toBe(
+        'Updated event'
+      );
+      expect(mocks.updateEvent.mock.lastCall?.[0].patch).not.toHaveProperty(
+        'conference'
+      );
+      expect(mocks.failure.mock.lastCall?.[1].actions).toHaveLength(1);
+    } finally {
+      setup.dispose();
+    }
+  });
+  it('reports a fallback failure after a queued create was already accepted', async () => {
+    let refuse: ((error: Error) => void) | undefined;
+    mocks.queuedIds.add('queued-call-create');
+    mocks.createEvent.mockImplementationOnce(
+      (request: { onRefused: (error: Error) => void }) => {
+        refuse = request.onRefused;
+        return Promise.resolve({ id: 'queued-call-create' });
+      }
+    );
+    mocks.createEvent.mockRejectedValueOnce(new Error('Calendar unavailable'));
+    const notice = Promise.withResolvers<void>();
+    mocks.failure.mockImplementationOnce(() => notice.resolve());
+    const setup = createRoot((dispose) => ({
+      dispose,
+      editor: useEventEditor({
+        event: () => undefined,
+        macroCallsEnabled: () => true,
+        onSaved: () => {},
+      }),
+    }));
+    try {
+      await setup.editor.save(values);
+      expect(refuse).toBeTypeOf('function');
+      refuse?.(
+        new CalendarMutationError('Call unavailable', 'macro_call_failed', true)
+      );
+      await notice.promise;
+      expect(mocks.failure).toHaveBeenCalledOnce();
+      expect(mocks.createEvent).toHaveBeenCalledTimes(2);
+    } finally {
+      mocks.queuedIds.delete('queued-call-create');
+      setup.dispose();
+    }
+  });
+
+  it('saves without a call after a definite call rejection and offers a retry', async () => {
+    mocks.createEvent.mockRejectedValueOnce(
+      new CalendarMutationError('Call unavailable', 'macro_call_failed', true)
+    );
+    let closed = false;
+    const setup = createRoot((dispose) => ({
+      dispose,
+      editor: useEventEditor({
+        event: () => undefined,
+        macroCallsEnabled: () => true,
+        onSaved: () => {
+          closed = true;
+        },
+      }),
+    }));
+    try {
+      await setup.editor.save(values);
+      expect(closed).toBe(true);
+      expect(mocks.createEvent.mock.calls).toHaveLength(2);
+      expect(mocks.createEvent.mock.lastCall?.[0]).not.toHaveProperty(
+        'macroCall'
+      );
+      expect(mocks.createEvent.mock.lastCall?.[0]).not.toHaveProperty(
+        'conference'
+      );
+      expect(mocks.createEvent.mock.lastCall?.[0].title).toBe(values.title);
+      expect(mocks.failure.mock.lastCall?.[1].actions).toHaveLength(1);
+      expect(setup.editor.saveError()).toBeUndefined();
+    } finally {
+      setup.dispose();
+    }
+  });
   it('retries a failed create from scratch instead of patching a saved event', async () => {
     mocks.createEvent.mockRejectedValueOnce(
       new Error('the Macro call for the event could not be created')
@@ -1241,7 +1358,7 @@ describe('closing once a save is queued', () => {
   it('keeps an edit that adds a Macro call open until the call is linked', async () => {
     const server = queuedMutation(mocks.updateEvent);
     const { hook, dispose, saved } = editor(
-      { ...savedEvent, location: '' },
+      { ...savedEvent, location: '', description: '' },
       true
     );
     try {
@@ -1270,6 +1387,7 @@ describe('guests of an event the viewer was invited to', () => {
   ): CalendarEvent => ({
     ...savedEvent,
     location: '',
+    description: '',
     viewerCan,
     attendees: [
       {
@@ -1702,7 +1820,11 @@ describe('guest permissions', () => {
   });
 
   it('sends the organizer’s changed guest permissions with the update', async () => {
-    const { editor, dispose } = editorFor({ ...savedEvent, location: '' });
+    const { editor, dispose } = editorFor({
+      ...savedEvent,
+      location: '',
+      description: '',
+    });
     try {
       expect(editor.guestPolicyEditable()).toBe(true);
       await editor.save({
@@ -1725,6 +1847,7 @@ describe('guest permissions', () => {
     const { editor, dispose } = editorFor({
       ...savedEvent,
       location: '',
+      description: '',
       recurrenceLines: ['RRULE:FREQ=WEEKLY'],
       recurrenceId: '2026-09-22T14:00:00Z',
     });

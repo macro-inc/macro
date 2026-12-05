@@ -15,11 +15,7 @@ export function MobileComposerTitle(
       <SheetRow
         icon={props.icon ?? <CalendarSwatch color={model.calendarColor()} />}
       >
-        <ComposerTitle
-          autofocus={false}
-          submitOnEnter={false}
-          inputRef={props.inputRef}
-        />
+        <ComposerTitle inputRef={props.inputRef} />
       </SheetRow>
       <Show when={!model.isEdit()}>
         <SheetRow>

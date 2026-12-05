@@ -3,6 +3,7 @@ export const PHONE_MENU_IDS = [
   'decline',
   'calendar',
   'visibility',
+  'busy',
   'reminders',
   'time-zone',
   'repeat',
@@ -23,6 +24,7 @@ export function phoneMenuPattern(
   if (
     menu === 'call' ||
     menu === 'visibility' ||
+    menu === 'busy' ||
     menu === 'decline' ||
     menu === 'guest-permissions'
   )

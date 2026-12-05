@@ -26,25 +26,3 @@ export function conferenceJoinUrl(value: string, accountEmail?: string) {
     return value;
   }
 }
-
-/** Only a saved link produces actions; draft choices show an inert host stub. */
-export function composerConferenceLink(
-  choice: 'none' | 'macro' | 'google_meet' | 'microsoft_teams' | 'existing',
-  originalChoice: typeof choice,
-  savedUrl?: string
-) {
-  if (choice === 'none' || choice !== originalChoice) return undefined;
-  return safeConferenceUrl(savedUrl) ? savedUrl : undefined;
-}
-
-/** A kept link uses its actual host rather than the calendar account's provider. */
-export function keptConferenceName(url: string) {
-  const safe = safeConferenceUrl(url);
-  if (!safe) return undefined;
-  const host = new URL(safe).hostname.toLowerCase();
-  if (host === 'meet.google.com') return 'Google Meet';
-  if (host === 'teams.microsoft.com' || host.endsWith('.teams.microsoft.com'))
-    return 'Microsoft Teams';
-  if (host === 'zoom.us' || host.endsWith('.zoom.us')) return 'Zoom';
-  return host;
-}

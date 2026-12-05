@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEventTime,
   calendarSelectionToEditorInitialValues,
+  convertTimesForAllDay,
   defaultEditorInitialValues,
   type EventEditorInitialValues,
   eventDateValidationError,
@@ -47,8 +48,8 @@ describe('eventDateValidationError', () => {
 });
 
 describe('new event conferencing', () => {
-  it('defaults new events and calendar selections to Macro call', () => {
-    expect(defaultEditorInitialValues(NOW, true).conference).toBe('macro');
+  it('starts new events without selecting a call even when Macro calls are available', () => {
+    expect(defaultEditorInitialValues(NOW, true).conference).toBe('none');
     expect(
       calendarSelectionToEditorInitialValues(
         {
@@ -58,19 +59,49 @@ describe('new event conferencing', () => {
         },
         true
       ).conference
-    ).toBe('macro');
+    ).toBe('none');
   });
 
   it('defaults to no link when calls are unavailable', () => {
     expect(defaultEditorInitialValues(NOW).conference).toBe('none');
   });
-
-  it('uses the host capability when enabling Macro calls', () => {
-    expect(defaultEditorInitialValues(NOW).conference).toBe('none');
-    expect(defaultEditorInitialValues(NOW, true).conference).toBe('macro');
-  });
 });
 
+describe('all-day clock restoration', () => {
+  it('restores saved clocks on the selected dates and preserves invalid ranges', () => {
+    const timed = values({
+      start: '2026-08-25T12:45',
+      end: '2026-08-25T14:15',
+    });
+    const allDay = {
+      ...convertTimesForAllDay(timed, true),
+      start: '2026-08-27',
+      end: '2026-08-29',
+    };
+    expect(convertTimesForAllDay(allDay, false, timed)).toMatchObject({
+      start: '2026-08-27T12:45',
+      end: '2026-08-29T14:15',
+      allDay: false,
+    });
+    expect(
+      convertTimesForAllDay(
+        values({ allDay: true, start: '2026-08-25', end: '2026-08-25' }),
+        false,
+        { start: '2026-08-25T15:00', end: '2026-08-25T14:00' }
+      )
+    ).toMatchObject({ start: '2026-08-25T15:00', end: '2026-08-25T14:00' });
+  });
+  it('uses a one-hour slot at the next half hour when no prior clocks exist', () => {
+    expect(
+      convertTimesForAllDay(
+        values({ allDay: true, start: '2026-08-25', end: '2026-08-25' }),
+        false,
+        undefined,
+        new Date('2026-08-25T10:40:00')
+      )
+    ).toMatchObject({ start: '2026-08-25T11:00', end: '2026-08-25T12:00' });
+  });
+});
 describe('eventHasEnded', () => {
   it('treats a finished timed range as past', () => {
     expect(

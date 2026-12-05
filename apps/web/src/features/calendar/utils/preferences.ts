@@ -7,6 +7,7 @@ import {
   getPreferredCalendarPeriodView,
 } from '../calendar-preferences';
 import type { EventEditorConferenceChoice } from '../components/composer/event-form-model';
+import type { CalendarCallChoice } from '../core/calendar-call';
 import type {
   CalendarPeriodView,
   CalendarTimeFormat,
@@ -24,7 +25,10 @@ interface CalendarPreferences {
   weekStartsOn: CalendarWeekStart;
   timeFormat: CalendarTimeFormat;
   showNextMeetingBadge: boolean;
-  conferenceChoices: Record<string, EventEditorConferenceChoice | undefined>;
+  conferenceChoicesByAccount: Record<
+    string,
+    Record<string, CalendarCallChoice | undefined> | undefined
+  >;
 }
 
 /** One persisted store, so preference changes reach invitation cards outside the calendar. */
@@ -39,7 +43,7 @@ export const useCalendarPreferences = createSharedRoot(() => {
     weekStartsOn: 0,
     timeFormat: getDefaultCalendarTimeFormat(),
     showNextMeetingBadge: true,
-    conferenceChoices: {},
+    conferenceChoicesByAccount: {},
   };
   const [preferences, setPreferences] = makePersisted(
     createStore<CalendarPreferences>(defaultPreferences),
@@ -54,15 +58,18 @@ export const useCalendarPreferences = createSharedRoot(() => {
   return [preferences, setPreferences] as const;
 });
 
-/** Call choices belong to a person, not to the last account signed into this browser. */
+/** Remember choices per connected account and user, never across account boundaries. */
 export function useCalendarConferencePreference(
   userId: Accessor<string | undefined>
 ) {
   const [preferences, setPreferences] = useCalendarPreferences();
   return {
-    value: () => {
+    value: (accountId: string | undefined): CalendarCallChoice | undefined => {
       const id = userId();
-      const value = id ? preferences.conferenceChoices[id] : undefined;
+      const value =
+        id && accountId
+          ? preferences.conferenceChoicesByAccount[id]?.[accountId]
+          : undefined;
       return value === 'macro' ||
         value === 'google_meet' ||
         value === 'microsoft_teams' ||
@@ -70,11 +77,16 @@ export function useCalendarConferencePreference(
         ? value
         : undefined;
     },
-    remember: (value: EventEditorConferenceChoice) => {
+    remember: (
+      accountId: string | undefined,
+      value: EventEditorConferenceChoice
+    ) => {
       const id = userId();
-      // An imported event's existing meeting is not a reusable call type.
-      if (!id || value === 'existing') return;
-      setPreferences('conferenceChoices', id, value);
+      if (!id || !accountId) return;
+      setPreferences('conferenceChoicesByAccount', id, (choices) => ({
+        ...choices,
+        [accountId]: value,
+      }));
     },
   };
 }

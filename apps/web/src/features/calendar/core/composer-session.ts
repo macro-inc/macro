@@ -1,8 +1,5 @@
 import type { Accessor } from 'solid-js';
-import type {
-  EventEditorConferenceChoice,
-  EventEditorInitialValues,
-} from '../components/composer/event-form-model';
+import type { EventEditorInitialValues } from '../components/composer/event-form-model';
 import type { CalendarEvent } from '../types';
 import type { CreatedCalendarEvent } from './composer';
 import type { DayDraftRangeBinding } from './day-draft';
@@ -21,22 +18,4 @@ export interface ComposerOpenRequest {
   onCalendarChange?: (calendarId: string, color: string) => void;
   onCreated?: (created: CreatedCalendarEvent) => void;
   onClose?: () => void;
-}
-
-/** Only generated creation defaults opt in; supplied event and draft choices are authoritative. */
-export function withComposerConferencePreference(
-  request: ComposerOpenRequest,
-  preferred: Exclude<EventEditorConferenceChoice, 'existing'> | undefined
-): ComposerOpenRequest {
-  if (
-    !request.useConferencePreference ||
-    request.event ||
-    !request.initialValues ||
-    !preferred
-  )
-    return request;
-  return {
-    ...request,
-    initialValues: { ...request.initialValues, conference: preferred },
-  };
 }

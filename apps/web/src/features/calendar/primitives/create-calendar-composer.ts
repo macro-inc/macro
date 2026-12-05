@@ -57,10 +57,11 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     return pastEventWarning() ? ids.pastEventWarning : undefined;
   };
   const capabilities = () => controller.selectedCalendarOption()?.capabilities;
+  const macroCallsEnabled = () => options.macroCallsEnabled ?? true;
   const conferenceLocked = () => {
     if (!isEdit() || capabilities()?.removeConference !== false) return false;
     const original = controller.initialConferenceChoice();
-    return original === 'microsoft_teams' || original === 'existing';
+    return original === 'microsoft_teams';
   };
   // Outlook refuses to remove the meeting from an existing event, so once the
   // person turns it off only a replacement saves the draft.
@@ -306,6 +307,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     detailsLocked,
     pastEventWarning,
     capabilities,
+    macroCallsEnabled,
     calendarColor: () =>
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,

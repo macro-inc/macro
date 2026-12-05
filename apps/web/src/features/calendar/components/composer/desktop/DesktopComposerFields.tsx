@@ -11,7 +11,6 @@ import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { match } from 'ts-pattern';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { composerGuestName } from '../../../core/composer-guests';
 import { whenSummary } from '../../../core/when-summary';
 import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
 import {
@@ -27,58 +26,27 @@ import { ComposerConference } from '../parts/ComposerConference';
 import { ComposerDecline } from '../parts/ComposerDecline';
 import { ComposerDeclineMessage } from '../parts/ComposerDeclineMessage';
 import type { ComposerDescription } from '../parts/ComposerDescription';
-import { ComposerFieldRow } from '../parts/ComposerFieldRow';
-import { ComposerGuestPermissions } from '../parts/ComposerGuestPermissions';
 import { ComposerKind } from '../parts/ComposerKind';
 import { ComposerNotices } from '../parts/ComposerNotices';
 import { ComposerTitle } from '../parts/ComposerTitle';
 import { ComposerVisibility } from '../parts/ComposerVisibility';
-import { DesktopOptionalField } from '../parts/DesktopOptionalField';
+import { ComposerDateGroup } from '../rows/ComposerDateGroup';
+import { ComposerGuestsGroup } from '../rows/ComposerGuestsGroup';
+import { ComposerRow } from '../rows/ComposerRow';
+import { ComposerSummary } from '../rows/ComposerSummary';
+import { ComposerTextRow } from '../rows/ComposerTextRow';
 import { CalendarComposerIdentity } from './CalendarComposerIdentity';
 import { ComposerBusy } from './ComposerBusy';
-import { ComposerGuestSelect } from './ComposerGuestSelect';
-import { ComposerGuestStack } from './ComposerGuestStack';
 import { ComposerReminderSelect } from './ComposerReminderSelect';
-import { DesktopDateGroup } from './DesktopDateGroup';
 
 type ComposerGroup = 'date' | 'guests' | 'calendar';
 
-function desktopSummaryDetails(...parts: (string | undefined)[]) {
+function summaryDetails(...parts: (string | undefined)[]) {
   return parts.filter((part) => part !== undefined && part !== '').join(', ');
 }
 
-/** Lowers only a label's first letter after a comma: German keeps its nouns and month names capitalized. */
 function continuingLabel(label: string) {
   return label.charAt(0).toLocaleLowerCase(formatLocale()) + label.slice(1);
-}
-
-function Summary(props: {
-  group: ComposerGroup;
-  title: JSX.Element;
-  detail: string;
-  onOpen: (group: ComposerGroup) => void;
-  empty?: boolean;
-  fullRow?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      class="flex w-full flex-col items-start gap-0 py-1 pr-2.5 pl-3 text-left keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-      classList={{
-        "before:absolute before:-z-10 before:inset-0 before:content-['']":
-          props.fullRow,
-      }}
-      onClick={() => props.onOpen(props.group)}
-    >
-      <span
-        class="min-h-5 min-w-0 max-w-full text-sm"
-        classList={{ 'text-ink-extra-muted': props.empty }}
-      >
-        {props.title}
-      </span>
-      <span class="text-xs text-ink-muted">{props.detail}</span>
-    </button>
-  );
 }
 
 export function DesktopComposerFields(props: {
@@ -90,16 +58,22 @@ export function DesktopComposerFields(props: {
   const model = useCalendarComposer();
   const namesPlace = useCalendarTimeZoneSettingFlag();
   const controller = model.controller;
+  // The field tree is mounted once for the entire composer session.
   const [openGroups, setOpenGroups] = createStore<
     Record<ComposerGroup, boolean>
-  >({ date: false, guests: false, calendar: false });
+  >({
+    date: false,
+    guests: false,
+    calendar: false,
+  });
   const groupRegions: Partial<Record<ComposerGroup, HTMLElement>> = {};
   const openGroup = (group: ComposerGroup) => {
     setOpenGroups(group, true);
-    // The summary that opened the group is gone, so the keyboard moves on to
-    // what it revealed instead of falling to the page.
-    const region = groupRegions[group];
-    if (region && group !== 'guests') focusFirstControl(region);
+    if (group !== 'guests')
+      queueMicrotask(() => {
+        const region = groupRegions[group];
+        if (region?.isConnected) focusFirstControl(region);
+      });
   };
   const dateTitle = () =>
     whenSummary(
@@ -112,12 +86,12 @@ export function DesktopComposerFields(props: {
     );
   const dateDetail = () => {
     const time = controller.eventTime();
-    const zonedTime =
+    const zoned =
       time?.kind === 'timed'
         ? withComposerTimeZone(time, model.state(), model.timeZone())
         : undefined;
     const instant =
-      zonedTime?.kind === 'timed' ? new Date(zonedTime.startsAt) : undefined;
+      zoned?.kind === 'timed' ? new Date(zoned.startsAt) : undefined;
     const short = instant
       ? new Intl.DateTimeFormat(formatLocale(), {
           timeZone: model.timeZone(),
@@ -129,10 +103,11 @@ export function DesktopComposerFields(props: {
     const zone =
       short && namedTimeZoneLabel(short, model.timeZone(), namesPlace());
     const repeat = controller.selectedRecurrenceOption().label;
-    return desktopSummaryDetails(zone, zone ? continuingLabel(repeat) : repeat);
+    return summaryDetails(zone, zone ? continuingLabel(repeat) : repeat);
   };
   const guestDetail = () =>
-    desktopSummaryDetails(
+    summaryDetails(
+      model.guestPolicy.value.canModify ? t('calendar.modifyEvent') : undefined,
       model.guestPolicy.value.canInviteOthers
         ? t('calendar.canInviteOthers')
         : undefined,
@@ -141,7 +116,7 @@ export function DesktopComposerFields(props: {
         : undefined
     );
   const calendarDetail = () =>
-    desktopSummaryDetails(
+    summaryDetails(
       controller.reminderMinutes().length
         ? controller.reminderMinutes().map(formatReminderOffset).join(', ')
         : t('calendar.addReminder'),
@@ -157,21 +132,20 @@ export function DesktopComposerFields(props: {
     );
   const date = () =>
     openGroups.date ? (
-      <div class="contents" ref={(element) => (groupRegions.date = element)}>
-        <DesktopDateGroup pinned={props.pinned} />
+      <div ref={(element) => (groupRegions.date = element)}>
+        <ComposerDateGroup pinned={props.pinned} />
       </div>
     ) : (
-      <Summary
-        group="date"
-        fullRow={!model.isEdit()}
+      <ComposerSummary
+        name="date"
         title={dateTitle()}
         detail={dateDetail()}
-        onOpen={openGroup}
+        onOpen={() => openGroup('date')}
       />
     );
   return (
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto pt-5">
-      <div class="flex flex-col gap-1 px-6 pb-2">
+    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pt-1 pb-3">
+      <div class="flex flex-col gap-1">
         <Switch>
           <Match when={model.isEdit()}>
             <div class="flex items-start gap-3 pt-0.5">
@@ -194,120 +168,78 @@ export function DesktopComposerFields(props: {
           </Match>
         </Switch>
       </div>
-      <div class="calendar-composer-sections flex flex-col">
+      <div class="flex flex-col gap-3">
         <Show when={!model.isEdit()}>
-          <ComposerFieldRow
-            section
-            size="md"
-            icon={<ClockIcon class="size-4.5" />}
-          >
+          <ComposerRow icon={<ClockIcon class="size-4.5" />}>
             {date()}
-          </ComposerFieldRow>
+          </ComposerRow>
         </Show>
         <Switch>
           <Match when={!model.isOutOfOffice()}>
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<DescriptionIcon class="size-4.5" />}
-            >
-              <DesktopOptionalField
+            <ComposerRow icon={<DescriptionIcon class="size-4.5" />}>
+              <ComposerTextRow
                 field="description"
-                compact
                 resolveAppLink={props.resolveAppLink}
               />
-            </ComposerFieldRow>
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<UsersIcon class="size-4.5" />}
-            >
+            </ComposerRow>
+            <ComposerRow icon={<UsersIcon class="size-4.5" />}>
               <Show
                 when={openGroups.guests}
                 fallback={
-                  <Summary
-                    group="guests"
-                    fullRow
+                  <ComposerSummary
+                    name="guests"
                     title={
-                      <span class="flex w-full min-w-0 items-center gap-2">
-                        <ComposerGuestStack guests={model.guests.selected} />
-                        <span class="min-w-0 truncate">
-                          {model.guests.selected.length
-                            ? model.guests.selected
-                                .map(composerGuestName)
-                                .join(', ')
-                            : t('calendar.guestSummaryEmpty')}
-                        </span>
-                      </span>
+                      model.guests.selected.length
+                        ? t('calendar.guestCount', {
+                            count: model.guests.selected.length,
+                          })
+                        : t('calendar.guestSummaryEmpty')
                     }
-                    detail={guestDetail()}
+                    detail={
+                      model.guests.selected.length ? guestDetail() : undefined
+                    }
                     empty={model.guests.selected.length === 0}
-                    onOpen={openGroup}
+                    onOpen={() => openGroup('guests')}
                   />
                 }
               >
-                <div
-                  class="flex flex-col gap-2"
-                  ref={(element) => (groupRegions.guests = element)}
-                >
-                  <ComposerGuestSelect initiallyOpen />
-                  <Show when={model.showsGuestPolicy()}>
-                    <ComposerGuestPermissions {...model.guestPolicy} />
-                  </Show>
-                </div>
+                <ComposerGuestsGroup />
               </Show>
-            </ComposerFieldRow>
-            <ComposerConference
-              provider={model.capabilities()?.conferenceProvider}
-              value={model.state().conference}
-              original={controller.initialConferenceChoice()}
-              existing={model.existingConference()}
-              wide
-              canKeepExisting={
-                controller.initialConferenceChoice() === 'existing'
-              }
-              keepOrRemoveOnly={model.conferenceLocked()}
-              onChange={(value) => controller.setField('conference', value)}
-              disabled={model.fieldIsDisabled('conference')}
-            />
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<LocationIcon class="size-4.5" />}
-            >
-              <DesktopOptionalField field="location" compact />
-            </ComposerFieldRow>
+            </ComposerRow>
+            <div>
+              <ComposerConference
+                provider={model.capabilities()?.conferenceProvider}
+                macroEnabled={model.macroCallsEnabled()}
+                value={model.state().conference}
+                hasChoice={controller.conferenceHasChoice()}
+                original={controller.initialConferenceChoice()}
+                existing={model.existingConference()}
+                wide
+                onChange={(value) => controller.setField('conference', value)}
+                disabled={model.fieldIsDisabled('conference')}
+              />
+            </div>
+            <ComposerRow icon={<LocationIcon class="size-4.5" />}>
+              <ComposerTextRow field="location" />
+            </ComposerRow>
           </Match>
           <Match when={model.isOutOfOffice()}>
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<CalendarIcon class="size-4.5" />}
-            >
+            <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
               <ComposerDecline />
-            </ComposerFieldRow>
+            </ComposerRow>
             <Show when={model.showsDeclineMessage()}>
-              <ComposerFieldRow
-                section
-                size="md"
-                icon={<DescriptionIcon class="size-4.5" />}
-              >
+              <ComposerRow icon={<DescriptionIcon class="size-4.5" />}>
                 <ComposerDeclineMessage />
-              </ComposerFieldRow>
+              </ComposerRow>
             </Show>
           </Match>
         </Switch>
         <Show
           when={openGroups.calendar}
           fallback={
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<CalendarIcon class="size-4.5" />}
-            >
-              <Summary
-                group="calendar"
-                fullRow
+            <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
+              <ComposerSummary
+                name="calendar"
                 title={
                   <Show
                     when={model.showsCalendarChoice()}
@@ -326,60 +258,44 @@ export function DesktopComposerFields(props: {
                     </span>
                   </Show>
                 }
-                detail={model.showsCalendarChoice() ? calendarDetail() : ''}
-                onOpen={openGroup}
+                detail={
+                  model.showsCalendarChoice() ? calendarDetail() : undefined
+                }
+                onOpen={() => openGroup('calendar')}
               />
-            </ComposerFieldRow>
+            </ComposerRow>
           }
         >
           <div
-            class="calendar-composer-sections flex flex-col"
+            class="flex flex-col gap-3"
             ref={(element) => (groupRegions.calendar = element)}
           >
             <Show when={model.showsCalendarChoice()}>
-              <ComposerFieldRow
-                section
-                size="md"
-                icon={<CalendarIcon class="size-4.5" />}
-              >
+              <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
                 <ComposerCalendar size="md" />
-              </ComposerFieldRow>
+              </ComposerRow>
             </Show>
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<BellIcon class="size-4.5" />}
-            >
+            <ComposerRow icon={<BellIcon class="size-4.5" />}>
               <ComposerReminderSelect />
-            </ComposerFieldRow>
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<EyeIcon class="size-4.5" />}
-            >
+            </ComposerRow>
+            <ComposerRow icon={<EyeIcon class="size-4.5" />}>
               <ComposerVisibility size="md" />
-            </ComposerFieldRow>
-            <ComposerFieldRow
-              section
-              size="md"
-              icon={<BriefcaseIcon class="size-4.5" />}
-            >
+            </ComposerRow>
+            <ComposerRow icon={<BriefcaseIcon class="size-4.5" />}>
               <ComposerBusy />
-            </ComposerFieldRow>
+            </ComposerRow>
           </div>
         </Show>
       </div>
-      <div class="px-6">
-        <ComposerNotices />
-        {props.children}
-        <Show when={props.saveError}>
-          {(error) => (
-            <p role="alert" class="text-sm text-failure">
-              {error()}
-            </p>
-          )}
-        </Show>
-      </div>
+      <ComposerNotices />
+      {props.children}
+      <Show when={props.saveError}>
+        {(error) => (
+          <p role="alert" class="text-sm text-failure">
+            {error()}
+          </p>
+        )}
+      </Show>
     </div>
   );
 }

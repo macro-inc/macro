@@ -8,7 +8,7 @@ import { usePending } from '@app/observability/flow';
 import { useOptionalUserContext } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CalendarUpdateScope } from '@service-email/client';
-import { batch, createEffect, createMemo, on, onCleanup } from 'solid-js';
+import { batch, createMemo, onCleanup } from 'solid-js';
 import type { StandaloneComposerProps } from '../../CalendarComposerEditor';
 import { useDayDraftRange } from '../../context/day-draft-range-context';
 import type { CalendarComposerPreview } from '../../core/composer-preview';
@@ -26,7 +26,7 @@ import { createCalendarComposerSetup } from '../../primitives/create-calendar-co
 import { createComposerLateTimeZone } from '../../primitives/create-composer-late-time-zone';
 import { createComposerSuggestions } from '../../primitives/create-composer-suggestions';
 import { defaultComposerValues } from '../../primitives/default-composer-values';
-import { calendarMacroCallUrl } from '../../utils/macro-call-link';
+import { calendarGeneratedMacroCallUrl as calendarMacroCallUrl } from '../../utils/macro-call-link';
 import {
   useCalendarConferencePreference,
   useCalendarPreferences,
@@ -67,8 +67,7 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     isEdit() || isSameTimeZone(zone, deviceTimeZone() ?? '') ? undefined : zone;
   const personalZone = personalZoneOf(defaultTimeZone.timeZone());
   const newEventValues =
-    props.initialValues ??
-    defaultComposerValues(new Date(), true, conferencePreference.value());
+    props.initialValues ?? defaultComposerValues(new Date(), true);
   const newEventInZone = personalZone
     ? inTimeZoneKeepingMoments(newEventValues, personalZone)
     : undefined;
@@ -83,6 +82,8 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
           !props.event &&
           (props.useConferencePreference || !props.initialValues),
         calendarOptions: editor.calendarOptions,
+        conferencePreference,
+        macroCallsEnabled: () => true,
         guestOptions: editor.guestOptions,
       },
     },
@@ -160,18 +161,6 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
   );
   props.onPreviewReady?.(preview);
   onCleanup(() => props.onPreviewReady?.(undefined));
-  const initialConference = initial.conference;
-  if (initialConference !== 'existing') {
-    createEffect(
-      on(controller.selectedCalendarOption, (calendar) => {
-        if (calendar?.capabilities)
-          controller.seedConferenceDefault(
-            initialConference,
-            calendar.capabilities.conferenceProvider
-          );
-      })
-    );
-  }
   const suggestions = createComposerSuggestions({
     suggestion: isEdit() ? undefined : props.suggestedValues,
     isDirty: model.isDirty,
