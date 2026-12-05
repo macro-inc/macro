@@ -67,6 +67,11 @@ const dashboard = new datadog.Dashboard('macrodb-alerts', {
         warning: '70',
       }),
       thresholdGraph({
+        title: 'macro-db-prod CPU saturated',
+        query: 'avg:aws.rds.cpuutilization{dbinstanceidentifier:macro-db-prod}',
+        critical: '90',
+      }),
+      thresholdGraph({
         title: 'macro-db-prod disk read latency high',
         query:
           'avg:aws.rds.read_latency{dbinstanceidentifier:macro-db-prod*} by {dbinstanceidentifier}',
@@ -241,6 +246,25 @@ prodMonitor('macrodb-cpu', {
   pages: false,
   description:
     '{{dbinstanceidentifier.name}} CPU averaged {{value}}% over 15 minutes. Normal peaks are about 30%.',
+  dashboard: dashboard.url,
+  runbook: 'docs/runbooks/macrodb.md#load',
+});
+
+// A heads-up beside macrodb-cpu's 15-minute page: every minute of five above
+// 90%. Grafana's copy is the fast one; this one evaluates 15 minutes late.
+prodMonitor('macrodb-primary-cpu-saturated', {
+  title: 'macro-db-prod CPU saturated',
+  service: 'macro-db-prod',
+  query:
+    'min(last_5m):avg:aws.rds.cpuutilization{dbinstanceidentifier:macro-db-prod} > 90',
+  monitorThresholds: { critical: '90', criticalRecovery: '80' },
+  requireFullWindow: true,
+  // Datadog's AWS crawl lands CloudWatch points minutes late; a full window
+  // needs them all.
+  evaluationDelay: 900,
+  pages: false,
+  description:
+    'macro-db-prod CPU has been above 90% every minute for five minutes ({{value}}% at the lowest). Its one-minute p99 is about 22%; the November 9 overload held 98% for an hour. The 15-minute CPU monitor follows if it lasts.',
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/macrodb.md#load',
 });

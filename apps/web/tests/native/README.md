@@ -107,7 +107,9 @@ The six threads are IDs ending in 4, 6, 8, 9, 10, and 12:
 Only the initial Signal view and its sidebar unread badge may receive an online
 Mail response. The badge gets only unread Signal rows; Noise and All remain
 unavailable online. The other rows arrive via metadata backfill. Tests wait for
-the real signal and noise completion checkpoints (four pages), then read the six
+the real signal and noise completion checkpoints (four pages) and check the
+fixture served four distinct pages (a page whose hydration a foreground cache
+write superseded is refetched by design, so requests can exceed pages), then read the six
 normalized records through native IPC before changing filters. Tab changes
 activate the labeled controls (the Inbox view radio for Noise, the All mail
 sidebar row for All) with DOM `click()` and verify the selected state before

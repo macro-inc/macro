@@ -23,6 +23,8 @@ use zeroize::Zeroizing;
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 
+#[cfg(feature = "release")]
+mod publish;
 #[cfg(test)]
 mod test;
 
@@ -67,6 +69,11 @@ pub enum RuntimeCommandLine {
     },
     /// A requested update's outcome.
     Status { id: Uuid },
+    /// Release the runtime `main` builds to the catalog, straight to the
+    /// runtime bucket with CI's key (the release workflow's): plan first,
+    /// then publish the built bundle. Feature `release` only.
+    #[cfg(feature = "release")]
+    Publish(publish::PublishArgs),
 }
 
 /// `newest` or a version, as typed.
@@ -111,6 +118,12 @@ fn set_desired(choice: Choice, expected: Option<Version>) -> RuntimeCommand {
 
 /// Run one `runtime` subcommand.
 pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
+    // Releases are build artifacts: no control plane is involved.
+    #[cfg(feature = "release")]
+    let command = match command {
+        RuntimeCommandLine::Publish(args) => return publish::run(args).await,
+        command => command,
+    };
     let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
     match command {
         RuntimeCommandLine::Desired => {
@@ -200,6 +213,12 @@ pub async fn run(command: RuntimeCommandLine) -> Result<(), rootcause::Report> {
             Some(outcome) => println!("runtime update {id}: {}", outcome.as_ref()),
             None => println!("runtime update {id}: pending"),
         },
+        #[cfg(feature = "release")]
+        RuntimeCommandLine::Publish(_) => {
+            return Err(rootcause::report!(
+                "runtime publish runs without a control plane"
+            ));
+        }
     }
     Ok(())
 }
