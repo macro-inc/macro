@@ -4,9 +4,11 @@
  * everyone who can see it.
  */
 
+import { emailOf } from '../../context/user-id.ts';
+
 /** A Macro user mention: shows their name, keeps their id out of the text. */
 export const mention = (id: string): string =>
-  `<m-user-mention>${JSON.stringify({ userId: id, email: id.replace(/^macro\|/, '') })}</m-user-mention>`;
+  `<m-user-mention>${JSON.stringify({ userId: id, email: emailOf(id) })}</m-user-mention>`;
 
 /** A raw Macro id (`macro|<email>`), which tasks never show; not one inside a mention. */
 const rawId = /(?<!")macro\|[^\s,;:)\]"<]+/gu;

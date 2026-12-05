@@ -14,7 +14,7 @@ use std::{
 };
 
 use channels::domain::{
-    models::{ChannelType, CreateChannelRequest, Sender},
+    models::{CreateChannelRequest, CreateChannelType, Sender},
     ports::{ChannelMutationErr, ChannelService},
 };
 use entity_access::domain::models::{
@@ -1577,7 +1577,7 @@ where
                 None,
                 CreateChannelRequest {
                     name: Some(team.name().to_owned()),
-                    channel_type: ChannelType::Team,
+                    channel_type: CreateChannelType::Team,
                     team_id: Some(*team.id()),
                     auto_join_team: true,
                     participants: HashSet::from([owner_id]),

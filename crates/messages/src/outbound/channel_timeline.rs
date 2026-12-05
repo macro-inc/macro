@@ -8,29 +8,14 @@ mod test;
 #[cfg(feature = "consumer")]
 pub use consumer::ChannelTimelineTopic;
 
-use macro_event_broker::{Event, EventBrokerError, MacroEvent, MacroEventBroker, TopicEvent};
-use macro_event_topics::MacroChannelTimelineTopic;
+pub use crate::domain::events::ChannelTimelineTopicEvent;
+use macro_event_broker::{Event, EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
-use serde::{Deserialize, Serialize};
 use tracing::Instrument as _;
 
 use crate::domain::timeline_updates::{
     AddressedChannelTimelineUpdate, ChannelTimelineUpdatePublisher,
 };
-
-/// Events on the channel timeline topic.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "event_type", content = "metadata")]
-pub enum ChannelTimelineTopicEvent {
-    /// A committed channel change, hydrated and addressed to its participants.
-    #[serde(rename = "channel_timeline.updated")]
-    Updated(AddressedChannelTimelineUpdate),
-}
-
-impl TopicEvent for ChannelTimelineTopicEvent {
-    type Topic = MacroChannelTimelineTopic;
-    const SCHEMA_VERSION: u8 = 1;
-}
 
 /// A channel timeline event keyed by channel, so one channel's updates share
 /// a partition and arrive in publication order.
