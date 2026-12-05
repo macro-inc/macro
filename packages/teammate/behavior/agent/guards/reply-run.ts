@@ -7,7 +7,7 @@
  * check reads the tool call, not a sandbox: it catches the agent reaching
  * for slow work by habit, which is what left people unanswered.
  */
-import ts from 'typescript';
+import type TypeScript from 'typescript';
 import {
   bashCommand,
   type Guard,
@@ -39,14 +39,33 @@ const field = (input: unknown, name: string): unknown =>
     ? Object.getOwnPropertyDescriptor(input, name)?.value
     : undefined;
 
+/**
+ * TypeScript, loaded the first time a reply run's script is read. Loading it
+ * takes about 175 ms, which the agent's start and every capability script's
+ * process (both load this module) would otherwise pay. `require` keeps the
+ * guard synchronous, as every guard is.
+ */
+let loaded: typeof TypeScript | undefined;
+const typescript = (): typeof TypeScript => {
+  loaded ??= require('typescript') as typeof TypeScript;
+  return loaded;
+};
+
 /** A module path into a slow area's directory. */
-const intoArea = (specifier: ts.Node | undefined, areas: readonly string[]) =>
+const intoArea = (
+  ts: typeof TypeScript,
+  specifier: TypeScript.Node | undefined,
+  areas: readonly string[]
+) =>
   specifier !== undefined &&
   ts.isStringLiteralLike(specifier) &&
   areas.some((area) => specifier.text.includes(`capabilities/${area}/`));
 
 /** A property name, as written: `browser` in `.browser`, `['browser']` or `{ browser }`. */
-const nameOf = (node: ts.Node | undefined): string | undefined =>
+const nameOf = (
+  ts: typeof TypeScript,
+  node: TypeScript.Node | undefined
+): string | undefined =>
   node !== undefined && (ts.isIdentifier(node) || ts.isStringLiteralLike(node))
     ? node.text
     : undefined;
@@ -57,6 +76,7 @@ const nameOf = (node: ts.Node | undefined): string | undefined =>
  * comment or a message is not a use of it.
  */
 const scriptReaches = (source: string, { areas }: Slow): boolean => {
+  const ts = typescript();
   const file = ts.createSourceFile(
     'script.ts',
     source,
@@ -66,29 +86,29 @@ const scriptReaches = (source: string, { areas }: Slow): boolean => {
   );
   const slow = (name: string | undefined) =>
     name !== undefined && areas.includes(name);
-  const reaches = (node: ts.Node): boolean => {
+  const reaches = (node: TypeScript.Node): boolean => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      intoArea(node.moduleSpecifier, areas)
+      intoArea(ts, node.moduleSpecifier, areas)
     )
       return true;
     if (
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        nameOf(node.expression) === 'require') &&
-      intoArea(node.arguments[0], areas)
+        nameOf(ts, node.expression) === 'require') &&
+      intoArea(ts, node.arguments[0], areas)
     )
       return true;
     if (ts.isPropertyAccessExpression(node) && slow(node.name.text))
       return true;
     if (
       ts.isElementAccessExpression(node) &&
-      slow(nameOf(node.argumentExpression))
+      slow(nameOf(ts, node.argumentExpression))
     )
       return true;
     if (
       ts.isBindingElement(node) &&
-      slow(nameOf(node.propertyName ?? node.name))
+      slow(nameOf(ts, node.propertyName ?? node.name))
     )
       return true;
     return ts.forEachChild(node, reaches) ?? false;
