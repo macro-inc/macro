@@ -89,6 +89,11 @@ cached by pipeline and view. Move results update the originating view's cache,
 even if the viewer switches boards while saving. The adapter supplies the selected
 view ID so switching boards also retires unfinished visual moves and sort prompts.
 `browser-test/board.tsx` exercises shared cards, lane composition, and saved ordering with synthetic data.
+`pipeline-view-state.ts` keeps All records filters, sort and layout in the existing
+browser preference storage, scoped by pipeline, alongside the selected view ID.
+Named views still save through pipeline operations for every viewer. The
+`browser-test/pipelines.browser.e2e.ts` regressions exercise sort restoration after
+leaving a pipeline and after reloading, using the production preference state.
 Refresh current pipeline queries after a committed create, rename, trash, or
 sharing change even when retirement prevents applying the old response locally.
 

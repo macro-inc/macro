@@ -3,13 +3,17 @@ import { Button } from '@ui';
 import { okAsync } from 'neverthrow';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { match } from 'ts-pattern';
 import { DatabaseColumnHeader } from '../../database/components/database-column-header';
+import { SortPanel } from '../../database/components/sort-panel';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
+import { withSort } from '../../database/core/view-query';
 import { PipelineDialog } from '../components/pipeline-dialog';
 import { PipelineSidebar } from '../components/pipeline-sidebar';
 import type { PipelinesSource, PipelineTransfer } from '../context/pipelines';
 import type { Pipeline } from '../core/pipeline';
 import type { PipelineCsvRow } from '../core/pipeline-csv';
+import { usePipelineViewState } from '../pipeline-view-state';
 import { PipelineView } from '../views/pipeline';
 
 // Real creation, navigation and column-header controls. Persistence is
@@ -241,5 +245,103 @@ function Fixture() {
     </main>
   );
 }
+function ViewSettingsEditor(props: { id: string }) {
+  const [columnsReady, setColumnsReady] = createSignal(
+    !new URLSearchParams(location.search).has('columns-pending')
+  );
+  const columns = transferColumns.filter(
+    (column) =>
+      column.id !== new URLSearchParams(location.search).get('deleted-column')
+  );
+  const { view, changeView } = usePipelineViewState(
+    {
+      id: props.id,
+      tableId: `${props.id}-table`,
+      databaseId: `${props.id}-db`,
+    },
+    () => [],
+    () => (columnsReady() ? columns.map((column) => column.id) : undefined),
+    () => {
+      throw new Error('All records must not update a shared view');
+    }
+  );
+  return (
+    <div>
+      <Show when={!columnsReady()}>
+        <Button
+          onClick={() =>
+            changeView({
+              layout: {
+                kind: 'table',
+                columns: [{ column: 'primary', width: 220 }],
+              },
+            })
+          }
+        >
+          Resize Company column
+        </Button>
+        <Button onClick={() => setColumnsReady(true)}>Load columns</Button>
+      </Show>
+      <SortPanel columns={columns} view={view()} onChange={changeView} />
+      <div class="mt-8 flex" role="row">
+        <For each={columns}>
+          {(column) => (
+            <div class="w-64">
+              <DatabaseColumnHeader
+                column={column}
+                onSort={(columnId, direction) =>
+                  changeView({
+                    query: {
+                      ...view().query,
+                      sort: withSort(
+                        view().query.sort ?? [],
+                        columnId,
+                        match(direction)
+                          .with('asc', () => 'ascending' as const)
+                          .with('desc', () => 'descending' as const)
+                          .with(null, () => null)
+                          .exhaustive()
+                      ),
+                    },
+                  })
+                }
+              />
+            </div>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}
+
+function ViewSettingsFixture() {
+  const [selected, setSelected] = createSignal<string | undefined>('sales');
+  return (
+    <main class="h-screen bg-panel p-4 text-ink">
+      <nav class="mb-4 flex gap-4">
+        <Button onClick={() => setSelected(undefined)}>Leave pipeline</Button>
+        <Button onClick={() => setSelected('sales')}>
+          Open sales pipeline
+        </Button>
+        <Button onClick={() => setSelected('recruiting')}>
+          Open recruiting pipeline
+        </Button>
+      </nav>
+      <Show when={selected()} keyed>
+        {(id) => <ViewSettingsEditor id={id} />}
+      </Show>
+    </main>
+  );
+}
+
 const root = document.getElementById('root');
-if (root) render(() => <Fixture />, root);
+if (root)
+  render(
+    () =>
+      new URLSearchParams(location.search).has('view-settings') ? (
+        <ViewSettingsFixture />
+      ) : (
+        <Fixture />
+      ),
+    root
+  );
