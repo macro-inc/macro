@@ -21,7 +21,9 @@ use harness_id::HarnessId;
 use harnesses::domain::models::CreateHostedPairing;
 use harnesses::domain::ports::{HarnessError, HarnessService};
 use harnesses::domain::service::HarnessServiceImpl;
-use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
+use hosted_runtimes::domain::enrollment::{
+    Deployment, DeploymentEnvironment, DeploymentSource, DeploymentUnavailable,
+};
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
 use hosted_runtimes::domain::operator::MacrodConnected;
@@ -42,7 +44,7 @@ use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::config::{ComputerFleetConfig, Config};
+use crate::config::{ComputerFleetConfig, Config, Environment};
 
 pub(crate) mod agent_enrollment;
 pub(crate) mod agent_wake;
@@ -388,7 +390,10 @@ pub(crate) async fn operator(
     };
 
     // Fail startup on unresolvable addresses rather than at the first purchase.
-    ServiceDeployment.deployment()?;
+    let deployment = ServiceDeployment {
+        environment: config.environment,
+    };
+    deployment.deployment()?;
 
     let operator = ComputerOperator::start(
         PgComputerRepo::new(operator_pool(pool)),
@@ -399,7 +404,7 @@ pub(crate) async fn operator(
             PgTeamAgentsRepo::new(pool.clone()),
         ),
         SystemClock,
-        Arc::new(ServiceDeployment),
+        Arc::new(deployment),
     )
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
@@ -432,24 +437,31 @@ fn operator_pool(pool: &PgPool) -> PgPool {
 
 /// The deployment a computer joins: this service's own typed addresses,
 /// which local stacks override per fleet (`OVERRIDE_*`), resolved for each
-/// enrollment.
-pub struct ServiceDeployment;
+/// enrollment, in the service's configured environment.
+pub struct ServiceDeployment {
+    pub environment: Environment,
+}
 
 impl DeploymentSource for ServiceDeployment {
     fn deployment(&self) -> Result<Deployment, DeploymentUnavailable> {
-        resolve_deployment().map_err(|error| {
+        resolve_deployment(self.environment).map_err(|error| {
             tracing::error!(error = ?error, "could not resolve the computer deployment");
             DeploymentUnavailable
         })
     }
 }
 
-fn resolve_deployment() -> anyhow::Result<Deployment> {
+fn resolve_deployment(environment: Environment) -> anyhow::Result<Deployment> {
     use macro_service_urls::{
         AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
         TeammateRuntimeBucketUrl, TelemetryIntakeUrl,
     };
     Ok(Deployment {
+        environment: match environment {
+            Environment::Production => DeploymentEnvironment::Production,
+            Environment::Develop => DeploymentEnvironment::Develop,
+            Environment::Local => DeploymentEnvironment::Local,
+        },
         agent_harness_url: AgentHarnessServiceUrl::new()?.parse_url()?,
         document_storage_url: DocumentStorageServiceUrl::new()?.parse_url()?,
         app_url: AppServiceUrl::new()?.parse_url()?,
