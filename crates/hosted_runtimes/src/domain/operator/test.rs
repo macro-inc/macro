@@ -119,7 +119,10 @@ impl crate::domain::runtime_update::GuestRuntimeUpdate for FakeFleet {
         ));
         let mut from_version = None;
         for step in &self.runtime_progress {
-            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing(version) = step {
+            if let crate::domain::runtime_update::RuntimeUpdateProgress::Replacing {
+                from: version,
+            } = step
+            {
                 from_version = Some(version.clone());
             }
             progress.send(step.clone()).unwrap();
