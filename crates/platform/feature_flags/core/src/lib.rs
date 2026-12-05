@@ -3,6 +3,7 @@
 
 #[cfg(any(test, feature = "test-utils"))]
 pub mod fake;
+pub mod polling;
 
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;

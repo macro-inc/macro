@@ -408,6 +408,7 @@ members = [
   "crates/platform/agent_correlation/inbound",
   "crates/platform/agent_correlation/outbound",
   "crates/platform/broadcast",
+  "crates/platform/egress_guard",
   "crates/platform/feature_flags/core",
   "crates/platform/feature_flags/outbound",
   "crates/platform/genai_telemetry",
