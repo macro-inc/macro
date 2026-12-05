@@ -252,7 +252,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getGithubPullRequestChanges getGithubPullRequestChangesPatch getHarnessPairing getSelfHarness
       getInitiative entityMessageGetMessage entityMessageGetThread getProjectHandler
       getProjectUserAccessLevel getProjectPermissionsV2 getEmailFollowup getDocumentPermissionsV2
-      getWebhook whatsappAccount eventIcs getChannelJoinLink getCrmPipelineViewPositions
+      getWebhook whatsappAccount eventIcs mentionPreviews getChannelJoinLink getCrmPipelineViewPositions
       exportDocument streamEvents
       passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
       passwordsAgentCredentialRequest

@@ -82,7 +82,11 @@ export type {
 export type { Booking } from './entities/calendar/booking';
 export type { BookingLink } from './entities/calendar/booking-link';
 export type { Calendar } from './entities/calendar/calendar';
-export type { CalendarEvent } from './entities/calendar/event';
+export type {
+  CalendarEvent,
+  CalendarEventPreview,
+  PreviewEventOptions,
+} from './entities/calendar/event';
 export type { CalendarReplacement } from './entities/calendar/replacement';
 export { CallRecord } from './entities/calls/call-record';
 export { CallConnection, type JoinOptions } from './entities/calls/connection';
