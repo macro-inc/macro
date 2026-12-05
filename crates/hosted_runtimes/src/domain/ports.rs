@@ -81,6 +81,11 @@ pub trait FleetError: std::error::Error + Send + Sync + 'static {
     /// True when retrying the same request cannot succeed, such as a
     /// request the fleet rejected as invalid.
     fn is_permanent(&self) -> bool;
+    /// True when the instance exists but does not run now (hibernated,
+    /// paused or stopped), so a program can't be run in it.
+    fn is_not_running(&self) -> bool {
+        false
+    }
 }
 
 /// An effect waiting in the outbox.
