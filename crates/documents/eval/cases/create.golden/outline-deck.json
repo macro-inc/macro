@@ -1,0 +1,311 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setThemeColors",
+            "colors": [
+              {
+                "slot": "dk2",
+                "color": "12355B"
+              },
+              {
+                "slot": "accent1",
+                "color": "0F7B8A"
+              },
+              {
+                "slot": "accent2",
+                "color": "F29F05"
+              }
+            ]
+          },
+          {
+            "op": "setThemeFonts",
+            "major": "Georgia",
+            "minor": "Calibri"
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "New Travel & Expense Policy"
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 3,
+            "text": "Effective January 2027"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Why we're changing it",
+            "body": "Travel costs rose 18% last year\nApprovals were inconsistent across teams"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "What changes",
+            "body": "Daily meal cap of $75\nPre-approval required for any trip over $500\nReceipts due within 7 days"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "How to submit",
+            "body": "File your expense in the expense app\nAttach your receipts\nYour manager approves within 2 business days"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title Slide",
+            "title": "Questions?",
+            "body": "Ask the finance team in the #finance channel"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "DescribeEditOperations",
+      "input": {
+        "operations": [
+          "setBackground"
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setBackground",
+            "slide": 256,
+            "fill": {
+              "kind": "solid",
+              "color": "12355B"
+            }
+          },
+          {
+            "op": "setBackground",
+            "slide": 260,
+            "fill": {
+              "kind": "solid",
+              "color": "12355B"
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 2,
+            "props": {
+              "color": "FFFFFF",
+              "bold": true,
+              "size": 54
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "props": {
+              "color": "F29F05",
+              "size": 28
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 2,
+            "props": {
+              "color": "FFFFFF",
+              "bold": true,
+              "size": 54
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 3,
+            "props": {
+              "color": "F29F05",
+              "size": 28
+            }
+          },
+          {
+            "op": "addShape",
+            "slide": 256,
+            "shape": {
+              "kind": "shape",
+              "preset": "rect"
+            },
+            "x": 420,
+            "y": 276,
+            "w": 120,
+            "h": 4
+          },
+          {
+            "op": "addShape",
+            "slide": 260,
+            "shape": {
+              "kind": "shape",
+              "preset": "rect"
+            },
+            "x": 420,
+            "y": 276,
+            "w": 120,
+            "h": 4
+          },
+          {
+            "op": "addShape",
+            "slide": 2147483650,
+            "shape": {
+              "kind": "shape",
+              "preset": "rect"
+            },
+            "x": 0,
+            "y": 0,
+            "w": 14,
+            "h": 540
+          },
+          {
+            "op": "formatText",
+            "slide": 257,
+            "shape": 2,
+            "props": {
+              "color": "12355B",
+              "bold": true,
+              "size": 40
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 2,
+            "props": {
+              "color": "12355B",
+              "bold": true,
+              "size": 40
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 259,
+            "shape": 2,
+            "props": {
+              "color": "12355B",
+              "bold": true,
+              "size": 40
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 257,
+            "shape": 3,
+            "props": {
+              "size": 30
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 3,
+            "props": {
+              "size": 30
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 259,
+            "shape": 3,
+            "props": {
+              "size": 30
+            }
+          },
+          {
+            "op": "formatParagraphs",
+            "slide": 257,
+            "shape": 3,
+            "props": {
+              "spaceAfter": 16
+            }
+          },
+          {
+            "op": "formatParagraphs",
+            "slide": 258,
+            "shape": 3,
+            "props": {
+              "spaceAfter": 16
+            }
+          },
+          {
+            "op": "formatParagraphs",
+            "slide": 259,
+            "shape": 3,
+            "props": {
+              "spaceAfter": 16
+            }
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setTransform",
+            "slide": 256,
+            "shape": 4,
+            "y": 284
+          },
+          {
+            "op": "setTransform",
+            "slide": 260,
+            "shape": 4,
+            "y": 284
+          },
+          {
+            "op": "setTransform",
+            "slide": 256,
+            "shape": 3,
+            "y": 300
+          },
+          {
+            "op": "setTransform",
+            "slide": 260,
+            "shape": 3,
+            "y": 300
+          },
+          {
+            "op": "setFill",
+            "slide": 256,
+            "shape": 4,
+            "fill": {
+              "kind": "solid",
+              "color": "F29F05"
+            }
+          },
+          {
+            "op": "setFill",
+            "slide": 260,
+            "shape": 4,
+            "fill": {
+              "kind": "solid",
+              "color": "F29F05"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

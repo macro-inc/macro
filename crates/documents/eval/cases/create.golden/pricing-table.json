@@ -1,0 +1,240 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setSlideLayout",
+            "slide": 256,
+            "layout": "Title Only"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "deleteShape",
+            "slide": 256,
+            "shape": 3
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "Plans and pricing"
+          },
+          {
+            "op": "addShape",
+            "slide": 256,
+            "shape": {
+              "kind": "table",
+              "cells": [
+                [
+                  "Plan",
+                  "Price per month",
+                  "Seats"
+                ],
+                [
+                  "Basic",
+                  "$10",
+                  "1"
+                ],
+                [
+                  "Pro",
+                  "$25",
+                  "5"
+                ],
+                [
+                  "Team",
+                  "$60",
+                  "20"
+                ]
+              ]
+            },
+            "x": 66,
+            "y": 160,
+            "w": 828,
+            "h": 240
+          }
+        ]
+      }
+    },
+    {
+      "tool": "DescribeEditOperations",
+      "input": {
+        "operations": [
+          "formatCells"
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "formatCells",
+            "fields": "{\"slide\":256,\"shape\":3,\"from\":{\"row\":0,\"col\":0},\"to\":{\"row\":3,\"col\":2},\"anchor\":\"middle\"}"
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 0,
+              "col": 0
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 0,
+              "col": 1
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 0,
+              "col": 2
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 1,
+              "col": 0
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 1,
+              "col": 1
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 1,
+              "col": 2
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 2,
+              "col": 0
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 2,
+              "col": 1
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 2,
+              "col": 2
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 3,
+              "col": 0
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 3,
+              "col": 1
+            },
+            "props": {
+              "size": 24
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 256,
+            "shape": 3,
+            "cell": {
+              "row": 3,
+              "col": 2
+            },
+            "props": {
+              "size": 24
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
