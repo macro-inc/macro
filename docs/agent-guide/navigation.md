@@ -2463,13 +2463,19 @@ it directly, as the document's own Share dialog does, so when that would remove
 anyone Turn off link sharing asks first (`Keep link sharing` or `Turn off link
 sharing`) and names how many people on how many items. `Restrict access` asks
 to confirm (`Keep access` or `Restrict N items`), then removes everyone and
-turns off link and team sharing; access through a parent folder stays. Items
-you don't own, and items whose access could not be read, are named in a note
-and left out of every change. While the items' access is being read again the
-actions wait. A change ends in one line such as `Removed general from 2
-items.`, or names the items it could not change with `Try again`, which retries
-only what those items still have of the first change. The writes are the ones
-an item's own Share dialog makes, so that dialog shows the change at once.
+turns off link and team sharing; access through a parent folder stays. Removing a
+channel from a folder also removes it from everything in the folder, and a note
+says so when a selected folder has a channel. Items you don't own, and items
+whose access could not be read (or read again), are named in a note and left
+out of every change. The card reads the items' access again when it opens, and
+its actions wait while access is being read. A channel whose name couldn't be
+read has no Remove; Restrict removes it. A change ends in one line such as
+`Removed general from 2 items.`, or names the items it couldn't finish
+changing with `Try again`, which retries only what those items still have of
+the first change. Turning off a document's link still removes everyone added
+to it directly, so when people were added since, Try again asks first. The
+writes are the ones an item's own Share dialog makes, so that dialog shows the
+change at once.
 After any change, Cancel reads Close; Share, Close and Escape wait while a
 change is being sent.
 On short windows the card scrolls inside itself. Removing access is real; use

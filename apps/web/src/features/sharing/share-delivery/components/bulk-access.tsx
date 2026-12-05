@@ -5,6 +5,7 @@ import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
 import { isMobile } from '@core/mobile/isMobile';
 import UserCircle from '@icon/system/regular/user-circle.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
+import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -45,13 +46,15 @@ export function BulkAccess(props: {
   /** The share form is sending; nothing here starts until it settles. */
   locked: boolean;
   recipientLabel: (recipient: Recipient) => JSX.Element;
-  /** None while it is loading: a recipient is removed by name. */
+  /** None while it is loading or unknown: a recipient is removed by name. */
   recipientName: (recipient: Recipient) => string | undefined;
+  /** People trying again would remove beyond what was first confirmed. */
+  retrySweeps: number;
   onRun: (action: AccessAction) => void;
   onRetry: () => void;
 }) {
   const [confirming, setConfirming] = createSignal<
-    'link-off' | 'restrict' | undefined
+    'link-off' | 'restrict' | 'retry' | undefined
   >();
   const [scrollRef, setScrollRef] = createSignal<HTMLElement>();
   const applying = () => props.status.t === 'applying';
@@ -65,6 +68,10 @@ export function BulkAccess(props: {
   const turnOffLink = () => {
     if (props.summary.link.sweeps.items > 0) setConfirming('link-off');
     else run({ t: 'link-off' });
+  };
+  const retry = () => {
+    setConfirming(undefined);
+    props.onRetry();
   };
   const hasGeneral = () =>
     props.summary.link.applicable > 0 ||
@@ -102,24 +109,25 @@ export function BulkAccess(props: {
               </Match>
               <Match when={props.summary.recipients.length > 0}>
                 <ul class="grid gap-3" aria-label="People with access">
-                  <For each={props.summary.recipients}>
+                  {/* Keyed by recipient, so a row and its focus survive a refresh. */}
+                  <Key each={props.summary.recipients} by="key">
                     {(summary) => (
                       <RecipientRow
-                        summary={summary}
+                        summary={summary()}
                         total={total()}
-                        label={props.recipientLabel(summary.recipient)}
-                        name={props.recipientName(summary.recipient)}
+                        label={props.recipientLabel(summary().recipient)}
+                        name={props.recipientName(summary().recipient)}
                         disabled={disabled()}
                         onRemove={(name) =>
                           run({
                             t: 'remove',
-                            recipient: summary.recipient,
+                            recipient: summary().recipient,
                             name,
                           })
                         }
                       />
                     )}
-                  </For>
+                  </Key>
                 </ul>
               </Match>
               <Match when={props.summary.loaded > 0}>
@@ -228,8 +236,14 @@ export function BulkAccess(props: {
 
           <AccessStatus
             status={props.status}
-            onRetry={props.onRetry}
             disabled={disabled()}
+            confirmingRetry={confirming() === 'retry'}
+            retrySweeps={props.retrySweeps}
+            onRetry={() =>
+              props.retrySweeps > 0 ? setConfirming('retry') : retry()
+            }
+            onKeep={() => setConfirming(undefined)}
+            onConfirmRetry={retry}
           />
         </section>
       </div>
@@ -349,7 +363,11 @@ function SettingRow(props: {
 function AccessNotices(props: { summary: AccessSummary }) {
   return (
     <Show
-      when={props.summary.locked.length > 0 || props.summary.failed.length > 0}
+      when={
+        props.summary.locked.length > 0 ||
+        props.summary.failed.length > 0 ||
+        props.summary.channelFolders > 0
+      }
     >
       <ul class="grid gap-1 text-ink-muted">
         <Show when={props.summary.locked.length > 0}>
@@ -365,6 +383,12 @@ function AccessNotices(props: { summary: AccessSummary }) {
             {props.summary.failed.length === 1 ? 'it is' : 'they are'} left out.
           </li>
         </Show>
+        <Show when={props.summary.channelFolders > 0}>
+          <li>
+            Removing a channel from a folder also removes it from everything in
+            the folder.
+          </li>
+        </Show>
       </ul>
     </Show>
   );
@@ -372,8 +396,12 @@ function AccessNotices(props: { summary: AccessSummary }) {
 
 function AccessStatus(props: {
   status: BulkAccessStatus;
-  onRetry: () => void;
   disabled: boolean;
+  confirmingRetry: boolean;
+  retrySweeps: number;
+  onRetry: () => void;
+  onKeep: () => void;
+  onConfirmRetry: () => void;
 }) {
   return (
     <div role="status" class="empty:hidden">
@@ -383,21 +411,39 @@ function AccessStatus(props: {
           <p class="text-ink-muted">Changing access…</p>
         ))
         .with({ t: 'done' }, ({ outcome }) => (
-          <div class="flex items-center justify-between gap-3 border-t border-edge-muted pt-4">
-            <p
-              class={outcome.failed.length > 0 ? 'text-ink' : 'text-ink-muted'}
-            >
-              {outcomeText(outcome)}
-            </p>
-            <Show when={outcome.failed.length > 0}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={props.disabled}
-                onClick={() => props.onRetry()}
+          <div class="grid gap-3 border-t border-edge-muted pt-4">
+            <div class="flex items-center justify-between gap-3">
+              <p
+                class={
+                  outcome.failed.length > 0 ? 'text-ink' : 'text-ink-muted'
+                }
               >
-                Try again
-              </Button>
+                {outcomeText(outcome)}
+              </p>
+              <Show when={outcome.failed.length > 0 && !props.confirmingRetry}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={props.disabled}
+                  onClick={() => props.onRetry()}
+                >
+                  Try again
+                </Button>
+              </Show>
+            </div>
+            <Show when={outcome.failed.length > 0 && props.confirmingRetry}>
+              <ConfirmAction
+                label="Confirm trying again"
+                keep="Don't try again"
+                confirm="Try again"
+                disabled={props.disabled}
+                onKeep={() => props.onKeep()}
+                onConfirm={() => props.onConfirmRetry()}
+              >
+                Try again? Turning off a document's link now also removes{' '}
+                {peopleCount(props.retrySweeps)} added to it since the first
+                try.
+              </ConfirmAction>
             </Show>
           </div>
         ))
@@ -464,8 +510,9 @@ function outcomeText(outcome: AccessOutcome): string {
   const refused = outcome.failed.some(
     ({ error }) => error.kind === 'not-allowed'
   );
+  // A failed item may have changed in part: one of its requests can succeed.
   return [
-    `Couldn't change ${outcome.failed.length} of ${outcome.attempted} items: ${names}.`,
+    `Couldn't finish changing ${outcome.failed.length} of ${outcome.attempted} items: ${names}.`,
     refused ? 'Only their owner can change who has them.' : '',
   ]
     .filter(Boolean)

@@ -78,25 +78,26 @@ export function BulkShare(props: {
         recipient.t === 'channel' ? [recipient.id] : []
       )
   );
-  // None while a channel's name is still loading, so it can't be removed unnamed.
+  // A channel is removed by name: one whose name is loading or couldn't be
+  // read has none, so its row can't be told apart from another and Restrict
+  // or the item's own dialog removes it instead.
   const accessRecipientName = (recipient: Recipient): string | undefined =>
     match(recipient)
-      .with({ t: 'channel' }, ({ id }) => {
-        const { labels, settled } = channels();
-        const name = labels.get(id)?.name;
-        if (name) return name;
-        return settled ? 'Conversation' : undefined;
-      })
+      .with({ t: 'channel' }, ({ id }) => channels().labels.get(id)?.name)
       .with(
         { t: 'person' },
         ({ id }) => getDisplayName(tryMacroId(id)) || 'Unknown person'
       )
       .exhaustive();
+  const channelLabel = (id: string): string | undefined => {
+    const { labels, settled } = channels();
+    return labels.get(id)?.name ?? (settled ? 'Conversation' : undefined);
+  };
   const accessRecipientLabel = (recipient: Recipient) =>
     match(recipient)
       .with({ t: 'channel' }, ({ id }) => (
         <ChannelRecipientLabel
-          name={accessRecipientName(recipient)}
+          name={channelLabel(id)}
           direct={channels().labels.get(id)?.direct ?? false}
         />
       ))
@@ -147,6 +148,7 @@ export function BulkShare(props: {
           locked={form.locked()}
           recipientLabel={accessRecipientLabel}
           recipientName={accessRecipientName}
+          retrySweeps={access.retrySweeps()}
           onRun={(action) => fireAndForget(access.run(action), 'bulk-share')}
           onRetry={() => fireAndForget(access.retry(), 'bulk-share')}
         />
@@ -163,9 +165,9 @@ function useBulkAccess(
   viewerId: Accessor<string | undefined>
 ): BulkAccessState {
   return createBulkAccess(useItemAccess(targets, viewerId), {
+    apply: applyItemAccessChange,
     // The active span does not survive an `await`: each call that sends
     // requests runs inside it and starts them before its first `await`.
-    apply: (change, span) => span.run(() => applyItemAccessChange(change)),
     refresh: async (items, span) => {
       await cancelItemAccessReads(items);
       await span.run(() => reloadItemAccess(items));

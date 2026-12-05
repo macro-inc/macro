@@ -11,6 +11,7 @@ import {
   planAccessRetry,
   readItemAccess,
   recipientKey,
+  retrySweepsAdded,
   summarizeAccess,
   summarizeAccessChange,
 } from './bulk-access';
@@ -251,6 +252,16 @@ describe('summarizeAccess', () => {
     expect(summary.link.sweeps).toEqual({ items: 2, people: 2 });
   });
 
+  it('counts folders whose channels reach everything inside them', () => {
+    const summary = summarizeAccess([
+      loaded('f', { channels: channels(['c1', 'view']) }, 'project'),
+      loaded('g', {}, 'project'),
+      loaded('d', { channels: channels(['c1', 'view']) }),
+    ]);
+
+    expect(summary.channelFolders).toBe(1);
+  });
+
   it('reports items still loading, unreadable or unsupported', () => {
     const summary = summarizeAccess([
       { kind: 'document', id: 'a', name: 'a', state: { t: 'loading' } },
@@ -440,5 +451,54 @@ describe('summarizeAccessChange', () => {
     expect(retry.attempted).toBe(4);
     expect(retry.changed.map(({ name }) => name)).toEqual(['a', 'd', 'b']);
     expect(retry.failed.map(({ change }) => change.name)).toEqual(['c']);
+  });
+
+  it('says whom retrying a document link change removes beyond the first plan', () => {
+    const guest = 'macro|guest@example.com';
+    const added = 'macro|added@example.com';
+    const linkOff = { t: 'link-off' } as const;
+    const first = summarizeAccessChange(linkOff, [
+      {
+        change: {
+          ...change('a'),
+          channels: [],
+          people: [guest],
+          linkOff: true,
+        },
+        result: err({ kind: 'failed' }),
+      },
+      {
+        change: {
+          ...change('b'),
+          item: { kind: 'chat', id: 'b' },
+          channels: [],
+          linkOff: true,
+        },
+        result: err({ kind: 'failed' }),
+      },
+    ]);
+    // Since the first attempt, `a` gained a person, whom its link change
+    // removes too. `b` is a chat: its link change removes no one.
+    const items = [
+      loaded('a', {
+        link: 'PUBLIC',
+        people: channels([guest, 'view'], [added, 'edit']),
+      }),
+      loaded(
+        'b',
+        { link: 'PUBLIC', people: channels([added, 'view']) },
+        'chat'
+      ),
+    ] satisfies AccessItem[];
+
+    const [retryA] = planAccessRetry(items, first);
+    expect(retryA?.people).toEqual([guest, added]);
+    expect(retrySweepsAdded(items, first)).toBe(1);
+
+    const retry = foldAccessRetry(first, [
+      ...(retryA ? [{ change: retryA, result: ok(undefined) }] : []),
+    ]);
+    const folded = retry.changed.find(({ name }) => name === 'a');
+    expect(folded?.people).toEqual([guest, added]);
   });
 });

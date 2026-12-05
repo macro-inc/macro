@@ -181,8 +181,8 @@ The `Current access` card's Remove, Turn off, `Restrict N items`, and
 
 | Span | What it measures |
 | --- | --- |
-| `share.bulk_access` | One change across the selected items. Records `share.action` (`remove`, `link-off`, `team-off`, `restrict`), `entity.ids`, `share.items`, `share.retry`, `share.changed`, and `share.failed`. |
-| `share.bulk_access.item` | One item's writes: one policy request for its channels, link, and team access (an `entity.update_share_policy` span for documents, folders, chats, email threads, and calls) and one grant request per person, except on a document whose link turns off, where the policy request removes them. Records `entity.id`, `entity.type`, `share.channels`, `share.people` (everyone losing direct access), `share.link_off`, and `share.team_off`; marked failed with the error kind. |
+| `share.bulk_access` | One change across the selected items, as a `beginInteraction` root. Records `share.action` (`remove`, `link-off`, `team-off`, `restrict`), `entity.ids`, `share.items`, `share.retry`, `share.changed`, and `share.failed`. |
+| `share.bulk_access.item` | One item's writes: one policy request for its channels, link, and team access, with further requests for every 100 channels past the first 100 (an `entity.update_share_policy` span for documents, folders, chats, email threads, and calls) and one grant request per person, except on a document whose link turns off, where the policy request removes them. Records `entity.id`, `entity.type`, `share.channels`, `share.people` (everyone losing direct access), `share.link_off`, and `share.team_off`; marked failed with the error kind. |
 | `share.bulk_access.refresh` | Cancelling reads that started before the writes, reading the items' access again, then refreshing open Share buttons, so the card and each item's Share dialog show the result. |
 
 With bearer-token auth, each request waits for a token first and lands in a

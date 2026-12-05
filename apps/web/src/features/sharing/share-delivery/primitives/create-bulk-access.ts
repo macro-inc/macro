@@ -1,4 +1,5 @@
-import { type Span, Telemetry } from '@macro-inc/observability';
+import { beginInteraction } from '@app/observability/flow';
+import type { Span } from '@macro-inc/observability';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { BulkAccessContext } from '../context/share-delivery-context';
@@ -13,6 +14,7 @@ import {
   type ItemAccessChange,
   planAccessChange,
   planAccessRetry,
+  retrySweepsAdded,
   summarizeAccess,
   summarizeAccessChange,
 } from '../core/bulk-access';
@@ -25,6 +27,8 @@ export type BulkAccess = {
   readonly run: (action: AccessAction) => Promise<AccessOutcome | undefined>;
   /** Runs the last action again on the items it failed on. */
   readonly retry: () => Promise<AccessOutcome | undefined>;
+  /** People trying again would remove that the first attempt did not set out to. */
+  readonly retrySweeps: Accessor<number>;
 };
 
 export function createBulkAccess(
@@ -34,6 +38,11 @@ export function createBulkAccess(
   const [status, setStatus] = createSignal<BulkAccessStatus>({ t: 'idle' });
   const [changed, setChanged] = createSignal(false);
   const summary = createMemo(() => summarizeAccess(items()));
+  const retrySweeps = createMemo(() => {
+    const current = status();
+    if (current.t !== 'done' || current.outcome.failed.length === 0) return 0;
+    return retrySweepsAdded(items(), current.outcome);
+  });
 
   function applyChange(change: ItemAccessChange, parent: Span) {
     return parent.span(
@@ -64,7 +73,7 @@ export function createBulkAccess(
       : planAccessChange(items(), action);
     if (plan.length === 0 && !previous) return undefined;
 
-    return Telemetry.span('share.bulk_access', async (span) => {
+    const send = async (span: Span): Promise<AccessOutcome> => {
       span.setAttr('share.action', action.t);
       span.setAttr(
         'entity.ids',
@@ -91,13 +100,25 @@ export function createBulkAccess(
       );
       setStatus({ t: 'done', outcome });
       return outcome;
-    });
+    };
+
+    // One trace from the click through every item's writes and the refresh.
+    const interaction = beginInteraction('share.bulk_access');
+    try {
+      return await interaction.span.run(() => send(interaction.span));
+    } catch (error) {
+      interaction.span.error(error);
+      throw error;
+    } finally {
+      interaction.end();
+    }
   }
 
   return {
     summary,
     status,
     changed,
+    retrySweeps,
     run: (action) => attempt(action, undefined),
     retry: () =>
       match(status())

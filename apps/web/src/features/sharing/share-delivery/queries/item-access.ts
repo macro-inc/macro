@@ -1,11 +1,13 @@
 import type { ShareItemType } from '@core/component/TopBar/linkShare';
 import type { ResultError } from '@core/util/result';
 import { throwOnErr } from '@core/util/result';
+import type { Span } from '@macro-inc/observability';
 import { accessRequestKeys } from '@queries/access-requests/keys';
 import { accessRequestsClient } from '@queries/access-requests/requests';
 import { updateAgentSessionSharePermissions } from '@queries/agent-session/share-permissions';
 import { setCallRecordTeamShareCache } from '@queries/call/call';
 import { queryClient } from '@queries/client';
+import { queryReadyGate } from '@queries/gate';
 import {
   shareChannelNamesQueryOptions,
   sharePermissionsQueryOptions,
@@ -72,13 +74,17 @@ function directAccessEntity(item: ShareItemRef): ShareEntity | undefined {
   return entityType && { entityType, entityId: item.id };
 }
 
-/** The people granted `target` directly; the access-requests rows read the same cache. */
+/**
+ * The people granted `target` directly; the access-requests rows read the same
+ * cache. The card reads it again when it opens, since it acts on what it shows.
+ */
 function directAccessQueryOptions(target: ShareEntity) {
   return {
     queryKey: accessRequestKeys.entity(target.entityType, target.entityId)._ctx
       .grants.queryKey,
     queryFn: () => throwOnErr(() => accessRequestsClient.grants(target)),
     throwOnError: false,
+    refetchOnMount: 'always' as const,
   };
 }
 
@@ -86,6 +92,7 @@ function policyQueryOptions(item: ShareItemRef, type: ShareItemType) {
   return {
     ...sharePermissionsQueryOptions(item.id, type),
     throwOnError: false,
+    refetchOnMount: 'always' as const,
   };
 }
 
@@ -140,7 +147,14 @@ export function useItemAccess(
         if (!target.owned) return { t: 'not-owner' };
         if (!policy) return { t: 'failed' };
         if (policy.isPending || grant?.isPending) return { t: 'loading' };
-        // A failed read again keeps what was read before.
+        // The card acts on what it shows: access it couldn't read again may
+        // have changed since, so the item is left out rather than acted on.
+        if (
+          !queryReadyGate(policy) ||
+          policy.isRefetchError ||
+          (grant && (!queryReadyGate(grant) || grant.isRefetchError))
+        )
+          return { t: 'failed' };
         const read: SharePolicyRead | null | undefined = policy.data;
         const granted = grant?.data;
         if (read === undefined || (grant && granted === undefined))
@@ -196,22 +210,47 @@ const POLICY_CLIENTS = {
   foreign: undefined,
 } satisfies Record<ShareKind, PolicyClient | undefined>;
 
-/** One request for the channels, link and team parts of a change; none when it has none. */
-function policyRequest(
+// The database and form services refuse more channel changes in one request.
+const MAX_CHANNEL_CHANGES_PER_REQUEST = 100;
+
+/**
+ * The requests for the channels, link and team parts of a change, none when
+ * it has none: the first turns settings off, and channels go 100 at a time.
+ */
+function policyRequests(
   change: ItemAccessChange
-): UpdateSharePermissionRequestV2 | undefined {
-  if (change.channels.length === 0 && !change.linkOff && !change.teamOff)
-    return undefined;
-  return {
-    ...(change.channels.length > 0 && {
-      channelSharePermissions: change.channels.map((channelId) => ({
-        operation: 'remove' as const,
-        channelId,
-      })),
-    }),
+): readonly UpdateSharePermissionRequestV2[] {
+  const batches: (readonly string[])[] = [];
+  for (
+    let start = 0;
+    start < change.channels.length;
+    start += MAX_CHANNEL_CHANGES_PER_REQUEST
+  )
+    batches.push(
+      change.channels.slice(start, start + MAX_CHANNEL_CHANGES_PER_REQUEST)
+    );
+  const [first = [], ...rest] = batches;
+  const settings: UpdateSharePermissionRequestV2 = {
     // Null turns a setting off; leaving it out keeps it.
     ...(change.linkOff && { linkShare: null, linkShareAccessLevel: null }),
     ...(change.teamOff && { teamShareAccessLevel: null }),
+  };
+  const requests = [
+    { ...settings, ...channelRemovals(first) },
+    ...rest.map(channelRemovals),
+  ];
+  return requests.filter((request) => Object.keys(request).length > 0);
+}
+
+function channelRemovals(
+  channelIds: readonly string[]
+): UpdateSharePermissionRequestV2 {
+  if (channelIds.length === 0) return {};
+  return {
+    channelSharePermissions: channelIds.map((channelId) => ({
+      operation: 'remove' as const,
+      channelId,
+    })),
   };
 }
 
@@ -240,24 +279,43 @@ function write(run: Write): ResultAsync<void, AccessChangeError> {
 
 const NOTHING_TO_WRITE = ok<void, AccessChangeError>(undefined);
 
-/** Applies one item's change: its policy in one request, each person's grant in one. */
+/** Sends policy requests one after another, stopping at the first that fails. */
+async function writePolicy(
+  client: PolicyClient,
+  id: string,
+  requests: readonly UpdateSharePermissionRequestV2[],
+  span: Span
+): Promise<Result<void, AccessChangeError>> {
+  for (const request of requests) {
+    // The active span does not survive an `await`: enter it for each request.
+    const result = await span.run(() => write(() => client(id, request)));
+    if (result.isErr()) return result;
+  }
+  return NOTHING_TO_WRITE;
+}
+
+/**
+ * Applies one item's change: its policy (one request, or one per 100
+ * channels) and each person's grant in its own request, all under `span`.
+ */
 export async function applyItemAccessChange(
-  change: ItemAccessChange
+  change: ItemAccessChange,
+  span: Span
 ): Promise<Result<void, AccessChangeError>> {
   const { item } = change;
-  const request = policyRequest(change);
+  const requests = policyRequests(change);
   const client: PolicyClient | undefined = POLICY_CLIENTS[item.kind];
   const entity = directAccessEntity(item);
-  if ((request && !client) || (change.people.length > 0 && !entity))
+  if ((requests.length > 0 && !client) || (change.people.length > 0 && !entity))
     return err({ kind: 'failed' });
 
   const [policy, ...grants] = await Promise.all([
-    request && client
-      ? write(() => client(item.id, request))
-      : NOTHING_TO_WRITE,
+    client ? writePolicy(client, item.id, requests, span) : NOTHING_TO_WRITE,
     ...(entity
       ? directRemovals(change).map((userId) =>
-          write(() => accessRequestsClient.setGrant(entity, userId, null))
+          span.run(() =>
+            write(() => accessRequestsClient.setGrant(entity, userId, null))
+          )
         )
       : []),
   ]);
