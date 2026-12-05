@@ -6,6 +6,7 @@
  * cached per slide.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type { DeckOutline, TextLayoutInfo } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -44,6 +45,9 @@ import {
 type Prepared =
   | { kind: 'flat'; bitmap: ImageBitmap }
   | { kind: 'layered'; timeline: Timeline; bitmaps: ImageBitmap[] };
+
+/** Slide show renders run only when the prepared-slide cache misses. */
+const SHOW_RENDER: RenderTrace = { purpose: 'show', cache: 'miss' };
 
 /** A slide put on screen in one of the two slots. */
 interface Mounted {
@@ -145,7 +149,10 @@ export function ShowCanvas(props: {
         const slide = props.deck.slides[i];
         const renderSpan = props.engine.renderSpan;
         if (!layers || !renderSpan || !slide?.animations?.length)
-          return { kind: 'flat', bitmap: await props.engine.render(i, width) };
+          return {
+            kind: 'flat',
+            bitmap: await props.engine.render(i, width, SHOW_RENDER),
+          };
         const boxes = new Map<number, Rect[]>();
         const built = new Set(
           slide.animations
@@ -159,7 +166,7 @@ export function ShowCanvas(props: {
         const timeline = buildTimeline(slide, boxes);
         const bitmaps = await Promise.all(
           timeline.layers.map((l) =>
-            renderSpan(i, width, l.start, l.end, l.backdrop)
+            renderSpan(i, width, l.start, l.end, l.backdrop, SHOW_RENDER)
           )
         );
         return { kind: 'layered', timeline, bitmaps };
