@@ -2,6 +2,7 @@
 use macro_env::Environment;
 
 #[cfg(test)]
+#[path = "config/test.rs"]
 mod test;
 
 #[derive(macro_config::MacroConfig)]
