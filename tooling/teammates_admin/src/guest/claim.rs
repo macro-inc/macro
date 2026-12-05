@@ -4,6 +4,8 @@
 //! and revokes any earlier credential of that generation, so a daemon that
 //! lost its credential (say, between the answer and the write) claims again.
 
+use std::time::Duration;
+
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +18,10 @@ pub(crate) enum ClaimError {
     /// 401: the harness doesn't know the secret.
     #[error("the harness refused the enrollment's secret")]
     Refused,
+    /// 503: the computer's enrollment is busy (an operator holds its lock,
+    /// as around first boot): ask again after `retry_after`, when given.
+    #[error("the computer's enrollment is busy")]
+    Busy { retry_after: Option<Duration> },
     /// 410: the computer has a newer enrollment than this one.
     #[error("the enrollment is older than the computer's")]
     Stale,
@@ -31,6 +37,7 @@ impl ClaimError {
     fn kind(&self) -> &'static str {
         match self {
             Self::Refused => "refused",
+            Self::Busy { .. } => "busy",
             Self::Stale => "stale",
             Self::Unexpected(_) => "unexpected",
             Self::Internal(_) => "failed",
@@ -101,6 +108,16 @@ async fn send(
         StatusCode::OK => {}
         StatusCode::UNAUTHORIZED => return Err(ClaimError::Refused),
         StatusCode::GONE => return Err(ClaimError::Stale),
+        StatusCode::SERVICE_UNAVAILABLE => {
+            // Delay-seconds; the harness sends no HTTP date.
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse().ok())
+                .map(Duration::from_secs);
+            return Err(ClaimError::Busy { retry_after });
+        }
         status => return Err(ClaimError::Unexpected(status)),
     }
     let answer: ClaimAnswer = response

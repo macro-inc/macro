@@ -245,6 +245,16 @@ fn backoff_doubles_to_its_cap_with_jitter_in_the_upper_half() {
     assert_eq!(backoff.delay(6, 1.0), Duration::from_secs(60));
     assert_eq!(backoff.delay(6, 0.0), Duration::from_secs(30));
     assert_eq!(backoff.delay(u32::MAX, 1.0), Duration::from_secs(60));
+    // A harness that says when to ask again is asked then, at most the cap.
+    assert_eq!(
+        backoff.retry_after(Some(Duration::from_secs(2))),
+        Duration::from_secs(2)
+    );
+    assert_eq!(
+        backoff.retry_after(Some(Duration::from_secs(600))),
+        Duration::from_secs(60)
+    );
+    assert_eq!(backoff.retry_after(None), Duration::from_secs(1));
 }
 
 #[test]
@@ -330,6 +340,7 @@ const ISSUED: [&str; 2] = [CREDENTIAL, NEWER_CREDENTIAL];
 struct FakeHarness {
     seen: mpsc::UnboundedSender<Seen>,
     claims: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    answered_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
     connections: std::sync::Arc<std::sync::atomic::AtomicU32>,
     /// Replace the second connection (4409).
     replace_second: std::sync::Arc<tokio::sync::Notify>,
@@ -349,6 +360,13 @@ async fn fake_claim(
     axum::Json(body): axum::Json<serde_json::Value>,
 ) -> Response {
     harness.seen.send(Seen::Claim { computer, body }).unwrap();
+    // The first claim finds the enrollment locked, as around first boot.
+    if !harness
+        .answered_busy
+        .swap(true, std::sync::atomic::Ordering::SeqCst)
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, [("retry-after", "2")]).into_response();
+    }
     let claim = harness
         .claims
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -429,6 +447,7 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
     let harness = FakeHarness {
         seen,
         claims: Default::default(),
+        answered_busy: Default::default(),
         connections: Default::default(),
         replace_second: Default::default(),
     };
@@ -485,8 +504,18 @@ async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_
         }
     };
 
+    // Busy (503, Retry-After 2 s): it asks again after the wait, at most
+    // the cap (50 ms here), with the same body.
     let Seen::Claim { computer, body } = next().await else {
         panic!("the guest did not claim first");
+    };
+    assert_eq!(computer, COMPUTER);
+    assert_eq!(
+        body,
+        serde_json::json!({ "generation": 7, "secret": SECRET })
+    );
+    let Seen::Claim { computer, body } = next().await else {
+        panic!("the guest did not ask again after a busy claim");
     };
     assert_eq!(computer, COMPUTER);
     assert_eq!(

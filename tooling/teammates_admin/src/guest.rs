@@ -115,6 +115,12 @@ impl Backoff {
         full / 2 + (full / 2).mul_f64(jitter.clamp(0.0, 1.0))
     }
 
+    /// The wait before asking again a harness that said when to: what it
+    /// said (else the first wait), at most the cap.
+    pub fn retry_after(&self, said: Option<Duration>) -> Duration {
+        said.unwrap_or(self.first).min(self.cap)
+    }
+
     fn jittered(&self, attempt: u32) -> Duration {
         self.delay(attempt, rand::random::<f64>())
     }
@@ -154,6 +160,8 @@ pub(crate) fn next_step(
 enum RoundEnd {
     /// Nothing to dial with yet, or the claim was refused.
     Waiting,
+    /// The harness asked for the claim again after this long: not a failure.
+    ClaimBusy(Duration),
     /// A connection, and whether it got as far as its hello.
     Connection { established: bool, end: SessionEnd },
 }
@@ -221,6 +229,13 @@ impl Daemon {
                 round = self.round(revoked, attempt) => round,
             };
             let delay = match round {
+                Ok(RoundEnd::ClaimBusy(delay)) => {
+                    tokio::select! {
+                        () = cancel.cancelled() => return,
+                        () = tokio::time::sleep(delay) => {}
+                    }
+                    continue;
+                }
                 Ok(RoundEnd::Waiting) => self.timing.backoff.jittered(attempt),
                 Ok(RoundEnd::Connection { established, end }) => {
                     if established {
@@ -262,6 +277,11 @@ impl Daemon {
                     };
                     self.state.store(&stored)?;
                     stored
+                }
+                Err(claim::ClaimError::Busy { retry_after }) => {
+                    return Ok(RoundEnd::ClaimBusy(
+                        self.timing.backoff.retry_after(retry_after),
+                    ));
                 }
                 // The span says why; an enrollment that can't be claimed
                 // waits for a newer one.
