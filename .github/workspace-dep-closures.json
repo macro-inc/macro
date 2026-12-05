@@ -7446,8 +7446,7 @@
       "crates/workspace_hack"
     ],
     "computer_id": [
-      "crates/types/computer_id",
-      "crates/workspace_hack"
+      "crates/types/computer_id"
     ],
     "computer_screen_core": [
       "crates/agents/computer_screen/core",
@@ -7467,8 +7466,7 @@
       "crates/workspace_hack"
     ],
     "computer_types": [
-      "crates/types/computer_types",
-      "crates/workspace_hack"
+      "crates/types/computer_types"
     ],
     "computer_wake_client": [
       "crates/clients/computer_wake_client",
@@ -17345,8 +17343,7 @@
       "crates/workspace_hack"
     ],
     "pairing_id": [
-      "crates/types/pairing_id",
-      "crates/workspace_hack"
+      "crates/types/pairing_id"
     ],
     "password_events": [
       "crates/accounts/password_events",
@@ -22413,8 +22410,7 @@
       "tooling/teammate_dm_backfill"
     ],
     "teammate_guest_protocol": [
-      "crates/agents/teammate_guest_protocol",
-      "crates/workspace_hack"
+      "crates/agents/teammate_guest_protocol"
     ],
     "teammate_work_log_core": [
       "crates/agents/teammate_work_log/core",
@@ -22445,6 +22441,7 @@
       "crates/agents/teammate_guest_protocol",
       "crates/agents/teammates_control/core",
       "crates/clients/computer_wake_client",
+      "crates/clients/firecracker_host_api",
       "crates/email/email_utils",
       "crates/email/email_validator",
       "crates/entities/entity_access/core",
@@ -22459,6 +22456,7 @@
       "crates/platform/macro_event_broker/core",
       "crates/platform/macro_event_topics",
       "crates/platform/macro_tower_layers",
+      "crates/platform/pinned_tls",
       "crates/platform/remote_env_var",
       "crates/service_urls/service_urls",
       "crates/types/agent_attribution",
