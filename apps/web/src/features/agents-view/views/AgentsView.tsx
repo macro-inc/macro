@@ -791,7 +791,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
                               <div class="body">
                                 {/* Integrations shows its own copy. */}
                                 <Show when={page() !== 'connections'}>
-                                  <ConnectorsOutageBanner class="mx-4 mt-3 shrink-0" />
+                                  <ConnectorsOutageBanner
+                                    dismissible
+                                    class="mx-4 mt-3 shrink-0"
+                                  />
                                 </Show>
                                 <Suspense fallback={<LoadingComposer />}>
                                   <Switch>
