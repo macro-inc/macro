@@ -1,6 +1,6 @@
 import type { CreateFolderDropTarget } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
-import ArrowUpIcon from '@icon/system/regular/arrow-up.svg';
+import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -55,7 +55,7 @@ function DropSegment(props: {
 /**
  * Interactive Finder/Google Drive breadcrumb bar: every ancestor segment
  * accepts drag-and-drop moves up the hierarchy, deep trails collapse middle
- * segments into an accessible overflow dropdown, and an Up button steps up
+ * segments into an accessible overflow dropdown, and a Back button steps up
  * one level.
  */
 export function RedesignBreadcrumbs(props: {
@@ -66,6 +66,10 @@ export function RedesignBreadcrumbs(props: {
   trailingMenu?: JSX.Element;
 }) {
   const collapsed = () => collapseBreadcrumbs(props.segments, 4);
+  const upLabel = () =>
+    props.parentLabel
+      ? t('drive.backToParent', { name: props.parentLabel })
+      : t('drive.goToParentFolder');
 
   return (
     <nav
@@ -74,23 +78,20 @@ export function RedesignBreadcrumbs(props: {
     >
       <Show when={props.onNavigateUp}>
         {(onUp) => (
+          // SplitBackButton's control and caret; it goes up a level, not
+          // back through the pane's history, so it keeps its own action.
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={
-              props.parentLabel
-                ? t('drive.backToParent', { name: props.parentLabel })
-                : t('drive.goToParentFolder')
-            }
-            tooltip={
-              props.parentLabel
-                ? t('drive.backToParent', { name: props.parentLabel })
-                : t('drive.goToParentFolder')
-            }
-            class="mr-0.5 shrink-0 text-ink-muted hover:text-ink"
+            aria-label={upLabel()}
+            tooltip={upLabel()}
+            class="mr-0.5 shrink-0 p-1 touch:active:bg-transparent"
             onClick={onUp()}
           >
-            <ArrowUpIcon class="size-3.5" aria-hidden="true" />
+            <CaretLeftIcon
+              class="size-3.5 touch:size-6 shrink-0 pointer-events-none"
+              aria-hidden="true"
+            />
           </Button>
         )}
       </Show>

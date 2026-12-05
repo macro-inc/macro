@@ -10,6 +10,7 @@ import { createFolderDropTargets } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
@@ -31,6 +32,7 @@ import {
 } from '../../components/redesign/redesign-breadcrumbs';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import type { DriveRootBrowseMode } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { DRIVE_SORT_OPTIONS, type DriveSort } from '../../core/types';
@@ -43,7 +45,11 @@ import {
 import { DriveDesktopFilterBar } from './drive-filter-bar';
 
 /** What the header gives up, in order, when its actions would overflow it. */
-const HEADER_COLLAPSE_ORDER = ['viewOptions', 'rootTabs'] as const;
+const HEADER_COLLAPSE_ORDER = [
+  'shareLabel',
+  'viewOptions',
+  'rootTabs',
+] as const;
 
 export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;
@@ -59,9 +65,10 @@ export function DriveRedesignHeader(props: {
 
   let focusSearchFn: (() => void) | undefined;
   let openFilterFn: (() => boolean) | undefined;
-  // A narrow pane (the desktop window has no minimum width) hides List, Grid
-  // and Sort, then the Browse and All files tabs, rather than push New and
-  // Search past the header's edge. Each comes back once there is room.
+  // A narrow pane (the desktop window has no minimum width) drops Share's
+  // label, then hides List, Grid and Sort, then the Browse and All files tabs,
+  // rather than push New, Search and Share past the header's edge. Each comes
+  // back once there is room.
   const [headerActions, setHeaderActions] = createSignal<HTMLDivElement>();
   const collapsed = createLabelCollapse(
     headerActions,
@@ -107,6 +114,12 @@ export function DriveRedesignHeader(props: {
     if (!id) return [];
     return folderAncestors(sidebar.folders(), id);
   });
+
+  // A folder still being created has no id the server knows to share.
+  const shareableFolder = () => {
+    const folder = activeFolder();
+    return folder && !isOptimisticFolderId(folder.id) ? folder : undefined;
+  };
 
   const parentFolder = createMemo(() => {
     const chain = ancestors();
@@ -435,6 +448,26 @@ export function DriveRedesignHeader(props: {
             focusSearchFn = focus;
           }}
         />
+
+        {/* No Cmd+S: a document open beside the list binds it in this pane. */}
+        <Show when={shareableFolder()}>
+          {(folder) => (
+            <div
+              class="group/header-labels contents"
+              data-labels-hidden={collapsed('shareLabel') ? '' : undefined}
+            >
+              <ShareTrigger
+                size="md"
+                id={folder().id}
+                blockType="project"
+                onClick={() =>
+                  host.shareEntities([folderToProjectEntity(folder())])
+                }
+                copyLink={() => host.copyLink(folderToProjectEntity(folder()))}
+              />
+            </div>
+          )}
+        </Show>
       </ListHeader>
 
       <Show when={display.isSearching() ? activeFolder() : undefined}>

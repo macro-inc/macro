@@ -616,10 +616,15 @@ existing workspace intact when the flag is off.
   chips. Right-clicking a List row or a Grid card opens the item's actions
   menu (the same Soup entity menu in both layouts); right-clicking the empty
   space around them, outside Trash and Starred, opens the **New** menu's
-  choices, creating in the open folder. A desktop pane too narrow for the
-  header's actions hides **List**, **Grid** and **Sort**, then the **Browse** /
-  **All files** tabs, before **New** or **Search Drive** would leave the pane;
-  each comes back once there is room. The sidebar's **My folders** search icon
+  choices, creating in the open folder. Inside a folder the header leads with
+  a **Back** control (the pane's Back button, named **Up to <parent>**) that
+  opens the parent folder, or My Drive from a top-level folder, and ends with
+  **Share** and **Copy Share Link** for the open folder, the same dialog its
+  "…" menu opens. A desktop pane too narrow for the
+  header's actions drops Share's label, then hides **List**, **Grid** and
+  **Sort**, then the **Browse** / **All files** tabs, before **New**, **Search
+  Drive** or **Share** would leave the pane; each comes back once there is
+  room. The sidebar's **My folders** search icon
   is **Search folders**: it filters the folder tree, while **Search Drive** is
   the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
@@ -651,7 +656,8 @@ existing workspace intact when the flag is off.
   move's **Undo** for now.
 - **Touch / mobile**: Phone and tablet devices get a dedicated floating header
   with location title, expandable folder-scoped search, List/Grid toggle,
-  universal Sort & Filter drawer (available inside folders), scrollable touch
+  universal Sort & Filter drawer (available inside folders), a **Back**
+  control and an icon-only **Share** inside a folder, scrollable touch
   breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
   rename. While a rename saves, its Cancel and Save are disabled; a save that
   fails returns to the form with the typed name, and dismissing the sheet drops
