@@ -4,8 +4,9 @@
 //! else is kept between passes, so any replica can run the next one.
 //!
 //! A rollout rolls the channel's candidate, or with none its target to
-//! computers that do not run it yet (a new computer keeps its image's
-//! runtime until then). Each computer belongs to the batch of its first
+//! computers that do not run it yet (a new computer first installs the
+//! desired runtime, which the rollout then records as the guest answers an
+//! update to the runtime it already runs). Each computer belongs to the batch of its first
 //! attempt. A batch starts only once every computer of the batch before it
 //! runs the release, was excluded or is deferred, the batch holds as many
 //! computers as the plan gives it (or no running computer is left to add);
@@ -64,7 +65,7 @@ pub struct ChannelComputer {
     /// The computer.
     pub id: ComputerId,
     /// The runtime release it runs, recorded with the outcome of the update
-    /// that applied it; `None` for its image's runtime or a bundle that is
+    /// that applied it; `None` for one its guest installed on connecting, or a bundle that is
     /// no release (the CLI's). A new image clears it.
     pub runtime_version: Option<Version>,
     /// Running and awake. Otherwise it is deferred: it blocks no batch and
@@ -79,6 +80,12 @@ pub struct ChannelComputer {
     /// `needs_operator` update not cleared (since it ended), or an update
     /// still unsettled 30 minutes past its deadline (since then).
     pub held_since: Option<DateTime<Utc>>,
+    /// Its guest is running a runtime command (`runtime.install`, or a
+    /// `runtime.update` from anywhere) that has neither an outcome nor a
+    /// passed deadline. Unless that is this rollout's own update, the
+    /// rollout skips it this pass and counts nothing for it: what it runs is
+    /// about to change.
+    pub guest_busy: bool,
 }
 
 /// A channel's rollout of one release, as storage serializes its starts.
@@ -135,6 +142,10 @@ pub struct RolloutAttempt {
     /// CLI's) applied after this one: the computer no longer runs what this
     /// one applied.
     pub superseded: bool,
+    /// It ended before the computer's current image arrived. A guest refusal
+    /// then was the old image's runtime, so it does not count toward
+    /// [`MAX_GUEST_REFUSALS`].
+    pub before_image: bool,
 }
 
 /// What an attempt's outcome means for the rollout.
@@ -189,7 +200,7 @@ pub enum Exclusion {
 }
 
 /// Whether a computer's attempts of one release, oldest first, exclude it
-/// from that release, and why.
+/// from that release, and why. Refusals before its current image don't count.
 pub fn exclusion(attempts: &[&RolloutAttempt]) -> Option<Exclusion> {
     let tried: Vec<Disposition> = attempts
         .iter()
@@ -199,10 +210,17 @@ pub fn exclusion(attempts: &[&RolloutAttempt]) -> Option<Exclusion> {
     if tried.last() == Some(&Disposition::Excluded) {
         return Some(Exclusion::Incompatible);
     }
-    let refusals = tried
+    // Only this image's runtime refusing counts: a new image boots its own
+    // runtime, which gets its own tries.
+    let refusals = attempts
         .iter()
+        .filter(|attempt| {
+            Disposition::of(attempt).is_some_and(|disposition| disposition != Disposition::Deferred)
+        })
         .rev()
-        .take_while(|disposition| **disposition == Disposition::GuestRefused)
+        .take_while(|attempt| {
+            !attempt.before_image && Disposition::of(attempt) == Some(Disposition::GuestRefused)
+        })
         .count();
     (refusals >= MAX_GUEST_REFUSALS).then_some(Exclusion::Refused)
 }
@@ -235,6 +253,8 @@ pub struct RolloutCounts {
     pub deferred: usize,
     /// Not tried yet.
     pub unstarted: usize,
+    /// Left out this pass: their guest is running another runtime command.
+    pub guest_busy: usize,
 }
 
 /// One pass's decisions for a channel.
@@ -283,6 +303,14 @@ pub fn retry_delay(failures: u32) -> Duration {
 
 /// Where a computer stands, from its attempts, oldest first.
 fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>) -> Standing {
+    // A new image boots its own runtime: what the old one did with this
+    // release no longer counts, toward a skip or a backoff.
+    let attempts: Vec<&RolloutAttempt> = attempts
+        .iter()
+        .copied()
+        .filter(|attempt| !attempt.before_image)
+        .collect();
+    let attempts = attempts.as_slice();
     let Some(latest) = attempts.last() else {
         return if runs_release {
             Standing::Done
@@ -293,6 +321,12 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
     let Some(disposition) = Disposition::of(latest) else {
         return Standing::InFlight;
     };
+    // It runs the release whatever its last try said: one refused while its
+    // first install was landing, or busy while an operator's update applied
+    // it, needs no retry.
+    if runs_release {
+        return Standing::Done;
+    }
     if exclusion(attempts).is_some() {
         return Standing::Excluded;
     }
@@ -301,7 +335,6 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
         // the attempt: another release applied since, a new image, or an
         // update whose outcome got lost all leave it off this release, and
         // it is rolled again.
-        Disposition::Applied if runs_release => Standing::Done,
         Disposition::Applied => Standing::Due,
         // Unreachable: `exclusion` takes these.
         Disposition::Excluded => Standing::Excluded,
@@ -432,6 +465,11 @@ pub fn plan_rollout(
             member.computer.runtime_version.as_ref() != Some(version) || !member.attempts.is_empty()
         })
         .collect();
+    // One whose guest is mid-install or mid-update (not this rollout's) sits
+    // this pass out, counted toward nothing: another update would only race it.
+    let before = members.len();
+    members.retain(|member| !member.computer.guest_busy || member.standing == Standing::InFlight);
+    plan.counts.guest_busy = before - members.len();
     members.sort_by_key(|member| member.computer.id.as_uuid());
 
     for member in &members {

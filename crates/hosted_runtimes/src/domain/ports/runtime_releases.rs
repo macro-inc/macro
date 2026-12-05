@@ -33,34 +33,48 @@ pub trait RuntimeReleaseCatalog: Send + Sync {
     ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send;
 
     /// The release of `major` with the highest SemVer precedence,
-    /// prereleases excluded: a channel follows the newest release its agents'
-    /// template can take (a new major changes the template contract), and a
-    /// prerelease reaches a channel only by promotion. A malformed or
-    /// vanished record is skipped with a warning for the next highest; only
-    /// an unreadable catalog fails.
+    /// prereleases excluded. A malformed or vanished record is skipped with
+    /// a warning for the next highest; only an unreadable catalog fails.
     fn newest_in_major(
         &self,
         major: u64,
     ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send {
-        async move {
-            let versions = self.list_versions().await?;
-            for version in versions
-                .iter()
-                .rev()
-                .filter(|version| version.major == major && version.pre.is_empty())
-            {
-                match self.get(version).await {
-                    Ok(Some(release)) => return Ok(Some(release)),
-                    Ok(None) => {
-                        tracing::warn!(%version, "a listed runtime release has no record");
-                    }
-                    Err(RuntimeCatalogError::Malformed { version, source }) => {
-                        tracing::warn!(%version, error = %source, "skipping a malformed runtime release");
-                    }
-                    Err(error) => return Err(error),
-                }
+        newest_where(self, move |version| version.major == major)
+    }
+
+    /// The release of any major with the highest SemVer precedence,
+    /// prereleases excluded: what an environment that follows the newest
+    /// release runs. A brain that can't run it is refused by the guest
+    /// updater (exit 6), not here.
+    fn newest(
+        &self,
+    ) -> impl Future<Output = Result<Option<RuntimeRelease>, RuntimeCatalogError>> + Send {
+        newest_where(self, |_| true)
+    }
+}
+
+/// The highest non-prerelease `version` that `wanted` accepts and that has a
+/// readable record.
+async fn newest_where<Catalog: RuntimeReleaseCatalog + ?Sized>(
+    catalog: &Catalog,
+    wanted: impl Fn(&Version) -> bool + Send,
+) -> Result<Option<RuntimeRelease>, RuntimeCatalogError> {
+    let versions = catalog.list_versions().await?;
+    for version in versions
+        .iter()
+        .rev()
+        .filter(|version| wanted(version) && version.pre.is_empty())
+    {
+        match catalog.get(version).await {
+            Ok(Some(release)) => return Ok(Some(release)),
+            Ok(None) => {
+                tracing::warn!(%version, "a listed runtime release has no record");
             }
-            Ok(None)
+            Err(RuntimeCatalogError::Malformed { version, source }) => {
+                tracing::warn!(%version, error = %source, "skipping a malformed runtime release");
+            }
+            Err(error) => return Err(error),
         }
     }
+    Ok(None)
 }

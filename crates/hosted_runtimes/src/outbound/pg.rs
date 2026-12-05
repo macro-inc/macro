@@ -28,6 +28,9 @@ mod admission;
 mod apply;
 mod effect_signals;
 pub use effect_signals::PgEffectSignals;
+mod guest_commands;
+mod guests;
+pub use guests::PgGuests;
 mod hosts;
 mod image_upgrades;
 mod moves;
@@ -205,6 +208,25 @@ impl ComputerRepo for PgComputerRepo {
             .execute(&mut *guard)
             .await?;
         Ok(guard)
+    }
+
+    #[tracing::instrument(skip(self, secret_hash), err)]
+    async fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> Result<(), PgComputerError> {
+        self.insert_guest_secret(computer_id, generation, secret_hash)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<(), PgComputerError> {
+        self.revoke_guests(computer_id).await
     }
 
     #[tracing::instrument(skip(self, reservation), fields(computer_id = %reservation.id), err)]
@@ -569,13 +591,15 @@ impl ComputerRepo for PgComputerRepo {
     ) -> Result<(), PgComputerError> {
         // A new image boots its own runtime (the guest resets its runtime
         // selection when the system image changes), so the release last
-        // applied no longer runs.
+        // applied no longer runs, and refusals before it no longer count.
         sqlx::query!(
             r#"
             UPDATE hosted_runtime
             SET image = $2,
                 runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
-                                       ELSE runtime_version END
+                                       ELSE runtime_version END,
+                image_changed_at = CASE WHEN image IS DISTINCT FROM $2 THEN now()
+                                        ELSE image_changed_at END
             WHERE id = $1
             "#,
             computer_id.as_uuid(),
@@ -584,6 +608,21 @@ impl ComputerRepo for PgComputerRepo {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> Result<bool, PgComputerError> {
+        let recorded = sqlx::query!(
+            "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1 AND runtime_version IS NULL",
+            computer_id.as_uuid(),
+            release.to_string(),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(recorded.rows_affected() == 1)
     }
 
     async fn set_default_agent(
@@ -861,7 +900,7 @@ impl ComputerRepo for PgComputerRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn postpone_macrod_timers(
+    async fn postpone_daemon_timers(
         &self,
         host: HostId,
         deadline: DateTime<Utc>,
@@ -873,7 +912,7 @@ impl ComputerRepo for PgComputerRepo {
             .filter_map(|record| record.healthy().map(|computer| computer.id.as_uuid()))
             .collect();
         sqlx::query!(
-            "UPDATE hosted_runtime_timer t SET fire_at = $2 FROM hosted_runtime c WHERE t.computer_id = c.id AND c.host_id = $1 AND t.kind = 'macrod_missing' AND t.computer_id = ANY($3)",
+            "UPDATE hosted_runtime_timer t SET fire_at = $2 FROM hosted_runtime c WHERE t.computer_id = c.id AND c.host_id = $1 AND t.kind = 'daemon_missing' AND t.computer_id = ANY($3)",
             host.into_inner(),
             deadline,
             &healthy_ids,
