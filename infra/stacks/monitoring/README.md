@@ -116,7 +116,9 @@ The gate is that preview:
   (critical 2 GB → 250 MB, warning 3 GB → 500 MB) so 2 GiB instances stop
   alerting at their normal level. `ses-bounce-rate` gains recovery thresholds
   (critical 4.5%, warning 2.5%), and `ses-high-email-sends` drops its warning
-  and changes `message` to notify instead of page.
+  and changes `message` to notify instead of page. Its recovery then closes
+  only the Notify alert: if it is alerting at deploy, close its Paging alert
+  in GoAlert by hand.
 - **Already-deployed monitors update their `message`** (GoAlert handles instead
   of the channel), and the GraphQL soup volume, websocket upgrade, gateway
   connections and task count monitors their `query` and thresholds (volume

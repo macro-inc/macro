@@ -95,7 +95,7 @@ in
       comparator = ">";
       critical = 0.005;
       resolve.critical = 0.004;
-      translation = "The target group's 5xx responses as a share of its requests on prod-gateway-alb, its only load balancer, over 15 minutes, with Datadog's 1,000-request floor. No 5xx means no datapoints, which sums to 0.";
+      translation = "The target group's 5xx responses as a share of its requests on prod-gateway-alb, its only load balancer, over 15 minutes, with 1,000 added to the requests as Datadog's query does, so a quiet window needs more errors to cross 0.5%. No 5xx means no datapoints, which sums to 0.";
       comparison = "Not compared since the monitor became a rate on 2026-12-05. As a count (> 25, warning > 10), replay 2026-11-13 05:00 to 11-28 00:00 UTC: 115 of Grafana's 118 episodes overlapped Datadog's 129, same state in 98.3% of minutes.";
     }
     (

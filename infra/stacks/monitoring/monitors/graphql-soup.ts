@@ -260,8 +260,9 @@ rolloutMonitor('graphql-soup-dss-memory', {
 // A rate, not a count: at about 80,000 requests in 15 minutes, a fixed 25
 // errors is 0.03% and paged on routine volume (1,832 critical windows from
 // 2026-11-13 to 12-04, median 0.23%). Both real November incidents (11-14 and
-// 11-19) passed 1%; nothing after 11-21 reached 0.5%. The +1,000 keeps a quiet
-// night from paging on a handful of errors. One page, no warning band.
+// 11-19) passed 1%; nothing after 11-21 reached 0.5%. Adding 1,000 to the
+// requests raises the errors a quiet window needs (6 of 100 still pages); it
+// is smoothing, not a minimum volume. One page, no warning band.
 rolloutMonitor('graphql-soup-dss-5xx', {
   name: '[PROD] GraphQL soup: cloud-storage-service target group 5xx rate',
   type: 'query alert',
