@@ -549,8 +549,8 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   }
 
   /**
-   * The message's original source, exactly as Gmail or Outlook holds it, as
-   * `message/rfc822` bytes for an `.eml` file. Drafts and messages still on
+   * The message's original source, as `.eml` bytes. They are exactly what
+   * Gmail or Outlook holds (`message/rfc822`). Drafts and messages still on
    * their way have no source yet and fail with a 404.
    *
    * @readonly

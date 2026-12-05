@@ -7,14 +7,20 @@ import { module } from '@macro-inc/muppet/core/capability';
 import { parseUserId } from '../../context/user-id.ts';
 import { type Viewed, viewed } from './attachment.ts';
 import type { ChatContext } from './context.ts';
-import type { Line, Picture, Posted } from './macro.ts';
+import type { Body, Line, Picture, Posted } from './macro.ts';
 import { answerOnce } from './receipts.ts';
 
 /**
  * The message to send, trimmed. A flag where a message should be is a
  * mistyped command, not something to send.
  */
-const message = (text: string): string => {
+const message = (text: Body): Body => {
+  if (typeof text !== 'string')
+    return { content: checked(text.content), mentions: text.mentions };
+  return checked(text);
+};
+
+const checked = (text: string): string => {
   const trimmed = text.trim();
   if (trimmed === '') throw new Error('text: empty message');
   if (/^--?\w[\w-]*$/.test(trimmed))
@@ -107,9 +113,9 @@ export const leaveChannel = async (
  * Use it to answer in a DM. In any other channel, answer in the message's
  * thread with replyInThread. You must have joined a team channel
  * (joinChannel) before posting in it. Text is Macro markdown; mention people
- * and Macro things with mention tags, not URLs. `text` mustn't be empty or a
- * flag. `screenshots` (from the browser's `screenshot`) show below the
- * text.
+ * and Macro things with chips and cards (`msg` and `card` from
+ * `@macro-inc/sdk`), not URLs. `text` mustn't be empty or a flag.
+ * `screenshots` (from the browser's `screenshot`) show below the text.
  */
 export const postMessage = async (
   context: ChatContext,
@@ -119,7 +125,7 @@ export const postMessage = async (
     screenshots,
   }: {
     readonly channelId: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: readonly Screenshot[];
   }
 ): Promise<Posted> => {
@@ -154,7 +160,7 @@ export const replyInThread = async (
   }: {
     readonly channelId: string;
     readonly root: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: readonly Screenshot[];
   }
 ): Promise<Posted> => {
@@ -206,7 +212,7 @@ export const react = async (
 const dmOnce = async (
   context: ChatContext,
   userId: string,
-  body: string,
+  body: Body,
   screenshots: readonly Screenshot[] | undefined
 ): Promise<Posted> => {
   const channelId = await context.chat.dmChannel(userId);
@@ -229,7 +235,7 @@ export const dmOwner = async (
   {
     text,
     screenshots,
-  }: { readonly text: string; readonly screenshots?: readonly Screenshot[] }
+  }: { readonly text: Body; readonly screenshots?: readonly Screenshot[] }
 ): Promise<Posted> => {
   return dmOnce(context, context.config.owner, message(text), screenshots);
 };
@@ -249,7 +255,7 @@ export const dmPerson = async (
     screenshots,
   }: {
     readonly userId: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: readonly Screenshot[];
   }
 ): Promise<Posted> => {

@@ -28,6 +28,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
   (`CredentialOrigin::Session`). Agent credential requests check channel access
   via `src/outbound/passwords_channels.rs`; `deliver_credential_requests`
   publishes their outbox to `macro.passwords` every 2 s.
+- `/agent-approvals/agent` takes only an agent's API key; card routes a session.
 - The `x-macro-crm-access` header is a cache hint; it never authorizes.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than
   boxing futures for stack room.
@@ -42,7 +43,6 @@ lives in each mounted crate; DSS only composes. Document content lives in
   archives. Both `/search` mounts share one `search_lanes` per process.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
-- `PgChannelActivityRepo` commits timeline facts with their channel changes. Live: [doc](../../docs/architecture/channel-timeline-updates.md).
 
 ## Checks
 

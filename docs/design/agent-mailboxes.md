@@ -34,6 +34,7 @@ flowchart LR
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
 | Read-only callers | `team_agents::outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
+| Channel card snapshots | `crates/agent_mailbox/src/domain/snapshots.rs`, table `agent_mail_snapshots`: the agent's `POST /email/agent-mailbox/me/snapshots` stores a capped snapshot (subject, from, to, date, a 280-character excerpt, attachment count) read from its own mailbox; channel participants read it at `GET /email/agent-mailbox/snapshots/{snapshotId}` |
 
 ## Decisions
 
