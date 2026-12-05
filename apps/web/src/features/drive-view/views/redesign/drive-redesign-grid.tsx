@@ -66,7 +66,11 @@ import {
   partitionFoldersAndFiles,
 } from '../../core/drive-items';
 import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
-import { type GridBand, gridBandsNextIndex } from '../../core/drive-view-mode';
+import {
+  type GridBand,
+  gridBandsNextIndex,
+  gridNextIndex,
+} from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { createDriveBrowseState } from '../../primitives/drive-browse-state';
 import {
@@ -869,7 +873,11 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     if (moveDir) {
       event.preventDefault();
       browse.setKeyboardNav(true);
-      const nextIndex = gridBandsNextIndex(idx, layoutBands(), moveDir);
+      // Only Up and Down need the layout; the rest step the flat order.
+      const nextIndex =
+        moveDir === 'up' || moveDir === 'down'
+          ? gridBandsNextIndex(idx, layoutBands(), moveDir)
+          : gridNextIndex(idx, list.length, 1, moveDir);
       const target = list[nextIndex];
       if (target) {
         browse.focus(target.id);

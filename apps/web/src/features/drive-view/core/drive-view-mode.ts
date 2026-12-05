@@ -96,7 +96,10 @@ export function gridBandsNextIndex(
   if (direction === 'down') {
     const next = filled[bandIndex + 1];
     if (!next) return clamped;
-    return start + band.count + Math.min(column, next.count - 1);
+    const nextColumns = Math.max(1, Math.floor(next.columns));
+    return (
+      start + band.count + Math.min(column, nextColumns - 1, next.count - 1)
+    );
   }
   const previous = filled[bandIndex - 1];
   if (!previous) return clamped;

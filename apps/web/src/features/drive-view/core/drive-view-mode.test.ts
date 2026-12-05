@@ -65,6 +65,17 @@ describe('drive-view-mode', () => {
     expect(gridBandsNextIndex(5, bands, 'left')).toBe(4);
     expect(gridBandsNextIndex(7, bands, 'home')).toBe(0);
     expect(gridBandsNextIndex(0, bands, 'end')).toBe(10);
+    // A column the next grid lacks lands at the end of its first row.
+    expect(
+      gridBandsNextIndex(
+        3,
+        [
+          { count: 4, columns: 4 },
+          { count: 6, columns: 3 },
+        ],
+        'down'
+      )
+    ).toBe(6);
     // Empty bands are skipped; no cards means no target.
     expect(
       gridBandsNextIndex(0, [{ count: 0, columns: 3 }, ...bands], 'down')
