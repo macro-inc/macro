@@ -6,18 +6,22 @@
 //! addresses (after resolving the name, and again in the resolver the
 //! connection uses, so a name can't answer public once and private the next
 //! time), and URLs with credentials. It follows no redirects: the worker's
-//! `fetch` follows them itself, sending each hop back through here.
+//! `fetch` follows them itself, sending each hop back through here. A run's
+//! module makes a bounded number of requests, each bounded in time, and
+//! reads a bounded number of response bytes, per response and in all.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use futures::TryStreamExt;
+use futures::StreamExt;
+use futures::future::BoxFuture;
 use opentelemetry::trace::TraceContextExt;
 use public_address::AddressPolicy;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -39,6 +43,31 @@ const MACRO_ADDRESSES_TTL: Duration = Duration::from_secs(5 * 60);
 /// Longest wait for one of Macro's hosts to resolve.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How the proxy resolves a module's host names: the system's resolver,
+/// or a fixed table in tests.
+#[derive(Clone)]
+struct NameResolver(
+    Arc<dyn Fn(String, u16) -> BoxFuture<'static, std::io::Result<Vec<SocketAddr>>> + Send + Sync>,
+);
+
+impl NameResolver {
+    fn system() -> Self {
+        Self(Arc::new(|name, port| {
+            Box::pin(async move { Ok(tokio::net::lookup_host((name.as_str(), port)).await?.collect()) })
+        }))
+    }
+
+    async fn resolve(&self, name: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+        (self.0)(name.to_owned(), port).await
+    }
+}
+
+impl std::fmt::Debug for NameResolver {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("NameResolver")
+    }
+}
+
 /// Which hosts a module may reach: the public internet, less Macro.
 #[derive(Clone, Debug)]
 pub struct ModuleEgressPolicy {
@@ -46,6 +75,31 @@ pub struct ModuleEgressPolicy {
     /// every name under it.
     blocked_hosts: BTreeSet<String>,
     addresses: AddressPolicy,
+    resolver: NameResolver,
+}
+
+/// What one run's module may use of the network.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ModuleEgressLimits {
+    /// Requests the module may send through the proxy, redirect hops included.
+    pub(crate) max_requests: u32,
+    /// Bytes of one response's body.
+    pub(crate) max_response_bytes: u64,
+    /// Bytes of every response body together.
+    pub(crate) max_total_response_bytes: u64,
+    /// Longest one request may take, its response body included.
+    pub(crate) request_timeout: Duration,
+}
+
+impl From<&crate::domain::Limits> for ModuleEgressLimits {
+    fn from(limits: &crate::domain::Limits) -> Self {
+        Self {
+            max_requests: limits.max_module_requests,
+            max_response_bytes: limits.max_module_response_bytes,
+            max_total_response_bytes: limits.max_module_total_response_bytes,
+            request_timeout: limits.module_request_timeout,
+        }
+    }
 }
 
 impl ModuleEgressPolicy {
@@ -58,7 +112,29 @@ impl ModuleEgressPolicy {
                 .filter_map(|host| normalized(&host))
                 .collect(),
             addresses,
+            resolver: NameResolver::system(),
         }
+    }
+
+    /// Resolve names from `table` (name to addresses) instead of DNS; a
+    /// name not in it doesn't resolve.
+    #[cfg(test)]
+    pub(crate) fn resolving_from(mut self, table: HashMap<String, Vec<IpAddr>>) -> Self {
+        let table = Arc::new(table);
+        self.resolver = NameResolver(Arc::new(move |name, port| {
+            let found = table.get(&name).cloned();
+            Box::pin(async move {
+                found
+                    .map(|addresses| {
+                        addresses
+                            .into_iter()
+                            .map(|address| SocketAddr::new(address, port))
+                            .collect()
+                    })
+                    .ok_or_else(|| std::io::Error::other("no such name"))
+            })
+        }));
+        self
     }
 
     /// Every host of Macro's services, in development, production and the
@@ -167,6 +243,8 @@ enum Refusal {
     MacroHost,
     PrivateAddress,
     InvalidUrl,
+    TooManyRequests,
+    ResponseTooLarge,
 }
 
 impl Refusal {
@@ -175,22 +253,43 @@ impl Refusal {
             Self::MacroHost => "macro_host",
             Self::PrivateAddress => "private_address",
             Self::InvalidUrl => "invalid_url",
+            Self::TooManyRequests => "request_limit",
+            Self::ResponseTooLarge => "response_too_large",
         }
     }
 
-    fn message(self) -> &'static str {
+    fn message(self, limits: &ModuleEgressLimits) -> String {
         match self {
             Self::MacroHost => {
-                "a module can't reach Macro: call the SDK from the program instead, and pass the module what it needs as data"
+                "a module can't reach Macro: call the SDK from the program instead, and pass the module what it needs as data".to_owned()
             }
             Self::PrivateAddress => {
-                "a module reaches only the public internet, not private, loopback or link-local addresses"
+                "a module reaches only the public internet, not private, loopback or link-local addresses".to_owned()
             }
             Self::InvalidUrl => {
-                "a module may fetch only http and https URLs without credentials in them"
+                "a module may fetch only http and https URLs without credentials in them".to_owned()
             }
+            Self::TooManyRequests => format!(
+                "a module may make at most {} requests in one run, redirects included: fetch fewer, larger pages",
+                limits.max_requests
+            ),
+            Self::ResponseTooLarge => format!(
+                "a module may read at most {} bytes from one response and {} bytes in one run: ask for less (a range, a page, a filter)",
+                limits.max_response_bytes, limits.max_total_response_bytes
+            ),
         }
     }
+}
+
+/// `url`'s scheme, host and port, without its path, query or credentials,
+/// which may carry secrets: what a module's request span names.
+fn destination(url: &Url) -> Option<String> {
+    let host = match url.host()? {
+        Host::Ipv6(address) => format!("[{address}]"),
+        host => host.to_string(),
+    };
+    let port = url.port_or_known_default()?;
+    Some(format!("{}://{host}:{port}", url.scheme()))
 }
 
 impl Rules {
@@ -233,6 +332,7 @@ impl Rules {
 /// refused whole, so what the proxy connects to is what it checked.
 struct GuardedResolver {
     rules: Arc<Rules>,
+    resolver: NameResolver,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -242,10 +342,10 @@ struct RefusedResolution;
 impl Resolve for GuardedResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let rules = self.rules.clone();
+        let resolver = self.resolver.clone();
         Box::pin(async move {
             // reqwest replaces the port with the URL's before connecting.
-            let addresses: Vec<SocketAddr> =
-                tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            let addresses = resolver.resolve(name.as_str(), 0).await?;
             rules
                 .addresses(&addresses)
                 .map_err(|_| Box::new(RefusedResolution) as Box<_>)?;
@@ -263,10 +363,16 @@ pub(crate) struct ModuleEgress {
 
 struct Proxy {
     rules: Arc<Rules>,
+    resolver: NameResolver,
     client: reqwest::Client,
     /// The run's trace context, each request's parent. Never sent on: the
     /// module's hosts are third parties.
     run: opentelemetry::Context,
+    limits: ModuleEgressLimits,
+    /// Requests the module has sent so far.
+    requests: AtomicU32,
+    /// Response body bytes the module has read so far.
+    response_bytes: Arc<AtomicU64>,
 }
 
 impl ModuleEgress {
@@ -277,6 +383,7 @@ impl ModuleEgress {
         resolved: &MacroAddresses,
         sdk_hosts: impl IntoIterator<Item = &str>,
         trace_headers: &std::collections::BTreeMap<String, String>,
+        limits: ModuleEgressLimits,
     ) -> std::io::Result<Self> {
         let mut policy = policy.clone();
         policy.blocked_hosts.extend(
@@ -285,15 +392,17 @@ impl ModuleEgress {
                 .filter_map(|base| Url::parse(base).ok()?.host_str().and_then(normalized)),
         );
         let macro_addresses = resolved.of(&policy.blocked_hosts).await;
+        let resolver = policy.resolver.clone();
         let rules = Arc::new(Rules {
             policy,
             macro_addresses,
         });
-        // One client per run, since its resolver holds the run's rules. No
-        // overall timeout: a response may stream for as long as the run.
+        // One client per run, since its resolver holds the run's rules. Each
+        // request's own timeout bounds it, its body included.
         let client = reqwest::Client::builder()
             .dns_resolver(Arc::new(GuardedResolver {
                 rules: rules.clone(),
+                resolver: resolver.clone(),
             }))
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -306,7 +415,15 @@ impl ModuleEgress {
         });
         let app = axum::Router::new()
             .fallback(forward)
-            .with_state(Arc::new(Proxy { rules, client, run }));
+            .with_state(Arc::new(Proxy {
+                rules,
+                resolver,
+                client,
+                run,
+                limits,
+                requests: AtomicU32::new(0),
+                response_bytes: Arc::new(AtomicU64::new(0)),
+            }));
         let (port, task) = super::egress::listen(app).await?;
         Ok(Self {
             address: format!("127.0.0.1:{port}"),
@@ -332,10 +449,12 @@ impl Drop for ModuleEgress {
     }
 }
 
-fn refused(refusal: Refusal) -> Response {
-    tracing::Span::current().record("outcome", refusal.label());
+fn refused(refusal: Refusal, limits: &ModuleEgressLimits) -> Response {
+    let span = tracing::Span::current();
+    span.record("outcome", refusal.label());
+    span.record("refusal", refusal.label());
     tracing::info!(reason = refusal.label(), "refused a module's request");
-    let mut response = (StatusCode::FORBIDDEN, refusal.message()).into_response();
+    let mut response = (StatusCode::FORBIDDEN, refusal.message(limits)).into_response();
     response
         .headers_mut()
         .insert(REFUSED_HEADER, HeaderValue::from_static(refusal.label()));
@@ -346,38 +465,53 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
     let span = tracing::info_span!(
         "code_execution.module_egress",
         host = tracing::field::Empty,
+        destination = tracing::field::Empty,
         method = %request.method(),
+        request_number = tracing::field::Empty,
         status = tracing::field::Empty,
         outcome = tracing::field::Empty,
+        refusal = tracing::field::Empty,
         upstream_ms = tracing::field::Empty,
+        response_bytes = tracing::field::Empty,
     );
     if proxy.run.span().span_context().is_valid() {
         let _ = span.set_parent(proxy.run.clone());
     }
     async move {
+        let limits = &proxy.limits;
+        let number = proxy.requests.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        tracing::Span::current().record("request_number", number);
         let Some(url) = request
             .headers()
             .get(TARGET_HEADER)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| Url::parse(value).ok())
         else {
-            return refused(Refusal::InvalidUrl);
+            return refused(Refusal::InvalidUrl, limits);
         };
         if let Some(host) = url.host_str() {
             tracing::Span::current().record("host", host);
         }
+        if let Some(destination) = destination(&url) {
+            tracing::Span::current().record("destination", destination);
+        }
+        if number > limits.max_requests {
+            return refused(Refusal::TooManyRequests, limits);
+        }
+        if proxy.response_bytes.load(Ordering::Relaxed) >= limits.max_total_response_bytes {
+            return refused(Refusal::ResponseTooLarge, limits);
+        }
         if let Err(refusal) = proxy.rules.url(&url) {
-            return refused(refusal);
+            return refused(refusal, limits);
         }
         // Resolve once here to say why a name is refused; the connection's
         // resolver checks again, and decides.
         if let Some(Host::Domain(name)) = url.host() {
             let port = url.port_or_known_default().unwrap_or(443);
-            match tokio::net::lookup_host((name, port)).await {
+            match proxy.resolver.resolve(name, port).await {
                 Ok(addresses) => {
-                    let addresses: Vec<SocketAddr> = addresses.collect();
                     if let Err(refusal) = proxy.rules.addresses(&addresses) {
-                        return refused(refusal);
+                        return refused(refusal, limits);
                     }
                 }
                 Err(_) => return failed("did_not_resolve"),
@@ -393,14 +527,24 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
             .request(method, url)
             .headers(headers)
             .body(body)
+            .timeout(limits.request_timeout)
             .send()
             .await;
         let span = tracing::Span::current();
         span.record("upstream_ms", started.elapsed().as_millis() as u64);
         match answer {
             Ok(answer) => {
-                span.record("outcome", "forwarded");
                 span.record("status", answer.status().as_u16());
+                let used = proxy.response_bytes.load(Ordering::Relaxed);
+                let allowed = limits
+                    .max_response_bytes
+                    .min(limits.max_total_response_bytes.saturating_sub(used));
+                // A declared length over the limit is refused before any of
+                // it is read; an undeclared one is cut where it passes.
+                if answer.content_length().is_some_and(|length| length > allowed) {
+                    return refused(Refusal::ResponseTooLarge, limits);
+                }
+                span.record("outcome", "forwarded");
                 let mut response = Response::builder().status(answer.status());
                 // A host can't make its answer read as the proxy's refusal.
                 let mut headers = super::egress::end_to_end(answer.headers());
@@ -409,7 +553,7 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
                 for (name, value) in &headers {
                     response = response.header(name, value);
                 }
-                let body = answer.bytes_stream().map_err(std::io::Error::other);
+                let body = bounded_body(answer, limits, proxy.response_bytes.clone(), span.clone());
                 response
                     .body(Body::from_stream(body))
                     .unwrap_or_else(|_| failed("invalid_response"))
@@ -421,14 +565,53 @@ async fn forward(State(proxy): State<Arc<Proxy>>, request: Request) -> Response 
                     .any(|source| source.is::<RefusedResolution>());
                 if refusal {
                     // It answered public when checked, then not.
-                    return refused(Refusal::PrivateAddress);
+                    return refused(Refusal::PrivateAddress, limits);
                 }
-                failed("upstream_error")
+                failed(if error.is_timeout() { "timed_out" } else { "upstream_error" })
             }
         }
     }
     .instrument(span)
     .await
+}
+
+/// `answer`'s body, counted into the run's `total` as it streams: it ends
+/// in an error once it passes the per-response or the run's byte limit, and
+/// records how many bytes it carried on its request's `span` when it ends.
+fn bounded_body(
+    answer: reqwest::Response,
+    limits: &ModuleEgressLimits,
+    total: Arc<AtomicU64>,
+    span: tracing::Span,
+) -> impl futures::Stream<Item = std::io::Result<axum::body::Bytes>> + Send + 'static {
+    struct Counted {
+        bytes: u64,
+        span: tracing::Span,
+    }
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            self.span.record("response_bytes", self.bytes);
+        }
+    }
+    let limits = *limits;
+    let mut counted = Counted { bytes: 0, span };
+    let mut over = false;
+    answer.bytes_stream().map(move |chunk| {
+        if over {
+            return Err(std::io::Error::other("the response passed its byte limit"));
+        }
+        let chunk = chunk.map_err(std::io::Error::other)?;
+        let size = chunk.len() as u64;
+        counted.bytes += size;
+        let run_total = total.fetch_add(size, Ordering::Relaxed).saturating_add(size);
+        if counted.bytes > limits.max_response_bytes || run_total > limits.max_total_response_bytes {
+            over = true;
+            counted.span.record("outcome", Refusal::ResponseTooLarge.label());
+            counted.span.record("refusal", Refusal::ResponseTooLarge.label());
+            return Err(std::io::Error::other(Refusal::ResponseTooLarge.message(&limits)));
+        }
+        Ok(chunk)
+    })
 }
 
 fn failed(outcome: &'static str) -> Response {

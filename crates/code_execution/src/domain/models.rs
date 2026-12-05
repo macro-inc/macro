@@ -179,6 +179,15 @@ pub struct Limits {
     /// Calls of the module's functions a program may make; the next one
     /// fails, naming the limit.
     pub max_module_calls: u32,
+    /// Requests a module may send to the internet in one run, redirect hops
+    /// included; the next is refused, naming the limit.
+    pub max_module_requests: u32,
+    /// Bytes a module may read from one response's body.
+    pub max_module_response_bytes: u64,
+    /// Bytes a module may read from every response body in one run.
+    pub max_module_total_response_bytes: u64,
+    /// Longest one of a module's requests may take, its body included.
+    pub module_request_timeout: Duration,
 }
 
 impl Default for Limits {
@@ -197,6 +206,10 @@ impl Default for Limits {
             background: false,
             max_module_value_bytes: 1024 * 1024,
             max_module_calls: 1000,
+            max_module_requests: 200,
+            max_module_response_bytes: 16 * 1024 * 1024,
+            max_module_total_response_bytes: 64 * 1024 * 1024,
+            module_request_timeout: Duration::from_secs(30),
         }
     }
 }
@@ -218,6 +231,12 @@ impl Limits {
             || !(1..=100_000).contains(&self.max_calls_per_operation)
             || !(1024..=16 * 1024 * 1024).contains(&self.max_module_value_bytes)
             || !(1..=100_000).contains(&self.max_module_calls)
+            || !(1..=10_000).contains(&self.max_module_requests)
+            || !(1024..=256 * 1024 * 1024).contains(&self.max_module_response_bytes)
+            || self.max_module_total_response_bytes < self.max_module_response_bytes
+            || self.max_module_total_response_bytes > 1024 * 1024 * 1024
+            || self.module_request_timeout < Duration::from_secs(1)
+            || self.module_request_timeout > Duration::from_secs(300)
             || self
                 .max_cpu
                 .is_some_and(|cpu| cpu < Duration::from_secs(1) || cpu > self.max_duration)

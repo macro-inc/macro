@@ -591,6 +591,7 @@ impl DenoRunner {
             &self.macro_addresses,
             sdk_hosts,
             &environment.trace_headers,
+            limits.into(),
         )
         .await
         .map_err(internal)?;
