@@ -1,0 +1,21 @@
+apps/web/src/features/drive-view/views/drive-list.tsx
+  s_786df398a0dc4c::t_92464c9982fcde 2-4,16,20-21,33,216-245,335-337,475
+apps/web/src/features/drive-view/views/redesign/drive-redesign-list.tsx
+  s_786df398a0dc4c::t_8efcc623a99e5f 2-5,15-16,31,380,977-1046,1125-1127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3bf92ac28dc864a0a9f0eb3e140708f99cda5716",
+  "prompts": {},
+  "sessions": {
+    "s_786df398a0dc4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08607a18-37fa-494f-8db1-ff022d4b1c14",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
