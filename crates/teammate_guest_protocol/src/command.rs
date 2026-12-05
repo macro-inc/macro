@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::runtime::{GuestRuntimeOutcome, RuntimeBundle};
 
@@ -67,6 +68,8 @@ pub enum Capability {
     ScreenTake,
     /// [`ScreenCommand::Release`].
     ScreenRelease,
+    /// [`ScreenCommand::Identify`].
+    ScreenIdentify,
     /// [`ClipboardCommand::Check`].
     ClipboardCheck,
 }
@@ -138,6 +141,7 @@ impl GuestCommand {
             Self::Home(HomeCommand::Rebuild {}) => Capability::HomeRebuild,
             Self::Screen(ScreenCommand::Take { .. }) => Capability::ScreenTake,
             Self::Screen(ScreenCommand::Release { .. }) => Capability::ScreenRelease,
+            Self::Screen(ScreenCommand::Identify { .. }) => Capability::ScreenIdentify,
             Self::Clipboard(ClipboardCommand::Check {}) => Capability::ClipboardCheck,
         }
     }
@@ -305,9 +309,9 @@ impl fmt::Debug for HandBack {
     }
 }
 
-/// Whether a person drives the agent's screen. While one does, the
-/// display's and the browser's gates drop the agent's input, and the
-/// agent's runtime pauses its own computer use.
+/// Whether a person drives the agent's screen, and where its owner opens
+/// it. While a person drives, the display's and the browser's gates drop
+/// the agent's input, and the agent's runtime pauses its own computer use.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "command",
@@ -328,6 +332,14 @@ pub enum ScreenCommand {
         drive: ScreenDrive,
         /// How it ended.
         hand_back: HandBack,
+    },
+    /// The harness the screen is reached through (`/app/screen/<harnessId>`),
+    /// which the agent reads in `state/harness-id` for the take-over link it
+    /// gives its owner. Sent on every connect; an unchanged id is not
+    /// written again.
+    Identify {
+        /// The computer's harness.
+        harness_id: Uuid,
     },
 }
 
@@ -461,6 +473,8 @@ pub enum ScreenOutcome {
     Released {},
     /// A newer drive has the screen: nothing changed.
     Superseded {},
+    /// The agent's file names the harness: written now, or already.
+    Identified {},
     /// A file could not be written or removed, or the drive was malformed.
     /// A take-over that fails is refused.
     Failed {},

@@ -79,4 +79,6 @@ zstd = { workspace = true }
 
 [dev-dependencies]
 axum = { workspace = true, features = ["ws"] }
+# A seccomp filter like the unit's, in `guest/agent_home/test.rs`.
+libc = { workspace = true }
 tempfile = { workspace = true }

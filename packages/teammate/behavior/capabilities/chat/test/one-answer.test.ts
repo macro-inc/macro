@@ -6,6 +6,7 @@ import { later } from '../../later/index.ts';
 import type { ChatContext } from '../context.ts';
 import { conversationChannel } from '../entry.ts';
 import { dmOwner, dmPerson, postMessage, replyInThread } from '../index.ts';
+import { type Body, textOf } from '../macro.ts';
 import { AlreadyAnswered, receipts } from '../receipts.ts';
 
 /**
@@ -25,19 +26,24 @@ const wake = (options: { readonly failSends?: number } = {}) => {
       wakeId,
       id: () => crypto.randomUUID(),
     });
-  const sent: { channelId: string; root?: string; text: string }[] = [];
+  const sent: {
+    channelId: string;
+    root?: string;
+    text: string;
+    body?: Body;
+  }[] = [];
   let failures = options.failSends ?? 0;
   const chat = {
-    send: async (channelId: string, text: string) => {
+    send: async (channelId: string, text: Body) => {
       if (failures > 0) {
         failures -= 1;
         throw new Error('502');
       }
-      sent.push({ channelId, text });
+      sent.push({ channelId, text: textOf(text), body: text });
       return { channelId, messageId: `p${sent.length}` };
     },
-    reply: async (channelId: string, root: string, text: string) => {
-      sent.push({ channelId, root, text });
+    reply: async (channelId: string, root: string, text: Body) => {
+      sent.push({ channelId, root, text: textOf(text) });
       return { channelId, messageId: `p${sent.length}` };
     },
     // The owner's DM is dm1.
@@ -270,4 +276,30 @@ test('a mark that cannot be read lets the answer go, as an unmarked run does', a
     { channelId: 'dm1', text: 'hi' }
   );
   expect(sent.map(({ text }) => text)).toEqual(['hi']);
+});
+
+test("a message made with the SDK's msg goes out with its chips and their mentions as they are", async () => {
+  const { sent, script } = wake();
+  // What msg`Found it: ${card(thread)} for ${lee}` makes.
+  const body = {
+    content:
+      'Found it: <m-document-card>{"documentId":"thread-1","documentName":"","blockName":"email"}</m-document-card> for <m-user-mention>{"userId":"macro|lee@example.com"}</m-user-mention>',
+    mentions: [{ entity_type: 'user', entity_id: 'macro|lee@example.com' }],
+  };
+  await postMessage(script(crypto.randomUUID()), {
+    channelId: 'c1',
+    text: body,
+  });
+  expect(sent).toEqual([{ channelId: 'c1', text: body.content, body }]);
+});
+
+test('a msg whose content is empty is refused like an empty text', async () => {
+  const { sent, script } = wake();
+  await expect(
+    postMessage(script(crypto.randomUUID()), {
+      channelId: 'c1',
+      text: { content: '  ', mentions: [] },
+    })
+  ).rejects.toThrow('text: empty message');
+  expect(sent).toEqual([]);
 });
