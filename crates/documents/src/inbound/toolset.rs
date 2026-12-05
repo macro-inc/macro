@@ -18,7 +18,7 @@ mod word_document;
 
 pub use presentation::{
     EditPresentation, EditPresentationResponse, PresentationToolHost, ReadPresentation,
-    RenderPresentation, SaveAsPresentation,
+    RenderPresentation, SaveAsPresentation, operations::DescribeEditOperations,
 };
 
 #[cfg(test)]
@@ -448,6 +448,7 @@ where
         .add_tool::<ReadPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<EditPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<RenderPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
+        .add_tool::<DescribeEditOperations, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadDesign, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadPhotoshopDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadIllustratorDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()

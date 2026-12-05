@@ -7,7 +7,9 @@ fn presentation_tools_have_valid_model_schemas() {
     assert_eq!(read.name, "ReadPresentation");
     let edit = generate_validated_input_schema::<EditPresentation>().unwrap();
     assert_eq!(edit.name, "EditPresentation");
-    // Every operation is offered to the model, inlined into one schema.
+    // Every operation is offered to the model, inlined into one schema: the
+    // common ones in full, the rest by name (DescribeEditOperations has their
+    // fields).
     let schema = serde_json::to_string(&edit.schema).unwrap();
     for op in [
         "setText",
@@ -19,7 +21,6 @@ fn presentation_tools_have_valid_model_schemas() {
         "setAnimations",
         "addAnimation",
         "removeAnimations",
-        "untilNextClick",
         "cropPicture",
         "formatPicture",
         "setShapeEffects",
@@ -27,6 +28,12 @@ fn presentation_tools_have_valid_model_schemas() {
         assert!(schema.contains(&format!("\"{op}\"")), "{op} missing");
     }
     assert!(!schema.contains("$ref"));
+    let animation = operations::describe(&["setAnimations".to_owned()]);
+    assert!(
+        animation.operations["setAnimations"]
+            .to_string()
+            .contains("untilNextClick")
+    );
 }
 
 /// Strict-mode providers send `null` for each optional field; the operations

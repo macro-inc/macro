@@ -447,6 +447,7 @@ pub fn covered_by_code_sdk(name: &str, user_tool: bool) -> bool {
                 | "ReadPresentation"
                 | "EditPresentation"
                 | "RenderPresentation"
+                | "DescribeEditOperations"
                 // Document.readWord and editWord.
                 | "ReadWordDocument"
                 | "EditWordDocument"
