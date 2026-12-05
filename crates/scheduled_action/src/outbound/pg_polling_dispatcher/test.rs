@@ -70,6 +70,7 @@ impl ScheduledActionRepo for FakeRepository {
         &self,
         action: ScheduledAction,
         _activation: Option<crate::domain::routine_limit::RoutineLimit>,
+        _: Option<i64>,
     ) -> Result<ScheduledAction> {
         Ok(action)
     }
@@ -102,8 +103,13 @@ impl ScheduledActionRepo for FakeRepository {
         action: ScheduledAction,
         _activation: Option<crate::domain::routine_limit::RoutineLimit>,
         _spawned_by: Option<Uuid>,
+        _: Option<i64>,
     ) -> Result<ScheduledAction> {
         Ok(action)
+    }
+
+    async fn accept_template_version(&self, _: &Uuid, _: i64) -> Result<()> {
+        Ok(())
     }
 
     async fn delete_action(&self, _id: &Uuid) -> Result<()> {

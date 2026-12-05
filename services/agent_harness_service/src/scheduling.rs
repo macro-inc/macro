@@ -23,6 +23,7 @@ mod routine_analytics;
 mod routine_drafting;
 mod routine_run_notifications;
 pub mod routine_suggestions;
+mod routine_template_notifications;
 mod task_dates;
 use config::Config;
 use scheduled_action::domain::code_upgrade;
@@ -723,7 +724,7 @@ where
             ),
         ),
         routine_run_notifications::RoutineRunNotifications::new(
-            notifications,
+            Arc::clone(&notifications),
             lifecycle.executions.clone(),
         ),
     )));
@@ -1209,11 +1210,19 @@ where
         CONSUMER_RESTART_DELAY,
     ));
     let template_state = RoutineTemplateRouterState {
-        service: Arc::new(RoutineTemplateServiceImpl::new(
-            Arc::clone(&service),
-            Arc::new(PgRoutineTemplateRepo::new(db.clone())),
-            routine_flags,
-        )),
+        service: Arc::new(
+            RoutineTemplateServiceImpl::new(
+                Arc::clone(&service),
+                Arc::new(PgRoutineTemplateRepo::new(db.clone())),
+                routine_flags,
+            )
+            .with_update_observer(Arc::new(
+                routine_template_notifications::RoutineTemplateNotifications::new(
+                    notifications,
+                    lifecycle.executions.clone(),
+                ),
+            )),
+        ),
         access_service: Arc::clone(&access),
         authorization_state: authorization_state.clone(),
     };

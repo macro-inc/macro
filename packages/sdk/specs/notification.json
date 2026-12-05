@@ -4085,6 +4085,21 @@
                 "enum": ["runtime_access_removed"]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The template one of the user's routines was activated from has a\nnew version to accept or ignore.",
+            "required": ["content", "tag"],
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/RoutineTemplateUpdatedMetadata",
+                "description": "The template one of the user's routines was activated from has a\nnew version to accept or ignore."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["routine_template_updated"]
+              }
+            }
           }
         ],
         "description": "Mirrors [`model_notifications::NotificationEvent`] but uses `tag` / `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait."
@@ -4547,6 +4562,31 @@
         "type": "string",
         "description": "How a routine run ended, as its notification reports it.",
         "enum": ["succeeded", "failed"]
+      },
+      "RoutineTemplateUpdatedMetadata": {
+        "type": "object",
+        "description": "The template one of the recipient's routines was activated from has a\nnew version, which they can accept into the routine or ignore. One per\nroutine activated from the template.",
+        "required": ["routineId", "routineName", "templateId", "templateName"],
+        "properties": {
+          "routineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The recipient's routine that can take the update."
+          },
+          "routineName": {
+            "type": "string",
+            "description": "The routine's name when the update was published."
+          },
+          "templateId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The template, keyed by the routine it was shared from."
+          },
+          "templateName": {
+            "type": "string",
+            "description": "The template's name in its new version."
+          }
+        }
       },
       "RuntimeAccessRemovedMetadata": {
         "type": "object",

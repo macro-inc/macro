@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
@@ -38,7 +39,9 @@ function CreatedItems(props: {
 /**
  * A routine before it exists: its page, laid out like a saved routine's, that
  * is written only when Create routine succeeds. It starts from the draft New
- * routine left behind (a description, a template, or nothing).
+ * routine left behind (a description, a template, or nothing). `updating`
+ * makes it an existing routine brought up to a new version of its template,
+ * which Update routine saves.
  */
 export function RoutineNewView(props: {
   source: RoutineCreatorSource;
@@ -52,6 +55,7 @@ export function RoutineNewView(props: {
   CreatedItem: Component<{ item: CreatedRoutineItem }>;
   /** A person's name, for the author of a template the draft came from. */
   nameOf(userId: string): string;
+  updating?: boolean;
   onCreated(id: string): void;
   onCancel(): void;
 }) {
@@ -144,9 +148,16 @@ export function RoutineNewView(props: {
     props.onCancel();
   };
   const [confirming, setConfirming] = createSignal(false);
+  const opened = draft();
   /** Leaving drops an unsaved routine; one with anything in it asks first. */
   const cancel = () => {
     const current = draft();
+    // An update leaves the routine as it was; only edits made here ask.
+    if (props.updating) {
+      if (current === opened) leave();
+      else setConfirming(true);
+      return;
+    }
     const started =
       current.name.trim() ||
       current.description?.trim() ||
@@ -196,6 +207,7 @@ export function RoutineNewView(props: {
             <Show when={draft().template && review()}>
               {(state) => (
                 <TemplateReview
+                  updating={props.updating}
                   authorName={props.nameOf(draft().template?.author ?? '')}
                   total={state().total}
                   asked={state().asked}
@@ -208,16 +220,19 @@ export function RoutineNewView(props: {
             </Show>
           }
           meta={
-            <ToggleSwitch
-              class="flex-row-reverse"
-              label="Enabled"
-              labelClass="text-sm font-medium text-ink"
-              checked={draft().enabled ?? true}
-              disabled={pending()}
-              onChange={(enabled) =>
-                change((current) => ({ ...current, enabled }))
-              }
-            />
+            // An update leaves whether the routine is on as it is.
+            !props.updating && (
+              <ToggleSwitch
+                class="flex-row-reverse"
+                label="Enabled"
+                labelClass="text-sm font-medium text-ink"
+                checked={draft().enabled ?? true}
+                disabled={pending()}
+                onChange={(enabled) =>
+                  change((current) => ({ ...current, enabled }))
+                }
+              />
+            )
           }
           feedback={
             <>
@@ -243,7 +258,11 @@ export function RoutineNewView(props: {
                 )}
               </Show>
               <Show when={missing().length}>
-                <TemplateMissingValues missing={missing()} onShow={showField} />
+                <TemplateMissingValues
+                  missing={missing()}
+                  updating={props.updating}
+                  onShow={showField}
+                />
               </Show>
               <Show when={submitError()}>
                 {(message) => (
@@ -268,7 +287,14 @@ export function RoutineNewView(props: {
                 disabled={pending() || missing().length > 0}
                 onClick={createRoutine}
               >
-                {pending() ? 'Creating…' : 'Create routine'}
+                <Show
+                  when={props.updating}
+                  fallback={pending() ? 'Creating…' : 'Create routine'}
+                >
+                  {pending()
+                    ? t('routineTemplates.updating')
+                    : t('routineTemplates.updateRoutine')}
+                </Show>
               </Button>
             </>
           }
@@ -277,8 +303,16 @@ export function RoutineNewView(props: {
       <ConfirmDialog
         open={confirming()}
         onOpenChange={setConfirming}
-        title="Discard this routine?"
-        body="It hasn't been created, so its triggers and steps will be lost."
+        title={
+          props.updating
+            ? t('routineTemplates.discardUpdateTitle')
+            : 'Discard this routine?'
+        }
+        body={
+          props.updating
+            ? t('routineTemplates.discardUpdateBody')
+            : "It hasn't been created, so its triggers and steps will be lost."
+        }
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         tone="danger"

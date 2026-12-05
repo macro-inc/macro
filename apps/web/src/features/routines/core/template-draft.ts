@@ -173,6 +173,7 @@ export type TemplateDraft = {
     appearance: EntityAppearance;
     active_count: number;
     updated_at: string;
+    version: number;
   };
   routine: ActionConfiguration;
   references: TemplateReference[];
@@ -468,6 +469,7 @@ export function templateDraftFor(args: {
       appearance: template.appearance,
       active_count: template.active_count,
       updated_at: template.updated_at,
+      version: template.version,
     },
     routine: {
       name: template.name,

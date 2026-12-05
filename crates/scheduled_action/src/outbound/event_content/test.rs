@@ -354,6 +354,7 @@ fn calls_show_who_joined_and_what_they_said() {
         call_id: Uuid::nil(),
         channel_id: None,
         room_name: Some("room".into()),
+        imported: false,
         created_by: "macro|owner@example.com".into(),
         started_at: at,
         ended_at: Some(at + chrono::Duration::minutes(30)),

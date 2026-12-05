@@ -41,6 +41,7 @@ type MobileSettingsSheetProps = {
   macroComputers?: boolean;
   /** Whether search lists the Agent pings setting; see `searchSettings`. */
   agentNotifications?: boolean;
+  routineSharing?: boolean;
   /** Whether search lists linked WhatsApp settings; see `searchSettings`. */
   whatsappLinked?: boolean;
   name: string;
@@ -62,6 +63,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       outlook: props.outlook,
       macroComputers: props.macroComputers,
       agentNotifications: props.agentNotifications,
+      routineSharing: props.routineSharing,
       whatsappLinked: props.whatsappLinked,
     })
   );

@@ -96,6 +96,13 @@ impl RoutinePlans for FreePlans {
     }
 }
 
+/// The template version a routine is activated from.
+#[derive(Clone, Copy)]
+struct TemplateSource {
+    id: Uuid,
+    version: i64,
+}
+
 /// What keeps a draft session's check as its answer.
 #[derive(Clone)]
 struct DraftChecks {
@@ -505,7 +512,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         &self,
         principal: &CreationPrincipal,
         input: ActionConfiguration,
-        template_id: Option<Uuid>,
+        template: Option<TemplateSource>,
         appearance: EntityAppearance,
         suggestion_id: Option<Uuid>,
         sub_routine: Option<SubRoutine>,
@@ -573,14 +580,21 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             event_activated_at,
             next_run_at,
             claimed: None,
-            template_id,
+            template_id: template.map(|template| template.id),
             appearance,
             suggestion_id,
             description,
             sub_routine,
         };
         let activation = self.activation_limit(false, &action).await?;
-        let created = self.repo.create_action(action, activation).await?;
+        let created = self
+            .repo
+            .create_action(
+                action,
+                activation,
+                template.map(|template| template.version),
+            )
+            .await?;
         self.dispatcher_tx
             .send(DispatchEvent::Create(created.clone()))
             .await
@@ -771,6 +785,54 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Ok(picked.difference(&theirs).count())
     }
 
+    /// Apply an edit to the receipt's routine, accepting `template_version`
+    /// of its template with it when given.
+    async fn update(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        input: ActionConfigurationUpdate,
+        requester: Requester,
+        template_version: Option<i64>,
+    ) -> Result<ScheduledAction>
+    where
+        Rpo: SubRoutines,
+        Targets: TaskTargetValidator,
+        Github: GithubInstallationClaims,
+        Code: RoutineCode,
+        Upgrades: CodeUpgrades,
+        Rollout: EventRoutineRollout,
+        Plans: RoutinePlans,
+    {
+        let action = self.load_granted(&receipt).await?;
+        let revision = action.configuration_revision;
+        let mut input = input.into_configuration(&action);
+        let pick = input.appearance.take();
+        if let Some(pick) = &pick {
+            check_pick(pick)?;
+        }
+        let mut updated = self
+            .replace_configuration(action, input, requester, template_version)
+            .await?;
+        // An edit that changes nothing writes no revision, so the accepted
+        // version is its only write.
+        if let Some(version) = template_version
+            && updated.configuration_revision == revision
+            && let Some(id) = updated.id
+        {
+            self.repo.accept_template_version(&id, version).await?;
+        }
+        // Only an agent acting for the owner picks the look of their routine.
+        let for_owner = receipt
+            .acting_user_id()
+            .is_some_and(|user| updated.owner.as_user() == Some(user));
+        if let (Some(pick), Some(attribution), true) =
+            (pick, attribution(receipt.auth()), for_owner)
+        {
+            updated.appearance = self.pick_appearance(&updated, pick, attribution).await?;
+        }
+        Ok(updated)
+    }
+
     /// Replace a routine's configuration, then make its sub-routines follow
     /// a change of whether it is on. A program may rename, describe or switch
     /// off a routine that writes as its owner, but not switch one to, change
@@ -780,6 +842,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         action: ScheduledAction,
         input: ActionConfiguration,
         requester: Requester,
+        template_version: Option<i64>,
     ) -> Result<ScheduledAction>
     where
         Rpo: SubRoutines,
@@ -804,7 +867,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         // replaces the task whole, so it never inherits them.
         let mut input = input;
         input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
-        let updated = self.replace_one(action, input, false, None).await?;
+        let updated = self
+            .replace_one(action, input, false, None, template_version)
+            .await?;
         if updated.sub_routine.is_none() && updated.enabled != was_enabled {
             self.follow_parent(&updated, requester).await;
         }
@@ -891,13 +956,15 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
     }
 
     /// Replace one routine's configuration. `with_parent` marks a
-    /// sub-routine switched off because its parent was.
+    /// sub-routine switched off because its parent was. `template_version`
+    /// is a template update the replacement accepts, written with it.
     async fn replace_one(
         &self,
         mut action: ScheduledAction,
         mut input: ActionConfiguration,
         with_parent: bool,
         spawned_by: Option<Uuid>,
+        template_version: Option<i64>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
@@ -998,7 +1065,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let activation = self.activation_limit(was_active, &action).await?;
         let updated = self
             .repo
-            .update_action(action, activation, spawned_by)
+            .update_action(action, activation, spawned_by, template_version)
             .await?;
         self.dispatcher_tx
             .send(DispatchEvent::Update(updated.clone()))
@@ -1434,13 +1501,17 @@ where
         principal: &CreationPrincipal,
         input: ActionConfiguration,
         template_id: Uuid,
+        version: i64,
         appearance: EntityAppearance,
         requester: Requester,
     ) -> Result<ScheduledAction> {
         self.create(
             principal,
             input,
-            Some(template_id),
+            Some(TemplateSource {
+                id: template_id,
+                version,
+            }),
             appearance,
             None,
             None,
@@ -1528,23 +1599,17 @@ where
         input: ActionConfigurationUpdate,
         requester: Requester,
     ) -> Result<ScheduledAction> {
-        let action = self.load_granted(&receipt).await?;
-        let mut input = input.into_configuration(&action);
-        let pick = input.appearance.take();
-        if let Some(pick) = &pick {
-            check_pick(pick)?;
-        }
-        let mut updated = self.replace_configuration(action, input, requester).await?;
-        // Only an agent acting for the owner picks the look of their routine.
-        let for_owner = receipt
-            .acting_user_id()
-            .is_some_and(|user| updated.owner.as_user() == Some(user));
-        if let (Some(pick), Some(attribution), true) =
-            (pick, attribution(receipt.auth()), for_owner)
-        {
-            updated.appearance = self.pick_appearance(&updated, pick, attribution).await?;
-        }
-        Ok(updated)
+        self.update(receipt, input, requester, None).await
+    }
+
+    async fn accept_template_version(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        input: ActionConfigurationUpdate,
+        version: i64,
+        requester: Requester,
+    ) -> Result<ScheduledAction> {
+        self.update(receipt, input, requester, Some(version)).await
     }
 
     #[tracing::instrument(err, skip_all)]
@@ -1592,7 +1657,8 @@ where
             description: action.description.clone(),
             appearance: None,
         };
-        self.replace_configuration(action, input, requester).await
+        self.replace_configuration(action, input, requester, None)
+            .await
     }
 
     async fn delete_action(&self, receipt: EntityAccessReceipt<OwnerAccessLevel>) -> Result<()> {

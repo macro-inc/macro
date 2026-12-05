@@ -93,6 +93,7 @@ impl ScheduledActionRepo for FakeRepo {
         &self,
         _: ScheduledAction,
         _: Option<RoutineLimit>,
+        _: Option<i64>,
     ) -> Result<ScheduledAction> {
         unreachable!()
     }
@@ -107,7 +108,12 @@ impl ScheduledActionRepo for FakeRepo {
         _: ScheduledAction,
         _: Option<RoutineLimit>,
         _: Option<Uuid>,
+        _: Option<i64>,
     ) -> Result<ScheduledAction> {
+        unreachable!()
+    }
+
+    async fn accept_template_version(&self, _: &Uuid, _: i64) -> Result<()> {
         unreachable!()
     }
     async fn claim_action(

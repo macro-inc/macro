@@ -41,7 +41,8 @@ use model_notifications::{
     InboxReauthRequiredMetadata, InviteToTeamMetadata, MentionedInDocumentCommentMetadata,
     NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
-    RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    RoutineTemplateUpdatedMetadata, RuntimeAccessRemovedMetadata, StoppedAgent,
+    TaskAssignedMetadata,
 };
 
 /// GraphQL channel type used by notification metadata.
@@ -836,6 +837,33 @@ impl GraphqlRoutineRunFinishedMetadata {
     }
 }
 
+/// GraphQL wrapper for routine template update metadata.
+pub struct GraphqlRoutineTemplateUpdatedMetadata(RoutineTemplateUpdatedMetadata);
+
+/// Metadata for a new version of the template a routine was activated from.
+#[Object]
+impl GraphqlRoutineTemplateUpdatedMetadata {
+    /// The recipient's routine that can take the update.
+    async fn routine_id(&self) -> ID {
+        ID(self.0.routine_id.to_string())
+    }
+
+    /// Routine name when the update was published.
+    async fn routine_name(&self) -> &str {
+        &self.0.routine_name
+    }
+
+    /// Template id: the routine it was shared from.
+    async fn template_id(&self) -> ID {
+        ID(self.0.template_id.to_string())
+    }
+
+    /// Template name in its new version.
+    async fn template_name(&self) -> &str {
+        &self.0.template_name
+    }
+}
+
 /// The coding agent a Macro computer signs in to an account for.
 #[derive(Clone, Copy, Debug, Eq, Enum, PartialEq)]
 pub enum GraphqlAgentProvider {
@@ -1622,6 +1650,8 @@ pub enum GraphqlNotifEvent {
     ChannelAccessRequested(GraphqlChannelAccessRequestedMetadata),
     /// Finished routine run metadata.
     RoutineRunFinished(GraphqlRoutineRunFinishedMetadata),
+    /// Routine template update metadata.
+    RoutineTemplateUpdated(GraphqlRoutineTemplateUpdatedMetadata),
     /// Agent sign-in expiry metadata.
     AgentSignInExpiry(GraphqlAgentSignInExpiryMetadata),
     /// Computer setup metadata.
@@ -1694,6 +1724,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::NewEmail(metadata) => Self::NewEmail(GraphqlNewEmailMetadata(metadata)),
             NotifEvent::RoutineRunFinished(metadata) => {
                 Self::RoutineRunFinished(GraphqlRoutineRunFinishedMetadata(metadata))
+            }
+            NotifEvent::RoutineTemplateUpdated(metadata) => {
+                Self::RoutineTemplateUpdated(GraphqlRoutineTemplateUpdatedMetadata(metadata))
             }
             NotifEvent::AgentSignInExpiry(metadata) => {
                 Self::AgentSignInExpiry(GraphqlAgentSignInExpiryMetadata(metadata))

@@ -7,8 +7,10 @@
  */
 import type {
   AcceptSuggestionRequest,
+  AcceptTemplateUpdate,
   ActionConfiguration,
   ActionConfigurationUpdate,
+  ActivateScheduledActionTemplateParams,
   AiAdmissionErrorBody,
   AttachDraft,
   CatalogEntry,
@@ -23,6 +25,7 @@ import type {
   ExecutionRecordResponse,
   GenerationOverview,
   GenerationStarted,
+  IgnoreTemplateUpdate,
   InProgressExecution,
   ListRoutineSuggestionsParams,
   ListScheduledActionsParams,
@@ -42,6 +45,7 @@ import type {
   RoutineLimitErrorBody,
   RoutineSuggestions,
   RoutineTemplate,
+  RoutineTemplateUpdateResponse,
   RunReport,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
@@ -2079,6 +2083,219 @@ export const unshareScheduledActionTemplate = async (
   } as unshareScheduledActionTemplateResponse;
 };
 
+export type getScheduledActionTemplateUpdateResponse200 = {
+  data: RoutineTemplateUpdateResponse;
+  status: 200;
+};
+
+export type getScheduledActionTemplateUpdateResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getScheduledActionTemplateUpdateResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type getScheduledActionTemplateUpdateResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getScheduledActionTemplateUpdateResponseSuccess =
+  getScheduledActionTemplateUpdateResponse200 & {
+    headers: Headers;
+  };
+export type getScheduledActionTemplateUpdateResponseError = (
+  | getScheduledActionTemplateUpdateResponse401
+  | getScheduledActionTemplateUpdateResponse404
+  | getScheduledActionTemplateUpdateResponse500
+) & {
+  headers: Headers;
+};
+
+export type getScheduledActionTemplateUpdateResponse =
+  | getScheduledActionTemplateUpdateResponseSuccess
+  | getScheduledActionTemplateUpdateResponseError;
+
+export const getGetScheduledActionTemplateUpdateUrl = (id: string) => {
+  return `/scheduled-actions/${id}/template-update`;
+};
+
+export const getScheduledActionTemplateUpdate = async (
+  id: string,
+  options?: RequestInit
+): Promise<getScheduledActionTemplateUpdateResponse> => {
+  const res = await fetch(getGetScheduledActionTemplateUpdateUrl(id), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getScheduledActionTemplateUpdateResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getScheduledActionTemplateUpdateResponse;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse200 = {
+  data: ScheduledActionResponse;
+  status: 200;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse402 = {
+  data: RoutineLimitErrorBody;
+  status: 402;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse409 = {
+  data: string;
+  status: 409;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type acceptScheduledActionTemplateUpdateResponseSuccess =
+  acceptScheduledActionTemplateUpdateResponse200 & {
+    headers: Headers;
+  };
+export type acceptScheduledActionTemplateUpdateResponseError = (
+  | acceptScheduledActionTemplateUpdateResponse400
+  | acceptScheduledActionTemplateUpdateResponse401
+  | acceptScheduledActionTemplateUpdateResponse402
+  | acceptScheduledActionTemplateUpdateResponse404
+  | acceptScheduledActionTemplateUpdateResponse409
+  | acceptScheduledActionTemplateUpdateResponse500
+) & {
+  headers: Headers;
+};
+
+export type acceptScheduledActionTemplateUpdateResponse =
+  | acceptScheduledActionTemplateUpdateResponseSuccess
+  | acceptScheduledActionTemplateUpdateResponseError;
+
+export const getAcceptScheduledActionTemplateUpdateUrl = (id: string) => {
+  return `/scheduled-actions/${id}/template-update/accept`;
+};
+
+export const acceptScheduledActionTemplateUpdate = async (
+  id: string,
+  acceptTemplateUpdate: AcceptTemplateUpdate,
+  options?: RequestInit
+): Promise<acceptScheduledActionTemplateUpdateResponse> => {
+  const res = await fetch(getAcceptScheduledActionTemplateUpdateUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(acceptTemplateUpdate),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: acceptScheduledActionTemplateUpdateResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as acceptScheduledActionTemplateUpdateResponse;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponseSuccess =
+  ignoreScheduledActionTemplateUpdateResponse204 & {
+    headers: Headers;
+  };
+export type ignoreScheduledActionTemplateUpdateResponseError = (
+  | ignoreScheduledActionTemplateUpdateResponse400
+  | ignoreScheduledActionTemplateUpdateResponse401
+  | ignoreScheduledActionTemplateUpdateResponse404
+  | ignoreScheduledActionTemplateUpdateResponse500
+) & {
+  headers: Headers;
+};
+
+export type ignoreScheduledActionTemplateUpdateResponse =
+  | ignoreScheduledActionTemplateUpdateResponseSuccess
+  | ignoreScheduledActionTemplateUpdateResponseError;
+
+export const getIgnoreScheduledActionTemplateUpdateUrl = (id: string) => {
+  return `/scheduled-actions/${id}/template-update/ignore`;
+};
+
+export const ignoreScheduledActionTemplateUpdate = async (
+  id: string,
+  ignoreTemplateUpdate: IgnoreTemplateUpdate,
+  options?: RequestInit
+): Promise<ignoreScheduledActionTemplateUpdateResponse> => {
+  const res = await fetch(getIgnoreScheduledActionTemplateUpdateUrl(id), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(ignoreTemplateUpdate),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: ignoreScheduledActionTemplateUpdateResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as ignoreScheduledActionTemplateUpdateResponse;
+};
+
 export type activateScheduledActionTemplateResponse201 = {
   data: ScheduledActionResponse;
   status: 201;
@@ -2133,16 +2350,32 @@ export type activateScheduledActionTemplateResponse =
   | activateScheduledActionTemplateResponseSuccess
   | activateScheduledActionTemplateResponseError;
 
-export const getActivateScheduledActionTemplateUrl = (id: string) => {
-  return `/scheduled-actions/${id}/template/activate`;
+export const getActivateScheduledActionTemplateUrl = (
+  id: string,
+  params?: ActivateScheduledActionTemplateParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/scheduled-actions/${id}/template/activate?${stringifiedParams}`
+    : `/scheduled-actions/${id}/template/activate`;
 };
 
 export const activateScheduledActionTemplate = async (
   id: string,
   actionConfiguration: ActionConfiguration,
+  params?: ActivateScheduledActionTemplateParams,
   options?: RequestInit
 ): Promise<activateScheduledActionTemplateResponse> => {
-  const res = await fetch(getActivateScheduledActionTemplateUrl(id), {
+  const res = await fetch(getActivateScheduledActionTemplateUrl(id, params), {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },

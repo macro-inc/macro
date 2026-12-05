@@ -2296,3 +2296,42 @@ impl NotificationTitle for RoutineRunFinishedMetadata {
         })
     }
 }
+
+/// The template one of the recipient's routines was activated from has a
+/// new version, which they can accept into the routine or ignore. One per
+/// routine activated from the template.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineTemplateUpdatedMetadata {
+    /// The recipient's routine that can take the update.
+    pub routine_id: Uuid,
+    /// The routine's name when the update was published.
+    pub routine_name: String,
+    /// The template, keyed by the routine it was shared from.
+    pub template_id: Uuid,
+    /// The template's name in its new version.
+    pub template_name: String,
+}
+
+impl Notification for RoutineTemplateUpdatedMetadata {
+    const TYPE_NAME: &'static str = "routine_template_updated";
+}
+
+impl NotificationTitle for RoutineTemplateUpdatedMetadata {
+    fn format_title(
+        &self,
+        _sender_id: Option<MacroUserIdStr<'_>>,
+    ) -> Result<String, rootcause::Report> {
+        Ok(format!("An update to {} is available", self.template_name))
+    }
+
+    fn format_body(
+        &self,
+        _sender_id: Option<MacroUserIdStr<'_>>,
+    ) -> Result<String, rootcause::Report> {
+        Ok(format!(
+            "Your routine {} can take it. Review the changes to accept or ignore them.",
+            self.routine_name
+        ))
+    }
+}

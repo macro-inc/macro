@@ -1,6 +1,8 @@
 use super::*;
+use crate::domain::ports::{TemplateUpdateObserver, TemplateUpdated};
 use crate::domain::service::test::{
-    TestService, USER, configuration, inbox_service, service, stored_actions, user,
+    TestService, USER, configuration, inbox_service, refuse_template_versions, service,
+    stored_actions, stored_template_version, user,
 };
 use entity_access::domain::models::EntityType;
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
@@ -8,14 +10,51 @@ use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-#[derive(Default)]
-struct FakeTemplates {
+/// Templates in memory, versioned as the PostgreSQL store versions them, with
+/// routines activated from them read from the actions service's store.
+pub(crate) struct FakeTemplates {
+    actions: Arc<TestService>,
     templates: Mutex<HashMap<Uuid, RoutineTemplate>>,
+    history: Mutex<HashMap<(Uuid, i64), RoutineTemplate>>,
+    /// The latest version each routine's owner ignored; the version a
+    /// routine follows is kept with its row in the actions service's store.
+    ignored: Mutex<HashMap<Uuid, i64>>,
 }
 
 impl RoutineTemplateRepo for FakeTemplates {
-    async fn upsert_template(&self, snapshot: TemplateSnapshot) -> Result<RoutineTemplate> {
+    async fn upsert_template(&self, snapshot: TemplateSnapshot) -> Result<PublishedTemplate> {
         let now = Utc::now();
+        let mut templates = self.templates.lock().unwrap();
+        let prior = templates.get(&snapshot.action_id).cloned();
+        // Unsharing keeps the history, so sharing again continues it.
+        let kept = self
+            .history
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|kept| kept.id == snapshot.action_id)
+            .max_by_key(|kept| kept.version)
+            .cloned();
+        let same = |stored: &RoutineTemplate| {
+            (
+                &stored.name,
+                &stored.description,
+                &stored.trigger,
+                &stored.task,
+            ) == (
+                &snapshot.name,
+                &snapshot.description,
+                &snapshot.trigger,
+                &snapshot.task,
+            )
+        };
+        let previous = prior.as_ref().or(kept.as_ref());
+        let version = match previous {
+            Some(stored) if same(stored) => stored.version,
+            Some(stored) => stored.version + 1,
+            None => 1,
+        };
+        let version_changed = previous.is_some_and(|stored| version > stored.version);
         let template = RoutineTemplate {
             id: snapshot.action_id,
             author: Owner::User(user()),
@@ -24,16 +63,22 @@ impl RoutineTemplateRepo for FakeTemplates {
             trigger: snapshot.trigger,
             task: snapshot.task,
             variables: snapshot.variables,
+            version,
             active_count: 0,
-            created_at: now,
+            created_at: prior.as_ref().map_or(now, |prior| prior.created_at),
             updated_at: now,
             appearance: snapshot.appearance,
         };
-        self.templates
+        templates.insert(template.id, template.clone());
+        self.history
             .lock()
             .unwrap()
-            .insert(template.id, template.clone());
-        Ok(template)
+            .entry((template.id, version))
+            .or_insert_with(|| template.clone());
+        Ok(PublishedTemplate {
+            version_changed,
+            template,
+        })
     }
 
     async fn delete_template(&self, id: &Uuid) -> Result<()> {
@@ -44,26 +89,118 @@ impl RoutineTemplateRepo for FakeTemplates {
     async fn get_template(&self, id: &Uuid) -> Result<Option<RoutineTemplate>> {
         Ok(self.templates.lock().unwrap().get(id).cloned())
     }
+
+    async fn get_template_version(
+        &self,
+        id: &Uuid,
+        version: i64,
+    ) -> Result<Option<RoutineTemplate>> {
+        let Some(current) = self.templates.lock().unwrap().get(id).cloned() else {
+            return Ok(None);
+        };
+        Ok(self
+            .history
+            .lock()
+            .unwrap()
+            .get(&(*id, version))
+            .map(|kept| RoutineTemplate {
+                variables: current.variables,
+                appearance: current.appearance,
+                ..kept.clone()
+            }))
+    }
+
+    async fn derived_routines(
+        &self,
+        template_id: &Uuid,
+        limit: usize,
+    ) -> Result<Vec<DerivedRoutine>> {
+        let mut derived: Vec<ScheduledAction> = stored_actions(&self.actions)
+            .into_iter()
+            .filter(|action| action.template_id == Some(*template_id))
+            .collect();
+        derived.sort_by_key(|action| (action.created_at, action.id));
+        Ok(derived
+            .into_iter()
+            .take(limit)
+            .map(|action| DerivedRoutine {
+                id: action.id.unwrap(),
+                name: action.name,
+                owner: action.owner,
+            })
+            .collect())
+    }
+
+    async fn template_versions(&self, routine_id: &Uuid) -> Result<TemplateVersions> {
+        Ok(TemplateVersions {
+            accepted: stored_template_version(&self.actions, *routine_id),
+            ignored: self.ignored.lock().unwrap().get(routine_id).copied(),
+        })
+    }
+
+    async fn ignore_version(&self, routine_id: &Uuid, version: i64) -> Result<()> {
+        let mut ignored = self.ignored.lock().unwrap();
+        let stored = ignored.entry(*routine_id).or_insert(version);
+        *stored = (*stored).max(version);
+        Ok(())
+    }
 }
 
-type Templates = RoutineTemplateServiceImpl<TestService, FakeTemplates, FakeFeatureFlags>;
+/// Every template update published, as the notification adapter is told.
+#[derive(Default)]
+pub(crate) struct RecordedUpdates(Mutex<Vec<TemplateUpdated>>);
+
+impl TemplateUpdateObserver for RecordedUpdates {
+    fn template_updated(&self, update: TemplateUpdated) {
+        self.0.lock().unwrap().push(update);
+    }
+}
+
+impl RecordedUpdates {
+    fn take(&self) -> Vec<TemplateUpdated> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+pub(crate) type Templates =
+    RoutineTemplateServiceImpl<TestService, FakeTemplates, FakeFeatureFlags>;
 
 fn templates(actions: &Arc<TestService>) -> Templates {
+    templates_with_updates(actions).0
+}
+
+fn templates_with_updates(actions: &Arc<TestService>) -> (Templates, Arc<RecordedUpdates>) {
+    templates_for(actions, &[user(), other_user(), third_user()])
+}
+
+/// Templates over `actions`, with sharing on for `viewers` only.
+pub(crate) fn templates_for(
+    actions: &Arc<TestService>,
+    viewers: &[MacroUserIdStr<'static>],
+) -> (Templates, Arc<RecordedUpdates>) {
     let mut flags = FakeFeatureFlags::default();
-    for viewer in [user(), other_user()] {
+    for viewer in viewers {
         flags.set(
-            viewer,
+            viewer.clone(),
             Ok(FlagSnapshot::new([(
                 ROUTINE_SHARING_FLAG.to_owned(),
                 FlagValue::Boolean(true),
             )])),
         );
     }
-    RoutineTemplateServiceImpl::new(
+    let updates = Arc::new(RecordedUpdates::default());
+    let templates = RoutineTemplateServiceImpl::new(
         Arc::clone(actions),
-        Arc::new(FakeTemplates::default()),
+        Arc::new(FakeTemplates {
+            actions: Arc::clone(actions),
+            templates: Mutex::default(),
+            history: Mutex::default(),
+            ignored: Mutex::default(),
+        }),
         Some(flags),
     )
+    .with_update_observer(Arc::clone(&updates) as Arc<dyn TemplateUpdateObserver>);
+    (templates, updates)
 }
 
 fn owner_receipt(user: MacroUserIdStr<'static>, id: Uuid) -> EntityAccessReceipt<OwnerAccessLevel> {
@@ -76,6 +213,10 @@ fn owner_receipt(user: MacroUserIdStr<'static>, id: Uuid) -> EntityAccessReceipt
 
 fn other_user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|activator@macro.com".to_owned()).unwrap()
+}
+
+fn third_user() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from("macro|bystander@macro.com".to_owned()).unwrap()
 }
 
 async fn create_routine(actions: &TestService) -> Uuid {
@@ -137,6 +278,7 @@ async fn sharing_snapshots_the_routine_and_activation_points_back_at_it() {
             &CreationPrincipal::User(other_user()),
             id,
             configuration(false),
+            None,
             Requester::Person,
         )
         .await
@@ -247,6 +389,7 @@ async fn activating_an_unshared_routine_creates_nothing() {
             &CreationPrincipal::User(other_user()),
             id,
             configuration(false),
+            None,
             Requester::Person,
         )
         .await
@@ -365,6 +508,7 @@ async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_
                 &CreationPrincipal::User(other_user()),
                 id,
                 configuration(false),
+                None,
                 Requester::Person,
             )
             .await
@@ -389,6 +533,7 @@ async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_
                     &CreationPrincipal::User(other_user()),
                     id,
                     configuration(false),
+                    None,
                     Requester::Person,
                 )
                 .await
@@ -466,6 +611,7 @@ async fn templates_use_the_viewer_and_activating_users_rollout() {
                 },
                 id,
                 configuration(false),
+                None,
                 Requester::Person,
             )
             .await
@@ -535,6 +681,7 @@ async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
                 trigger: shared.trigger,
                 ..configuration(true)
             },
+            None,
             Requester::Person,
         )
         .await
@@ -571,4 +718,804 @@ async fn a_shared_routine_carries_its_sub_routines() {
         .unwrap();
 
     assert_eq!(shared.task["sub_routines"], sub_routines);
+}
+
+fn described(description: &str) -> ShareRoutineTemplate {
+    ShareRoutineTemplate {
+        description: description.into(),
+        ..share_input()
+    }
+}
+
+async fn activate(templates: &Templates, by: MacroUserIdStr<'static>, template: Uuid) -> Uuid {
+    templates
+        .activate_template(
+            &CreationPrincipal::User(by),
+            template,
+            configuration(false),
+            None,
+            Requester::Person,
+        )
+        .await
+        .unwrap()
+        .id
+        .unwrap()
+}
+
+/// The activator's routine as an edit, renamed.
+fn renamed(name: &str) -> ActionConfigurationUpdate {
+    let config = configuration(false);
+    ActionConfigurationUpdate {
+        name: name.into(),
+        trigger: config.trigger,
+        kind: config.kind,
+        task: config.task,
+        enabled: None,
+        run_visibility: None,
+        description: Some("Taken from the update".into()),
+        appearance: None,
+    }
+}
+
+fn assert_not_found(error: anyhow::Error) {
+    assert!(
+        matches!(
+            error.downcast_ref::<ActionPolicyError>(),
+            Some(ActionPolicyError::NotFound)
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_changed_republish_tells_only_the_owners_of_routines_derived_from_it() {
+    let actions = service(false);
+    let (templates, updates) = templates_with_updates(&actions);
+    let id = create_routine(&actions).await;
+    let other_template = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap();
+    templates
+        .share_template(owner_receipt(user(), other_template), share_input())
+        .await
+        .unwrap();
+    assert!(updates.take().is_empty(), "a first share is not an update");
+    let first = activate(&templates, other_user(), id).await;
+    let second = activate(&templates, third_user(), id).await;
+    activate(&templates, third_user(), other_template).await;
+    create_routine(&actions).await;
+
+    templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap();
+    let mut looks = share_input();
+    looks.variables = vec![];
+    templates
+        .share_template(owner_receipt(user(), id), looks)
+        .await
+        .unwrap();
+    assert!(
+        updates.take().is_empty(),
+        "an identical or variables-only republish keeps the version"
+    );
+
+    let shared = templates
+        .share_template(owner_receipt(user(), id), described("Now weekly"))
+        .await
+        .unwrap();
+    assert_eq!(shared.version, 2);
+    assert_eq!(
+        updates.take(),
+        vec![TemplateUpdated {
+            template_id: id,
+            template_name: "routine".into(),
+            version: 2,
+            routines: vec![
+                DerivedRoutine {
+                    id: first,
+                    name: "routine".into(),
+                    owner: Owner::User(other_user()),
+                },
+                DerivedRoutine {
+                    id: second,
+                    name: "routine".into(),
+                    owner: Owner::User(third_user()),
+                },
+            ],
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_changed_republish_with_no_derived_routines_tells_no_one() {
+    let actions = service(false);
+    let (templates, updates) = templates_with_updates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap();
+    templates
+        .share_template(owner_receipt(user(), id), described("Now weekly"))
+        .await
+        .unwrap();
+    assert!(updates.take().is_empty());
+}
+
+#[tokio::test]
+async fn activation_records_the_version_and_accepting_updates_the_same_routine() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(2),
+            ignored: None,
+        }
+    );
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none(),
+        "activated from the current version"
+    );
+
+    templates
+        .share_template(owner_receipt(user(), id), described("Third"))
+        .await
+        .unwrap();
+    templates
+        .share_template(owner_receipt(user(), id), described("Fourth"))
+        .await
+        .unwrap();
+    let update = templates
+        .template_update(owner_receipt(other_user(), copy))
+        .await
+        .unwrap()
+        .expect("two versions newer");
+    assert_eq!(update.template.version, 4);
+    assert_eq!(update.template.description, "Fourth");
+    assert_eq!(update.accepted_version, Some(2));
+    assert_eq!(update.ignored_version, None);
+    let previous = update.previous.expect("the version it took was kept");
+    assert_eq!(previous.version, 2);
+    assert_eq!(previous.description, "Second");
+
+    let routines_before = stored_actions(&actions).len();
+    let accepted = templates
+        .accept_template_update(
+            owner_receipt(other_user(), copy),
+            AcceptTemplateUpdate {
+                version: 4,
+                routine: renamed("My weekly routine"),
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    assert_eq!(accepted.id, Some(copy));
+    assert_eq!(accepted.name, "My weekly routine");
+    assert_eq!(accepted.description, "Taken from the update");
+    assert_eq!(accepted.template_id, Some(id));
+    assert_eq!(
+        stored_actions(&actions).len(),
+        routines_before,
+        "no new routine"
+    );
+    let stored = actions
+        .get_action(&owner_receipt(other_user(), copy))
+        .await
+        .unwrap();
+    assert_eq!(stored.name, "My weekly routine");
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(4),
+            ignored: None,
+        }
+    );
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn activation_creates_no_routine_when_its_version_cannot_be_recorded() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let routines_before = stored_actions(&actions).len();
+    refuse_template_versions(&actions);
+
+    let error = templates
+        .activate_template(
+            &CreationPrincipal::User(other_user()),
+            id,
+            configuration(false),
+            None,
+            Requester::Person,
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "the template version could not be written"
+    );
+    assert_eq!(stored_actions(&actions).len(), routines_before);
+}
+
+#[tokio::test]
+async fn accepting_an_update_saves_nothing_when_its_version_cannot_be_recorded() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    let before = actions
+        .get_action(&owner_receipt(other_user(), copy))
+        .await
+        .unwrap();
+    refuse_template_versions(&actions);
+
+    let error = templates
+        .accept_template_update(
+            owner_receipt(other_user(), copy),
+            AcceptTemplateUpdate {
+                version: 2,
+                routine: renamed("My weekly routine"),
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "the template version could not be written"
+    );
+    let after = actions
+        .get_action(&owner_receipt(other_user(), copy))
+        .await
+        .unwrap();
+    assert_eq!(after.name, before.name);
+    assert_eq!(after.description, before.description);
+    assert_eq!(after.configuration_revision, before.configuration_revision);
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(1),
+            ignored: None,
+        }
+    );
+    assert_eq!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .expect("still offered")
+            .template
+            .version,
+        2
+    );
+}
+
+#[tokio::test]
+async fn accepting_an_update_that_changes_nothing_records_only_the_version() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    let before = actions
+        .get_action(&owner_receipt(other_user(), copy))
+        .await
+        .unwrap();
+    let config = configuration(false);
+
+    let accepted = templates
+        .accept_template_update(
+            owner_receipt(other_user(), copy),
+            AcceptTemplateUpdate {
+                version: 2,
+                routine: ActionConfigurationUpdate {
+                    name: config.name,
+                    trigger: config.trigger,
+                    kind: config.kind,
+                    task: config.task,
+                    enabled: None,
+                    run_visibility: None,
+                    description: None,
+                    appearance: None,
+                },
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        accepted.configuration_revision,
+        before.configuration_revision
+    );
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(2),
+            ignored: None,
+        }
+    );
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn activation_records_the_version_the_routine_was_made_from() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    // The author shares a new version while someone has the first open.
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    let copy = templates
+        .activate_template(
+            &CreationPrincipal::User(other_user()),
+            id,
+            configuration(false),
+            Some(1),
+            Requester::Person,
+        )
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(1),
+            ignored: None,
+        }
+    );
+    let update = templates
+        .template_update(owner_receipt(other_user(), copy))
+        .await
+        .unwrap()
+        .expect("the version shared while it was open is offered");
+    assert_eq!(update.template.version, 2);
+    assert_eq!(update.accepted_version, Some(1));
+
+    // A version the template doesn't have creates nothing.
+    let routines_before = stored_actions(&actions).len();
+    for version in [0, 3] {
+        let error = templates
+            .activate_template(
+                &CreationPrincipal::User(other_user()),
+                id,
+                configuration(false),
+                Some(version),
+                Requester::Person,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<TemplateInputError>(),
+            Some(&TemplateInputError::UnknownVersion)
+        );
+    }
+    assert_eq!(stored_actions(&actions).len(), routines_before);
+}
+
+#[tokio::test]
+async fn an_invalid_accepted_routine_records_nothing() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+
+    let mut invalid = renamed("x");
+    invalid.description = Some("a".repeat(MAX_DESCRIPTION_CHARS + 1));
+    templates
+        .accept_template_update(
+            owner_receipt(other_user(), copy),
+            AcceptTemplateUpdate {
+                version: 2,
+                routine: invalid,
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(1),
+            ignored: None,
+        }
+    );
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn ignoring_hides_an_update_until_the_next_version() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    templates
+        .ignore_template_update(
+            owner_receipt(other_user(), copy),
+            IgnoreTemplateUpdate { version: 2 },
+        )
+        .await
+        .unwrap();
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none(),
+        "an unchanged republish is no new version"
+    );
+
+    templates
+        .share_template(owner_receipt(user(), id), described("Third"))
+        .await
+        .unwrap();
+    let update = templates
+        .template_update(owner_receipt(other_user(), copy))
+        .await
+        .unwrap()
+        .expect("a newer version shows again");
+    assert_eq!(update.template.version, 3);
+    assert_eq!(update.accepted_version, Some(1));
+    assert_eq!(update.ignored_version, Some(2));
+    assert_eq!(update.previous.unwrap().description, "First");
+}
+
+#[tokio::test]
+async fn versions_outside_the_template_are_refused() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+
+    for version in [0, 2] {
+        let error = templates
+            .ignore_template_update(
+                owner_receipt(other_user(), copy),
+                IgnoreTemplateUpdate { version },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<TemplateInputError>(),
+            Some(&TemplateInputError::UnknownVersion)
+        );
+        let error = templates
+            .accept_template_update(
+                owner_receipt(other_user(), copy),
+                AcceptTemplateUpdate {
+                    version,
+                    routine: renamed("x"),
+                },
+                Requester::Person,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<TemplateInputError>(),
+            Some(&TemplateInputError::UnknownVersion)
+        );
+    }
+    let stored = actions
+        .get_action(&owner_receipt(other_user(), copy))
+        .await
+        .unwrap();
+    assert_eq!(stored.name, "routine");
+}
+
+#[tokio::test]
+async fn an_unshared_template_or_a_plain_routine_has_no_update() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+    templates
+        .unshare_template(owner_receipt(user(), id))
+        .await
+        .unwrap();
+
+    for routine in [(other_user(), copy), (user(), id)] {
+        assert!(
+            templates
+                .template_update(owner_receipt(routine.0.clone(), routine.1))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_not_found(
+            templates
+                .ignore_template_update(
+                    owner_receipt(routine.0.clone(), routine.1),
+                    IgnoreTemplateUpdate { version: 1 },
+                )
+                .await
+                .unwrap_err(),
+        );
+        assert_not_found(
+            templates
+                .accept_template_update(
+                    owner_receipt(routine.0, routine.1),
+                    AcceptTemplateUpdate {
+                        version: 1,
+                        routine: renamed("x"),
+                    },
+                    Requester::Person,
+                )
+                .await
+                .unwrap_err(),
+        );
+    }
+}
+
+#[tokio::test]
+async fn template_updates_need_the_flag_and_the_routines_owner() {
+    let actions = service(false);
+    let mut templates = templates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("Second"))
+        .await
+        .unwrap();
+
+    // Not the routine's owner: the template's author included.
+    for stranger in [user(), third_user()] {
+        assert_not_found(
+            templates
+                .template_update(owner_receipt(stranger.clone(), copy))
+                .await
+                .unwrap_err(),
+        );
+        assert_not_found(
+            templates
+                .ignore_template_update(
+                    owner_receipt(stranger.clone(), copy),
+                    IgnoreTemplateUpdate { version: 2 },
+                )
+                .await
+                .unwrap_err(),
+        );
+        assert_not_found(
+            templates
+                .accept_template_update(
+                    owner_receipt(stranger, copy),
+                    AcceptTemplateUpdate {
+                        version: 2,
+                        routine: renamed("x"),
+                    },
+                    Requester::Person,
+                )
+                .await
+                .unwrap_err(),
+        );
+    }
+
+    templates
+        .flags
+        .as_mut()
+        .unwrap()
+        .set(other_user(), Ok(FlagSnapshot::default()));
+    assert_not_found(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap_err(),
+    );
+    assert_not_found(
+        templates
+            .ignore_template_update(
+                owner_receipt(other_user(), copy),
+                IgnoreTemplateUpdate { version: 2 },
+            )
+            .await
+            .unwrap_err(),
+    );
+    assert_not_found(
+        templates
+            .accept_template_update(
+                owner_receipt(other_user(), copy),
+                AcceptTemplateUpdate {
+                    version: 2,
+                    routine: renamed("x"),
+                },
+                Requester::Person,
+            )
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(
+        templates.templates.template_versions(&copy).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(1),
+            ignored: None,
+        }
+    );
+}
+
+#[tokio::test]
+async fn sharing_again_continues_the_versions_a_derived_routine_took() {
+    let actions = service(false);
+    let (templates, updates) = templates_with_updates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    for description in ["Second", "Third"] {
+        templates
+            .share_template(owner_receipt(user(), id), described(description))
+            .await
+            .unwrap();
+    }
+    templates
+        .accept_template_update(
+            owner_receipt(other_user(), copy),
+            AcceptTemplateUpdate {
+                version: 3,
+                routine: renamed("Mine"),
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    updates.take();
+
+    templates
+        .unshare_template(owner_receipt(user(), id))
+        .await
+        .unwrap();
+    let unchanged = templates
+        .share_template(owner_receipt(user(), id), described("Third"))
+        .await
+        .unwrap();
+    assert_eq!(unchanged.version, 3, "the same snapshot keeps its version");
+    assert!(updates.take().is_empty());
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    templates
+        .unshare_template(owner_receipt(user(), id))
+        .await
+        .unwrap();
+    let changed = templates
+        .share_template(owner_receipt(user(), id), described("Fourth"))
+        .await
+        .unwrap();
+    assert_eq!(changed.version, 4);
+    let told = updates.take();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].version, 4);
+    assert_eq!(told[0].routines.len(), 1);
+    assert_eq!(told[0].routines[0].id, copy);
+    let update = templates
+        .template_update(owner_receipt(other_user(), copy))
+        .await
+        .unwrap()
+        .expect("the version after the one it took");
+    assert_eq!(update.template.version, 4);
+    assert_eq!(update.accepted_version, Some(3));
+    assert_eq!(update.previous.unwrap().description, "Third");
 }

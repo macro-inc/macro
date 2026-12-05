@@ -290,7 +290,7 @@ where
                 .is_some_and(|link| link.created_by_run_id != run.run_id);
         let revision = existing.configuration_revision;
         let mut updated = self
-            .replace_one(existing, input, paused_by_parent, spawning)
+            .replace_one(existing, input, paused_by_parent, spawning, None)
             .await?;
         if spawned_before
             && updated.configuration_revision == revision
@@ -364,7 +364,7 @@ where
                     appearance: None,
                 };
                 let child_id = child.id;
-                match self.replace_one(child, input, true, None).await {
+                match self.replace_one(child, input, true, None, None).await {
                     Ok(_) => changed += 1,
                     Err(error) => {
                         failed += 1;

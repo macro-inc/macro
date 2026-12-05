@@ -68,6 +68,7 @@ import {
 } from './generated/client';
 import type {
   AcceptSuggestionRequest,
+  AcceptTemplateUpdate,
   ActionConfiguration,
   ActionConfigurationUpdate,
   CatalogEntry,
@@ -77,10 +78,12 @@ import type {
   DraftRoutineRequest,
   ExecutionRecordResponse,
   GenerationOverview,
+  IgnoreTemplateUpdate,
   InProgressExecution,
   RegenerationCooldown,
   RoutineSuggestions,
   RoutineTemplate,
+  RoutineTemplateUpdateResponse,
   ScheduledAction,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
@@ -91,7 +94,6 @@ import type {
   SuggestionFeed,
   UnusableKnob,
 } from './generated/schemas';
-
 import {
   type ROUTINE_LIMIT_ERROR,
   routineLimitErrorResponseHandler,
@@ -332,9 +334,50 @@ export const scheduledActionClient = {
       method: 'DELETE',
     }),
 
-  activateTemplate: (args: { templateId: string; body: ActionConfiguration }) =>
+  /** `version`: the template version the body was built from. */
+  activateTemplate: (args: {
+    templateId: string;
+    version?: number;
+    body: ActionConfiguration;
+  }) =>
     fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
-      `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`,
+      args.version === undefined
+        ? `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`
+        : `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate?${new URLSearchParams({ version: String(args.version) })}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args.body),
+        errorResponseHandler: routineLimitErrorResponseHandler,
+      }
+    ),
+
+  /**
+   * A newer version of the template the routine was made from, for its
+   * owner; `update` is null when there is none to offer.
+   */
+  getTemplateUpdate: (scheduleId: string) =>
+    scheduledActionFetch<RoutineTemplateUpdateResponse>(
+      `/scheduled-actions/${scheduleId}/template-update`,
+      { method: 'GET' }
+    ),
+
+  /** Stop offering the template's `version` (and older ones). */
+  ignoreTemplateUpdate: (args: {
+    scheduleId: string;
+    body: IgnoreTemplateUpdate;
+  }) =>
+    scheduledActionFetch(
+      `/scheduled-actions/${args.scheduleId}/template-update/ignore`,
+      { method: 'POST', body: JSON.stringify(args.body) }
+    ),
+
+  /** Update the routine to the template's `version` with `routine`. */
+  acceptTemplateUpdate: (args: {
+    scheduleId: string;
+    body: AcceptTemplateUpdate;
+  }) =>
+    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+      `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/template-update/accept`,
       {
         method: 'POST',
         body: JSON.stringify(args.body),

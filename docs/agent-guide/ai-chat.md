@@ -1125,6 +1125,12 @@ they never show a toast, browser or desktop alert, or phone push. Opening one
 opens the routine. The routine's own agent turn sends no "agent finished"
 notification; its questions still notify.
 
+When a template a routine was made from gets a new version, its owner gets one
+`routine_template_updated` notification per such routine, "<routine> has a
+template update", in the inbox only like run notifications. Opening it opens
+the routine, whose page offers the update (see Routine templates in
+`navigation.md`).
+
 A routine's card on the Routines page reads **Failed <when> · <why>** in failure
 color while its latest finished run failed (a red dot and the reason under
 Last run in the touch table); a run in progress reads **Running now**, and a

@@ -28,7 +28,7 @@ const QUERY_REFETCH_BEHAVIOR = {
   refetchOnWindowFocus: 'always' as const,
 };
 
-function upsertSchedule(schedule: ScheduledAction) {
+export function upsertSchedule(schedule: ScheduledAction) {
   if (schedule.id)
     queryClient.setQueryData(
       scheduledActionKeys.detail({ scheduleId: schedule.id }).queryKey,

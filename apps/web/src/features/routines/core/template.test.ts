@@ -87,6 +87,7 @@ describe('templateDraftFor', () => {
     active_count: 0,
     created_at: '2026-10-20T00:00:00Z',
     updated_at: '2026-10-20T00:00:00Z',
+    version: 1,
     appearance: {},
     trigger: {
       type: 'multiple',
@@ -448,6 +449,7 @@ describe('templateShareBody', () => {
           task: { prompt: '', user_prompt: PROMPT, model: 'model' },
           trigger: CRON,
           updated_at: '2026-10-01T00:00:00Z',
+          version: 1,
           variables: [
             {
               kind: 'item',

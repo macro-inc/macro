@@ -17,6 +17,20 @@ export type AcceptSuggestionRequest = {
 };
 
 /**
+ * Accept a template update by saving the routine as the owner edited it.
+ */
+export type AcceptTemplateUpdate = {
+    /**
+     * The routine's new configuration, saved as an ordinary edit.
+     */
+    routine: ActionConfigurationUpdate;
+    /**
+     * The template version being accepted.
+     */
+    version: number;
+};
+
+/**
  * Client configuration, the create body. Ownership and execution state are
  * server-owned.
  */
@@ -949,6 +963,16 @@ export type GithubSelector = {
     repositories?: Array<string>;
 };
 
+/**
+ * Ignore a template update until the template's next version.
+ */
+export type IgnoreTemplateUpdate = {
+    /**
+     * The template version being ignored.
+     */
+    version: number;
+};
+
 export type InProgressExecution = {
     action_id: string;
     chat_id?: string | null;
@@ -1721,6 +1745,40 @@ export type RoutineTemplate = {
     trigger: ActionTrigger;
     updated_at: string;
     variables: Array<TemplateVariable>;
+    /**
+     * Starts at 1 and goes up by one each time its author republishes a
+     * changed name, description, trigger or work. Variables and appearance
+     * alone don't change it.
+     */
+    version: number;
+};
+
+/**
+ * A newer version of the template a routine was activated from, for its
+ * owner to accept or ignore.
+ */
+export type RoutineTemplateUpdate = {
+    /**
+     * The version the routine was activated from or last accepted; null on
+     * routines activated before versions existed, which means 1.
+     */
+    accepted_version?: number | null;
+    /**
+     * The latest version the owner ignored, if any.
+     */
+    ignored_version?: number | null;
+    previous?: null | RoutineTemplate;
+    /**
+     * The template as it is now; its `version` is the update's.
+     */
+    template: RoutineTemplate;
+};
+
+/**
+ * The update waiting for a routine activated from a template, if any.
+ */
+export type RoutineTemplateUpdateResponse = {
+    update?: null | RoutineTemplateUpdate;
 };
 
 /**
@@ -3444,6 +3502,106 @@ export type ShareScheduledActionTemplateResponses = {
 
 export type ShareScheduledActionTemplateResponse = ShareScheduledActionTemplateResponses[keyof ShareScheduledActionTemplateResponses];
 
+export type GetScheduledActionTemplateUpdateData = {
+    body?: never;
+    path: {
+        /**
+         * ID of the owner's routine
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/template-update';
+};
+
+export type GetScheduledActionTemplateUpdateErrors = {
+    401: string;
+    404: string;
+    500: string;
+};
+
+export type GetScheduledActionTemplateUpdateError = GetScheduledActionTemplateUpdateErrors[keyof GetScheduledActionTemplateUpdateErrors];
+
+export type GetScheduledActionTemplateUpdateResponses = {
+    200: RoutineTemplateUpdateResponse;
+};
+
+export type GetScheduledActionTemplateUpdateResponse = GetScheduledActionTemplateUpdateResponses[keyof GetScheduledActionTemplateUpdateResponses];
+
+export type AcceptScheduledActionTemplateUpdateData = {
+    body: AcceptTemplateUpdate;
+    path: {
+        /**
+         * ID of the owner's routine
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/template-update/accept';
+};
+
+export type AcceptScheduledActionTemplateUpdateErrors = {
+    /**
+     * The template has no such version, or the routine is invalid
+     */
+    400: string;
+    401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
+    /**
+     * The routine has no shared template
+     */
+    404: string;
+    /**
+     * Configuration changed or execution is active
+     */
+    409: string;
+    500: string;
+};
+
+export type AcceptScheduledActionTemplateUpdateError = AcceptScheduledActionTemplateUpdateErrors[keyof AcceptScheduledActionTemplateUpdateErrors];
+
+export type AcceptScheduledActionTemplateUpdateResponses = {
+    200: ScheduledActionResponse;
+};
+
+export type AcceptScheduledActionTemplateUpdateResponse = AcceptScheduledActionTemplateUpdateResponses[keyof AcceptScheduledActionTemplateUpdateResponses];
+
+export type IgnoreScheduledActionTemplateUpdateData = {
+    body: IgnoreTemplateUpdate;
+    path: {
+        /**
+         * ID of the owner's routine
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/template-update/ignore';
+};
+
+export type IgnoreScheduledActionTemplateUpdateErrors = {
+    /**
+     * The template has no such version
+     */
+    400: string;
+    401: string;
+    /**
+     * The routine has no shared template
+     */
+    404: string;
+    500: string;
+};
+
+export type IgnoreScheduledActionTemplateUpdateError = IgnoreScheduledActionTemplateUpdateErrors[keyof IgnoreScheduledActionTemplateUpdateErrors];
+
+export type IgnoreScheduledActionTemplateUpdateResponses = {
+    204: void;
+};
+
+export type IgnoreScheduledActionTemplateUpdateResponse = IgnoreScheduledActionTemplateUpdateResponses[keyof IgnoreScheduledActionTemplateUpdateResponses];
+
 export type ActivateScheduledActionTemplateData = {
     body: ActionConfiguration;
     path: {
@@ -3452,7 +3610,14 @@ export type ActivateScheduledActionTemplateData = {
          */
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * The template version the body was built from, recorded on the new
+         * routine so a newer one is still offered as an update. The template's
+         * current version when absent; 400 outside 1 to the current version.
+         */
+        version?: number;
+    };
     url: '/scheduled-actions/{id}/template/activate';
 };
 

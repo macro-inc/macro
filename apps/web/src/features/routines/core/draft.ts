@@ -43,6 +43,12 @@ export type DraftTemplate = {
   updatedAt: string;
   /** Each place the draft differs from the author's routine or holds theirs. */
   references: TemplateReference[];
+  /**
+   * The template version the draft was built from: what activating it
+   * records, or what an existing routine (the draft's `id`) is brought up
+   * to. Absent on drafts saved before it was kept.
+   */
+  version?: number;
 };
 
 export type ScheduleDraft = {
@@ -68,7 +74,9 @@ export type ScheduleDraft = {
   suggestionId?: string;
   /**
    * The shared template a new routine starts from: creating it activates
-   * the template. Absent for every other routine.
+   * the template. For an existing routine being brought up to a new version
+   * of its template, that template (with the `version`). Absent for every
+   * other routine.
    */
   template?: DraftTemplate;
   prompt: string;

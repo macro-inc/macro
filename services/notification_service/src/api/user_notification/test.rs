@@ -185,6 +185,22 @@ fn to_typed_row_runtime_access_removed() {
 }
 
 #[test]
+fn to_typed_row_routine_template_updated() {
+    let metadata = serde_json::json!({
+        "routineId": "00000000-0000-0000-0000-000000000001",
+        "routineName": "My digest",
+        "templateId": "00000000-0000-0000-0000-000000000007",
+        "templateName": "Weekly digest"
+    });
+    let row = make_row("routine_template_updated", metadata);
+    let typed = to_typed_row(row).expect("should deserialize routine_template_updated");
+    assert!(matches!(
+        typed.notification_metadata,
+        NotifEvent::RoutineTemplateUpdated(_)
+    ));
+}
+
+#[test]
 fn to_typed_row_computer_setup() {
     let metadata = serde_json::json!({
         "computerId": "00000000-0000-0000-0000-000000000001",

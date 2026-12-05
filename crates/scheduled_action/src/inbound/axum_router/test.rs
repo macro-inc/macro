@@ -132,7 +132,7 @@ fn manual_execution_documents_quota_app_and_retryable_validation_failures() {
     }
 }
 
-const OTHER: &str = "macro|other@macro.com";
+pub(crate) const OTHER: &str = "macro|other@macro.com";
 const VIEWER: &str = "macro|viewer@macro.com";
 const BOT_TOKEN: &str = "team-bot-token";
 const TEAM_ID: macro_uuid::Uuid = macro_uuid::Uuid::from_u128(0x7EA4);
@@ -246,7 +246,7 @@ impl FakeEntityAccessService {
         }
     }
 
-    fn with(levels: impl IntoIterator<Item = (&'static str, AccessLevel)>) -> Self {
+    pub(crate) fn with(levels: impl IntoIterator<Item = (&'static str, AccessLevel)>) -> Self {
         Self {
             levels: levels
                 .into_iter()

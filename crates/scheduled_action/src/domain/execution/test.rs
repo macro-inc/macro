@@ -278,6 +278,7 @@ impl ScheduledActionRepo for Repo {
         &self,
         _: ScheduledAction,
         _: Option<crate::domain::routine_limit::RoutineLimit>,
+        _: Option<i64>,
     ) -> Result<ScheduledAction> {
         unimplemented!()
     }
@@ -298,7 +299,12 @@ impl ScheduledActionRepo for Repo {
         _: ScheduledAction,
         _: Option<crate::domain::routine_limit::RoutineLimit>,
         _: Option<Uuid>,
+        _: Option<i64>,
     ) -> Result<ScheduledAction> {
+        unimplemented!()
+    }
+
+    async fn accept_template_version(&self, _: &Uuid, _: i64) -> Result<()> {
         unimplemented!()
     }
     async fn delete_action(&self, _: &Uuid) -> Result<()> {

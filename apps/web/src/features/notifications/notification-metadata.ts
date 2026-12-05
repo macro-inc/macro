@@ -178,6 +178,8 @@ export function getNotificationAction(n: UnifiedNotification): string {
       .with('routine_run_finished', () =>
         routineRunFailed(n) ? 'failed' : 'finished'
       )
+      // The routine is the actor: "<routine> has a template update".
+      .with('routine_template_updated', () => 'has a template update')
       // The computer is the actor: "<computer> Claude sign-in expired".
       .with('agent_sign_in_expiry', () => {
         const meta = n.notification_metadata;
@@ -266,6 +268,7 @@ export function getNotificationTargetName(
       .with({ tag: 'inbox_reauth_required' }, () => undefined)
       .with({ tag: 'crm_email_sharing_changed' }, () => undefined)
       .with({ tag: 'routine_run_finished' }, () => undefined)
+      .with({ tag: 'routine_template_updated' }, () => undefined)
       .with({ tag: 'agent_sign_in_expiry' }, () => undefined)
       .with({ tag: 'computer_setup' }, () => undefined)
       .with({ tag: 'ping' }, () => undefined)
@@ -423,6 +426,11 @@ export function getNotificationContent(
       )
       .with({ tag: 'agent_session_mentioned' }, () => undefined)
       .with({ tag: 'routine_run_finished' }, (m) => routineRunText(m.content))
+      .with({ tag: 'routine_template_updated' }, (m) =>
+        t('routineTemplates.updateNotificationBody', {
+          name: m.content.templateName,
+        })
+      )
       .with({ tag: 'agent_sign_in_expiry' }, (m) => {
         const agent = agentDisplayName(m.content.agent);
         const when = match(m.content.stage)
@@ -532,6 +540,7 @@ export function shouldShowNotificationTarget(n: UnifiedNotification): boolean {
       .with({ tag: 'inbox_reauth_required' }, () => false)
       .with({ tag: 'crm_email_sharing_changed' }, () => false)
       .with({ tag: 'routine_run_finished' }, () => false)
+      .with({ tag: 'routine_template_updated' }, () => false)
       .with({ tag: 'agent_sign_in_expiry' }, () => false)
       .with({ tag: 'computer_setup' }, () => false)
       .with({ tag: 'ping' }, () => false)

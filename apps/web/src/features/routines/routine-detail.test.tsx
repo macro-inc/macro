@@ -102,6 +102,13 @@ vi.mock('./queries/routines', () => ({
 vi.mock('./routine-triggers', () => ({
   RoutineTriggers: () => <div>Triggers</div>,
 }));
+// The template update offer reads the scheduler; its own browser suite covers it.
+vi.mock('./template-update-offer', () => ({
+  createTemplateUpdateOffer: () => ({
+    update: () => undefined,
+    ignore: vi.fn(),
+  }),
+}));
 vi.mock('./routine-template', () => ({
   RoutineFromTemplate: (props: { scheduleId: string }) => (
     <div>Template for {props.scheduleId}</div>

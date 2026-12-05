@@ -261,12 +261,14 @@ async fn check_active_limit(
 }
 
 /// Write `action`'s configuration over row `id`, fenced to the revision it
-/// was read at and to runs no longer in flight.
+/// was read at and to runs no longer in flight. A `template_version` older
+/// than the stored one, or none, keeps the stored one.
 async fn update_row(
     conn: &mut PgConnection,
     action: &ScheduledAction,
     id: Uuid,
     spawned_by: Option<Uuid>,
+    template_version: Option<i64>,
 ) -> Result<ActionRow> {
     let trigger = TriggerColumns::try_from(&action.trigger)?;
     let kind = kind_to_str(&action.kind);
@@ -293,6 +295,7 @@ async fn update_row(
                 WHEN parent_id IS NULL THEN created_by_run_id
                 ELSE COALESCE($18, created_by_run_id)
             END,
+            template_version = GREATEST(template_version, $19),
             updated_at = now()
         WHERE id = $12
           AND configuration_revision = $10::bigint - 1
@@ -335,6 +338,7 @@ async fn update_row(
             .as_ref()
             .is_some_and(|link| link.paused_by_parent),
         spawned_by,
+        template_version,
     )
     .fetch_optional(conn)
     .await?
@@ -347,6 +351,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        template_version: Option<i64>,
     ) -> Result<ScheduledAction> {
         let id = generate_uuid_v7();
         let owner = action.owner.principal_id();
@@ -373,9 +378,9 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
                  trigger_type, event_filters, configuration_revision, event_activated_at, trigger_config,
                  run_visibility, template_id, appearance, suggestion_id, description,
                  parent_id, created_by_run_id, child_key, paused_by_parent,
-                 appearance_chosen_by_owner, appearance_changes_by_agent)
+                 template_version, appearance_chosen_by_owner, appearance_changes_by_agent)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-                    $19, $20, $21, $22, $23, false, 0)
+                    $19, $20, $21, $22, $23, $24, false, 0)
             RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                       updated_at, next_run_at, enabled, trigger_type, event_filters,
                       configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
@@ -405,6 +410,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             link.map(|link| link.created_by_run_id),
             link.and_then(|link| link.key.as_ref()).map(SubRoutineKey::as_str),
             link.is_some_and(|link| link.paused_by_parent),
+            template_version,
         )
         .fetch_one(&mut *tx)
         .await
@@ -530,6 +536,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
         spawned_by: Option<Uuid>,
+        template_version: Option<i64>,
     ) -> Result<ScheduledAction> {
         let Some(id) = action.id else {
             bail!("cannot update action without id");
@@ -540,13 +547,37 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             Some(limit) => {
                 let mut tx = self.pool.begin().await?;
                 check_active_limit(&mut tx, &action.owner.principal_id(), id, limit).await?;
-                let row = update_row(&mut tx, &action, id, spawned_by).await?;
+                let row = update_row(&mut tx, &action, id, spawned_by, template_version).await?;
                 tx.commit().await?;
                 row
             }
-            None => update_row(&mut *self.pool.acquire().await?, &action, id, spawned_by).await?,
+            None => {
+                update_row(
+                    &mut *self.pool.acquire().await?,
+                    &action,
+                    id,
+                    spawned_by,
+                    template_version,
+                )
+                .await?
+            }
         };
         ScheduledAction::try_from(row)
+    }
+
+    async fn accept_template_version(&self, id: &Uuid, version: i64) -> Result<()> {
+        sqlx::query!(
+            r#"
+            UPDATE scheduled_action
+            SET template_version = GREATEST(template_version, $2)
+            WHERE id = $1
+            "#,
+            *id,
+            version,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn set_appearance(

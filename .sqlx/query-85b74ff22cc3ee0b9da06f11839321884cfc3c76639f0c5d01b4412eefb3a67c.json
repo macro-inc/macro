@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT t.action_id, a.owner, v.name, v.description, v.trigger_config, v.task,\n                   t.variables, v.version, t.created_at, v.created_at AS updated_at,\n                   t.appearance AS \"appearance: _\",\n                   (SELECT count(*) FROM scheduled_action s WHERE s.template_id = t.action_id)\n                       AS \"active_count!\"\n            FROM scheduled_action_template_version v\n            JOIN scheduled_action_template t ON t.action_id = v.action_id\n            JOIN scheduled_action a ON a.id = t.action_id\n            WHERE v.action_id = $1 AND v.version = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "action_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "trigger_config",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "task",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "variables",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "version",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "appearance: _",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 11,
+        "name": "active_count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "85b74ff22cc3ee0b9da06f11839321884cfc3c76639f0c5d01b4412eefb3a67c"
+}

@@ -146,6 +146,8 @@ export function RoutineDetailView(props: {
   /** Opens an agent conversation about this routine. */
   onCompose?(): void;
   onOpenTemplate?(templateId: string): void;
+  /** A newer version of its template offered to the owner, above the page. */
+  templateUpdate?: JSX.Element;
   /** Opens another routine: one this routine created, or its creator. */
   onOpenRoutine(id: string): void;
   onOpenRun(resource: HistoryResource, newSplit: boolean): void;
@@ -444,16 +446,22 @@ export function RoutineDetailView(props: {
             )
           }
           notice={
-            <Show when={isOwned() && props.source.codeReview()}>
-              {(review) => (
-                <CodeReviewNotice
-                  review={review()}
-                  pending={props.source.codeUpdatePending()}
-                  onApprove={() =>
-                    fireAndForget(props.source.approveCodeUpdate(), 'routines')
-                  }
-                />
-              )}
+            <Show when={isOwned()}>
+              {props.templateUpdate}
+              <Show when={props.source.codeReview()}>
+                {(review) => (
+                  <CodeReviewNotice
+                    review={review()}
+                    pending={props.source.codeUpdatePending()}
+                    onApprove={() =>
+                      fireAndForget(
+                        props.source.approveCodeUpdate(),
+                        'routines'
+                      )
+                    }
+                  />
+                )}
+              </Show>
             </Show>
           }
           feedback={

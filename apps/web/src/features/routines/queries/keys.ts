@@ -30,6 +30,10 @@ export const scheduledActionKeys = createQueryKeys('scheduledAction', {
   template: (params: { scheduleId: string }) => ({
     queryKey: [params.scheduleId, 'template'],
   }),
+  /** A newer version of the template the routine was made from. */
+  templateUpdate: (params: { scheduleId: string }) => ({
+    queryKey: [params.scheduleId, 'template-update'],
+  }),
   referenceAccess: (params: { itemId: string; itemType: string }) => ({
     queryKey: [params.itemId, params.itemType],
   }),

@@ -1987,6 +1987,236 @@
         }
       }
     },
+    "/scheduled-actions/{id}/template-update": {
+      "get": {
+        "tags": ["scheduled actions"],
+        "operationId": "get_scheduled_action_template_update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the owner's routine",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineTemplateUpdateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/{id}/template-update/accept": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "operationId": "accept_scheduled_action_template_update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the owner's routine",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTemplateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledActionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The template has no such version, or the routine is invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The owner's plan allows no more active routines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineLimitErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The routine has no shared template",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Configuration changed or execution is active",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/{id}/template-update/ignore": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "operationId": "ignore_scheduled_action_template_update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the owner's routine",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IgnoreTemplateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The template has no such version",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The routine has no shared template",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduled-actions/{id}/template/activate": {
       "post": {
         "tags": ["scheduled actions"],
@@ -1999,6 +2229,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The template version the body was built from, recorded on the new\nroutine so a newer one is still offered as an update. The template's\ncurrent version when absent; 400 outside 1 to the current version.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         ],
@@ -3383,6 +3623,23 @@
             "description": "The suggestion's `updatedAt` as the caller read it. A background suggestion runs\nonly if it is unchanged since and no run of it is still settling;\notherwise the answer is 409."
           }
         }
+      },
+      "AcceptTemplateUpdate": {
+        "type": "object",
+        "description": "Accept a template update by saving the routine as the owner edited it.",
+        "required": ["version", "routine"],
+        "properties": {
+          "routine": {
+            "$ref": "#/components/schemas/ActionConfigurationUpdate",
+            "description": "The routine's new configuration, saved as an ordinary edit."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The template version being accepted."
+          }
+        },
+        "additionalProperties": false
       },
       "ActionConfiguration": {
         "type": "object",
@@ -5065,6 +5322,19 @@
         },
         "additionalProperties": false
       },
+      "IgnoreTemplateUpdate": {
+        "type": "object",
+        "description": "Ignore a template update until the template's next version.",
+        "required": ["version"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The template version being ignored."
+          }
+        },
+        "additionalProperties": false
+      },
       "InProgressExecution": {
         "type": "object",
         "required": ["action_id"],
@@ -6193,6 +6463,7 @@
           "task",
           "variables",
           "appearance",
+          "version",
           "active_count",
           "created_at",
           "updated_at"
@@ -6241,6 +6512,60 @@
             "items": {
               "$ref": "#/components/schemas/TemplateVariable"
             }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Starts at 1 and goes up by one each time its author republishes a\nchanged name, description, trigger or work. Variables and appearance\nalone don't change it."
+          }
+        }
+      },
+      "RoutineTemplateUpdate": {
+        "type": "object",
+        "description": "A newer version of the template a routine was activated from, for its\nowner to accept or ignore.",
+        "required": ["template"],
+        "properties": {
+          "accepted_version": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The version the routine was activated from or last accepted; null on\nroutines activated before versions existed, which means 1."
+          },
+          "ignored_version": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The latest version the owner ignored, if any."
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RoutineTemplate",
+                "description": "The template as it was at the version the routine last took\n(`accepted_version`, or 1), to compare with. Its variables and\nappearance are the current ones. Null when that version's snapshot\nwasn't kept, as for templates shared before versions were."
+              }
+            ]
+          },
+          "template": {
+            "$ref": "#/components/schemas/RoutineTemplate",
+            "description": "The template as it is now; its `version` is the update's."
+          }
+        }
+      },
+      "RoutineTemplateUpdateResponse": {
+        "type": "object",
+        "description": "The update waiting for a routine activated from a template, if any.",
+        "properties": {
+          "update": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RoutineTemplateUpdate",
+                "description": "Null when the routine wasn't activated from a template, its template\nis no longer shared, or the owner accepted or ignored its version."
+              }
+            ]
           }
         }
       },

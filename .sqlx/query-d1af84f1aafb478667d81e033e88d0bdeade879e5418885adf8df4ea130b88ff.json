@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO scheduled_action_template_version\n                    (action_id, version, name, description, trigger_config, task)\n                VALUES ($1, $2, $3, $4, $5, $6)\n                ON CONFLICT (action_id, version) DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1af84f1aafb478667d81e033e88d0bdeade879e5418885adf8df4ea130b88ff"
+}

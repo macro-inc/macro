@@ -63,7 +63,7 @@ function triggerLines(trigger: ActionTrigger): string[] {
  * Who opens a template; undefined until their account and their time zone
  * have loaded, since the draft's schedules take that zone.
  */
-function useViewer(): Accessor<TemplateViewer | undefined> {
+export function useViewer(): Accessor<TemplateViewer | undefined> {
   const userId = useUserId();
   const email = useEmail();
   const zone = useDefaultTimeZoneState();
@@ -78,6 +78,18 @@ function useViewer(): Accessor<TemplateViewer | undefined> {
       displayName: getDisplayName(tryMacroId(id)) || undefined,
       timezone: defaultTimeZone(),
     };
+  };
+}
+
+/** The agents the viewer's own agent picker offers, by bot id. */
+export function useRunnableAgents(): Accessor<
+  TemplateLookup<ReadonlySet<string>>
+> {
+  const roster = createAgentRosterSource();
+  return () => {
+    if (roster.loading()) return 'pending';
+    if (roster.error()) return 'failed';
+    return new Set(roster.roster().flatMap((agent) => agent.botId ?? []));
   };
 }
 
@@ -124,13 +136,7 @@ function EnabledRoutineFromTemplate(props: {
     return current ? templateItems(current) : [];
   });
   const viewer = useViewer();
-  // The agents the viewer's own agent picker offers.
-  const roster = createAgentRosterSource();
-  const agents = (): TemplateLookup<ReadonlySet<string>> => {
-    if (roster.loading()) return 'pending';
-    if (roster.error()) return 'failed';
-    return new Set(roster.roster().flatMap((agent) => agent.botId ?? []));
-  };
+  const agents = useRunnableAgents();
   // Built once, when everything it depends on has answered: a later refetch
   // (activation's own, or an access check's) must not remount the page.
   const draft = createMemo<ScheduleDraft | undefined>((built) => {

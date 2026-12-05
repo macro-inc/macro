@@ -28,8 +28,9 @@ pub use metadata::{
     MentionedInDocumentCommentMetadata, NewEmailMetadata, NotificationDocumentSubType,
     NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
     ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
-    RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
-    TaskAssignedMetadata, channel_message_without_reply_quotes,
+    RoutineRunFinishedMetadata, RoutineRunOutcome, RoutineTemplateUpdatedMetadata,
+    RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    channel_message_without_reply_quotes,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -315,6 +316,9 @@ define_notif_event!(
         /// A runtime's owner removed the user's access to it, and agents of
         /// theirs living there stopped.
         RuntimeAccessRemoved(RuntimeAccessRemovedMetadata),
+        /// The template one of the user's routines was activated from has a
+        /// new version to accept or ignore.
+        RoutineTemplateUpdated(RoutineTemplateUpdatedMetadata),
     }
 );
 
@@ -388,6 +392,7 @@ impl NotificationTitle for NotifEvent {
             }
             NotifEvent::AgentSessionSettled(m) => m.format_title(sender_id),
             NotifEvent::RoutineRunFinished(m) => m.format_title(sender_id),
+            NotifEvent::RoutineTemplateUpdated(m) => m.format_title(sender_id),
             NotifEvent::AgentSignInExpiry(m) => m.format_title(sender_id),
             NotifEvent::ComputerSetup(m) => m.format_title(sender_id),
             NotifEvent::Ping(m) => m.format_title(sender_id),
@@ -464,6 +469,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::GithubPrReview(github_pr_review) => github_pr_review.format_body(sender_id),
             NotifEvent::AgentSessionSettled(m) => m.format_body(sender_id),
             NotifEvent::RoutineRunFinished(m) => m.format_body(sender_id),
+            NotifEvent::RoutineTemplateUpdated(m) => m.format_body(sender_id),
             NotifEvent::AgentSignInExpiry(m) => m.format_body(sender_id),
             NotifEvent::ComputerSetup(m) => m.format_body(sender_id),
             NotifEvent::Ping(m) => m.format_body(sender_id),

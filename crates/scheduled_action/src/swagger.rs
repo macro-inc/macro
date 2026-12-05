@@ -28,7 +28,9 @@ use crate::inbound::draft_router::__path_draft_routine;
     reason = "utoipa path macros require these generated symbols in scope"
 )]
 use crate::inbound::template_router::{
-    __path_activate_template, __path_get_template, __path_share_template, __path_unshare_template,
+    __path_accept_template_update, __path_activate_template, __path_get_template,
+    __path_get_template_update, __path_ignore_template_update, __path_share_template,
+    __path_unshare_template,
 };
 
 use crate::domain::event_trigger::{
@@ -83,6 +85,9 @@ use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
         crate::inbound::template_router::get_template,
         crate::inbound::template_router::unshare_template,
         crate::inbound::template_router::activate_template,
+        crate::inbound::template_router::get_template_update,
+        crate::inbound::template_router::ignore_template_update,
+        crate::inbound::template_router::accept_template_update,
     ),
     components(
         schemas(
@@ -164,6 +169,10 @@ use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
             EmptyResponse,
             crate::domain::templates::RoutineTemplate,
             crate::domain::templates::ShareRoutineTemplate,
+            crate::domain::templates::RoutineTemplateUpdate,
+            crate::domain::templates::IgnoreTemplateUpdate,
+            crate::domain::templates::AcceptTemplateUpdate,
+            crate::inbound::template_router::RoutineTemplateUpdateResponse,
             crate::domain::templates::TemplateVariable,
             crate::domain::templates::VariableFill,
             routine_program::AgentTask,
