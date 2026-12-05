@@ -519,5 +519,9 @@ pub struct TotpCleanup {
     pub key_id: TotpKeyId,
 }
 
+mod change;
 mod import;
+mod page;
+pub use change::*;
 pub use import::*;
+pub use page::*;

@@ -18,7 +18,7 @@ export const SoupViewContextGroup = (props: {
   variant?: ButtonVariant;
 }) => {
   const panel = useSplitPanelOrThrow();
-  const { soup, extensions } = useSoupView();
+  const { soup } = useSoupView();
   const groupByEnabled = useFeatureFlag(enableSoupGroupBy);
 
   const [groupOpen, setGroupOpen] = createSignal(false);
@@ -55,20 +55,6 @@ export const SoupViewContextGroup = (props: {
           value={value}
           onChange={onChange}
           options={TASK_GROUP_OPTIONS}
-          open={groupOpen()}
-          onOpenChange={setGroupOpen}
-          hideLabel={props.hideLabel}
-          variant={props.variant}
-        />
-      </Show>
-      {/* The board is inherently grouped by stage columns, so grouping only
-          applies to the list mode. */}
-      <Show when={extensions?.groupOptions?.visible()}>
-        <GroupDropdown
-          grouped={props.grouped}
-          value={value}
-          onChange={onChange}
-          options={extensions?.groupOptions?.options ?? []}
           open={groupOpen()}
           onOpenChange={setGroupOpen}
           hideLabel={props.hideLabel}

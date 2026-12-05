@@ -39,8 +39,9 @@ export const ensureCheck = async (
   });
 };
 
-/** Checks, in a span, logging (never throwing) when it can't. */
+/** Checks, in a span, logging (never throwing) when it can't; first tells the owner what is still to be told. */
 const checked = async (context: Needs): Promise<void> => {
+  await context.migrations.tell.flush();
   try {
     await context.trace(checkSpan, async (span) => {
       const raised = await check(context);
@@ -67,7 +68,11 @@ const wakeFor = async (
         'agent.migration.ask_owner_now',
         raised.pending.filter(({ askOwnerNow }) => askOwnerNow).length
       );
-      const woke = await context.wake(availablePrompt(raised));
+      // What the agent answers on its own in this wake goes to its owner
+      // as one DM when the wake ends.
+      const woke = await context.migrations.tell.during(() =>
+        context.wake(availablePrompt(raised))
+      );
       recordOutcome(span, 'agent.migration', woke);
     });
   } catch (error) {

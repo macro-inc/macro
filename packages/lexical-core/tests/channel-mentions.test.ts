@@ -15,6 +15,17 @@ describe('extractChannelMentionsFromMarkdown', () => {
       )
     ).toEqual([{ entityType: 'database', entityId: 'db-1' }]);
   });
+  it('never sends an email card an agent posts as a channel reference', () => {
+    // A reference would share the thread with the channel's members.
+    const thread =
+      '<m-document-card>{"documentId":"thread-1","documentName":"Re: plan","blockName":"email"}</m-document-card>';
+    const snapshot =
+      '<m-document-card>{"documentId":"snap-1","documentName":"Invoice","blockName":"agent-mail","blockParams":{"snapshotId":"snap-1"}}</m-document-card>';
+    expect(
+      extractChannelMentionsFromMarkdown(`${thread}\n\n${snapshot}`)
+    ).toEqual([]);
+  });
+
   it('returns no mentions for plain text', () => {
     expect(extractChannelMentionsFromMarkdown('just some text')).toEqual([]);
   });

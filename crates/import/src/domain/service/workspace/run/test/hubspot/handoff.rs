@@ -113,6 +113,7 @@ async fn a_write_adopted_mid_write_hands_everything_to_its_adopter(pool: PgPool)
         owner: earlier.owner,
         epoch: earlier.adoptions,
         review: None,
+        attempt: uuid::Uuid::nil(),
     };
     assert!(
         !PgImportRepo::new(pool.clone())

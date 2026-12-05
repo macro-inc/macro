@@ -1,5 +1,6 @@
 //! The host operator calls one fixed executable with a JSON request on stdin.
 
+use teammate_guest_protocol::runtime::RuntimePhase;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc::UnboundedSender;
 use uuid::Uuid;
@@ -49,6 +50,7 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
             to_version = %bundle.version,
             from_version = tracing::field::Empty,
             outcome = tracing::field::Empty,
+            reason = tracing::field::Empty,
         ),
         err
     )]
@@ -69,17 +71,13 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
 
     #[tracing::instrument(name = "computer.runtime_update.status", skip_all, fields(computer_id = %computer), err)]
     async fn runtime_update_settled(&self, computer: ComputerId) -> Result<(), Self::Err> {
-        let Self::Firecracker(fleet) = self else {
-            return Ok(());
-        };
         let GuestProcess {
             stdin,
             mut stdout,
             exit,
-        } = fleet
+        } = self
             .exec_as_root(computer, &[EXEC, UPDATER, "status"])
-            .await
-            .map_err(ConfiguredFleetError::from)?;
+            .await?;
         drop(stdin);
         let (_, status) = tokio::try_join!(
             async {
@@ -87,11 +85,7 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
                     .await
                     .map_err(RuntimeUpdateTransportError::from)
             },
-            async {
-                exit.await
-                    .map_err(ConfiguredFleetError::from)
-                    .map_err(RuntimeUpdateTransportError::from)
-            },
+            async { exit.await.map_err(RuntimeUpdateTransportError::from) },
         )?;
         // The old guest image has no updater and cannot hold a journal.
         if matches!(status, 0 | 127) {
@@ -103,6 +97,25 @@ impl GuestRuntimeUpdate for ConfiguredFleet {
 }
 
 impl ConfiguredFleet {
+    /// The updater as root on either backend. Nothing else runs as root
+    /// through a fleet: the port's exec is the macro user's.
+    async fn exec_as_root(
+        &self,
+        computer: ComputerId,
+        argv: &[&str],
+    ) -> Result<GuestProcess<ConfiguredFleetError>, ConfiguredFleetError> {
+        match self {
+            Self::Firecracker(fleet) => Ok(fleet
+                .exec_as_root(computer, argv)
+                .await?
+                .map_err(ConfiguredFleetError::from)),
+            Self::Docker(fleet) => Ok(fleet
+                .exec_as_root(computer, argv)
+                .await?
+                .map_err(ConfiguredFleetError::from)),
+        }
+    }
+
     async fn run_guest_update(
         &self,
         computer: ComputerId,
@@ -111,27 +124,20 @@ impl ConfiguredFleet {
         progress: UnboundedSender<RuntimeUpdateProgress>,
         guest: &tracing::Span,
     ) -> Result<GuestRuntimeUpdateReport, RuntimeUpdateTransportError> {
-        let Self::Firecracker(fleet) = self else {
-            return Ok(GuestRuntimeUpdateReport {
-                outcome: RuntimeUpdateOutcome::Refused,
-                from_version: None,
-            });
-        };
         let GuestProcess {
             mut stdin,
             stdout,
             exit,
-        } = fleet
+        } = self
             .exec_as_root(computer, &[EXEC, UPDATER, "submit"])
-            .await
-            .map_err(ConfiguredFleetError::from)?;
+            .await?;
         let request = serde_json::to_vec(bundle)?;
         let write = async move {
             stdin.write_all(&request).await?;
             stdin.shutdown().await?;
             Ok::<_, RuntimeUpdateTransportError>(())
         };
-        let mut phases = GuestPhases {
+        let mut phases = RuntimePhases {
             guest: guest.clone(),
             computer,
             update,
@@ -139,9 +145,7 @@ impl ConfiguredFleet {
         };
         let read = read_guest_output(stdout, &mut phases, &progress);
         let (_, output, code) = tokio::try_join!(write, read, async {
-            exit.await
-                .map_err(ConfiguredFleetError::from)
-                .map_err(RuntimeUpdateTransportError::from)
+            exit.await.map_err(RuntimeUpdateTransportError::from)
         })?;
         drop(phases);
         self.runtime_update_settled(computer).await?;
@@ -164,13 +168,15 @@ struct GuestOutput {
     last_line: Option<String>,
     /// The runtime the update replaces, as the guest reported it.
     from_version: Option<String>,
+    /// Why the guest ended the update without applying it, as it said.
+    reason: Option<String>,
 }
 
 /// Read the guest's output line by line as it streams, opening and closing
 /// phase spans and sending progress as each line arrives.
 async fn read_guest_output(
     stdout: impl AsyncRead + Unpin,
-    phases: &mut GuestPhases,
+    phases: &mut RuntimePhases,
     progress: &UnboundedSender<RuntimeUpdateProgress>,
 ) -> Result<GuestOutput, RuntimeUpdateTransportError> {
     let mut output = GuestOutput::default();
@@ -180,8 +186,8 @@ async fn read_guest_output(
             GuestLine::PhaseStart(phase) => {
                 phases.start(phase);
                 let step = match phase {
-                    GuestPhase::DrainWait => Some(RuntimeUpdateProgress::Fenced),
-                    GuestPhase::RestartReady => Some(RuntimeUpdateProgress::Restarted),
+                    RuntimePhase::DrainWait => Some(RuntimeUpdateProgress::Fenced {}),
+                    RuntimePhase::RestartReady => Some(RuntimeUpdateProgress::Restarted {}),
                     _ => None,
                 };
                 // The receiver only goes away with the whole update.
@@ -193,11 +199,19 @@ async fn read_guest_output(
             GuestLine::From(version) if output.from_version.is_none() => {
                 phases.guest.record("from_version", version);
                 output.from_version = Some(version.to_owned());
-                let _ = progress.send(RuntimeUpdateProgress::Replacing(version.to_owned()));
+                let _ = progress.send(RuntimeUpdateProgress::Replacing {
+                    from: version.to_owned(),
+                });
             }
-            GuestLine::From(_) | GuestLine::Other => {}
+            GuestLine::Reason(reason) if output.reason.is_none() => {
+                output.reason = Some(reason.chars().take(REASON_LIMIT).collect());
+            }
+            GuestLine::From(_) | GuestLine::Reason(_) | GuestLine::Other => {}
         }
         output.last_line = Some(line);
+    }
+    if let Some(reason) = &output.reason {
+        phases.guest.record("reason", reason.as_str());
     }
     phases.close(false);
     // The exit code arrives only once stdout is drained.
@@ -206,29 +220,22 @@ async fn read_guest_output(
     Ok(output)
 }
 
-/// A step of the guest's transaction, as `agent-runtime-update` names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::EnumString, strum::AsRefStr)]
-#[strum(serialize_all = "snake_case")]
-enum GuestPhase {
-    Download,
-    Digest,
-    Extract,
-    DrainWait,
-    Switch,
-    RestartReady,
-    Rollback,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 enum GuestLine<'a> {
-    PhaseStart(GuestPhase),
-    PhaseEnd(GuestPhase),
+    PhaseStart(RuntimePhase),
+    PhaseEnd(RuntimePhase),
     From(&'a str),
+    /// Why the update ended without applying.
+    Reason(&'a str),
     Other,
 }
 
-/// `macro-agent-runtime-phase=<phase>:start|end` or
-/// `macro-agent-runtime-from=<40 hex>|image`; anything else is `Other`.
+/// The most of a guest's reason kept on the trace.
+const REASON_LIMIT: usize = 200;
+
+/// `macro-agent-runtime-phase=<phase>:start|end`,
+/// `macro-agent-runtime-from=<40 hex>|image` or
+/// `macro-agent-runtime-reason=<text>`; anything else is `Other`.
 fn guest_line(line: &str) -> GuestLine<'_> {
     use nom::Parser;
     use nom::branch::alt;
@@ -239,7 +246,7 @@ fn guest_line(line: &str) -> GuestLine<'_> {
         tag("macro-agent-runtime-phase="),
         map_res(
             take_while1(|c: char| c.is_ascii_lowercase() || c == '_'),
-            str::parse::<GuestPhase>,
+            str::parse::<RuntimePhase>,
         ),
         tag(":"),
         alt((tag("start"), tag("end"))),
@@ -261,22 +268,27 @@ fn guest_line(line: &str) -> GuestLine<'_> {
         eof,
     )
         .map(|(_, version, _)| GuestLine::From(version));
-    let parsed: nom::IResult<&str, GuestLine<'_>> = alt((phase, from)).parse(line);
+    let reason = (
+        tag("macro-agent-runtime-reason="),
+        nom::combinator::verify(nom::combinator::rest, |text: &str| !text.is_empty()),
+    )
+        .map(|(_, text)| GuestLine::Reason(text));
+    let parsed: nom::IResult<&str, GuestLine<'_>> = alt((phase, from, reason)).parse(line);
     parsed.map(|(_, parsed)| parsed).unwrap_or(GuestLine::Other)
 }
 
 /// The phase span open under the guest span. It closes when its end
 /// arrives, as `completed = false` when the next phase starts or the
 /// output ends first.
-struct GuestPhases {
+struct RuntimePhases {
     guest: tracing::Span,
     computer: ComputerId,
     update: Uuid,
-    open: Option<(GuestPhase, tracing::Span)>,
+    open: Option<(RuntimePhase, tracing::Span)>,
 }
 
-impl GuestPhases {
-    fn start(&mut self, phase: GuestPhase) {
+impl RuntimePhases {
+    fn start(&mut self, phase: RuntimePhase) {
         self.close(false);
         let (parent, computer, update) = (&self.guest, self.computer, self.update);
         macro_rules! phase_span {
@@ -291,18 +303,18 @@ impl GuestPhases {
             };
         }
         let span = match phase {
-            GuestPhase::Download => phase_span!("computer.runtime_update.download"),
-            GuestPhase::Digest => phase_span!("computer.runtime_update.digest"),
-            GuestPhase::Extract => phase_span!("computer.runtime_update.extract"),
-            GuestPhase::DrainWait => phase_span!("computer.runtime_update.drain_wait"),
-            GuestPhase::Switch => phase_span!("computer.runtime_update.switch"),
-            GuestPhase::RestartReady => phase_span!("computer.runtime_update.restart_ready"),
-            GuestPhase::Rollback => phase_span!("computer.runtime_update.rollback"),
+            RuntimePhase::Download => phase_span!("computer.runtime_update.download"),
+            RuntimePhase::Digest => phase_span!("computer.runtime_update.digest"),
+            RuntimePhase::Extract => phase_span!("computer.runtime_update.extract"),
+            RuntimePhase::DrainWait => phase_span!("computer.runtime_update.drain_wait"),
+            RuntimePhase::Switch => phase_span!("computer.runtime_update.switch"),
+            RuntimePhase::RestartReady => phase_span!("computer.runtime_update.restart_ready"),
+            RuntimePhase::Rollback => phase_span!("computer.runtime_update.rollback"),
         };
         self.open = Some((phase, span));
     }
 
-    fn end(&mut self, phase: GuestPhase) {
+    fn end(&mut self, phase: RuntimePhase) {
         if self.open.as_ref().is_some_and(|(open, _)| *open == phase) {
             self.close(true);
         }
@@ -315,7 +327,7 @@ impl GuestPhases {
     }
 }
 
-impl Drop for GuestPhases {
+impl Drop for RuntimePhases {
     fn drop(&mut self) {
         self.close(false);
     }
@@ -332,6 +344,8 @@ fn terminal_outcome(
         Some("macro-agent-runtime-result=1") => Ok(RuntimeUpdateOutcome::Refused),
         Some("macro-agent-runtime-result=2") => Ok(RuntimeUpdateOutcome::RolledBack),
         Some("macro-agent-runtime-result=3") => Ok(RuntimeUpdateOutcome::RollbackFailed),
+        Some("macro-agent-runtime-result=5") => Ok(RuntimeUpdateOutcome::Busy),
+        Some("macro-agent-runtime-result=6") => Ok(RuntimeUpdateOutcome::Incompatible),
         _ => Err(RuntimeUpdateTransportError::Interrupted(code)),
     }
 }

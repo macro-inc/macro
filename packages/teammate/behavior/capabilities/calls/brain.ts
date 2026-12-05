@@ -40,6 +40,7 @@ import { givenName, known, unknown } from '../identity/prompt.ts';
 import { mention, taskTitle } from '../later/task-text.ts';
 import placedText from './placed.md' with { type: 'text' };
 import placedAsker from './placed-asker.md' with { type: 'text' };
+import rejoinedText from './rejoined.md' with { type: 'text' };
 import rulesText from './rules.md' with { type: 'text' };
 import { shareToolDocs } from './share.ts';
 import type {
@@ -264,6 +265,9 @@ export const firstMessage = ({
   return `${loaded}${recent === '' ? '' : `\n\n${recent}`}\n\nYou just joined call ${callId}${where}.${why}${note === undefined ? '' : ` ${note}`} Reply with exactly: ready`;
 };
 
+/** What the brain is told when it came back on a call it left to change its voice. */
+export const rejoinedNote = rejoinedText.trim();
+
 /** What the brain is told when the agent joined a call nobody asked it to. */
 export const uninvitedNote = (reason: string): string =>
   fill(uninvitedText, { reason });
@@ -484,8 +488,32 @@ export type BrainPorts = CallSessions & {
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
   /** Posts in a call's chat sidebar. */
   readonly postChat: (callId: string, text: string) => Promise<void>;
+  /** The voices it can speak with, and changing its own (the profile area's). */
+  readonly voices: CallVoices;
   /** Monotonic milliseconds, for timings in the log. */
   readonly elapsed: () => number;
+};
+
+/** One voice it can speak with on calls. */
+export type CallVoice = {
+  /** What `set` takes, `aura-2-<voice>-<language>`. */
+  readonly model: string;
+  readonly name: string;
+  readonly description: string;
+};
+
+export type CallVoices = {
+  readonly list: () => Promise<readonly CallVoice[]>;
+  /** Resolves once the new voice is saved where its next join reads it. */
+  readonly set: (
+    model: string
+  ) => Promise<{ readonly voice: string; readonly model: string }>;
+  /** Posts a message in `channelId` with a playable sample of each voice. */
+  readonly samples: (input: {
+    readonly voices: readonly string[];
+    readonly channelId: string;
+    readonly text: string;
+  }) => Promise<unknown>;
 };
 
 export type BrainNeeds = {
@@ -502,6 +530,8 @@ export type BrainNeeds = {
   readonly share?: CallShare;
   readonly emit: Emit;
   readonly onHangUp: () => void;
+  /** Its voice just changed: true if it now leaves and comes straight back in it, false if this call keeps the old one. */
+  readonly onVoiceChanged?: () => boolean;
   /** A job started from this call: the call watches it and says its updates. */
   readonly onHandOff?: (job: {
     readonly id: string;
@@ -531,6 +561,8 @@ const callTools = ({
   jobs,
   onHandOff,
   speakerName,
+  voices,
+  onVoiceChanged,
 }: {
   readonly emit: Emit;
   readonly onHangUp: () => void;
@@ -544,6 +576,8 @@ const callTools = ({
   readonly jobs: BrainPorts['jobs'];
   readonly onHandOff: BrainNeeds['onHandOff'];
   readonly speakerName: BrainNeeds['speakerName'];
+  readonly voices: CallVoices;
+  readonly onVoiceChanged: BrainNeeds['onVoiceChanged'];
 }): readonly ToolDefinition[] => {
   /** The job this call started last: what steer_job and stop_job act on. */
   let latestJob: string | undefined;
@@ -681,6 +715,86 @@ const callTools = ({
       },
     }),
     piTool({
+      name: 'list_voices',
+      description:
+        'The voices you can speak with on calls: name, model and accent. For "change your voice" and "what voices do you have?".',
+      shape: {},
+      run: async () => {
+        try {
+          const all = await voices.list();
+          emit('brain.list_voices', { voices: all.length });
+          return said(
+            all
+              .map(
+                ({ name, model, description }) =>
+                  `${name} (${model}): ${description}`
+              )
+              .join('\n')
+          );
+        } catch (error) {
+          emit('brain.list_voices', { error: String(error) });
+          return said(`Couldn't read your voices: ${error}`, true);
+        }
+      },
+    }),
+    ...(channel === undefined
+      ? []
+      : [
+          piTool({
+            name: 'voice_samples',
+            description:
+              "Post a short sample of up to four voices in this call's chat, each playable, so people can hear them before you change yours. Say they're in the chat.",
+            shape: {
+              voices: z
+                .array(z.string())
+                .min(1)
+                .max(4)
+                .describe('Models from list_voices.'),
+              text: z
+                .string()
+                .min(1)
+                .describe('The message: names each voice in order.'),
+            },
+            run: async ({ voices: models, text }) => {
+              try {
+                await voices.samples({
+                  voices: models,
+                  channelId: channel,
+                  text,
+                });
+                emit('brain.voice_samples', { voices: models.length });
+                return said('Posted.');
+              } catch (error) {
+                emit('brain.voice_samples', { error: String(error) });
+                return said(`Couldn't post them: ${error}`, true);
+              }
+            },
+          }),
+        ]),
+    piTool({
+      name: 'change_voice',
+      description:
+        "Change the voice you speak with on calls, when someone asks. Say you'll be right back first: you leave and come straight back speaking with it.",
+      shape: {
+        voice: z.string().min(1).describe('A model from list_voices.'),
+      },
+      run: async ({ voice }) => {
+        try {
+          const changed = await voices.set(voice);
+          const back = onVoiceChanged?.() ?? false;
+          emit('brain.change_voice', { model: changed.model, back });
+          return said(
+            back
+              ? `Changed to ${changed.voice}. You're leaving now and coming straight back with it: say nothing more.`
+              : `Changed to ${changed.voice}. This call keeps your current voice; your next call uses the new one. Say so.`
+          );
+        } catch (error) {
+          emit('brain.change_voice', { error: String(error) });
+          return said(`Couldn't change it: ${error}`, true);
+        }
+      },
+    }),
+    piTool({
       name: 'post_chat',
       description: `Post text in this call's chat sidebar, where everyone on the call sees it: links, ids, commands, anything better read than heard. Markdown works. Never for "${silent}".`,
       shape: { text: z.string().min(1).describe('The message.') },
@@ -736,6 +850,7 @@ export const piBrain = (
     jobs,
     place,
     postChat,
+    voices,
     elapsed,
   }: BrainPorts,
   {
@@ -750,6 +865,7 @@ export const piBrain = (
     onHangUp,
     onHandOff,
     speakerName,
+    onVoiceChanged,
     budgetUsd: budget = budgetUsd,
   }: BrainNeeds
 ): Brain => {
@@ -853,6 +969,8 @@ export const piBrain = (
             jobs,
             onHandOff,
             speakerName,
+            voices,
+            onVoiceChanged,
           }),
           ...hostToolDefinitions(cwd, host),
         ],

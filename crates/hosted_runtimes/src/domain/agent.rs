@@ -33,10 +33,7 @@ impl AgentEnvKey {
     /// Validate a name.
     pub fn new(value: impl Into<String>) -> Result<Self, InvalidAgentEnvKey> {
         let value = value.into();
-        let mut chars = value.chars();
-        let valid = chars.next().is_some_and(|first| first.is_ascii_uppercase())
-            && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
-        if valid {
+        if teammate_guest_protocol::command::Environment::valid_name(&value) {
             Ok(Self(value))
         } else {
             Err(InvalidAgentEnvKey)
@@ -70,10 +67,10 @@ impl AgentEnv {
     /// Take validated names and single-line values.
     pub fn new(values: BTreeMap<AgentEnvKey, String>) -> Result<Self, MultilineAgentEnvValue> {
         let env = Self(values);
-        if env
+        if !env
             .0
             .values()
-            .any(|value| value.contains(['\n', '\r', '\0']))
+            .all(|value| teammate_guest_protocol::command::Environment::valid_value(value))
         {
             return Err(MultilineAgentEnvValue);
         }
@@ -185,6 +182,16 @@ pub trait AgentEnrollmentSource: Send + Sync + 'static {
         computer: ComputerId,
         generation: EnrollmentGeneration,
     ) -> AgentEnrollmentFuture<'_>;
+
+    /// [`Self::issue`] again for the running guest of `generation`, to hand
+    /// the agent a changed environment
+    /// ([`agent_redelivery`](crate::domain::agent_redelivery)): the agent's
+    /// current API key keeps working until it reports online with the new one.
+    fn redeliver(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> AgentEnrollmentFuture<'_>;
 }
 
 /// For deployments without agent teammates: every computer enrolls without
@@ -194,6 +201,10 @@ pub struct NoAgentEnrollment;
 
 impl AgentEnrollmentSource for NoAgentEnrollment {
     fn issue(&self, _: ComputerId, _: EnrollmentGeneration) -> AgentEnrollmentFuture<'_> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn redeliver(&self, _: ComputerId, _: EnrollmentGeneration) -> AgentEnrollmentFuture<'_> {
         Box::pin(async { Ok(None) })
     }
 }

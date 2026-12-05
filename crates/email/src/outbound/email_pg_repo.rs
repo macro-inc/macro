@@ -14,7 +14,7 @@ use crate::domain::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -26,7 +26,7 @@ mod client_id_mapping;
 mod connection;
 mod contact;
 mod db_types;
-mod draft;
+pub(crate) mod draft;
 mod draft_attachments;
 mod draft_resolution;
 #[cfg(feature = "mailbox")]
@@ -463,6 +463,14 @@ impl EmailRepo for EmailPgRepo {
         message::get_simple_message(&self.pool, message_id, link_ids).await
     }
 
+    async fn unsent_draft_ids(
+        &self,
+        message_ids: &[Uuid],
+        link_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Self::Err> {
+        message::unsent_draft_ids(&self.pool, message_ids, link_ids).await
+    }
+
     async fn message_id_for_client_draft_id(
         &self,
         client_id: Uuid,
@@ -539,6 +547,19 @@ impl EmailRepo for EmailPgRepo {
             .map_err(contended)
     }
 
+    async fn insert_macro_reply_draft(
+        &self,
+        input: &ResolvedDraftInput,
+        contacts: &UpsertedContacts,
+        link_id: Uuid,
+        new_thread: Option<ThreadRow>,
+        origin: &crate::domain::draft_reply::MacroDraftOrigin,
+    ) -> Result<crate::domain::draft_reply::MacroDraftInsert, EmailErr> {
+        draft::insert_macro_reply_draft(&self.pool, input, contacts, link_id, new_thread, origin)
+            .await
+            .map_err(contended)
+    }
+
     async fn get_label_by_id(
         &self,
         label_id: Uuid,
@@ -592,6 +613,15 @@ impl EmailRepo for EmailPgRepo {
             write_id,
         )
         .await
+    }
+
+    async fn stage_gmail_folder_move(
+        &self,
+        thread_id: Uuid,
+        link_id: Uuid,
+        folder_move: crate::domain::models::mailbox_action::GmailFolderMove,
+    ) -> Result<Option<Vec<crate::domain::models::StagedGmailLabelWrite>>, Self::Err> {
+        label::stage_gmail_folder_move(&self.pool, thread_id, link_id, folder_move).await
     }
 
     async fn revert_staged_label_change(

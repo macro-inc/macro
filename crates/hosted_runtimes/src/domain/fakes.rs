@@ -115,6 +115,10 @@ pub struct FakeRepo {
     /// The 1-based `get` calls that fail as if no connection could be had.
     pub unavailable_gets: Mutex<Vec<usize>>,
     pub enrollment_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
+    /// Guest claim secret hashes recorded, by computer and generation.
+    pub guest_secrets: Mutex<HashMap<(ComputerId, u32), [u8; 32]>>,
+    /// Computers whose guest credentials were revoked.
+    pub guest_revocations: Mutex<Vec<ComputerId>>,
     pub effect_run_after: Mutex<HashMap<i64, DateTime<Utc>>>,
     pub computers: Mutex<HashMap<ComputerId, Computer>>,
     pub corrupt_ids: Mutex<Vec<ComputerId>>,
@@ -145,6 +149,9 @@ pub struct FakeRepo {
     pub fail_runtime_update_stamps: AtomicBool,
     /// Notified after each runtime update progress stamp is written.
     pub runtime_update_stamped: tokio::sync::Notify,
+    /// Computers whose runtime release was forgotten, in order: what an
+    /// earlier lease of an update left them running is unknown.
+    pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -271,6 +278,24 @@ impl ComputerRepo for FakeRepo {
             .or_default()
             .clone();
         Ok(lock.lock_owned().await)
+    }
+
+    async fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> Result<(), FakeError> {
+        self.guest_secrets
+            .lock()
+            .unwrap()
+            .insert((computer_id, generation.get()), secret_hash);
+        Ok(())
+    }
+
+    async fn revoke_guest_credentials(&self, computer_id: ComputerId) -> Result<(), FakeError> {
+        self.guest_revocations.lock().unwrap().push(computer_id);
+        Ok(())
     }
 
     async fn reserve(
@@ -918,6 +943,7 @@ pub fn deployment() -> crate::domain::enrollment::Deployment {
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
         egress_url: "http://10.210.0.1:41027".parse().unwrap(),
         telemetry_url: None,
+        runtime_bucket_url: Some("https://fixture.s3.amazonaws.com".parse().unwrap()),
     }
 }
 
@@ -995,5 +1021,6 @@ pub fn enrollment(computer_id: ComputerId, agent: bool) -> crate::domain::enroll
         } else {
             crate::domain::enrollment::ComputerRole::Person
         },
+        guest_secret: None,
     }
 }

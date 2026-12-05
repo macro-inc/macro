@@ -74,6 +74,7 @@ const RUN_ERROR_KINDS = {
   connection_unavailable: true,
   not_connected: true,
   rate_limited: true,
+  project_quota: true,
   unreachable: true,
   usage_refused: true,
   interrupted: true,
@@ -171,6 +172,7 @@ export const importClient = {
       | 'attio'
       | 'asana'
       | 'clickup'
+      | 'google_drive'
   ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}`,
@@ -187,6 +189,7 @@ export const importClient = {
       | 'attio'
       | 'asana'
       | 'clickup'
+      | 'google_drive'
   ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}/cancel`,

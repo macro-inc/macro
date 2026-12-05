@@ -3,7 +3,7 @@ import { ScopedPortal } from '@core/component/ScopedPortal';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
-import { Button, Layer } from '@ui';
+import { Button, MenuLayer } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { composerGuestName } from '../../../core/composer-guests';
@@ -74,7 +74,7 @@ export function ComposerGuests() {
         </div>
         <Show when={isOpen()}>
           <ScopedPortal scope="local">
-            <Layer depth={3}>
+            <MenuLayer>
               <Popover.Content
                 class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)] p-1.5 outline-none"
                 onPointerDownOutside={closeMenuWithoutCreatingEvent}
@@ -110,7 +110,7 @@ export function ComposerGuests() {
                   </Match>
                 </Switch>
               </Popover.Content>
-            </Layer>
+            </MenuLayer>
           </ScopedPortal>
         </Show>
       </Popover>

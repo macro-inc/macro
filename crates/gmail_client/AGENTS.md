@@ -1,65 +1,25 @@
 # gmail_client
 
-## What it is
-
-Backs the Email feature's Gmail sync: a thin Gmail API client, `GmailClient`,
-wrapping per-area modules (messages, threads, labels, filters, history,
-contacts, watch) behind a single public facade; most modules are
-`pub(crate)`.
-
-## Start here
-
-- `src/lib.rs`: `GmailClient`, its constructors (`new` and `without_watch`
-  read Google's hosts from the typed `GmailApiUrl`, `GooglePeopleApiUrl` and
-  `GoogleOauthCertsUrl`, so `OVERRIDE_*` can point a service at
-  `crates/gmail_emulator`; `new_with_urls` takes them directly, for tests), and
-  `sanitize_error_body` — every error body is redacted (emails) and
-  length-capped before it can reach logs.
-- `src/auth.rs`: Google JWT verification for push notifications.
-- `src/watch.rs`: Gmail push notification (`users.watch`) setup.
-- `src/test.rs` + each module's own `test.rs`: `wiremock`-backed HTTP tests,
-  one server per test via `new_with_urls`. Tests of behaviour over time (sync,
-  history, push) belong in `crates/gmail_emulator`, which runs this client
-  against a stateful fake.
-
-## Scope
-
-- Owns: typed request/response calls against the Gmail REST API.
-- Not here: Macro's email domain model or sync orchestration →
-  `models_email` (the wire types this crate returns), `email_service`.
-
-## Boundaries
-
-- Depends on: `models_email` (response/request types), `macro_service_urls`.
-- Used by: `email_service`, `email_api_client`.
-
-## Recipes
-
-- Add a new Gmail endpoint: new or existing `src/<area>.rs` function →
-  `pub(crate) mod` it in `src/lib.rs` → re-export only what callers need →
-  `wiremock` test in `src/<area>/test.rs`.
-
-## Checks
-
-- `cargo test -p gmail_client`.
+Thin Gmail API client behind the `GmailClient` facade; most modules are
+`pub(crate)`. `new` and `without_watch` read Google's hosts from the typed
+`GmailApiUrl`, `GooglePeopleApiUrl` and `GoogleOauthCertsUrl`, so `OVERRIDE_*`
+can point a service at `crates/gmail_emulator`; tests use `new_with_urls`
+with one `wiremock` server each.
 
 ## Gotchas
 
-- Any new error path should go through `sanitize_error_body` (or an
-  equivalent) before logging — Gmail error bodies can contain email addresses.
-- Decode JSON responses with `decode_json_response` (`src/error.rs`): a
-  failure names the JSON path and a missing field's name, never serde's
-  message, which quotes the value, and a body cut off mid-read is a transport
-  error, so it is retried. Gmail's schema makes most response fields
-  optional, so a wire field that Gmail can omit gets `#[serde(default)]` or an
-  `Option`; one required field Gmail leaves out fails the whole response.
-- Requests time out after 60 s (`REQUEST_TIMEOUT`). The email service's
-  Gmail request gate holds a permit for each call and sizes its lease above
-  this (`PERMIT_MS` in `gmail_gate.rs`); keep the two in step.
-- History and contacts are fetched one page per call (`get_history_page`,
-  `get_contacts_page`, `get_other_contacts_page`) so each page takes its own
-  gate permit. Don't add methods that loop over pages here.
-
-## Related
-
-- Rules: `.agents/rules/config-and-service-urls.md`
+- Every error body goes through `sanitize_error_body` (redacts emails, caps
+  length) before it can reach logs; new error paths too.
+- Decode JSON with `decode_json_response` (`src/error.rs`): a failure names the
+  JSON path and a missing field, never serde's message, which quotes the
+  value; a body cut off mid-read is a retried transport error.
+- Gmail's schema makes most response fields optional: a wire field Gmail can
+  omit gets `#[serde(default)]` or an `Option`, or one missing field fails
+  the whole response.
+- Requests time out after 60 s (`REQUEST_TIMEOUT`); the email service's Gmail
+  gate sizes its permit lease above this (`PERMIT_MS` in `gmail_gate.rs`).
+  Keep the two in step.
+- History and contacts are fetched one page per call so each page takes its
+  own gate permit; never add methods that loop over pages here.
+- Behaviour over time (sync, history, push) is tested in
+  `crates/gmail_emulator` against a stateful fake, not with `wiremock` here.

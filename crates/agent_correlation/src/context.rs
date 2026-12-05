@@ -8,6 +8,21 @@ use uuid::Uuid;
 
 use crate::scope::SessionScope;
 
+/// The routine run work acts for: the run of `routine_id`, the top-level
+/// routine its spend rolls up to, and the program step it is part of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoutineRun {
+    /// The routine.
+    pub routine_id: Uuid,
+    /// The run: its history record's id.
+    pub run_id: Uuid,
+    /// The top-level routine its spend rolls up to: the parent of a
+    /// sub-routine, the routine itself otherwise.
+    pub root_id: Uuid,
+    /// The program step, by index, when the work is one step's.
+    pub step: Option<u16>,
+}
+
 /// What the current work is attributed to, accepted at its boundary.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Attribution {
@@ -15,6 +30,9 @@ pub struct Attribution {
     pub correlation_id: Option<Uuid>,
     /// Routine whose run the work acts for, from a signed token claim.
     pub routine_id: Option<Uuid>,
+    /// The run of `routine_id` the work acts for, from signed token claims,
+    /// so the AI it spends is attributed to the run.
+    pub routine_run: Option<RoutineRun>,
     /// Whether a program acts with a person's access: an agent, or a routine's
     /// run. From the credential's signed claims, or [`as_program`].
     pub program: bool,
@@ -33,6 +51,8 @@ tokio::task_local! {
     static ATTRIBUTION: Attribution;
     /// Set once the request being handled refused a sharing change.
     static SHARING_REFUSED: Arc<AtomicBool>;
+    /// Set while the work files items privately (see [`filing_privately`]).
+    static PRIVATE_FILING: ();
 }
 
 fn attribution() -> Attribution {
@@ -102,6 +122,19 @@ pub async fn recording_sharing_refusals<F: Future>(future: F) -> (F::Output, boo
     (output, refused.load(Ordering::Relaxed))
 }
 
+/// Run `future` filing what it creates privately: besides refusing grants
+/// under a scope that may not share, the filing guard refuses a destination
+/// folder that a link reaches (its own or an ancestor's). Only an importer
+/// that promises owner-only copies asks for this.
+pub async fn filing_privately<F: Future>(future: F) -> F::Output {
+    PRIVATE_FILING.scope((), future).await
+}
+
+/// Whether the current work files privately (see [`filing_privately`]).
+pub fn files_privately() -> bool {
+    PRIVATE_FILING.try_with(|()| ()).is_ok()
+}
+
 /// Display verb accepted with the current correlation, if any.
 pub fn current_verb() -> Option<AgentVerb> {
     attribution().verb
@@ -110,6 +143,11 @@ pub fn current_verb() -> Option<AgentVerb> {
 /// The routine whose run the current request acts for, if any.
 pub fn current_routine() -> Option<Uuid> {
     attribution().routine_id
+}
+
+/// The routine run the current request acts for, if its credential signs one.
+pub fn current_routine_run() -> Option<RoutineRun> {
+    attribution().routine_run
 }
 
 /// Whether the current request was made by a program running with a person's
@@ -170,7 +208,14 @@ pub async fn scope_attribution<F: Future>(attribution: Attribution, future: F) -
 /// Capture attribution before handing a future to another task. The task
 /// records its sharing refusals with the request that started it.
 pub fn capture<F: Future>(future: F) -> impl Future<Output = F::Output> {
-    let attributed = scope_attribution(attribution(), future);
+    let private = files_privately();
+    let attributed = scope_attribution(attribution(), async move {
+        if private {
+            filing_privately(future).await
+        } else {
+            future.await
+        }
+    });
     let refusals = SHARING_REFUSED.try_with(Arc::clone).ok();
     async move {
         match refusals {

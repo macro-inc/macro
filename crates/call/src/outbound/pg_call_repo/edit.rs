@@ -11,9 +11,10 @@ use crate::domain::models::{CallError, CustomSpeakerAssignment};
 
 /// Update link and channel share permissions for a call record.
 ///
-/// Looks up the call's share permission ID from either the active `calls`
-/// table or the archived `call_records` table (both carry `share_permission_id`),
-/// then updates the `SharePermission` and `ChannelSharePermission` tables.
+/// Looks up the call's share permission ID from the active `calls` table, the
+/// archived `call_records` table, or an imported call's `call_entities` row
+/// (all carry `share_permission_id`), then updates the `SharePermission` and
+/// `ChannelSharePermission` tables.
 /// Team sharing is not handled here: `team_share::apply_team_share` runs
 /// first in the same transaction and owns the `team_share_*` columns.
 pub(super) async fn update_share_permission(
@@ -28,6 +29,9 @@ pub(super) async fn update_share_permission(
             SELECT share_permission_id FROM calls WHERE id = $1
             UNION ALL
             SELECT share_permission_id FROM call_records WHERE id = $1
+            UNION ALL
+            SELECT share_permission_id FROM call_entities
+            WHERE id = $1 AND created_via <> 'native'
         ) t
         LIMIT 1
         "#,

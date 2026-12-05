@@ -1,9 +1,14 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { err, ok } from 'neverthrow';
+import { createSignal } from 'solid-js';
 import type {
+  ConnectionProblem,
   ImportBatchBody,
   ImportBatchResult,
   ImportRequestFailure,
   PasswordSource,
+  PasswordVaultMetadata,
+  VaultRead,
 } from '../context/passwords-context';
 import {
   folderSubtree,
@@ -44,17 +49,30 @@ export type FakeImportScript = {
   requests?: ImportBatchBody[];
 };
 
+/**
+ * The in-memory vault: its REST calls, and its metadata as the cache would
+ * show it. `list` and `folders` are what a read of the vault answers; a test
+ * replaces them to delay or fail reads (rejecting with a `ConnectionProblem`
+ * for a read that got no answer).
+ */
+export type FakePasswordSource = PasswordSource & {
+  metadata: PasswordVaultMetadata;
+  list(): Promise<PasswordItem[]>;
+  folders(): Promise<PasswordFolder[]>;
+};
+
 export function createFakePasswordSource(
   seed: FakeSeed[] = [],
   script: FakeImportScript = {}
-): PasswordSource {
+): FakePasswordSource {
   let items: PasswordItem[] = seed.map((entry) => entry.item);
   let folders: PasswordFolder[] = [];
   const values = new Map<string, PasswordValues>(
     seed.map((entry) => [entry.item.id, entry.values])
   );
   const grants = new Map<string, PasswordGrant[]>();
-  return {
+  const source: FakePasswordSource = {
+    metadata: createFakeMetadata(),
     async list() {
       return items.map((item) => ({ ...item }));
     },
@@ -66,7 +84,7 @@ export function createFakePasswordSource(
       return ok(items.filter((item) => wanted.has(item.name.toLowerCase())));
     },
     async folders() {
-      return [...folders];
+      return folders.map((folder) => ({ ...folder }));
     },
     async save(id, version, draft, operationId) {
       const timestamp = new Date().toISOString();
@@ -101,34 +119,6 @@ export function createFakePasswordSource(
       // Stored like the server's JSON: a copy, never the caller's live draft.
       values.set(item.id, JSON.parse(JSON.stringify(draft.values)));
       return ok(item);
-    },
-    async move(item, folderId) {
-      const updated = { ...item, folderId };
-      items = items.map((existing) =>
-        existing.id === item.id ? updated : existing
-      );
-      return ok(updated);
-    },
-    async setFavorite(id, favorite) {
-      if (!items.some((item) => item.id === id)) return err('failed');
-      items = items.map((item) =>
-        item.id === id ? { ...item, favorite } : item
-      );
-      return ok(undefined);
-    },
-    async clearCredentialUse(id) {
-      const item = items.find((item) => item.id === id);
-      if (!item) return err('failed');
-      if (!item.canEdit) return err('forbidden');
-      items = items.map((entry) =>
-        entry.id === id ? { ...entry, credentialUse: null } : entry
-      );
-      return ok(undefined);
-    },
-    async remove(id) {
-      items = items.filter((item) => item.id !== id);
-      values.delete(id);
-      return ok(undefined);
     },
     async reveal(id, version) {
       const secret = values.get(id);
@@ -166,48 +156,6 @@ export function createFakePasswordSource(
     },
     async grants(id) {
       return ok(grants.get(id) ?? []);
-    },
-    async share(id, next) {
-      grants.set(id, next);
-      items = items.map((item) =>
-        item.id === id
-          ? { ...item, shared: next.length > 0, shareCount: next.length }
-          : item
-      );
-      return ok(undefined);
-    },
-    async createFolder(name, parentId) {
-      if (parentId && !folders.some((folder) => folder.id === parentId))
-        return err('failed');
-      const folder = { id: crypto.randomUUID(), name, parentId };
-      folders.push(folder);
-      return ok(folder);
-    },
-    async renameFolder(id, name) {
-      const current = folders.find((folder) => folder.id === id);
-      if (!current) return err('failed');
-      const renamed = { ...current, name };
-      folders = folders.map((folder) => (folder.id === id ? renamed : folder));
-      return ok(renamed);
-    },
-    async moveFolder(id, parentId) {
-      const current = folders.find((folder) => folder.id === id);
-      if (!current || (parentId && folderSubtree(folders, id).has(parentId)))
-        return err('failed');
-      const moved = { ...current, parentId };
-      folders = folders.map((folder) => (folder.id === id ? moved : folder));
-      return ok(moved);
-    },
-    async deleteFolder(id) {
-      if (!folders.some((folder) => folder.id === id)) return err('failed');
-      const removed = folderSubtree(folders, id);
-      folders = folders.filter((folder) => !removed.has(folder.id));
-      items = items.map((item) =>
-        item.folderId && removed.has(item.folderId)
-          ? { ...item, folderId: null }
-          : item
-      );
-      return ok(undefined);
     },
     async setTotp(id) {
       items = items.map((item) =>
@@ -352,4 +300,191 @@ export function createFakePasswordSource(
       });
     },
   };
+  return source;
+
+  /**
+   * Metadata as the normalized cache shows it: what the last read answered,
+   * with the vault's own metadata writes applied at once (they are optimistic
+   * there). A REST write shows only once the vault reads the item or list
+   * again, as in the app.
+   */
+  function createFakeMetadata(): PasswordVaultMetadata {
+    const [revision, setRevision] = createSignal(0);
+    const changed = () => setRevision((value) => value + 1);
+    let shown: { items: PasswordItem[]; folders: PasswordFolder[] } | undefined;
+    let failed = false;
+    let problem: ConnectionProblem | undefined;
+    let reading = 0;
+    let started = false;
+
+    async function refresh() {
+      reading++;
+      changed();
+      try {
+        const [listed, filed] = await Promise.all([
+          source.list(),
+          source.folders(),
+        ]);
+        shown = { items: listed, folders: filed };
+        failed = false;
+        problem = undefined;
+      } catch (reason) {
+        failed = shown === undefined;
+        problem =
+          reason === 'unreachable' || reason === 'serviceUnavailable'
+            ? reason
+            : undefined;
+      } finally {
+        reading--;
+        changed();
+      }
+    }
+    /** The first read of anything starts the vault's first load, as a mounted query does. */
+    function tracked() {
+      revision();
+      if (started) return;
+      started = true;
+      queueMicrotask(() => {
+        fireAndForget(refresh(), 'passwords-fixture');
+      });
+    }
+    function read<T>(
+      pick: (current: NonNullable<typeof shown>) => T
+    ): VaultRead<T> {
+      tracked();
+      if (shown) return { t: 'ready', value: pick(shown) };
+      return failed ? { t: 'failed' } : { t: 'loading' };
+    }
+    /** Write to the vault and to what shows, as an optimistic write does. */
+    function apply(
+      itemsChange: (current: PasswordItem[]) => PasswordItem[],
+      foldersChange: (current: PasswordFolder[]) => PasswordFolder[] = (
+        current
+      ) => current
+    ) {
+      items = itemsChange(items);
+      folders = foldersChange(folders);
+      if (shown)
+        shown = {
+          items: itemsChange(shown.items),
+          folders: foldersChange(shown.folders),
+        };
+      changed();
+    }
+    const patch =
+      (id: string, change: Partial<PasswordItem>) =>
+      (current: PasswordItem[]) =>
+        current.map((item) => (item.id === id ? { ...item, ...change } : item));
+
+    return {
+      items: () => read((current) => current.items),
+      folders: () => read((current) => current.folders),
+      connectionProblem: () => {
+        tracked();
+        return problem;
+      },
+      loading: () => {
+        tracked();
+        return reading > 0;
+      },
+      refresh,
+      async refreshItem(id) {
+        const listed = await source.list();
+        const found = listed.find((item) => item.id === id);
+        if (!shown || !found) return;
+        shown = {
+          ...shown,
+          items: shown.items.map((item) => (item.id === id ? found : item)),
+        };
+        changed();
+      },
+      async setFavorite(id, favorite) {
+        if (!items.some((item) => item.id === id)) return err('failed');
+        apply(patch(id, { favorite }));
+        return ok(undefined);
+      },
+      async move(item, folderId) {
+        apply(patch(item.id, { folderId }));
+        return ok(undefined);
+      },
+      async share(id, next) {
+        grants.set(id, next);
+        apply(
+          patch(id, {
+            shared: next.length > 0,
+            shareCount: next.length,
+            sharedWithTeam: next.some((grant) => grant.kind === 'team'),
+          })
+        );
+        return ok(undefined);
+      },
+      async remove(id) {
+        values.delete(id);
+        apply((current) => current.filter((item) => item.id !== id));
+        return ok(undefined);
+      },
+      async clearCredentialUse(id) {
+        const item = items.find((entry) => entry.id === id);
+        if (!item) return err('failed');
+        if (!item.canEdit) return err('forbidden');
+        apply(patch(id, { credentialUse: null }));
+        return ok(undefined);
+      },
+      async createFolder(name, parentId) {
+        if (parentId && !folders.some((folder) => folder.id === parentId))
+          return err('failed');
+        const folder = { id: crypto.randomUUID(), name, parentId };
+        apply(
+          (current) => current,
+          (current) => [...current, folder]
+        );
+        return ok(undefined);
+      },
+      async renameFolder(id, name) {
+        if (!folders.some((folder) => folder.id === id)) return err('failed');
+        apply(
+          (current) => current,
+          (current) =>
+            current.map((folder) =>
+              folder.id === id ? { ...folder, name } : folder
+            )
+        );
+        return ok(undefined);
+      },
+      async moveFolder(id, parentId) {
+        if (
+          !folders.some((folder) => folder.id === id) ||
+          (parentId && folderSubtree(folders, id).has(parentId))
+        )
+          return err('failed');
+        apply(
+          (current) => current,
+          (current) =>
+            current.map((folder) =>
+              folder.id === id ? { ...folder, parentId } : folder
+            )
+        );
+        return ok(undefined);
+      },
+      async deleteFolder(id) {
+        if (!folders.some((folder) => folder.id === id)) return err('failed');
+        const removed = folderSubtree(folders, id);
+        apply(
+          (current) =>
+            current.map((item) =>
+              item.folderId && removed.has(item.folderId)
+                ? { ...item, folderId: null }
+                : item
+            ),
+          (current) => current.filter((folder) => !removed.has(folder.id))
+        );
+        return ok(undefined);
+      },
+    };
+  }
+}
+
+/** A vault's REST calls and metadata for a test that only mounts it. */
+export function fakeVault(source = createFakePasswordSource()) {
+  return { source, metadata: source.metadata };
 }

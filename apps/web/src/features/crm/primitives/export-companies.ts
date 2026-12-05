@@ -1,9 +1,6 @@
 import type { CrmCompanyEntity } from '@entity';
 import { createMemo, createSignal, onCleanup } from 'solid-js';
-import type {
-  DealStages,
-  ExportDefinitionsSource,
-} from '../context/crm-sources';
+import type { ExportDefinitionsSource } from '../context/crm-sources';
 import {
   companyExportRecord,
   type ExportColumn,
@@ -26,14 +23,10 @@ export function createCrmExport(
   dependencies: {
     baseColumns: ExportColumn[];
     definitions: ExportDefinitionsSource;
-    stages: DealStages;
     userEmail(id: string): string;
-    ownerId(company: CrmCompanyEntity): string | undefined;
-    stageId: string;
-    ownerPropertyId: string;
   }
 ) {
-  const { definitions, stages, userEmail: idToEmail } = dependencies;
+  const { definitions, userEmail: idToEmail } = dependencies;
   const baseColumns = dependencies.baseColumns;
   const [scope, setScope] = createSignal<'current' | 'all'>('current');
   const [selected, setSelected] = createSignal(
@@ -51,18 +44,7 @@ export function createCrmExport(
     ...baseColumns,
     ...propertyDefinitions().flatMap((entry) => {
       const definition = 'definition' in entry ? entry.definition : entry;
-      if (
-        definition.is_metadata ||
-        baseColumns.some(
-          (column) => column.id === `property:${definition.id}`
-        ) ||
-        [
-          dependencies.stageId,
-          dependencies.ownerPropertyId,
-          stages.stageDefinitionId(),
-        ].includes(definition.id)
-      )
-        return [];
+      if (definition.is_metadata) return [];
       return [
         { id: `property:${definition.id}`, label: definition.display_name },
       ];
@@ -102,9 +84,8 @@ export function createCrmExport(
     return Array.isArray(value.value) ? value.value.join('; ') : value.value;
   };
   const metadataLoading = () =>
-    props.kind === 'companies' && (definitions.isPending || stages.isLoading());
-  const metadataError = () =>
-    props.kind === 'companies' && (definitions.isError || stages.isError());
+    props.kind === 'companies' && definitions.isPending;
+  const metadataError = () => props.kind === 'companies' && definitions.isError;
   const filename = () =>
     `macro-${
       scope() === 'all'
@@ -128,16 +109,9 @@ export function createCrmExport(
       setRows(
         result.people
           ? result.people.map(personExportRecord)
-          : (result.companies ?? []).map((company) => {
-              const stageId = stages.resolveStage(company);
-              const owner = dependencies.ownerId(company);
-              return companyExportRecord(
-                company,
-                stageId ? (stages.stageLabel(stageId) ?? stageId) : '',
-                owner ? idToEmail(owner) : '',
-                formatProperty
-              );
-            })
+          : (result.companies ?? []).map((company) =>
+              companyExportRecord(company, formatProperty)
+            )
       );
     } catch (cause) {
       if (!signal.aborted)

@@ -84,6 +84,7 @@ pub(crate) fn config_values() -> serde_json::Value {
         "MACRO_API_TOKEN_PRIVATE_SECRET_KEY": "signing-secret-name",
         "MACRO_API_TOKEN_ISSUER": "test-issuer",
         "AGENT_SESSION_CHANGES_BUCKET": "test-bucket",
+        "TEAMMATE_RUNTIME_BUCKET": "test-bucket",
         "GITHUB_PULL_REQUEST_PATCH_BUCKET": "test-bucket",
         "GITHUB_SYNC_APP_CLIENT_ID": "github-client-id",
         "GITHUB_SYNC_APP_PEM_SECRET_KEY": "github-secret-name",
@@ -95,7 +96,8 @@ pub(crate) fn config_values() -> serde_json::Value {
         "OPENAI_API_KEY": "openai-key",
         "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
         "FIREWORK_API_KEY": "firework-key",
-        "CAPSOLVER_API_KEY": "capsolver-key"
+        "CAPSOLVER_API_KEY": "capsolver-key",
+        "TEAMMATES_OPERATOR_KEY": "operator-key"
     })
 }
 
@@ -183,7 +185,8 @@ fn values() -> serde_json::Value {
         "OPENAI_API_KEY": "openai-key",
         "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
         "FIREWORK_API_KEY": "firework-key",
-        "CAPSOLVER_API_KEY": "capsolver-key"
+        "CAPSOLVER_API_KEY": "capsolver-key",
+        "TEAMMATES_OPERATOR_KEY": "operator-key"
     });
     for key in [
         "FUSIONAUTH_BASE_URL",
@@ -207,6 +210,7 @@ fn values() -> serde_json::Value {
         "MCP_CREDENTIALS_KEY_SECRET_NAME",
         "MACRO_API_TOKEN_ISSUER",
         "AGENT_SESSION_CHANGES_BUCKET",
+        "TEAMMATE_RUNTIME_BUCKET",
         "GITHUB_PULL_REQUEST_PATCH_BUCKET",
         "GITHUB_SYNC_APP_CLIENT_ID",
         "GITHUB_SYNC_APP_PEM_SECRET_KEY",
@@ -368,6 +372,7 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
         "GOOGLE_GENERATIVE_AI_API_KEY",
         "FIREWORK_API_KEY",
         "CAPSOLVER_API_KEY",
+        "TEAMMATES_OPERATOR_KEY",
         "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         let mut incomplete = values();

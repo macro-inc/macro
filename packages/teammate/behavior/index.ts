@@ -42,6 +42,7 @@ import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
+import { counted, wakesBusy } from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
 import { repositoryOf } from './capabilities/heartbeat/live.ts';
 import {
@@ -73,6 +74,13 @@ import {
   peopleContext,
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
+import { profileContext } from './capabilities/profile/context.ts';
+import {
+  listVoices,
+  profileCapabilities,
+  sendVoiceSamples,
+  setVoice,
+} from './capabilities/profile/index.ts';
 import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
@@ -85,6 +93,11 @@ import {
   developCharacter,
   selfCapabilities,
 } from './capabilities/self/index.ts';
+import {
+  type SettingsContext,
+  settingsContext,
+} from './capabilities/settings/context.ts';
+import { settingsCapabilities } from './capabilities/settings/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
   type SkillsContext,
@@ -184,6 +197,8 @@ export const assistant = (
   let functionNames: readonly string[] = [];
   // Notes for running jobs, and which wakes run, on the agent's disk.
   const steer = steerContext(steerOn);
+  // How the agent behaves where its code decides: read by chat, calls and mail.
+  const settings = settingsContext(base);
   const chat = chatContext(base, () => functionNames);
   const chatEvents = chatSources(chat.decorations);
   const scheduled = scheduling({
@@ -221,6 +236,19 @@ export const assistant = (
       days: base.config.keep.detailDays,
     }),
     restart,
+    // What a restart onto landed code waits for: every wake (a job's run is
+    // one), and a call, whose process outlives a restart but reaches Macro
+    // and its speech through this process's relay. `calls` is made below;
+    // this runs only once it is.
+    busy: [
+      async () => wakesBusy(await steerOn.running.all()),
+      async () => {
+        const joins = await calls.decorations.calls.watcher.ports.joins();
+        return joins.length === 0
+          ? undefined
+          : `${counted(joins.length, 'call')} live`;
+      },
+    ],
   });
   // The one committer of what the library writes to the repository (jobs,
   // digests, each area's records; never the agent's own changes, which it
@@ -259,9 +287,13 @@ export const assistant = (
     jobs: later.decorations.jobs,
     catalog: () => functionNames,
     side,
+    listeningUntil: () => listening.decorations.listeningUntil(),
   });
   const people = peopleContext(base, chat.decorations, side);
   const workLog = workLogContext(base, later.decorations.jobs);
+  // The agent's own face, name, role and voice in Macro.
+  const profile = profileContext(base);
+  const ownProfile = { trace: base.trace, ...profile.decorations };
   const calls = callsContext(base, {
     workNote: (row) => logWork({ workLog: workLog.decorations.workLog }, row),
     chat: chat.decorations.chat,
@@ -284,6 +316,11 @@ export const assistant = (
           })
         ).status,
     },
+    voices: {
+      list: () => listVoices(ownProfile),
+      set: (voice) => setVoice(ownProfile, { voice }),
+      samples: (input) => sendVoiceSamples(ownProfile, input),
+    },
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
@@ -300,7 +337,10 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
-  const listening = listeningContext(base);
+  // A session starting or ending goes up with the status line at once.
+  const listening = listeningContext(base, () =>
+    status.decorations.status.refresh()
+  );
   const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
@@ -393,6 +433,7 @@ export const assistant = (
     screen: screen.decorations.screen,
     skills: skills.decorations.skills,
     credits: creditsTold,
+    own,
   });
   const built = behavior()
     .decorate(base)
@@ -435,11 +476,14 @@ export const assistant = (
     .use(scheduled)
     .use(status)
     .use(statusHandlers(booted))
+    .use(settings)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
     .use(chatHandlers(chatEvents, scheduled))
     .use(identityCapabilities)
+    .use(profile)
+    .use(profileCapabilities)
     .use(memoryCapabilities)
     .use(later)
     .use(laterCapabilities)
@@ -451,6 +495,8 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    // Its changes commit through the agent's own git, so after the heartbeat.
+    .use(settingsCapabilities)
     .use(self)
     .use(patchesCapabilities)
     .use(patchesHandlers(booted))
@@ -517,7 +563,8 @@ export const assistant = (
           SecretsNeeds &
           SkillsContext &
           SteerNeeds &
-          AboutNeeds
+          AboutNeeds &
+          SettingsContext
       >([
         showIdentity,
         showAbout,

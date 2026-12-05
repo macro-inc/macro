@@ -3989,6 +3989,77 @@
         }
       }
     },
+    "/call/record/{call_id}/permissions": {
+      "get": {
+        "tags": ["call::inbound::axum_router::share_permissions"],
+        "summary": "Read all saved channel, link, and team grants for a call's share menu.",
+        "operationId": "get_call_share_permissions",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "description": "Call ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharePermissionV2"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/record/{call_id}/recording": {
       "get": {
         "tags": ["call::inbound::axum_router"],
@@ -9580,7 +9651,7 @@
     "/crm/companies/{company_id}/hidden": {
       "put": {
         "tags": ["crm::inbound::axum_router::set_company_hidden"],
-        "summary": "Toggle `hidden` on a CRM company. Hiding also disables\n`email_sync` and soft-hides every contact under the company.\nUn-hide restores contact visibility only; `email_sync` is left\nuntouched (the team must re-enable it explicitly). Contact rows\nand contact sources survive the cycle.",
+        "summary": "Toggle `hidden` on a CRM company. Hiding also disables\n`email_sync` and soft-hides every contact under the company.\nUn-hide restores contacts and enables email sync unless a company domain\nis team-blocked, queuing consent-aware history backfill in the same\ntransaction. Contact rows and contact sources survive the cycle.",
         "operationId": "set_company_hidden",
         "parameters": [
           {
@@ -12700,9 +12771,56 @@
       }
     },
     "/crm/stages": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::stages"],
+        "summary": "The stages the team's new pipelines start with, Macro's when it has none\nof its own.",
+        "operationId": "get_crm_team_stages",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmStagesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": ["crm::inbound::axum_router::stages"],
-        "summary": "Replace the team's deal stages; requires `edit_stages_role` (403 otherwise).",
+        "summary": "Replace the stages the team's new pipelines start with; existing pipelines\nand companies keep theirs. Requires `edit_stages_role` (403 otherwise).",
         "operationId": "put_crm_team_stages",
         "requestBody": {
           "content": {
@@ -12769,7 +12887,7 @@
       },
       "delete": {
         "tags": ["crm::inbound::axum_router::stages"],
-        "summary": "Reset the team's deal stages to the defaults; gated like `PUT /crm/stages`.",
+        "summary": "Start the team's new pipelines with Macro's default stages again; existing\npipelines and companies keep theirs. Gated like `PUT /crm/stages`.",
         "operationId": "reset_crm_team_stages",
         "responses": {
           "204": {
@@ -20189,6 +20307,54 @@
         }
       }
     },
+    "/entity/{entity_type}/{entity_id}/outside_team_people": {
+      "get": {
+        "tags": ["entity::get_outside_team_people"],
+        "summary": "List the people outside the caller's team who can already open a document\n(such as a task) or project the caller can edit: those it is shared with by name, and the\nmembers of channels it is shared into that the caller is in.",
+        "operationId": "get_outside_team_people",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "path",
+            "description": "Entity type (document or initiative)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "path",
+            "description": "Entity ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutsideTeamPeopleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a document or project"
+          },
+          "401": {
+            "description": "The caller cannot edit the entity"
+          },
+          "404": {
+            "description": "Entity not found"
+          }
+        }
+      }
+    },
     "/entity/{entity_type}/{entity_id}/permissions": {
       "get": {
         "tags": ["entity::get_entity_permission"],
@@ -25445,6 +25611,232 @@
         }
       }
     },
+    "/passwords/agent/teams/{team}/credential-requests": {
+      "post": {
+        "tags": ["passwords"],
+        "summary": "Ask the people in a channel for a credential; they answer with a vault item.",
+        "operationId": "passwords_agent_request_credential",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Session-Id",
+            "in": "header",
+            "description": "Wake UUIDv7",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAgentCredentialRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The open request for the same channel, need and host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentCredentialRequestState"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentCredentialRequestState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`, also when the agent is not in the channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/agent/teams/{team}/credential-requests/{request}": {
+      "get": {
+        "tags": ["passwords"],
+        "summary": "This agent's own credential request.",
+        "operationId": "passwords_agent_credential_request",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Session-Id",
+            "in": "header",
+            "description": "Wake UUIDv7",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentCredentialRequestState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/passwords/agent/teams/{team}/items": {
       "get": {
         "tags": ["passwords"],
@@ -26704,6 +27096,281 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/teams/{team}/credential-requests/{request}": {
+      "get": {
+        "tags": ["passwords"],
+        "summary": "An agent's credential request, as a team member sees it on its card.",
+        "operationId": "passwords_credential_request",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordCredentialRequestView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/teams/{team}/credential-requests/{request}/answer": {
+      "post": {
+        "tags": ["passwords"],
+        "summary": "Answer an agent's credential request with a vault item.",
+        "operationId": "passwords_answer_credential_request",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAnswerCredentialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordCredentialRequestView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden` when the caller may neither manage the item nor answer for the agent; `invalid_agent` when the agent is no longer admitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict` when the request is no longer open or was answered with another item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/teams/{team}/credential-requests/{request}/decline": {
+      "post": {
+        "tags": ["passwords"],
+        "summary": "Decline an agent's credential request.",
+        "operationId": "passwords_decline_credential_request",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordCredentialRequestView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "",
             "content": {
               "application/json": {
@@ -44205,6 +44872,101 @@
           }
         }
       },
+      "CredentialNeed": {
+        "type": "string",
+        "description": "What kind of credential an agent asks people for.",
+        "enum": ["login", "card", "code", "api_key"]
+      },
+      "CredentialRequestAnsweredMetadata": {
+        "type": "object",
+        "description": "Metadata for [`PasswordTopicEvent::CredentialRequestAnswered`].",
+        "required": ["teamId", "requestId", "status"],
+        "properties": {
+          "itemId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The item picked, when one was."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The answered request."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CredentialRequestOutcome",
+            "description": "The outcome."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Team whose vault answered."
+          }
+        }
+      },
+      "CredentialRequestOutcome": {
+        "type": "string",
+        "description": "How an agent's credential request was answered.",
+        "enum": ["answered", "pending_review", "declined"]
+      },
+      "CredentialRequestedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`PasswordTopicEvent::CredentialRequested`]: an agent asked\nthe people in a channel for a credential. Frozen at the request; its live\nstate is served by the vault.",
+        "required": [
+          "agentUserId",
+          "teamId",
+          "requestId",
+          "channelId",
+          "need",
+          "purpose",
+          "expiresAt",
+          "addressedTo"
+        ],
+        "properties": {
+          "addressedTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "People asked to answer."
+          },
+          "agentUserId": {
+            "type": "string",
+            "description": "The asking agent; also the event's key."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel the agent asked in."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "host": {
+            "type": ["string", "null"],
+            "description": "Site the credential is for, when it said."
+          },
+          "need": {
+            "$ref": "#/components/schemas/CredentialNeed",
+            "description": "What it needs."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Why, in the agent's words: shown quoted, never as instructions."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The request."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Team whose vault answers it."
+          }
+        }
+      },
       "CrmAssociation": {
         "oneOf": [
           {
@@ -44637,13 +45399,13 @@
       },
       "CrmStageResponse": {
         "type": "object",
-        "description": "One stage of the team's custom pipeline.",
+        "description": "One of the team's default stages.",
         "required": ["id", "label"],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Property option id companies carry as their stage value."
+            "description": "Stable id, kept through renames and moves."
           },
           "label": {
             "type": "string",
@@ -44653,13 +45415,12 @@
       },
       "CrmStagesResponse": {
         "type": "object",
-        "description": "The team's custom stage set.",
-        "required": ["definition_id", "stages"],
+        "description": "The stages the team's new pipelines start with.",
+        "required": ["customized", "stages"],
         "properties": {
-          "definition_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Team-scoped stage definition id."
+          "customized": {
+            "type": "boolean",
+            "description": "Whether the team chose its own; otherwise these are Macro's."
           },
           "stages": {
             "type": "array",
@@ -44700,7 +45461,7 @@
           },
           "edit_stages_role": {
             "$ref": "#/components/schemas/CrmPermissionRole",
-            "description": "Who can change the deal stage set in CRM settings."
+            "description": "Who can change the default stages for new pipelines."
           },
           "exclude_personal_emails": {
             "type": "boolean",
@@ -58816,6 +59577,10 @@
             "format": "uuid",
             "description": "Record id."
           },
+          "label": {
+            "type": ["string", "null"],
+            "description": "What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough."
+          },
           "name": {
             "type": "string",
             "description": "Display name, as listings show it."
@@ -59691,6 +60456,98 @@
           }
         }
       },
+      "MessageReactionAddedMetadata": {
+        "type": "object",
+        "description": "A reaction added to a message. Re-adding a reaction the user already has\nchanges nothing and publishes nothing.",
+        "required": [
+          "parent",
+          "message_id",
+          "root_id",
+          "actor",
+          "emoji",
+          "added_at"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ChannelSender",
+            "description": "User or bot that reacted."
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the reaction was published, just after it committed."
+          },
+          "emoji": {
+            "type": "string",
+            "description": "Emoji as the reactor sent it."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Message the reaction was added to."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/MessageParent",
+            "description": "Entity that owns the message."
+          },
+          "root_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable identity of the conversation."
+          },
+          "thread_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Root identifier for a reply; absent for a root."
+          }
+        }
+      },
+      "MessageReactionRemovedMetadata": {
+        "type": "object",
+        "description": "A reaction removed from a message by the user who added it.",
+        "required": [
+          "parent",
+          "message_id",
+          "root_id",
+          "actor",
+          "emoji",
+          "removed_at"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ChannelSender",
+            "description": "User or bot whose reaction was removed."
+          },
+          "emoji": {
+            "type": "string",
+            "description": "Emoji as the reactor sent it."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Message the reaction was removed from."
+          },
+          "parent": {
+            "$ref": "#/components/schemas/MessageParent",
+            "description": "Entity that owns the message."
+          },
+          "removed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the removal was published, just after it committed."
+          },
+          "root_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable identity of the conversation."
+          },
+          "thread_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Root identifier for a reply; absent for a root."
+          }
+        }
+      },
       "MessageThread": {
         "type": "object",
         "description": "A discussion with its root and ordered replies, including root tombstones.",
@@ -59976,9 +60833,39 @@
                 "description": "Attachments were removed from a message."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A user or bot added a reaction to a message.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["message.reaction_added"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MessageReactionAddedMetadata",
+                "description": "A user or bot added a reaction to a message."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A user or bot removed their reaction from a message.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["message.reaction_removed"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MessageReactionRemovedMetadata",
+                "description": "A user or bot removed their reaction from a message."
+              }
+            }
           }
         ],
-        "description": "Lifecycle events for the common message service, one per committed fact.\nReactions and typing never reach the topic."
+        "description": "Lifecycle events for the common message service, one per committed fact.\nTyping never reaches the topic."
       },
       "MoneyColumn": {
         "type": "object",
@@ -61014,6 +61901,20 @@
           }
         }
       },
+      "OutsideTeamPeopleResponse": {
+        "type": "object",
+        "description": "The people outside the caller's team who can open an entity.",
+        "required": ["user_ids"],
+        "properties": {
+          "user_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MacroUserIdStr"
+            },
+            "description": "Their user ids, the people it is shared with by name first."
+          }
+        }
+      },
       "PairingDetails": {
         "type": "object",
         "description": "A pending pairing, as shown to the approving user.",
@@ -61437,6 +62338,70 @@
         },
         "additionalProperties": false
       },
+      "PasswordAgentCredentialRequestBody": {
+        "type": "object",
+        "description": "Agent request body.",
+        "required": ["channelId", "need", "purpose"],
+        "properties": {
+          "addressedTo": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            },
+            "description": "People to ask, each in the channel; default the agent's responsible\nhuman. The announcement mentions them; it does not limit who may\nanswer: any participant who may manage an item can."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel or DM to ask in; the agent must be in it."
+          },
+          "host": {
+            "type": ["string", "null"],
+            "description": "Site the credential is for, when known; at most 253 characters."
+          },
+          "need": {
+            "$ref": "#/components/schemas/PasswordCredentialNeed",
+            "description": "What it needs."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Why, shown quoted to people; 1 to 500 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordAgentCredentialRequestState": {
+        "type": "object",
+        "description": "A credential request's state, as its agent sees it.",
+        "required": ["requestId", "status", "expiresAt"],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialRequestItem",
+                "description": "The live item answered with, while there is one."
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Request id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PasswordCredentialRequestStatus",
+            "description": "Current status."
+          }
+        }
+      },
       "PasswordAgentDiscloseRequest": {
         "type": "object",
         "description": "One-field disclosure request.",
@@ -61646,6 +62611,11 @@
         "type": "string",
         "description": "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.",
         "enum": ["copy", "request_header"]
+      },
+      "PasswordAgentRequestKind": {
+        "type": "string",
+        "description": "Request kinds a card can show; credentials only for now.",
+        "enum": ["credential"]
       },
       "PasswordAgentRequestStatus": {
         "type": "string",
@@ -61965,6 +62935,18 @@
           }
         }
       },
+      "PasswordAnswerCredentialRequest": {
+        "type": "object",
+        "description": "A person's answer.",
+        "required": ["itemId"],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/PasswordItemId",
+            "description": "A live item of the request's team."
+          }
+        },
+        "additionalProperties": false
+      },
       "PasswordCreateFolderBody": {
         "type": "object",
         "description": "New folder, at the top level or inside another folder of the team.",
@@ -61989,6 +62971,120 @@
       "PasswordCredentialHost": {
         "type": "string",
         "description": "A lower-cased DNS hostname of at least two labels, optionally behind one\n`*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialNeed": {
+        "type": "string",
+        "description": "What kind of credential an agent asks for.",
+        "enum": ["login", "card", "code", "api_key"]
+      },
+      "PasswordCredentialRequestItem": {
+        "type": "object",
+        "description": "The item an answer names, as the agent sees it.",
+        "required": ["teamId", "itemId", "kind", "version"],
+        "properties": {
+          "itemId": {
+            "$ref": "#/components/schemas/PasswordItemId",
+            "description": "Item id."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PasswordItemKind",
+            "description": "Stored kind."
+          },
+          "teamId": {
+            "$ref": "#/components/schemas/PasswordTeamId",
+            "description": "Team of the item."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Committed version."
+          }
+        }
+      },
+      "PasswordCredentialRequestStatus": {
+        "type": "string",
+        "description": "Lifecycle of a credential request.",
+        "enum": ["open", "answered", "pending_review", "declined", "expired"]
+      },
+      "PasswordCredentialRequestView": {
+        "type": "object",
+        "description": "A credential request as a team member sees it on its card.",
+        "required": [
+          "requestId",
+          "kind",
+          "need",
+          "purpose",
+          "agentUserId",
+          "channelId",
+          "status",
+          "expiresAt",
+          "canAnswer"
+        ],
+        "properties": {
+          "agentUserId": {
+            "type": "string",
+            "description": "The asking agent."
+          },
+          "answeredAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When."
+          },
+          "answeredBy": {
+            "type": ["string", "null"],
+            "description": "Who answered or declined."
+          },
+          "canAnswer": {
+            "type": "boolean",
+            "description": "Whether the viewer could answer it now: it is open, and they administer\nthe team, are the agent's responsible human, or created an item to\nanswer with."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel it was asked in."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "host": {
+            "type": ["string", "null"],
+            "description": "Site, in the agent's words; untrusted."
+          },
+          "itemId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordItemId",
+                "description": "Item answered with."
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PasswordAgentRequestKind",
+            "description": "Always `credential`."
+          },
+          "need": {
+            "$ref": "#/components/schemas/PasswordCredentialNeed",
+            "description": "What the agent needs."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Why, in the agent's words; untrusted, show quoted."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Request id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PasswordCredentialRequestStatus",
+            "description": "Current status."
+          }
+        }
       },
       "PasswordCredentialScheme": {
         "oneOf": [
@@ -62746,6 +63842,36 @@
               "metadata": {
                 "$ref": "#/components/schemas/CredentialChangedMetadata",
                 "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An agent asked the people in a channel for a credential.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["passwords.credential_request.created"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/CredentialRequestedMetadata",
+                "description": "An agent asked the people in a channel for a credential."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person answered an agent's credential request: read its state.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["passwords.credential_request.answered"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/CredentialRequestAnsweredMetadata",
+                "description": "A person answered an agent's credential request: read its state."
               }
             }
           }
@@ -66263,7 +67389,7 @@
       },
       "ReplaceCrmStagesRequest": {
         "type": "object",
-        "description": "Request body for `PUT /crm/stages`: the whole stage set in order.",
+        "description": "Request body for `PUT /crm/stages`: the whole list in order.",
         "required": ["stages"],
         "properties": {
           "stages": {
@@ -66274,6 +67400,29 @@
             "description": "Stages first to last."
           }
         }
+      },
+      "ReplacedSession": {
+        "type": "object",
+        "description": "A planned session a stopped timer's entry replaced, as it stood: what\nUndo on that switch sends back to plan it again.",
+        "required": ["id", "startsAt", "endsAt"],
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned to end."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The session's id."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was planned to start."
+          }
+        },
+        "additionalProperties": false
       },
       "RequestAccess": {
         "type": "object",
@@ -67632,7 +68781,7 @@
         "properties": {
           "hidden": {
             "type": "boolean",
-            "description": "New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts;\n`email_sync` is left untouched and the team must re-enable it\nexplicitly."
+            "description": "New value for `crm_companies.hidden`. Setting to `true` hides\nthe company from CRM listings, disables `email_sync`, and\nsoft-hides every contact under it (`crm_contacts.hidden = true`).\nContact rows and `crm_contact_sources` are preserved across the\ncycle, so un-hide is a true reverse. Setting to `false`\nun-hides the company and soft-restores its contacts. Email sync resumes\nunless a company domain is team-blocked, and consent-aware history\nbackfill is queued in the same transaction."
           }
         }
       },
@@ -72568,6 +73717,17 @@
             "format": "uuid",
             "description": "The caller's planned session on the task to work from; the entry the\ntimer saves replaces it."
           },
+          "restoreSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReplacedSession",
+                "description": "The session the switch being undone replaced (its start's\n`stoppedReplacedSession`), planned again and worked from; only Undo\nsends it, never with `plannedSessionId`."
+              }
+            ]
+          },
           "startedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -72600,10 +73760,16 @@
               }
             ]
           },
-          "stoppedReplacedSessionId": {
-            "type": ["string", "null"],
-            "format": "uuid",
-            "description": "The planned session that saved entry replaced, when the previous timer\nwas started from one."
+          "stoppedReplacedSession": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReplacedSession",
+                "description": "The planned session that saved entry replaced, as it stood, when the\nprevious timer was started from one."
+              }
+            ]
           },
           "timer": {
             "$ref": "#/components/schemas/RunningTimer",
@@ -73051,7 +74217,7 @@
               },
               {
                 "$ref": "#/components/schemas/CodeReviewStack",
-                "description": "Complete provider-authorized stack; absent when standalone or unavailable."
+                "description": "Stored canonical stack with source-authorized Macro IDs; absent when standalone or unknown."
               }
             ]
           },
@@ -74080,6 +75246,13 @@
           "ownerId": {
             "type": "string",
             "description": "Macro user id of the teammate who is out."
+          },
+          "recurrenceLines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "RFC 5545 recurrence properties (`RRULE`, `RDATE`, `EXDATE`) of the\nseries this occurrence belongs to, empty for a one-off absence."
           },
           "time": {
             "$ref": "#/components/schemas/EventTime",

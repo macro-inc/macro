@@ -132,6 +132,10 @@ async fn update_team_settings_partial_changes_only_provided_fields(
         )])),
         team_views: Some(json!([{ "id": "v1", "name": "My view" }])),
         default_team_view_id: Some(Some("v1".to_string())),
+        default_stages: Some(Some(vec![crate::domain::model::TeamStage {
+            id: stage_id,
+            label: "Won".to_string(),
+        }])),
     };
     repo.update_team_settings(&team_id, &full).await?;
 
@@ -152,6 +156,10 @@ async fn update_team_settings_partial_changes_only_provided_fields(
     );
     assert_eq!(settings.default_team_view_id, Some("v1".to_string()));
     assert!(!settings.exclude_personal_emails);
+    assert_eq!(
+        settings.default_stages.map(|stages| stages[0].id),
+        Some(stage_id)
+    );
     Ok(())
 }
 

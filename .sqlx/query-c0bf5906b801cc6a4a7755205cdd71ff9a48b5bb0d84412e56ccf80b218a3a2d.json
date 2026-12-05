@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT review_id FROM import_run\n            WHERE user_id = $1 AND source = $2 AND status = 'running'\n              AND ($3::uuid IS NULL OR (plan_summary->>'plan' = $3::uuid::text\n                                        AND attempt_id = $4))\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "review_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c0bf5906b801cc6a4a7755205cdd71ff9a48b5bb0d84412e56ccf80b218a3a2d"
+}
