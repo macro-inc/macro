@@ -7,8 +7,8 @@ preserved in [LICENSE_EMAILENGINE.txt](LICENSE_EMAILENGINE.txt). This notice doe
 not change the upstream license or relicense upstream-derived material.
 
 The Rust implementation replaces EmailEngine's HTTP/admin product, Redis state,
-process RPC and webhook delivery with Macro's authenticated Axum API, PostgreSQL
-leases and journal, KMS credentials and existing email domain workers. IMAP wire
+process RPC and webhook delivery with typed in-process ports that `email_service`
+calls, PostgreSQL leases and journal, KMS credentials and existing email domain workers. IMAP wire
 handling uses `async-imap`; SMTP submission uses the engine's bounded transport.
 
 Behavior derived from the upstream modules includes:
