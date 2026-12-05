@@ -128,6 +128,22 @@ test('Picture Format adjusts corrections, color, and transparency', async ({
     });
 });
 
+test('Escape closes a Picture Format menu and keeps the picture selected', async ({
+  page,
+}) => {
+  await open(page);
+  await selectLogo(page);
+  const trigger = page.getByTestId('pptx-picture-transparency');
+  await trigger.click();
+  await expect(page.getByTestId('pptx-picture-transparency-50')).toBeVisible();
+  // Before focus moves into the menu, Escape still belongs to it.
+  await trigger.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-picture-transparency-50')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  await expect(page.getByTestId('pptx-tab-picture-format')).toBeVisible();
+});
+
 test('crop mode crops with the handles, keeping the image in place', async ({
   page,
 }) => {
