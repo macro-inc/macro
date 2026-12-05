@@ -33,6 +33,9 @@ impl ImageKey {
 struct Entry {
     /// `None`: the part couldn't be decoded.
     image: Option<Arc<Raster>>,
+    /// Pictures the entry was made from, kept alive so a key naming them by
+    /// address never matches a different picture.
+    pins: Vec<Arc<Raster>>,
     bytes: usize,
     used: u64,
 }
@@ -79,12 +82,23 @@ impl ImageCache {
     /// Keeps `image`, then evicts the least recently used others while the
     /// cache is over budget.
     pub fn insert(&mut self, key: ImageKey, image: Option<Arc<Raster>>) {
+        self.insert_pinned(key, image, Vec::new());
+    }
+
+    /// [`Self::insert`], keeping `pins` alive as long as the entry.
+    pub fn insert_pinned(
+        &mut self,
+        key: ImageKey,
+        image: Option<Arc<Raster>>,
+        pins: Vec<Arc<Raster>>,
+    ) {
         self.clock += 1;
         let bytes = image.as_ref().map_or(0, |r| r.pixels.len());
         if let Some(old) = self.entries.insert(
             key.clone(),
             Entry {
                 image,
+                pins,
                 bytes,
                 used: self.clock,
             },
@@ -127,7 +141,7 @@ impl ImageCache {
         entries.sort_by_key(|(_, e)| e.used);
         for (key, e) in entries {
             if !self.contains(key) && same(&key.part) {
-                self.insert(key.clone(), e.image.clone());
+                self.insert_pinned(key.clone(), e.image.clone(), e.pins.clone());
             }
         }
     }
