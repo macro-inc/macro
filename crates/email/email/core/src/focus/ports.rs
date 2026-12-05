@@ -9,8 +9,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::models::{
-    DueDateInput, FocusCheck, FocusInbox, FocusInboxOwner, FocusMail, FocusRecord, StalePage,
-    StaleQuery, StaleThread, ThreadDates, ThreadFocus,
+    DueDateInput, FocusCheck, FocusInbox, FocusInboxOwner, FocusInboxProgress, FocusMail,
+    FocusRecord, StalePage, StaleQuery, StaleThread, ThreadDates, ThreadFocus,
 };
 
 /// Focus storage and the thread reads classification needs.
@@ -68,11 +68,43 @@ pub trait FocusStore: Send + Sync + 'static {
         since: DateTime<Utc>,
     ) -> impl Future<Output = Result<Vec<StaleThread>, Report>> + Send;
 
-    /// Inboxes holding a Focus thread, with their owners and the users they are
-    /// linked to: inboxes classified before, which may still be in the rollout.
-    fn inboxes_with_focus(
+    /// Every inbox the worker has started to fill, with its owner, the users it
+    /// is linked to and how far the worker got.
+    fn inbox_progress(
         &self,
-    ) -> impl Future<Output = Result<Vec<FocusInboxOwner>, Report>> + Send;
+    ) -> impl Future<Output = Result<Vec<FocusInboxProgress>, Report>> + Send;
+
+    /// Record that the backfill filled the top of inbox `link_id`'s Focus tab
+    /// at `at`.
+    fn inbox_top_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Record that the backfill read inbox `link_id`'s whole window, starting
+    /// at `at`, counting it as read in full at `full_read_at`, or due for a
+    /// full read when `None`.
+    fn inbox_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Record that a sweep's read of filled inbox `link_id`, begun at
+    /// `read_at`, got through; `full_read_at` when it read every stale thread.
+    /// Does nothing for an inbox the worker has forgotten.
+    fn inbox_read(
+        &self,
+        link_id: Uuid,
+        read_at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Forget what the worker did for `link_ids`, inboxes that left the
+    /// rollout: one that joins again is filled again.
+    fn forget_inboxes(&self, link_ids: &[Uuid]) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// Every inbox whose mail is syncing, with its owner and the users it is
     /// linked to: where a person who joins the rollout is found before any mail
