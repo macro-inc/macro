@@ -233,6 +233,11 @@ export type { Webhook } from './entities/webhooks/webhook';
 export type { WorkspaceQuery } from './entities/workspace/query';
 export type { ListenOptions, MacroEvents } from './events/receiver';
 export {
+  type Cardable,
+  card,
+  type DocumentCardData,
+  dateChip,
+  documentCard,
   here,
   type Interpolation,
   type Mentionable,
@@ -670,6 +675,7 @@ export { ExternalChatUpload } from './entities/external-chat/upload';
 export {
   GithubPullRequest,
   PullRequestChangeset,
+  pullRequestCard,
 } from './entities/github-pull-requests/pull-request';
 export { Harness } from './entities/harnesses/harness';
 export { DevicePairing, HarnessPairing } from './entities/harnesses/pairing';

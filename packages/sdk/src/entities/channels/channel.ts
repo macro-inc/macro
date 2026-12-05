@@ -12,7 +12,12 @@ import type {
   MessageCursor,
   MessageTimelineQuery,
 } from '../../../generated/storage/types.gen';
-import { type RichMessage, toBody } from '../../mentions';
+import {
+  type MentionPart,
+  type RichMessage,
+  toBody,
+  wrapXml,
+} from '../../mentions';
 import { iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { AgentConversation } from '../agent-sessions/conversation';
@@ -713,4 +718,21 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
           : {},
       ),
   });
+
+  /**
+   * An inline chip linking to this channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'channel',
+        blockParams: {},
+      }),
+      mention: { entity_type: 'channel', entity_id: this.id },
+    };
+  }
 }
