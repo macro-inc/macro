@@ -1,0 +1,38 @@
+crates/agent_code_mode/src/domain/service.rs
+  s_1448bfc0b2c3bd::t_e981f198c9a64f 989
+crates/agent_code_mode/src/inbound/toolset.rs
+  s_1448bfc0b2c3bd::t_9cad8122cf01e1 45-46
+crates/agent_code_mode/src/domain/gate.rs
+  s_1448bfc0b2c3bd::t_e981f198c9a64f 526-544
+crates/agent_code_mode/src/domain/user.rs
+  s_1448bfc0b2c3bd::t_637e1f389d6d5e 5
+  s_1448bfc0b2c3bd::t_e981f198c9a64f 6-7,9,70-73,76-107,122-128,136,150-295,301-324,377-383,426,430,437,448,451-467,473-490
+  s_1448bfc0b2c3bd::t_5710cf0410bcab 3-4,297-300,468-472
+crates/agent_code_mode/src/inbound/toolset/user/permissions_execute_code.md
+  s_1448bfc0b2c3bd::t_9cad8122cf01e1 1-3
+crates/agent_code_mode/src/inbound/toolset/user_permissions.rs
+  s_1448bfc0b2c3bd::t_9cad8122cf01e1 1-96
+crates/agent_code_mode/src/domain/user/test/permissions.rs
+  s_1448bfc0b2c3bd::t_5e37fbac59fe36 7
+  s_1448bfc0b2c3bd::t_5710cf0410bcab 1-6,8-274
+crates/agent_code_mode/src/inbound/toolset/user_permissions/test.rs
+  s_1448bfc0b2c3bd::t_9cad8122cf01e1 1-29
+crates/agent_code_mode/src/domain/user/test.rs
+  s_1448bfc0b2c3bd::t_5710cf0410bcab 379-380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4961082e5bd7cb777969b17e6a8bd64c8875726c",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
