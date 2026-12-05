@@ -11,3 +11,47 @@ agent-language-differential-full:
 agent-language-oracles table *inputs="crates/agent_language/harness/corpus/accept crates/agent_language/harness/cases":
     "${DENO:-deno}" run -A --config crates/agent_language/harness/deno.json crates/agent_language/harness/oracle-runtime.ts --table {{quote(table)}} {{inputs}}
     "${DENO:-deno}" run -A --config crates/agent_language/harness/deno.json crates/agent_language/harness/oracle-checker.ts --table {{quote(table)}} {{inputs}}
+
+# Fuzzing, mutation testing and coverage: crates/agent_language/TESTING.md.
+# Tools come from the flake's pinned nixpkgs (`nix shell --inputs-from`).
+# cargo-fuzz uses the stable toolchain with RUSTC_BOOTSTRAP=1 and no sanitizer
+# (the crate forbids unsafe code, so ASan would add nothing).
+_agent_language_tool := "nix shell --inputs-from " + quote(justfile_directory())
+_agent_language_fuzz := "RUSTC_BOOTSTRAP=1 " + _agent_language_tool + " nixpkgs#cargo-fuzz -c cargo fuzz"
+
+# libFuzzer is C++: its binaries need the libstdc++ they were linked against,
+# which the dev shell does not put on the library path.
+_agent_language_fuzz_setup := "set -euo pipefail; cd crates/agent_language; export LD_LIBRARY_PATH=\"$(nix build --inputs-from " + quote(justfile_directory()) + " --no-link --print-out-paths nixpkgs#stdenv.cc.cc.lib | head -n1)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\""
+
+# Each agent_language fuzz target for 45 s from the committed corpus.
+agent-language-fuzz seconds="45":
+    #!/usr/bin/env bash
+    {{ _agent_language_fuzz_setup }}
+    {{ _agent_language_fuzz }} build --sanitizer none
+    for target in parse_bytes parse_structured analyze_structured roundtrip; do
+        # New inputs go to fuzz/target/corpus, crashes to fuzz/artifacts.
+        mkdir -p "fuzz/target/corpus/$target"
+        {{ _agent_language_fuzz }} run --sanitizer none "$target" "fuzz/target/corpus/$target" "fuzz/corpus/$target" -- -max_total_time={{ seconds }} -timeout=10 -print_final_stats=1
+    done
+
+# One agent_language fuzz target for longer; extra args go to libFuzzer.
+agent-language-fuzz-long target="parse_bytes" seconds="600" *args:
+    #!/usr/bin/env bash
+    {{ _agent_language_fuzz_setup }}
+    mkdir -p "fuzz/target/corpus/{{ target }}"
+    {{ _agent_language_fuzz }} run --sanitizer none {{ target }} "fuzz/target/corpus/{{ target }}" "fuzz/corpus/{{ target }}" -- -max_total_time={{ seconds }} -timeout=10 -print_final_stats=1 {{ args }}
+
+# Mutation testing of agent_language's parser, rules and analyzer.
+agent-language-mutants jobs="16" *args:
+    {{ _agent_language_tool }} nixpkgs#cargo-mutants -c cargo mutants --config crates/agent_language/.cargo/mutants.toml -p agent_language --jobs {{ jobs }} --output target/agent_language-mutants {{ args }}
+
+# Line, region and branch coverage of agent_language's tests.
+agent-language-coverage:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # llvm-cov and llvm-profdata of the LLVM that rustc is built on.
+    llvm=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#llvmPackages_21.llvm | head -n1)
+    export LLVM_COV="$llvm/bin/llvm-cov" LLVM_PROFDATA="$llvm/bin/llvm-profdata" RUSTC_BOOTSTRAP=1
+    # HTML in target/llvm-cov/html; the summary table on stdout.
+    {{ _agent_language_tool }} nixpkgs#cargo-llvm-cov -c cargo llvm-cov -p agent_language --branch --html
+    {{ _agent_language_tool }} nixpkgs#cargo-llvm-cov -c cargo llvm-cov report -p agent_language --branch --ignore-filename-regex 'src/generate|/test\.rs$|/tests/'
