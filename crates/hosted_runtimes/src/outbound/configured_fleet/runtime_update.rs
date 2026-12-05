@@ -125,7 +125,7 @@ impl ConfiguredFleet {
             Ok::<_, RuntimeUpdateTransportError>(())
         };
         let guest = tracing::Span::current();
-        let mut phases = GuestPhases {
+        let mut phases = RuntimePhases {
             guest,
             computer,
             update: Uuid::nil(),
