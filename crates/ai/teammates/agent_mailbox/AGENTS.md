@@ -7,7 +7,7 @@ hosts it; authentication_service provisions and releases it. Design:
 
 ## Checks
 
-- `cargo test -p agent_mailbox_core -p agent_mailbox_inbound -p agent_mailbox_outbound -p agent_mailbox_cli --all-features` (migrated DB).
+- `cargo test -p 'agent_mailbox_*' --all-features` (migrated DB).
 
 ## Gotchas
 
@@ -35,16 +35,16 @@ hosts it; authentication_service provisions and releases it. Design:
 - Provider `401`/`402`/`403` is `KeyRefused` (a deployment fault). Only codes
   confirmed live go in `ADDRESS_TAKEN_CODES`; other conflicts retry under the
   same key.
-- Display names become the From phrase: an allowlist checked on the NFKC form.
-- Rollout is the creator's `enable-agent-teammates`; release is never gated.
+- Display names become the From phrase: allowlisted on the NFKC form.
+- Rollout: the creator's `enable-agent-teammates`; release is never gated.
 - `core/src/admin.rs` runs the control plane's `mail` area (list, release,
   delete-orphan) at `POST /internal/admin/mail` (internal key, forwarded by
   the harness): it checks each destructive command's typed `confirm` and
   refuses releasing a seated agent's mailbox. Its errors never name the
   agent's user id (an email).
-- Card snapshots (`domain/snapshots.rs`) fill capped fields from the agent's own
+- Card snapshots (`core/src/snapshots.rs`) fill capped fields from the agent's own
   read (only `messageId`/`channelId` come in, the body cut to the excerpt); a
-  reader outside the channel gets `404`.
+  reader outside the channel gets 404.
 - The account-wide webhook is registered by
   `tooling/scripts/register-deadsimple-webhook.sh`; email_service re-enables it
-  at every startup.
+  at startup.
