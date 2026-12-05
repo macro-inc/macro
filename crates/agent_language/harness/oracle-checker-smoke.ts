@@ -21,10 +21,11 @@ export function runCheckerSmoke(): {
     "CodeExecution.reviews",
     "SessionReview",
     "PropertyDefinition",
+    "AgentVault",
   ];
   const table: CheckerTable = {
     receivers: Object.fromEntries(names.map((name) => [name, { members: {} }])),
-    types: { Task: {}, Document: {}, SessionReview: {} },
+    types: { Task: {}, Document: {}, SessionReview: {}, AgentRunVault: {} },
   };
   const oracle = new CheckerOracle(table);
   if (oracle.missingAmbientTypes.length) {
@@ -122,6 +123,17 @@ export async function main({ macro }: CodeContext) { return { data: null }; }`,
   return { data: null };
 }`,
       sites: [{ needle: "rename(", keys: ["Task.rename"] }],
+    },
+    {
+      // TypeScript can recover an overloaded call as an intersection of
+      // instantiations; it maps to the class each member maps to.
+      src:
+        `async function fetch(vault: AgentVault & AgentRunVault, item: PasswordItem) { await vault.fetchCredential(item, 'password'); }
+export async function main({ macro }: CodeContext) { return { data: null }; }`,
+      sites: [{
+        needle: "fetchCredential(",
+        keys: ["AgentVault.fetchCredential"],
+      }],
     },
   ];
   let count = 0;

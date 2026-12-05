@@ -108,10 +108,18 @@ is external to this harness.
     receiver TypeScript narrowed away by control flow (Q8: the analyzer does not
     narrow). Sites and extra keys are counted per explanation.
   - `mismatch`: a checker key is missing from Rust's set, a soundness failure.
+  - `unresolved`: the checker named no key because TypeScript could not resolve
+    the receiver (usually `any` after an upstream type error). No checker key
+    can be missing, so it cannot show a soundness failure and does not fail. A
+    Rust site with no member access at its location is counted apart
+    (`unlocated`) and fails.
 
-  The run exits nonzero only on a mismatch or an unexplained over-report; every
-  non-agreeing site is printed and written to `--out` for triage. It also prints
-  each program's TypeScript diagnostics and counts the programs with any
+  An intersection receiver (`AgentVault<AgentWake> & AgentRunVault`, from an
+  overloaded call TypeScript recovered) maps to the table receivers its members
+  map to, by class, ignoring type arguments. The run exits nonzero only on a
+  mismatch, an unexplained over-report or an unlocated site; every non-agreeing
+  site is printed and written to `--out` for triage. It also prints each
+  program's TypeScript diagnostics and counts the programs with any
   (`typeErrorPrograms`): static types of an ill-typed program are not reliable
   evidence. Section 8 examples 5 and 10 analyze but do not type-check against
   the real SDK, so the oracle runs on `../tests/fixtures/examples-typed/`,
@@ -152,7 +160,7 @@ On Deno 2.9.6, before the Rust CLI was available:
   from 12,375 files; 54,122 Test262 files). Raw plus wrapped: 141,678 checks in
   63 seconds, 674 accepted; 668 exact transpiler trees, five explained renames,
   one explained older-emitter elision, zero unexplained differences.
-- Real SDK checker: nine programs, 15 agreeing sites; all 15 incorrect-key
+- Real SDK checker: ten programs, 16 agreeing sites; all 16 incorrect-key
   mutations detected. Against the Rust CLI and `tables/sdk.json`:
   `examples-typed` has 57 sites, 56 agree, one over-report explained by
   narrowing (example 10's `content`, also with subclass keys), zero type errors;

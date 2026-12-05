@@ -71,12 +71,12 @@ Deno.test("batch protocol streams thousands through one child", async () => {
 Deno.test("checker resolves real SDK declarations and catches changed reports", () => {
   equal(
     runCheckerSmoke(),
-    { programs: 9, sites: 15, mutations: 15 },
+    { programs: 10, sites: 16, mutations: 16 },
     "SDK checker",
   );
 });
 
-Deno.test("checker sites classify as agree, explained or unexplained over-report, or mismatch", () => {
+Deno.test("checker sites classify as agree, over-report, mismatch or unresolved", () => {
   const parents = superclassesOf({
     receivers: {
       Document: { class: "Document", extends: "PropertiedEntity", members: {} },
@@ -149,6 +149,11 @@ Deno.test("checker sites classify as agree, explained or unexplained over-report
     ], { narrowed: ["Document", "Message"] }),
     { status: "over-report", explanation: "narrowing", missing: [] },
     "TypeScript narrowed the receiver",
+  );
+  equal(
+    site(["Document.content", "Message.content"], []),
+    { status: "unresolved", missing: [] },
+    "TypeScript resolved no receiver: no checker key can be missing",
   );
   equal(
     site(["Task.content"], ["Document.content", "Task.content"]),
