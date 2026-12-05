@@ -173,9 +173,8 @@ A public event is `Stage::Stable` or `Stage::Preview`. Preview events reach
 only holders of the `public-event-stream` feature flag: on streams, the
 stream's user (`eligible` in `crates/event_stream/src/domain/registry.rs`);
 on webhooks, the webhook's creator (`admitted_webhooks` in
-`crates/webhook/src/domain/ingestion.rs`). The flag also gates cursors,
-replay and family wildcards (`document.*`) on streams, and wildcard matches
-on webhooks. New families ship `Preview` and flip to `Stable` in a later
+`crates/webhook/src/domain/ingestion.rs`). The flag also gates family
+wildcards (`document.*`) on streams, and wildcard matches on webhooks. New families ship `Preview` and flip to `Stable` in a later
 change.
 
 ## When someone loses access
@@ -188,7 +187,7 @@ change.
   anything after them is delivered
   (`crates/event_stream/src/domain/invalidations.rs`,
   `AccessCaches::invalidate`), so staleness is at most 5 s and none after a
-  logged revocation. Replaying from a cursor re-resolves each event's
+  consumed revocation. A resumed stream re-resolves each replayed event's
   audience at replay time (`replayable` in
   `crates/event_stream/src/domain/stream.rs`). A bot deletion closes the bot's
   streams as `revoked` (`crates/event_stream/src/domain/fan_out.rs`), and every stream re-validates its credential every 60 s.
@@ -291,7 +290,7 @@ secrets, tokens or header values.
 - An event that changes access returns its `Invalidation` in
   `crates/event_stream/src/domain/invalidations.rs`. An internal topic whose
   events only change access goes in `ACCESS_CHANGE_TOPICS` and
-  `LogMacroEvent` (`crates/event_stream/src/topics.rs`).
+  `StreamMacroEvent` (`crates/event_stream/src/topics.rs`).
 - Regenerate the clients (`bun run gen-api cloud-storage` in `apps/web`, then
   `bun run sync-specs && bun run generate` in `packages/sdk`) and hydrate the
   family in the SDK (`packages/sdk/src/events/hydrate/`, routed from

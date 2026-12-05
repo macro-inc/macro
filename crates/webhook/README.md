@@ -80,7 +80,7 @@ events: today `macro.documents`, `macro.channels`, `macro.messages`,
 `macro.webhooks`, `macro.agent_sessions`, `macro.agent_session_lifecycle`,
 `macro.users`, `macro.call_notifications`, `macro.passwords` and
 `macro.agent_mail` among them (declared once in
-`crates/event_stream/src/topics.rs`, shared with the live stream's log; every
+`crates/event_stream/src/topics.rs`, shared with the live stream consumer; every
 other topic is listed there as internal). The group starts at `Latest` on a
 partition it has never committed, so a topic added to it does not replay its
 retention.
@@ -269,10 +269,9 @@ to wildcard and preview matches and checks `entity_types`.
 
 - Events of one entity arrive in order (the Kafka key); there is no order
   across entities or topics.
-- Webhooks are at least once from ingestion (below). Live streams are at
-  least once inside the one-hour replay window when a flagged client resumes
-  with its cursor, or within the last 2 minutes when it asks to `resume=true`
-  with its last event id, best effort beyond it. Live streams also send
+- Webhooks are at least once from ingestion (below), and are the durable
+  delivery. Live streams are at least once within the last 2 minutes when a
+  client asks to `resume=true` with its last event id, best effort beyond it. Live streams also send
   heartbeats, open with an `: open` comment and give agent teammates a
   `traceparent`: see `docs/architecture/event-streams.md`.
 - Upstream publication is at most once relative to the write: producers

@@ -213,14 +213,15 @@ The checklist:
 - An event that changes access returns its `Invalidation` in
   `crates/event_stream/src/domain/invalidations.rs`; an internal topic whose
   events only change access goes in `ACCESS_CHANGE_TOPICS` and
-  `LogMacroEvent`.
+  `StreamMacroEvent`.
 - Regenerate the clients and hydrate the family in the SDK, and add its row
   to `crates/webhook/README.md`.
 
 Delivery guarantees to state in a family's docs: one entity's events arrive in
-order; webhooks are at least once; live streams are at least once within the
-one-hour replay window when resumed with a cursor; publication is at most once
-relative to the write (no outbox), so clients reconcile with list APIs.
+order; webhooks are at least once (the durable path); live streams are at
+least once within 2 minutes when resumed with the last event id; publication
+is at most once relative to the write (no outbox), so clients reconcile with
+list APIs.
 
 ## Verify locally
 
