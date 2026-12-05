@@ -109,3 +109,44 @@ fn separators_in_right_to_left_runs_split_numbers() {
     // two numbers read right to left, the slash between them.
     assert_eq!(levels(&classes, &[true; 6], 1), vec![2, 2, 1, 2, 2, 2]);
 }
+
+#[test]
+fn overrides_force_the_direction_of_what_they_cover() {
+    // a RLO b c PDF d: the overridden letters read right to left; the
+    // formatting characters keep the level before them.
+    assert_eq!(levels_of("a\u{202E}bc\u{202C}d", 0), vec![0, 0, 1, 1, 1, 0]);
+    // LRO inside a right-to-left paragraph keeps Hebrew left to right.
+    let lv = levels_of("\u{202D}\u{05D0}\u{05D1}\u{202C}", 1);
+    assert_eq!(&lv[1..3], &[2, 2]);
+}
+
+#[test]
+fn embeddings_raise_the_level_of_their_text() {
+    // RLE a space b PDF: Latin embedded in a right-to-left embedding.
+    assert_eq!(levels_of("\u{202B}a b\u{202C}", 0), vec![0, 2, 2, 2, 0]);
+    // Hebrew in a left-to-right embedding inside a right-to-left paragraph.
+    let lv = levels_of("\u{202A}\u{05D0}\u{202C}", 1);
+    assert_eq!(lv[1], 3);
+}
+
+#[test]
+fn first_strong_isolates_take_their_content_direction() {
+    assert_eq!(
+        levels_of("\u{2068}\u{05D0}\u{05D1}\u{2069}", 0),
+        vec![0, 1, 1, 0]
+    );
+    assert_eq!(levels_of("\u{2068}ab\u{2069}", 0), vec![0, 2, 2, 0]);
+    // A right-to-left isolate's terminator returns to the outer level.
+    assert_eq!(
+        levels_of("x\u{2067}\u{05D0}\u{2069}y", 0),
+        vec![0, 0, 1, 0, 0]
+    );
+}
+
+#[test]
+fn explicit_formatting_characters_need_bidi() {
+    let classes: Vec<Class> = "a\u{202E}b".chars().map(class).collect();
+    assert!(needed(&classes, false));
+    assert!(Class::Pdi.is_explicit());
+    assert!(!Class::Bn.is_explicit());
+}
