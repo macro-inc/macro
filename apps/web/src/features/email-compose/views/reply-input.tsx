@@ -295,6 +295,9 @@ function LoadedReplyInputView(
   // the draft's card in the thread. A reply with nothing written has nothing
   // to keep, so it is discarded and leaves no empty card behind.
   const requestClose = () => {
+    // Back is a composer action even before the user types. A newer draft
+    // snapshot must not replace the composer while its close flow is active.
+    props.onEngaged?.();
     if (collectDraft()) fireAndForget(saveAndClose(), 'email-compose');
     else fireAndForget(deleteDraftAndReset(), 'email-compose');
   };

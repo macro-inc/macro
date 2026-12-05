@@ -45,12 +45,12 @@ graphql	GraphqlSoupEmailThread.mailDraftState	both		crates/complete_graph/src/ed
 graphql	GraphqlSoupEmailThread.mailSentPreview	both		crates/complete_graph/src/edges.rs:784
 graphql	GraphqlSoupEmailThread.messages	both		crates/complete_graph/src/edges.rs:797
 graphql	GraphqlSoupEmailThread.reminderReturnedAt	both		crates/complete_graph/src/edges.rs:701
-graphql	GraphqlUser.emailFocus	both		crates/complete_graph/src/schema.rs:1279
+graphql	GraphqlUser.emailFocus	both		crates/complete_graph/src/schema.rs:1282
 graphql	GraphqlUser.emailLabels	both		crates/graphql_email/src/user_query.rs:45
 graphql	GraphqlUser.emailLinks	both		crates/graphql_email/src/user_query.rs:62
-graphql	GraphqlUser.emailSendAttempt	both		crates/complete_graph/src/schema.rs:1240
-graphql	GraphqlUser.emailThread	both		crates/complete_graph/src/schema.rs:1251
-graphql	GraphqlUser.pendingEmailSends	both		crates/complete_graph/src/schema.rs:1229
+graphql	GraphqlUser.emailSendAttempt	both		crates/complete_graph/src/schema.rs:1243
+graphql	GraphqlUser.emailThread	both		crates/complete_graph/src/schema.rs:1254
+graphql	GraphqlUser.pendingEmailSends	both		crates/complete_graph/src/schema.rs:1232
 http	DELETE /email/agent-mailbox/queued/{queued_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:178
 http	DELETE /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:12
 http	DELETE /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10
@@ -77,12 +77,14 @@ http	GET /email/backfill/gmail/active	gmail		services/email_service/src/api/emai
 http	GET /email/backfill/gmail/{id}	gmail		services/email_service/src/api/email/backfill.rs:13
 http	GET /email/contacts	both		services/email_service/src/api/email/contacts.rs:12
 http	GET /email/contacts/blocked	both		services/email_service/src/api/email/contacts.rs:27
-http	GET /email/draft-reply/settings	both		services/email_service/src/api.rs:146
+http	GET /email/draft-reply/settings	both		services/email_service/src/api.rs:148
 http	GET /email/drafts/scheduled	both		services/email_service/src/api/email/drafts/scheduled.rs:10
 http	GET /email/drafts/{id}/operation	both		crates/email/src/inbound/axum/draft_router.rs:33
 http	GET /email/filters	both		crates/email/src/inbound/axum/email_filter_router.rs:147
 http	GET /email/labels	both		crates/email/src/inbound/axum/list_labels_router.rs:56
 http	GET /email/links	both		services/email_service/src/api/email/links.rs:14
+http	GET /email/links/suggestion	both		services/email_service/src/api/imap.rs:24
+http	GET /email/links/{link_id}/imap/settings	both		services/email_service/src/api/imap.rs:27
 http	GET /email/messages/{id}	both		services/email_service/src/api/email/messages.rs:23
 http	GET /email/messages/{id}/eml	both		services/email_service/src/api/email/messages.rs:24
 http	GET /email/settings/operations	both		services/email_service/src/api/email/settings.rs:15
@@ -90,9 +92,9 @@ http	GET /email/threads/previews/cursor/{view}	both		crates/email/src/inbound/ax
 http	GET /email/threads/{id}/messages	both		services/email_service/src/api/email/threads.rs:23
 http	GET /email/threads/{id}/operations	both		crates/email/src/inbound/axum/thread_labels_router.rs:110
 http	GET /email/threads/{thread_id}	both		crates/email/src/inbound/axum/get_thread_router.rs:62
-http	GET /email/threads/{thread_id}/calendar-invitations	both		services/email_service/src/api.rs:122
-http	GET /email/threads/{thread_id}/draft-reply/origins	both		services/email_service/src/api.rs:142
-http	GET /email/threads/{thread_id}/read-receipts	both		services/email_service/src/api.rs:134
+http	GET /email/threads/{thread_id}/calendar-invitations	both		services/email_service/src/api.rs:124
+http	GET /email/threads/{thread_id}/draft-reply/origins	both		services/email_service/src/api.rs:144
+http	GET /email/threads/{thread_id}/read-receipts	both		services/email_service/src/api.rs:136
 http	GET /health	both		services/email_service/src/api/health.rs:18
 http	GET /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:209
 http	GET /internal/agent-mailboxes/user/{user_id}/index	both		crates/agent_mailbox/src/inbound/axum_router.rs:223
@@ -104,7 +106,8 @@ http	GET /internal/messages/{id}	both		services/email_service/src/api/internal.r
 http	GET /internal/recent_messages/{user_id}	both		services/email_service/src/api/internal.rs:33
 http	GET /internal/threads/{id}/messages	both		services/email_service/src/api/internal.rs:24
 http	GET /internal/threads/{id}/owner	both		services/email_service/src/api/internal.rs:32
-http	GET /opens/{token}	both		services/email_service/src/api.rs:151
+http	GET /opens/{token}	both		services/email_service/src/api.rs:153
+http	PATCH /email/links/{link_id}/imap/settings	both		services/email_service/src/api/imap.rs:27
 http	PATCH /email/messages/labels	both		services/email_service/src/api/email/messages.rs:21
 http	PATCH /email/settings	both		services/email_service/src/api/email/settings.rs:13
 http	PATCH /email/threads/archived	both		services/email_service/src/api/email/threads.rs:26
@@ -115,7 +118,7 @@ http	PATCH /email/threads/{thread_id}/project	both		crates/email/src/inbound/axu
 http	POST /email/agent-mailbox/messages	both		crates/agent_mailbox/src/inbound/axum_router.rs:168
 http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/agent_mailbox/src/inbound/axum_router.rs:174
 http	POST /email/agent-mailbox/webhooks/deadsimple	both		crates/agent_mailbox/src/inbound/webhook.rs:230
-http	POST /email/calendar-events/{event_id}/forward	both		services/email_service/src/api.rs:130
+http	POST /email/calendar-events/{event_id}/forward	both		services/email_service/src/api.rs:132
 http	POST /email/contacts/block	both		services/email_service/src/api/email/contacts.rs:13
 http	POST /email/contacts/unblock	both		services/email_service/src/api/email/contacts.rs:20
 http	POST /email/draft-transfers/{id}/recover	both		services/email_service/src/api/email.rs:25
@@ -128,22 +131,24 @@ http	POST /email/drafts/{id}/transfer	both		services/email_service/src/api/email
 http	POST /email/init	both		services/email_service/src/api/email.rs:52
 http	POST /email/labels	both		services/email_service/src/api/email/labels.rs:17
 http	POST /email/links/health-check	both		services/email_service/src/api/email/links.rs:15
+http	POST /email/links/imap	both		services/email_service/src/api/imap.rs:26
+http	POST /email/links/imap/discover	both		services/email_service/src/api/imap.rs:25
 http	POST /email/links/{link_id}/resync	both		services/email_service/src/api/email/links.rs:21
 http	POST /email/messages	both		crates/email/src/inbound/axum/send_router.rs:33
 http	POST /email/messages/batch	both		services/email_service/src/api/email/messages.rs:22
 http	POST /email/settings/import-signature	gmail		services/email_service/src/api/email/settings.rs:14
 http	POST /email/threads/{id}/seen	both		services/email_service/src/api/email/threads.rs:24
-http	POST /email/threads/{thread_id}/draft-reply	both		services/email_service/src/api.rs:138
-http	POST /email/threads/{thread_id}/messages/{message_id}/calendar-invitations/{invitation_id}/copy	both		services/email_service/src/api.rs:126
+http	POST /email/threads/{thread_id}/draft-reply	both		services/email_service/src/api.rs:140
+http	POST /email/threads/{thread_id}/messages/{message_id}/calendar-invitations/{invitation_id}/copy	both		services/email_service/src/api.rs:128
 http	POST /gmail/webhook	gmail		services/email_service/src/api/gmail.rs:8
 http	POST /internal/admin/mail	both		crates/agent_mailbox/src/inbound/admin_router.rs:65
 http	POST /internal/backfill/provider/gmail	gmail		services/email_service/src/api/internal.rs:28
 http	POST /internal/messages/batch	both		services/email_service/src/api/internal.rs:18
 http	POST /internal/messages/senders	both		services/email_service/src/api/internal.rs:22
 http	POST /internal/threads/histories	both		services/email_service/src/api/internal.rs:23
-http	POST /internal/threads/{thread_id}/draft-reply	both		services/email_service/src/api.rs:158
+http	POST /internal/threads/{thread_id}/draft-reply	both		services/email_service/src/api.rs:161
 http	POST /outlook/webhook/{attempt}	outlook		services/email_service/src/api/outlook.rs:22
-http	PUT /email/draft-reply/settings	both		services/email_service/src/api.rs:146
+http	PUT /email/draft-reply/settings	both		services/email_service/src/api.rs:148
 http	PUT /email/drafts/scheduled/{message_id}	both		services/email_service/src/api/email/drafts/scheduled.rs:10
 http	PUT /email/filters	both		crates/email/src/inbound/axum/email_filter_router.rs:146
 http	PUT /internal/agent-mailboxes/user/{user_id}	both		crates/agent_mailbox/src/inbound/axum_router.rs:209
@@ -175,17 +180,18 @@ loop	crm_enrichment_worker::run	both		services/email_service/src/crm_enrichment_
 loop	email_policy_worker::run	both		services/email_service/src/email_policy_worker.rs:5
 loop	email_policy_worker::run_previews	both		services/email_service/src/email_policy_worker.rs:25
 loop	mailbox_sync_worker::run	both		services/email_service/src/mailbox_sync_worker.rs:26
-loop	mailbox_sync_worker::run_attachment_cleanup	both		services/email_service/src/mailbox_sync_worker.rs:237
-loop	mailbox_sync_worker::run_commands	both		services/email_service/src/mailbox_sync_worker.rs:221
+loop	mailbox_sync_worker::run_attachment_cleanup	both		services/email_service/src/mailbox_sync_worker.rs:311
+loop	mailbox_sync_worker::run_commands	both		services/email_service/src/mailbox_sync_worker.rs:278
 loop	mailbox_sync_worker::run_contacts	both		services/email_service/src/mailbox_sync_worker.rs:153
-loop	mailbox_sync_worker::run_drafts	both		services/email_service/src/mailbox_sync_worker.rs:180
+loop	mailbox_sync_worker::run_drafts	both		services/email_service/src/mailbox_sync_worker.rs:184
 loop	mailbox_sync_worker::run_health	both		services/email_service/src/mailbox_sync_worker.rs:88
 loop	mailbox_sync_worker::run_lifecycle	both		services/email_service/src/mailbox_sync_worker.rs:126
-loop	mailbox_sync_worker::run_projections	both		services/email_service/src/mailbox_sync_worker.rs:197
-loop	mailbox_sync_worker::run_settings	both		services/email_service/src/mailbox_sync_worker.rs:259
-loop	mailbox_sync_worker::run_transfers	both		services/email_service/src/mailbox_sync_worker.rs:290
-loop	mailbox_sync_worker::run_watches	both		services/email_service/src/mailbox_sync_worker.rs:274
-loop	outlook_flags::run	outlook		services/email_service/src/outlook_flags.rs:73
+loop	mailbox_sync_worker::run_parked_work_recovery	both		services/email_service/src/mailbox_sync_worker.rs:218
+loop	mailbox_sync_worker::run_projections	both		services/email_service/src/mailbox_sync_worker.rs:249
+loop	mailbox_sync_worker::run_settings	both		services/email_service/src/mailbox_sync_worker.rs:333
+loop	mailbox_sync_worker::run_transfers	both		services/email_service/src/mailbox_sync_worker.rs:364
+loop	mailbox_sync_worker::run_watches	both		services/email_service/src/mailbox_sync_worker.rs:348
+loop	outlook_flags::run	outlook		services/email_service/src/outlook_flags.rs:70
 provider	gmail:calendarList.list	gmail		crates/gmail_emulator/src/fault.rs:131
 provider	gmail:channels.stop	gmail		crates/gmail_emulator/src/fault.rs:158
 provider	gmail:drafts.create	gmail		crates/gmail_emulator/src/fault.rs:86
