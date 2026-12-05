@@ -800,6 +800,7 @@ export default {
   attendeeAccepted: 'Accepted',
   attendeeDeclined: 'Declined',
   attendeeTentative: 'Tentative',
+  attendeeNeedsAction: 'Awaiting response',
   attendeeCount: { one: '{{count}} attendee', other: '{{count}} attendees' },
   detailsGuestListHidden: 'Guest list hidden',
   everyoneElseDeclined: 'Everyone else declined this event',

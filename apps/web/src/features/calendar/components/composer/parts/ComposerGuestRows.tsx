@@ -20,6 +20,12 @@ import {
   type SelectedEventEditorGuest,
 } from '../event-form-model';
 
+const RESPONSE_LABELS = {
+  accepted: 'calendar.attendeeAccepted',
+  declined: 'calendar.attendeeDeclined',
+  tentative: 'calendar.attendeeTentative',
+  needs_action: 'calendar.attendeeNeedsAction',
+} as const;
 export function ComposerGuestRows(props: {
   selected: SelectedEventEditorGuest[];
   canRemove?: (guest: SelectedEventEditorGuest) => boolean;
@@ -106,18 +112,10 @@ export function ComposerGuestRows(props: {
                 </span>
               </Show>
               <span class="min-w-8 flex-1" />
-              <Show
-                when={
-                  model.guests.attendees &&
-                  response() &&
-                  response() !== 'needs_action'
-                }
-              >
+              <Show when={model.isEdit() && response()}>
                 <span
                   role="img"
-                  aria-label={t(
-                    `calendar.attendee${response() === 'accepted' ? 'Accepted' : response() === 'declined' ? 'Declined' : 'Tentative'}`
-                  )}
+                  aria-label={t(RESPONSE_LABELS[response() ?? 'needs_action'])}
                   class="shrink-0 px-2"
                   classList={{
                     'not-touch:group-hover/guest:opacity-0 group-focus-within/guest:opacity-0':
@@ -132,6 +130,9 @@ export function ComposerGuestRows(props: {
                   </Show>
                   <Show when={response() === 'tentative'}>
                     <QuestionIcon class="size-3.5 text-warning" />
+                  </Show>
+                  <Show when={response() === 'needs_action'}>
+                    <QuestionIcon class="size-3.5 text-ink-muted" />
                   </Show>
                 </span>
               </Show>
