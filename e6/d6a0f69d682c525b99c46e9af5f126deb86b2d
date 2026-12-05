@@ -1,0 +1,26 @@
+crates/code_execution/src/domain/models.rs
+  s_d441da060e347c::t_aac8efe38608f3 182-190,209-212,234-239
+crates/code_execution/src/outbound/deno/module_egress/test.rs
+  s_d441da060e347c::t_eee646366eaffd 97-354
+crates/code_execution/src/outbound/deno.rs
+  s_d441da060e347c::t_aac8efe38608f3 594
+crates/code_execution/src/outbound/deno/module_egress.rs
+  s_d441da060e347c::t_ca4e4416897f61 615-616
+  s_d441da060e347c::t_4bd9c95a22eae5 9-11,16,23-24,46-70,78-102,115,119-139,246-247,256-257,261,264,267,270,272-279,284-294,335,345,348,366,371-375,386,395,400-401,405,418-426,452-455,457,468,470,473,475,481-483,490,495-503,505,511,514,530,538-547,556,568,570,578-614
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e6d6a0f69d682c525b99c46e9af5f126deb86b2d",
+  "prompts": {},
+  "sessions": {
+    "s_d441da060e347c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c556b27-f761-46ed-9efe-e63dc967d34b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
