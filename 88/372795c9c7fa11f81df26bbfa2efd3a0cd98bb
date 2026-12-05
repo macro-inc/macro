@@ -1,0 +1,105 @@
+apps/web/.gitignore
+  s_d089da20931f64::t_a98e9aca802bfe 100-101
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_d089da20931f64::t_272325f715109b 113
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_d089da20931f64::t_97df40fc435dc6 13-15,19,55-59,62,155,394,796-840,927-930,1040,1068-1073,1083,1087,1089-1125,1313-1315,1457
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_d089da20931f64::t_4752dd91227fdb 1-259
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_d089da20931f64::t_6bdae3f74ac641 1-216
+apps/web/src/features/channel/Channel/create-channel-hotkeys.ts
+  s_d089da20931f64::t_f6b65befdb3f1b 25-28,257-269
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_d089da20931f64::t_f1f01204182ae1 1-1010
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_d089da20931f64::t_89867656277a54 1-872
+apps/web/src/features/channel/Channel/find-browser-test/find.html
+  s_d089da20931f64::t_503435b3c3c34d 1-5
+apps/web/src/features/channel/Channel/find-browser-test/find.tsx
+  s_d089da20931f64::t_6d7ae3c613e02a 1-123
+apps/web/src/features/channel/Channel/find-browser-test/playwright.config.ts
+  s_d089da20931f64::t_f59b6d64de75d1 1-28
+apps/web/src/features/channel/Channel/find-browser-test/synthetic-channel.ts
+  s_d089da20931f64::t_11d4cf9daf9906 1-307
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_d089da20931f64::t_d0017d132dc17d 1-549
+apps/web/src/features/channel/Message/HoverActions.tsx
+  s_d089da20931f64::t_38e456c4cbe03d 1,87-88
+apps/web/src/features/channel/Message/Root.tsx
+  s_d089da20931f64::t_cbfaee4a6ff2fe 1,87
+apps/web/src/features/channel/Message/SenderName.tsx
+  s_d089da20931f64::t_62610b39071733 8,30-51,56
+apps/web/src/features/channel/Thread/ChannelThread.tsx
+  s_d089da20931f64::t_9b384e271c49a7 357
+apps/web/src/features/channel/Thread/ThreadRow.tsx
+  s_d089da20931f64::t_52e7927eb89642 1,18-19,37-53
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_d089da20931f64::t_d6244728f9cf66 715-727
+apps/web/src/features/next-soup/soup-view/filters-bar/soup-view-search-bar.tsx
+  s_d089da20931f64::t_c20c81d4b0a40f 95,657-658,690
+apps/web/src/index.css
+  s_4b4723c5837477::t_39d0707a37c39a 2035-2043
+apps/web/src/lib/core/component/FindBar.tsx
+  s_d089da20931f64::t_cc4393c75e8498 145,164,166,170,172-174,210
+apps/web/src/lib/core/component/FindBarLive.test.tsx
+  s_d089da20931f64::t_7912536c2d2448 1-75
+apps/web/src/lib/core/component/FindBarLive.tsx
+  s_d089da20931f64::t_07bc99674eab7d 1-113
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_d089da20931f64::t_b0e42c4bbf0c88 5,38-43,58-59,61-67,269-458
+apps/web/src/lib/core/component/find-highlights.test.ts
+  s_d089da20931f64::t_9d6a4e2f0c9036 1-89
+apps/web/src/lib/core/component/find-highlights.ts
+  s_d089da20931f64::t_9adcb486911682 1-263
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_d089da20931f64::t_5e74c7dc32cb70 191-201
+apps/web/src/lib/core/context/quickAccess/context.ts
+  s_d089da20931f64::t_8a45675b27e543 17-21
+apps/web/src/lib/core/find/rendered-text-index.test.ts
+  s_d089da20931f64::t_3eeca7775492f6 1-152
+apps/web/src/lib/core/find/rendered-text-index.ts
+  s_d089da20931f64::t_36bc04f1e65120 1-257
+apps/web/src/lib/core/hotkey/tokens.ts
+  s_d089da20931f64::t_0a36b4659f0d02 378
+apps/web/src/lib/i18n/locales/en.ts
+  s_d089da20931f64::t_0877682019cd4d 36,121
+apps/web/src/lib/i18n/locales/en/find-bar.ts
+  s_d089da20931f64::t_d1f75df82b8427 1-19
+apps/web/src/lib/queries/soup/search.ts
+  s_d089da20931f64::t_34ddb3fa39e832 52-53,249-251,289-291,316-317,319,321-323,338-340
+crates/opensearch_client/src/search/channels.rs
+  s_d089da20931f64::t_656d05ed7375d7 79,126-133,148-151,260-262,299-309
+crates/opensearch_client/src/search/channels/test.rs
+  s_d089da20931f64::t_ec3db37436a46c 270-303
+crates/search_service/src/api/search/channel.rs
+  s_d089da20931f64::t_43deb8f677d84c 421-422,427,432,443,503
+crates/search_service/src/api/search/channel/test.rs
+  s_d089da20931f64::t_060147a15f6c6e 1012
+docs/agent-guide/channels.md
+  s_d089da20931f64::t_d04ecb25ec4e13 1199-1245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88372795c9c7fa11f81df26bbfa2efd3a0cd98bb",
+  "prompts": {},
+  "sessions": {
+    "s_4b4723c5837477": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3498d678-35dd-4072-b1a3-946b9aefe0c0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d089da20931f64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8632ef3-2f11-45db-81a7-89442e6eee87",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
