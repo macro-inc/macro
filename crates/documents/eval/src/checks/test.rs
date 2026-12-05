@@ -239,3 +239,51 @@ fn contrast_flags_white_text_on_white() {
     );
     assert!(ok.passed, "{}", ok.detail);
 }
+
+#[test]
+fn header_footer_wants_the_placeholders_and_no_drawn_copies() {
+    let blank = pptx_engine::blank::blank_deck().unwrap();
+    let slide = Deck::open(&blank).unwrap().outline().slides[0].id;
+    let run = |ops: serde_json::Value, json: serde_json::Value| {
+        let ops: Vec<EditOp> = serde_json::from_value(ops).unwrap();
+        let mut pres = Presentation::open(blank.clone()).unwrap();
+        pres.apply(&ops, FontDb::global()).unwrap();
+        let after = pres.save().unwrap();
+        let check: Check = serde_json::from_value(json).unwrap();
+        let before = Deck::open(&blank).unwrap();
+        evaluate(&[check], &before, &mut Deck::open(&after).unwrap(), None).remove(0)
+    };
+    let wanted = serde_json::json!({"kind": "header_footer", "slide_number": true, "footer": "internal"});
+    let none = run(serde_json::json!([]), wanted.clone());
+    assert!(none.detail.contains("no slide number"), "{}", none.detail);
+    let set = serde_json::json!([{"op": "setHeaderFooter", "slideNumber": true, "footer": true, "footerText": "Internal"}]);
+    let shown = run(set.clone(), wanted);
+    assert!(shown.passed, "{}", shown.detail);
+
+    let chrome = serde_json::json!({"kind": "no_drawn_chrome", "footer": "Internal"});
+    assert!(run(set, chrome.clone()).passed);
+    let drawn = run(
+        serde_json::json!([
+            {"op": "addShape", "slide": slide, "shape": {"kind": "textBox", "text": "Internal"}, "x": 20, "y": 500, "w": 200, "h": 20},
+            {"op": "addShape", "slide": slide, "shape": {"kind": "textBox", "text": "1 / 4"}, "x": 860, "y": 500, "w": 60, "h": 20},
+            {"op": "addShape", "slide": slide, "shape": {"kind": "textBox", "text": "2"}, "x": 40, "y": 40, "w": 40, "h": 40}
+        ]),
+        chrome,
+    );
+    assert!(
+        drawn.detail.contains("\"Internal\"") && drawn.detail.contains("\"1 / 4\"")
+            && !drawn.detail.contains("\"2\""),
+        "{}",
+        drawn.detail
+    );
+}
+
+#[test]
+fn page_numbers() {
+    for (text, number) in [("3", 3), ("Slide 3", 3), ("page 12", 12), ("3 / 5", 3), ("3 of 5", 3), (" 04 ", 4)] {
+        assert_eq!(page_number(text), Some(number), "{text}");
+    }
+    for no in ["", "18%", "Q3 2026", "$75", "Step 3", "1/2/3"] {
+        assert_eq!(page_number(no), None, "{no}");
+    }
+}

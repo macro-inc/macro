@@ -224,6 +224,31 @@ pub enum Check {
         #[serde(default = "large_text_contrast")]
         min_ratio: f32,
     },
+    /// Slides show the slide number and footer through Header & Footer
+    /// (their placeholders), as setHeaderFooter sets them.
+    HeaderFooter {
+        /// 1-based slides in the edited deck; all when empty.
+        #[serde(default)]
+        slides: Vec<usize>,
+        /// Each must show its slide number.
+        #[serde(default)]
+        slide_number: bool,
+        /// Each must show a footer containing this (ignoring case).
+        #[serde(default)]
+        footer: Option<String>,
+    },
+    /// No slide number or footer drawn by hand: no text shape outside the
+    /// slide number, date and footer placeholders whose text is only the
+    /// slide's own number (`3`, `Slide 3`, `3 / 5` on slide 3) or contains
+    /// `footer` (ignoring case).
+    NoDrawnChrome {
+        /// 1-based slides in the edited deck; all when empty.
+        #[serde(default)]
+        slides: Vec<usize>,
+        /// The footer text the request asked for.
+        #[serde(default)]
+        footer: Option<String>,
+    },
     /// A slide still has at least this many charts.
     Charts {
         /// Slide.
@@ -362,6 +387,8 @@ fn kind_name(check: &Check) -> &'static str {
         Check::NoOverlap { .. } => "no_overlap",
         Check::Contrast { .. } => "contrast",
         Check::Charts { .. } => "charts",
+        Check::HeaderFooter { .. } => "header_footer",
+        Check::NoDrawnChrome { .. } => "no_drawn_chrome",
         Check::Reply { .. } => "reply",
     }
 }
@@ -538,7 +565,89 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
             })
         }
         Check::Reply { contains_any } => reply_contains(None, contains_any),
+        Check::HeaderFooter {
+            slides,
+            slide_number,
+            footer,
+        } => header_footer(after, slides, *slide_number, footer.as_deref()),
+        Check::NoDrawnChrome { slides, footer } => no_drawn_chrome(after, slides, footer.as_deref()),
     }
+}
+
+fn header_footer(
+    after: &Deck,
+    slides: &[usize],
+    slide_number: bool,
+    footer: Option<&str>,
+) -> Result<(), String> {
+    let mut problems = Vec::new();
+    for number in slide_numbers(after, slides) {
+        let shown = after.slide(number)?.header_footer.as_ref();
+        if slide_number && !shown.is_some_and(|h| h.slide_number) {
+            problems.push(format!("slide {number} shows no slide number"));
+        }
+        if let Some(wanted) = footer {
+            let text = shown
+                .filter(|h| h.footer)
+                .and_then(|h| h.footer_text.as_deref());
+            if !text.is_some_and(|t| t.to_lowercase().contains(&wanted.to_lowercase())) {
+                problems.push(format!("slide {number} footer is {text:?}, expected {wanted:?}"));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+fn no_drawn_chrome(after: &Deck, slides: &[usize], footer: Option<&str>) -> Result<(), String> {
+    let mut problems = Vec::new();
+    for number in slide_numbers(after, slides) {
+        for s in all_shapes(&after.slide(number)?.shapes).filter(|s| !is_chrome(s)) {
+            let text = shape_text(s);
+            let drawn_footer =
+                footer.is_some_and(|f| text.to_lowercase().contains(&f.to_lowercase()));
+            // A number that isn't the slide's own (a step badge) is content.
+            if drawn_footer || page_number(&text) == Some(number) {
+                problems.push(format!(
+                    "slide {number} shape {} draws {:?} by hand",
+                    s.id,
+                    text.trim()
+                ));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+/// The slide number `text` shows when it is only a page number: `3`,
+/// `Slide 3`, `Page 3`, `3 / 5`, `3 of 5`.
+pub(crate) fn page_number(text: &str) -> Option<usize> {
+    let lower = text.trim().to_lowercase();
+    let rest = lower
+        .strip_prefix("slide")
+        .or_else(|| lower.strip_prefix("page"))
+        .unwrap_or(&lower)
+        .trim();
+    let parts: Vec<&str> = rest
+        .split(['/', '|'])
+        .flat_map(|p| p.split(" of "))
+        .map(str::trim)
+        .collect();
+    if parts.len() > 2
+        || !parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    {
+        return None;
+    }
+    parts.first()?.parse().ok()
 }
 
 fn reply_contains(reply: Option<&str>, phrases: &[String]) -> Result<(), String> {
