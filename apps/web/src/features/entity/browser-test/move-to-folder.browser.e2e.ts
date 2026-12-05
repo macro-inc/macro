@@ -188,8 +188,15 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
 
 const FIXTURE = '/src/features/entity/browser-test/move-to-folder.html';
 
-/** Loads the fixture, again if a host network change cancelled its startup. */
-async function openFixture(page: Page, path: string) {
+/**
+ * Loads the fixture, again if a host network change cancelled its startup.
+ * `ready` waits for the load; by default, for the network to go quiet.
+ */
+async function openFixture(
+  page: Page,
+  path: string,
+  ready: () => Promise<unknown> = () => page.waitForLoadState('networkidle')
+) {
   let networkChanged = false;
   const failed = (request: Request) => {
     if (request.failure()?.errorText === 'net::ERR_NETWORK_CHANGED')
@@ -200,7 +207,11 @@ async function openFixture(page: Page, path: string) {
     for (let attempt = 0; attempt < 3; attempt++) {
       networkChanged = false;
       await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      try {
+        await ready();
+      } catch (error) {
+        if (!networkChanged) throw error;
+      }
       if (!networkChanged) return;
     }
     throw new Error('Host network changes kept cancelling the fixture load.');
@@ -529,14 +540,14 @@ test('a folder list that loads after typing never changes what Enter moves to', 
 }) => {
   const loaded = gate();
   const backend = await stubBackend(page, { foldersLoaded: loaded.opened });
-  // Not openFixture: it waits for the network to go quiet, and the folder
-  // list is held.
-  await page.goto(FIXTURE);
   const { dialog, search, moveButton } = pickerParts(page);
   const results = dialog.getByRole('listbox');
   const chosen = results.getByRole('option', { selected: true });
+  // The held folder list keeps the network busy: wait for the field instead.
+  await openFixture(page, FIXTURE, () =>
+    expect(search).toBeFocused({ timeout: 30_000 })
+  );
 
-  await expect(search).toBeFocused({ timeout: 30_000 });
   await search.fill('Personal');
   await expect(chosen).toHaveAccessibleName('New folder “Personal”');
 
