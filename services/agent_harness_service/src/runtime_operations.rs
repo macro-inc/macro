@@ -1,5 +1,5 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime` and `hosts`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -11,13 +11,14 @@ use std::sync::Arc;
 
 use axum::Router;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
+use hosted_runtimes::domain::host_admin::HostAdmin;
 use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::inbound::operator_router::{
     ReleaseChannelsRouterState, RuntimeUpdatesRouterState, release_channels_router,
     runtime_updates_router,
 };
-use hosted_runtimes::outbound::pg::PgReleaseChannels;
+use hosted_runtimes::outbound::pg::{PgComputerRepo, PgReleaseChannels};
 use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use macro_service_urls::EmailServiceUrl;
@@ -53,6 +54,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
                     operator.clone(),
                 ),
             )
+            .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,

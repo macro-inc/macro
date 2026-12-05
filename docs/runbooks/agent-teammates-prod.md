@@ -219,40 +219,30 @@ Nothing registers a Firecracker host by itself. The harness drives every
 `hosted_runtime_host` row that has an `endpoint` and a
 `server_certificate_pem` (`HostFleets`); its reconcile pass (every 60 s)
 then asks the host for its hardware, refreshes the row's capacity and
-heartbeat, and refuses a host that answers with another name. Insert the row
-by hand, closed to purchases.
+heartbeat, and refuses a host that answers with another name. Register the
+row through the control plane, closed to purchases
+([`teammates_admin hosts`](../../tooling/teammates_admin/AGENTS.md), with the
+`agent-harness-service` `prd` config's `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY`).
 
-1. Read the host's certificate over IAP:
+1. Read the host's certificate over IAP into `server.crt`:
    `cat /var/lib/firecracker-host-tls/server.crt`.
-2. **Needs approval** (production database write). On the production
-   primary:
+2. **Needs approval** (production write):
 
-   ```sql
-   INSERT INTO hosted_runtime_host
-       (id, name, awake_capacity_units, sold_capacity_units,
-        endpoint, server_certificate_pem, admitting)
-   VALUES
-       (gen_random_uuid(), 'firecracker-prod-1', 0, 0,
-        'https://<externalAddress>:8444', '<server.crt PEM>', false)
-   RETURNING id, name, admitting;
+   ```bash
+   teammates_admin hosts register firecracker-prod-1 \
+     --endpoint https://<externalAddress>:8444 --certificate server.crt
    ```
 
-   The name must equal the host's `networking.hostName`. Every overcommit
-   column takes its measured default ([overcommit](computer-overcommit.md));
-   `max_concurrent_starts` defaults to 1 (8 measured best).
+   The name must equal the host's `networking.hostName`. The host is
+   registered not admitting, and every overcommit setting takes its measured
+   default ([overcommit](computer-overcommit.md)); `max_concurrent_starts`
+   is 1 (8 measured best: `hosts edit firecracker-prod-1
+   --max-concurrent-starts 8`).
 3. This takes effect once the harness has its fleet keys (section 3).
 
 **Verify** (after section 3, within two minutes of the harness starting):
-
-```sql
-SELECT name, admitting, total_vcpus, total_memory_mib,
-       awake_capacity_units, sold_capacity_units,
-       now() - memory_reported_at AS report_age
-FROM hosted_runtime_host WHERE name = 'firecracker-prod-1';
-```
-
-`total_vcpus` and `total_memory_mib` are the machine's, both unit columns are
-above zero, and `report_age` is under 30 s. Datadog logs
+`teammates_admin hosts list` shows the host's vCPUs and memory as the
+machine's, both unit counts above zero, and a memory report under 30 s old. Datadog logs
 `service:agent-harness-service env:prod host:firecracker-prod-1` show no
 `computer host unavailable`.
 
@@ -366,8 +356,8 @@ to production. That change must cover:
    pass include it. `enable-macro-computers` is still off, so no purchase can
    land:
 
-   ```sql
-   UPDATE hosted_runtime_host SET admitting = true WHERE name = 'firecracker-prod-1';
+   ```bash
+   teammates_admin hosts edit firecracker-prod-1 --admitting true
    ```
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
@@ -497,8 +487,8 @@ Never delete a host's durable disk or its pool: it holds every computer.
 2. Remove the test teammates through Members: this releases their computers
    and mailboxes.
 3. To stop new purchases landing on the host while keeping its computers:
-   **Needs approval** `UPDATE hosted_runtime_host SET admitting = false WHERE
-   name = 'firecracker-prod-1';`
+   **Needs approval** `teammates_admin hosts edit firecracker-prod-1
+   --admitting false`.
 4. For a bad image: **Needs approval** set `COMPUTERS_IMAGE` and
    `COMPUTERS_AGENT_IMAGE` back to the last good version and redeploy (3.3);
    existing computers move back only through an image rollout to that version
