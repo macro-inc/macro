@@ -302,6 +302,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         failure_observer: crate::api::context::InitFailureObserver,
     });
     Ok(ApiContext {
+        agent_mail_admin: Arc::new(crate::composition::agent_mailboxes::mail_admin(
+            &config,
+            agent_mailboxes.clone(),
+        )?),
         agent_mailboxes,
         agent_mail_arrivals,
         deadsimple_webhook_secret: agent_mailbox::inbound::webhook::WebhookSecret::new(

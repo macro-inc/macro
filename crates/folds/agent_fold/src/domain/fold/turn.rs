@@ -181,13 +181,14 @@ impl FoldState {
                     existing.system_turn = system_turn;
                     continue;
                 }
+                let (subject_id, event) = notification.event.into_wire();
                 self.metadata
                     .notifications
                     .push(crate::domain::model::SessionNotification {
                         id: notification.id.to_string(),
-                        subject_id: notification.subject_id,
+                        subject_id,
                         created_at: notification.created_at,
-                        event: notification.event,
+                        event,
                         turn: id.0,
                         action_id: prompt_id.to_string(),
                         system_turn,

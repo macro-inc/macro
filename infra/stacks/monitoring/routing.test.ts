@@ -234,7 +234,6 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'search-refused-stale',
     'sqs-dlq-inflow',
     'sqs-email-backfill-age',
-    'sqs-email-backfill-backlog-anomaly',
     'sqs-link-maintenance-age',
     'sqs-work-queue-age',
     'storage-pool-wait',
