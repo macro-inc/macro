@@ -103,6 +103,7 @@ fn import(lines: Vec<String>, expires: Option<NaiveDate>) -> ProxyCommand {
         scheme: ProxyScheme::Http,
         expires,
         lines: ProxyLines::new(lines),
+        dry_run: false,
     }
 }
 
@@ -210,4 +211,23 @@ async fn status_and_drain_answer_the_pools_counts() {
         }
     );
     assert_eq!(*pool.drains.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_dry_run_counts_a_valid_list_and_imports_nothing() {
+    let (pool, admin) = admin();
+
+    let outcome = admin
+        .run(ProxyCommand::Import {
+            country: ProxyCountry::US,
+            scheme: ProxyScheme::Http,
+            expires: None,
+            lines: ProxyLines::new(vec![format!("10.0.0.1:12323:user:{PASSWORD}")]),
+            dry_run: true,
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, ProxyOutcome::WouldImport { read: 1 });
+    assert!(pool.imports.lock().unwrap().is_empty());
 }

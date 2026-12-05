@@ -39,6 +39,28 @@ fn list_takes_a_team_or_an_owner_never_both() {
 }
 
 #[test]
+fn an_owner_is_named_by_their_email_or_their_user_id() {
+    let owner_of = |typed: &str| {
+        let AgentCommandLine::List { team, owner } = parse(&["list", "--owner", typed]).unwrap()
+        else {
+            panic!("not list");
+        };
+        list(team, owner).map_err(|_| ())
+    };
+    let expected = Ok(AgentCommand::List {
+        of: AgentsOf::Owner {
+            user_id: "macro|ada@example.com".to_owned(),
+        },
+    });
+
+    assert_eq!(owner_of("ada@example.com"), expected);
+    assert_eq!(owner_of("macro|ada@example.com"), expected);
+    assert_eq!(owner_of("Ada@Example.com"), expected);
+    assert_eq!(owner_of("ada"), Err(()));
+    assert_eq!(owner_of("ada@"), Err(()));
+}
+
+#[test]
 fn an_agent_is_named_by_its_computer_or_its_user_id() {
     let by_computer: Agent = COMPUTER.parse().unwrap();
     let by_user: Agent = "macro|ada-1@agents.macro.invalid".parse().unwrap();

@@ -16,6 +16,7 @@ use team_agents::domain::proxy_admin::{ProxyCommand, ProxyCounts, ProxyLines, Pr
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 use zeroize::Zeroizing;
 
+use crate::cli::{Context, Failure, Outcome};
 use crate::control_plane::ControlPlane;
 
 /// How long one call may take: an import checks nothing, but writes the
@@ -42,6 +43,9 @@ pub enum ProxyCommandLine {
         /// The last day (UTC) the provider serves them; they lapse after.
         #[arg(long)]
         expires: Option<NaiveDate>,
+        /// Check and count the list; import nothing.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// The pool's counts.
     Status,
@@ -52,34 +56,33 @@ pub enum ProxyCommandLine {
 }
 
 /// Run one `proxies` subcommand.
-pub async fn run(command: ProxyCommandLine) -> Result<(), rootcause::Report> {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
+pub async fn run(command: ProxyCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
     let command = match command {
         ProxyCommandLine::Import {
             file,
             country,
             scheme,
             expires,
+            dry_run,
         } => {
-            let list = Zeroizing::new(std::fs::read_to_string(&file)?);
+            let list = Zeroizing::new(std::fs::read_to_string(&file).map_err(Failure::failed)?);
             ProxyCommand::Import {
                 country,
                 scheme,
                 expires,
                 lines: ProxyLines::new(list.lines().map(str::to_owned).collect()),
+                dry_run,
             }
         }
         ProxyCommandLine::Status => ProxyCommand::Status {},
         ProxyCommandLine::Drain => ProxyCommand::Drain {},
     };
     match control_plane.run(&AdminCommand::Proxies(command)).await? {
-        AdminOutcome::Proxies(outcome) => {
-            println!("{}", line(&outcome));
-            Ok(())
-        }
-        other => Err(rootcause::report!(
+        AdminOutcome::Proxies(outcome) => context.print(&outcome, line),
+        other => Err(Failure::failed(format!(
             "the harness answered another area's outcome: {other:?}"
-        )),
+        ))),
     }
 }
 
@@ -96,6 +99,9 @@ fn line(outcome: &ProxyOutcome) -> String {
         } => format!(
             "read {read}: added {added}, rotated {rotated}, revived {revived}, unchanged {unchanged}; {assigned} waiting agents served"
         ),
+        ProxyOutcome::WouldImport { read } => {
+            format!("dry run: the list holds {read} proxies; nothing imported")
+        }
         ProxyOutcome::Counts { counts } => counts_line(counts),
         ProxyOutcome::Drained { assigned, counts } => {
             format!("{assigned} waiting agents served; {}", counts_line(counts))
@@ -103,7 +109,8 @@ fn line(outcome: &ProxyOutcome) -> String {
     }
 }
 
-fn counts_line(counts: &ProxyCounts) -> String {
+/// The pool's counts, in a line.
+pub fn counts_line(counts: &ProxyCounts) -> String {
     format!(
         "usable {} (leased {}, free {}), bad {}, lapsed {}, waiting {} ({} asking)",
         counts.usable,

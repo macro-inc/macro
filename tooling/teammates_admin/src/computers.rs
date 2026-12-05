@@ -17,8 +17,10 @@ use hosted_runtimes::domain::ids::{ComputerId, HostId};
 use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 
+use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
+use crate::table;
 
 #[cfg(test)]
 mod test;
@@ -122,30 +124,9 @@ fn redeliver(agent: Teammate, confirm: String) -> ComputerCommand {
     }
 }
 
-/// Ask for the typed `id` unless `yes`; what was typed, for the handler to
-/// check.
-fn confirmation(yes: bool, what: &str, id: &str) -> Result<String, rootcause::Report> {
-    if yes {
-        return Ok(id.to_owned());
-    }
-    confirm::answer(what, id)
-}
-
-/// The typed computer id, for a command whose handler checks it.
-fn typed_computer(
-    yes: bool,
-    what: &str,
-    computer: ComputerId,
-) -> Result<ComputerId, rootcause::Report> {
-    confirmation(yes, what, &computer.to_string())?
-        .parse::<uuid::Uuid>()
-        .map(ComputerId::new_from_uuid)
-        .map_err(|_| rootcause::report!("not confirmed: nothing changed"))
-}
-
 /// Run one `computers` subcommand.
-pub async fn run(command: ComputerCommandLine) -> Result<(), rootcause::Report> {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
+pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
     let command = match command {
         ComputerCommandLine::Show { computer } => ComputerCommand::Show { computer },
         ComputerCommandLine::Moves { computer } => ComputerCommand::Moves { computer },
@@ -153,22 +134,32 @@ pub async fn run(command: ComputerCommandLine) -> Result<(), rootcause::Report> 
             computer,
             to_host,
             yes,
-        } => ComputerCommand::Move {
-            confirm: typed_computer(
+        } => {
+            confirm::confirmed(
                 yes,
                 &format!("Move computer {computer} to host {to_host}"),
+                &computer.to_string(),
+            )?;
+            ComputerCommand::Move {
+                confirm: computer,
                 computer,
-            )?,
-            computer,
-            to_host,
-        },
-        ComputerCommandLine::Retry { computer, yes } => ComputerCommand::Retry {
-            confirm: typed_computer(yes, &format!("Retry computer {computer}"), computer)?,
-            computer,
-        },
+                to_host,
+            }
+        }
+        ComputerCommandLine::Retry { computer, yes } => {
+            confirm::confirmed(
+                yes,
+                &format!("Retry computer {computer}"),
+                &computer.to_string(),
+            )?;
+            ComputerCommand::Retry {
+                confirm: computer,
+                computer,
+            }
+        }
         ComputerCommandLine::Redeliver { agent, yes } => {
             let typed = TeammateRef::from(agent.clone()).typed();
-            let confirm = confirmation(
+            let confirm = confirm::confirmed(
                 yes,
                 "This issues the agent fresh credentials and restarts it",
                 &typed,
@@ -180,19 +171,20 @@ pub async fn run(command: ComputerCommandLine) -> Result<(), rootcause::Report> 
     let outcome = match control_plane.run(&AdminCommand::Computers(command)).await? {
         AdminOutcome::Computers(outcome) => outcome,
         other => {
-            return Err(rootcause::report!(
+            return Err(Failure::failed(format!(
                 "the harness answered another area's outcome: {other:?}"
-            ));
+            )));
         }
     };
-    for line in lines(&outcome) {
-        println!("{line}");
-    }
+    context.print(&outcome, |outcome| lines(outcome).join("\n"))?;
     if let ComputerOutcome::Redelivered {
         delivered: false, ..
     } = outcome
     {
-        return Err(rootcause::report!("the environment was not handed over"));
+        return Err(Failure::new(
+            Exit::Conflict,
+            rootcause::report!("the environment was not handed over"),
+        ));
     }
     Ok(())
 }
@@ -219,8 +211,23 @@ fn lines(outcome: &ComputerOutcome) -> Vec<String> {
                 ""
             }
         )],
-        ComputerOutcome::Moves { moves } if moves.is_empty() => vec!["no moves".to_owned()],
-        ComputerOutcome::Moves { moves } => moves.iter().map(move_line).collect(),
+        ComputerOutcome::Moves { moves } => vec![table::render(
+            &["MOVE", "FROM", "TO", "STAGE", "ROUNDS", "STARTED", "ERROR"],
+            &moves
+                .iter()
+                .map(|moving| {
+                    vec![
+                        moving.id.clone(),
+                        moving.from_host.to_string(),
+                        moving.to_host.to_string(),
+                        moving.stage.as_ref().to_owned(),
+                        moving.rounds.to_string(),
+                        moving.created_at.to_string(),
+                        table::or_dash(moving.error.as_deref()),
+                    ]
+                })
+                .collect::<Vec<_>>(),
+        )],
         ComputerOutcome::Moving { moving } => vec![move_line(moving)],
         ComputerOutcome::Retried { computer, status } => {
             vec![format!("computer {computer} retried: {status:?}")]

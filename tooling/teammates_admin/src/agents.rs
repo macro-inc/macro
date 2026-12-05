@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use hosted_runtimes::domain::ids::ComputerId;
+use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control::domain::areas::agents::{
     AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, ExpectedAgent,
     RemovalPlan,
@@ -13,8 +14,10 @@ use teammates_control::domain::areas::agents::{
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 
+use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
+use crate::table;
 
 #[cfg(test)]
 mod test;
@@ -29,7 +32,7 @@ pub enum AgentCommandLine {
         /// The team.
         #[arg(long, conflicts_with = "owner", required_unless_present = "owner")]
         team: Option<Uuid>,
-        /// The inviter's user id (`macro|<email>`).
+        /// The inviter: their email, or their user id (`macro|<email>`).
         #[arg(long)]
         owner: Option<String>,
     },
@@ -87,13 +90,34 @@ impl std::str::FromStr for Agent {
 }
 
 /// The command for `list`.
-fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, rootcause::Report> {
+fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failure> {
     let of = match (team, owner) {
         (Some(team), None) => AgentsOf::Team { team },
-        (None, Some(user_id)) => AgentsOf::Owner { user_id },
-        _ => return Err(rootcause::report!("give --team or --owner")),
+        (None, Some(owner)) => AgentsOf::Owner {
+            user_id: owner_user_id(owner)?,
+        },
+        _ => {
+            return Err(Failure::new(
+                Exit::Usage,
+                rootcause::report!("give --team or --owner"),
+            ));
+        }
     };
     Ok(AgentCommand::List { of })
+}
+
+/// An inviter's user id from what the operator typed: a user id as is, an
+/// email as the user id it signs in as.
+fn owner_user_id(owner: String) -> Result<String, Failure> {
+    MacroUserIdStr::parse_from_str(&owner)
+        .or_else(|_| MacroUserIdStr::try_from_email(&owner))
+        .map(|user_id| user_id.as_ref().to_owned())
+        .map_err(|_| {
+            Failure::new(
+                Exit::Usage,
+                rootcause::report!("--owner takes an email or a user id (macro|<email>)"),
+            )
+        })
 }
 
 /// The command for `remove`, decided from `read`.
@@ -114,25 +138,14 @@ fn remove(
 }
 
 /// Run one `agents` subcommand.
-pub async fn run(command: AgentCommandLine) -> Result<(), rootcause::Report> {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
-    match command {
+pub async fn run(command: AgentCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
+    let outcome = match command {
         AgentCommandLine::List { team, owner } => {
-            match agents(&control_plane, list(team, owner)?).await? {
-                AgentOutcome::Agents { agents } if agents.is_empty() => println!("no agents"),
-                AgentOutcome::Agents { agents } => {
-                    for agent in &agents {
-                        println!("{}", summary_line(agent));
-                    }
-                }
-                other => return Err(unexpected(&other)),
-            }
+            agents(&control_plane, list(team, owner)?).await?
         }
         AgentCommandLine::Show { agent } => {
-            let detail = show(&control_plane, agent.0).await?;
-            for line in detail_lines(&detail) {
-                println!("{line}");
-            }
+            agents(&control_plane, AgentCommand::Show { agent: agent.0 }).await?
         }
         AgentCommandLine::Remove {
             agent,
@@ -142,10 +155,11 @@ pub async fn run(command: AgentCommandLine) -> Result<(), rootcause::Report> {
         } => {
             let read = show(&control_plane, agent.0.clone()).await?.agent;
             let typed = agent.0.typed();
-            let confirm = if yes || dry_run {
+            let confirm = if dry_run {
                 typed
             } else {
-                confirm::answer(
+                confirm::confirmed(
+                    yes,
                     &format!(
                         "Remove agent {} ({:?}) and release its computer, keys, mailbox and repository",
                         read.id, read.status
@@ -153,27 +167,15 @@ pub async fn run(command: AgentCommandLine) -> Result<(), rootcause::Report> {
                     &typed,
                 )?
             };
-            match agents(
+            agents(
                 &control_plane,
                 remove(agent.0, &read, reason, confirm, dry_run),
             )
             .await?
-            {
-                AgentOutcome::WouldRemove { plan } => {
-                    println!("would remove: {}", plan_line(&plan));
-                }
-                AgentOutcome::Removed { plan } => println!("removed: {}", plan_line(&plan)),
-                other => return Err(unexpected(&other)),
-            }
         }
         AgentCommandLine::Restart { agent, yes } => {
-            let typed = agent.0.typed();
-            let confirm = if yes {
-                typed
-            } else {
-                confirm::answer("Restart this agent", &typed)?
-            };
-            match agents(
+            let confirm = confirm::confirmed(yes, "Restart this agent", &agent.0.typed())?;
+            agents(
                 &control_plane,
                 AgentCommand::Restart {
                     agent: agent.0,
@@ -181,31 +183,18 @@ pub async fn run(command: AgentCommandLine) -> Result<(), rootcause::Report> {
                 },
             )
             .await?
-            {
-                AgentOutcome::Restarted {
-                    found,
-                    redelivered,
-                    revocation,
-                } => {
-                    println!(
-                        "wake: {found:?}; environment {}{}",
-                        match redelivered {
-                            Some(true) => "handed over",
-                            Some(false) => "not handed over",
-                            None => "handed over once it is up",
-                        },
-                        revocation.map_or_else(String::new, |revocation| format!(
-                            "; previous API key {}",
-                            revocation.as_ref()
-                        ))
-                    );
-                    if redelivered == Some(false) {
-                        return Err(rootcause::report!("the environment was not handed over"));
-                    }
-                }
-                other => return Err(unexpected(&other)),
-            }
         }
+    };
+    context.print(&outcome, human)?;
+    if let AgentOutcome::Restarted {
+        redelivered: Some(false),
+        ..
+    } = outcome
+    {
+        return Err(Failure::new(
+            Exit::Conflict,
+            rootcause::report!("the environment was not handed over"),
+        ));
     }
     Ok(())
 }
@@ -213,70 +202,123 @@ pub async fn run(command: AgentCommandLine) -> Result<(), rootcause::Report> {
 async fn agents(
     control_plane: &ControlPlane,
     command: AgentCommand,
-) -> Result<AgentOutcome, rootcause::Report> {
+) -> Result<AgentOutcome, Failure> {
     match control_plane.run(&AdminCommand::Agents(command)).await? {
         AdminOutcome::Agents(outcome) => Ok(outcome),
-        other => Err(rootcause::report!(
+        other => Err(Failure::failed(format!(
             "the harness answered another area's outcome: {other:?}"
-        )),
+        ))),
     }
 }
 
-async fn show(
-    control_plane: &ControlPlane,
-    agent: AgentRef,
-) -> Result<AgentDetail, rootcause::Report> {
+async fn show(control_plane: &ControlPlane, agent: AgentRef) -> Result<AgentDetail, Failure> {
     match agents(control_plane, AgentCommand::Show { agent }).await? {
         AgentOutcome::Agent { agent } => Ok(*agent),
-        other => Err(unexpected(&other)),
+        other => Err(Failure::failed(format!(
+            "the harness answered another command's outcome: {other:?}"
+        ))),
     }
 }
 
-fn unexpected(outcome: &AgentOutcome) -> rootcause::Report {
-    rootcause::report!("the harness answered another command's outcome: {outcome:?}")
+/// An outcome as people read it.
+fn human(outcome: &AgentOutcome) -> String {
+    match outcome {
+        AgentOutcome::Agents { agents } => agents_table(agents),
+        AgentOutcome::Agent { agent } => detail(agent),
+        AgentOutcome::WouldRemove { plan } => {
+            format!(
+                "dry run: nothing changed; removing would release {}",
+                plan_line(plan)
+            )
+        }
+        AgentOutcome::Removed { plan } => format!("removed; released {}", plan_line(plan)),
+        AgentOutcome::Restarted {
+            found,
+            redelivered,
+            revocation,
+        } => format!(
+            "wake: {found:?}; environment {}{}",
+            match redelivered {
+                Some(true) => "handed over",
+                Some(false) => "not handed over",
+                None => "handed over once it is up",
+            },
+            revocation.map_or_else(String::new, |revocation| format!(
+                "; previous API key {}",
+                revocation.as_ref()
+            ))
+        ),
+    }
 }
 
-fn summary_line(agent: &AgentSummary) -> String {
-    format!(
-        "{} team {} computer {} {:?} since {}",
-        agent.id,
-        agent.team_id,
-        agent
-            .computer
-            .map_or_else(|| "none".to_owned(), |computer| computer.to_string()),
-        agent.status,
-        agent.created_at
+fn agents_table(agents: &[AgentSummary]) -> String {
+    table::render(
+        &[
+            "AGENT",
+            "TEAM",
+            "COMPUTER",
+            "STATUS",
+            "CREATED",
+            "FIRST_ONLINE",
+        ],
+        &agents
+            .iter()
+            .map(|agent| {
+                vec![
+                    agent.id.clone(),
+                    agent.team_id.to_string(),
+                    table::or_dash(agent.computer),
+                    format!("{:?}", agent.status),
+                    agent.created_at.to_string(),
+                    table::or_dash(agent.first_online_at),
+                ]
+            })
+            .collect::<Vec<_>>(),
     )
 }
 
-fn detail_lines(detail: &AgentDetail) -> Vec<String> {
-    let mut lines = vec![summary_line(&detail.agent)];
-    if let Some(computer) = &detail.computer {
-        lines.push(format!(
-            "  computer {:?} on host {}, image {}, runtime {}{}",
-            computer.status,
-            computer
-                .host
-                .map_or_else(|| "unknown".to_owned(), |host| host.to_string()),
-            computer.image.as_deref().unwrap_or("none"),
-            computer.runtime_version.as_deref().unwrap_or("the image's"),
-            if computer.hibernated {
-                ", hibernated"
-            } else {
-                ""
-            }
-        ));
-    }
-    lines.push(format!(
-        "  mailbox {:?}; browser {}",
-        detail.mailbox,
+fn detail(detail: &AgentDetail) -> String {
+    let mut rows = vec![vec!["mailbox".to_owned(), format!("{:?}", detail.mailbox)]];
+    rows.push(vec![
+        "browser".to_owned(),
         if detail.residential {
             "residential"
         } else {
             "direct"
         }
-    ));
-    lines
+        .to_owned(),
+    ]);
+    rows.push(vec![
+        "generation".to_owned(),
+        table::or_dash(detail.generation),
+    ]);
+    if let Some(computer) = &detail.computer {
+        rows.push(vec![
+            "computer status".to_owned(),
+            format!("{:?}", computer.status),
+        ]);
+        rows.push(vec!["host".to_owned(), table::or_dash(computer.host)]);
+        rows.push(vec![
+            "image".to_owned(),
+            table::or_dash(computer.image.as_deref()),
+        ]);
+        rows.push(vec![
+            "runtime".to_owned(),
+            computer
+                .runtime_version
+                .clone()
+                .unwrap_or_else(|| "the image's".to_owned()),
+        ]);
+        rows.push(vec![
+            "hibernated".to_owned(),
+            computer.hibernated.to_string(),
+        ]);
+    }
+    format!(
+        "{}\n\n{}",
+        agents_table(std::slice::from_ref(&detail.agent)),
+        table::render(&["FIELD", "VALUE"], &rows)
+    )
 }
 
 fn plan_line(plan: &RemovalPlan) -> String {

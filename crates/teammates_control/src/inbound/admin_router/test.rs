@@ -258,6 +258,7 @@ fn hosts_example(kind: HostCommandKind) -> HostCommand {
             expected: host_settings(false),
             settings: host_settings(true),
             confirm: "firecracker-prod-1".to_owned(),
+            dry_run: false,
         },
     }
 }
@@ -299,6 +300,7 @@ fn proxies_example(kind: ProxyCommandKind) -> ProxyCommand {
             scheme: serde_json::from_value(serde_json::json!("http")).unwrap(),
             expires: None,
             lines: ProxyLines::new(vec!["10.0.0.1:12323:user:password".to_owned()]),
+            dry_run: false,
         },
         ProxyCommandKind::Status => ProxyCommand::Status {},
         ProxyCommandKind::Drain => ProxyCommand::Drain {},

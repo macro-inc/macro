@@ -98,6 +98,8 @@ pub enum ProxyCommand {
         /// The list.
         #[cfg_attr(feature = "schema", schema(value_type = Vec<String>))]
         lines: ProxyLines,
+        /// Check the list and count it; import nothing.
+        dry_run: bool,
     },
     /// The pool's counts.
     Status {},
@@ -177,6 +179,11 @@ pub enum ProxyOutcome {
         /// Waiting agents served afterwards.
         assigned: u32,
     },
+    /// The proxies a valid list holds (`Import` with `dry_run`).
+    WouldImport {
+        /// Proxies in the list, repeats dropped.
+        read: u32,
+    },
     /// The pool's counts (`Status`).
     Counts {
         /// The counts.
@@ -235,6 +242,7 @@ impl<Pool: BrowserProxyService> ProxyAdmin<Pool> {
                 scheme,
                 expires,
                 lines,
+                dry_run,
             } => {
                 let expires_at = match expires {
                     Some(last_day) => Some(lapses_after(last_day).ok_or_else(|| {
@@ -245,6 +253,9 @@ impl<Pool: BrowserProxyService> ProxyAdmin<Pool> {
                 let proxies = parse_proxy_list(&lines.list(), country, scheme, expires_at)
                     .map_err(|error| ProxyAdminError::List(error.to_string()))?;
                 let read = u32::try_from(proxies.len()).unwrap_or(u32::MAX);
+                if dry_run {
+                    return Ok(ProxyOutcome::WouldImport { read });
+                }
                 let report = self
                     .pool
                     .import(proxies)
