@@ -51,10 +51,20 @@ jobs:
             echo 'Supply a single computer id' >&2
             exit 1
           }
+          # Prod only for a repository admin or maintainer (`role_name`: the legacy
+          # `permission` field reports maintain as write).
+          if [[ $ENVIRONMENT == prod ]]; then
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
+            [[ $role == admin || $role == maintain ]] || {
+              echo "A prod rollout needs a repository admin or maintainer; $GITHUB_ACTOR is $role" >&2
+              exit 1
+            }
+          fi
           git cat-file -e "$SOURCE_SHA^{commit}"
           git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           ENVIRONMENT: ${{ inputs.environment }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           COMPUTER: ${{ inputs.computer }}
@@ -323,8 +333,6 @@ jobs:
       - build
     name: Activate on the selected teammate
     runs-on: namespace-profile-linux-small
-    environment:
-      name: teammates-${{ inputs.environment }}
     env:
       ARTIFACT_DIR: target/agent-runtime
       CLI_DIR: target/agent-runtime-cli
@@ -375,18 +383,27 @@ jobs:
             '{version:$version,digest:$digest,url:$url}' >"$secrets/request.json"
 
           # The harness records the request and runs it; the CLI holds only the
-          # environment's teammates operator key (its GitHub environment's secret),
-          # never database or AWS access.
-          [[ -n ${TEAMMATES_OPERATOR_KEY:-} ]] \
-            || fail "the teammates-$ENVIRONMENT GitHub environment has no TEAMMATES_OPERATOR_KEY secret"
+          # environment's teammates operator key, from agent-harness-service's Doppler
+          # config, never database or AWS access.
+          case $ENVIRONMENT in
+            dev) config=dev ;;
+            prod) config=prd ;;
+          esac
+          curl --fail --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $DOPPLER_TOKEN" \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=$config&format=json&secrets=TEAMMATES_OPERATOR_KEY" \
+            >"$secrets/harness.json"
+          operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json")
+          echo "::add-mask::$operator_key"
 
-          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
+            TEAMMATES_OPERATOR_KEY="$operator_key" \
             "$bin" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
             | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}
-          TEAMMATES_OPERATOR_KEY: ${{ secrets.TEAMMATES_OPERATOR_KEY }}
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           ENVIRONMENT: ${{ inputs.environment }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           COMPUTER: ${{ inputs.computer }}

@@ -408,9 +408,9 @@ Muppet API level and the package versions. The Namespace build job compiles
 a static `teammates_admin` from the workflow commit and uploads it as an
 artifact. The roll-out job verifies its SHA-256, then runs
 `teammates_admin runtime update --wait` against that environment's control
-plane, in the `teammates-<env>` GitHub environment, with its
-`TEAMMATES_OPERATOR_KEY` secret (the environment's protection rules gate
-prod); the harness checks the bundle against its bucket and records the
+plane with its `TEAMMATES_OPERATOR_KEY`, read from agent-harness-service's
+Doppler config (`dev` or `prd`); a prod dispatch must come from `main` by a
+repository admin or maintainer. The harness checks the bundle against its bucket and records the
 request. The same command works by hand
 (`runtime update --computer <id> --request <file> --wait`;
 `runtime status <id>` reads an outcome). The harness controller runs the fixed updater on

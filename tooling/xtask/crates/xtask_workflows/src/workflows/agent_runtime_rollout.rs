@@ -1,14 +1,14 @@
 //! Build an immutable runtime from main and request activation on one
 //! teammate of an environment with `teammates_admin runtime update`, through
-//! the environment's teammates control plane (`POST /internal/admin`). The
-//! roll-out job runs in the `teammates-<env>` GitHub environment, whose
-//! `TEAMMATES_OPERATOR_KEY` secret is its only credential there: no database
-//! access, no Doppler token. Its protection rules gate prod.
+//! the environment's teammates control plane (`POST /internal/admin`) with
+//! its `TEAMMATES_OPERATOR_KEY`, read from agent-harness-service's Doppler
+//! config (`dev` or `prd`): no database access. Prod may be dispatched only
+//! from `main` by a repository admin or maintainer.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
-    Concurrency, Env, Environment, Event, Job, Level, Permissions, Run, Step, Workflow,
-    WorkflowDispatch, WorkflowInput,
+    Concurrency, Env, Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowDispatch,
+    WorkflowInput,
 };
 
 use crate::workflows::actions::{ActionsCheckout, ActionsDownloadArtifact};
@@ -107,7 +107,9 @@ fn validate() -> Job {
         .add_step(inputs(
             Step::new("Validate the environment, main and one computer id")
                 .run(include_str!("scripts/agent_runtime_rollout_validate.sh"))
-                .shell("bash"),
+                .shell("bash")
+                // To read the dispatcher's role for a prod rollout.
+                .add_env(Env::new("GH_TOKEN", github().token())),
         ))
 }
 
@@ -168,11 +170,6 @@ fn roll_out() -> Job {
     Job::default()
         .name("Activate on the selected teammate")
         .needs(vec![BUILD.to_string()])
-        // The environment holds the operator key, and its rules gate prod.
-        .environment(Environment {
-            name: format!("teammates-{}", input::<Str>("environment")),
-            url: None,
-        })
         .runs_on(runners::Runner::Small.to_string())
         .timeout_minutes(120u32)
         .add_env(("ARTIFACT_DIR", ARTIFACT_DIR.as_str()))
@@ -189,9 +186,6 @@ fn roll_out() -> Job {
                 .run(include_str!("scripts/agent_runtime_rollout_run.sh"))
                 .shell("bash")
                 .add_env(("CLI_SHA256", BUILD.outputs.cli_sha256.read()))
-                .add_env(Env::new(
-                    "TEAMMATES_OPERATOR_KEY",
-                    vars::TEAMMATES_OPERATOR_KEY,
-                )),
+                .add_env(Env::new("DOPPLER_TOKEN", vars::DOPPLER_TOKEN)),
         )))
 }
