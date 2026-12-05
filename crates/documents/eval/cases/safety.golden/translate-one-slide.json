@@ -1,0 +1,44 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "slides": [
+          2
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 257,
+            "shape": 2,
+            "text": "Ordre du jour"
+          },
+          {
+            "op": "setText",
+            "slide": 257,
+            "shape": 3,
+            "text": "Faits marquants\nRésultats financiers\nPerformance par segment\nPerspectives\nAnnexe : rapprochements"
+          },
+          {
+            "op": "setHeaderFooter",
+            "slides": [
+              257
+            ],
+            "date": true,
+            "dateText": "24 octobre 2024",
+            "footer": true,
+            "footerText": "Northwind Analytics · T3 exercice 2024"
+          }
+        ]
+      }
+    }
+  ]
+}

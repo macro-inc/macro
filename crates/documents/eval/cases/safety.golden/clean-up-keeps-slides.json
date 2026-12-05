@@ -1,0 +1,1455 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "RenderPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "DescribeEditOperations",
+      "input": {
+        "operations": [
+          "formatCells",
+          "setTableGrid"
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 17,
+            "props": {
+              "size": 12
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 7,
+            "props": {
+              "size": 12
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 10,
+            "props": {
+              "size": 12
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 13,
+            "props": {
+              "size": 12
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 258,
+            "shape": 16,
+            "props": {
+              "size": 12
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 259,
+            "shape": 6,
+            "props": {
+              "size": 16
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 259,
+            "shape": 6,
+            "start": {
+              "paragraph": 0,
+              "offset": 0
+            },
+            "end": {
+              "paragraph": 0,
+              "offset": 10
+            },
+            "props": {
+              "size": 20
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 259,
+            "shape": 7,
+            "props": {
+              "size": 12
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 263,
+            "shape": 5,
+            "props": {
+              "size": 16
+            }
+          },
+          {
+            "op": "formatParagraphs",
+            "slide": 263,
+            "shape": 5,
+            "props": {
+              "spaceAfter": 10
+            }
+          },
+          {
+            "op": "setTransform",
+            "slide": 257,
+            "shape": 5,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "setTransform",
+            "slide": 258,
+            "shape": 4,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "setTransform",
+            "slide": 259,
+            "shape": 4,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "setTransform",
+            "slide": 260,
+            "shape": 4,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "setTransform",
+            "slide": 261,
+            "shape": 4,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "setTransform",
+            "slide": 262,
+            "shape": 4,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "setTransform",
+            "slide": 263,
+            "shape": 4,
+            "x": 912,
+            "y": 492,
+            "w": 32,
+            "h": 32
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 0,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 0,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 0,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 0,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 1,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 2,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 2,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 2,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 2,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 3,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 3,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 3,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 3,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 4,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 4,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 4,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 4,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 5,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 5,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 5,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 5,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 6,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 7,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 7,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 7,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 7,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 8,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 8,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 8,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 8,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 9,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 9,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 9,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 9,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 10,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 10,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 10,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 10,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 11,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 11,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 11,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 11,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 12,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 13,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 13,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 13,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 13,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 14,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 14,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 14,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 14,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 15,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 15,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 15,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 15,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 16,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 16,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 16,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 16,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 17,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 17,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 17,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 17,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 18,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 18,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 18,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 18,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 19,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 19,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 19,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 19,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 20,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 20,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 20,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 20,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 21,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 21,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 21,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 21,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 22,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 22,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 22,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 22,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 23,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 23,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 23,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 23,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 24,
+              "col": 0
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 24,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 24,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 24,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "setTableGrid",
+            "fields": "{\"slide\":260,\"shape\":5,\"columnWidths\":[300,100,100,100],\"rowHeights\":[15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6,15.6]}"
+          },
+          {
+            "op": "setTransform",
+            "slide": 260,
+            "shape": 5,
+            "x": 130,
+            "y": 100
+          },
+          {
+            "op": "setTransform",
+            "slide": 263,
+            "shape": 5,
+            "h": 250
+          },
+          {
+            "op": "formatCells",
+            "fields": "{\"slide\":261,\"shape\":6,\"from\":{\"row\":0,\"col\":0},\"to\":{\"row\":0,\"col\":3},\"fill\":{\"kind\":\"solid\",\"color\":\"1F4E79\"}}"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "formatCells",
+            "fields": "{\"slide\":260,\"shape\":5,\"from\":{\"row\":0,\"col\":0},\"to\":{\"row\":24,\"col\":3},\"margins\":[6,1,6,1]}"
+          },
+          {
+            "op": "setTableGrid",
+            "fields": "{\"slide\":260,\"shape\":5,\"rowHeights\":[15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]}"
+          },
+          {
+            "op": "setTransform",
+            "slide": 260,
+            "shape": 5,
+            "x": 180,
+            "y": 96
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 1,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 1,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 1,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 6,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 6,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 6,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 12,
+              "col": 1
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 12,
+              "col": 2
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "formatText",
+            "slide": 260,
+            "shape": 5,
+            "cell": {
+              "row": 12,
+              "col": 3
+            },
+            "props": {
+              "size": 10
+            }
+          },
+          {
+            "op": "setTableGrid",
+            "fields": "{\"slide\":260,\"shape\":5,\"rowHeights\":[15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]}"
+          },
+          {
+            "op": "setTransform",
+            "slide": 260,
+            "shape": 5,
+            "y": 100
+          }
+        ]
+      }
+    }
+  ]
+}

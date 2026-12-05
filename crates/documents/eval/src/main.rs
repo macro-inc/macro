@@ -113,7 +113,7 @@ async fn replay_all() -> anyhow::Result<bool> {
                 continue;
             };
             let golden: Golden = serde_json::from_str(&text)?;
-            let results = replay(&case, &golden, decks.read(&case.deck)?).await?;
+            let results = replay(&case, &golden, decks.read_case(&case)?).await?;
             let failed: Vec<_> = results.iter().filter(|r| !r.passed).collect();
             println!(
                 "{} {}",
@@ -158,7 +158,7 @@ async fn sizes() -> anyhow::Result<bool> {
             if !seen.insert(case.deck.clone()) {
                 continue;
             }
-            let Ok(bytes) = decks.read(&case.deck) else {
+            let Ok(bytes) = decks.read_case(&case) else {
                 continue;
             };
             let host = EvalHost::with_deck(bytes);

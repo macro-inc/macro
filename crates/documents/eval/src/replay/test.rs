@@ -14,7 +14,7 @@ async fn goldens_replay_and_pass() {
                 continue;
             };
             let golden: Golden = serde_json::from_str(&text).unwrap();
-            let deck = decks.read(&case.deck).unwrap();
+            let deck = decks.read_case(&case).unwrap();
             match replay(&case, &golden, deck).await {
                 Ok(results) => {
                     for r in results.iter().filter(|r| !r.passed) {

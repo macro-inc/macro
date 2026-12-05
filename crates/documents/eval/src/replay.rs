@@ -29,6 +29,9 @@ pub struct Golden {
     pub model: String,
     /// The calls, in order.
     pub calls: Vec<RecordedCall>,
+    /// The model's final reply, for `reply` checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
 }
 
 /// The golden file of a case: `cases/<suite>.golden/<name>.json`.
@@ -94,5 +97,10 @@ pub async fn replay(
         .latest(DECK_ID)
         .ok_or_else(|| ReplayError::Deck("the deck is gone".to_owned()))?;
     let mut after = Deck::open(&after_bytes).map_err(ReplayError::Deck)?;
-    Ok(evaluate(&case.checks, &before, &mut after))
+    Ok(evaluate(
+        &case.checks,
+        &before,
+        &mut after,
+        golden.reply.as_deref(),
+    ))
 }
