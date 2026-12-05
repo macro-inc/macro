@@ -686,7 +686,13 @@ export function useEventEditor(props: UseEventEditorProps) {
         );
       }
       calendarSaved = true;
-      if (needsCall() && canManageCall && existingMeetingUrl) {
+      // A recurring series can share one meeting; occurrence edits cannot move it.
+      if (
+        needsCall() &&
+        canManageCall &&
+        existingMeetingUrl &&
+        scope !== 'this_event'
+      ) {
         const shareToken = getMeetingShareToken(existingMeetingUrl);
         if (shareToken)
           await operation.run(() => syncScheduledMeeting(shareToken, values));

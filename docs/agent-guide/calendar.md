@@ -276,8 +276,11 @@ Call preferences are scoped to both the signed-in user and connected calendar
 account, including No meeting link. A new account starts with no call selected.
 Explicit event choices win. Switching accounts maps Meet to Teams and vice versa,
 retains Macro where enabled, or uses the new account's supported remembered choice.
-Changing a type affects the draft only until Save. A definite call-creation refusal
-saves the event without a link and offers a separate Retry action.
+Changing a type affects the draft only until Save. A confirmed Macro-call creation
+failure saves the event without a link and offers a separate Retry action. Generic
+provider rejections retain the original request and report failure; they do not
+trigger another create or remove the chosen call. Updating one occurrence never
+reschedules a Macro meeting shared by the recurring series.
 
 ## Phone composer
 

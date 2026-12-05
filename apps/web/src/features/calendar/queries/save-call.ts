@@ -7,15 +7,15 @@ import { invalidateCalendarOccurrences } from '@queries/calendar/occurrences';
 import { CalendarMutationErrorCode } from '@service-calendar/generated/schemas/calendarMutationErrorCode';
 import { emailClient } from '@service-email/client';
 
-/** Only definite rejections permit a second create without risking a duplicate event. */
+/** Only a confirmed call-mint failure permits retrying without the requested call. */
 export function isCalendarCallCreationRejected(error: unknown) {
-  return [
-    CalendarMutationErrorCode.macro_call_failed,
-    CalendarMutationErrorCode.provider_rejected,
-  ].some(
-    (code) =>
-      thrownResultErrorHasCode(error, code) ||
-      (error instanceof CalendarMutationError && error.code === code)
+  return (
+    thrownResultErrorHasCode(
+      error,
+      CalendarMutationErrorCode.macro_call_failed
+    ) ||
+    (error instanceof CalendarMutationError &&
+      error.code === CalendarMutationErrorCode.macro_call_failed)
   );
 }
 
