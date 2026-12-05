@@ -17,6 +17,7 @@
 #![deny(missing_docs)]
 
 use std::collections::{BTreeMap, HashMap};
+#[cfg(feature = "embedded")]
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -367,10 +368,13 @@ pub struct KindTable {
     warnings: Vec<KindTableWarning>,
 }
 
+#[cfg(feature = "embedded")]
 static EMBEDDED: LazyLock<Result<KindTable, KindTableError>> =
     LazyLock::new(|| KindTable::from_json(code_mode_assets::KINDS));
 
-/// The table generated from the SDK this build bundles.
+/// The table generated from the SDK this build bundles (feature `embedded`,
+/// on by default, which builds the code-mode assets).
+#[cfg(feature = "embedded")]
 pub fn embedded() -> Result<&'static KindTable, KindTableError> {
     EMBEDDED.as_ref().map_err(Clone::clone)
 }

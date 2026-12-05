@@ -3,6 +3,7 @@ use serde_json::json;
 
 use super::*;
 
+#[cfg(feature = "embedded")]
 fn table() -> &'static KindTable {
     match embedded() {
         Ok(table) => table,
@@ -53,6 +54,7 @@ fn load(value: &serde_json::Value) -> Result<KindTable, KindTableError> {
     KindTable::from_json(&value.to_string())
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn the_embedded_table_loads_and_covers_the_sdk() {
     let table = table();
@@ -66,6 +68,7 @@ fn the_embedded_table_loads_and_covers_the_sdk() {
     );
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn the_embedded_table_round_trips_through_json() {
     let data = table().data();
@@ -76,6 +79,7 @@ fn the_embedded_table_round_trips_through_json() {
     );
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn lookup_answers_like_the_grammar_reads_the_table() {
     let table = table();
@@ -106,6 +110,7 @@ fn lookup_answers_like_the_grammar_reads_the_table() {
     assert_eq!(table.lookup("NoSuchReceiver", "id"), Lookup::Absent);
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn members_are_found_by_key_with_their_entity() {
     let table = table();
@@ -132,6 +137,7 @@ fn members_are_found_by_key_with_their_entity() {
     assert_eq!(table.class_member("tasks", "create"), None);
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn members_are_listed_by_entity_and_hint() {
     let writes: Vec<&str> = table()
@@ -145,6 +151,7 @@ fn members_are_listed_by_entity_and_hint() {
     assert!(!writes.contains(&"tasks.byId"));
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn entities_carry_labels() {
     let table = table();
@@ -161,6 +168,7 @@ fn entities_carry_labels() {
     assert_eq!(table.entity("core"), None);
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn the_catalog_lists_what_a_policy_can_name() {
     let catalog = table().catalog();
@@ -217,6 +225,7 @@ fn the_catalog_serializes_for_the_web_app() {
     );
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn the_loader_refuses_a_broken_table() {
     let mut unknown_receiver = small();
@@ -457,6 +466,7 @@ fn one_of_is_joined_field_by_field_or_read_as_opaque() {
     );
 }
 
+#[cfg(feature = "embedded")]
 #[test]
 fn the_embedded_table_joins_the_shapes_programs_build() {
     // A union whose variants hold data in one place and a handle in the
