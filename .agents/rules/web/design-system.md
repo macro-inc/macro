@@ -42,8 +42,8 @@ exceptions: [design system reference](../../../apps/web/docs/design-system-refer
   Put menu content in `MenuLayer`: parent + 1, clamped at 4; explicit `depth`
   overrides win; outside Layers retain the menu fallback.
 - **FE-68** Content loading is `Skeleton` (`@ui`) at the loaded height, never text,
-  spinners, or custom fills; every `<Suspense>` has a `fallback` (ast-grep
-  `tsx-skeleton-*`, `tsx-suspense-*`, `tsx-no-loading-text`, `tsx-no-content-spinner`).
+  spinners, or custom fills; every `<Suspense>` has a `fallback`; only `Spinner` spins
+  (ast-grep `tsx-skeleton-shimmer`, `tsx-suspense-*`, `tsx-no-*`, `tsx-animate-spin-*`).
 - **FE-74** Group what belongs together in one container spaced by its gap and
   padding; margin only places a component against its surroundings.
 - **FE-75** Every action in a mobile chrome row is `Button variant="ghost"

@@ -56,6 +56,11 @@ composed to the loaded layout, at the same height:
   backstops. Nested boundaries must not re-skeleton an area already drawn.
 - A loading feature flag is not "off": show the skeleton while it resolves.
 
+The lint rules `tsx-suspense-needs-fallback`, `tsx-no-loading-text`,
+`tsx-no-content-spinner`, `tsx-skeleton-shimmer` and
+`tsx-animate-spin-only-in-spinner` are errors; a file that needs an exception
+is listed in the rule's `ignores` with the reason.
+
 **Action** states are the only other loading treatments: `Button loading` /
 `Spinner` for pending buttons (verb labels such as "Saving…" only on that
 button), `TextShimmer` / `WorkingLine` for AI streaming, determinate progress
