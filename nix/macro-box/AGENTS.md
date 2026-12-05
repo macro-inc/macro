@@ -42,6 +42,4 @@ Docs: `docs/architecture/firecracker-computers.md`,
 - Teammate Home Manager (`_home.nix`, `_macro-base/`, `home-*` units):
   `docs/architecture/teammate-home-manager.md`; verify `macro-box-home`.
 - Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.
-- Teammate guest daemon (`teammate-guest.service`, `macro.box.agent.guest.enable`, off:
-  dark): root `teammates_admin guest serve` from `.#macro-box-teammate-guest`, state in
-  `/home/.system/teammate-guest` masked from the agent; verify `macro-box-guest`.
+- Guest daemon: `macro.box.agent.guest.enable` (off, dark); verify `macro-box-guest`.

@@ -4,10 +4,7 @@ The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
 (teammate runtime release channels) and `runtime` (the desired runtime, and
 one computer's update, through the control plane's `POST /internal/admin`,
-`crates/teammates_control`), and `guest serve`, the teammate guest daemon
-that runs as root on an agent computer (`src/guest.rs`; design:
-`docs/design/teammates-control-plane.md`, image unit:
-`macro.box.agent.guest` in `nix/macro-box/_agent.nix`). Add provisioning and removal under `agents`. Feature `mail` (default)
+`crates/teammates_control`); `guest serve` is the root guest daemon on an agent computer. Add provisioning and removal under `agents`. Feature `mail` (default)
 links Kafka's C library; without it the binary builds musl-static, as the Agent
 runtime rollout workflow builds it.
 
@@ -44,14 +41,9 @@ runtime rollout workflow builds it.
 
 ## Gotchas
 
-- `guest serve` holds the computer's credential (`/home/.system/teammate-guest`,
-  root 0600): never log frames, the credential or the enrollment's secret.
-  Its enrollment read takes only the fields it uses until `hosted_runtimes`'
-  `Enrollment` carries `guest_secret`. It serves no command yet (dark).
-
 - One environment per run, from its own Doppler config; never accept a second
   environment's credentials. Running against prod needs explicit permission.
-- Print ids, times and counts only: never mail, prompts, secrets or content.
+- Print ids, times and counts only: never mail, prompts, secrets, guest frames or content.
 - A destructive command refuses anything this environment doesn't own and
   proceeds only after `confirm::typed` with the exact id.
 - Read only the config an area needs, so one missing secret never blocks

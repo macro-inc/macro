@@ -66,7 +66,3 @@ zeroize = { workspace = true }
 [dev-dependencies]
 axum = { workspace = true, features = ["ws"] }
 tempfile = { workspace = true }
-
-[package.metadata.cargo-shear]
-# `macro_env_var` macros expand to `#[tracing::instrument]`.
-ignored = ["tracing"]
