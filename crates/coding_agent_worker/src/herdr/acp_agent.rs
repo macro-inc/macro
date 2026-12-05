@@ -32,8 +32,9 @@ use tracing::Instrument as _;
 use super::HerdrSession;
 use super::cli::{AgentLaunch, HerdrCli, HerdrError};
 use super::hub::title_from;
-use super::store::{Record, Store, write_private};
+use super::store::{Record, Store};
 use super::tail::Cursor;
+use crate::private_file;
 use agent_client_protocol::schema::v1::{
     ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo,
 };
@@ -1166,7 +1167,7 @@ impl Adapter {
         std::fs::create_dir_all(&dir).map_err(|error| RpcError::internal(error.to_string()))?;
         let path = dir.join(format!("{}.mcp.json", session.id));
         let body = json!({"mcpServers": servers}).to_string();
-        write_private(&path, body.as_bytes())
+        private_file::write(&path, body.as_bytes())
             .map_err(|error| RpcError::internal(error.to_string()))?;
         Ok(Some(path))
     }

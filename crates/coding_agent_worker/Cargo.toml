@@ -60,6 +60,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 shell-words = { workspace = true }
 strum = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "time"] }
 tokio-retry = { workspace = true }
@@ -106,7 +107,6 @@ channel_sender = { path = "../channel_sender" }
 channels = { path = "../channels", default-features = false }
 chrono = { workspace = true }
 harness_id = { path = "../harness_id", features = ["test-utils"] }
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 wiremock = { workspace = true }
 
