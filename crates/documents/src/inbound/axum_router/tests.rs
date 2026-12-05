@@ -38,13 +38,15 @@ use serde_json::{Value, json};
 use sqlx::postgres::PgPoolOptions;
 use sync_service_client::SyncServiceClient;
 use task_dedup::{
-    JudgeResult, PgTaskDedupService,
+    JudgeResult, PgTaskDedupService, TaskDedupRunner,
     domain::ports::{TaskDedupNotifier, TaskDuplicateJudge},
     outbound::{
         cohere::CohereReranker,
         postgres::{PgTaskMatchRepo, PgTaskVectorDb},
     },
 };
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -1201,6 +1203,12 @@ fn test_state(
         access_service: Arc::new(access_service.clone()),
         authorization_state: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         pool,
+        task_dedup_runner: TaskDedupRunner::start(
+            task_dedup_service.clone(),
+            lexical_client.clone(),
+            CancellationToken::new(),
+            &TaskTracker::new(),
+        ),
         task_dedup_service,
         lexical_client,
         creator,

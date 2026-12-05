@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO task_duplicate_match (\n                id,\n                task_id,\n                duplicate_task_id,\n                status,\n                vector_score,\n                judge_model,\n                judge_reason\n            )\n            SELECT id, task_id, duplicate_task_id, 'active', vector_score, judge_model, judge_reason\n            FROM unnest(\n                $1::uuid[],\n                $2::text[],\n                $3::text[],\n                $4::float8[],\n                $5::text[],\n                $6::text[]\n            ) AS t(id, task_id, duplicate_task_id, vector_score, judge_model, judge_reason)\n            ON CONFLICT (task_id, duplicate_task_id) DO UPDATE\n            SET status = 'active',\n                vector_score = EXCLUDED.vector_score,\n                judge_model = EXCLUDED.judge_model,\n                judge_reason = EXCLUDED.judge_reason,\n                updated_at = NOW()\n            WHERE task_duplicate_match.status <> 'dismissed'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Float8Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dce8c5095d5fac452a10d2c778e3ccee11bc7dcecb041d738c440d5dedab7e94"
+}

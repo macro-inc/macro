@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use system_properties::{StatusOption, SystemPropertyKey};
 
-use crate::domain::models::{TaskDedupError, TaskDuplicate, TaskSearchParameters};
+use crate::domain::models::{MatchUpsert, TaskDedupError, TaskDuplicate, TaskSearchParameters};
 use crate::domain::ports::TaskMatchRepo;
 use crate::domain::service::ordered_pair;
 
@@ -253,15 +253,26 @@ impl PgTaskMatchRepo {
 
 #[async_trait]
 impl TaskMatchRepo for PgTaskMatchRepo {
-    async fn upsert_match(
-        &self,
-        task_id: &str,
-        duplicate_task_id: &str,
-        vector_score: f64,
-        judge_model: Option<&str>,
-        judge_reason: Option<&str>,
-    ) -> Result<(), TaskDedupError> {
-        let (task_id, duplicate_task_id) = ordered_pair(task_id, duplicate_task_id);
+    async fn upsert_matches(&self, matches: &[MatchUpsert]) -> Result<(), TaskDedupError> {
+        if matches.is_empty() {
+            return Ok(());
+        }
+        let mut ids = Vec::with_capacity(matches.len());
+        let mut task_ids = Vec::with_capacity(matches.len());
+        let mut duplicate_task_ids = Vec::with_capacity(matches.len());
+        let mut vector_scores = Vec::with_capacity(matches.len());
+        let mut judge_models = Vec::with_capacity(matches.len());
+        let mut judge_reasons = Vec::with_capacity(matches.len());
+        for upsert in matches {
+            let (task_id, duplicate_task_id) =
+                ordered_pair(&upsert.task_id, &upsert.duplicate_task_id);
+            ids.push(Uuid::now_v7());
+            task_ids.push(task_id.to_string());
+            duplicate_task_ids.push(duplicate_task_id.to_string());
+            vector_scores.push(upsert.vector_score);
+            judge_models.push(upsert.judge_model.clone());
+            judge_reasons.push(upsert.judge_reason.clone());
+        }
         sqlx::query!(
             r#"
             INSERT INTO task_duplicate_match (
@@ -273,7 +284,15 @@ impl TaskMatchRepo for PgTaskMatchRepo {
                 judge_model,
                 judge_reason
             )
-            VALUES ($1, $2, $3, 'active', $4, $5, $6)
+            SELECT id, task_id, duplicate_task_id, 'active', vector_score, judge_model, judge_reason
+            FROM unnest(
+                $1::uuid[],
+                $2::text[],
+                $3::text[],
+                $4::float8[],
+                $5::text[],
+                $6::text[]
+            ) AS t(id, task_id, duplicate_task_id, vector_score, judge_model, judge_reason)
             ON CONFLICT (task_id, duplicate_task_id) DO UPDATE
             SET status = 'active',
                 vector_score = EXCLUDED.vector_score,
@@ -282,12 +301,12 @@ impl TaskMatchRepo for PgTaskMatchRepo {
                 updated_at = NOW()
             WHERE task_duplicate_match.status <> 'dismissed'
             "#,
-            Uuid::new_v4(),
-            task_id,
-            duplicate_task_id,
-            vector_score,
-            judge_model,
-            judge_reason,
+            &ids,
+            &task_ids,
+            &duplicate_task_ids,
+            &vector_scores,
+            &judge_models as &[Option<String>],
+            &judge_reasons as &[Option<String>],
         )
         .execute(&self.pool)
         .await?;
@@ -297,34 +316,40 @@ impl TaskMatchRepo for PgTaskMatchRepo {
     async fn active_duplicate_component(
         &self,
         document_ids: &[String],
+        limit: i64,
     ) -> Result<Vec<String>, TaskDedupError> {
+        // The outer LIMIT bounds the walk: Postgres evaluates a recursive CTE
+        // only as far as the outer query reads it, so a component of hundreds
+        // of tasks costs `limit` rows, not the whole component. UNION (not
+        // UNION ALL) drops repeats, so every row is a distinct document and the
+        // seeds come first.
         let rows = sqlx::query!(
             r#"
-            WITH RECURSIVE edges(left_id, right_id) AS (
-                SELECT m.task_id, m.duplicate_task_id
-                FROM task_duplicate_match m
-                JOIN "Document" left_document ON left_document.id = m.task_id
-                JOIN "Document" right_document ON right_document.id = m.duplicate_task_id
-                WHERE m.status = 'active'
-                  AND left_document."deletedAt" IS NULL
-                  AND right_document."deletedAt" IS NULL
-            ),
-            component(document_id) AS (
-                SELECT DISTINCT unnest($1::text[])
+            WITH RECURSIVE component(document_id) AS (
+                SELECT unnest($1::text[])
                 UNION
                 SELECT CASE
-                    WHEN edges.left_id = component.document_id THEN edges.right_id
-                    ELSE edges.left_id
+                    WHEN m.task_id = component.document_id THEN m.duplicate_task_id
+                    ELSE m.task_id
                 END
-                FROM edges
-                JOIN component
-                  ON component.document_id = edges.left_id
-                  OR component.document_id = edges.right_id
+                FROM component
+                JOIN task_duplicate_match m
+                  ON m.status = 'active'
+                 AND (m.task_id = component.document_id
+                      OR m.duplicate_task_id = component.document_id)
+                JOIN "Document" left_document
+                  ON left_document.id = m.task_id
+                 AND left_document."deletedAt" IS NULL
+                JOIN "Document" right_document
+                  ON right_document.id = m.duplicate_task_id
+                 AND right_document."deletedAt" IS NULL
             )
-            SELECT DISTINCT document_id AS "document_id!"
+            SELECT document_id AS "document_id!"
             FROM component
+            LIMIT $2
             "#,
             document_ids,
+            limit,
         )
         .fetch_all(&self.pool)
         .await?;

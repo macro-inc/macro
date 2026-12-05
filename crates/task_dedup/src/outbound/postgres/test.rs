@@ -11,7 +11,7 @@ use super::*;
 use crate::EmbeddingMarkdown;
 use crate::domain::models::NewTask;
 use crate::domain::ports::TaskDedupNotifier;
-use crate::domain::service::TaskDedupService;
+use crate::domain::service::{TaskDedupConfig, TaskDedupService};
 use crate::outbound::judge::LocalDuplicateJudge;
 
 const OWNER: &str = "macro|user@user.com";
@@ -654,4 +654,223 @@ async fn similarity_search_returns_similar_without_persisting(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(match_count, 0);
+}
+
+/// Seeds `count` identical title-only tasks whose active matches form one
+/// connected component (each task matched to its next five), like the
+/// component a burst of identical creates left behind.
+async fn seed_identical_component(pool: &PgPool, count: u128) -> Vec<String> {
+    let ids = (1..=count)
+        .map(|index| Uuid::from_u128(0xe000_0000_0000_0000_0000_0000_0000_0000 + index).to_string())
+        .collect::<Vec<_>>();
+    let embedding = vector_sql_literal(&local_embedding("burger"));
+    sqlx::query!(
+        r#"
+        WITH docs AS (SELECT unnest($1::text[]) AS id)
+        INSERT INTO "Document" (id, name, "fileType", owner)
+        SELECT id, 'burger', 'md', $2 FROM docs
+        "#,
+        &ids,
+        OWNER,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO document_sub_type (document_id, sub_type)
+        SELECT unnest($1::text[]), 'task'
+        "#,
+        &ids,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO task_duplicate_embedding (document_id, search_key, content, embedding)
+        SELECT unnest($1::text[]), 'title', 'burger', $2::text::vector
+        "#,
+        &ids,
+        embedding,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut lefts = Vec::new();
+    let mut rights = Vec::new();
+    for (index, id) in ids.iter().enumerate() {
+        for other in ids.iter().skip(index + 1).take(5) {
+            let (left, right) = crate::domain::service::ordered_pair(id, other);
+            lefts.push(left.to_string());
+            rights.push(right.to_string());
+        }
+    }
+    let match_ids = lefts.iter().map(|_| Uuid::now_v7()).collect::<Vec<_>>();
+    sqlx::query!(
+        r#"
+        INSERT INTO task_duplicate_match (id, task_id, duplicate_task_id, status, vector_score)
+        SELECT id, l, r, 'active', 1.0
+        FROM unnest($1::uuid[], $2::text[], $3::text[]) AS t(id, l, r)
+        "#,
+        &match_ids,
+        &lefts,
+        &rights,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    ids
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../documents/fixtures",
+        scripts("documents_test_data")
+    )
+)]
+async fn a_large_component_gets_a_bounded_number_of_match_writes(pool: PgPool) {
+    let existing = seed_identical_component(&pool, 600).await;
+    insert_task(&pool, TASK_ONE, "burger", OWNER).await;
+    let matches_before =
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM task_duplicate_match"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    let config = TaskDedupConfig::default();
+    let detection = service(pool.clone())
+        .detect(NewTask {
+            title: "burger".to_string(),
+            markdown: EmbeddingMarkdown::empty(),
+            team_id: None,
+            ..detection_task(TASK_ONE)
+        })
+        .await
+        .unwrap();
+
+    // The component read stopped at the cap instead of walking all 600 tasks,
+    // so only the new task's judged duplicates were linked.
+    let duplicate_limit = usize::try_from(config.duplicate_limit).unwrap();
+    assert_eq!(detection.stats.component_size, config.component_cap() + 1);
+    assert_eq!(
+        detection.stats.identical_matches,
+        config.max_judge_candidates
+    );
+    assert_eq!(detection.stats.judge_calls, 0);
+    assert!(detection.stats.pairs_upserted <= duplicate_limit);
+    let matches_after =
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM task_duplicate_match"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        usize::try_from(matches_after - matches_before).unwrap(),
+        detection.stats.pairs_upserted
+    );
+    let duplicates = service(pool.clone())
+        .active_duplicates(TASK_ONE)
+        .await
+        .unwrap();
+    assert_eq!(duplicates.len(), detection.stats.pairs_upserted);
+    assert!(
+        duplicates
+            .iter()
+            .all(|duplicate| existing.contains(&duplicate.task_id))
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../documents/fixtures",
+        scripts("documents_test_data")
+    )
+)]
+async fn component_walk_returns_at_most_its_limit(pool: PgPool) {
+    let existing = seed_identical_component(&pool, 300).await;
+    let repo = PgTaskMatchRepo::new(pool.clone());
+
+    let capped = repo
+        .active_duplicate_component(&existing[..1], 22)
+        .await
+        .unwrap();
+    let whole = repo
+        .active_duplicate_component(&existing[..1], 1000)
+        .await
+        .unwrap();
+
+    assert_eq!(capped.len(), 22);
+    assert_eq!(capped[0], existing[0]);
+    assert_eq!(whole.len(), 300);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../documents/fixtures",
+        scripts("documents_test_data")
+    )
+)]
+async fn upsert_matches_writes_a_batch_and_keeps_dismissed_pairs_dismissed(pool: PgPool) {
+    setup_tasks(&pool).await;
+    let dismissed = insert_match(&pool, TASK_ONE, TASK_THREE).await;
+    sqlx::query!(
+        "UPDATE task_duplicate_match SET status = 'dismissed' WHERE id = $1",
+        dismissed
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgTaskMatchRepo::new(pool.clone());
+    let upsert = |left: &str, right: &str| MatchUpsert {
+        task_id: left.to_string(),
+        duplicate_task_id: right.to_string(),
+        vector_score: 0.9,
+        judge_model: None,
+        judge_reason: Some("duplicate graph closure: identical title and body".to_string()),
+    };
+
+    repo.upsert_matches(&[
+        upsert(TASK_ONE, TASK_TWO),
+        upsert(TASK_ONE, TASK_THREE),
+        upsert(TASK_TWO, TASK_THREE),
+    ])
+    .await
+    .unwrap();
+
+    let rows = sqlx::query!(
+        r#"
+        SELECT task_id, duplicate_task_id, status, judge_model, judge_reason
+        FROM task_duplicate_match
+        ORDER BY task_id, duplicate_task_id
+        "#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let statuses = rows
+        .iter()
+        .map(|row| {
+            (
+                row.task_id.as_str(),
+                row.duplicate_task_id.as_str(),
+                row.status.as_str(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        statuses,
+        vec![
+            (TASK_ONE, TASK_TWO, "active"),
+            (TASK_ONE, TASK_THREE, "dismissed"),
+            (TASK_TWO, TASK_THREE, "active"),
+        ]
+    );
+    assert_eq!(rows[0].judge_model, None);
+    assert_eq!(
+        rows[0].judge_reason.as_deref(),
+        Some("duplicate graph closure: identical title and body")
+    );
 }

@@ -8,6 +8,7 @@ use embedding::{
 };
 use task_dedup::domain::ports::{TaskDedupNotifier, TaskDuplicateJudge, TaskMatchRepo};
 use task_dedup::{
+    MatchUpsert,
     EmbeddingMarkdown, JudgeResult, NewTask, TaskDedupError, TaskDedupService, TaskDuplicate,
     TaskSearchParameters,
 };
@@ -97,6 +98,7 @@ impl TaskDuplicateJudge for MockJudge {
             is_duplicate: false,
             model: None,
             reason: None,
+            fallback: false,
         }
     }
 }
@@ -114,20 +116,14 @@ struct MockMatchRepo;
 
 #[async_trait]
 impl TaskMatchRepo for MockMatchRepo {
-    async fn upsert_match(
-        &self,
-        _task_id: &str,
-        _duplicate_task_id: &str,
-        _similarity_score: f64,
-        _judge_model: Option<&str>,
-        _judge_reason: Option<&str>,
-    ) -> Result<(), TaskDedupError> {
+    async fn upsert_matches(&self, _matches: &[MatchUpsert]) -> Result<(), TaskDedupError> {
         Ok(())
     }
 
     async fn active_duplicate_component(
         &self,
         document_ids: &[String],
+        _limit: i64,
     ) -> Result<Vec<String>, TaskDedupError> {
         Ok(document_ids.to_vec())
     }
