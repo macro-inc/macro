@@ -278,10 +278,17 @@ fn mentions_alone_list_the_messages_mentioning_them() -> anyhow::Result<()> {
                 "document:doc-1".to_string(),
             ])
     };
-    // Unified search still needs a word beside a mention.
+    // Unified search, which lists senders alone but not mentions, still
+    // needs a word beside a mention.
     assert!(mentioned().build_bool_query().is_err());
+    assert!(
+        mentioned()
+            .lists_senders_alone()
+            .build_bool_query()
+            .is_err()
+    );
     let alone = mentioned()
-        .lists_senders_alone()
+        .lists_mentions_alone()
         .build_bool_query()?
         .build()
         .to_json();

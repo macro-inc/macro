@@ -294,6 +294,8 @@ type LiveFindBarControllerOptions = {
    * opened: a view whose find returns to its content.
    */
   focusOnClose?: () => void;
+  /** Stops the source's work as the bar closes, however it closes. */
+  onClose?: () => void;
 };
 
 export type LiveFindBarController<T> = FindBarController & {
@@ -394,6 +396,7 @@ export function createLiveFindBarController<T>(
   const close = () => {
     setIsOpen(false);
     setActiveKey(undefined);
+    options.onClose?.();
     if (options.focusOnClose) options.focusOnClose();
     else focus.giveBack();
   };

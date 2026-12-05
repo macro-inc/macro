@@ -161,7 +161,9 @@ export type ChannelFindMatches = {
  */
 export function mergeChannelFindHits(
   local: readonly ChannelFindHit[],
-  servers: readonly ChannelFindServerHits[]
+  servers: readonly ChannelFindServerHits[],
+  /** Matches already listed, which stay listed past the frontier. */
+  wasListed: (messageId: string) => boolean = () => false
 ): ChannelFindMatches {
   const loadedOnly = local.filter((hit) => hit.loadedOnly).length;
   if (servers.length === 0)
@@ -185,13 +187,18 @@ export function mergeChannelFindHits(
     const pastFrontier =
       !!frontier && compareChannelFindHits(hit, frontier) > 0;
     // A searchable match past what is read comes on a later page.
-    if (pastFrontier && !hit.loadedOnly) continue;
+    if (pastFrontier && !hit.loadedOnly && !wasListed(hit.messageId)) continue;
     extra += 1;
     if (hit.loadedOnly) extraLoadedOnly += 1;
     byId.set(hit.messageId, hit);
   }
   const hits = [...byId.values()]
-    .filter((hit) => !frontier || compareChannelFindHits(hit, frontier) <= 0)
+    .filter(
+      (hit) =>
+        !frontier ||
+        compareChannelFindHits(hit, frontier) <= 0 ||
+        wasListed(hit.messageId)
+    )
     .sort(compareChannelFindHits);
   return {
     hits,

@@ -339,20 +339,32 @@ export function createChannelLiveFindWith(
           if (!pattern) return [];
           return options
             .members()
-            .filter((member) => member.name && textMatches(member.name, pattern))
-            .map((member) => member.id);
+            .filter(
+              (member) => member.name && textMatches(member.name, pattern)
+            )
+            .map((member) => member.id)
+            .sort();
         },
         [],
         { equals: (a, b) => a.join(',') === b.join(',') }
       );
-      // The items whose names match: the messages mentioning or attaching them.
-      const cachedEntities = capabilities.matchingEntities(namesWords);
+      // The items whose names match: the messages mentioning or attaching
+      // them. The cache is asked once typing rests, and its items are held
+      // for that text, so the searches they ask for stay the same.
+      const askedNamesWords = () => {
+        const request = askedRequest();
+        return request && request.senderIds.length === 0 ? request.words : '';
+      };
+      const cachedEntities = capabilities.matchingEntities(() =>
+        isOpen() ? askedNamesWords() : ''
+      );
       const entities = createMemo<ChannelFindEntity[]>(
         () => {
           const pattern = namesWords() ? typedPattern() : undefined;
           if (!pattern) return [];
           return cachedEntities()
             .filter((entity) => textMatches(entity.name, pattern))
+            .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
             .slice(0, MAX_ENTITIES_MATCHED);
         },
         [],
@@ -366,8 +378,10 @@ export function createChannelLiveFindWith(
       // messages of the members named, and for those mentioning the people
       // and items named. Their answers are for the typed text only once
       // typing rests.
-      const asked = <T>(read: () => T | undefined) => () =>
-        isOpen() && askedIsTyped() ? read() : undefined;
+      const asked =
+        <T>(read: () => T | undefined) =>
+        () =>
+          isOpen() && askedIsTyped() ? read() : undefined;
       const contentSearch = capabilities.search(() =>
         isOpen() ? askedRequest() : undefined
       );
@@ -388,7 +402,9 @@ export function createChannelLiveFindWith(
             ...entities().flatMap((entity) =>
               entity.mentionKey ? [entity.mentionKey] : []
             ),
-          ].slice(0, MAX_MENTIONS_ASKED);
+          ]
+            .sort()
+            .slice(0, MAX_MENTIONS_ASKED);
           if (mentions.length === 0) return undefined;
           return { words: '', senderIds: [], mentions };
         }),
@@ -479,9 +495,22 @@ export function createChannelLiveFindWith(
       });
       onCleanup(endServerSpan);
 
-      const matches = createMemo(() =>
-        mergeChannelFindHits(localHits(), serverHits())
-      );
+      // A match once listed stays listed for the text, so a search that
+      // answers later never takes away the match a step moved to.
+      let listed = new Set<string>();
+      let listedFor = '';
+      const matches = createMemo(() => {
+        const key = requestKey(typedRequest());
+        if (key !== listedFor) {
+          listed = new Set();
+          listedFor = key;
+        }
+        const merged = mergeChannelFindHits(localHits(), serverHits(), (id) =>
+          listed.has(id)
+        );
+        for (const hit of merged.hits) listed.add(hit.messageId);
+        return merged;
+      });
       const results = () => matches().hits;
       loadedOnly = () => matches().loadedOnly;
       hitIds = createMemo(() => results().map((hit) => hit.messageId));
@@ -502,17 +531,25 @@ export function createChannelLiveFindWith(
         activeIndex() > 0 &&
         activeIndex() >= results().length &&
         !serverComplete();
-      createEffect(
-        on(
-          () => results().length,
-          (length) => {
-            if (!pendingStep || activeIndex() >= length) return;
+      createEffect(() => {
+        const length = results().length;
+        const fetching = legsFetching();
+        const failed = legs.some((leg) => leg.failed());
+        const complete = serverComplete();
+        if (!pendingStep) return;
+        untrack(() => {
+          if (activeIndex() < length) {
             pendingStep = false;
-            untrack(() => stepOlder());
-          },
-          { defer: true }
-        )
-      );
+            stepOlder();
+          } else if (failed || complete) {
+            // Nothing more is coming: the step ends where it is.
+            pendingStep = false;
+          } else if (!fetching) {
+            // The page read listed nothing new here: read the next one.
+            afterStep();
+          }
+        });
+      });
       afterStep = () => {
         const index = activeIndex();
         if (index === 0 || results().length - index > STEP_PAGE_THRESHOLD)
@@ -545,23 +582,28 @@ export function createChannelLiveFindWith(
         }
       };
       createEffect(
-        on(activeIndex, (index) => {
-          const rs = untrack(results);
-          if (index === 0 || rs.length === 0) return;
-          for (
-            let i = index;
-            i < Math.min(index + REPLY_PREFETCH_LOOKAHEAD, rs.length);
-            i++
-          ) {
-            const threadId = rs[i].threadId;
-            if (threadId) capabilities.prefetchThread(threadId);
-          }
-          const nextHit = rs[index];
-          if (!nextHit || aroundInFlight) return;
-          const aroundId = nextHit.threadId ?? nextHit.messageId;
-          if (!options.isMessageLoaded(aroundId))
-            fireAndForget(warmAround(aroundId), 'channel-find');
-        })
+        on(
+          () => results()[activeIndex() - 1]?.messageId,
+          () => {
+            const index = untrack(activeIndex);
+            const rs = untrack(results);
+            if (index === 0 || rs.length === 0) return;
+            for (
+              let i = index;
+              i < Math.min(index + REPLY_PREFETCH_LOOKAHEAD, rs.length);
+              i++
+            ) {
+              const threadId = rs[i].threadId;
+              if (threadId) capabilities.prefetchThread(threadId);
+            }
+            const nextHit = rs[index];
+            if (!nextHit || aroundInFlight) return;
+            const aroundId = nextHit.threadId ?? nextHit.messageId;
+            if (!options.isMessageLoaded(aroundId))
+              fireAndForget(warmAround(aroundId), 'channel-find');
+          },
+          { defer: true }
+        )
       );
 
       // Exact once every search has listed all it has, or when the words
@@ -569,6 +611,10 @@ export function createChannelLiveFindWith(
       // matches found so far ("50+").
       const totalIsExact = () => {
         if (serverPending()) return false;
+        // A failed search leaves only what the others and the loaded
+        // messages found. A refused mention search is the server without
+        // it: its matches are counted as found in loaded messages.
+        if (contentSearch.failed() || sendersSearch.failed()) return false;
         const answers = serverHits();
         if (answers.every((answer) => answer.complete)) return true;
         return (
@@ -605,6 +651,7 @@ export function createChannelLiveFindWith(
           const reveal = ++revealToken;
           stopWaiting?.();
           if (loaded) {
+            loadingAround = undefined;
             try {
               goTo(hit);
             } finally {
@@ -633,7 +680,10 @@ export function createChannelLiveFindWith(
         },
       };
     },
-    { focusOnClose: options.focusMessageList }
+    {
+      focusOnClose: options.focusMessageList,
+      onClose: () => stopFinding(),
+    }
   );
 
   createFindHighlights({
@@ -661,7 +711,8 @@ export function createChannelLiveFindWith(
     stepFromStart(controller.next)();
     afterStep();
   }
-  const close = () => {
+  /** Stops what a step started: its page, its window load, its spinner. */
+  function stopFinding() {
     pendingStep = false;
     revealToken += 1;
     if (loadingAround) capabilities.cancelAround(loadingAround);
@@ -669,8 +720,7 @@ export function createChannelLiveFindWith(
     loadingAround = undefined;
     stopWaiting?.();
     setRevealing(false);
-    controller.close();
-  };
+  }
   const open = () => {
     const span = Telemetry.span('find.open');
     span.setAttr('view.kind', 'channel');
@@ -683,13 +733,17 @@ export function createChannelLiveFindWith(
     loadedOnly: () => loadedOnly(),
     isRevealing: revealing,
     setQuery: (value) => {
+      // New text is a new find: a step on the old text goes nowhere.
       pendingStep = false;
+      revealToken += 1;
       controller.setQuery(value);
     },
     open,
-    close,
     next: stepOlder,
-    previous: stepFromStart(controller.previous),
+    previous: () => {
+      pendingStep = false;
+      stepFromStart(controller.previous)();
+    },
     submit: stepOlder,
   };
 }
@@ -811,7 +865,9 @@ function mentionKeyOf(type: string, id: string): string | undefined {
     ? 'document'
     : type;
   const reference = messageReference(kind, id);
-  return reference ? `${reference.entityType}:${reference.entityId}` : undefined;
+  return reference
+    ? `${reference.entityType}:${reference.entityId}`
+    : undefined;
 }
 
 /**

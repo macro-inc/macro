@@ -76,6 +76,7 @@ pub(crate) struct ChannelMessageQueryBuilder {
     /// Whether a search of senders alone, with no words, lists their messages
     /// instead of being refused.
     lists_senders_alone: bool,
+    lists_mentions_alone: bool,
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
@@ -116,10 +117,17 @@ impl ChannelMessageQueryBuilder {
 
     /// Lists the senders' messages when there are no words, as find in a
     /// channel does for `from:` alone, or every message but those of the
-    /// senders left out; likewise the messages that mention the given
-    /// people or items, as find in a channel asks for a typed name.
+    /// senders left out.
     pub fn lists_senders_alone(mut self) -> Self {
         self.lists_senders_alone = true;
+        self
+    }
+
+    /// Lists the messages that mention the given people or items when there
+    /// are no words, as find in a channel asks for a typed name. Only the
+    /// channel's own search opts in; unified search keeps needing a word.
+    pub fn lists_mentions_alone(mut self) -> Self {
+        self.lists_mentions_alone = true;
         self
     }
 
@@ -137,11 +145,10 @@ impl ChannelMessageQueryBuilder {
 
     /// Builds the main bool query for the index
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let senders_alone = self.lists_senders_alone
-            && self.no_terms
-            && !(self.sender_ids.is_empty()
-                && self.excluded_sender_ids.is_empty()
-                && self.mentions.is_empty());
+        let senders_alone = self.no_terms
+            && ((self.lists_senders_alone
+                && !(self.sender_ids.is_empty() && self.excluded_sender_ids.is_empty()))
+                || (self.lists_mentions_alone && !self.mentions.is_empty()));
         let mut content_bool_query = if senders_alone {
             self.inner.build_access_bool_query()?
         } else {
@@ -250,7 +257,9 @@ fn build_channel_search_request(
     // The channel's own search reads only the channels it is given
     // (`ids_only`), so senders alone list their messages there and nowhere
     // else.
-    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args).lists_senders_alone();
+    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args)
+        .lists_senders_alone()
+        .lists_mentions_alone();
     let bool_query = query_builder.build_bool_query()?;
     let query: QueryType = bool_query.build().into();
     let query = query.to_owned();
@@ -290,15 +299,14 @@ fn build_channel_search_request(
     // Senders or mentions listed with no word matched no text, so each
     // message's text comes back from its start, as the unified search's
     // listing does.
-    let content_field = if args.terms.is_empty()
-        && !(args.sender_ids.is_empty() && args.mentions.is_empty())
-    {
-        em_field()
-            .number_of_fragments(1)
-            .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
-    } else {
-        em_field().number_of_fragments(1)
-    };
+    let content_field =
+        if args.terms.is_empty() && !(args.sender_ids.is_empty() && args.mentions.is_empty()) {
+            em_field()
+                .number_of_fragments(1)
+                .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
+        } else {
+            em_field().number_of_fragments(1)
+        };
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)

@@ -222,6 +222,17 @@ describe('mergeChannelFindHits', () => {
     expect(merged.loadedOnly).toBe(0);
   });
 
+  it('keeps a match already listed when a later search moves the frontier', () => {
+    const local = [hit(12), hit(10), hit(2)];
+    // A senders search answers late, its last hit newer than message 2.
+    const merged = mergeChannelFindHits(
+      local,
+      [{ hits: [hit(11), hit(9)], total: 9, complete: false }],
+      (messageId) => messageId === id(2)
+    );
+    expect(ids(merged.hits)).toEqual([id(12), id(11), id(10), id(9), id(2)]);
+  });
+
   it('counts the loaded matches no search can find as loaded only', () => {
     const merged = mergeChannelFindHits(
       [hit(12), loaded(10), loaded(2)],

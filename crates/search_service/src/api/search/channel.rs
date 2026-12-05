@@ -440,8 +440,7 @@ fn channel_search_terms(
     let split_count = terms.len();
     let terms = drop_wordless_terms(terms, match_type);
     let dropped = split_count - terms.len();
-    if (terms.is_empty() && !lists_by_filter) || terms.iter().any(|term| term.trim().is_empty())
-    {
+    if (terms.is_empty() && !lists_by_filter) || terms.iter().any(|term| term.trim().is_empty()) {
         return Err(SearchError::NoQueryOrTermsProvided);
     }
     Ok(ChannelSearchTerms { terms, dropped })
