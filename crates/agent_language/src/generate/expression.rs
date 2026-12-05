@@ -877,9 +877,7 @@ self.word(text);
             let start = self.token_count();
             self.expression_at(Level::Assignment, true);
 
-            let starts_with_brace = self
-                .token_at(start)
-                .is_some_and(|token| token.kind == TokenKind::Punct && token.text == "{");
+            let starts_with_brace = self.starts_with_brace(start);
 
             if starts_with_brace {
                 self.block_return_from(start);

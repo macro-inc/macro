@@ -1,7 +1,6 @@
 //! Declaration and statement productions (section 2.3).
 
 use super::generator::Generator;
-use super::token::TokenKind;
 
 impl Generator<'_, '_> {
     // ---- declarations ----
@@ -574,9 +573,7 @@ self.word(text);
             self.leaf_expression();
         }
 
-        let starts_with_brace = self
-            .token_at(start)
-            .is_some_and(|token| token.kind == TokenKind::Punct && token.text == "{");
+        let starts_with_brace = self.starts_with_brace(start);
 
         // `({ … } …);` loses its parentheses in the harness's older SWC
         // emitter; `[{ … } …];` keeps the statement an expression.
@@ -664,11 +661,16 @@ self.word(text);
 
     /// A call: `f(…)`, `x.m(…)`, `await x.m(…)`.
     pub(super) fn call_statement(&mut self) -> bool {
-        if self.is_async() && self.chance(120) {
+        let awaited = self.is_async() && self.chance(120);
+        let no_arrow = self.no_arrow;
+
+        if awaited {
             self.word("await");
+            self.no_arrow = true;
         }
 
         self.call_expression();
+        self.no_arrow = no_arrow;
         true
     }
 }

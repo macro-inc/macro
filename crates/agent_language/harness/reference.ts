@@ -512,6 +512,11 @@ export function checkReference(src: string): ReferenceResult {
       if (
         mods.some((m) => ![K.AsyncKeyword, K.ExportKeyword].includes(m.kind))
       ) fail("E-SYNTAX", node, "function modifier");
+      // `async export function` is TypeScript's grammar error, not its
+      // parser's: only `export async` is the language's order.
+      if (
+        mods.length === 2 && mods[0].kind === K.AsyncKeyword
+      ) fail("E-TOPLEVEL", node, "modifier order");
       const a = mods.find((m) => m.kind === K.AsyncKeyword);
       if (a) {
         const next = node.getChildren(file).find((c) =>

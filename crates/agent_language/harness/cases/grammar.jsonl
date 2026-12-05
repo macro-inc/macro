@@ -206,3 +206,4 @@
 {"id":"case/return-line-break-before-semicolon","src":"export async function main({}: CodeContext) { return\n; }","expected":{"accepted":true}}
 {"id":"case/break-line-break-before-semicolon","src":"export async function main({}: CodeContext) { while (true) { break\n; } }","expected":{"accepted":true}}
 {"id":"case/return-line-break-before-expression","src":"export async function main({}: CodeContext) { return\n1; }","expected":{"accepted":false,"code":"E-SEMI"}}
+{"id":"case/async-before-export","src":"async export function main({}: CodeContext) { }","expected":{"accepted":false,"code":"E-TOPLEVEL"}}

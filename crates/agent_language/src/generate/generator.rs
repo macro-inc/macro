@@ -203,6 +203,18 @@ impl<'g, 'u> Generator<'g, 'u> {
         self.tokens.get(index)
     }
 
+    /// Whether the expression from `start` begins with `{`, behind any
+    /// number of `(`: such a statement or concise body needs its parentheses,
+    /// which the harness's older SWC emitter drops.
+    pub(super) fn starts_with_brace(&self, start: usize) -> bool {
+        self.tokens
+            .get(start..)
+            .into_iter()
+            .flatten()
+            .find(|token| !(token.kind == TokenKind::Punct && token.text == "("))
+            .is_some_and(|token| token.kind == TokenKind::Punct && token.text == "{")
+    }
+
     /// Wraps the tokens from `start` in parentheses.
     pub(super) fn parenthesize_from(&mut self, start: usize) {
         let mut open = Token::new("(", TokenKind::Punct);

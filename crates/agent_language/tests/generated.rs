@@ -199,22 +199,25 @@ fn nanoseconds_per_byte(shape: usize, depth: usize, bytes: usize) -> (f64, bool)
 /// Time per byte does not grow with nesting depth or program size (no
 /// re-reading of nested parentheses), and nesting far past the limit is
 /// refused at once.
-/// Time grows linearly with program size at a fixed nesting depth, and
-/// nesting far past the limit is refused at once. (Per-byte cost does grow
-/// with depth for nests that look like parameter defaults or spreads, as the
-/// arrow-parameter attempt reads its nest once more; `MAX_DEPTH` bounds it.)
+/// Time per byte stays flat as programs grow and as nests deepen (each `(`
+/// is parsed once), and nesting far past the limit is refused at once.
 #[test]
 fn adversarial_nesting_parses_in_linear_time() {
     for shape in 0..5 {
-        for depth in [1, 16] {
-            let (small, small_whole) = nanoseconds_per_byte(shape, depth, 100_000);
-            let (large, large_whole) = nanoseconds_per_byte(shape, depth, 400_000);
-            assert!(small_whole && large_whole, "shape {shape} at depth {depth} hit the nesting limit");
-            assert!(
-                large < small * 2.5 + 100.0,
-                "shape {shape} depth {depth}: {small:.1} ns/byte at 100 kB, {large:.1} at 400 kB"
-            );
+        let mut timings = Vec::new();
+
+        for (depth, bytes) in [(1, 100_000), (1, 400_000), (16, 100_000), (16, 400_000)] {
+            let (time, whole) = nanoseconds_per_byte(shape, depth, bytes);
+            assert!(whole, "shape {shape} at depth {depth} hit the nesting limit");
+            timings.push(time);
         }
+
+        let fastest = timings.iter().copied().fold(f64::INFINITY, f64::min);
+        let slowest = timings.iter().copied().fold(0.0, f64::max);
+        assert!(
+            slowest < fastest * 4.0 + 100.0,
+            "shape {shape}: ns/byte at (depth 1, 100 kB), (1, 400 kB), (16, 100 kB), (16, 400 kB): {timings:?}"
+        );
 
         let src = format!(
             "export async function main({{}}: CodeContext) {{ const a = 1, b = 2, c = 3; const x = {}; }}",
