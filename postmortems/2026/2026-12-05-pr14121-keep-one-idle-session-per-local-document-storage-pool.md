@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14121
 title: "fix(documents): keep one idle session per local document storage pool"
 date: 2026-12-05
 area: "documents"
@@ -16,7 +16,7 @@ source: written
 
 # fix(documents): keep one idle session per local document storage pool
 
-[#0](https://github.com/macro-inc/macro/pull/0). Pending merge.
+[#14121](https://github.com/macro-inc/macro/pull/14121).
 
 ## Symptom
 
