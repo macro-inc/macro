@@ -75,6 +75,7 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
   const folders = [...FOLDERS, ...(options.extra ?? [])];
   const moves: MoveInput[] = [];
   const creates: CreateBody[] = [];
+  let folderLoads = 0;
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -92,6 +93,7 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
     ) {
       const body = request.postDataJSON();
       if (body.operationName === 'DriveFolders') {
+        folderLoads++;
         await options.foldersLoaded;
         return route.fulfill({
           json: {
@@ -186,7 +188,7 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
     (url) => url.port !== VITE_PORT,
     (socket) => socket.close()
   );
-  return { moves, creates };
+  return { moves, creates, folderLoads: () => folderLoads };
 }
 
 const FIXTURE = '/src/features/entity/browser-test/move-to-folder.html';
@@ -540,13 +542,11 @@ test('Cancel while a new folder is being made moves nothing there', async ({
   await picker.dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(picker.dialog).toBeHidden();
 
-  // The create's last network step records the folder in history; then it
-  // refreshes lists, and a move would follow.
-  const recorded = page.waitForResponse((response) =>
-    new URL(response.url()).pathname.includes('/history/project/')
-  );
+  // The create records the folder in history, then reads the folder list
+  // again; a move would follow that.
+  const loaded = picker.folderLoads();
   landed.open();
-  await recorded;
+  await expect.poll(() => picker.folderLoads()).toBeGreaterThan(loaded);
   // Nothing to wait for when nothing follows: give a move time to start.
   await page.waitForTimeout(500);
   expect(picker.moves).toEqual([]);
