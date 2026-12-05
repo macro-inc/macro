@@ -132,6 +132,18 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         ))
         .with_macro_event_broker(macro_event_broker.clone()),
     );
+    let draft_replies = Arc::new(email::domain::draft_reply::DraftReplyService::new(
+        email::outbound::draft_reply_pg::DraftReplyPg::new(db.clone()),
+        crate::outbound::draft_reply::HarnessReplyWriter::new(
+            macro_service_urls::AgentHarnessServiceUrl::new()?.as_ref(),
+            config.internal_api_key.as_ref(),
+        )?,
+        email_service.service(),
+        crate::outbound::draft_reply::FlagDraftReplyRollout::new(
+            crate::outlook_flags::posthog(&config)?,
+            config.environment,
+        ),
+    ));
     let entity_access_service = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         db.clone(),
     )));
@@ -469,6 +481,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         }),
         mailbox_initializer,
         read_receipts,
+        draft_replies,
         invitations: Arc::new(email::domain::invitations::InvitationService::new(
             email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
             // calendar_service's sync kill switch rejects RSVP writes itself.

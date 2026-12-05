@@ -6,6 +6,7 @@
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { type Disk, readJson } from '../../context/disk.ts';
+import { emailOf } from '../../context/user-id.ts';
 import { At, byTime, Event, maxDetails, maxEvents, weights } from './rules.ts';
 
 export const Detail = z.object({
@@ -45,7 +46,7 @@ export type Person = z.infer<typeof Person>;
 
 export const blank = (id: string, name = ''): Person => ({
   id,
-  name: name === '' ? id.replace(/^macro\|/, '') : name,
+  name: name === '' ? emailOf(id) : name,
   events: [],
   details: [],
 });

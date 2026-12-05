@@ -410,6 +410,7 @@ export function createFakeOnboarding(
       });
       return { t: 'completed' };
     },
+    defaultPage: () => '/home',
     routineSuggestionsEnabled: () => world.routineSuggestionsEnabled,
     suggestionGenerationEnabled: () =>
       world.routineSuggestionsEnabled || world.suggestionsEnabled,
