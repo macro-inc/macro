@@ -53,10 +53,13 @@ test('import, HTML edits, save, and reopening preserve the future signature', as
   isMobile,
 }) => {
   test.skip(isMobile, 'Signature editing is desktop-only');
+  const preview = page.getByRole('region', {
+    name: 'Signature preview for alex@example.com',
+  });
+  await page.getByRole('button', { name: 'Clear signature' }).click();
+  await expect(preview).toHaveCount(0);
   await page.getByRole('button', { name: 'Import from Gmail' }).click();
-  await expect(page.getByRole('status')).toHaveText(
-    'Signature imported from Gmail'
-  );
+  await expect(preview.locator('table table')).toHaveCount(2);
   expect(
     await page.evaluate(
       () => window.signatureFixture.readState().savedSignature
@@ -64,10 +67,11 @@ test('import, HTML edits, save, and reopening preserve the future signature', as
   ).toBe(signatureHtml);
   await page.getByRole('tab', { name: 'Rich text' }).click();
   await page.getByRole('button', { name: 'Continue to rich text' }).click();
-  await page.getByRole('button', { name: 'Import from Gmail' }).click();
   await expect(
-    page.getByRole('region', { name: 'Signature preview for alex@example.com' })
+    page.getByRole('textbox', { name: 'Signature for alex@example.com' })
   ).toBeVisible();
+  await page.getByRole('button', { name: 'Import from Gmail' }).click();
+  await expect(preview).toBeVisible();
   await page.getByRole('tab', { name: 'HTML', exact: true }).click();
   const html = page.getByRole('textbox', {
     name: 'Signature HTML for alex@example.com',
@@ -83,7 +87,7 @@ test('import, HTML edits, save, and reopening preserve the future signature', as
   await expect(page.getByRole('status')).toHaveText('Signature saved');
   expect(
     await page.evaluate(() => window.signatureFixture.readState().patches)
-  ).toEqual([{ signature: edited }]);
+  ).toEqual([{ signature: '' }, { signature: edited }]);
   await page.getByRole('button', { name: 'Signature', exact: true }).click();
   const outgoing = page.getByRole('region', {
     name: 'Signature preview',

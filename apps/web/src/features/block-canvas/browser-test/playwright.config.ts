@@ -6,6 +6,9 @@ const webDirectory = fileURLToPath(new URL('../../../../', import.meta.url));
 const externalBaseURL = process.env.CANVAS_BROWSER_BASE_URL;
 const TABLET_ONLY = '**/touch-tablet.browser.e2e.ts';
 const WEBKIT_SPECS = '**/touch-taps.browser.e2e.ts';
+// These mount `canvas-render.html`, which only `render.playwright.config.ts`
+// serves.
+const RENDER_SPECS = '**/{artifact-sandbox,text-layout}.browser.e2e.ts';
 
 export default defineConfig({
   testDir: directory,
@@ -35,7 +38,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: [TABLET_ONLY, WEBKIT_SPECS],
+      testIgnore: [TABLET_ONLY, WEBKIT_SPECS, RENDER_SPECS],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
@@ -46,7 +49,7 @@ export default defineConfig({
     },
     {
       name: 'mobile',
-      testIgnore: [TABLET_ONLY, WEBKIT_SPECS],
+      testIgnore: [TABLET_ONLY, WEBKIT_SPECS, RENDER_SPECS],
       use: {
         ...devices['Pixel 7'],
         launchOptions: {

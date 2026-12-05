@@ -79,6 +79,7 @@ import type {
   MacroApiTokenResponse,
   MergeGithubPullRequestRequest,
   MergeGithubPullRequestResponse,
+  OwnerTimeZone,
   PasswordlessCallbackParams,
   PasswordlessRequest,
   PasswordlessStartedResponse,
@@ -132,6 +133,7 @@ import type {
   TeamAgentMail,
   TeamAgentMailbox,
   TeamAgentMailPage,
+  TeamAgentOwnCosts,
   TeamAgents,
   TeamInviteLinkResponse,
   TeamInviteLinkTeam,
@@ -7041,6 +7043,79 @@ export const updateOwnTeamAgent = async (
 };
 
 /**
+ * @summary What the calling agent cost today, over the last 7 and the last 30 UTC
+days, and on each of those days: all its model usage at provider cost,
+in cents, and the part counted against the AI allowance. With its own
+credential, and only its own record: 404 for an account that isn't an
+agent of its team.
+ */
+export type getOwnTeamAgentCostsResponse200 = {
+  data: TeamAgentOwnCosts;
+  status: 200;
+};
+
+export type getOwnTeamAgentCostsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getOwnTeamAgentCostsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getOwnTeamAgentCostsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getOwnTeamAgentCostsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getOwnTeamAgentCostsResponseSuccess =
+  getOwnTeamAgentCostsResponse200 & {
+    headers: Headers;
+  };
+export type getOwnTeamAgentCostsResponseError = (
+  | getOwnTeamAgentCostsResponse401
+  | getOwnTeamAgentCostsResponse403
+  | getOwnTeamAgentCostsResponse404
+  | getOwnTeamAgentCostsResponse500
+) & {
+  headers: Headers;
+};
+
+export type getOwnTeamAgentCostsResponse =
+  | getOwnTeamAgentCostsResponseSuccess
+  | getOwnTeamAgentCostsResponseError;
+
+export const getGetOwnTeamAgentCostsUrl = () => {
+  return `/team_agents/me/costs`;
+};
+
+export const getOwnTeamAgentCosts = async (
+  options?: RequestInit
+): Promise<getOwnTeamAgentCostsResponse> => {
+  const res = await fetch(getGetOwnTeamAgentCostsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOwnTeamAgentCostsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getOwnTeamAgentCostsResponse;
+};
+
+/**
  * @summary The calling agent reports that it is online, with its own credential.
 The first report makes it `running` and tells its inviter it is ready;
 later ones change nothing. 404 for an account that isn't an agent of its
@@ -7110,6 +7185,79 @@ export const reportTeamAgentOnline = async (
     status: res.status,
     headers: res.headers,
   } as reportTeamAgentOnlineResponse;
+};
+
+/**
+ * @summary The time zone of the calling agent's owner (who invited it, or its
+team's owner once that account is gone), as Macro resolves a person's
+zone: their calendar settings' default, else their primary calendar's;
+`timeZone` is `null` when neither names one. With its own credential:
+404 for an account that isn't an agent of its team.
+ */
+export type getTeamAgentOwnerTimeZoneResponse200 = {
+  data: OwnerTimeZone;
+  status: 200;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentOwnerTimeZoneResponseSuccess =
+  getTeamAgentOwnerTimeZoneResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentOwnerTimeZoneResponseError = (
+  | getTeamAgentOwnerTimeZoneResponse401
+  | getTeamAgentOwnerTimeZoneResponse403
+  | getTeamAgentOwnerTimeZoneResponse404
+  | getTeamAgentOwnerTimeZoneResponse500
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse =
+  | getTeamAgentOwnerTimeZoneResponseSuccess
+  | getTeamAgentOwnerTimeZoneResponseError;
+
+export const getGetTeamAgentOwnerTimeZoneUrl = () => {
+  return `/team_agents/me/owner_time_zone`;
+};
+
+export const getTeamAgentOwnerTimeZone = async (
+  options?: RequestInit
+): Promise<getTeamAgentOwnerTimeZoneResponse> => {
+  const res = await fetch(getGetTeamAgentOwnerTimeZoneUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentOwnerTimeZoneResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentOwnerTimeZoneResponse;
 };
 
 /**

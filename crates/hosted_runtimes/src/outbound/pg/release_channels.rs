@@ -380,30 +380,36 @@ impl ReleaseChannels for PgReleaseChannels {
     async fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> PgResult<ReleaseChannel> {
         check_release_version(version)?;
-        // A channel's major never changes, so checking it before the write
-        // cannot race; the table's check holds the same rule.
         let channel = self
             .get(name)
             .await?
             .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
-        if !channel.major.includes(version) {
-            return Err(ReleaseChannelError::WrongMajor {
-                channel: channel.name,
+        // The target may be of any major: the channel's major moves with it
+        // (the table's check ties the two), and the guest updater refuses a
+        // bundle its brain can't run (exit 6).
+        let major =
+            RuntimeMajor::try_new(version.major).map_err(|_| ReleaseChannelError::WrongMajor {
+                channel: channel.name.clone(),
                 major: channel.major,
                 version: version.clone(),
-            });
-        }
+            })?;
+        let major = i16::try_from(major.get()).map_err(|_| ReleaseChannelError::WrongMajor {
+            channel: channel.name.clone(),
+            major: channel.major,
+            version: version.clone(),
+        })?;
         let row = sqlx::query_as!(
             ChannelRow,
             r#"
             UPDATE release_channel
-            SET runtime_version = $2, candidate_runtime_version = NULL,
+            SET runtime_version = $2, candidate_runtime_version = NULL, major = $5,
                 set_at = $3, updated_at = $3
-            WHERE channel = $1
+            WHERE channel = $1 AND runtime_version IS NOT DISTINCT FROM $4
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
@@ -411,11 +417,15 @@ impl ReleaseChannels for PgReleaseChannels {
             name.as_str(),
             version.to_string(),
             now,
+            expected.map(ToString::to_string),
+            major,
         )
         .fetch_optional(&self.pool)
         .await
         .map_err(storage)?
-        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        // The channel was there a moment ago and channels are never deleted:
+        // its target moved.
+        .ok_or_else(|| ReleaseChannelError::Changed(name.clone()))?;
         ReleaseChannel::try_from(row)
     }
 

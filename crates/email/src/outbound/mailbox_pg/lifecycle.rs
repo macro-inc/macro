@@ -9,6 +9,19 @@ use models_email::service::pubsub::DeletionReason;
 mod test;
 use sqlx::{PgConnection, Postgres, Transaction};
 
+/// The `kind` of every [`InboxLifecycleEffect`] this binary can run. A newer
+/// binary can queue kinds this one does not know: it never leases them, and a
+/// mailbox delete waits until they are gone.
+const UNDERSTOOD_EFFECT_KINDS: [&str; 7] = [
+    "gmail_history",
+    "cleanup_microsoft_watches",
+    "revoke_microsoft_grant",
+    "disconnect_imap",
+    "delete_mailbox",
+    "gmail_backfill",
+    "access_removed",
+];
+
 /// A lock timeout is the inbox being busy, which the caller can retry.
 fn failed(error: sqlx::Error) -> InboxLifecycleError {
     if DatabaseFailure::from(&error).is_lock_timeout() {
@@ -35,6 +48,7 @@ async fn snapshot(
         provider: match row.provider.as_str() {
             "GMAIL" => UserProvider::Gmail,
             "OUTLOOK" => UserProvider::Outlook,
+            "IMAP" => UserProvider::Imap,
             _ => return Err(InboxLifecycleError::Unavailable),
         },
         promoted: row.promoted,
@@ -158,6 +172,17 @@ impl InboxLifecycleRepository for PgMailboxSync {
                         .await?;
                     }
                 }
+                if current.provider == UserProvider::Imap {
+                    enqueue(
+                        &mut tx,
+                        link,
+                        InboxLifecycleEffect::DisconnectImap {
+                            sync_generation: current.sync_generation,
+                            grant_generation: current.grant_generation,
+                        },
+                    )
+                    .await?;
+                }
                 // Frozen Gmail work cannot publish stale changes after disconnect.
                 sqlx::query!("DELETE FROM email_mailbox_lifecycle_outbox WHERE link_id=$1 AND payload->>'kind' IN ('gmail_history','gmail_backfill')",link)
                     .execute(&mut *tx).await.map_err(failed)?;
@@ -261,6 +286,36 @@ impl InboxLifecycleRepository for PgMailboxSync {
             return Err(InboxLifecycleError::Changed);
         }
         let link = current.link_id;
+        let provider_retry_at = sqlx::query_scalar!(
+            r#"
+            SELECT
+                max(s.provider_retry_at)
+            FROM
+                email_sync_streams s
+            LEFT JOIN LATERAL (
+                SELECT
+                    f.role
+                FROM
+                    email_mailbox_folders f
+                WHERE
+                    f.link_id = s.link_id
+                    AND f.provider_id = s.scope_id
+                    AND f.deleted_at IS NULL
+                LIMIT 1
+            ) f ON true
+            WHERE
+                s.link_id = $1
+                AND s.generation = $2
+                AND s.provider = 'IMAP'
+                AND s.provider_retry_at > now()
+                AND (s.kind = 'folder_catalog' OR f.role = 'inbox')
+            "#,
+            link,
+            current.sync_generation,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(failed)?;
         let result = match current.provider {
             UserProvider::Gmail => {
                 let existing=sqlx::query_scalar!("SELECT id FROM email_backfill_jobs WHERE link_id = $1 AND status IN ('Init','InProgress') LIMIT 1",link).fetch_optional(&mut *tx).await.map_err(failed)?;
@@ -268,6 +323,7 @@ impl InboxLifecycleRepository for PgMailboxSync {
                     InboxResync {
                         run_id: id,
                         already_in_progress: true,
+                        provider_retry_at,
                     }
                 } else {
                     let id = macro_uuid::generate_uuid_v7();
@@ -283,17 +339,19 @@ impl InboxLifecycleRepository for PgMailboxSync {
                         InboxResync {
                             run_id: id,
                             already_in_progress: false,
+                            provider_retry_at,
                         }
                     } else {
                         let id=sqlx::query_scalar!("SELECT id FROM email_backfill_jobs WHERE link_id = $1 AND status IN ('Init','InProgress') LIMIT 1",link).fetch_one(&mut *tx).await.map_err(failed)?;
                         InboxResync {
                             run_id: id,
                             already_in_progress: true,
+                            provider_retry_at,
                         }
                     }
                 }
             }
-            UserProvider::Outlook => {
+            UserProvider::Outlook | UserProvider::Imap => {
                 let stream=sqlx::query!("SELECT id,initial_complete FROM email_sync_streams WHERE link_id = $1 AND generation = $2 AND kind = 'folder_catalog' LIMIT 1",link,current.sync_generation).fetch_optional(&mut *tx).await.map_err(failed)?;
                 let in_progress=sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM email_sync_streams WHERE link_id = $1 AND generation = $2 AND kind IN ('folder_catalog','mail_folder') AND NOT initial_complete)
                     OR EXISTS(SELECT 1 FROM email_message_reconciliation WHERE link_id = $1 AND generation = $2 AND is_import AND available_at <> 'infinity') AS "running!""#,link,current.sync_generation).fetch_one(&mut *tx).await.map_err(failed)?;
@@ -301,10 +359,43 @@ impl InboxLifecycleRepository for PgMailboxSync {
                     .as_ref()
                     .map_or_else(macro_uuid::generate_uuid_v7, |stream| stream.id);
                 if !in_progress || stream.is_none() {
-                    sqlx::query!("INSERT INTO email_sync_streams(id,link_id,generation,kind,scope_id) VALUES ($1,$2,$3,'folder_catalog','mail') ON CONFLICT DO NOTHING",run_id,link,current.sync_generation).execute(&mut *tx).await.map_err(failed)?;
-                    sqlx::query!(r#"UPDATE email_sync_streams SET position = NULL,initial_complete = false, attachments_rechecked = false,scan_id = gen_random_uuid(),next_run_at = now(),fence = fence + 1,lease_id = NULL,lease_until = NULL,
-                            import_started_at = now(),import_completed_at = NULL
-                        WHERE link_id = $1 AND generation = $2 AND kind IN ('folder_catalog','mail_folder','contacts_catalog','contacts_profile','contacts')"#,link,current.sync_generation).execute(&mut *tx).await.map_err(failed)?;
+                    sqlx::query!(
+                        r#"
+                        INSERT INTO email_sync_streams (
+                            id, link_id, generation, kind, scope_id, provider_retry_at, next_run_at
+                        )
+                        VALUES ($1, $2, $3, 'folder_catalog', 'mail', $4, GREATEST(now(), $4))
+                        ON CONFLICT DO NOTHING
+                        "#,
+                        run_id,
+                        link,
+                        current.sync_generation,
+                        provider_retry_at,
+                    )
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(failed)?;
+                    sqlx::query!(
+                        r#"
+                        UPDATE
+                            email_sync_streams
+                        SET
+                            position = NULL,
+                            initial_complete = false,
+                            attachments_rechecked = false,
+                            scan_id = gen_random_uuid(),
+                            next_run_at = GREATEST(now(), provider_retry_at),
+                            fence = fence + 1,
+                            lease_id = NULL,
+                            lease_until = NULL,
+                            import_started_at = now(),
+                            import_completed_at = NULL
+                        WHERE
+                            link_id = $1 AND generation = $2 AND kind IN ('folder_catalog','mail_folder','contacts_catalog','contacts_profile','contacts')
+                        "#,
+                        link,
+                        current.sync_generation,
+                    ).execute(&mut *tx).await.map_err(failed)?;
                     // Each folder's new import round opens a live pass of its own.
                     sqlx::query!("DELETE FROM email_sync_streams WHERE link_id = $1 AND generation = $2 AND kind = 'mail_folder_live'",link,current.sync_generation)
                         .execute(&mut *tx).await.map_err(failed)?;
@@ -315,11 +406,12 @@ impl InboxLifecycleRepository for PgMailboxSync {
                 InboxResync {
                     run_id,
                     already_in_progress: in_progress && stream.is_some(),
+                    provider_retry_at,
                 }
             }
         };
         tx.commit().await.map_err(failed)?;
-        if current.provider == UserProvider::Outlook && !result.already_in_progress {
+        if current.provider.uses_mailbox_framework() && !result.already_in_progress {
             crate::domain::mailbox::progress::log_import_started(link, current.sync_generation);
         }
         Ok(result)
@@ -334,8 +426,13 @@ impl InboxLifecycleRepository for PgMailboxSync {
         // than the inbox's owner. Holding them is the custodian relationship;
         // the owner relationship needs the inbox's account to be the deleted
         // user's own, or already gone with them.
-        let rows=sqlx::query!(r#"SELECT c.link_id AS "link_id!",c.actor_id AS "actor_id!",true AS "is_custodian!" FROM email_mailbox_custodians c WHERE c.fusionauth_user_id = $1
-            UNION SELECT l.id AS link_id,l.macro_id AS actor_id,false AS is_custodian FROM email_links l WHERE l.fusionauth_user_id = $1
+        // Both branches read only providers this binary decodes: one binding
+        // of a newer provider would fail its snapshot and stop the cleanup of
+        // the user's other inboxes.
+        let rows=sqlx::query!(r#"SELECT c.link_id AS "link_id!",c.actor_id AS "actor_id!",true AS "is_custodian!" FROM email_mailbox_custodians c
+                JOIN email_links custodied ON custodied.id = c.link_id AND custodied.provider IN ('GMAIL','OUTLOOK','IMAP')
+                WHERE c.fusionauth_user_id = $1
+            UNION SELECT l.id AS link_id,l.macro_id AS actor_id,false AS is_custodian FROM email_links l WHERE l.fusionauth_user_id = $1 AND l.provider IN ('GMAIL','OUTLOOK','IMAP')
                 AND NOT EXISTS(SELECT 1 FROM promoted_shared_mailboxes p WHERE p.macro_id = l.macro_id)
                 AND NOT EXISTS(SELECT 1 FROM "User" u WHERE u.id = l.macro_id AND u.macro_user_id::text <> lower($1))"#,owner).fetch_all(&self.db).await.map_err(failed)?;
         rows.into_iter()
@@ -357,9 +454,31 @@ impl InboxLifecycleRepository for PgMailboxSync {
             .collect()
     }
     async fn ready_for_delete(&self, link: Uuid) -> Result<bool, InboxLifecycleError> {
-        sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM email_links l WHERE l.id=$1 AND NOT l.is_sync_active
-            AND l.disconnect_requested_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM email_mailbox_lifecycle_outbox o
-                WHERE o.link_id=l.id AND o.payload->>'kind' IN ('cleanup_microsoft_watches','revoke_microsoft_grant'))) AS "ready!""#,link)
+        sqlx::query_scalar!(
+            r#"
+            SELECT
+                EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        email_links l
+                    WHERE
+                        l.id = $1
+                        AND NOT l.is_sync_active
+                        AND l.disconnect_requested_at IS NOT NULL
+                        AND NOT EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                email_mailbox_lifecycle_outbox o
+                            WHERE
+                                o.link_id = l.id
+                                AND (o.payload ->> 'kind' IN ('cleanup_microsoft_watches', 'revoke_microsoft_grant', 'disconnect_imap')
+                                    OR NOT o.payload ->> 'kind' = ANY ($2::text[])))) AS "ready!"
+            "#,
+            link,
+            &UNDERSTOOD_EFFECT_KINDS as &[&str],
+        )
             .fetch_one(&self.db).await.map_err(failed)
     }
     async fn claim_effect(
@@ -368,15 +487,57 @@ impl InboxLifecycleRepository for PgMailboxSync {
     ) -> Result<Option<InboxLifecycleLease>, MailboxError> {
         // Naming both values of the claim index's leading expression lets `available_at <= now()`
         // end the scan. Without it, Postgres before 18 reads every backed-off row on each poll.
-        let row=sqlx::query!(r#"WITH candidate AS (SELECT o.id FROM email_mailbox_lifecycle_outbox o WHERE o.available_at <= now()
-            AND (o.payload->>'kind' = 'gmail_history') IN (false,true)
-            AND (o.lease_until IS NULL OR o.lease_until < now())
-            AND NOT EXISTS (SELECT 1 FROM email_mailbox_lifecycle_outbox prerequisite WHERE prerequisite.link_id=o.link_id
-                AND ((o.payload->>'kind'='revoke_microsoft_grant' AND prerequisite.payload->>'kind'='cleanup_microsoft_watches')
-                    OR (o.payload->>'kind'='delete_mailbox' AND prerequisite.payload->>'kind' IN ('cleanup_microsoft_watches','revoke_microsoft_grant'))))
-            ORDER BY (o.payload->>'kind' = 'gmail_history'),o.available_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED)
-            UPDATE email_mailbox_lifecycle_outbox o SET lease_id = $1,lease_until = now() + interval '3 minutes',attempts = attempts + 1
-            FROM candidate c WHERE o.id = c.id RETURNING o.id,o.link_id,o.payload"#,lease_id).fetch_optional(&self.db).await.map_err(db_error)?;
+        let row=sqlx::query!(
+            r#"
+            WITH candidate AS (
+                SELECT
+                    o.id
+                FROM
+                    email_mailbox_lifecycle_outbox o
+                WHERE
+                    o.available_at <= now()
+                    AND (o.payload ->> 'kind' = 'gmail_history') IN (false, true)
+                    AND (o.lease_until IS NULL
+                        OR o.lease_until < now())
+                    AND o.payload ->> 'kind' = ANY ($2::text[])
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            email_mailbox_lifecycle_outbox prerequisite
+                        WHERE
+                            prerequisite.link_id = o.link_id
+                            AND ((o.payload ->> 'kind' = 'revoke_microsoft_grant'
+                                    AND prerequisite.payload ->> 'kind' = 'cleanup_microsoft_watches')
+                                OR (o.payload ->> 'kind' = 'delete_mailbox'
+                                    AND (prerequisite.payload ->> 'kind' IN ('cleanup_microsoft_watches', 'revoke_microsoft_grant', 'disconnect_imap')
+                                        OR NOT prerequisite.payload ->> 'kind' = ANY ($2::text[])))))
+                ORDER BY
+                    (o.payload ->> 'kind' = 'gmail_history'),
+                    o.available_at,
+                    o.id
+                LIMIT 1
+                FOR UPDATE
+                    OF o SKIP LOCKED
+            )
+            UPDATE
+                email_mailbox_lifecycle_outbox o
+            SET
+                lease_id = $1,
+                lease_until = now() + interval '3 minutes',
+                attempts = attempts + 1
+            FROM
+                candidate c
+            WHERE
+                o.id = c.id
+            RETURNING
+                o.id,
+                o.link_id,
+                o.payload
+            "#,
+            lease_id,
+            &UNDERSTOOD_EFFECT_KINDS as &[&str],
+        ).fetch_optional(&self.db).await.map_err(db_error)?;
         row.map(|row| {
             Ok(InboxLifecycleLease {
                 id: row.id,

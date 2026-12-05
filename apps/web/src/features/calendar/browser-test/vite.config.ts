@@ -5,6 +5,7 @@ import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../scripts/sandboxed-frame-bundle.ts';
 import { shellStubs } from './stub-plugin';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -55,9 +56,6 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
   ],
-  [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
-    'CalendarSettingsDropdown',
-  ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
   ],
@@ -97,6 +95,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     wasm(),
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     solid(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}tsconfig.json`] }),
@@ -120,6 +119,7 @@ export default defineConfig({
       'agenda.html',
       'setup.html',
       'busy-calendars.html',
+      'settings.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

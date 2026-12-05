@@ -34,10 +34,6 @@ pub enum TeamAgentManager {
     ManagedBy(MacroUserIdStr<'static>),
 }
 
-/// Domain of the placeholder address an agent account gets. Agents have no
-/// mailbox; `.invalid` never resolves, so nothing is ever delivered.
-pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
-
 /// Where an agent teammate is, from its computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
@@ -545,6 +541,9 @@ pub enum TeamAgentError {
     /// The agent's mailbox could not be read.
     #[error("the agent's mail is unavailable right now")]
     MailUnavailable(rootcause::Report),
+    /// Another change to a proxy kept winning over an import's.
+    #[error("a proxy kept changing during its import; import the list again")]
+    ImportContended,
     /// Anything else.
     #[error("internal error: {0}")]
     Internal(rootcause::Report),

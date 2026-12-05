@@ -7,17 +7,19 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::models::ProviderMailbox;
 use crate::domain::models::{
     CancelQueued, DueSend, InjectionRisk, MailboxSetup, MessageDirection, ProviderMailboxId,
     ProvisionFailure, QueueUse, QueuedMessage, QueuedSend, Reconciled, SendFailure,
 };
+use crate::domain::ports::MailboxInventory;
 
 mod queued;
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.
 #[derive(Default)]
-struct FakeProvider {
+pub(crate) struct FakeProvider {
     state: Mutex<ProviderState>,
 }
 
@@ -40,11 +42,31 @@ struct ProviderState {
     fail_lists: bool,
     /// Each send or reply takes the next of these, and fails with it, while any are left.
     send_errors: VecDeque<ProviderError>,
+    /// Every mailbox the account holds, as an inventory lists them.
+    inventory: Vec<ProviderMailbox>,
 }
 
 impl FakeProvider {
     fn lock(&self) -> std::sync::MutexGuard<'_, ProviderState> {
         self.state.lock().unwrap()
+    }
+
+    /// A provider whose account holds `inventory`.
+    pub(crate) fn holding(inventory: Vec<ProviderMailbox>) -> Self {
+        let provider = Self::default();
+        provider.lock().inventory = inventory;
+        provider
+    }
+
+    /// The mailboxes deleted so far.
+    pub(crate) fn deleted(&self) -> Vec<ProviderMailboxId> {
+        self.lock().deleted.clone()
+    }
+}
+
+impl MailboxInventory for FakeProvider {
+    async fn mailboxes(&self) -> Result<Vec<ProviderMailbox>, ProviderError> {
+        Ok(self.lock().inventory.clone())
     }
 }
 
@@ -1731,10 +1753,9 @@ async fn a_mail_with_a_text_part_reads_as_that_text() {
     assert_eq!(read.text_body.as_deref(), Some("Lunch at noon?"));
 }
 
-/// A walked HTML-only message opens with its HTML's text, and one whose body
-/// was stored blank is read again rather than kept empty.
+/// A walked HTML-only message opens with its HTML's text.
 #[tokio::test]
-async fn a_walked_html_only_message_opens_with_its_text_and_a_blank_one_is_read_again() {
+async fn a_walked_html_only_message_opens_with_its_text() {
     let service = service();
     let ada = user("macro|ada@agents.macro.invalid");
     service.address(&ada).await.unwrap();
@@ -1755,25 +1776,6 @@ async fn a_walked_html_only_message_opens_with_its_text_and_a_blank_one_is_read_
     };
     service.provider.lock().messages.push(listed.clone());
     service.walk_next().await.unwrap();
-    let blank = IndexedMessage {
-        text_body: Some(String::new()),
-        ..service
-            .repository
-            .indexed_message(&ada, &ProviderMessageId("old-html".to_owned()))
-            .await
-            .unwrap()
-            .unwrap()
-    };
-    service
-        .repository
-        .index_message(
-            &ada,
-            &ProviderMailboxId("inbox-ada-lovelace".to_owned()),
-            &blank,
-            None,
-        )
-        .await
-        .unwrap();
     service.provider.lock().messages = vec![MailMessage {
         html_body: Some("<p>Your code is <b>771204</b></p>".to_owned()),
         ..listed

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
+use agent_mailbox::domain::admin::MailboxAdmin;
 use agent_mailbox::domain::arrivals::MailArrivals;
 use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
 use agent_mailbox::domain::service::AgentMailboxService;
@@ -88,6 +89,27 @@ pub(crate) fn agent_mailboxes(
         BrokerMailEvents::new(broker),
         vendor_mode,
     ))
+}
+
+/// The operator's `mail` commands (the teammates control plane's `mail`
+/// area, `POST /internal/admin/mail`) over this environment's mailboxes and
+/// the provider account.
+pub(crate) type MailAdminSvc = MailboxAdmin<Arc<AgentMailboxSvc>, DeadSimple>;
+
+/// The mail admin over `mailboxes` and its own client of the provider.
+pub(crate) fn mail_admin(
+    config: &Config,
+    mailboxes: Arc<AgentMailboxSvc>,
+) -> anyhow::Result<MailAdminSvc> {
+    let owner = MailboxOwner::of(config.environment);
+    let environment = owner.environment().to_owned();
+    let provider = DeadSimple::new(
+        DeadSimpleApiUrl::new()?.as_str(),
+        ApiKey::new(config.deadsimple_api_key.as_ref().to_owned()),
+        owner,
+    )
+    .context("could not build the deadsimple.email client")?;
+    Ok(MailboxAdmin::new(mailboxes, provider, environment))
 }
 
 /// What a webhook check found, as its span records it.
@@ -234,20 +256,15 @@ pub(crate) fn spawn_relay(
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
-    tracker.spawn(async move {
-        let mut relay = tokio::time::interval(RELAY_EVERY);
-        relay.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tokio::select! {
-                () = cancel.cancelled() => break,
-                _ = relay.tick() => {
-                    if let Err(error) = arrivals.relay().await {
-                        tracing::warn!(error = ?error, "agent mail relay round failed");
-                    }
-                    if let Err(error) = mailboxes.send_due().await {
-                        tracing::warn!(error = ?error, "agent mail queued send round failed");
-                    }
-                }
+    spawn_every(tracker, cancel, RELAY_EVERY, move || {
+        let arrivals = arrivals.clone();
+        let mailboxes = mailboxes.clone();
+        async move {
+            if let Err(error) = arrivals.relay().await {
+                tracing::warn!(error = ?error, "agent mail relay round failed");
+            }
+            if let Err(error) = mailboxes.send_due().await {
+                tracing::warn!(error = ?error, "agent mail queued send round failed");
             }
         }
     });
@@ -263,22 +280,16 @@ pub(crate) fn spawn_walker(
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
-    tracker.spawn(async move {
-        let mut walker = tokio::time::interval(WALK_EVERY);
-        walker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tokio::select! {
-                () = cancel.cancelled() => break,
-                _ = walker.tick() => {
-                    for _ in 0..WALKS_PER_ROUND {
-                        match mailboxes.walk_next().await {
-                            Ok(WalkRound::Walked(outcome)) if outcome != WalkOutcome::Failed => {}
-                            Ok(WalkRound::Walked(_) | WalkRound::NothingDue) => break,
-                            Err(error) => {
-                                tracing::warn!(error = ?error, "could not claim an agent mailbox to walk");
-                                break;
-                            }
-                        }
+    spawn_every(tracker, cancel, WALK_EVERY, move || {
+        let mailboxes = mailboxes.clone();
+        async move {
+            for _ in 0..WALKS_PER_ROUND {
+                match mailboxes.walk_next().await {
+                    Ok(WalkRound::Walked(outcome)) if outcome != WalkOutcome::Failed => {}
+                    Ok(WalkRound::Walked(_) | WalkRound::NothingDue) => break,
+                    Err(error) => {
+                        tracing::warn!(error = ?error, "could not claim an agent mailbox to walk");
+                        break;
                     }
                 }
             }
@@ -295,17 +306,36 @@ pub(crate) fn spawn_reconciler(
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
+    spawn_every(tracker, cancel, RECONCILE_EVERY, move || {
+        let mailboxes = mailboxes.clone();
+        async move {
+            if let Err(error) = mailboxes.reconcile().await {
+                tracing::warn!(error = ?error, "agent mailbox reconcile round failed");
+            }
+        }
+    });
+}
+
+/// Run `round` every `every`, the first now, until `cancel`. A round that
+/// overruns delays the next rather than bunching them; `cancel` waits for a
+/// round in progress. The loop opens no span: a round opens its own where it
+/// needs one.
+fn spawn_every<Round, RoundFuture>(
+    tracker: &TaskTracker,
+    cancel: CancellationToken,
+    every: Duration,
+    mut round: Round,
+) where
+    Round: FnMut() -> RoundFuture + Send + 'static,
+    RoundFuture: Future<Output = ()> + Send,
+{
     tracker.spawn(async move {
-        let mut reconcile = tokio::time::interval(RECONCILE_EVERY);
-        reconcile.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut ticks = tokio::time::interval(every);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 () = cancel.cancelled() => break,
-                _ = reconcile.tick() => {
-                    if let Err(error) = mailboxes.reconcile().await {
-                        tracing::warn!(error = ?error, "agent mailbox reconcile round failed");
-                    }
-                }
+                _ = ticks.tick() => round().await,
             }
         }
     });

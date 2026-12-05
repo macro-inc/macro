@@ -42,8 +42,13 @@ import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
 import { limits, logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
+import {
+  counted,
+  restartPending,
+  wakesBusy,
+} from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
-import { repositoryOf } from './capabilities/heartbeat/live.ts';
+import { repositoryOf, restartPortsOf } from './capabilities/heartbeat/live.ts';
 import {
   nextWakeReporter,
   type ReportNextWake,
@@ -235,6 +240,19 @@ export const assistant = (
       days: base.config.keep.detailDays,
     }),
     restart,
+    // What a restart onto landed code waits for: every wake (a job's run is
+    // one), and a call, whose process outlives a restart but reaches Macro
+    // and its speech through this process's relay. `calls` is made below;
+    // this runs only once it is.
+    busy: [
+      async () => wakesBusy(await steerOn.running.all()),
+      async () => {
+        const joins = await calls.decorations.calls.watcher.ports.joins();
+        return joins.length === 0
+          ? undefined
+          : `${counted(joins.length, 'call')} live`;
+      },
+    ],
   });
   // The one committer of what the library writes to the repository (jobs,
   // digests, each area's records; never the agent's own changes, which it
@@ -330,8 +348,21 @@ export const assistant = (
   const listeningEvents = listeningSources(listening.decorations);
   const mailbox = mailboxContext(base);
   const mcp = mcpContext(base);
-  // Answers to brain migrations are committed under the same git lock.
-  const migrations = migrationsContext(base, repository);
+  // Answers to brain migrations are committed under the same git lock, and
+  // the agent restarts onto them once nothing runs, as onto a landing.
+  const migrations = migrationsContext(
+    base,
+    repository,
+    heartbeat.decorations.heartbeat.restart === undefined
+      ? undefined
+      : restartPending(
+          restartPortsOf({
+            ...base,
+            ...heartbeat.decorations,
+            schedules: scheduled.decorations.schedules,
+          })
+        )
+  );
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const self = selfContext(base);
@@ -419,6 +450,7 @@ export const assistant = (
     screen: screen.decorations.screen,
     skills: skills.decorations.skills,
     credits: creditsTold,
+    own,
   });
   const built = behavior()
     .decorate(base)

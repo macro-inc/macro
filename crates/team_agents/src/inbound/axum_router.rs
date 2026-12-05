@@ -94,7 +94,8 @@ impl IntoResponse for TeamAgentError {
             Self::ComputerUnavailable(_)
             | Self::NoRoom
             | Self::PurchaseConfirming
-            | Self::InviteInProgress => StatusCode::CONFLICT,
+            | Self::InviteInProgress
+            | Self::ImportContended => StatusCode::CONFLICT,
             Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) | Self::MailUnavailable(_) => {
                 StatusCode::BAD_GATEWAY
             }

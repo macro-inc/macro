@@ -1,4 +1,6 @@
 use super::*;
+use crate::domain::own_costs::{TeamAgentOwnCostReads, TeamAgentOwnCosts};
+use crate::domain::owner_time_zone::{OwnerTimeZone, TeamAgentOwnerTimeZoneReads};
 use crate::domain::{
     models::{AgentPortrait, ComputerId, PortraitBackground, PortraitColour, TeamAgents},
     oversight::{
@@ -10,6 +12,10 @@ use crate::domain::{
 };
 use crate::inbound::oversight_router::{
     TeamAgentOversightRouterState, team_agent_oversight_router,
+};
+use crate::inbound::own_costs_router::{TeamAgentOwnCostsRouterState, team_agent_own_costs_router};
+use crate::inbound::owner_time_zone_router::{
+    TeamAgentOwnerTimeZoneRouterState, team_agent_owner_time_zone_router,
 };
 use axum::{
     body::Body,
@@ -827,4 +833,236 @@ async fn an_own_edit_needs_a_team_and_refuses_unknown_fields() {
     assert_eq!(unknown.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+/// Records the acting user of each own-costs read and answers with nothing
+/// spent.
+#[derive(Default)]
+struct OwnCostsReached(std::sync::Mutex<Vec<String>>);
+
+impl TeamAgentOwnCostReads for OwnCostsReached {
+    async fn own_costs(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<TeamAgentOwnCosts, TeamAgentError> {
+        let caller = receipt
+            .acting_user_id()
+            .map(|user| user.as_ref().to_owned())
+            .unwrap_or_default();
+        self.0.lock().unwrap().push(caller);
+        Ok(TeamAgentOwnCosts::ending(
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 4).unwrap(),
+            &[],
+        ))
+    }
+}
+
+/// The own-costs route beside the admins' oversight reads, as the auth
+/// service nests them, so `/me/costs` is never an agent called "me".
+fn own_costs_router(
+    own: Arc<OwnCostsReached>,
+    oversight: Arc<OversightReached>,
+    entity_access_service: FakeEntityAccessService,
+) -> axum::Router {
+    let entity_access_service = Arc::new(entity_access_service);
+    team_agent_own_costs_router(TeamAgentOwnCostsRouterState {
+        service: own,
+        entity_access_service: entity_access_service.clone(),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    })
+    .merge(team_agent_oversight_router(TeamAgentOversightRouterState {
+        service: oversight,
+        entity_access_service,
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    }))
+}
+
+fn own_costs() -> Request<Body> {
+    Request::get("/me/costs")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// An agent reads its own costs as a member of its team: `/me` names no
+/// agent, so the service gets only the caller's receipt.
+#[tokio::test]
+async fn a_team_member_reads_only_its_own_costs() {
+    for role in [TeamRole::Member, TeamRole::Admin, TeamRole::Owner] {
+        let own = Arc::new(OwnCostsReached::default());
+        let oversight = Arc::new(OversightReached::default());
+
+        let response = own_costs_router(
+            own.clone(),
+            oversight.clone(),
+            FakeEntityAccessService::with_membership(USER_ID, role),
+        )
+        .oneshot(own_costs())
+        .await
+        .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{role:?}");
+        let body: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(body["today"]["since"], "2026-12-04", "{role:?}");
+        assert_eq!(body["last30Days"]["modelCostCents"], 0, "{role:?}");
+        assert_eq!(*own.0.lock().unwrap(), vec![USER_ID.to_owned()], "{role:?}");
+        assert_eq!(oversight.0.load(Ordering::SeqCst), 0, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn own_costs_need_a_team_and_a_credential() {
+    let own = Arc::new(OwnCostsReached::default());
+    let oversight = Arc::new(OversightReached::default());
+
+    let without_team = own_costs_router(
+        own.clone(),
+        oversight.clone(),
+        FakeEntityAccessService::default(),
+    )
+    .oneshot(own_costs())
+    .await
+    .unwrap();
+    assert!(without_team.status().is_client_error());
+
+    let anonymous = own_costs_router(
+        own.clone(),
+        oversight,
+        FakeEntityAccessService::with_membership(USER_ID, TeamRole::Member),
+    )
+    .oneshot(Request::get("/me/costs").body(Body::empty()).unwrap())
+    .await
+    .unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    assert!(own.0.lock().unwrap().is_empty());
+}
+
+/// Records the acting user of each owner time zone read and answers with
+/// New York, set in calendar settings.
+#[derive(Default)]
+struct OwnerTimeZoneReached(std::sync::Mutex<Vec<String>>);
+
+impl TeamAgentOwnerTimeZoneReads for OwnerTimeZoneReached {
+    async fn owner_time_zone(
+        &self,
+        receipt: EntityAccessReceipt<MemberTeamRole>,
+    ) -> Result<OwnerTimeZone, TeamAgentError> {
+        let caller = receipt
+            .acting_user_id()
+            .map(|user| user.as_ref().to_owned())
+            .unwrap_or_default();
+        self.0.lock().unwrap().push(caller);
+        Ok(OwnerTimeZone {
+            time_zone: Some(calendar_events::domain::time_zone::ResolvedTimeZone {
+                time_zone: chrono_tz::Tz::America__New_York,
+                source: calendar_events::domain::time_zone::TimeZoneSource::Setting,
+            }),
+        })
+    }
+}
+
+/// The owner time zone route beside the admins' oversight reads, as the
+/// auth service nests them, so `/me/owner_time_zone` is never an agent
+/// called "me".
+fn owner_time_zone_router(
+    reads: Arc<OwnerTimeZoneReached>,
+    oversight: Arc<OversightReached>,
+    entity_access_service: FakeEntityAccessService,
+) -> axum::Router {
+    let entity_access_service = Arc::new(entity_access_service);
+    team_agent_owner_time_zone_router(TeamAgentOwnerTimeZoneRouterState {
+        service: reads,
+        entity_access_service: entity_access_service.clone(),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    })
+    .merge(team_agent_oversight_router(TeamAgentOversightRouterState {
+        service: oversight,
+        entity_access_service,
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    }))
+}
+
+fn owner_time_zone() -> Request<Body> {
+    Request::get("/me/owner_time_zone")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// An agent reads its owner's zone as a member of its team: `/me` names no
+/// agent, so the service gets only the caller's receipt.
+#[tokio::test]
+async fn a_team_member_reads_its_owners_time_zone() {
+    for role in [TeamRole::Member, TeamRole::Admin, TeamRole::Owner] {
+        let reads = Arc::new(OwnerTimeZoneReached::default());
+        let oversight = Arc::new(OversightReached::default());
+
+        let response = owner_time_zone_router(
+            reads.clone(),
+            oversight.clone(),
+            FakeEntityAccessService::with_membership(USER_ID, role),
+        )
+        .oneshot(owner_time_zone())
+        .await
+        .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{role:?}");
+        let body: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "timeZone": { "timeZone": "America/New_York", "source": "setting" }
+            }),
+            "{role:?}"
+        );
+        assert_eq!(
+            *reads.0.lock().unwrap(),
+            vec![USER_ID.to_owned()],
+            "{role:?}"
+        );
+        assert_eq!(oversight.0.load(Ordering::SeqCst), 0, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_owners_time_zone_needs_a_team_and_a_credential() {
+    let reads = Arc::new(OwnerTimeZoneReached::default());
+    let oversight = Arc::new(OversightReached::default());
+
+    let without_team = owner_time_zone_router(
+        reads.clone(),
+        oversight.clone(),
+        FakeEntityAccessService::default(),
+    )
+    .oneshot(owner_time_zone())
+    .await
+    .unwrap();
+    assert!(without_team.status().is_client_error());
+
+    let anonymous = owner_time_zone_router(
+        reads.clone(),
+        oversight,
+        FakeEntityAccessService::with_membership(USER_ID, TeamRole::Member),
+    )
+    .oneshot(
+        Request::get("/me/owner_time_zone")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    assert!(reads.0.lock().unwrap().is_empty());
 }

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                EXISTS (\n                    SELECT 1 FROM imap_message_locations\n                    WHERE link_id = $1 AND folder_id = $2 AND uid_validity = $3\n                        AND vanished_at IS NULL\n                        AND (unreadable_reason IS NOT NULL OR needs_refresh)\n                        AND (needs_refresh OR unreadable_reason = 'pending')\n                ) AS \"soon!\",\n                EXISTS (\n                    SELECT 1 FROM imap_message_locations\n                    WHERE link_id = $1 AND folder_id = $2 AND uid_validity = $3\n                        AND vanished_at IS NULL\n                        AND (unreadable_reason IS NOT NULL OR needs_refresh)\n                        AND unreadable_reason <> 'pending'\n                ) AS \"unreadable!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "soon!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "unreadable!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "3e0ad7f7882d39a8e21cc7d78e29b0991bbacd9212fe3d9beedf9e32a1736dbb"
+}
