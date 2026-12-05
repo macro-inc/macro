@@ -18,7 +18,7 @@ import { updateEntitySharePolicy } from '@queries/storage/entity-mutations';
 import { updateFormSharePermissions } from '@queries/storage/forms';
 import type { ShareEntity } from '@service-storage/generated/schemas/shareEntity';
 import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
-import { useQueries, useQuery } from '@tanstack/solid-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/solid-query';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
 import {
@@ -308,7 +308,11 @@ export function useChannelLabels(
   const ids = createMemo(() => [...channelIds()].sort(), [], {
     equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
   });
-  const names = useQuery(() => shareChannelNamesQueryOptions(ids()));
+  // Removing a channel changes the ids; keep the names shown while the rest load.
+  const names = useQuery(() => ({
+    ...shareChannelNamesQueryOptions(ids()),
+    placeholderData: keepPreviousData,
+  }));
   return createMemo(() => {
     const previews = names.isSuccess ? names.data.previews : [];
     return new Map(

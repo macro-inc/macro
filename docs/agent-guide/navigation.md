@@ -2450,6 +2450,25 @@ drawer has no Cancel or Close: dismissing it cancels, or finishes after a
 partial share. Its title-row button reads Retry while something can be retried
 and Done once nothing can.
 
+Below the share form, a `Current access` card (a section further down the
+drawer on phones) shows who already has the selected items you own and takes
+access away from all of them at once. `People with access` lists every channel,
+group, or person granted access directly, most widely shared first, each with
+`All N items` or `X of N items`, its level (`Mixed access` when it differs),
+and Remove, which removes that recipient from every selected item that has it.
+`General access` shows link sharing (`Off on all 3 items`, `Anyone with the
+link · 2 of 3 items`) and team access, each with a Turn off button while any
+item has it on, then `Restrict to only you`: `Restrict access` asks to confirm
+(`Keep access` or `Restrict N items`), then removes everyone and turns off link
+and team sharing. Items you don't own, and items whose access could not be
+read, are named in a note and left out of every count and change. A change
+ends in one line such as `Removed general from 2 items.`, or names the items
+it could not change with `Try again`, which repeats only those. The writes are
+the ones an item's own Share dialog makes, so that dialog shows the change at
+once. After any change, Cancel reads Close, and closing clears the selection.
+On short windows the card scrolls inside itself. Removing access is real; use
+items you created for the check.
+
 Email snoozing uses a command menu with quick or typed times, **If no reply** /
 **Regardless**, and **Remove reminder**. Saving waits for confirmation and shows
 retry errors inline. See [Email reminders](reminders.md).

@@ -1,8 +1,11 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { ShareCard } from '@core/component/TopBar/ShareDialogFrame';
+import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
+import { isMobile } from '@core/mobile/isMobile';
 import UserCircle from '@icon/system/regular/user-circle.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import { Button } from '@ui';
+import { Button, cn } from '@ui';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import type {
@@ -47,6 +50,7 @@ export function BulkAccess(props: {
   onRetry: () => void;
 }) {
   const [confirming, setConfirming] = createSignal(false);
+  const [scrollRef, setScrollRef] = createSignal<HTMLElement>();
   const applying = () => props.status.t === 'applying';
   const disabled = () => props.locked || applying();
   const total = () => props.summary.total;
@@ -65,143 +69,158 @@ export function BulkAccess(props: {
         <h3 class="min-w-0 truncate text-sm font-medium">Current access</h3>
       }
     >
-      <section
-        aria-label="Current access"
-        class="grid gap-4 overflow-y-auto scrollbar-hidden p-4 text-sm text-ink"
-      >
-        <AccessNotices summary={props.summary} />
+      <div class="relative">
+        <ScrollIndicators scrollRef={scrollRef} noBorderStart noBorderEnd />
+        <CustomScrollbar scrollContainer={scrollRef} />
+        {/* Below the share card, the dialog doesn't scroll: this card does,
+            within what is left of the window. The drawer scrolls itself. */}
+        <section
+          ref={setScrollRef}
+          aria-label="Current access"
+          class={cn(
+            'grid gap-4 overflow-y-auto scrollbar-hidden p-4 text-sm text-ink',
+            !isMobile() && 'max-h-[max(12rem,calc(100dvh-32rem))]'
+          )}
+        >
+          <AccessNotices summary={props.summary} />
 
-        <div class="grid gap-3">
-          <h4 class="text-xs font-medium text-ink-muted">People with access</h4>
-          <Switch>
-            <Match when={props.summary.loading}>
-              <AccessSkeleton />
-            </Match>
-            <Match when={props.summary.recipients.length > 0}>
-              <ul class="grid gap-3" aria-label="People with access">
-                <For each={props.summary.recipients}>
-                  {(summary) => (
-                    <RecipientRow
-                      summary={summary}
-                      total={total()}
-                      label={props.recipientLabel(summary.recipient)}
-                      name={props.recipientName(summary.recipient)}
-                      disabled={disabled()}
-                      onRemove={() =>
-                        run({ t: 'remove', recipient: summary.recipient })
-                      }
-                    />
-                  )}
-                </For>
-              </ul>
-            </Match>
-            <Match when={props.summary.loaded > 0}>
-              <p class="text-ink-muted">
-                No one else has been added to these items.
-              </p>
-            </Match>
-          </Switch>
-        </div>
+          <div class="grid gap-3">
+            <h4 class="text-xs font-medium text-ink-muted">
+              People with access
+            </h4>
+            <Switch>
+              <Match when={props.summary.loading}>
+                <AccessSkeleton />
+              </Match>
+              <Match when={props.summary.recipients.length > 0}>
+                <ul class="grid gap-3" aria-label="People with access">
+                  <For each={props.summary.recipients}>
+                    {(summary) => (
+                      <RecipientRow
+                        summary={summary}
+                        total={total()}
+                        label={props.recipientLabel(summary.recipient)}
+                        name={props.recipientName(summary.recipient)}
+                        disabled={disabled()}
+                        onRemove={(name) =>
+                          run({
+                            t: 'remove',
+                            recipient: summary.recipient,
+                            name,
+                          })
+                        }
+                      />
+                    )}
+                  </For>
+                </ul>
+              </Match>
+              <Match when={props.summary.loaded > 0}>
+                <p class="text-ink-muted">
+                  No one else has been added to these items.
+                </p>
+              </Match>
+            </Switch>
+          </div>
 
-        <Show when={!props.summary.loading && hasGeneral()}>
-          <div class="grid gap-3 border-t border-edge-muted pt-4">
-            <h4 class="text-xs font-medium text-ink-muted">General access</h4>
-            <Show when={props.summary.link.applicable > 0}>
-              <SettingRow
-                title="Link sharing"
-                state={linkState(props.summary)}
-                action={
-                  <Show when={props.summary.link.on.length > 0}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={disabled()}
-                      onClick={() => run({ t: 'link-off' })}
-                    >
-                      Turn off link sharing
-                    </Button>
-                  </Show>
-                }
-              />
-            </Show>
-            <Show when={props.summary.team.applicable > 0}>
-              <SettingRow
-                title="Team access"
-                state={teamState(props.summary)}
-                action={
-                  <Show when={props.summary.team.on.length > 0}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={disabled()}
-                      onClick={() => run({ t: 'team-off' })}
-                    >
-                      Turn off team access
-                    </Button>
-                  </Show>
-                }
-              />
-            </Show>
-            <Show when={props.summary.shared.length > 0}>
-              <Show
-                when={confirming()}
-                fallback={
-                  <SettingRow
-                    title="Restrict to only you"
-                    state="Remove everyone above and turn off link and team sharing."
-                    action={
+          <Show when={!props.summary.loading && hasGeneral()}>
+            <div class="grid gap-3 border-t border-edge-muted pt-4">
+              <h4 class="text-xs font-medium text-ink-muted">General access</h4>
+              <Show when={props.summary.link.applicable > 0}>
+                <SettingRow
+                  title="Link sharing"
+                  state={linkState(props.summary)}
+                  action={
+                    <Show when={props.summary.link.on.length > 0}>
                       <Button
                         variant="secondary"
                         size="sm"
                         disabled={disabled()}
-                        onClick={() => setConfirming(true)}
+                        onClick={() => run({ t: 'link-off' })}
                       >
-                        Restrict access
+                        Turn off link sharing
                       </Button>
-                    }
-                  />
-                }
-              >
-                <div
-                  role="group"
-                  aria-label="Confirm restricting access"
-                  class="grid gap-2 rounded-xl border border-edge-muted p-3"
-                >
-                  <p>
-                    Restrict {itemCount(props.summary.shared.length)} to only
-                    you? Everyone listed above loses access, and link and team
-                    sharing turn off.
-                  </p>
-                  <div class="flex justify-end gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setConfirming(false)}
-                    >
-                      Keep access
-                    </Button>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={disabled()}
-                      onClick={() => run({ t: 'restrict' })}
-                    >
-                      Restrict {itemCount(props.summary.shared.length)}
-                    </Button>
-                  </div>
-                </div>
+                    </Show>
+                  }
+                />
               </Show>
-            </Show>
-          </div>
-        </Show>
+              <Show when={props.summary.team.applicable > 0}>
+                <SettingRow
+                  title="Team access"
+                  state={teamState(props.summary)}
+                  action={
+                    <Show when={props.summary.team.on.length > 0}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={disabled()}
+                        onClick={() => run({ t: 'team-off' })}
+                      >
+                        Turn off team access
+                      </Button>
+                    </Show>
+                  }
+                />
+              </Show>
+              <Show when={props.summary.shared.length > 0}>
+                <Show
+                  when={confirming()}
+                  fallback={
+                    <SettingRow
+                      title="Restrict to only you"
+                      state="Remove everyone above and turn off link and team sharing."
+                      action={
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={disabled()}
+                          onClick={() => setConfirming(true)}
+                        >
+                          Restrict access
+                        </Button>
+                      }
+                    />
+                  }
+                >
+                  <div
+                    role="group"
+                    aria-label="Confirm restricting access"
+                    class="grid gap-2 rounded-xl border border-edge-muted p-3"
+                  >
+                    <p>
+                      Restrict {itemCount(props.summary.shared.length)} to only
+                      you? Everyone listed above loses access, and link and team
+                      sharing turn off.
+                    </p>
+                    <div class="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConfirming(false)}
+                      >
+                        Keep access
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={disabled()}
+                        onClick={() => run({ t: 'restrict' })}
+                      >
+                        Restrict {itemCount(props.summary.shared.length)}
+                      </Button>
+                    </div>
+                  </div>
+                </Show>
+              </Show>
+            </div>
+          </Show>
 
-        <AccessStatus
-          status={props.status}
-          recipientName={props.recipientName}
-          onRetry={props.onRetry}
-          disabled={disabled()}
-        />
-      </section>
+          <AccessStatus
+            status={props.status}
+            onRetry={props.onRetry}
+            disabled={disabled()}
+          />
+        </section>
+      </div>
     </ShareCard>
   );
 }
@@ -230,7 +249,7 @@ function RecipientRow(props: {
   label: JSX.Element;
   name: string;
   disabled: boolean;
-  onRemove: () => void;
+  onRemove: (name: string) => void;
 }) {
   const count = () => props.summary.items.length;
   return (
@@ -250,7 +269,7 @@ function RecipientRow(props: {
           size="sm"
           disabled={props.disabled}
           aria-label={`Remove ${props.name} from ${itemCount(count())}`}
-          onClick={() => props.onRemove()}
+          onClick={() => props.onRemove(props.name)}
         >
           Remove
         </Button>
@@ -301,7 +320,6 @@ function AccessNotices(props: { summary: AccessSummary }) {
 
 function AccessStatus(props: {
   status: BulkAccessStatus;
-  recipientName: (recipient: Recipient) => string;
   onRetry: () => void;
   disabled: boolean;
 }) {
@@ -317,7 +335,7 @@ function AccessStatus(props: {
             <p
               class={outcome.failed.length > 0 ? 'text-ink' : 'text-ink-muted'}
             >
-              {outcomeText(outcome, props.recipientName)}
+              {outcomeText(outcome)}
             </p>
             <Show when={outcome.failed.length > 0}>
               <Button
@@ -375,18 +393,11 @@ function coverage(count: number, of: number): string {
   return `${count} of ${of} items`;
 }
 
-function outcomeText(
-  outcome: AccessOutcome,
-  recipientName: (recipient: Recipient) => string
-): string {
+function outcomeText(outcome: AccessOutcome): string {
   const changed = itemCount(outcome.changed.length);
   if (outcome.failed.length === 0) {
     return match(outcome.action)
-      .with(
-        { t: 'remove' },
-        ({ recipient }) =>
-          `Removed ${recipientName(recipient)} from ${changed}.`
-      )
+      .with({ t: 'remove' }, ({ name }) => `Removed ${name} from ${changed}.`)
       .with({ t: 'link-off' }, () => `Turned off link sharing on ${changed}.`)
       .with({ t: 'team-off' }, () => `Turned off team access on ${changed}.`)
       .with({ t: 'restrict' }, () => `Restricted ${changed} to only you.`)

@@ -244,6 +244,7 @@ describe('planAccessChange', () => {
       planAccessChange(items, {
         t: 'remove',
         recipient: { t: 'channel', id: 'c2' },
+        name: 'c2',
       })
     ).toEqual([
       {
@@ -269,6 +270,7 @@ describe('planAccessChange', () => {
     const [change, ...rest] = planAccessChange(items, {
       t: 'remove',
       recipient: { t: 'person', id: 'macro|guest@example.com' },
+      name: 'Guest',
     });
 
     expect(rest).toEqual([]);
@@ -323,6 +325,7 @@ describe('summarizeAccessChange', () => {
   const action = {
     t: 'remove',
     recipient: { t: 'channel', id: 'c1' },
+    name: 'c1',
   } as const;
 
   it('separates the items that changed from those that failed', () => {

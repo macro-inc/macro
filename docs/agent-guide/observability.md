@@ -175,6 +175,16 @@ and its target are marked failed; the root is marked failed when a recipient's
 work throws. Never add item names, message text, or recipient emails to these
 spans.
 
+The `Current access` card's Remove, Turn off, `Restrict N items`, and
+`Try again` each make one `share.bulk_access` trace, found by
+`{ name="share.bulk_access" && span.entity.ids = "<item id>" }`:
+
+| Span | What it measures |
+| --- | --- |
+| `share.bulk_access` | One change across the selected items. Records `share.action` (`remove`, `link-off`, `team-off`, `restrict`), `entity.ids`, `share.items`, `share.retry`, `share.changed`, and `share.failed`. |
+| `share.bulk_access.item` | One item's writes: one policy request for its channels, link, and team access (an `entity.update_share_policy` span for documents, folders, chats, email threads, and calls) and one grant request per person. Records `entity.id`, `entity.type`, `share.channels`, `share.people`, `share.link_off`, and `share.team_off`; marked failed with the error kind. |
+| `share.bulk_access.refresh` | Reading the changed items' access again, so the card and each item's Share dialog show the result. |
+
 With bearer-token auth, each request waits for a token first and lands in a
 separate trace. Match those by `channel.id` in `/messages/channel/<channel.id>`,
 the item id in the grant path, and time.

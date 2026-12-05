@@ -264,7 +264,12 @@ export function summarizeAccess(items: readonly AccessItem[]): AccessSummary {
 }
 
 export type AccessAction =
-  | { readonly t: 'remove'; readonly recipient: Recipient }
+  | {
+      readonly t: 'remove';
+      readonly recipient: Recipient;
+      /** Its name as shown when removed: the names read afterwards no longer include it. */
+      readonly name: string;
+    }
   | { readonly t: 'link-off' }
   | { readonly t: 'team-off' }
   /** Removes every recipient and turns off link and team sharing. */

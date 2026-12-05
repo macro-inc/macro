@@ -235,7 +235,7 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
                   class="text-ink-extra-muted"
                   onClick={dismiss}
                 >
-                  {report() ? 'Close' : 'Cancel'}
+                  {report() || props.accessChanged?.() ? 'Close' : 'Cancel'}
                 </Button>
                 <Button
                   variant="primary"
