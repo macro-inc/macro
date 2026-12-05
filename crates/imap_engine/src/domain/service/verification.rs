@@ -37,6 +37,10 @@ impl VerificationScopeKey {
         self.digest(b"imap-verification-owner:", owner.as_bytes())
     }
 
+    fn discovery_scope(&self, owner: &str) -> Result<String, Error> {
+        self.digest(b"imap-discovery-owner:", owner.as_bytes())
+    }
+
     fn login_scope(&self, host: &str, username: &str) -> Result<String, Error> {
         // Tuple encoding preserves exact usernames without delimiter ambiguity.
         let input = serde_json::to_vec(&(host.to_ascii_lowercase(), username))
@@ -63,6 +67,15 @@ pub(crate) fn scopes(
     scopes.sort_by(|a, b| a.0.cmp(&b.0));
     scopes.dedup_by(|a, b| a.0 == b.0);
     Ok(scopes)
+}
+
+/// Any domain can be typed, so each owner gets a bounded discovery budget
+/// in the same windows as verification.
+pub(crate) fn discovery_scope(
+    owner: &str,
+    key: &VerificationScopeKey,
+) -> Result<(String, i32), Error> {
+    Ok((key.discovery_scope(owner)?, 30))
 }
 
 #[cfg(test)]

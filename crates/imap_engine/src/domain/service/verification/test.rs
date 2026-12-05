@@ -113,3 +113,14 @@ fn stored_owner_scope_cannot_be_reconstructed_from_an_email_dictionary() {
     let reversible = format!("{:x}", Sha256::digest("owner:macro|owner@example.net"));
     assert!(!admitted.iter().any(|(scope, _)| scope == &reversible));
 }
+
+#[test]
+fn discovery_has_its_own_bounded_window_per_owner() {
+    let key = VerificationScopeKey::derive("synthetic-test-auth-key").unwrap();
+    let (owner, limit) = discovery_scope("owner", &key).unwrap();
+    assert_eq!(limit, 30);
+    assert_ne!(owner, discovery_scope("other", &key).unwrap().0);
+    let verification = scopes(&request("owner", "mailbox@example.net"), &key).unwrap();
+    assert!(!verification.iter().any(|(scope, _)| scope == &owner));
+    assert!(!owner.contains("owner"));
+}
