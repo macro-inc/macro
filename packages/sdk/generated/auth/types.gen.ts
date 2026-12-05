@@ -2044,11 +2044,11 @@ export type PurchaseBody = {
 };
 
 /**
- * Why a purchase was refused, as a stable code the buy and add-agent dialogs
- * show their own way. One vocabulary for `/team/computers` and
- * `/team_agents`.
+ * Why a computer's purchase or release was refused, as a stable code the
+ * buy, add-agent and remove-agent paths handle their own way. One
+ * vocabulary for `/team/computers` and `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress' | 'computer_busy';
 
 /**
  * Where a purchase stands when its request returns.

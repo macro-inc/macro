@@ -43,6 +43,7 @@ teammates_admin --env dev status
   | 8 | a service it needs is down |
   | 9 | area not built yet |
   | 10 | not confirmed |
+  | 11 | something holds it for now (a runtime update holds the computer): retry shortly |
 
 ## Areas
 
@@ -209,6 +210,8 @@ dry run: nothing changed; removing would release agent a7014d28…: computer 01a
 - `remove` asks you to type the id again.
 - It is refused (exit 5) if the teammate's status or computer changed since
   `show`: read it again.
+- It exits 11 (`busy`) while a runtime update or its recovery holds the
+  computer. Nothing was removed; run it again in a few minutes.
 - Running it again finishes a removal that stopped part way.
 
 **Recreate.** The harness sends the owner's own Members invite as the owner.
