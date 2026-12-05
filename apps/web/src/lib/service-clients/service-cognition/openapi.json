@@ -4125,7 +4125,9 @@
           "email_focus",
           "web_search",
           "message_translation",
-          "non_billable_agent_session"
+          "non_billable_agent_session",
+          "email_draft_reply",
+          "email_draft_reply_free"
         ]
       },
       "AssistantMessagePart": {
