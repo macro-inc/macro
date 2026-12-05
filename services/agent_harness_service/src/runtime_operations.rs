@@ -4,8 +4,9 @@
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
-//! computer operator. Internal callers only, so the operator needs neither
-//! database nor AWS access.
+//! computer operator. The control plane's `mail` area is forwarded to
+//! email_service, which holds the mail provider key. Internal callers only,
+//! so the operator needs neither database nor AWS access.
 
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use teammates_control::domain::ControlPlane;
 use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
 use teammates_control::outbound::PgAdminAudit;
+use teammates_control::outbound::mail::EmailServiceMail;
 
 use crate::agent_removals::AuthAgentRemovals;
 use crate::browser_proxies::BrowserProxies;
@@ -76,7 +78,11 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
                 .map_err(|report| anyhow::anyhow!("{report}"))?,
                 pool: proxies,
                 operations: operator.clone(),
-            }),
+            })
+            .with_mail(EmailServiceMail::new(
+                EmailServiceUrl::new()?.as_str(),
+                &config.internal_api_key,
+            )?),
         ),
         operator_key: OperatorKey::new(config.teammates_operator_key.as_ref().to_owned()),
     });

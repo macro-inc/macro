@@ -1,9 +1,8 @@
 //! `teammates_admin`: the one operator CLI for agent teammates:
 //! `teammates_admin --env <local|dev|prod> <area> <verb>`. Every area but
-//! `mail` and `channels` is a thin client of the control plane's one
-//! endpoint. Output is a table, or JSON with `--json`; the exit code says
-//! how a run ended ([`cli::Exit`]). See `AGENTS.md` for the rules every
-//! subcommand keeps.
+//! `channels` is a thin client of the control plane's one endpoint. Output
+//! is a table, or JSON with `--json`; the exit code says how a run ended
+//! ([`cli::Exit`]). See `AGENTS.md` for the rules every subcommand keeps.
 
 //! Without the `operator` feature it is only `guest serve`.
 
@@ -24,7 +23,7 @@ mod guest;
 mod harness;
 #[cfg(feature = "operator")]
 mod hosts;
-#[cfg(feature = "mail")]
+#[cfg(feature = "operator")]
 mod mail;
 #[cfg(feature = "operator")]
 mod proxies;
@@ -89,9 +88,8 @@ enum OperatorCommand {
     #[command(subcommand)]
     Runtime(runtime::RuntimeCommandLine),
     /// Agent teammates' mailboxes at the mail provider.
-    #[cfg(feature = "mail")]
     #[command(subcommand)]
-    Mail(mail::MailCommand),
+    Mail(mail::MailCommandLine),
     /// Teammate runtime release channels.
     #[command(subcommand)]
     Channels(channels::ChannelCommand),
@@ -130,8 +128,7 @@ async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> Exit
         OperatorCommand::Computers(command) => computers::run(command, context).await,
         OperatorCommand::Proxies(command) => proxies::run(command, context).await,
         OperatorCommand::Runtime(command) => runtime::run(command, context).await,
-        #[cfg(feature = "mail")]
-        OperatorCommand::Mail(command) => mail::run(command, context.env).await.map_err(Into::into),
+        OperatorCommand::Mail(command) => mail::run(command, context).await,
         OperatorCommand::Channels(command) => channels::run(command, context.env)
             .await
             .map_err(Into::into),
