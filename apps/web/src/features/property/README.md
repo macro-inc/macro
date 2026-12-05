@@ -229,10 +229,14 @@ property with that name already exists" or "Duplicate values not allowed".
 ## Assignee selection
 
 The system Assignees property uses the existing selected-first ordering at opening
-with the viewer, available agents and the current team roster. The viewer is listed
-once, also without a team, whose roster is empty. Row positions stay stable while
-selecting. Search uses these options without contact discovery; preserve the
-existing Add/Change property and command-menu search placeholders.
+with the viewer, current team roster, outside people and available agents. The
+viewer is listed once, also without a team, whose roster is empty. The Outside
+your team section offers people who can open the edited task or project, followed
+by up to eight recently selected outsiders stored per user on this device.
+Composers and bulk editors offer only recents. Row positions stay stable while
+selecting; a later refresh or recent pick appears on the next opening. Search
+ranks all options together and a whole email address can discover one account;
+preserve the existing Add/Change property and command-menu search placeholders.
 Initially selected outsiders remain visible and removable, including references
 absent from contacts. They stay searchable for re-adding while the record remains
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
@@ -244,9 +248,11 @@ people properties keep their existing pool.
 The property-aware wrapper in `editors/popover/EntityEditor.tsx` owns roster
 scope, outsider retention, and roster-status UI. Keep that policy out of
 `PropertyEntitySelector`; its empty-state content remains generic. Reuse existing
-picker ordering rather than adding Assignee-specific priority APIs. The command-menu
+picker ordering, with section boundaries composed by `assignee-options.ts`. The command-menu
 composer/bulk editor lives in `editor/entity-property-editor.tsx`; both editor compositions share
 `editors/selectors/scoped-user-options.ts`.
+The backend-free `browser-test/outside-assignee.browser.e2e.ts` covers typed
+addresses, sharing, server suggestions, selection and device recents after reload.
 
 `PropertyEntitySelector` handles keyboard navigation on its search input, before
 an enclosing dropdown consumes the event. Do not move that handler to `document`:

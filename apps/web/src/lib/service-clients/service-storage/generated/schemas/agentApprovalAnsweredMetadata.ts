@@ -7,7 +7,7 @@
 import type { AgentApprovalOutcome } from './agentApprovalOutcome';
 
 /**
- * Metadata for [`AgentApprovalTopicEvent::Answered`].
+ * Public body of `agent_approvals.request.answered`.
  */
 export interface AgentApprovalAnsweredMetadata {
   /** The answered request. */

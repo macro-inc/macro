@@ -10,8 +10,8 @@ use std::{
 use channels::domain::{
     dm::{EnsureDms, EnsureDmsSummary},
     models::{
-        AttachmentEntityReference, ChannelAttachmentType, ChannelParticipant, ChannelType,
-        CreateChannelRequest, CreateChannelResponse, Sender,
+        AttachmentEntityReference, ChannelAttachmentType, ChannelParticipant, CreateChannelRequest,
+        CreateChannelResponse, CreateChannelType, Sender,
     },
     ports::{ChannelAttachmentsPage, ChannelMessagesErr, ChannelMutationErr, ChannelService},
 };
@@ -3535,7 +3535,7 @@ async fn create_team_creates_default_team_channel() {
     );
     assert_eq!(call.actor_org_id, None);
     assert_eq!(call.request.name.as_deref(), Some("Persisted Team Name"));
-    assert_eq!(call.request.channel_type, ChannelType::Team);
+    assert_eq!(call.request.channel_type, CreateChannelType::Team);
     assert_eq!(call.request.team_id, Some(team_id));
     assert!(call.request.auto_join_team);
     assert_eq!(

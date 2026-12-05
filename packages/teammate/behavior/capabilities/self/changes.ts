@@ -58,7 +58,7 @@ const ago = (now: Temporal.Instant, at: string): number =>
 /** Why a change to `target` can't be made now, if a rate limit says so. */
 export const rateRefusal = (
   target: string,
-  changes: readonly SelfChange[],
+  changes: readonly Pick<SelfChange, 'at' | 'target' | 'outcome'>[],
   now: Temporal.Instant
 ): string | undefined => {
   const reverted = changes.find(

@@ -20,29 +20,25 @@ document_storage_service.
    `macro.agent_approvals` by DSS every 2 s; the activity consumer turns
    `created` into an `AgentRequested` row in the channel's timeline.
 3. `POST /agent-requests/approvals/{id}/approve|decline` (session): only addressed people still
-   in the channel; commits the answer and its `answered` event, which the
-   webhook stream delivers to the asking agent only.
+   in the channel; commits the answer and its `answered` event, delivered to
+   the asking agent only (`agent_approval_events::events`).
 4. `POST /agent-approvals/agent/requests/{id}/use {danger}`: spends an approved, unexpired,
    unused approval for the same danger, once (`used_at`); anything else is a
    typed 409.
 
-## Start here
-
-- `src/domain/service.rs`: every policy decision.
-- `src/domain/models.rs`: wire shapes, lifetimes and limits.
-- `src/outbound/postgres.rs`: the atomic open, answer and use statements.
+Start at `src/domain/service.rs` (every policy decision); the atomic open,
+answer and use statements are in `src/outbound/postgres.rs`.
 
 ## Scope
 
 - Owns: approval requests, answers, single use, and their outbox.
 - Not here: event models → `crates/agent_approval_events`; the channel card
   row → `crates/channels` (`ingest_agent_approval_event`); agent wake-up →
-  `crates/webhook`; agent admission → `crates/team_agents`.
+  `crates/event_stream` and `crates/webhook`; agent admission → `crates/team_agents`.
 
 ## Checks
 
-- `cargo test -p agent_approvals` (the postgres tests need a live database,
-  `SQLX_OFFLINE` unset).
+- `cargo test -p agent_approvals` (postgres tests need a live database).
 
 ## Gotchas
 

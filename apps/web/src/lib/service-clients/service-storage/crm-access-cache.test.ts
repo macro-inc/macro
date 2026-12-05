@@ -174,6 +174,29 @@ it('uses one proof for a scripted inbox, thread, draft and realtime session', as
   expect(mocks.retire).not.toHaveBeenCalled();
 });
 
+it('keeps active read generations across repeated cache transport failures', async () => {
+  const host = await boot(`${TEAM}:allowed`);
+  const generation = cacheSessionGeneration.capture();
+  mocks.retire.mockClear();
+  mocks.cancel.mockClear();
+
+  for (let restart = 0; restart < 3; restart++) {
+    installCrmCacheHost(undefined);
+    await crmAccessAuthority.refresh();
+    expect(crmAccessAuthority.state()).toBe('allowed');
+    expect(cacheSessionGeneration.isCurrent(generation)).toBe(true);
+
+    installCrmCacheHost(host);
+    await crmAccessAuthority.refresh();
+    expect(cacheSessionGeneration.isCurrent(generation)).toBe(true);
+  }
+
+  // Retiring identity would unmount every authenticated route, even though
+  // neither the account nor the permission proof changed with the transport.
+  expect(mocks.retire).not.toHaveBeenCalled();
+  expect(mocks.cancel).not.toHaveBeenCalled();
+});
+
 it('refetches only after the latest overlapping retirement finishes', async () => {
   const host = await boot();
   mocks.refetch.mockClear();

@@ -7,6 +7,9 @@
 #[cfg(test)]
 mod test;
 
+/// Who receives these events outside Macro, and in what shape.
+pub mod events;
+
 use chrono::{DateTime, Utc};
 use macro_event_broker::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroAgentApprovalsTopic;
@@ -138,10 +141,11 @@ pub struct AgentApprovalAnsweredMetadata {
     pub status: AgentApprovalOutcome,
 }
 
-/// Events that can be published to [`MacroAgentApprovalsTopic`].
+/// Events that can be published to [`MacroAgentApprovalsTopic`]. Its public
+/// projection, without the answer's routing recipient, is
+/// [`events::AgentApprovalPublicEvent`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event_type", content = "metadata")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum AgentApprovalTopicEvent {
     /// An agent asked the people in a channel to approve an action.
     #[serde(rename = "agent_approvals.request.created")]

@@ -771,6 +771,9 @@ where
         let subscriptions = ctx.data::<AgentSessionActivitySubscriptions>()?.clone();
         let record_access = Arc::<EAS>::from_ref(ctx.data::<St>()?);
         let activity_viewer = user_id.clone();
+        let activity_properties = ctx
+            .data::<Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>>()?
+            .clone();
         let mut receiver = subscriptions.subscribe();
         Ok(async_stream::stream! {
             let mut ownership = HashMap::new();
@@ -800,7 +803,7 @@ where
                             }
                         };
                         if belongs {
-                            match graphql_activity::record_visible(record_access.as_ref(), &activity_viewer, &record).await {
+                            match graphql_activity::record_visible(record_access.as_ref(), activity_properties.as_ref(), &activity_viewer, &record).await {
                                 Ok(true) => {},
                                 Ok(false) => continue,
                                 Err(error) => { yield Err(error); break; }

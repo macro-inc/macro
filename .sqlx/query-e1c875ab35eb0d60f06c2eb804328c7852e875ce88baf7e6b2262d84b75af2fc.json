@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT folder_id, uid_validity, uid, message_id, fingerprint, flags, modseq,\n                gmail_labels, fresh_since, vanished_at\n            FROM imap_message_locations\n            WHERE link_id = $1\n                AND folder_id = ANY ($2::text[])\n                AND uid_validity = $3\n                AND uid = ANY ($4::bigint[])\n                AND vanished_at IS NULL\n                AND message_id IS NOT NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "uid",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fingerprint",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "flags",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "gmail_labels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "fresh_since",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "vanished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e1c875ab35eb0d60f06c2eb804328c7852e875ce88baf7e6b2262d84b75af2fc"
+}

@@ -16,6 +16,9 @@ import {
   stack,
 } from '../../packages/shared';
 
+// Fargate's maximum, so in-flight draft sends can finish on SIGTERM.
+const STOP_TIMEOUT_SECONDS = 120;
+
 const BASE_NAME = 'email-service-pubsub-workers';
 const REPO_ROOT = '../../..';
 
@@ -127,33 +130,42 @@ export class EmailPubSubWorkers extends pulumi.ComponentResource {
           executionRole: {
             roleArn: dopplerEcsEnvironment.executionRole.arn,
           },
-          containers: withTelemetry(BASE_NAME, {
-            service: {
-              name: BASE_NAME,
-              image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
-              cpu: stack === 'prod' ? 2048 : 1024,
-              memory: stack === 'prod' ? 3742 : 1742, // 2048 minimum - 256 for datadog - 50 for log_router
-              environment: [
-                ...containerEnvVars,
-                versionEnvironment(image.image.imageUri),
-              ],
-              secrets: [...dopplerEcsEnvironment.containerSecrets],
-              logConfiguration: {
-                logDriver: 'awsfirelens',
-                options: {
-                  Name: 'datadog',
-                  Host: 'http-intake.logs.us5.datadoghq.com',
-                  apikey: DATADOG_API_KEY,
-                  dd_service: `${BASE_NAME}-${stack}`,
-                  dd_source: 'fargate',
-                  dd_tags: `project:cloudstorage, env:${stack}`,
-                  provider: 'ecs',
+          containers: withTelemetry(
+            BASE_NAME,
+            {
+              service: {
+                name: BASE_NAME,
+                image: image.image.imageUri,
+                // A claimed draft may be mid-send; the worker drains it for up to
+                // 90 seconds before exiting (`run_drafts`).
+                stopTimeout: STOP_TIMEOUT_SECONDS,
+                cpu: stack === 'prod' ? 2048 : 1024,
+                memory: stack === 'prod' ? 3742 : 1742, // 2048 minimum - 256 for datadog - 50 for log_router
+                environment: [
+                  ...containerEnvVars,
+                  versionEnvironment(image.image.imageUri),
+                ],
+                secrets: [...dopplerEcsEnvironment.containerSecrets],
+                logConfiguration: {
+                  logDriver: 'awsfirelens',
+                  options: {
+                    Name: 'datadog',
+                    Host: 'http-intake.logs.us5.datadoghq.com',
+                    apikey: DATADOG_API_KEY,
+                    dd_service: `${BASE_NAME}-${stack}`,
+                    dd_source: 'fargate',
+                    dd_tags: `project:cloudstorage, env:${stack}`,
+                    provider: 'ecs',
+                  },
                 },
+                // No portMappings - workers don't expose ports
               },
-              // No portMappings - workers don't expose ports
             },
-          }),
+            {
+              logRouter: { stopTimeout: STOP_TIMEOUT_SECONDS },
+              datadogAgent: { stopTimeout: STOP_TIMEOUT_SECONDS },
+            }
+          ),
           runtimePlatform: {
             operatingSystemFamily: `${platform.family.toUpperCase()}`,
             cpuArchitecture: `${

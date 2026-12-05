@@ -8,7 +8,8 @@ import type { AgentApprovalTopicEventOneOf } from './agentApprovalTopicEventOneO
 import type { AgentApprovalTopicEventOneOfThree } from './agentApprovalTopicEventOneOfThree';
 
 /**
- * Events that can be published to [`MacroAgentApprovalsTopic`].
+ * The public projection of [`AgentApprovalTopicEvent`], delivered under the
+same event names: the answer without its routing recipient.
  */
 export type AgentApprovalTopicEvent =
   | AgentApprovalTopicEventOneOf
