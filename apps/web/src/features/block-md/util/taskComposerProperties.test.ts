@@ -1,24 +1,34 @@
 import { initialTaskPinDefinitionIds } from '@app/features/task-composer/property-defaults';
 import { captureTemplate } from '@app/features/templates/core/contents';
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertySelection } from '@property/hooks/usePropertySelection';
+import type { PropertyApiValues } from '@property/types';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
+import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({
   create: vi.fn(),
-  properties: vi.fn(),
   failure: vi.fn(),
+  track: vi.fn(),
   listProperties: vi.fn(),
   refetch: vi.fn(),
 }));
-vi.mock('@core/util/create', () => ({
-  createTaskWithInitialSnapshot: mock.create,
+vi.mock('@queries/task-create', async (importOriginal) => ({
+  withDefaultStatus: (
+    await importOriginal<typeof import('@queries/task-create')>()
+  ).withDefaultStatus,
+  createTask: mock.create,
+  taskCreateId: (id?: string) => id ?? 'generated',
 }));
-vi.mock('@queries/properties/entity', () => ({
-  fetchEntityProperties: mock.properties,
+vi.mock('@queries/auth', () => ({
+  invalidateUserQuota: () => Promise.resolve(),
+}));
+vi.mock('@app/lib/analytics', () => ({
+  // Flags read through PostHog (whole-day dates) are off.
+  analytics: { track: mock.track, posthog: { isFeatureEnabled: () => false } },
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mock.failure },
@@ -35,35 +45,39 @@ vi.mock('@queries/properties/tags', () => ({
 }));
 
 import {
+  createdTaskReferences,
   createTaskComposerProperties,
   createTaskWithProperties,
   taskComposerProjectValue,
+  taskCreatePayload,
 } from './taskComposerProperties';
 
 afterEach(() => vi.clearAllMocks());
 
-/** The created task's properties as the server reports them. */
-function serverProject(projectId: string | undefined) {
-  mock.properties.mockResolvedValue(
-    projectId
+/** The task the server made, in `projectId` when given. */
+function committed(
+  projectId?: string,
+  kind: 'committed' | 'committed-from-queue' = 'committed'
+) {
+  const task = {
+    __typename: 'GraphqlSoupDocument',
+    id: 'task',
+    properties: projectId
       ? [
           {
-            propertyId: 'row',
             propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
-            displayName: 'Project',
-            valueType: 'ENTITY',
-            value: [{ entity_id: projectId, entity_type: 'INITIATIVE' }],
-            isMultiSelect: false,
-            owner: { scope: 'system' },
-            createdAt: '1970-01-01',
-            updatedAt: '1970-01-01',
+            value: {
+              __typename: 'GraphqlEntityReferencePropertyValue',
+              references: [{ entityId: projectId, entityType: 'INITIATIVE' }],
+            },
           },
         ]
-      : []
-  );
+      : [],
+  };
+  return ok({ kind, task });
 }
 
-const create = (projectId?: string) =>
+const create = (projectId?: string, id?: string) =>
   createTaskWithProperties(
     'Ship it',
     '',
@@ -71,60 +85,127 @@ const create = (projectId?: string) =>
       ? [[SYSTEM_PROPERTY_IDS.PROJECT, taskComposerProjectValue(projectId)]]
       : [],
     new Map(),
-    vi.fn()
+    vi.fn(),
+    { id }
   );
 
-it('creates the task with its Project in the one create call', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
-  serverProject('project');
-  expect(await create('project')).toEqual({ documentId: 'task' });
+it('creates the task under the caller id with its Project in one create', async () => {
+  mock.create.mockResolvedValue(committed('project'));
+  const created = await create('project', 'client-id');
+  expect(created?.documentId).toBe('client-id');
   expect(mock.create).toHaveBeenCalledWith(
     expect.objectContaining({
-      propertyValues: [
-        {
-          propertyId: SYSTEM_PROPERTY_IDS.PROJECT,
-          value: {
-            type: 'entity_reference',
-            reference: { entity_id: 'project', entity_type: 'INITIATIVE' },
+      id: 'client-id',
+      title: 'Ship it',
+      properties: [
+        expect.objectContaining({
+          definitionId: SYSTEM_PROPERTY_IDS.PROJECT,
+          input: {
+            entityReference: expect.objectContaining({ entityId: 'project' }),
           },
-        },
+        }),
       ],
     })
   );
   expect(mock.failure).not.toHaveBeenCalled();
+  expect(mock.track).toHaveBeenCalledWith(
+    'create_entity',
+    expect.objectContaining({ entityId: 'client-id', projectId: 'project' })
+  );
 });
 
 it('says so when the created task did not join its project', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
-  serverProject(undefined);
-  expect(await create('project')).toEqual({ documentId: 'task' });
+  mock.create.mockResolvedValue(committed());
+  expect((await create('project'))?.documentId).toBe('generated');
   expect(mock.failure).toHaveBeenCalledWith(
     expect.stringContaining('could not be added to the project')
   );
 });
 
-it('skips the check without a project', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
-  await create();
-  expect(mock.properties).not.toHaveBeenCalled();
+it('says so when a queued create did not join its project', async () => {
+  mock.create.mockResolvedValue(committed(undefined, 'committed-from-queue'));
+  expect((await create('project'))?.documentId).toBe('generated');
+  expect(mock.failure).toHaveBeenCalledWith(
+    expect.stringContaining('could not be added to the project')
+  );
 });
 
-it('confirms creation before waiting for a project membership read', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
-  const projectRead = Promise.withResolvers<[]>();
-  const confirmed = Promise.withResolvers<string>();
-  mock.properties.mockReturnValue(projectRead.promise);
-  const creating = createTaskWithProperties(
+it('leaves out values that set nothing', async () => {
+  mock.create.mockResolvedValue(committed());
+  await createTaskWithProperties(
     'Ship it',
     '',
-    [[SYSTEM_PROPERTY_IDS.PROJECT, taskComposerProjectValue('project')]],
+    [[SYSTEM_PROPERTY_IDS.DUE_DATE, { valueType: 'DATE', value: null }]],
+    new Map(),
+    vi.fn()
+  );
+  expect(mock.create.mock.calls[0]?.[0].properties).toEqual([]);
+});
+
+it.each([
+  ['refused', err({ kind: 'refused', code: 'FORBIDDEN', message: 'no' })],
+  ['failed', err({ kind: 'failed', error: new Error('offline') })],
+])('reports a %s create as not made', async (_kind, result) => {
+  mock.create.mockResolvedValue(result);
+  const onCreated = vi.fn();
+  const history = vi.fn();
+  const created = await createTaskWithProperties(
+    'Ship it',
+    '',
+    [],
+    new Map(),
+    history,
+    { onCreated, showFailureToast: false }
+  );
+  expect(created).toBeNull();
+  expect(onCreated).not.toHaveBeenCalled();
+  expect(history).not.toHaveBeenCalled();
+  expect(mock.failure).not.toHaveBeenCalled();
+});
+
+it('confirms a queued create whose task the cache could not give back', async () => {
+  mock.create.mockResolvedValue(
+    ok({ kind: 'committed-from-queue', task: undefined })
+  );
+  const created = await createTaskWithProperties(
+    'Ship it',
+    '',
+    [],
     new Map(),
     vi.fn(),
-    { onCreated: (task) => confirmed.resolve(task.documentId) }
+    { id: 'queued-id' }
   );
-  expect(await confirmed.promise).toBe('task');
-  projectRead.resolve([]);
-  expect(await creating).toEqual({ documentId: 'task' });
+  expect(created).toEqual({ documentId: 'queued-id', task: undefined });
+  expect(mock.failure).not.toHaveBeenCalled();
+});
+
+it('counts only values the create sent', async () => {
+  mock.create.mockResolvedValue(committed());
+  await createTaskWithProperties(
+    'Ship it',
+    '',
+    [[SYSTEM_PROPERTY_IDS.ASSIGNEES, { valueType: 'ENTITY', refs: [] }]],
+    new Map(),
+    vi.fn()
+  );
+  expect(mock.track).toHaveBeenCalledWith(
+    'create_entity',
+    expect.objectContaining({ hasAssignee: false })
+  );
+});
+
+it('confirms creation before recording history', async () => {
+  mock.create.mockResolvedValue(committed());
+  const order: string[] = [];
+  await createTaskWithProperties(
+    'Ship it',
+    '',
+    [],
+    new Map(),
+    () => order.push('history'),
+    { onCreated: () => order.push('created') }
+  );
+  expect(order).toEqual(['created', 'history']);
 });
 
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
@@ -319,7 +400,7 @@ it('lets a draft add Project when its preset omits it without changing entity pa
 });
 
 it('converts an arbitrary added single-select property with its definition', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
+  mock.create.mockResolvedValue(committed());
   await createTaskWithProperties(
     'Task',
     '',
@@ -329,18 +410,18 @@ it('converts an arbitrary added single-select property with its definition', asy
   );
   expect(mock.create).toHaveBeenCalledWith(
     expect.objectContaining({
-      propertyValues: [
-        {
-          propertyId: 'custom',
-          value: { type: 'select_option', option_id: 'chosen' },
-        },
+      properties: [
+        expect.objectContaining({
+          definitionId: 'custom',
+          input: { selectOption: 'chosen' },
+        }),
       ],
     })
   );
 });
 
 it('retains a created single-select definition when the definition query fails', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
+  mock.create.mockResolvedValue(committed());
   mock.refetch.mockResolvedValue({
     isError: true,
     error: new Error('Definition refresh failed'),
@@ -393,11 +474,11 @@ it('retains a created single-select definition when the definition query fails',
     );
     expect(mock.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        propertyValues: [
-          {
-            propertyId: 'created-select',
-            value: { type: 'select_option', option_id: 'chosen' },
-          },
+        properties: [
+          expect.objectContaining({
+            definitionId: 'created-select',
+            input: { selectOption: 'chosen' },
+          }),
         ],
       })
     );
@@ -489,7 +570,9 @@ it('gives editors the draft value of a property the host edits itself', async ()
 });
 
 it('lets the composer own failed-create feedback without silencing other callers', async () => {
-  mock.create.mockResolvedValue(null);
+  mock.create.mockResolvedValue(
+    err({ kind: 'failed', error: new Error('offline') })
+  );
   expect(
     await createTaskWithProperties('Draft', '', [], new Map(), vi.fn(), {
       showFailureToast: false,
@@ -501,20 +584,20 @@ it('lets the composer own failed-create feedback without silencing other callers
 });
 
 it('sends creation-time pin definitions without assigning empty properties', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
+  mock.create.mockResolvedValue(committed());
   await createTaskWithProperties('Blank field', '', [], new Map(), vi.fn(), {
     pinnedPropertyDefinitionIds: ['empty-custom-definition'],
   });
   expect(mock.create).toHaveBeenCalledWith(
     expect.objectContaining({
       pinnedPropertyDefinitionIds: ['empty-custom-definition'],
-      propertyValues: undefined,
+      properties: [],
     })
   );
 });
 
 it('keeps a message source through composer edits and the task create payload', async () => {
-  mock.create.mockResolvedValue({ documentId: 'task' });
+  mock.create.mockResolvedValue(committed());
   mock.listProperties.mockReturnValue({
     isSuccess: true,
     data: [definition(SYSTEM_PROPERTY_IDS.SOURCE, { data_type: 'ENTITY' })],
@@ -558,18 +641,17 @@ it('keeps a message source through composer edits and the task create payload', 
     );
     expect(mock.create).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        propertyValues: [
-          {
-            propertyId: SYSTEM_PROPERTY_IDS.SOURCE,
-            value: {
-              type: 'entity_reference',
-              reference: {
-                entity_type: 'CHANNEL',
-                entity_id: 'channel',
-                specific_message_id: 'reply',
+        properties: [
+          expect.objectContaining({
+            definitionId: SYSTEM_PROPERTY_IDS.SOURCE,
+            input: {
+              entityReference: {
+                entityType: 'CHANNEL',
+                entityId: 'channel',
+                specificMessageId: 'reply',
               },
             },
-          },
+          }),
         ],
       })
     );
@@ -586,14 +668,17 @@ it('keeps a message source through composer edits and the task create payload', 
     );
     expect(mock.create).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        propertyValues: [
-          {
-            propertyId: SYSTEM_PROPERTY_IDS.SOURCE,
-            value: {
-              type: 'entity_reference',
-              reference: { entity_type: 'DOCUMENT', entity_id: 'request' },
+        properties: [
+          expect.objectContaining({
+            definitionId: SYSTEM_PROPERTY_IDS.SOURCE,
+            input: {
+              entityReference: {
+                entityType: 'DOCUMENT',
+                entityId: 'request',
+                specificMessageId: null,
+              },
             },
-          },
+          }),
         ],
       })
     );
@@ -609,9 +694,83 @@ it('keeps a message source through composer edits and the task create payload', 
       vi.fn()
     );
     expect(mock.create).toHaveBeenLastCalledWith(
-      expect.objectContaining({ propertyValues: undefined })
+      expect.objectContaining({ properties: [] })
     );
   } finally {
     dispose();
   }
+});
+
+it('reports an id the server refused as taken, and only that refusal', async () => {
+  const refusals = [
+    { kind: 'refused', code: 'CONFLICT', message: 'taken' },
+    { kind: 'refused', code: 'INVALID', message: 'bad' },
+    { kind: 'failed', error: new Error('offline') },
+  ];
+  const spent = refusals.map(() => vi.fn());
+  for (const [index, refusal] of refusals.entries()) {
+    mock.create.mockResolvedValueOnce(err(refusal));
+    expect(
+      await createTaskWithProperties('Draft', '', [], new Map(), vi.fn(), {
+        showFailureToast: false,
+        onIdSpent: spent[index],
+      })
+    ).toBeNull();
+  }
+  expect(spent.map((onIdSpent) => onIdSpent.mock.calls.length)).toEqual([
+    1, 0, 0,
+  ]);
+});
+
+it('matches a created task reference whatever the case of its id', () => {
+  const id = '0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B';
+  const created = committed(id.toLowerCase())._unsafeUnwrap().task;
+  expect(
+    createdTaskReferences(created as never, SYSTEM_PROPERTY_IDS.PROJECT, id)
+  ).toBe(true);
+  expect(
+    createdTaskReferences(
+      created as never,
+      SYSTEM_PROPERTY_IDS.PROJECT,
+      'another'
+    )
+  ).toBe(false);
+});
+
+it('gives a create the same payload whatever empty values its draft holds', () => {
+  const due = new Date('2026-12-03T00:00:00Z');
+  const empty = taskCreatePayload('Ship it', '', [], new Map());
+  expect(
+    taskCreatePayload(
+      'Ship it',
+      '',
+      [[SYSTEM_PROPERTY_IDS.DUE_DATE, { valueType: 'DATE', value: null }]],
+      new Map()
+    )
+  ).toBe(empty);
+  expect(
+    taskCreatePayload(
+      'Ship it',
+      '',
+      [[SYSTEM_PROPERTY_IDS.DUE_DATE, { valueType: 'DATE', value: due }]],
+      new Map()
+    )
+  ).not.toBe(empty);
+});
+
+it('gives a create the same payload whether Not started was chosen or defaulted', () => {
+  const status: [string, PropertyApiValues] = [
+    SYSTEM_PROPERTY_IDS.STATUS,
+    {
+      valueType: 'SELECT_STRING',
+      values: [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED],
+    },
+  ];
+  const due: [string, PropertyApiValues] = [
+    SYSTEM_PROPERTY_IDS.DUE_DATE,
+    { valueType: 'DATE', value: new Date('2026-12-03T00:00:00Z') },
+  ];
+  expect(taskCreatePayload('Ship it', '', [status, due], new Map())).toBe(
+    taskCreatePayload('Ship it', '', [due], new Map())
+  );
 });

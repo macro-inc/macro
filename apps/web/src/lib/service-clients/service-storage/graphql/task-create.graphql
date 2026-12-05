@@ -1,0 +1,8 @@
+# Create a task under a client-chosen UUIDv7. The reply is the task as Soup
+# lists it, so the optimistic record under that id becomes the committed one,
+# and sending the same create again returns the task the first one made.
+mutation CreateTask($input: CreateTaskInput!) {
+	createTask(input: $input) {
+		...SoupItemFields
+	}
+}

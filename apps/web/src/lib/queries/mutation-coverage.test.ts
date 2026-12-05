@@ -141,6 +141,8 @@ const policies = {
   DeletePasswordFolder:
     'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  CreateTask:
+    'custom: client task id, grouped bin links, and a complete Soup record',
 } satisfies Record<
   string,
   | 'resolver'

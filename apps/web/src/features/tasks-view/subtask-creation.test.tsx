@@ -7,11 +7,7 @@ import { TasksCreateAction } from './tasks-create-action';
 const mocks = vi.hoisted(() => ({
   popover: vi.fn(),
   create: vi.fn(),
-  properties: vi.fn(),
   failure: vi.fn(),
-}));
-vi.mock('@queries/properties/entity', () => ({
-  fetchEntityProperties: mocks.properties,
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.failure },
@@ -19,9 +15,13 @@ vi.mock('@core/component/Toast/Toast', () => ({
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({ popoverSplit: mocks.popover }),
 }));
-vi.mock('@app/features/block-md/util/taskComposerProperties', () => ({
-  createTaskWithProperties: mocks.create,
-}));
+vi.mock(
+  '@app/features/block-md/util/taskComposerProperties',
+  async (original) => ({
+    ...(await original<object>()),
+    createTaskWithProperties: mocks.create,
+  })
+);
 vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({ isSuccess: true, data: { team: {} } }),
 }));
@@ -52,6 +52,27 @@ vi.mock('@ui', () => ({
     { Title: (props: ParentProps) => <h2>{props.children}</h2> }
   ),
 }));
+/** The task the server made, with `parentId` as its parent when given. */
+function committed(parentId?: string) {
+  return {
+    documentId: 'child-1',
+    task: {
+      id: 'child-1',
+      properties: parentId
+        ? [
+            {
+              propertyDefinitionId: SYSTEM_PROPERTY_IDS.PARENT_TASK,
+              value: {
+                __typename: 'GraphqlEntityReferencePropertyValue',
+                references: [{ entityId: parentId, entityType: 'TASK' }],
+              },
+            },
+          ]
+        : [],
+    },
+  };
+}
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -63,8 +84,7 @@ it('passes the chosen parent into one task creation and warns without retrying i
   expect(mocks.popover).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Choose parent' }));
   const request = mocks.popover.mock.calls[0][0];
-  mocks.create.mockResolvedValue({ documentId: 'child-1' });
-  mocks.properties.mockResolvedValue([]);
+  mocks.create.mockResolvedValue(committed());
   const definitions = new Map();
   const history = vi.fn();
   const values = [
@@ -103,13 +123,7 @@ it('passes the chosen parent into one task creation and warns without retrying i
     expect.stringContaining('do not create it again')
   );
   mocks.failure.mockClear();
-  mocks.properties.mockResolvedValue([
-    {
-      propertyDefinitionId: SYSTEM_PROPERTY_IDS.PARENT_TASK,
-      valueType: 'ENTITY',
-      value: [{ entity_id: 'parent-1', entity_type: 'TASK' }],
-    },
-  ]);
+  mocks.create.mockResolvedValue(committed('parent-1'));
   await request.params.createTask('Step', 'Details', [], definitions, history);
   expect(mocks.failure).not.toHaveBeenCalled();
 });

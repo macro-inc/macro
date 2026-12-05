@@ -63,6 +63,9 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   `macroIdToEmail`/`idToEmail` (agent teammates use `.invalid`). Open external
   links only via `openExternalUrl`/`isAllowedLinkUrl`. Task projects are
   `initiative`/`INITIATIVE`; `project`/`PROJECT` is legacy Drive folders.
+  Composer and universal input tasks go through `createTask`
+  (`src/lib/queries/task-create.ts`): its client UUIDv7 makes a resend
+  idempotent, so resend only unchanged input.
 - **Imperative dialogs & verification:** Wrap imperative dialogs in their own
   `<Suspense>`. Exercise UI changes in a real browser — typecheck, Biome, and
   Vitest miss interaction bugs ([`docs/playwright-debugging.md`](docs/playwright-debugging.md)).

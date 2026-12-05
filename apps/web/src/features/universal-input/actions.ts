@@ -6,7 +6,10 @@ import { buildAgentPrompt } from '@app/features/agents-view/queries/composer-pro
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { createDocumentWithTags } from '@app/features/block-md/queries/create-document-with-tags';
 import { createDocumentComposerTags } from '@app/features/block-md/util/documentComposerProperties';
-import { createTaskWithProperties } from '@app/features/block-md/util/taskComposerProperties';
+import {
+  createTaskWithProperties,
+  taskCreatePayload,
+} from '@app/features/block-md/util/taskComposerProperties';
 import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { calendarViewContent } from '@app/features/calendar-view/calendar-navigation';
 import { createEmailComposeContext } from '@app/features/email-compose/compose-adapter';
@@ -52,6 +55,7 @@ import {
 } from '@queries/contacts/recipient-source';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
 import { useSendMessageMutation } from '@queries/messages/mutations';
+import { taskCreateId, taskCreateIdFor } from '@queries/task-create';
 import type { LexicalEditor } from 'lexical';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -271,6 +275,17 @@ export function createInputActions(
       return selectedAgent()?.unavailableReason;
   };
   const emailDrafts = new Map<string, SubmissionDraft>();
+  // A task's create id comes from its submission and what it sends
+  // (`taskCreateIdFor`), so sending it again unchanged returns the task an
+  // earlier send made, and an edited send is a new create: the server would
+  // return the earlier task for the old id and drop the edits. An id the server
+  // refused as taken (`CONFLICT`) is spent: later sends of that create go out
+  // under a replacement, and a replacement refused too gets another.
+  const taskIdReplacements = new Map<string, string>();
+  const taskSendId = async (submissionId: string, payload: string) => {
+    const derived = await taskCreateIdFor(submissionId, payload);
+    return { derived, id: taskIdReplacements.get(derived) ?? derived };
+  };
   // Each submission saves into one draft and keeps it until the submission
   // succeeds. A new draft is saved under a handle the client mints, which the
   // service maps to one row, so a save retried after a lost response lands on
@@ -412,13 +427,24 @@ export function createInputActions(
         // must not replace the submitted assignees with default values.
         const properties = taskFields.values(f).values;
         const definitions = await taskFields.createDefinitions();
+        const values = Object.entries(properties);
+        const send = await taskSendId(
+          input.id,
+          taskCreatePayload(f.title, f.body, values, definitions)
+        );
+        // Last, after every await: the account may have changed during one.
         assertQueryAccount(account);
         const created = await createTaskWithProperties(
           f.title,
           f.body,
-          Object.entries(properties),
+          values,
           definitions,
-          (p) => history.mutate(p)
+          (p) => history.mutate(p),
+          {
+            id: send.id,
+            onIdSpent: () =>
+              taskIdReplacements.set(send.derived, taskCreateId()),
+          }
         );
         if (!created) throw new Error('Could not create the task');
         return {

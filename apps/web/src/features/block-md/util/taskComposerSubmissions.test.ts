@@ -2,6 +2,7 @@
 import type { PropertyApiValues } from '@property/types';
 import { QueryClient } from '@tanstack/solid-query';
 import { createComputed, createRoot } from 'solid-js';
+import { v7 as uuidv7 } from 'uuid';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   loadTaskComposerDraft,
@@ -10,8 +11,11 @@ import {
 import {
   createTaskSubmissionList,
   loadTaskSubmissions,
+  moveTaskSubmission,
+  resendsSubmission,
   submitTaskDraft,
   type TaskComposerSubmission,
+  taskSubmissionDraftStorage,
 } from './taskComposerSubmissions';
 
 let client: QueryClient;
@@ -142,6 +146,92 @@ it('retains failed input without restoring over a newer draft', async () => {
   await pending;
   expect(loadTaskSubmissions('alice')).toHaveLength(1);
   expect(loadTaskComposerDraft()?.title).toBe('Newer input');
+});
+
+it('moves a refused draft and its edits to a key no send reuses', async () => {
+  const sent = { ...submission, id: uuidv7() };
+  await submitTaskDraft(client, sent, async () => null);
+  localStorage.setItem(
+    taskSubmissionDraftStorage('alice', sent.id).storageKey,
+    'edited'
+  );
+
+  const moved = moveTaskSubmission('alice', sent.id);
+
+  expect(moved).toBeDefined();
+  const [recovered] = loadTaskSubmissions('alice');
+  expect(recovered).toEqual({ ...sent, id: moved });
+  // Sent again unchanged, it still goes out as a new create.
+  expect(resendsSubmission(recovered, sent.draft, sent.shareWithTeam)).toBe(
+    false
+  );
+  expect(
+    localStorage.getItem(
+      taskSubmissionDraftStorage('alice', moved ?? '').storageKey
+    )
+  ).toBe('edited');
+  expect(
+    localStorage.getItem(
+      taskSubmissionDraftStorage('alice', sent.id).storageKey
+    )
+  ).toBeNull();
+  expect(moveTaskSubmission('alice', sent.id)).toBeUndefined();
+});
+
+it('leaves one draft when moving it fails partway', async () => {
+  const sent = { ...submission, id: uuidv7() };
+  await submitTaskDraft(client, sent, async () => null);
+  const setItem = Storage.prototype.setItem;
+  let writes = 0;
+  const quota = vi
+    .spyOn(Storage.prototype, 'setItem')
+    .mockImplementation(function (this: Storage, key, value) {
+      // The edits copy lands; the record write runs out of space.
+      if (++writes === 2) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+  localStorage.setItem(
+    taskSubmissionDraftStorage('alice', sent.id).storageKey,
+    'edited'
+  );
+  writes = 0;
+
+  expect(moveTaskSubmission('alice', sent.id)).toBeUndefined();
+  quota.mockRestore();
+
+  expect(loadTaskSubmissions('alice')).toEqual([sent]);
+  expect(
+    Object.keys(localStorage).filter(
+      (key) => localStorage.getItem(key) === 'edited'
+    )
+  ).toHaveLength(1);
+});
+
+it('keeps the moved draft when clearing the refused one fails', async () => {
+  const sent = { ...submission, id: uuidv7() };
+  await submitTaskDraft(client, sent, async () => null);
+  localStorage.setItem(
+    taskSubmissionDraftStorage('alice', sent.id).storageKey,
+    'edited'
+  );
+  const removeItem = Storage.prototype.removeItem;
+  const refused = vi
+    .spyOn(Storage.prototype, 'removeItem')
+    .mockImplementation(function (this: Storage, key) {
+      // The old record goes; clearing its edits fails.
+      if (key === taskSubmissionDraftStorage('alice', sent.id).storageKey)
+        throw new DOMException('denied', 'SecurityError');
+      removeItem.call(this, key);
+    });
+
+  const moved = moveTaskSubmission('alice', sent.id);
+  refused.mockRestore();
+
+  expect(moved).toBeDefined();
+  expect(loadTaskSubmissions('alice')).toEqual([{ ...sent, id: moved }]);
+  expect(
+    localStorage.getItem(taskSubmissionDraftStorage('alice', moved!).storageKey)
+  ).toBe('edited');
 });
 
 it('does not resend the same pending submission from another composer', async () => {
@@ -331,4 +421,28 @@ it('recovers Markdown when an older editor envelope is malformed', async () => {
   const recovered = loadTaskSubmissions('alice')[0];
   expect(recovered.draft.editorState).toBeUndefined();
   expect(recovered.draft.content).toBe('Keep this description');
+});
+
+it('reuses the id of a send only when the draft is sent again unchanged', () => {
+  const sent = { ...submission, id: uuidv7() };
+  expect(resendsSubmission(sent, sent.draft, false)).toBe(true);
+  expect(
+    resendsSubmission(sent, { ...sent.draft, title: ' Offline task ' }, false)
+  ).toBe(true);
+  expect(
+    resendsSubmission(sent, { ...sent.draft, title: 'Edited' }, false)
+  ).toBe(false);
+  expect(
+    resendsSubmission(sent, { ...sent.draft, propertyValues: {} }, false)
+  ).toBe(false);
+  expect(
+    resendsSubmission(
+      sent,
+      { ...sent.draft, visiblePropertyIds: ['due', 'custom'] },
+      false
+    )
+  ).toBe(false);
+  expect(resendsSubmission(sent, sent.draft, true)).toBe(false);
+  // Saved before ids were UUIDv7: its earlier send chose no id of ours.
+  expect(resendsSubmission(submission, submission.draft, false)).toBe(false);
 });

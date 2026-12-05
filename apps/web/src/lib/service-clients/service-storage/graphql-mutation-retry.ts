@@ -7,62 +7,83 @@ type QueuedMutation = Pick<
   'transactionId' | 'uuid' | 'operationName'
 >;
 
-const DRAFT_WRITES = ['SaveEmailDraft', 'DeleteEmailDraft'];
+type GraphqlErrorEntry = CombinedError['graphQLErrors'][number];
+
+type RetriedRefusal = {
+  /** Whether an error says the server wrote nothing. */
+  retries: (entry: GraphqlErrorEntry) => boolean;
+  /** Refusals in a row before the write fails. */
+  max: number;
+};
+
+const withCode =
+  (...codes: string[]) =>
+  (entry: GraphqlErrorEntry) =>
+    codes.includes(String(entry.extensions.code));
+
+// The queue head blocks every write behind it while it retries, so a write
+// the server keeps faulting gives up after a few seconds of backoff.
+const MAX_SERVER_FAULT_RETRIES = 2;
+
+const DRAFT_REFUSAL: RetriedRefusal = {
+  // A server fault, or an inbox that stayed locked past its lock timeout: the
+  // write rolled back, so sending it again is safe.
+  retries: withCode('INTERNAL', 'INBOX_BUSY'),
+  max: MAX_SERVER_FAULT_RETRIES,
+};
+
 // A retried write reports itself queued, so only writes that hear their later
 // answer and say when it is a refusal retry. A create carries its idempotency
 // key to the provider and a delete removes what is already gone, so sending
 // either again cannot repeat it.
-const CALENDAR_WRITES = ['CreateCalendarEvent', 'DeleteCalendarEvent'];
-// The queue head blocks every write behind it while it retries, so a write
-// the server keeps faulting gives up after a few seconds of backoff.
-const MAX_SERVER_FAULT_RETRIES = 2;
+const CALENDAR_REFUSAL: RetriedRefusal = {
+  retries: (entry) => entry.extensions.retryable === true,
+  max: MAX_SERVER_FAULT_RETRIES,
+};
+
+/**
+ * Refusals that leave nothing written, so the same write can be sent again.
+ * A draft write is a full-state upsert (or an idempotent delete) under its own
+ * handle. A task create keyed by its client id answers `CREATE_IN_PROGRESS`
+ * when an earlier send of it is still running; sending it again returns that
+ * task once it finishes. Four tries back off for about 15 s.
+ */
+const RETRIED_REFUSALS = new Map<string, RetriedRefusal>([
+  ['SaveEmailDraft', DRAFT_REFUSAL],
+  ['DeleteEmailDraft', DRAFT_REFUSAL],
+  ['CreateCalendarEvent', CALENDAR_REFUSAL],
+  ['DeleteCalendarEvent', CALENDAR_REFUSAL],
+  ['CreateTask', { retries: withCode('CREATE_IN_PROGRESS'), max: 4 }],
+]);
 const MAX_TRACKED_WRITES = 256;
-// A server fault, or an inbox that stayed locked past its lock timeout: the
-// write rolled back, so sending it again is safe.
-const RETRIED_DRAFT_CODES = ['INTERNAL', 'INBOX_BUSY'];
-/** Server faults in a row for each queued draft or calendar write. */
-const serverFaults = new Map<string, number>();
-// Transaction ids restart when the cache is rebuilt; the draft's key does not.
+/** Retried refusals in a row for each queued write. */
+const refusals = new Map<string, number>();
+// Transaction ids restart when the cache is rebuilt; the write's key does not.
 const writeKey = (mutation: QueuedMutation) =>
   `${mutation.uuid}:${mutation.transactionId}`;
 
-/**
- * A draft write is a full-state upsert (or an idempotent delete) under its own
- * handle, so sending it again after the server faulted is safe. The calendar
- * says which of its failures passed without changing anything.
- */
-function isRetriedServerFault(error: CombinedError, operationName: string) {
-  if (DRAFT_WRITES.includes(operationName))
-    return error.graphQLErrors.every((entry) =>
-      RETRIED_DRAFT_CODES.includes(String(entry.extensions.code))
-    );
-  if (CALENDAR_WRITES.includes(operationName))
-    return error.graphQLErrors.every(
-      (entry) => entry.extensions.retryable === true
-    );
-  return false;
-}
-
-function retriesServerFault(
+function retriesRefusal(
   error: CombinedError,
   mutation: QueuedMutation
 ): boolean {
-  if (!isRetriedServerFault(error, mutation.operationName ?? '')) return false;
+  const retried = RETRIED_REFUSALS.get(mutation.operationName ?? '');
+  if (!retried || !error.graphQLErrors.every(retried.retries)) return false;
 
-  const faults = (serverFaults.get(writeKey(mutation)) ?? 0) + 1;
-  if (faults > MAX_SERVER_FAULT_RETRIES) return false;
+  const count = (refusals.get(writeKey(mutation)) ?? 0) + 1;
+  if (count > retried.max) return false;
 
   // Writes that later succeed never report back; keep their counts bounded.
-  if (serverFaults.size >= MAX_TRACKED_WRITES) serverFaults.clear();
-  serverFaults.set(writeKey(mutation), faults);
+  if (refusals.size >= MAX_TRACKED_WRITES) refusals.clear();
+  refusals.set(writeKey(mutation), count);
   return true;
 }
 
 /**
  * Retry transport failures. Application errors release the queue head, except
- * a server fault on an email draft write, a failure the calendar marks
- * retryable, or an appearance mutation reaching a server replica that has yet
- * to receive its schema.
+ * a refusal that left nothing written on a write that may be sent again (an
+ * email draft write, a failure the calendar marks retryable, a task create
+ * still running) or an appearance mutation reaching a server replica that has
+ * yet to receive its schema.
  */
 export function shouldRetryGraphqlMutation(
   error: CombinedError,
@@ -82,9 +103,9 @@ export function shouldRetryGraphqlMutation(
     )
   )
     return true;
-  if (refused && mutation && retriesServerFault(error, mutation)) return true;
+  if (refused && mutation && retriesRefusal(error, mutation)) return true;
 
-  // Any other failure ends the write's run of server faults.
-  if (mutation) serverFaults.delete(writeKey(mutation));
+  // Any other failure ends the write's run of refusals.
+  if (mutation) refusals.delete(writeKey(mutation));
   return !refused && isTransientRequestError(error);
 }
