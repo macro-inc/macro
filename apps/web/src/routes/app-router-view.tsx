@@ -3,9 +3,12 @@ import {
   RouteSkeleton,
 } from '@app/components/view-shell/RouteSkeleton';
 import { ROUTER_BASE } from '@app/constants/routerBase';
+import { ActivityViewSkeleton } from '@app/features/activity/activity-view-skeleton';
 import { AgentsViewSkeleton } from '@app/features/agents-view/agents-view-skeleton';
 import { AgentSignup } from '@app/features/auth/auth';
+import { CallDetailBlockSkeleton } from '@app/features/block-call/component/call-detail-skeleton';
 import { CalendarViewSkeleton } from '@app/features/calendar-view/calendar-view-skeleton';
+import { CallsViewSkeleton } from '@app/features/calls-view/calls-view-skeleton';
 import { ChannelInviteAcceptance } from '@app/features/channel-invitations/ChannelInviteAcceptance';
 import { ChannelsViewSkeleton } from '@app/features/channels-view/channels-view-skeleton';
 import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
@@ -17,9 +20,17 @@ import { InviteWelcome } from '@app/features/gtm-invite/InviteWelcome';
 import {
   HomeCalendarRouteView,
   HomeDetailRouteView,
+  HomePendingView,
 } from '@app/features/home/home-view';
 import { HomeRouteView } from '@app/features/home/route-views';
+import {
+  RecentViewSkeleton,
+  SearchViewSkeleton,
+} from '@app/features/next-soup/soup-view/soup-view-skeleton';
+import { NotificationsViewSkeleton } from '@app/features/notifications-inbox/notifications-view-skeleton';
 import { ReviewsViewSkeleton } from '@app/features/reviews-view/reviews-view-skeleton';
+import { BookingLinksViewSkeleton } from '@app/features/scheduling/booking-links-view-skeleton';
+import { ForYouViewSkeleton } from '@app/features/suggestions/for-you-view-skeleton';
 import { TasksViewSkeleton } from '@app/features/tasks-view/tasks-view-skeleton';
 import { TeamInviteAcceptance } from '@app/features/team-invitations/TeamInviteAcceptance';
 import {
@@ -403,7 +414,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={homeSplitRoute}
           component={HomeRouteView}
-          loading={RouteSkeleton}
+          loading={HomePendingView}
         >
           {/* The period path is matched before the block pattern can claim `calendar`. */}
           <Route
@@ -430,17 +441,17 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={recentRoute}
           component={RecentRouteView}
-          loading={RouteSkeleton}
+          loading={RecentViewSkeleton}
         />
         <Route
           definition={forYouRoute}
           component={ForYouRouteView}
-          loading={RouteSkeleton}
+          loading={ForYouViewSkeleton}
         />
         <Route
           definition={activityRoute}
           component={ActivityRouteView}
-          loading={RouteSkeleton}
+          loading={ActivityViewSkeleton}
         />
         <Route
           definition={passwordsRoute}
@@ -450,7 +461,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={notificationsRoute}
           component={NotificationsRouteView}
-          loading={RouteSkeleton}
+          loading={NotificationsViewSkeleton}
         >
           <Route
             definition={notificationsCalendarRoute}
@@ -523,7 +534,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={bookingLinksRoute}
           component={BookingLinksRouteView}
-          loading={RouteSkeleton}
+          loading={BookingLinksViewSkeleton}
         />
         <Route
           definition={externalRoute}
@@ -539,12 +550,12 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={calendarSearchRoute}
           component={CalendarSearchRouteView}
-          loading={RouteSkeleton}
+          loading={CalendarViewSkeleton}
         />
         <Route
           definition={calendarSettingsRoute}
           component={CalendarSettingsRouteView}
-          loading={RouteSkeleton}
+          loading={CalendarViewSkeleton}
         />
         <Route
           definition={calendarSplitRoute}
@@ -565,7 +576,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={callsRoute}
           component={CallsRouteView}
-          loading={RouteSkeleton}
+          loading={CallsViewSkeleton}
         >
           <Route
             definition={callsCallRoute}
@@ -576,7 +587,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={callDetailRoute}
           component={CallDetailRouteView}
-          loading={RouteSkeleton}
+          loading={CallDetailBlockSkeleton}
         />
         <Route
           definition={agentScreenRoute}
@@ -611,7 +622,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={searchRoute}
           component={SearchRouteView}
-          loading={RouteSkeleton}
+          loading={SearchViewSkeleton}
         />
         <Route
           definition={prDetailRoute}
