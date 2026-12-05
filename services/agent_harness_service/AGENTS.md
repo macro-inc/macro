@@ -25,7 +25,6 @@ tables here.
 - Routine code-step tokens carry the routine id, so their events never start
   routines; dry runs also sign `dry_run`, so every SDK host refuses writes.
 - `COMPUTERS_IMAGE`/`COMPUTERS_AGENT_IMAGE` apply to new computers only.
-- People reads (`teammates/people.rs`) exec only into awake computers.
 - Keep two tasks, rolling replacement and preview self-ingress on TCP 8111:
   one replica owns each SSH tunnel and peers forward browser traffic to it.
 - The runtime update (10 s) and release rollout (30 s) passes run in every
