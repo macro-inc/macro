@@ -294,3 +294,35 @@ async fn an_unknown_agent_has_no_status(pool: PgPool) {
     let missing = client.migrations(&agent).await;
     assert!(format!("{:?}", missing.unwrap_err()).contains("404"));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_stored_row_with_an_unknown_status_is_left_out_not_the_list(pool: PgPool) {
+    insert_fixtures(&pool).await;
+    // As a newer build that knows more statuses would have stored it.
+    sqlx::raw_sql(
+        r#"
+        ALTER TABLE teammate_repo_migration DROP CONSTRAINT teammate_repo_migration_status_check;
+        INSERT INTO agent_repos (agent_user_id, team_id, token_hash) VALUES
+            ('macro|agent-a@example.com', '01900000-0000-7000-8000-000000000001', 'hash');
+        INSERT INTO teammate_repo_migration
+            (agent_user_id, migration_id, status, decided_at, manifest_blob) VALUES
+            ('macro|agent-a@example.com', 1, 'applied', '2026-12-02T10:00:00Z', 'blob-1'),
+            ('macro|agent-a@example.com', 2, 'postponed', '2026-12-02T10:00:00Z', 'blob-2');
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+
+    let rows = agent_git::domain::ports::MigrationRecords::migrations(
+        &PgRepoRepository::new(pool),
+        &agent,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].number, MigrationNumber::new(1).unwrap());
+    assert_eq!(rows[0].status, MigrationStatus::Applied);
+}
