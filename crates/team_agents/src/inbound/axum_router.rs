@@ -94,6 +94,7 @@ impl IntoResponse for TeamAgentError {
             Self::ComputerUnavailable(_)
             | Self::NoRoom
             | Self::PurchaseConfirming
+            | Self::ComputerBusy
             | Self::InviteInProgress
             | Self::ImportContended => StatusCode::CONFLICT,
             Self::RepoUnavailable(_) | Self::VoiceUnavailable(_) | Self::MailUnavailable(_) => {
@@ -123,6 +124,7 @@ impl IntoResponse for TeamAgentError {
         let code = match &self {
             Self::NoRoom => Some(PurchaseRefusalCode::NoRoom),
             Self::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
+            Self::ComputerBusy => Some(PurchaseRefusalCode::ComputerBusy),
             _ => None,
         };
         (status, Json(TeamAgentErrorBody { message, code })).into_response()

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT fire_at FROM hosted_runtime_timer WHERE computer_id = $1 AND kind = 'daemon_missing'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fire_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "60573716d4e648aae0ea8b2189ab1d70427a175f3842f335b5d16356bb83e56e"
+}

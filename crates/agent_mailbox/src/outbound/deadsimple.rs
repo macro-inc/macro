@@ -394,6 +394,20 @@ async fn send_request(request: RequestBuilder) -> Result<Response, ProviderError
     })
 }
 
+/// Decode a provider body, naming the JSON path that broke (never the
+/// value, which can be mail) so a changed field is found from its span.
+fn decode<Data: DeserializeOwned>(body: &[u8]) -> Result<Data, ProviderError> {
+    let mut deserializer = serde_json::Deserializer::from_slice(body);
+    serde_path_to_error::deserialize(&mut deserializer).map_err(|error| {
+        tracing::warn!(
+            path = %error.path(),
+            category = ?error.inner().classify(),
+            "deadsimple.email response did not decode"
+        );
+        ProviderError::Unavailable
+    })
+}
+
 /// Send and decode `{ "data": ... }`, classifying failures.
 async fn data<Data: DeserializeOwned>(
     request: RequestBuilder,
@@ -403,10 +417,11 @@ async fn data<Data: DeserializeOwned>(
     if !response.status().is_success() {
         return Err(failure(response, operation).await);
     }
-    let envelope = response.json::<Envelope<Data>>().await.map_err(|error| {
-        tracing::warn!(error = %error, "deadsimple.email response did not decode");
+    let body = response.bytes().await.map_err(|error| {
+        tracing::warn!(error = %error, "deadsimple.email response was cut off");
         ProviderError::Unavailable
     })?;
+    let envelope: Envelope<Data> = decode(&body)?;
     Ok(envelope.data)
 }
 
@@ -577,7 +592,26 @@ struct ListedInbox {
     #[serde(default)]
     tags: Vec<String>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, deserialize_with = "count")]
     message_count: Option<u64>,
+}
+
+/// A count the provider sends as a number or, since December 2026, as a
+/// numeric string. It is display-only, so anything else reads as unknown
+/// rather than failing the whole listing.
+fn count<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Count {
+        Number(u64),
+        Text(String),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Count>::deserialize(deserializer)? {
+        Some(Count::Number(count)) => Some(count),
+        Some(Count::Text(text)) => text.trim().parse().ok(),
+        Some(Count::Other(_)) | None => None,
+    })
 }
 
 #[derive(Deserialize)]

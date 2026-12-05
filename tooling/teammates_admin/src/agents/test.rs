@@ -70,6 +70,104 @@ fn an_agent_is_named_by_its_computer_or_its_user_id() {
     assert!("ada".parse::<Agent>().is_err());
 }
 
+fn creation(line: &[&str]) -> Result<Creation, ()> {
+    let AgentCommandLine::Create {
+        owner,
+        name,
+        team,
+        reason,
+        job,
+        purchase_key,
+        ..
+    } = parse(line).map_err(|_| ())?
+    else {
+        panic!("not create");
+    };
+    Creation::new(owner, team, name, job, reason, purchase_key).map_err(|_| ())
+}
+
+#[test]
+fn create_sends_the_owners_user_id_and_a_new_purchase_key() {
+    let line = [
+        "create",
+        "--owner",
+        "Ada@Example.com",
+        "--name",
+        "Scout",
+        "--reason",
+        "recreate",
+    ];
+    let first = creation(&line).unwrap();
+    let second = creation(&line).unwrap();
+
+    assert_ne!(first.purchase_key, second.purchase_key);
+    let purchase_key = first.purchase_key.clone();
+    assert_eq!(
+        first.command("macro|ada@example.com".to_owned(), true),
+        AgentCommand::Create {
+            owner: "macro|ada@example.com".to_owned(),
+            team: None,
+            name: "Scout".to_owned(),
+            job_description: String::new(),
+            reason: CreationReason::Recreate,
+            purchase_key,
+            confirm: "macro|ada@example.com".to_owned(),
+            dry_run: true,
+        }
+    );
+}
+
+#[test]
+fn create_retries_a_purchase_key_and_checks_a_team() {
+    let team = Uuid::from_u128(5).to_string();
+    let retried = creation(&[
+        "create",
+        "--owner",
+        "macro|ada@example.com",
+        "--name",
+        "Scout",
+        "--team",
+        &team,
+        "--reason",
+        "other",
+        "--job",
+        "Triage the inbox",
+        "--purchase-key",
+        "operator-1",
+    ])
+    .unwrap();
+
+    assert_eq!(retried.purchase_key, "operator-1");
+    assert_eq!(retried.team, Some(Uuid::from_u128(5)));
+    assert_eq!(retried.job, "Triage the inbox");
+    assert_eq!(retried.reason, CreateReason::Other);
+}
+
+#[test]
+fn create_needs_an_owner_a_name_and_a_reason_from_the_closed_set() {
+    assert!(creation(&["create", "--name", "Scout", "--reason", "recreate"]).is_err());
+    assert!(creation(&["create", "--owner", "a@b.c", "--reason", "recreate"]).is_err());
+    assert!(creation(&["create", "--owner", "a@b.c", "--name", "Scout"]).is_err());
+    assert!(
+        creation(&[
+            "create",
+            "--owner",
+            "a@b.c",
+            "--name",
+            "Scout",
+            "--reason",
+            "seat-ended"
+        ])
+        .is_err()
+    );
+    assert!(
+        creation(&[
+            "create", "--owner", "ada", "--name", "Scout", "--reason", "recreate"
+        ])
+        .is_err()
+    );
+}
+
 #[test]
 fn remove_needs_a_reason_from_the_closed_set() {
     assert!(parse(&["remove", COMPUTER]).is_err());

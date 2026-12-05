@@ -1,13 +1,14 @@
 //! A bundle's archive: its digest, and its bounded extraction
 //! (`runtime.tar.zst`: plain files, directories and symlinks that stay
-//! inside it, at most 2 GiB unpacked), as the script's
-//! `agent-runtime-files.py` extracts with Python's `data` filter. Blocking.
+//! inside it, at most 2 GiB unpacked), as Python's tarfile `data` filter
+//! would extract it. Blocking.
 
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path};
 
 use sha2::Digest as _;
+use teammate_guest_protocol::runtime::RuntimeRefusal;
 
 /// The most a bundle unpacks to, archive and entries alike.
 const UNPACKED_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
@@ -24,12 +25,12 @@ pub(crate) enum ArchiveError {
 }
 
 impl ArchiveError {
-    /// The transaction's reason for it.
-    pub fn reason(&self) -> &'static str {
+    /// The refusal it is.
+    pub fn refusal(&self) -> RuntimeRefusal {
         match self {
-            Self::Io(_) => "bundle decompression failed",
-            Self::TooLarge => "bundle exceeds the size limit",
-            Self::Entry(_) => "invalid archive entries",
+            Self::Io(_) => RuntimeRefusal::ArchiveUnreadable,
+            Self::TooLarge => RuntimeRefusal::ArchiveTooLarge,
+            Self::Entry(_) => RuntimeRefusal::ArchiveEntryRefused,
         }
     }
 }

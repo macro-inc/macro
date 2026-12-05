@@ -4,13 +4,20 @@
 
 use std::time::Duration;
 
+use hosted_runtimes::domain::models::PurchaseRefusalCode;
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use reqwest::header::HeaderValue;
+use secretsmanager_client::LocalOrRemoteSecret;
 use team_agents::domain::agent_admin::AgentRemovals;
 use team_agents::domain::models::TeamAgentError;
 use uuid::Uuid;
+
+use crate::config::AuthenticationServiceSecretKey;
+
+#[cfg(test)]
+mod test;
 
 /// A removal releases a computer, keys, connections, a mailbox and a
 /// repository in turn.
@@ -25,12 +32,17 @@ pub(crate) struct AuthAgentRemovals {
 }
 
 impl AuthAgentRemovals {
-    pub(crate) fn new(internal_api_key: &str) -> anyhow::Result<Self> {
+    /// `key` is authentication_service's own internal key: its internal
+    /// routes refuse the shared `INTERNAL_API_KEY`.
+    pub(crate) fn new(
+        key: &LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
+    ) -> anyhow::Result<Self> {
+        let key: &str = key.as_ref();
         anyhow::ensure!(
-            !internal_api_key.is_empty(),
-            "agent removal needs the internal API key"
+            !key.is_empty(),
+            "agent removal needs the authentication service's internal key"
         );
-        let mut key = HeaderValue::from_str(internal_api_key)?;
+        let mut key = HeaderValue::from_str(key)?;
         key.set_sensitive(true);
         Ok(Self {
             http: reqwest::Client::builder()
@@ -72,12 +84,34 @@ impl AgentRemovals for AuthAgentRemovals {
             .map_err(|_| {
                 TeamAgentError::Internal(rootcause::report!("auth service unreachable"))
             })?;
-        match response.status() {
-            status if status.is_success() => Ok(()),
-            StatusCode::NOT_FOUND => Err(TeamAgentError::NotFound),
-            status => Err(TeamAgentError::Internal(rootcause::report!(
-                "auth service answered {status}"
-            ))),
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
         }
+        // An unreadable body still leaves the status to go by.
+        let body = response.bytes().await.unwrap_or_default();
+        Err(refusal(status, &body))
+    }
+}
+
+/// The removal route's refusal body; only its code matters here.
+#[derive(serde::Deserialize)]
+struct ErrorBody {
+    code: Option<String>,
+}
+
+/// The removal route's refusal, by status and code.
+fn refusal(status: StatusCode, body: &[u8]) -> TeamAgentError {
+    let code = serde_json::from_slice::<ErrorBody>(body)
+        .ok()
+        .and_then(|body| body.code);
+    match status {
+        StatusCode::NOT_FOUND => TeamAgentError::NotFound,
+        StatusCode::CONFLICT
+            if code.as_deref() == Some(PurchaseRefusalCode::ComputerBusy.as_ref()) =>
+        {
+            TeamAgentError::ComputerBusy
+        }
+        status => TeamAgentError::Internal(rootcause::report!("auth service answered {status}")),
     }
 }

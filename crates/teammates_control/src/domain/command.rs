@@ -85,12 +85,31 @@ impl AdminCommand {
     pub fn reason(&self) -> Option<&'static str> {
         match self {
             Self::Agents(command) => command.reason(),
+            Self::Runtime(command) => command.reason(),
+            Self::Images(_)
+            | Self::Hosts(_)
+            | Self::Computers(_)
+            | Self::Proxies(_)
+            | Self::Mail(_) => None,
+        }
+    }
+
+    /// Whether it only checks and answers what it would do, changing
+    /// nothing, for the audit log.
+    pub fn dry_run(&self) -> bool {
+        match self {
+            Self::Hosts(HostCommand::Edit { dry_run, .. })
+            | Self::Proxies(ProxyCommand::Import { dry_run, .. })
+            | Self::Agents(
+                AgentCommand::Create { dry_run, .. } | AgentCommand::Remove { dry_run, .. },
+            ) => *dry_run,
             Self::Runtime(_)
             | Self::Images(_)
             | Self::Hosts(_)
             | Self::Computers(_)
             | Self::Proxies(_)
-            | Self::Mail(_) => None,
+            | Self::Mail(_)
+            | Self::Agents(_) => false,
         }
     }
 

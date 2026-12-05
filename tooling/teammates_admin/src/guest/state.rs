@@ -9,7 +9,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt 
 use std::path::{Path, PathBuf};
 
 use computer_id::ComputerId;
-use computer_types::EnrollmentGeneration;
+use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use nom::Parser;
 use nom::bytes::complete::{tag, take_while_m_n};
 use nom::combinator::all_consuming;
@@ -73,6 +73,7 @@ impl std::fmt::Debug for Credential {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct StoredDeployment {
     pub computer_id: ComputerId,
+    pub environment: DeploymentEnvironment,
     pub agent_harness_url: Url,
     pub telemetry_url: Option<Url>,
 }

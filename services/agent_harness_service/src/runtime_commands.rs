@@ -18,15 +18,14 @@ use tracing::Instrument as _;
 #[cfg(test)]
 mod test;
 
-/// Ask whichever replica holds the harness's runtime connection to hand it
-/// the agent teammate of `computer_id`. No credential travels on the bus:
-/// that replica issues the agent's environment itself (each first-start
-/// issue retires the agent's previous key, so no other replica may) and
-/// sends it down macrod's authenticated socket.
+/// Ask whichever replica holds the guest daemon's socket of `computer_id`
+/// to hand it the computer's agent teammate (`agent.deliver`). No
+/// credential travels in this message: that replica issues the agent's
+/// environment itself (each first-start issue retires the agent's previous
+/// key, so it keeps what it issued for the socket and re-sends that).
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct DeliverAgent {
-    pub(crate) deliver_agent_harness: HarnessId,
-    pub(crate) computer_id: hosted_runtimes::domain::ids::ComputerId,
+    pub(crate) deliver_agent_computer: hosted_runtimes::domain::ids::ComputerId,
     pub(crate) generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
     /// W3C context of the operator's hand-off, so the delivery joins its trace.
     pub(crate) trace_context: std::collections::HashMap<String, String>,
@@ -39,13 +38,11 @@ pub(crate) struct DeliverAgent {
 }
 
 /// An operator's redelivery on the bus. Its own event, with field names a
-/// [`DeliverAgent`] lacks, so a replica from before redeliveries drops it as
-/// malformed instead of carrying it out as a first-start hand-off (whose
-/// issue revokes the agent's key at once).
+/// [`DeliverAgent`] lacks, so it is never carried out as a first-start
+/// hand-off (whose issue revokes the agent's key at once).
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RedeliverAgent {
-    pub(crate) redeliver_agent_harness: HarnessId,
-    pub(crate) computer_id: hosted_runtimes::domain::ids::ComputerId,
+    pub(crate) redeliver_agent_computer: hosted_runtimes::domain::ids::ComputerId,
     pub(crate) generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
     pub(crate) trace_context: std::collections::HashMap<String, String>,
     /// The redelivery's id, which its answer is filed under.
@@ -55,8 +52,7 @@ pub(crate) struct RedeliverAgent {
 impl From<RedeliverAgent> for DeliverAgent {
     fn from(request: RedeliverAgent) -> Self {
         Self {
-            deliver_agent_harness: request.redeliver_agent_harness,
-            computer_id: request.computer_id,
+            deliver_agent_computer: request.redeliver_agent_computer,
             generation: request.generation,
             trace_context: request.trace_context,
             redelivery: Some(request.redelivery),
@@ -67,13 +63,11 @@ impl From<RedeliverAgent> for DeliverAgent {
 impl DeliverAgent {
     /// A first-start hand-off under the current span.
     pub(crate) fn new(
-        harness: HarnessId,
         computer_id: hosted_runtimes::domain::ids::ComputerId,
         generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
     ) -> Self {
         Self {
-            deliver_agent_harness: harness,
-            computer_id,
+            deliver_agent_computer: computer_id,
             generation,
             trace_context: agent_harness::outbound::forward::current_trace_context(),
             redelivery: None,
@@ -85,8 +79,7 @@ impl DeliverAgent {
             "computer.agent.deliver",
             otel.kind = "consumer",
             messaging.system = "redis",
-            computer_id = %self.computer_id,
-            harness_id = %self.deliver_agent_harness,
+            computer_id = %self.deliver_agent_computer,
             generation = i64::from(self.generation.get()),
             redelivery = self.redelivery.is_some(),
             delivered = tracing::field::Empty,
@@ -119,8 +112,9 @@ pub(crate) async fn publish_deliver_agent(
     Ok(())
 }
 
-/// How long an operator's redelivery waits for the replica holding macrod's
-/// socket to answer: past the authentication service's issue timeout.
+/// How long an operator's redelivery waits for the replica holding the
+/// guest's socket to answer: past the authentication service's issue
+/// timeout and the guest's own answer.
 const REDELIVERY_ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(75);
 
 /// How long an unread answer stays in Redis.
@@ -130,19 +124,18 @@ const REDELIVERY_ANSWER_KEPT_SECONDS: i64 = 300;
 /// an unanswered one keeps it until its holder must be done.
 const REDELIVERY_LOCK_SECONDS: u64 = 180;
 
-/// The Redis list the holder of macrod's socket answers redelivery `id` on.
+/// The Redis list the holder of the guest's socket answers redelivery `id` on.
 pub(crate) fn redelivery_answer_key(id: uuid::Uuid) -> String {
     format!("agent-harness.agent-redelivery.{id}")
 }
 
-/// Broadcast a redelivery and wait for the replica holding macrod's socket
-/// to say whether it sent the environment: not sent when it could not, or
-/// when no replica answered within [`REDELIVERY_ANSWER_WAIT`]. One
-/// computer's redeliveries run one at a time (a Redis lock), so two sends
-/// can't land out of order and leave the agent on a retired key.
+/// Broadcast a redelivery and wait for the replica holding the guest's
+/// socket to say whether the guest installed the environment: not when it
+/// could not, or when no replica answered within [`REDELIVERY_ANSWER_WAIT`].
+/// One computer's redeliveries run one at a time (a Redis lock), so two
+/// sends can't land out of order and leave the agent on a retired key.
 pub(crate) async fn request_redelivery(
     redis: &redis::Client,
-    harness: HarnessId,
     computer_id: hosted_runtimes::domain::ids::ComputerId,
     generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
 ) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, RuntimeBusError> {
@@ -171,8 +164,7 @@ pub(crate) async fn request_redelivery(
     }
 
     let request = RedeliverAgent {
-        redeliver_agent_harness: harness,
-        computer_id,
+        redeliver_agent_computer: computer_id,
         generation,
         trace_context: agent_harness::outbound::forward::current_trace_context(),
         redelivery: id,
@@ -225,68 +217,58 @@ pub(crate) async fn answer_redelivery(
     Ok(())
 }
 
-/// Sends an agent environment, with the setup trace the agent's start
-/// joins, down a harness's runtime connection; whether this replica held it.
+/// Hands an issued agent to a computer's guest daemon (`agent.deliver`):
+/// whether the guest installed it.
 pub(crate) type SendAgent = Arc<
     dyn Fn(
-            HarnessId,
-            agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
-            Option<String>,
+            hosted_runtimes::domain::ids::ComputerId,
+            hosted_runtimes::domain::agent::AgentEnrollment,
         ) -> futures::future::BoxFuture<'static, bool>
         + Send
         + Sync,
 >;
 
+/// The guest socket this replica holds for a computer, if any.
+pub(crate) type GuestConnectionOf = Arc<
+    dyn Fn(
+            hosted_runtimes::domain::ids::ComputerId,
+        ) -> Option<hosted_runtimes::domain::guest::GuestConnectionId>
+        + Send
+        + Sync,
+>;
+
 /// Carry out a [`DeliverAgent`] on this replica: only the one holding the
-/// harness's connection issues the agent's environment, then sends it down
-/// macrod's socket. Whether it sent it; `None` when this replica doesn't
-/// hold the connection.
-pub(crate) async fn deliver_agent_to_runtime(
+/// computer's guest socket issues the agent's environment, then hands it to
+/// the guest. Whether the guest installed it; `None` when this replica
+/// doesn't hold the socket.
+pub(crate) async fn deliver_agent_to_guest(
     request: DeliverAgent,
     agents: Arc<dyn hosted_runtimes::domain::agent::AgentEnrollmentSource>,
     issued: Arc<IssuedAgents>,
-    connection_of: Arc<
-        dyn Fn(HarnessId) -> Option<agent_harness::domain::ports::RuntimeConnectionId>
-            + Send
-            + Sync,
-    >,
+    connection_of: GuestConnectionOf,
     send: SendAgent,
 ) -> Option<bool> {
-    let connection = connection_of(request.deliver_agent_harness)?;
+    let computer_id = request.deliver_agent_computer;
+    let connection = connection_of(computer_id)?;
     let span = request.span();
     let delivered = async move {
-        let environment = match request.redelivery {
+        let enrollment = match request.redelivery {
             Some(_) => {
                 issued
-                    .reissue(
-                        request.computer_id,
-                        request.generation,
-                        connection,
-                        &*agents,
-                    )
+                    .reissue(computer_id, request.generation, connection, &*agents)
                     .await
             }
             None => {
                 issued
-                    .get_or_issue(
-                        request.computer_id,
-                        request.generation,
-                        connection,
-                        &*agents,
-                    )
+                    .get_or_issue(computer_id, request.generation, connection, &*agents)
                     .await
             }
         };
-        let Some(environment) = environment else {
+        let Some(enrollment) = enrollment else {
             tracing::Span::current().record("delivered", false);
             return false;
         };
-        let delivered = send(
-            request.deliver_agent_harness,
-            environment,
-            hosted_runtimes::domain::telemetry::traceparent(),
-        )
-        .await;
+        let delivered = send(computer_id, enrollment).await;
         tracing::Span::current().record("delivered", delivered);
         delivered
     }
@@ -312,100 +294,83 @@ type Enrollment = (
     hosted_runtimes::domain::enrollment::EnrollmentGeneration,
 );
 
-/// When and on which dial an environment was issued, and the environment.
+/// When and on which guest socket an environment was issued, and the
+/// environment.
 type Issued = (
     std::time::Instant,
-    agent_harness::domain::ports::RuntimeConnectionId,
-    agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
+    hosted_runtimes::domain::guest::GuestConnectionId,
+    hosted_runtimes::domain::agent::AgentEnrollment,
 );
 
 impl IssuedAgents {
-    /// The environment kept for the enrollment on this dial, issued first if
-    /// none is. A redial issues again: another replica may have issued, and
-    /// so revoked the kept key, while macrod was away. The lock spans
+    /// The environment kept for the enrollment on this socket, issued first
+    /// if none is. A redial issues again: another replica may have issued,
+    /// and so revoked the kept key, while the guest was away. The lock spans
     /// `issue`, so hand-offs racing for one enrollment issue once.
     async fn get_or_issue(
         &self,
         computer_id: hosted_runtimes::domain::ids::ComputerId,
         generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-        connection: agent_harness::domain::ports::RuntimeConnectionId,
+        connection: hosted_runtimes::domain::guest::GuestConnectionId,
         agents: &dyn hosted_runtimes::domain::agent::AgentEnrollmentSource,
-    ) -> Option<agent_runtime_protocol::domain::schema::v0::AgentEnvironment> {
+    ) -> Option<hosted_runtimes::domain::agent::AgentEnrollment> {
         let mut issued = self.0.lock().await;
         issued.retain(|_, (at, _, _)| at.elapsed() < ISSUED_AGENT_KEPT_FOR);
-        if let Some((_, kept_on, environment)) = issued.get(&(computer_id, generation))
+        if let Some((_, kept_on, enrollment)) = issued.get(&(computer_id, generation))
             && *kept_on == connection
         {
-            return Some(environment.clone());
+            return Some(enrollment.clone());
         }
-        let environment = agent_environment(agents.issue(computer_id, generation).await)?;
+        let enrollment = issued_enrollment(agents.issue(computer_id, generation).await)?;
         issued.insert(
             (computer_id, generation),
-            (std::time::Instant::now(), connection, environment.clone()),
+            (std::time::Instant::now(), connection, enrollment.clone()),
         );
-        Some(environment)
+        Some(enrollment)
     }
 
     /// An operator's redelivery: always issue afresh for the running guest
     /// (`AgentEnrollmentSource::redeliver`, which keeps the agent's current
     /// key until it reports online with the new one), and keep the new
     /// environment in place of whatever was kept, so a later hand-off on
-    /// this dial never sends superseded credentials.
+    /// this socket never sends superseded credentials.
     async fn reissue(
         &self,
         computer_id: hosted_runtimes::domain::ids::ComputerId,
         generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-        connection: agent_harness::domain::ports::RuntimeConnectionId,
+        connection: hosted_runtimes::domain::guest::GuestConnectionId,
         agents: &dyn hosted_runtimes::domain::agent::AgentEnrollmentSource,
-    ) -> Option<agent_runtime_protocol::domain::schema::v0::AgentEnvironment> {
+    ) -> Option<hosted_runtimes::domain::agent::AgentEnrollment> {
         let mut issued = self.0.lock().await;
         issued.retain(|_, (at, _, _)| at.elapsed() < ISSUED_AGENT_KEPT_FOR);
-        let environment = agent_environment(agents.redeliver(computer_id, generation).await)?;
+        let enrollment = issued_enrollment(agents.redeliver(computer_id, generation).await)?;
         issued.insert(
             (computer_id, generation),
-            (std::time::Instant::now(), connection, environment.clone()),
+            (std::time::Instant::now(), connection, enrollment.clone()),
         );
-        Some(environment)
+        Some(enrollment)
     }
 }
 
-/// The environment macrod gets for an issued enrollment, or `None` (logged)
-/// when there is nothing to hand over.
-fn agent_environment(
+/// The issued enrollment, or `None` (logged) when there is nothing to hand
+/// over.
+fn issued_enrollment(
     issued: Result<
         Option<hosted_runtimes::domain::agent::AgentEnrollment>,
         hosted_runtimes::domain::agent::AgentEnrollmentError,
     >,
-) -> Option<agent_runtime_protocol::domain::schema::v0::AgentEnvironment> {
-    let enrollment = match issued {
-        Ok(Some(enrollment)) => enrollment,
+) -> Option<hosted_runtimes::domain::agent::AgentEnrollment> {
+    match issued {
+        Ok(Some(enrollment)) => Some(enrollment),
         Ok(None) => {
             tracing::warn!("the computer runs no agent; nothing to hand over");
-            return None;
+            None
         }
         Err(error) => {
             tracing::warn!(?error, "could not issue the agent's environment");
-            return None;
+            None
         }
-    };
-    let mut environment = agent_runtime_protocol::domain::schema::v0::AgentEnvironment(
-        enrollment
-            .env
-            .expose()
-            .iter()
-            .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
-            .collect(),
-    );
-    // The computer's browser network key joins the environment here;
-    // the registry sends it only to a runtime whose image keeps it from
-    // the agent (`RuntimeRegistry::apply_agent`).
-    if let Some(key) = &enrollment.browser_network_key {
-        environment.0.insert(
-            agent_runtime_protocol::domain::schema::v0::BROWSER_NETWORK_KEY_VARIABLE.to_owned(),
-            key.expose().to_owned(),
-        );
     }
-    Some(environment)
 }
 
 /// What this replica does with the computer events on the bus.

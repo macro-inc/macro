@@ -1,7 +1,7 @@
 //! [`GuestRuntimeUpdate`] over the teammate guest daemon's socket:
 //! `runtime.update` with the update's id as the envelope id, so a retry of
-//! the update is the same command. Dark: the rollout still uses the fleet's
-//! root exec (`configured_fleet/runtime_update.rs`).
+//! the update is the same command. The operator's runtime updates (the CLI's
+//! and the release rollout's) run through it (`host_fleets`).
 
 use std::time::Duration;
 
@@ -43,6 +43,9 @@ pub enum GuestSocketUpdateError {
     /// A runtime command sent to the guest still has no outcome.
     #[error("a runtime command on the guest has no outcome yet")]
     RecoveryPending,
+    /// This control plane was built without its guest command service.
+    #[error("no guest command service to send runtime updates through")]
+    NoGuestCommands,
 }
 
 /// [`GuestRuntimeUpdate`] by `runtime.update` on the guest's socket.
@@ -69,6 +72,7 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
             to_version = %bundle.version,
             from_version = tracing::field::Empty,
             outcome = tracing::field::Empty,
+            refusal = tracing::field::Empty,
         ),
         err
     )]
@@ -105,12 +109,12 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
         let report = match outcome {
             Ok(GuestOutcome::Runtime(RuntimeOutcome::Finished { result, from })) => {
                 GuestRuntimeUpdateReport {
-                    outcome: result.into(),
+                    result: result.into(),
                     from_version: from,
                 }
             }
             Ok(GuestOutcome::Runtime(RuntimeOutcome::Busy {})) => GuestRuntimeUpdateReport {
-                outcome: RuntimeUpdateOutcome::Busy,
+                result: RuntimeUpdateOutcome::Busy.into(),
                 from_version: None,
             },
             Ok(other) => {
@@ -120,7 +124,7 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
             }
             // Nothing was sent: an image whose guest can't update refuses.
             Err(GuestCommandError::Unsupported(_)) => GuestRuntimeUpdateReport {
-                outcome: RuntimeUpdateOutcome::Refused,
+                result: RuntimeUpdateOutcome::Refused.into(),
                 from_version: None,
             },
             Err(error) => return Err(error.into()),
@@ -129,7 +133,10 @@ impl<Commands: GuestCommands> GuestRuntimeUpdate for GuestSocketRuntimeUpdate<Co
         if let Some(from) = &report.from_version {
             span.record("from_version", from.as_str());
         }
-        span.record("outcome", report.outcome.as_ref());
+        span.record("outcome", report.result.outcome.as_ref());
+        if let Some(refusal) = report.result.refusal {
+            span.record("refusal", <&str>::from(refusal));
+        }
         Ok(report)
     }
 
