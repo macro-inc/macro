@@ -230,7 +230,6 @@ export function levelName(
     .exhaustive();
 }
 
-/** A target's entity column: its label, "All" for a kind, else the method. */
 /** What the catalog says of a single method, for its table row. */
 export type MethodLabel = { entityLabel: string; kind: PermissionKind };
 

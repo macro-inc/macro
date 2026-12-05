@@ -580,9 +580,9 @@ async fn held_programs_leave_the_admission_budget_to_everyone_else() {
     let mut waiting = Vec::new();
     for _ in 0..budget {
         let held = std::sync::Arc::clone(&gated);
-        waiting.push(tokio::spawn(async move {
-            held.run(sdk("@Task.rename")).await
-        }));
+        waiting.push(tokio::spawn(
+            async move { held.run(sdk("@Task.rename")).await },
+        ));
         gated.holds.wait_held().await;
     }
     assert_eq!(gated.holds.count(), budget);
