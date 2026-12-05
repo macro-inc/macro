@@ -33,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not ported.
+Of 156 monitors, 116 are ported, 15 were Grafana rules already and 25 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -167,7 +167,7 @@ Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not po
 | `search-probe-prefix-unseen` | not deployed | notify | ported, 1 rule |
 | `search-probe-failing` | not deployed | notify | ported, 1 rule |
 | `storage-pool-wait` | not deployed | notify | ported, 2 rules |
-| `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | ported, 1 rule |
+| `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | not ported |
 | `macrodb-primary-freeable-memory` | [23404625](https://us5.datadoghq.com/monitors/23404625) | notify | already a Grafana rule |
 | `macrodb-replica-freeable-memory` | [23404615](https://us5.datadoghq.com/monitors/23404615) | notify | already a Grafana rule |
 | `macrodb-swap` | [23404624](https://us5.datadoghq.com/monitors/23404624) | notify | already a Grafana rule |
@@ -1707,22 +1707,13 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 
 ## `monitors/macrodb.ts`
 
-Rule groups `Datadog macrodb every 5m` (every 5m), `Datadog macrodb` (every 1m).
+Rule group `Datadog macrodb` (every 1m).
 
 ### `macrodb-free-storage-forecast`
 
-[PROD] macro-db-prod free storage forecast to run low within a week · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
+[PROD] macro-db-prod storage forecast to reach 90% of its autoscaling cap within two weeks · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
 
-Comparison: Live from 2026-11-30 08:06 UTC, its first evaluations: both instances critical (the band's low edge within the week: 37 GB for macro-db-prod, 118 GB for its replica), as in Datadog, which has been in Alert on both since 11-27 07:16 UTC.
-
-- Rules: `dd-b9093b523f81-crit` (critical, <= 500000000000), in `Datadog macrodb every 5m`
-- `points`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`
-- `mean`: mean over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`
-- `running`: mean over 168h. CloudWatch us-east-1: `RUNNING_SUM(FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR))`
-- `square`: mean over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)^2`
-- `repeated`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), REPEAT)`
-- Value: `$mean + (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * (($points - 1) / 2 + $repeated - $points + 168 * ((6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) < 0)) - abs($square - $mean * $mean - (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * ($points * $points - 1) / 12) ** 0.5`; no data keeps the last state, and a missing series keeps its state for a day; while `$points >= 2` is false the rule keeps its state.
-- Translation: Datadog's linear forecast of each instance's hourly mean (its `min:` is across an instance's series, of which there is one, and its forecast rolls each hour up by the mean), a line fitted to the last week, at its lowest in the next week less one deviation, the low edge of Datadog's band. `macro-db-prod*` is the primary and its replica. The band is one standard deviation of the week's points around the line; Datadog doesn't document how it sizes its band, and its `model='default'` may also refit after a level shift, where this is a plain least-squares fit.
+Not ported. Datadog forecasts used bytes, `aws.rds.total_storage_space` less free, against the 10,000 GiB autoscaling cap. Grafana has no allocated-storage series (CloudWatch has only free space), and a forecast of free space alone resets at every autoscale step, so its shadow was removed (alerting.nix's deleteRules).
 
 ### `macrodb-primary-freeable-memory`
 

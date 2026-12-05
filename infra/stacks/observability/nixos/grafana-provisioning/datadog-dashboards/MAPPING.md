@@ -18,7 +18,7 @@ Grafana* have no Datadog counterpart and are not counted below.
 | --- | --- | --- | --- | --- | --- |
 | [Agent harness runtimes](#agent-harness-runtimes) | 7 | 0 | 7 | 0 | 0 |
 | [AI providers](#ai-providers) | 5 | 0 | 4 | 0 | 1 |
-| [MacroDB alerts](#macrodb-alerts) | 17 | 15 | 2 | 0 | 0 |
+| [MacroDB alerts](#macrodb-alerts) | 16 | 14 | 2 | 0 | 0 |
 | [Queue alerts](#queue-alerts) | 8 | 8 | 0 | 0 | 0 |
 | [Redis alerts](#redis-alerts) | 3 | 3 | 0 | 0 | 0 |
 | [Outlook sync](#outlook-sync) | 23 | 0 | 21 | 0 | 2 |
@@ -118,7 +118,6 @@ macro-db-prod and its read replica against each monitor's band: memory, load, I/
 | Locks | macro-db-prod long-running transaction | Mimir: `min_over_time(max by (db_instance) (pg_stat_activity_max_tx_duration{datname="macrodb"})[5m:1m])` | dev | approximation | Datadog reads Database Monitoring on macro-db-prod; Grafana's Postgres collector reads only the dev databases, so this shows macro-db-dev until a collector runs against prod. Band: critical above 1500, warning above 300. |
 | Locks | Sessions by state and wait | Mimir: `sum by (db_instance, state, wait_event_type) (pg_stat_activity_count{datname="macrodb"}) > 0` | dev | new in Grafana | Datadog reads Database Monitoring on macro-db-prod; Grafana's Postgres collector reads only the dev databases, so this shows macro-db-dev until a collector runs against prod. |
 | Storage | macro-db-prod free storage low | CloudWatch: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-prod\|macro-db-prod-read-replica} Minimum per 60s` | prod | same signal | Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `macrodb-free-storage` pages on it. Band: critical below 1000000000000, warning below 1500000000000. |
-| Storage | macro-db-prod free storage forecast to run low within a week | CloudWatch: `SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Minimum', 21600)`<br>CloudWatch: `RATE(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Minimum', 21600))`<br>Grafana: `Grafana math: ($F > 500000000000) * (($R < 0) * ($F - 500000000000) / ((abs($R) + 1e-12) * 86400) + ($R >= 0) * 999)` | prod | approximation | Days left at a 6-hour rate of change, for Datadog's linear forecast. Band: critical below 7. |
 | Alert rules | Rules for these signals, and their state | Alert rules matching `{service="macro-db-prod"}` | prod | new in Grafana | Grafana's rule list, by label `{service="macro-db-prod"}`. |
 
 ## Queue alerts

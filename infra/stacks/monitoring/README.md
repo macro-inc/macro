@@ -118,7 +118,9 @@ The gate is that preview:
   (critical 4.5%, warning 2.5%), and `ses-high-email-sends` drops its warning
   and changes `message` to notify instead of page. Its recovery then closes
   only the Notify alert: if it is alerting at deploy, close its Paging alert
-  in GoAlert by hand.
+  in GoAlert by hand. `macrodb-free-storage-forecast` changes `name`,
+  `query`, threshold and `message` (used bytes against the autoscaling cap),
+  and the MacroDB dashboard its graph.
 - **Already-deployed monitors update their `message`** (GoAlert handles instead
   of the channel), and the GraphQL soup volume, websocket upgrade, gateway
   connections and task count monitors their `query` and thresholds (volume
