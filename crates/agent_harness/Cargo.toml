@@ -97,6 +97,7 @@ utoipa = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+proptest = { workspace = true }
 entity_registry = { path = "../entity_registry/entity_registry" }
 entity_registry_db_utils = { path = "../entity_registry/entity_registry_db_utils" }
 macro_db_migrator = { path = "../macro_db_migrator" }
