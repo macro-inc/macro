@@ -1,8 +1,9 @@
 //! `Agent language check` — the SDK program language's parser and analyzer
 //! (`crates/agent_language`): its tests, the differential harness against
 //! TypeScript's parser and the pinned Deno's transpiler on the curated corpus
-//! and on generated programs, and a short replay of each fuzz target's
-//! committed corpus. Generated into `agent_language_check.yml`.
+//! and on generated programs, and 30 s of each fuzz target from its committed
+//! corpus (stable toolchain, `RUSTC_BOOTSTRAP=1`). Generated into
+//! `agent_language_check.yml`.
 //!
 //! `PR CI` calls it when the crate or its recipes change. It runs in a few
 //! minutes; the long runs (upstream corpora, long fuzzing, mutants) are in
@@ -71,11 +72,11 @@ pub fn finish(job: Job) -> Job {
 
 fn check() -> Job {
     finish(
-        language_job("Agent language", 30)
+        language_job("Agent language", 40)
             .add_step(Step::new("Test").run("cargo test -p agent_language"))
             .add_step(differential())
             .add_step(generated())
-            .add_step(Step::new("Replay fuzz corpora").run("just agent-language-fuzz-replay")),
+            .add_step(Step::new("Fuzz each target for 30 s").run("just agent-language-fuzz 30")),
     )
 }
 
