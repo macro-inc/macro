@@ -601,12 +601,13 @@ where
     T: WebhookTeamAgentChecker,
 {
     #[tracing::instrument(
-        skip(self, filters),
+        skip(self, subscriber, filters),
         fields(
             filter_count = filters.len(),
             replayed = tracing::field::Empty,
             traced = tracing::field::Empty
-        )
+        ),
+        err
     )]
     async fn open_stream(
         &self,
