@@ -16,10 +16,13 @@ impl ImapAccounts for Engine {
             return Err(Error::Invalid);
         }
         self.repository
-            .admit_verification(&[verification::discovery_scope(
-                owner,
-                &self.verification_key,
-            )?])
+            .admit_verification(
+                &[verification::discovery_scope(
+                    owner,
+                    &self.verification_key,
+                )?],
+                &[],
+            )
             .await?;
         self.discover_remote(email).await
     }

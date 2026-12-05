@@ -60,17 +60,19 @@ link and the credential purpose. They are absent from ordinary email link
 models, settings responses and logs. Disconnect removes credentials and provider state;
 old notifications and receipts cannot revive the link.
 
-Verification admission retains three limits per fifteen-minute window: ten
-per owner, one thousand per host and ten per host/login across owners.
-Discovery, which accepts any typed domain, has its own window of thirty per
-owner. Owner, discovery and login pseudonyms use separate HMAC-SHA256 purpose
-labels. The login input
-is an unambiguous tuple of lower-case host and exact username. At startup, HMAC-SHA256 derives its subkey
+Verification admission counts two fifteen-minute windows. Each owner may try
+ten verifications. Each provider host has a cap of one thousand rejected
+logins across owners: only a login the server rejects counts against it, and
+verification for that host is refused while it is at the cap. Nothing one
+owner does counts against another owner's attempts, so trying someone's
+username cannot lock them out. Discovery, which accepts any typed domain, has
+its own window of thirty per owner. Owner and discovery pseudonyms use
+separate HMAC-SHA256 purpose labels. At startup, HMAC-SHA256 derives its subkey
 from email_service's `INTERNAL_API_KEY` with the context
 `macro/imap/verification-scope/v1`;
 Engine retains only the zeroized, redacted subkey. No new secret is configured.
-The first keyed rollout and any auth-key rotation reset owner and login buckets
-once, while host buckets remain unchanged. Earlier rows are left to the
+Any auth-key rotation resets owner buckets once, while host buckets remain
+unchanged. Earlier rows are left to the
 existing bounded age-based cleanup.
 
 ## Move identity
