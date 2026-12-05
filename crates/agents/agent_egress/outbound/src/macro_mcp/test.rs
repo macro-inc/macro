@@ -336,7 +336,7 @@ fn a_routine_run_token_signs_its_run() {
             None,
             "fixture".into(),
             include_str!(
-                "../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
+                "../../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
             )
             .into(),
             60,

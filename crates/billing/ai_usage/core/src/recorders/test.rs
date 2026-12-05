@@ -1,6 +1,6 @@
 use super::*;
 use crate::financial::{FinalizeInvocation, WriteDisposition};
-use crate::{AiFeature, FinancialFuture, TrackedInvocation, UsageContext};
+use crate::{AiFeature, FinancialFuture, RoutineUsage, TrackedInvocation, UsageContext};
 use std::sync::Mutex;
 
 #[derive(Default)]

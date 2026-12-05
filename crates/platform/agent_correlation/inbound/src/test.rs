@@ -225,7 +225,7 @@ async fn propagate_scopes_the_signed_routine_run() {
         .route(
             "/",
             axum::routing::post(|| async {
-                let run = crate::context::current_routine_run();
+                let run = agent_attribution::context::current_routine_run();
                 Json(serde_json::json!({
                     "routine": run.map(|run| run.routine_id),
                     "run": run.map(|run| run.run_id),
