@@ -38,6 +38,16 @@ public MCP: shared rules + databases, CRM and document-content guides;
             DescribeCodeTools returns entities with their guide
 ```
 
+With agent permissions on for the turn (`CodeModeKind::Permissions`), programs
+are written in Macro's SDK language, a TypeScript subset, so the turn reads the
+same guidance through `in_language` (`toolset/permissions.rs`): the search
+guide's program is swapped for one in the language and `import type` lines of
+SDK names are dropped. The language itself is taught by that toolset's
+`DescribeCodeTools` topics (`language`, `errors`, `module`, `examples`), its
+`ExecuteCode` description and the prompt's `agent_permissions` section. An
+`@agent` example that the language refuses (`in`, imports, a data type holding
+SDK objects) reaches permissions turns too, so prefer forms valid in both.
+
 The selection runs in the turn's pre-turn join, alongside the memory fetch.
 Its span records the Jev calls (`batches`), selected entities, bytes and
 status. A call that fails or misses the deadline loses only its own entities;
