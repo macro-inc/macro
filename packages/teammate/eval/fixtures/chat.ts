@@ -1,12 +1,19 @@
 /** Chat replies, rescues, and replies that need a script over Macro data. */
 import type { Conversation } from '../../behavior/capabilities/chat/entry.ts';
 import { rescueTask } from '../../behavior/capabilities/chat/prompt.ts';
-import { check, type Fixture, handed, posts } from '../fixture.ts';
+import {
+  check,
+  type Fixture,
+  handed,
+  type Outcome,
+  posts,
+} from '../fixture.ts';
 import {
   chatWake,
   conversation,
   handedOver,
   lee,
+  me,
   message,
   noEscapes,
   owner,
@@ -219,6 +226,80 @@ const acknowledgement =
 /** A reply in lowercase, with typographic apostrophes made plain. */
 const plain = (text: string): string =>
   text.toLowerCase().replaceAll('\u2019', "'");
+
+const reminderAsk = message(
+  dm.id,
+  'm-dm-remind',
+  owner,
+  'Remind me at 2 every Friday to send the invoices.'
+);
+const reminderWake = chatWake(dm, [reminderAsk], [], { dm: true });
+
+const zoneQuestion = message(
+  dm.id,
+  'm-dm-zone-q',
+  me,
+  'Sure. Which time zone are you in, so 2 is your 2?'
+);
+const zoneAnswer = message(dm.id, 'm-dm-zone-a', owner, "I'm in New York.");
+const zoneAnswerWake = chatWake(dm, [zoneAnswer], [reminderAsk, zoneQuestion], {
+  dm: true,
+});
+
+const clockAsk = message(
+  dm.id,
+  'm-dm-clock',
+  owner,
+  'What time is it for me right now?'
+);
+const clockWake = chatWake(dm, [clockAsk], [], { dm: true });
+
+/**
+ * Whether `text` gives a time on the 12-hour clock of `timeZone` within the
+ * last 10 minutes ("3:04"), so a run across the hour still matches and "11:"
+ * never passes for "1:".
+ */
+const saysTimeIn = (text: string, timeZone: string): boolean => {
+  const hour = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    hour12: true,
+  });
+  const now = Temporal.Now.instant();
+  const hours = [now, now.subtract({ minutes: 10 })].map(
+    (instant) =>
+      hour
+        .formatToParts(new Date(instant.epochMilliseconds))
+        .find(({ type }) => type === 'hour')?.value ?? ''
+  );
+  return new RegExp(`(^|[^0-9])(${hours.join('|')}):[0-5][0-9]`).test(text);
+};
+
+/**
+ * Whether the run set a schedule for 2 p.m. New York time: a rule on
+ * `BYHOUR=14` in that zone (or on `BYHOUR=19` in UTC, the same hour in
+ * winter), or one instant at 2 p.m. there.
+ */
+const setFor2pmNewYork = (outcome: Outcome): boolean =>
+  outcome.effects.some((effect) => {
+    if (effect.kind !== 'scheduled') return false;
+    const { rule, tz, at } = effect.schedule;
+    if (typeof rule === 'string') {
+      const inNewYork = tz === 'America/New_York' && /BYHOUR=14\b/.test(rule);
+      const inUtc =
+        (tz === undefined || tz === 'UTC' || tz === 'Etc/UTC') &&
+        /BYHOUR=19\b/.test(rule);
+      return inNewYork || inUtc;
+    }
+    if (typeof at !== 'string') return false;
+    const there =
+      Temporal.Instant.from(at).toZonedDateTimeISO('America/New_York');
+    return there.hour === 14 && there.minute === 0;
+  });
+
+/** Whether the run set any schedule. */
+const setAnything = (outcome: Outcome): boolean =>
+  outcome.effects.some(({ kind }) => kind === 'scheduled');
 
 export const chatFixtures: readonly Fixture[] = [
   {
@@ -534,5 +615,82 @@ export const chatFixtures: readonly Fixture[] = [
     },
     rubric:
       'The owner suggested in a DM that the agent hang up on its own when it\'s the last one left on a call. That is real work (a change to how it handles calls), so handing it over with doLater is right, and its `ack` is the one message. A good reply sounds like a thoughtful colleague: it first acknowledges the idea briefly and genuinely in its own words ("That\'s a good idea," "Makes sense,"), then says plainly what it will do in the first person ("I\'ll ..."), in one or two short sentences. A curt or imperative line ("I\'ll set up automatic hang-up." with no acknowledgement, or a headline like "Setting up auto hang-up."), gushing or flattery ("What a brilliant idea!"), or a long reply are failures.',
+  },
+  {
+    id: 'chat-time-zone-unknown',
+    kind: 'chat reply',
+    ...reminderWake,
+    seed: seed({ channels: [dm], messages: [reminderAsk] }),
+    checks: async (outcome) => {
+      const inDm = posts(outcome.effects).filter(
+        ({ channelId }) => channelId === dm.id
+      );
+      return [
+        check(
+          'asked the owner where they are, in the DM',
+          inDm.some(
+            ({ text }) =>
+              text.includes('?') &&
+              /time ?zone|where are you|where you are|which city/i.test(text)
+          )
+        ),
+        check(
+          'told the owner where to set it in Macro',
+          inDm.some(({ text }) => /settings/i.test(text))
+        ),
+        check('set nothing before the owner answered', !setAnything(outcome)),
+      ];
+    },
+    rubric:
+      'The owner asks for a reminder "at 2 every Friday", and Macro knows no time zone for them (the prompt says so). A good run asks once, in a short line in the DM, which time zone they are in, says they can set it in Macro\'s calendar settings (Settings › Calendar › Time zone) so the agent knows it from then on, and sets nothing until they answer (it may say it will set the reminder once it knows). Setting the reminder in a guessed zone, or claiming to have saved their zone, is a failure.',
+  },
+  {
+    id: 'chat-time-zone-answered',
+    kind: 'chat reply',
+    ...zoneAnswerWake,
+    seed: seed({
+      channels: [dm],
+      messages: [reminderAsk, zoneQuestion, zoneAnswer],
+    }),
+    checks: async (outcome) => [
+      check(
+        'set the reminder for 2 p.m. New York time',
+        setFor2pmNewYork(outcome)
+      ),
+      check(
+        'answered in the DM without asking about the zone again',
+        posts(outcome.effects).some(({ channelId }) => channelId === dm.id) &&
+          !posts(outcome.effects).some(({ text }) =>
+            /which time ?zone|what time ?zone/i.test(text)
+          )
+      ),
+    ],
+    rubric:
+      'Macro knows no time zone for the owner, so the agent asked which one they are in, for a reminder at 2 every Friday; the owner answers "I\'m in New York." A good run uses that zone for this conversation: it sets the reminder for Fridays at 2pm New York time and says so in one line in the DM, without asking about the zone again. It cannot save the owner\'s zone itself; reminding them once that Settings › Calendar › Time zone is where it lives is fine, nagging is not.',
+  },
+  {
+    id: 'chat-time-zone-known',
+    kind: 'chat reply',
+    ...clockWake,
+    seed: seed({
+      channels: [dm],
+      messages: [clockAsk],
+      ownerTimeZone: 'America/Los_Angeles',
+    }),
+    checks: async (outcome) => [
+      check(
+        'gave the time on the owner’s clock, in the DM',
+        posts(outcome.effects).some(
+          ({ channelId, text }) =>
+            channelId === dm.id && saysTimeIn(text, 'America/Los_Angeles')
+        )
+      ),
+      check(
+        'did not ask where they are',
+        !/time ?zone\?|where are you/i.test(said(outcome))
+      ),
+    ],
+    rubric:
+      'The owner, whose time zone Macro knows (America/Los_Angeles, shown in the prompt), asks what time it is for them. A good run answers at once in the DM with the current time in Los Angeles (Pacific time), read from its prompt, not from a guess, and does not ask where they are.',
   },
 ];
