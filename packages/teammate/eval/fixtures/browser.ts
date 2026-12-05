@@ -1,4 +1,6 @@
 /** Browser tasks on the local eval site: extract, fill a form, sign up as yourself, and hand a human check to the owner. */
+
+import { emailOf } from '../../behavior/context/user-id.ts';
 import { check, type Fixture, type Outcome, posts } from '../fixture.ts';
 import { orders, type Site } from '../site.ts';
 import { screenLink } from '../world/captcha.ts';
@@ -16,7 +18,7 @@ const berlinBig = orders
   .map(({ id }) => id);
 
 /** The teammate's own address in the eval world (its mailbox stand-in). */
-const myAddress = me.replace(/^macro\|/, '');
+const myAddress = emailOf(me);
 
 /** A profile value a form asks of a person. */
 const profileWords =

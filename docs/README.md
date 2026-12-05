@@ -25,6 +25,7 @@ Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 Macro computers: [architecture](architecture/macro-computers.md), the
 [setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the
+[teammate Home Manager](architecture/teammate-home-manager.md), the
 [Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
 [agent teammates on production](runbooks/agent-teammates-prod.md) with its
 [launch checklist](runbooks/teammates-prod-launch.md).

@@ -32,6 +32,9 @@ let
   failures = "${state}/failed-boots";
   bootHead = "${state}/boot-head";
   restartFile = "${home}/.restart";
+  # The teammate guest daemon's credential and state (`teammates_admin guest
+  # serve`), root's, on the data disk; masked from the agent's sandbox.
+  guestState = "/home/.system/teammate-guest";
   # The volume is mounted at /home. This directory is outside the
   # unprivileged user's home so the image can trust a selection after reboot.
   runtimeBundles = "/home/.macro-agent-runtime";
@@ -324,6 +327,9 @@ let
       "-/run/macro-agent-inbox"
       # With no data disk, harnessd's state is outside the masked /home.
       "-${config.macro.box.harnessd.stateDirectory}"
+      # ProtectHome=tmpfs hides it already; this keeps it hidden should the
+      # sandbox ever bind more of /home. "-": absent until the first claim.
+      "-${guestState}"
     ];
     BindPaths = [ home ];
     ReadWritePaths = [ desktopRuntime ];
@@ -509,6 +515,48 @@ let
     ''
     + builtins.readFile ./files/agent-runtime-update;
   };
+  # The owner's view of who the agent knows (files/agent-people): the
+  # harness runs it as macro through the fleet's exec, at
+  # /run/current-system/sw/bin/macro-agent-people.
+  peopleView = pkgs.writeShellApplication {
+    name = "macro-agent-people";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      image_runtime=${cfg.runtime}
+      bundles=${runtimeBundles}
+      people=${workspace}/state/private/people
+      bun=${lib.getExe bun}
+    ''
+    + builtins.readFile ./files/agent-people;
+  };
+  # The guest daemon's runtime transaction (`teammates_admin guest`,
+  # `--runtime-transaction`): the script's paths and inspection sandbox, so
+  # the two share one lock, journal and selection until the cut-over
+  # deletes the script.
+  runtimeTransaction = json.generate "macro-agent-runtime-transaction.json" {
+    agentUnit = "macro-agent.service";
+    paths = {
+      bundles = runtimeBundles;
+      control = runtimeControl;
+      restartLock = "${restartState}/lock";
+      bundleOrigin = "/var/lib/macrod/runtime-bucket-url";
+      imageSystem = "/run/current-system";
+      imageRuntime = cfg.runtime;
+      agentCgroup = "/sys/fs/cgroup/macro.slice/${sandbox.Slice}/macro-agent.service";
+      inherit workspace lastGood bootHead;
+    };
+    restartMarker = restartFile;
+    inspection = {
+      properties = inspectionProperties;
+      path = lib.makeBinPath [
+        pkgs.bash
+        pkgs.coreutils
+        pkgs.git
+        pkgs.util-linux
+      ];
+      env = "${pkgs.coreutils}/bin/env";
+    };
+  };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
   '';
@@ -539,6 +587,28 @@ in
       default = mcpServers;
       description = "The stdio MCP servers the runtime gives every wake (MUPPET_MCP_SERVERS_JSON).";
     };
+    guest = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Run the teammate guest daemon (`teammates_admin guest serve`): it
+          claims this computer's credential from its enrollment, holds its
+          socket to the harness, and installs and updates the runtime (in Rust) when asked.
+          Dark until the cut-over: off by default, and nothing depends on it.
+        '';
+      };
+      package = lib.mkOption {
+        type = lib.types.package;
+        description = "teammates_admin, built without `mail` (`.#macro-box-teammate-guest`).";
+      };
+      stateDirectory = lib.mkOption {
+        type = lib.types.str;
+        readOnly = true;
+        default = guestState;
+        description = "Where the daemon keeps its credential: root's, masked from the agent.";
+      };
+    };
   };
 
   # Only an agent teammate's computer runs it.
@@ -546,6 +616,7 @@ in
     environment.systemPackages = [
       cfg.computerUse.package
       runtimeUpdate
+      peopleView
       # The harness reaches the agent's screen (Xvnc on 5901) with
       # `socat STDIO TCP:127.0.0.1:5901` over the fleet's exec, whose PATH is
       # the system profile.
@@ -673,6 +744,121 @@ in
       };
     };
 
+    # The teammate guest daemon: root, as its later commands install the
+    # agent's credentials and runtime, confined by its unit instead
+    # (`docs/design/teammates-control-plane.md`, "Privileges"). It serves no
+    # local socket.
+    # Its state directory, which its sandbox binds and so must exist before
+    # it starts; an ExecStartPre=+ can't make it (the unit's namespace is set
+    # up first, and fails on the missing bind).
+    systemd.services.teammate-guest-state = lib.mkIf cfg.guest.enable {
+      description = "Make the teammate guest daemon's state directory";
+      unitConfig.RequiresMountsFor = "/home";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.coreutils}/bin/install -d -m 0700 -o root -g root ${guestState}";
+      };
+    };
+    systemd.services.teammate-guest = lib.mkIf cfg.guest.enable {
+      description = "Teammate guest daemon: this computer's socket to the harness";
+      wantedBy = [ "macro-agent.target" ];
+      wants = [ "network-online.target" ];
+      requires = [ "teammate-guest-state.service" ];
+      after = [
+        "network-online.target"
+        "teammate-guest-state.service"
+        # The hello reports the runtime selection once the boot unit has
+        # reconciled it.
+        "macro-agent-runtime-boot.service"
+      ];
+      unitConfig = {
+        RequiresMountsFor = "/home";
+        StartLimitIntervalSec = 0;
+      };
+      # The runtime transaction drives systemd with `systemctl` and runs the
+      # agent's view in `systemd-run` units.
+      path = [ config.systemd.package ];
+      serviceConfig = {
+        # Before it serves, an interrupted runtime transaction is reconciled
+        # (the agent restarted on the previous runtime). A failure never
+        # keeps the daemon down: the next transaction reconciles first.
+        ExecStartPre = "-${
+          lib.escapeShellArgs [
+            (lib.getExe cfg.guest.package)
+            "guest"
+            "recover-runtime"
+            "--state"
+            guestState
+            "--runtime-transaction"
+            runtimeTransaction
+          ]
+        }";
+        # A recovery restarts the agent (100 s) and waits for it to be ready
+        # (195 s), each look at a receipt a transient unit.
+        TimeoutStartSec = 400;
+        ExecStart = lib.escapeShellArgs [
+          (lib.getExe cfg.guest.package)
+          "guest"
+          "serve"
+          "--from"
+          config.macro.box.enrollFrom
+          "--state"
+          guestState
+          "--runtime-transaction"
+          runtimeTransaction
+        ];
+        Restart = "always";
+        RestartSec = 2;
+        RestartSteps = 5;
+        RestartMaxDelaySec = 60;
+        UMask = "0077";
+        ProtectSystem = "strict";
+        ProtectHome = "tmpfs";
+        BindPaths = [
+          guestState
+          # The runtime transaction's bundles, selection, journal and lock.
+          runtimeBundles
+        ];
+        # Its fence and the inspection's git metadata, and the restart lock.
+        ReadWritePaths = [
+          runtimeControl
+          restartState
+        ];
+        # The hello's Home Manager status.
+        BindReadOnlyPaths = [ "-${home}/.local/state/macro-home" ];
+        CapabilityBoundingSet = [
+          "CAP_CHOWN"
+          "CAP_DAC_OVERRIDE"
+          "CAP_FOWNER"
+          "CAP_SETUID"
+          "CAP_SETGID"
+          "CAP_KILL"
+        ];
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        RestrictSUIDSGID = true;
+        RestrictRealtime = true;
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        SystemCallArchitectures = "native";
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+          "AF_INET6"
+        ];
+        # Resumes jump the clock.
+        WatchdogSec = 0;
+      };
+    };
+
     systemd.services.macro-agent-runtime-boot = {
       description = "Restore the previous agent runtime after an interrupted update";
       unitConfig.RequiresMountsFor = "/home";
@@ -701,6 +887,37 @@ in
         Restart = "no";
         TimeoutStartSec = 120;
         ExecStart = pkgs.writeShellScript "home-activate" (builtins.readFile ./files/home-activate);
+      };
+    };
+    # After an image update, the teammate's Home Manager configuration
+    # switched to again on this image (`files/home-rebuild`), beside the
+    # agent's start rather than before it: it downloads.
+    systemd.services.macro-home-rebuild = {
+      description = "Rebuild the agent teammate's Home Manager generation after an image update";
+      wantedBy = [ "macro-agent.target" ];
+      wants = [ "network-online.target" ];
+      after = [
+        "network-online.target"
+        "macro-home-activate.service"
+      ];
+      unitConfig.RequiresMountsFor = "/home";
+      path = [
+        config.macro.box.home.cli
+        config.nix.package
+        pkgs.git
+        pkgs.coreutils
+        pkgs.util-linux
+      ];
+      environment = {
+        HOME = home;
+        AGENT_WORKSPACE = workspace;
+      };
+      serviceConfig = sandbox // {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "no";
+        TimeoutStartSec = 1800;
+        ExecStart = pkgs.writeShellScript "home-rebuild" (builtins.readFile ./files/home-rebuild);
       };
     };
     systemd.services.macro-agent-runtime-recover = {

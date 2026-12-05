@@ -1,4 +1,3 @@
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
 import { useMobileSettings } from '@app/features/settings/context/mobile-settings';
 import {
   routeParams,
@@ -7,6 +6,7 @@ import {
 } from '@app/lib/split-router';
 import { paneRootMatch, paneRoute } from '@app/routes/app-route';
 import { globalSplitManager } from '@app/signal/splitLayout';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { isMobile } from '@core/mobile/isMobile';
@@ -225,7 +225,7 @@ export const useSettingsState = () => {
     const handle = manager.getSplit(settingsSplit.id);
     if (handle?.goBackTo((content) => !isSettingsContent(content))) return;
 
-    navigate(DEFAULT_ROUTE, { replace: true });
+    navigate(defaultPage().href, { replace: true });
   };
 
   // Focus-aware toggle: bring settings to the user rather than destroying it,
@@ -257,7 +257,7 @@ export const useSettingsState = () => {
     const manager = globalSplitManager();
     const split = getSettingsSplit();
     if (!manager || !split || manager.splits().length === 1) {
-      navigate(DEFAULT_ROUTE, { replace: true });
+      navigate(defaultPage().href, { replace: true });
       return;
     }
     manager.removeSplit(split.id);

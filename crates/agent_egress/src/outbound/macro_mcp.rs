@@ -20,7 +20,7 @@ use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
 use connectors::Selection;
 use lru::LruCache;
 use macro_auth::macro_api_token::{
-    EncodeMacroApiTokenArgs, ExtraMacroApiTokenClaims, encode_macro_api_token_with,
+    EncodeMacroApiTokenArgs, ExtraMacroApiTokenClaims, RoutineRun, encode_macro_api_token_with,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::num::NonZeroUsize;
@@ -324,25 +324,34 @@ impl MacroApiTokenSigner {
             agent_scope: correlation.and_then(|correlation| correlation.scope),
             routine_id: None,
             permission_gated: correlation.is_some_and(|correlation| correlation.permission_gated),
+            routine_run: None,
         };
         self.sign(owner, lifetime_seconds, claims).await
     }
 
     /// Mint an owner credential for one run of `routine_id`, signed with that
-    /// routine so the events its writes produce never trigger routines.
-    /// `agent_id` attributes writes to an agent; `None` writes as the owner.
-    /// `scope` narrows it, as for a dry run (`SessionScope::DryRun`), which
-    /// every service that accepts it then enforces.
-    #[tracing::instrument(skip_all, err, fields(?agent_id, %routine_id, ?scope))]
+    /// routine so the events its writes produce never trigger routines, and
+    /// with `run` so the AI it spends is attributed to that run; a dry run
+    /// has none. `agent_id` attributes writes to an agent; `None` writes as
+    /// the owner. `scope` narrows it, as for a dry run
+    /// (`SessionScope::DryRun`), which every service that accepts it then
+    /// enforces.
+    #[tracing::instrument(skip_all, err, fields(
+        ?agent_id,
+        %routine_id,
+        routine_run_id = ?run.map(|run| run.run_id),
+        ?scope,
+    ))]
     pub async fn mint_for_routine(
         &self,
         owner: &MacroUserIdStr<'static>,
         lifetime_seconds: usize,
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
+        run: Option<RoutineRun>,
         scope: Option<agent_correlation::scope::SessionScope>,
     ) -> Result<String, EgressError> {
-        let claims = SignedClaims::routine(agent_id, routine_id, scope);
+        let claims = SignedClaims::routine(agent_id, routine_id, run, scope);
         self.sign(owner, lifetime_seconds, claims).await
     }
 
@@ -352,15 +361,7 @@ impl MacroApiTokenSigner {
         lifetime_seconds: usize,
         claims: SignedClaims,
     ) -> Result<String, EgressError> {
-        let SignedClaims {
-            agent_id,
-            agent_via,
-            agent_session_id,
-            agent_correlation_id,
-            agent_scope,
-            routine_id,
-            permission_gated,
-        } = claims;
+        let permission_gated = claims.permission_gated;
         if !(1..=MINTED_TOKEN_LIFETIME_SECONDS).contains(&lifetime_seconds) {
             return Err(EgressError::Internal(rootcause::report!(
                 "invalid token lifetime"
@@ -394,20 +395,14 @@ impl MacroApiTokenSigner {
         })?;
 
         encode_macro_api_token_with(
-            EncodeMacroApiTokenArgs {
-                agent_correlation_id,
-                agent_session_id,
-                fusionauth_id: fusion_root_id.to_string(),
+            claims.token_args(
+                fusion_root_id.to_string(),
                 macro_user_id,
                 organization_id,
-                issuer: self.issuer.clone(),
-                private_key: self.private_key.clone(),
-                expiry_seconds: lifetime_seconds,
-                agent_id,
-                agent_via,
-                routine_id,
-                agent_scope: agent_scope.map(|scope| scope.as_str().to_owned()),
-            },
+                self.issuer.clone(),
+                self.private_key.clone(),
+                lifetime_seconds,
+            ),
             ExtraMacroApiTokenClaims { permission_gated },
         )
         .map_err(|error| {
@@ -442,14 +437,16 @@ struct SignedClaims {
     agent_scope: Option<agent_correlation::scope::SessionScope>,
     routine_id: Option<macro_uuid::Uuid>,
     permission_gated: bool,
+    routine_run: Option<RoutineRun>,
 }
 
 impl SignedClaims {
-    /// What a routine run's token signs: its routine, its agent if any, and
-    /// its scope if narrower.
+    /// What a routine run's token signs: its routine and run, its agent if
+    /// any, and its scope if narrower.
     fn routine(
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
+        run: Option<RoutineRun>,
         scope: Option<agent_correlation::scope::SessionScope>,
     ) -> Self {
         Self {
@@ -460,6 +457,35 @@ impl SignedClaims {
             agent_scope: scope,
             routine_id: Some(routine_id),
             permission_gated: false,
+            routine_run: run,
+        }
+    }
+
+    /// The token these claims sign for the user its other arguments name,
+    /// issued by `issuer` under `private_key`, living `expiry_seconds`.
+    fn token_args(
+        self,
+        fusionauth_id: String,
+        macro_user_id: String,
+        organization_id: Option<i32>,
+        issuer: String,
+        private_key: String,
+        expiry_seconds: usize,
+    ) -> EncodeMacroApiTokenArgs {
+        EncodeMacroApiTokenArgs {
+            fusionauth_id,
+            macro_user_id,
+            organization_id,
+            issuer,
+            private_key,
+            expiry_seconds,
+            agent_id: self.agent_id,
+            agent_via: self.agent_via,
+            agent_correlation_id: self.agent_correlation_id,
+            agent_session_id: self.agent_session_id,
+            routine_id: self.routine_id,
+            routine_run: self.routine_run,
+            agent_scope: self.agent_scope.map(|scope| scope.as_str().to_owned()),
         }
     }
 }

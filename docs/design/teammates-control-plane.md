@@ -26,9 +26,9 @@ What changes control-plane state today outside the service that owns it.
 | Computers | `docs/runbooks/firecracker-computers.md`, `agent-teammates-prod.md` (move, retry) | curl with the internal key | a move, a retry | `Computers::Move`, `Computers::Retry` |
 | Runtime updates | `docs/runbooks/firecracker-computers-rollout.md` (recovery hold) | hand SQL against dev | `agent_runtime_update.cleared_at` | `Runtime::ClearHold` |
 | Current image | `agent-teammates-prod.md`; read in `services/agent_harness_service/src/config.rs` | Doppler edit + redeploy | `COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE` | `desired_state.image` + `Images::SetDesired` |
-| Image upgrades | `.github/workflows/firecracker-image-rollout.yml` | CI fetches `macro-db-dev`; dev-only input and guards | upgrade rows | #13418, then the convergence pass |
-| Image upgrades | `crates/hosted_runtimes/src/bin/image_upgrade.rs` | CLI with `--database-url-file`, `Environment::Dev` only | upgrade rows | #13418 removes it |
-| Image upgrades | `services/agent_harness_service/src/computers.rs` | env switch: the upgrade pass runs only in dev | — | #13418 |
+| Image upgrades | `.github/workflows/firecracker-image-rollout.yml` | CI fetches `macro-db-dev`; dev-only input and guards | upgrade rows | the `Images` commands, then the convergence pass |
+| Image upgrades | `crates/hosted_runtimes/src/bin/image_upgrade.rs` | CLI with `--database-url-file`, `Environment::Dev` only | upgrade rows | goes with the `Images` commands |
+| Image upgrades | `services/agent_harness_service/src/computers.rs` | env switch: the upgrade pass runs only in dev | — | #13418 (fixed) |
 | Runtime update | `.github/workflows/agent-runtime-rollout.yml` | dev-only guards; Doppler download of dev's `INTERNAL_API_KEY` | one computer's update | environment secret; guard dropped |
 | Runtime update | `tooling/teammates_admin/src/runtime.rs` | `Environment::Develop` only | — | dropped: one computer's update is allowed anywhere, typed confirmation in prod is the computer id |
 | Mail | `tooling/teammates_admin/src/mail.rs` | CLI with `DATABASE_URL` + provider key (email-service Doppler) | mailbox release, orphan delete | `Mail` via email_service |
@@ -36,7 +36,7 @@ What changes control-plane state today outside the service that owns it.
 | Proxies, redeliver | `teammates_admin` `proxies`, `computers` | already internal routes; run with `doppler run --config dev` | — | moved onto `/internal/admin` |
 | Rollout gate | `crates/hosted_runtimes/src/outbound/rollout_allowlist.rs` | env switch (`COMPUTERS_ROLLOUT_ALLOWLIST`, refused in prod) | which teams get computers | out of scope here (product rollout, not control plane); noted |
 | Image runtime pin | `nix/macro-box/image-runtime.json` | committed file | runtime baked into an image | stays: a build input, not environment state |
-| Stale doc | `agent-teammates-prod.md` (`image_upgrades_allowed`) | doc | — | fixed with #13418's follow-up |
+| Stale doc | `agent-teammates-prod.md` (`image_upgrades_allowed`) | doc | — | fixed in #13418 |
 
 Read-only hand SQL in the prod runbook (host, computer and agent counts)
 becomes `Hosts::List` and `Computers::Show`. No workflow sets the dev image on
@@ -150,7 +150,7 @@ image, and the harness converges every computer onto them.
 
 | Desired state | Stored in | Converged by |
 | --- | --- | --- |
-| The runtime | the default release channel's target, set all at once (batches `[100]`, `follow_newest` on, no pause on rollback) | the release rollout pass (exists): every computer off the target is due at once, four in flight at a time (`MAX_IN_FLIGHT`, a load cap on the hosts, not a rollout stage) |
+| The runtime: one release of any major per environment, or `newest` (the newest non-prerelease of any major) | the default release channel's target, set all at once (batches `[100]`, `follow_newest` for `newest`, no pause on rollback); the channel's major moves with its target | the release rollout pass (exists): every computer off the target is due at once, four in flight at a time (`MAX_IN_FLIGHT`, a load cap on the hosts, not a rollout stage) |
 | Published images | new `image_release` rows (version, source commit, files with SHA-256), written by `Images::Publish` from the image workflow | — (catalog) |
 | The image, per family (`macro-box`, `macro-box-agent`) | new `desired_image` row per family (version, set at, set by) | new convergence pass: every running computer on another image gets an `image_upgrade`; new purchases boot it |
 | A host's admitting, RAM allocation, watermarks | `hosted_runtime_host` (exists) | admission and overcommit passes (exist) |
@@ -163,7 +163,10 @@ again on the next pass; nothing pauses. The pass's span counts `converged`,
 `started`, `failed` and `skipped` (asleep, held by a move).
 
 `Runtime::SetDesired` writes the default channel's target directly, refusing
-a version the release catalog lacks or of another major. The channel
+only a version the release catalog lacks. Any major is allowed: a major bump
+never strands an environment on a channel that cannot roll it, and the only
+compatibility gate is the guest updater's brain check (exit 6,
+`incompatible`), which refuses a release a teammate's brain can't run. The channel
 machinery from #13393 stays only as that storage: its candidate, promotion,
 batches, pause and per-computer pins are unused, and a follow-up deletes them
 (and `teammates_admin channels`). Image versions are data in Postgres, never
@@ -182,7 +185,7 @@ The image needs more care than the runtime, because today it is read once:
   `desired_image` only once every admitting host has it; until then it answers
   the staging state, and it fails with the host that could not stage.
 - **One writer of upgrades.** The convergence pass is the only thing that
-  starts image upgrades (#13418's manual start goes), under one advisory
+  starts image upgrades (the workflow's manual start goes), under one advisory
   lock like `lock_rollout`, so replicas never both start one. An upgrade
   references its `image_release` row instead of copying digests and URLs.
 - **No surprise fleet upgrade.** The first deploy carries no row, and with no
@@ -244,8 +247,8 @@ with converge and drift counts (CS-22 for errors).
 5. `Mail` behind email_service's internal route; the CLI's `mail` feature and
    `DATABASE_URL` go.
 6. `image_release`, `desired_image`, `Images` commands, the per-use image
-   port and the image convergence pass (on #13418's upgrade machinery once it
-   lands, without its computer lists or manual start);
+   port and the image convergence pass (on the image upgrade machinery,
+   without computer lists or a manual start);
    `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` leave Doppler after the
    rollback baseline.
 7. `OperatorOnly`: the operator key, the actor and the audit row, before any
@@ -259,8 +262,300 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 (its Doppler and mail `DATABASE_URL` recipes), `services/agent_harness_service/AGENTS.md`,
 `crates/hosted_runtimes/AGENTS.md` and the runbooks whose hand SQL it removes.
 
+## The teammate guest daemon
+
+Status: proposed (2026-12-05). The control plane above is how operators reach
+the harness; this is how the harness reaches an agent teammate's computer.
+
+### Why
+
+The harness reaches an agent computer today through four mechanisms:
+
+- macrod's `/runtime/ws` socket, which an agent computer uses only to deliver `ApplyAgent`;
+- root shell commands over the fleet's exec, such as `macro-agent-runtime-update submit`, whose
+  stdout lines the harness parses with nom;
+- `sh -c` scripts over exec for the screen take-over and the clipboard;
+- bash daemons the guest runs itself, such as the browser network.
+
+None of it is typed end to end. Each piece has its own credential, and macrod carries a
+person computer's whole client (ACP, triggers, herdr, self-update) onto a computer that uses
+none of it.
+
+**Target:** no macrod on an agent computer. One daemon, `teammates_admin guest serve`,
+holds one typed socket to the harness, and the harness sends it typed commands.
+
+**No compatibility.** Existing agent computers are killed and recreated when the cut-over lands.
+There is no period with two sockets, no fallback to macrod, and no second credential.
+
+### What macrod and the scripts do on an agent computer, and what replaces them
+
+| Today | Where | End state |
+| --- | --- | --- |
+| Enrollment: MMDS (root) → `macrod enroll` claims a harness pairing (`/harness-pairings/{id}/claim`), writes `mhns_` to `~/.macrod/macrod.toml` (macro), marker `/var/lib/macrod/enrolled` (generation), `telemetry.env`, `runtime-bucket-url` | `crates/coding_agent_worker/src/enroll.rs` | The daemon enrolls (below); no harness pairing, no `macrod.toml` |
+| Presence: macrod dials `/runtime/ws`; `MacrodConnected`/`Disconnected` drive setup, `AgentStartDue`, wake readiness, `macrod_misses` → `restart_macrod` | `hosted_runtimes` lifecycle, `agent_harness_service/src/computers.rs` | The daemon's socket: `GuestConnected`/`GuestDisconnected`; `restart_macrod` becomes restarting the daemon (fleet root exec, kept for that) |
+| `ApplyAgent` → `/run/macro-agent-inbox` → root `macro-agent-apply` → `agent.env` + `browser-network.env` | `agent_env.rs`, `_agent-inbox.nix` | `agent.deliver`: the daemon installs both files itself; inbox and apply unit go |
+| Runtime update: fleet root exec of `macro-agent-runtime-update submit` (bundle JSON on stdin), `systemd-run` transaction, nom-parsed `phase=`/`result=` lines, `status` probe | `configured_fleet/runtime_update.rs`, `files/agent-runtime-update` | `runtime.update` and `runtime.status`: the transaction in Rust in the daemon, typed progress and outcome |
+| First runtime: the image's pinned release (`image-runtime.json`, `getFlake` of its commit) | `_image-runtime.nix` | `runtime.install` on first connect, of the environment's desired runtime; the image pin goes |
+| Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.put` |
+| Screen stream: `socat … TCP:127.0.0.1:5901` over fleet exec | `computers/screen/tunnel.rs` | Stays on fleet exec: bulk bytes on the host's vsock path, not the control socket |
+| Browser network: `agent-browser-net` (bash, gost) leases with `MACRO_BROWSER_NETWORK_KEY` over HTTP | `files/agent-browser-*` | `browser.lease` pushed by the harness on the socket; the daemon runs gost as `macro-browser-net`; the browser network key goes |
+| Home Manager rebuild after an image update | `files/home-rebuild` | `home.status` in the daemon's hello; `home.rebuild` on demand; the boot unit stays (it needs no harness) |
+| Wake | host restore + `macro-restore` | Unchanged; readiness is the daemon's hello |
+| ACP sessions, model probes, `AgentsChanged`/triggers, herdr panes, self-update, `detect-agents`, the Claude ACP adapter, harnessd sign-in | macrod, harnessd | Dropped on agent computers: the harness already refuses them there |
+| Operator exec | fleet exec | Unchanged; the protocol has no generic exec |
+
+### Protocol
+
+The types live in a new small crate, `teammate_guest_protocol` (serde, uuid, chrono and strum
+only), which both the harness and the daemon depend on with no adapters. It is not
+`teammates_control`, which pulls `hosted_runtimes` and with it sqlx, axum and AWS into the
+daemon's build. `RuntimeUpdateProgress`, `RuntimeUpdateOutcome` and the runtime phase list move
+into it, and `hosted_runtimes` re-exports them: one copy, not a mirror (CS-69). The types follow
+`AdminCommand`'s rules:
+
+- internally tagged per level (`area`, then `command`);
+- `camelCase`, `deny_unknown_fields`;
+- empty struct variants for field-less commands;
+- matched exhaustively on both sides.
+
+```rust
+struct Envelope<Body> { id: Uuid /* v7, idempotency key */, traceparent: String, deadline: Duration /* from receipt */, body: Body }
+
+#[serde(tag = "area")]
+enum GuestCommand {
+    Agent(AgentCommand),         // deliver { environment, browserNetwork }, remove
+    Runtime(RuntimeCommand),     // install { bundle }, update { bundle }, status { id }
+    Screen(ScreenCommand),       // take { driver }, release {}
+    Clipboard(ClipboardCommand), // put { secret }
+    Browser(BrowserCommand),     // lease { setting } | none {}
+    Home(HomeCommand),           // rebuild {}
+}
+enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome }, Event(GuestEvent) }
+// harness → guest besides commands: Ack { id } for each outcome it recorded
+```
+
+- **Hello first.** The guest's first frame carries:
+  - the protocol version and the daemon's own build (version and commit), so a stale daemon
+    is visible;
+  - the capabilities it serves;
+  - the image, the enrollment generation, the selected runtime and the Home Manager status.
+
+  The harness never sends a command whose capability the hello did not list, and it closes
+  on an unknown version.
+- **One outcome.** Every command ends in exactly one `Outcome` echoing its `id`.
+  - Long commands (`runtime.install`, `runtime.update`, `home.rebuild`) send typed `Progress`
+    frames first. Runtime progress reuses `RuntimeUpdateProgress` and the phase list.
+  - The guest dedupes on `id`. After a reconnect, a repeated id gets the running command's
+    progress or its stored outcome, never a second run.
+  - The deadline is relative to receipt, so neither side trusts the clock of a VM just
+    restored. Past it, a command still running finishes and is reported. The harness's own
+    wait is what times out.
+- **Outcomes outlive a replica.** A long command can outlast the replica that sent it.
+  - The harness persists each command it sends by envelope id (a `guest_command` row, as
+    `agent_runtime_update` rows hold runtime updates today). Whichever replica holds the
+    socket when the outcome arrives records it against that row and acks the id.
+  - The guest keeps every outcome until it is acked, and replays unacked ones after its hello
+    on each reconnect. An outcome sent into a dying socket is not lost.
+- **One long command per kind.** Dedupe by id covers a retry of the same command. A second
+  `runtime.*` or `home.rebuild` with a new id while one runs is answered `busy`, as the
+  updater's exit 5 is today.
+- **Events.** `GuestEvent` is what the guest reports unasked, such as the browser network
+  falling back to direct, or the agent stopping.
+- **Credentials in transit.** `agent.deliver` and `clipboard.put` carry credentials, so frames
+  are never logged.
+  - Spans carry ids, versions, counts and outcome kinds, never content.
+  - The outcome of a credential-carrying command is a kind (`installed`, `refused`), never
+    an echo of what it was given.
+
+### Enrollment and the socket
+
+- **The daemon enrolls, as root.** It reads `macro.enrollment` from MMDS, which only root
+  reaches, or the Docker file. It claims a computer credential with the enrollment's one-time
+  secret at `POST <agent_harness_url>/computers/{id}/guest/claim`. That is a new route in
+  `hosted_runtimes`; there is no harness pairing.
+- **The credential.**
+  - `mgc_…`, bound to the computer id and the enrollment generation. The harness stores only
+    its hash, as user API keys are stored.
+  - A claim of a newer generation revokes the older credential, and so does `Destroy`. The
+    harness closes a live socket whose credential is revoked, rather than only refusing the
+    next upgrade.
+  - The right secret for the current generation is always granted, even again. A re-claim
+    revokes that generation's earlier credential and issues a new one, so a daemon that
+    crashed between the answer and writing the credential recovers. The secret is in MMDS
+    only until the harness removes it, so holding it still proves the computer. There is no
+    "already claimed" answer: 401 is a wrong secret, 410 a stale generation.
+  - Stored in `/home/.system/teammate-guest/credential` (root, 0600, on the data disk, masked
+    from the agent sandbox).
+  - A newer generation (reprovisioning) claims again, as macrod's marker does today. The
+    telemetry and bucket URLs come from the same enrollment and are written beside it.
+- **One socket per computer.**
+  - The daemon dials `wss://<agent_harness_url>/computers/guest/ws` with the credential on
+    the upgrade (`Authorization: Bearer`). Never the operator key; never anything the agent
+    holds.
+  - The harness routes commands through the existing runtime bus to the replica holding the
+    socket, as `DeliverAgent` is routed today.
+  - Heartbeats both ways every `GUEST_HEARTBEAT` (15 s). A socket silent for `GUEST_GRACE`
+    (`MACROD_GRACE`'s 3 min, carried over) is a miss, as macrod's is now.
+- **Nothing local.** The daemon serves no local socket or port, so the agent and its tools
+  can't talk to it.
+  - Its state and credential are under paths the agent sandbox masks.
+  - The agent's own channel to Macro stays its key from `agent.env`.
+- **As built (step 3, dark).**
+  - The claim logic and storage live in `hosted_runtimes::domain::guest`. Both routes are
+    served by `agent_harness_service` (`computers/guest.rs`).
+  - A claim waits at most 2 s for the enrollment guard, which the operator holds through
+    the fleet's create. Past that it answers 503 with `Retry-After: 2`, changing nothing.
+  - Close codes beyond the contract's: 45 s of silence closes 4408, and a first frame that
+    is not a hello (or is malformed) closes 4400. A hello whose `generation` is not its
+    credential's closes 4401; the daemon re-claims only if its enrollment is newer.
+    `GUEST_GRACE` remains the lifecycle's miss, for when the lifecycle reacts to the socket.
+  - A revoked credential's socket closes (4401) at the holding replica's next presence
+    renewal, within 10 s. A socket another replica took over closes 4409 the same way.
+
+### Privileges
+
+The daemon runs as root, because its jobs need it:
+
+- installing credentials the agent reads only through `LoadCredential`;
+- swapping runtime bundles under `/home/.macro-agent-runtime`;
+- running gost as `macro-browser-net`;
+- writing the screen driver the agent must not;
+- restarting the agent's units.
+
+It is confined by its unit rather than by a second helper:
+
+- `ProtectSystem=strict` with `ReadWritePaths` for exactly those directories, and
+  `ProtectHome=tmpfs` with binds of the agent's home and `/home/.system/teammate-guest`.
+- `CapabilityBoundingSet` limited to `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID
+  CAP_SETGID CAP_KILL`.
+- `NoNewPrivileges`, and no inbound sockets.
+- It drives systemd over the system bus, as root needs no polkit.
+
+Splitting it into an unprivileged socket holder and a root helper would add a local IPC
+surface the agent could reach, for little gain over a confined root unit.
+
+### The image
+
+- **One image for both roles.** The Firecracker image stays one image for people and agents.
+  `macro-restore` already writes the role.
+  - `macrod-enroll`, `macrod` and `harnessd` become wanted only by a person target.
+  - `teammate-guest.service` is wanted only by `macro-agent.target`.
+  - An agent computer never starts macrod, and a person's never starts the daemon.
+- **The binary.** `.#macro-box-teammate-guest` builds `teammates_admin` without `mail` in
+  the pruned workspace, as `.#macro-box-macrod` is built. The operator subcommands ride along
+  and need credentials the computer doesn't have.
+
+### Observability
+
+- The daemon exports spans to the enrollment's telemetry intake.
+- Each command is a span (`teammates.guest.<area>.<command>`) parented on the envelope's
+  `traceparent`, so a harness pass, its command and the guest's work are one trace.
+- Runtime phases are child spans.
+- The harness side opens `teammates.guest.send` with the computer, the command, the outcome
+  kind and the wait.
+
+### Order, in small PRs
+
+Everything before the cut-over is dark: built and tested in a VM test and on a local stack,
+but no agent computer depends on it.
+
+1. This section.
+2. `teammate_guest_protocol`: the types (with the runtime update types moved in and re-exported
+   by `hosted_runtimes`) and a round-trip test of every variant.
+3. The daemon's enrollment, claim route, socket, hello, heartbeat and the harness's
+   `/computers/guest/ws` with bus routing.
+4. `runtime.update`, `runtime.status` and `runtime.install`: the transaction in Rust, first,
+   since it replaces the most bash and the only nom-parsed protocol.
+5. `agent.deliver` and `agent.remove`.
+6. **Cut-over.** Agent images drop macrod (role-gated units). The harness serves agent
+   computers only through the daemon (`GuestConnected` in the lifecycle, `AgentUnsupported`
+   and the apply-agent accept go). The image runtime pin goes.
+   - **Alerts move with it.** The presence renames (`MacrodConnected`/`Disconnected`,
+     `macrod_misses`, `restart_macrod`) land in the same PR. The log texts alerts key on
+     (`computer needs an operator`, `infra/stacks/monitoring/monitors/computers.ts`) keep firing
+     for the guest's misses, so no alert goes quiet.
+   - **What survives.** Agent computers move by an image upgrade, not a fresh computer: the
+     root disk is replaced, the data disk (`/home`) stays, and the harness bumps the
+     enrollment generation so the new daemon finds an enrollment to claim. The agent keeps
+     its brain checkout, browser profile (its logins), state and Home Manager generations,
+     which `home-rebuild` switches again. A computer that can't take the upgrade is
+     recreated, and loses only what its brain hadn't pushed and its browser logins.
+7. `screen`, `clipboard` and `home` commands; the exec scripts go.
+8. `browser.lease`; `agent-browser-net` and the browser network key go.
+9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
+   agent-only paths in the harness.
+
+### As built: the guest's runtime commands (step 4, guest side, dark)
+
+- The daemon serves `runtime.update` and `runtime.status` and lists only those two
+  capabilities; `runtime.install` waits for the image pin to go. Code:
+  `tooling/teammates_admin/src/guest/{commands,runtime}.rs`.
+- `runtime.update` checks the bundle with `well_formed()`, asks the updater's `status`
+  first (a pending transaction is `busy`), then runs `macro-agent-runtime-update submit`
+  with the bundle on stdin, exactly as the harness's fleet exec did. The daemon parses its
+  `phase=`, `from=`, `reason=` and `result=` lines with nom into `Replacing`, `Fenced`
+  (at `drain_wait`), `Restarted` (at `restart_ready`) and one `finished` outcome. `from`
+  is reported as the updater said it, `image` included. A missing updater (exit 127) is
+  `refused`.
+- A run with no result and no `from=` line never reached the selection (another
+  transaction took the unit or the lock first): `busy`.
+- A run with a `from=` line and no final result line was interrupted: the daemon asks `status` until the
+  updater's own recovery settles (at most 10 minutes). Then it reports `applied` if the
+  bundle is selected, else `rolledBack`, or `rollbackFailed` if recovery never settles.
+- The selection is the updater's `current` symlink under `/home/.macro-agent-runtime`
+  (absent: the image's runtime, `None`). `runtime.status` and the hello's `runtime` both
+  report it.
+- The script sits behind a `RuntimeTransaction` trait, which step 4c's Rust
+  transaction implements in its place.
+- Outcomes are kept in `outcomes/<id>.json` (0600) under the daemon's state until acked,
+  and replayed after every hello. A running command's id answers with its latest progress.
+  A daemon restart forgets running commands, and the updater's lock then answers a repeat
+  `busy`.
+- Spans: `teammates.guest.runtime.update` / `.status`, parented on the envelope's
+  `traceparent`. Each phase is a child span (`teammates.guest.runtime.<phase>`). The
+  reason (at most 200 characters), `from_version`, `interrupted` and `deadline_passed`
+  are fields.
+
+### As built: the transaction in Rust (step 4c, dark)
+
+- The daemon runs the update transaction itself (`RustTransaction`,
+  `tooling/teammates_admin/src/guest/transaction*`); the script driver and its nom
+  parser in the daemon are gone. It keeps the script's semantics and on-disk formats
+  (the `lock`, `current`, `transaction.json`, `image-system`, the fence and the
+  receipts), so the two exclude each other until the script is deleted.
+- Boundaries are traits with fakes in the tests: `AgentService` (`systemctl show` /
+  `restart`; zbus is not a workspace dependency), `AgentView` (every read of what the
+  agent can write, as the agent in a `systemd-run` unit with the script's inspection
+  properties: no network, no namespaces, git with no checkout configuration or hooks),
+  and `BundleDownload` (reqwest, no redirects, 512 MiB, 100 s). Extraction is in
+  process (zstd, tar): files, directories and symlinks that stay inside, no setuid,
+  2 GiB, sealed read-only.
+- Bundles download only from `RuntimeBundle::valid` against
+  `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
+  deployed-bucket fallback): agent computers are re-enrolled at the cut-over.
+- `guest recover-runtime` is the daemon unit's `ExecStartPre`. Its first run since
+  boot (a marker on `/run`) with the agent stopped is the boot: it resets a selection a
+  changed image retired, restores a journaled transaction's selection and the schedule
+  replay, and prunes. Any later run restarts the agent on the restored runtime. This
+  replaces `macro-agent-runtime-boot`, `-recover` and `unfence`. A recovery that falls
+  short releases the fence, and the next `runtime.*` reconciles first and answers
+  `busy`. Unlike the script's `OnFailure=`, a daemon stopped mid-transaction leaves the
+  fence up until it starts again.
+- `runtime.install` is served and listed: refused unless the agent is stopped (an update's
+  job) or once another bundle is selected; otherwise staged, checked against a brain
+  that survived on the data disk, and selected.
+- Verified by `macro-box-guest` (an applied update, a digest refusal, a rollback, an
+  install refusal, and a daemon killed mid-restart rolled back by its next start,
+  against a fake agent in the agent's sandbox).
+- Still live: the image ships the script and its units, and the harness updates agent
+  computers by fleet exec of it. The cut-over deletes `files/agent-runtime-update`,
+  `agent-runtime-files.py`, the `macro-agent-runtime-{update,recover,boot}` units, the
+  harness's nom parser (`configured_fleet/runtime_update.rs`), and orders the agent
+  after the daemon's `ExecStartPre`.
+
 ## Related
 
-#13393 (release channels), #13418 (image upgrades through harness routes),
+#13393 (release channels), #13418 (the image upgrade pass in every environment, stage-only upgrades),
 #13848 (`follow_newest`), #13197 (one reconciler for teammate provisioning:
-the `Agents` area is its operator surface), #12863 (local runtime release).
+the `Agents` area is its operator surface), #12863 (local runtime release),
+#13863 (teammate Home Manager).

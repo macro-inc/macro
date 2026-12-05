@@ -37,10 +37,10 @@ exceptions: [design system reference](../../../apps/web/docs/design-system-refer
 - **FE-66** Single-line inputs are pills at control heights (`Input`,
   `InputGroup`, `SearchBar`, `settings-input`); filter chips share that frame
   with `overlay-*` hovers, never raw `ink/5` tints.
-- **FE-67** Overlays use `menu-surface` (menus, popovers, toolbars, editor
-  panels) or `Dialog` (`elevated-surface`). Never give overlay content its own
-  fill, border, or shadow, or a child fill reaching its edge (ast-grep
-  `tsx-overlay-canonical-surface`).
+- **FE-67** Overlays use `menu-surface` or `Dialog` (`elevated-surface`), not custom
+  fills, borders, shadows, or edge-reaching child fills (`tsx-overlay-canonical-surface`).
+  Put menu content in `MenuLayer`: parent + 1, clamped at 4; explicit `depth`
+  overrides win; outside Layers retain the menu fallback.
 - **FE-68** Loading placeholders use `ListSkeleton.Bar` or `skeleton-shimmer
   bg-skeleton`; a `ViewSkeleton` mirrors its view's header and changes with it
   (ast-grep `tsx-skeleton-shimmer`).

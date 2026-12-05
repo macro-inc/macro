@@ -37,6 +37,7 @@ let
           {
             macro.box.macrod = self'.packages.macro-box-macrod;
             macro.box.harnessd.package = self'.packages.macro-box-harnessd;
+            macro.box.agent.guest.package = self'.packages.macro-box-teammate-guest;
           }
         ];
       }
@@ -191,6 +192,19 @@ in
           harnessd = self'.packages.macro-box-harnessd;
           homeManager = inputs.home-manager;
         };
+        macro-box-guest = import ./_guest-daemon-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
+        };
         macro-box-firecracker-restore = import ./_firecracker-test.nix {
           inherit pkgs;
           guest = {
@@ -204,18 +218,28 @@ in
         };
         macro-box-claude-wrapper = import ./_claude-wrapper-test.nix { inherit pkgs; };
         # start-agent's boot (lock adoption, rollback) and agent-stopped's
-        # failure count, against local git repositories.
-        macro-box-boot = pkgs.runCommand "macro-box-boot" {
-          nativeBuildInputs = [
-            pkgs.bash
-            pkgs.bun
-            pkgs.git
-            pkgs.diffutils
-            pkgs.gnused
-            pkgs.coreutils
-            pkgs.gnugrep
-          ];
-        } "bash ${./files}/test-start-agent.sh && touch $out";
+        # failure count, against local git repositories; and
+        # macro-agent-people on this tree's runtime.
+        macro-box-boot =
+          pkgs.runCommand "macro-box-boot"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.bun
+                pkgs.git
+                pkgs.diffutils
+                pkgs.gnused
+                pkgs.coreutils
+                pkgs.gnugrep
+              ];
+            }
+            ''
+              bash ${./files}/test-start-agent.sh
+              bash ${./files}/test-agent-people.sh \
+                ${lib.getExe (import ./_agent-bun.nix { inherit pkgs; })} \
+                ${self'.packages.macro-agent-runtime}
+              touch $out
+            '';
         # The image's pinned runtime (not this tree's, which the VM test
         # boots) reads agent.json as the harness seeds it from this tree's
         # starter, as the model migration leaves it, and with a key a newer
