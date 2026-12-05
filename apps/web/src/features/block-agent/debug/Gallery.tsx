@@ -283,7 +283,7 @@ function useCounter(intervalMs = 1200) {
 }
 
 const FIXTURE_DIFF = {
-  path: 'crates/agents/agent_fold/core/src/fold.rs',
+  path: 'crates/ai/folds/agent_fold/core/src/fold.rs',
   oldText:
     'fn fold(log: &[Frame]) -> Vec<Message> {\n    let mut out = Vec::new();\n    for frame in log {\n        out.push(frame.into());\n    }\n    out\n}\n',
   newText:
@@ -615,7 +615,7 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'read',
-        paths: ['crates/agents/agent_fold/core/src/fold.rs'],
+        paths: ['crates/ai/folds/agent_fold/core/src/fold.rs'],
       },
     },
     {
@@ -625,7 +625,7 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'search',
-        paths: ['crates/agents/agent_fold/core/src'],
+        paths: ['crates/ai/folds/agent_fold/core/src'],
         output: 'fold.rs:12: fn fold(log: &[Frame]) -> Vec<Message>',
       },
     },
@@ -864,7 +864,7 @@ const FIXTURE_IN_FLIGHT: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'read',
-        paths: ['crates/agents/agent_fold/core/src/fold.rs'],
+        paths: ['crates/ai/folds/agent_fold/core/src/fold.rs'],
       },
     },
     {
@@ -874,7 +874,7 @@ const FIXTURE_IN_FLIGHT: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'search',
-        paths: ['crates/agents/agent_fold/core/src'],
+        paths: ['crates/ai/folds/agent_fold/core/src'],
         output: 'fold.rs:12: fn fold(log: &[Frame]) -> Vec<Message>',
       },
     },
@@ -914,7 +914,7 @@ const FIXTURE_UNCLOSED: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'read',
-        paths: ['crates/agents/agent_fold/core/src/test.rs'],
+        paths: ['crates/ai/folds/agent_fold/core/src/test.rs'],
       },
     },
     {
@@ -1314,7 +1314,7 @@ export default function AgentUiGallery() {
             />
             <ToolCard
               title="Read"
-              subtitle="crates/agents/agent_fold/core/src/fold.rs"
+              subtitle="crates/ai/folds/agent_fold/core/src/fold.rs"
               args={{ limit: '200' }}
               status="completed"
             />
@@ -1344,7 +1344,7 @@ export default function AgentUiGallery() {
             >
               <ToolCard
                 title="Read"
-                subtitle="crates/agents/agent_fold/core/src/fold.rs"
+                subtitle="crates/ai/folds/agent_fold/core/src/fold.rs"
                 status="completed"
               />
               <ToolCard

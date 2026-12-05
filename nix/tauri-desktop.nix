@@ -224,7 +224,7 @@
       coreWasmPackages = map mkCoreWasmPackage [
         {
           name = "agent_fold";
-          crate = "crates/agents/agent_fold_wasm";
+          crate = "crates/ai/folds/agent_fold_wasm";
           dir = "agent-fold";
           cargoArgs = "-- --no-default-features";
         }

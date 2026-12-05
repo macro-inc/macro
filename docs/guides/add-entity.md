@@ -72,7 +72,7 @@ until the backend is complete.
 - Regenerate every client that embeds `EntityType` (storage, cognition,
   connection, notification, properties, search): `cd apps/web && bun run gen-api`,
   then `cd packages/sdk && just update-generated`. If views should show the
-  kind, add it to `EntityType` in `crates/agents/dynamic_ui/src/view.rs` and run
+  kind, add it to `EntityType` in `crates/ai/sessions/dynamic_ui/src/view.rs` and run
   `cd apps/web && just gen-dynamic-ui-types`.
 
 ## 2. Schema and migrations
@@ -351,8 +351,8 @@ Four vocabularies must agree:
    `crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs`, or it
    falls through to legacy share permissions and fails at runtime.
 
-- **Agent prompt:** add the kind to `crates/agents/agent_prompts/src/mentions.rs` and, if it has
-  URLs, `crates/agents/agent_prompts/src/mcp_item_links.rs`. Without it agents linked forms as
+- **Agent prompt:** add the kind to `crates/ai/sessions/agent_prompts/src/mentions.rs` and, if it has
+  URLs, `crates/ai/sessions/agent_prompts/src/mcp_item_links.rs`. Without it agents linked forms as
   plain URLs.
 - **Deploy skew:** lexical-service and the web app deploy separately, so either
   can run against the other's previous release. New node data must parse in the
@@ -378,17 +378,17 @@ upserts must not create an index by accident.
 ## 13. AI and MCP tools
 
 Follow the [create-ai-tool skill](../../.agents/skills/create-ai-tool/SKILL.md)
-and `crates/ai/ai_toolset/TOOL_DESIGN.md`. A new kind adds a whole toolset, which
+and `crates/ai/primitives/ai_toolset/TOOL_DESIGN.md`. A new kind adds a whole toolset, which
 the skill doesn't cover:
 
-- Register it in `crates/ai/agent_tools/src/lib.rs` (`base_toolset()` or the
+- Register it in `crates/ai/primitives/agent_tools/src/lib.rs` (`base_toolset()` or the
   host-specific branches of `tools_for`), eager or deferred.
 - Give its context to every place `ToolServiceContext` is built:
-  `crates/ai/agent_tools/src/build_context.rs`,
+  `crates/ai/primitives/agent_tools/src/build_context.rs`,
   `services/agent_harness_service/src/cognition/server.rs` and its
   `services/agent_harness_service/src/cognition/api/context/test.rs`. Add it to
-  `with_actor` in `crates/ai/agent_tools/src/tool_context.rs`, or agent writes are
-  attributed to the default bot. Add a test in `crates/ai/agent_tools/src/test.rs` that
+  `with_actor` in `crates/ai/primitives/agent_tools/src/tool_context.rs`, or agent writes are
+  attributed to the default bot. Add a test in `crates/ai/primitives/agent_tools/src/test.rs` that
   the tools resolve on every host; hosts have shipped with tools unwired.
 - Agent guidance: a `@routing` sentence ("Use when …; not …") and, when agents
   need rules beyond the API, an `@agent` block in the SDK namespace's TSDoc

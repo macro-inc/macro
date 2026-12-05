@@ -1,0 +1,20 @@
+[package]
+name = "teammate_work_log_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+teammate_work_log_core = { workspace = true, default-features = false }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7", "serde"] }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }

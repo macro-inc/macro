@@ -4,7 +4,7 @@ How Macro computers work: hosted VMs a team gets, each running macrod so it
 shows up in Settings → Runtimes like a paired machine. Computers are free for
 teams on a paid plan: nothing charges or bills a computer, and it stays until
 the team releases it or removes the agent teammate it was bought for. The code lives in
-`crates/agents/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
+`crates/ai/teammates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
 plane wired in `services/agent_harness_service/src/computers.rs` and the routes
 mounted by authentication_service.
 Their isolation and threat model is in
@@ -416,7 +416,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   to the agent's inviter by the agent's name, but only when it failed: macrod
   connecting doesn't start the agent, so "<name> is ready" is sent by the auth
   service when the agent first reports online (`POST /team_agents/me/online`,
-  `crates/agents/team_agents/AGENTS.md`), under the same notification id.
+  `crates/ai/teammates/team_agents/AGENTS.md`), under the same notification id.
 - **Failed first start**: the first start lasts until setup completes and,
   for an agent teammate's computer, until the agent reports online
   (`awaiting_agent`; the report applies `AgentOnline`, and an
@@ -541,7 +541,7 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
   `generation` and `capacity_waited`. A rolled-back
   transaction can export a wait that a retry exports again.
 - `Enrollment.traceparent` carries the setup context to macrod; see
-  `crates/agents/macrod/AGENTS.md`.
+  `crates/ai/teammates/macrod/AGENTS.md`.
 - Fleet work and agents work emit one span per claimed effect, with errors
   marked even when retry scheduling succeeds.
 - Metrics: `computer.setup.phase.duration` (seconds, by `phase`),

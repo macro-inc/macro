@@ -3,7 +3,7 @@
 The agent on each Firecracker host for Macro computers: restores computers from
 golden snapshots into jailed Firecracker processes and serves
 `crates/clients/services/firecracker_host_api` over mTLS to `FirecrackerFleet`
-([hosted_runtimes](../../crates/agents/hosted_runtimes/AGENTS.md)). Incus hosts don't
+([hosted_runtimes](../../crates/ai/teammates/hosted_runtimes/AGENTS.md)). Incus hosts don't
 run it. `src/domain/service/reconcile.rs` lists what each crash point leaves and
 how it is settled. Docs: [Firecracker
 computers](../../docs/architecture/firecracker-computers.md) and [its

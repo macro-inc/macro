@@ -343,11 +343,11 @@ fn should_run_includes_fold_wasm_inputs() {
         .next()
         .expect("should_run block");
     assert!(
-        should_run.contains("crates/agents/agent_fold/**"),
+        should_run.contains("crates/ai/folds/agent_fold/**"),
         "fold wasm source must rebuild the web artifact: {should_run}"
     );
     assert!(
-        should_run.contains("crates/agents/agent_runtime_protocol/**"),
+        should_run.contains("crates/ai/sessions/agent_runtime_protocol/**"),
         "fold wasm path dep must rebuild the web artifact: {should_run}"
     );
     assert!(
@@ -745,8 +745,8 @@ fn static_checks_skip_rust_manifest_changes() {
     }
     for path in [
         "'apps/web/**'",
-        "'crates/agents/agent_fold/**'",
-        "'crates/agents/agent_harness/core/sandbox_sizes.json'",
+        "'crates/ai/folds/agent_fold/**'",
+        "'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'",
         "'packages/sdk/**'",
         "'.github/actions/setup-reqs-web/**'",
     ] {

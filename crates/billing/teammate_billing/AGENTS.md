@@ -3,14 +3,14 @@
 Agent teammates' wakes (runs of their brain, by the server's clock) and their pauses while
 the payer (the creator) is out of AI credits. Cost is not measured here: model calls are
 priced at API prices in `ai_usage` and charged to the creator by `ai_billing`. Owns
-`teammate_wake` and `teammate_credit_pause`; the work log is `crates/agents/teammate_work_log`;
+`teammate_wake` and `teammate_credit_pause`; the work log is `crates/ai/teammates/teammate_work_log`;
 the routes and gateway hook are in `services/agent_harness_service`. Layers: `core`, `outbound`.
 
 ## Wakes
 
 - Brain gateways stamp each model call on its wake (`WakeStamp`) at the call's start and
   its answer's end: `agent_harness_service/src/anthropic_gateway.rs` for
-  `/brain/anthropic`, `crates/agents/brain_gateway` (`WakeStamps` port) for every OpenAI and Gemini
+  `/brain/anthropic`, `crates/ai/teammates/brain_gateway` (`WakeStamps` port) for every OpenAI and Gemini
   call. A wake none of whose calls were stamped finishes `unknown`.
 - The wake is `x-macro-agent-session-id` (`WAKE_HEADER`, UUIDv7, the vault's wake id), read
   by `WakeId::from_header` (`crates/types/agent_wake`) on every route. A call without it is on no

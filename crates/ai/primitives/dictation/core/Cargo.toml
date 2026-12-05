@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "dictation_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_usage_core = { workspace = true }
+bytes = { workspace = true }
+infer = { workspace = true }
+macro_user_id = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

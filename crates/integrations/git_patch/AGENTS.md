@@ -2,7 +2,7 @@
 
 Parses git-style unified diffs into per-file facts, cuts them to a byte
 budget, and defines the changeset-summary wire types that both agent session
-changes (`crates/agents/agent_changes`) and GitHub pull requests
+changes (`crates/ai/sessions/agent_changes`) and GitHub pull requests
 (`crates/integrations/github_pull_requests`) are read through, so clients see the same
 status and line counts whichever produced the patch.
 

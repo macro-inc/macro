@@ -108,7 +108,7 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
 
         [[layer]]
         name = "domain"
-        paths = ["crates/ai/agent_loop"]
+        paths = ["crates/ai/primitives/agent_loop"]
         may_depend_on = ["types", "domain"]
 
         [[allow]]
@@ -130,7 +130,7 @@ fn allow_entry_moves_a_violation_to_allowed_and_an_unused_one_is_stale() {
         },
         Crate {
             name: "agent_loop".to_owned(),
-            path: "crates/ai/agent_loop".to_owned(),
+            path: "crates/ai/primitives/agent_loop".to_owned(),
         },
     ];
     let edges = vec![Edge {
@@ -256,11 +256,11 @@ fn may_depend_on_packages_allows_one_crate_of_another_layer() {
         },
         Crate {
             name: "agent_fold".to_owned(),
-            path: "crates/agents/agent_fold".to_owned(),
+            path: "crates/ai/folds/agent_fold".to_owned(),
         },
         Crate {
             name: "codex_fold".to_owned(),
-            path: "crates/agents/codex_fold".to_owned(),
+            path: "crates/ai/folds/codex_fold".to_owned(),
         },
     ];
     let edges = vec![

@@ -1,5 +1,5 @@
 // The charter's "Mentioning Macro items" is Macro's own agent's mention
-// rules word for word: one text, kept in crates/agents/agent_prompts, copied here because
+// rules word for word: one text, kept in crates/ai/sessions/agent_prompts, copied here because
 // the runtime ships this package alone.
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';

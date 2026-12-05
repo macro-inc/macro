@@ -27,9 +27,9 @@ flowchart LR
 
 | Piece | Where |
 | --- | --- |
-| Domain service, port, models | `crates/agents/agent_mailbox/core` |
-| Provider adapter, Postgres | `crates/agents/agent_mailbox/outbound` |
-| Routes and wire bodies | `crates/agents/agent_mailbox/inbound` (`src/wire.rs`) |
+| Domain service, port, models | `crates/ai/teammates/agent_mailbox/core` |
+| Provider adapter, Postgres | `crates/ai/teammates/agent_mailbox/outbound` |
+| Routes and wire bodies | `crates/ai/teammates/agent_mailbox/inbound` (`src/wire.rs`) |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
 | Read-only callers | `team_agents_outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
@@ -319,7 +319,7 @@ webhook in the provider and registering again.
 | `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
-Send caps are constants in `crates/agents/agent_mailbox/core/src/service.rs`:
+Send caps are constants in `crates/ai/teammates/agent_mailbox/core/src/service.rs`:
 `SENDS_PER_HOUR` (10, also the provider's guardrail), `SENDS_PER_DAY` (40)
 and `MAX_QUEUED_SENDS` (100).
 

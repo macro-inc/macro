@@ -326,7 +326,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-0a4461b7c256-crit` (critical, > 5)
 - `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="harness_presence_disagreement" [15m]))`
 - Value: `$events`.
-- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/agents/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
 ### `harness-presence-disagreement-dev`
 
@@ -337,7 +337,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-ef7f60973a36-crit` (critical, > 5)
 - `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="harness_presence_disagreement" [15m]))`
 - Value: `$events`.
-- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/agents/harnesses' router, and in Datadog's last week).
+- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week).
 
 ## `monitors/whatsapp-session.ts`
 

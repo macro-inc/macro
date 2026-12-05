@@ -1,5 +1,5 @@
 //! Agent teammates' wakes (`crates/billing/teammate_billing`) and their work log
-//! (`crates/agents/teammate_work_log`): the gateway's wake stamps, the runtime's
+//! (`crates/ai/teammates/teammate_work_log`): the gateway's wake stamps, the runtime's
 //! `/brain/teammate/*` calls, the people's read of the log, and the worker
 //! that turns take-overs into log rows.
 //!

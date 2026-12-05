@@ -44,7 +44,7 @@ const before = [
   memory,
   running,
   macro,
-  // Word for word Macro's own agent's mention rules (crates/agents/agent_prompts's
+  // Word for word Macro's own agent's mention rules (crates/ai/sessions/agent_prompts's
   // mention_tags.md), so a teammate writes the same chips.
   `## Mentioning Macro items\n\n${mentionTags}`,
   callsGuidance,

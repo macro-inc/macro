@@ -6,8 +6,8 @@ area: "agent_mailbox"
 crates:
   - "agent_mailbox"
 paths:
-  - "crates/agents/agent_mailbox/inbound/src/webhook.rs"
-  - "crates/agents/agent_mailbox/inbound/src/webhook/test.rs"
+  - "crates/ai/teammates/agent_mailbox/inbound/src/webhook.rs"
+  - "crates/ai/teammates/agent_mailbox/inbound/src/webhook/test.rs"
   - "docs/design/agent-mailboxes.md"
   - "postmortems/2026/2026-12-04-pr13850-refuse-a-received-mail-webhook-that-names-no-readable-mail.md"
 severity: user-facing

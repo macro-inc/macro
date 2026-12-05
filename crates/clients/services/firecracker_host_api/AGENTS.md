@@ -4,7 +4,7 @@ The REST contract of the Firecracker host agent (`services/firecracker_host_serv
 Macro computers: what `hosted_runtimes`' `FirecrackerFleet` sends over mTLS, the answers,
 the exec protocol (shared by the control-plane WebSocket and the guest's vsock link),
 host-to-host moves, and the MMDS document guests read. Routes and HTTP statuses are the
-agent's; fleet policy → `crates/agents/hosted_runtimes`; the guest → `nix/macro-box`.
+agent's; fleet policy → `crates/ai/teammates/hosted_runtimes`; the guest → `nix/macro-box`.
 
 ## Checks
 

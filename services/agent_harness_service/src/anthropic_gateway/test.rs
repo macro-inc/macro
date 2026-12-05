@@ -681,7 +681,7 @@ mod brain_route {
         assert_eq!(body["error"]["type"], "permission_error");
         // The refusal contract the teammate runtime reads.
         let contract: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../crates/agents/brain_gateway/contract/refusals.json"
+            "../../../../crates/ai/teammates/brain_gateway/contract/refusals.json"
         ))
         .unwrap();
         assert_eq!(body, contract["outOfAiCredits"]["bodies"]["anthropic"]);

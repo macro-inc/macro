@@ -45,11 +45,11 @@ loading document properties.
 Existing duplication/template flows copy appearance; blank creation uses defaults.
 An agent creating or changing a routine may pick its look (`appearance` on the
 configuration), replacing the template's or default look, but never a look the
-owner chose through the appearance endpoint (see `crates/agents/scheduled_action/AGENTS.md`).
+owner chose through the appearance endpoint (see `crates/ai/routines/scheduled_action/AGENTS.md`).
 Published routine templates retain snapshot semantics.
 A suggestion's generation session picks its look the same way (`appearance` on
 `suggest` and `rewrite`), from Macro icons only; a routine suggestion shows its
-drafted routine's (see `crates/agents/suggestions/AGENTS.md`).
+drafted routine's (see `crates/ai/suggestions/suggestions/AGENTS.md`).
 
 Generate wire types from the Rust schemas, not hand-written frontend DTOs.
 Unknown wire colors retain the icon and use the type color; unknown icon kinds

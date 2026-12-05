@@ -54,11 +54,11 @@ macro_env_var::env_vars!(
     /// and non-blank: the CAPTCHA run's model.
     pub struct FireworkApiKey;
     /// Macro's OpenAI key, which `/brain/openai` forwards agent teammates'
-    /// Responses calls with (the same key `crates/ai/agent_loop` runs OpenAI
+    /// Responses calls with (the same key `crates/ai/primitives/agent_loop` runs OpenAI
     /// models on); never leaves the gateway.
     pub struct OpenaiApiKey;
     /// Macro's shared Gemini key, which `/brain/google` forwards agent
-    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/ai/agent_loop`
+    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/ai/primitives/agent_loop`
     /// runs Gemini on); never leaves the gateway.
     pub struct GoogleGenerativeAiApiKey;
     /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
@@ -208,7 +208,7 @@ pub struct Config {
     /// API key sandboxes run Anthropic models with. Injected into the
     /// sandbox environment at creation, where it activates opencode's
     /// `anthropic` provider — the only provider
-    /// `crates/agents/agent_harness/container/opencode.json` enables. Empty means
+    /// `crates/ai/sessions/agent_harness/container/opencode.json` enables. Empty means
     /// sandboxes advertise no models and managed sessions cannot prompt.
     #[macro_config_default(String::new())]
     pub anthropic_api_key: String,

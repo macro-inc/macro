@@ -584,7 +584,7 @@ fn paths_filter() -> Step<Use> {
 pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     let artifact_paths = crate::workflows::web_artifact_paths::yaml_list("  ");
     let static_paths = crate::workflows::web_artifact_paths::yaml_list_without_rust_build("  ");
-    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agents/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
+    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/ai/code_mode/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
 
     // `static_should_run` starts Typecheck and Biome, which build no wasm, so
     // the workspace manifests and toolchain are left out of it.

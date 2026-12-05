@@ -1,0 +1,30 @@
+[package]
+edition = "2024"
+name = "agent_changes_core"
+publish = false
+version = "0.1.0"
+
+[features]
+schema = ["git_patch/schema"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_fold_core = { workspace = true, default-features = false }
+agent_session_core = { workspace = true, default-features = false }
+chrono = { workspace = true }
+entity_access_core = { workspace = true, default-features = false  }
+git_patch = { workspace = true }
+github_pull_requests_core = { workspace = true, default-features = false  }
+macro_uuid = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+anyhow = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

@@ -4,7 +4,7 @@ Team membership, invites, roles, seats, team settings and the `macro.teams`
 lifecycle event producer that billing and CRM consume; the event contract and
 delivery semantics are in [README.md](README.md). Pricing belongs to
 `crates/billing/ai_billing` (through the `InviteRewarder` port: never depend on it),
-CRM sync to `crates/databases/crm`, computers to `crates/agents/hosted_runtimes`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+CRM sync to `crates/databases/crm`, computers to `crates/ai/teammates/hosted_runtimes`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 

@@ -125,7 +125,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/contacts/outbound/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/delete_chat_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_sfs_delete_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/agents/scheduled_action/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/routines/scheduled_action/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notifications/notification_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notifications/notification/outbound/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db/macro_db_client/.env
@@ -163,7 +163,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/project/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/referral/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/ai_chat/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/memory/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/primitives/memory/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/ai_usage/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/call/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/entity_access_management/.env
@@ -175,7 +175,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_storage_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/task_dedup/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/databases/crm/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/agents/bots/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/cloud_agents/bots/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/call_recording_preview_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/share_permission_db_utils/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/ai_billing/.env

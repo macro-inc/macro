@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "brain_gateway_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+brain_gateway_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+rootcause = { workspace = true }
+thiserror = { workspace = true }

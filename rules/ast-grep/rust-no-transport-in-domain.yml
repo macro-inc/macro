@@ -20,9 +20,9 @@ ignores:
   # vocabulary crate axum and reqwest both speak) is its domain language,
   # not transport leakage. What this rule exists to catch — IntoResponse
   # impls and status-code mapping — stays in that crate's inbound adapter.
-  - 'crates/agents/agent_egress/core/src/**'
+  - 'crates/ai/teammates/agent_egress/core/src/**'
   # Trace propagation serializes the W3C traceparent without handling HTTP.
-  - 'crates/agents/scheduled_action/core/src/trace_context.rs'
+  - 'crates/ai/routines/scheduled_action/core/src/trace_context.rs'
   # The connectors domain relays a sandbox's MCP request and a connected
   # app's REST call: the upstream headers and the app's status and headers
   # are the subject matter of its API port, so `http` is its domain language

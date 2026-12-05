@@ -71,7 +71,6 @@ may_depend_on_packages = ["agent_fold_core"]
 name = "domain"
 paths = [
   "crates/macro_db/**",
-  "crates/agents/**",
   "crates/ai/**",
   "crates/billing/**",
   "crates/comms/**",
@@ -86,7 +85,7 @@ paths = [
   "crates/accounts/**",
   "crates/notifications/**",
   "crates/integrations/**",
-  "crates/agents/macrod",
+  "crates/ai/teammates/macrod",
   # These platform packages have domain-facing roles.
   "crates/platform/user_events",
 ]
@@ -198,7 +197,7 @@ reason = "AHS mounts the gateway's library half; move it into crates/"
 [[allow]]
 from = "agent_harness_service"
 to = "mcp_auth_proxy"
-reason = "library-only crate under services/; the plan moves it to crates/agents/"
+reason = "library-only crate under services/; the plan moves it to crates/ai/"
 
 [[allow]]
 from = "agent_harness_service"

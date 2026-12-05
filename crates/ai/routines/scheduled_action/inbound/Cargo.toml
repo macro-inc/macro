@@ -1,0 +1,55 @@
+[package]
+name = "scheduled_action_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+anyhow = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+chrono-tz = { workspace = true }
+entity_kind = { workspace = true }
+kafka_util = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_owner = { workspace = true }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+routine_program = { workspace = true, features = ["schema"] }
+scheduled_action_core = { workspace = true, default-features = false }
+serde = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+task_date_firings_core = { workspace = true }
+tokio = { workspace = true, features = ["signal"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+agent_attribution = {workspace = true}
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+bots_core = {workspace = true,  default-features = true}
+call_core = {workspace = true,  default-features = false}
+channels_core = {workspace = true, default-features = false}
+email_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
+entity_registry_core = {workspace = true,  default-features = false}
+entity_registry_inbound = {workspace = true,  default-features = false}
+github_core = {workspace = true, features = ["installation_claims"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_inbound = { workspace = true }
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+properties_core = {workspace = true, default-features = false}
+suggestions_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission"], default-features = false}
+documents_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+serde_json = {workspace = true}
+tower = {workspace = true, features = ["util"]}

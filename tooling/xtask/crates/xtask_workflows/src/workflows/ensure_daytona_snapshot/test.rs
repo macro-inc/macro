@@ -38,7 +38,7 @@ fn publish_job_pushes_amd64_ghcr_tags() {
         "latest must only be tagged on main: {yaml}"
     );
     assert!(
-        yaml.contains("crates/agents/agent_harness/container"),
+        yaml.contains("crates/ai/sessions/agent_harness/container"),
         "{yaml}"
     );
 }

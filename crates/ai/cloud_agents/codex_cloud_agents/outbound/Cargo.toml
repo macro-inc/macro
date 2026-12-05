@@ -1,0 +1,28 @@
+[package]
+name = "codex_cloud_agents_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+postgres = ["dep:agent_session_id", "dep:sqlx"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_session_id = { workspace = true, optional = true }
+base64 = { workspace = true }
+codex_cloud_agents_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["signal", "time", "io-std", "io-util", "sync"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+agent-client-protocol = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true, features = ["net", "test-util"] }
+uuid = { workspace = true }

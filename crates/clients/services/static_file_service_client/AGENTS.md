@@ -4,7 +4,7 @@ The HTTP client for the static file service: put, get and delete a file by key
 with `x-internal-auth-key`, and `read_file_range` through the distribution's
 `/file/{id}` with a `Range` header (a server that ignores the range is read only
 to the range's end). What gets uploaded belongs to `crates/documents/static_file` and
-`crates/ai/attachment`.
+`crates/ai/primitives/attachment`.
 
 ## Checks
 

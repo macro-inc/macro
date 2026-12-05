@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "agent_runtime_protocol_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["agent_runtime_protocol_core/transport", "agent_runtime_protocol_core/default"]
+
+[dependencies]
+agent_runtime_protocol_core = { workspace = true, default-features = false, features = ["transport"] }
+axum = { workspace = true, features = ["ws"] }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+agent-client-protocol = {workspace = true, features = ["unstable_elicitation"]}
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }

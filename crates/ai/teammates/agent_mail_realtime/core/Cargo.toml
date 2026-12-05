@@ -1,0 +1,20 @@
+[package]
+name = "agent_mail_realtime_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_credentials = { workspace = true }
+agent_mail_events = { workspace = true }
+broadcast = { workspace = true }
+macro_user_id = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

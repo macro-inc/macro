@@ -49,7 +49,7 @@ Every direct edit tool has the same two layers:
 | PowerPoint | No (`EditPresentation` takes ops) | `pptx_engine` natively in `crates/documents/documents`, S3 version per edit | None: last writer wins |
 | Canvas | Yes (`EditCanvas`) | `CanvasSession` in the worker, live peer, text measured and rendered in Browser Rendering | Revision hash; unrelated concurrent edits rebased |
 
-The sandbox (`crates/agents/code_execution/outbound`) runs a fresh `deno` process per call:
+The sandbox (`crates/ai/code_mode/code_execution/outbound`) runs a fresh `deno` process per call:
 30 s, 128 MiB heap, `--deny-import --no-remote --no-npm`, and network limited
 to the hosts in `sdk_endpoints()` (DSS, auth, cognition, email and others). Neither
 sync-service nor the ai-editing-worker is on that list. The SDK bundle
@@ -420,7 +420,7 @@ without a model.
 
 ## Hiding the direct tools
 
-`covered_by_code_sdk` (`crates/agents/agent_code_mode/core/src/service.rs`) lists the
+`covered_by_code_sdk` (`crates/ai/code_mode/agent_code_mode/core/src/service.rs`) lists the
 tools a code-mode session doesn't see because the SDK covers them. Each PR adds
 its tool there once its SDK method lands: `EditDocument` with `doc.edit`,
 `EditSpreadsheet`/`ReadSpreadsheet`/`CalculateSpreadsheet`, the Word and
@@ -477,9 +477,9 @@ programs through the production runner and its exact flags:
 ### Code mode: a separate, lazily loaded chunk
 
 - `packages/code-mode-sdk` builds, at build time with the rest of the bundle
-  (`crates/agents/code_mode_assets`), code-split modules for `lexical`, the
+  (`crates/ai/code_mode/code_mode_assets`), code-split modules for `lexical`, the
   `@lexical/*` packages and `@macro-inc/sdk/lexical`, beside `sdk.mjs`.
-  `crates/agents/code_execution/outbound` writes them to the run's root and maps each
+  `crates/ai/code_mode/code_execution/outbound` writes them to the run's root and maps each
   specifier in `imports.json`.
 - `sdk.mjs` keeps those specifiers external, so `doc.lexical()` imports them
   through the same import map a program's `import { $getRoot } from 'lexical'`

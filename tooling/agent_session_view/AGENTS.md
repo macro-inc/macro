@@ -3,7 +3,7 @@
 A read-only CLI (Python stdlib only; `--help` lists every flag) that renders one
 agent session's ACP log as an HTML timeline, or as Markdown for agents, to find
 out why a session was slow or wrong. Analysis workflow: the
-`agent-session-analysis` skill; telemetry fields: `crates/agents/agent_session/README.md`.
+`agent-session-analysis` skill; telemetry fields: `crates/ai/sessions/agent_session/README.md`.
 
 ## Recipes
 
@@ -31,8 +31,8 @@ out why a session was slow or wrong. Analysis workflow: the
 - Frame times come from each row's UUIDv7 `id`, never `created_at`: frames are
   buffered up to 1.5 s and flushed together.
 - Only names, counts and sizes are read from spans, never prompt or message text.
-- Eager tool names come from `EAGER_TOOLS` (`crates/ai/agent_tools/src/lib.rs`) and
-  `EAGER_INTERNAL_MCP_TOOLS` (`crates/agents/agent_inmem/src/rig_engine.rs`); renaming
+- Eager tool names come from `EAGER_TOOLS` (`crates/ai/primitives/agent_tools/src/lib.rs`) and
+  `EAGER_INTERNAL_MCP_TOOLS` (`crates/ai/sessions/agent_inmem/src/rig_engine.rs`); renaming
   either means updating `EAGER_SOURCES` in `turn_context.py`.
 - No span carries a version: the deploy commit is found from the ECS task family
   and the release run, and labelled "inferred" when guessed.

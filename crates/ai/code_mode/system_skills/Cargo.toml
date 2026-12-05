@@ -1,0 +1,15 @@
+[package]
+edition = "2024"
+name = "system_skills"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_prompts = { workspace = true }
+routine_program = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+entity_kind = { workspace = true }

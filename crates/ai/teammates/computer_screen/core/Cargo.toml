@@ -1,0 +1,27 @@
+[package]
+name = "computer_screen_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Accessors the outbound crate's service tests use.
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+base64 = { workspace = true }
+chrono = { workspace = true }
+computer_id = { workspace = true }
+harness_id = { workspace = true }
+macro_user_id = { workspace = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v7", "serde"] }
+

@@ -1,0 +1,24 @@
+[package]
+edition = "2024"
+name = "teammates_control_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+tracing = { workspace = true }
+thiserror = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+macro_auth = { workspace = true }
+macro_tower_layers = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+teammates_control_core = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+strum = { workspace = true }
+team_agents_core = { workspace = true, default-features = false }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = { workspace = true }

@@ -643,7 +643,7 @@ jobs:
               - 'infra/stacks/observability/nixos/ingest.alloy'
               - '.github/workflows/observability_cluster.yml'
             macrod_update:
-              - 'crates/agents/macrod/**'
+              - 'crates/ai/teammates/macrod/**'
               - '.github/workflows/test_macrod_update.yml'
   cloud-storage:
     needs:

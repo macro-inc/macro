@@ -70,7 +70,7 @@
       sqlxFilter = path: _type: builtins.match ".*\\.sqlx/.*\\.json$" path != null;
       pdfiumFilter = path: _type: builtins.match ".*pdfium-lib/.*\\.(so|dylib)$" path != null;
       # `.sh` is required so `include_str!` of
-      # `crates/agents/agent_harness/container/ensure_ready.sh` survives the prune;
+      # `crates/ai/sessions/agent_harness/container/ensure_ready.sh` survives the prune;
       # `.ttf` and `.xml` for the fonts and preset shape definitions that
       # `crates/engines/pptx_engine` embeds with `include_bytes!`; `.graphql` for the
       # `static_assets/schema.graphql` that `cache-schema`'s build script reads;
@@ -85,11 +85,11 @@
         builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua|schema)$" path != null
         # The engine embeds its verified mail-provider catalog.
         || pkgs.lib.hasSuffix "/crates/email/imap_engine/catalog/providers.toml" (toString path);
-      # `crates/agents/routine_program` embeds its catalog programs with `include_str!`.
+      # `crates/ai/routines/routine_program` embeds its catalog programs with `include_str!`.
       # Only these `.ts` files: matching every `.ts` would pull the web app into
       # the Rust source hash.
       routineCatalogFilter =
-        path: _type: builtins.match ".*/crates/agents/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
+        path: _type: builtins.match ".*/crates/ai/routines/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
       # Rust templates (askama, minijinja) include their stylesheets, such as
       # `services/mcp_auth_proxy_service/templates/broker_page.css`. Only `templates/`
       # stylesheets under Rust crates and services: matching every `.css` would
@@ -243,7 +243,7 @@
           chmod -R +w $out
           cp -rfT ${rootDepsSrc} $out
           chmod -R +w $out
-          ${pkgs.lib.optionalString (builtins.elem "crates/agents/agent_git" dirs) ''
+          ${pkgs.lib.optionalString (builtins.elem "crates/ai/teammates/agent_git" dirs) ''
             mkdir -p $out/packages
             rm -rf $out/packages/starter-agent
             cp -rT ${starterAgentSrc} $out/packages/starter-agent
@@ -253,7 +253,7 @@
         '';
 
       # ── Code-mode assets ──────────────────────────────────────────
-      # crates/agents/code_mode_assets embeds the Deno SDK bundle and agent SDK docs.
+      # crates/ai/code_mode/code_mode_assets embeds the Deno SDK bundle and agent SDK docs.
       # Its build script runs the generator itself unless CODE_MODE_ASSETS_DIR
       # names prebuilt assets, as every Nix build of it does: the sandbox has
       # no network for a bun install. Keep this filter in step with the build
@@ -659,7 +659,7 @@
           commonArgs
           # Only services that embed the assets depend on them, so an SDK
           # change leaves the other deploy derivations cached.
-          // pkgs.lib.optionalAttrs (builtins.elem "crates/agents/code_mode_assets" (
+          // pkgs.lib.optionalAttrs (builtins.elem "crates/ai/code_mode/code_mode_assets" (
             workspaceDepClosures.${packageName} or [ ]
           )) codeModeAssetsEnv
           // {
@@ -1107,7 +1107,7 @@
         }) lambdaNames
       );
 
-      # The Namespace CLI, the other sandbox provider crates/agents/agent_harness
+      # The Namespace CLI, the other sandbox provider crates/ai/sessions/agent_harness
       # talks to. Only used to mint the bearer tokens its Compute API wants
       # (`just namespace-token`); the harness itself speaks the API directly.
       # Not in nixpkgs either, and shipped as goreleaser tarballs rather than
@@ -1152,7 +1152,7 @@
           '';
         };
 
-      # The Daytona CLI (sandbox snapshots for crates/agents/agent_harness) is not in
+      # The Daytona CLI (sandbox snapshots for crates/ai/sessions/agent_harness) is not in
       # nixpkgs and is only published as prebuilt release binaries, so this
       # installs the asset rather than building from source. Pinned instead of
       # tracking `latest` so the shell stays reproducible; bump the version and

@@ -1,4 +1,4 @@
-//! `crates/agents/brain_gateway`'s ports, adapted to this service: agents are
+//! `crates/ai/teammates/brain_gateway`'s ports, adapted to this service: agents are
 //! checked by the same [`BrainAccess`] every `/brain/*` route shares (held
 //! while a person drives the agent's computer), and screen notices come
 //! from the computers' [`Screens`], and each call is stamped on its wake in

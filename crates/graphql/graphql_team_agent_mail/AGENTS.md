@@ -3,8 +3,8 @@
 GraphQL adapter for an agent teammate's mailbox as its team's admins see it beside the
 agent's DM: `GraphqlUser.teamAgentMailbox(agentId)`, `teamAgentMailMessage(id)` and the
 `teamAgentMailUpdates(agentId)` subscription, composed in `complete_graph`. Admission
-and mailbox reads → `crates/agents/team_agents` (`domain/oversight.rs`); the index and the
-provider → `crates/agents/agent_mailbox`.
+and mailbox reads → `crates/ai/teammates/team_agents` (`domain/oversight.rs`); the index and the
+provider → `crates/ai/teammates/agent_mailbox`.
 
 ## Checks
 

@@ -1,5 +1,5 @@
 //! Teammates' teams and people's roles on them, as their owners answer:
-//! `crates/agents/team_agents` for which team a teammate is on, entity access for
+//! `crates/ai/teammates/team_agents` for which team a teammate is on, entity access for
 //! a person's team and role.
 
 use std::sync::Arc;

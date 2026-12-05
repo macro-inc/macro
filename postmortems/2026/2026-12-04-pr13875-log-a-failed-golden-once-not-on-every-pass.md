@@ -6,10 +6,10 @@ area: "hosted_runtimes"
 crates:
   - "hosted_runtimes"
 paths:
-  - "crates/agents/hosted_runtimes/core/src/operator.rs"
-  - "crates/agents/hosted_runtimes/core/src/operator/goldens.rs"
-  - "crates/agents/hosted_runtimes/core/src/operator/test/image_upgrade.rs"
-  - "crates/agents/hosted_runtimes/core/src/spec.rs"
+  - "crates/ai/teammates/hosted_runtimes/core/src/operator.rs"
+  - "crates/ai/teammates/hosted_runtimes/core/src/operator/goldens.rs"
+  - "crates/ai/teammates/hosted_runtimes/core/src/operator/test/image_upgrade.rs"
+  - "crates/ai/teammates/hosted_runtimes/core/src/spec.rs"
 severity: internal
 source: written
 ---

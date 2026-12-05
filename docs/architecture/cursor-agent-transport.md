@@ -21,7 +21,7 @@ The pieces this builds on, so the design can be read against real code.
 
 ### The transport seam
 
-`ContainerManager` (`crates/agents/agent_harness/core/src/ports.rs:491`) is the port
+`ContainerManager` (`crates/ai/sessions/agent_harness/core/src/ports.rs:491`) is the port
 every provider implements:
 
 ```rust
@@ -34,8 +34,8 @@ pub trait ContainerManager: Send + Sync + 'static {
 ```
 
 `AgentConnector` is just `Transport<ToRuntimeMessage, ToServerMessage>`
-(`crates/agents/agent_session/core/src/ports.rs`). And `SidecarTransport`
-(`crates/agents/agent_harness/outbound/src/sidecar.rs`) exists purely to wrap a raw ACP
+(`crates/ai/sessions/agent_session/core/src/ports.rs`). And `SidecarTransport`
+(`crates/ai/sessions/agent_harness/outbound/src/sidecar.rs`) exists purely to wrap a raw ACP
 JSON-RPC websocket into those envelopes — its own doc comment says the sidecar
 "is a byte pipe: it speaks bare ACP JSON-RPC ... and knows nothing about the
 runtime protocol."
@@ -45,7 +45,7 @@ end of the pipe.** That is the whole reason this project is small.
 
 ### What the harness actually asks of an ACP agent
 
-From the session actor (`crates/agents/agent_session/core/src/session/session.rs`):
+From the session actor (`crates/ai/sessions/agent_session/core/src/session/session.rs`):
 
 - `initialize`
 - one of `session/new`, `session/resume`, `session/load` (`SessionOpening`, line 309)
@@ -578,7 +578,7 @@ Two independent gaps that only bite on the second prompt after a restart, so
 they will not show up in a first happy-path test.
 
 **The capability gate.** `begin_opening`
-(`crates/agents/agent_session/core/src/session/session.rs:270`) picks the opening
+(`crates/ai/sessions/agent_session/core/src/session/session.rs:270`) picks the opening
 method from what the agent advertised at `initialize`:
 
 ```rust

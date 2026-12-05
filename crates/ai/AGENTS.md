@@ -1,10 +1,17 @@
 # crates/ai
 
-AI building blocks: the LLM loop (`agent_loop`), the AI tool registry and toolsets, attachments, embeddings, image generation, yes/no classification (`jev_classifier`), the shown-text check on AI-written text, memory, MCP toolsets, universal input, dictation and web search.
+AI and agents. Subgroups: [`primitives`](primitives/AGENTS.md) (the LLM loop,
+tools and toolsets, embeddings, memory, MCP, dictation, web search),
+[`sessions`](sessions/AGENTS.md) (agent sessions, the harness, prompts,
+triggers, the runtime protocol), [`folds`](folds/AGENTS.md) (transcript folds),
+[`teammates`](teammates/AGENTS.md) (agent teammates, Macro computers, `macrod`),
+[`code_mode`](code_mode/AGENTS.md) (code mode, code execution, skills),
+[`routines`](routines/AGENTS.md), [`suggestions`](suggestions/AGENTS.md) and
+[`cloud_agents`](cloud_agents/AGENTS.md) (Codex and Cursor cloud agents,
+harness registrations, bots).
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
 
-Crates: [`agent_loop`](agent_loop/AGENTS.md), [`agent_tools`](agent_tools/AGENTS.md), [`ai_toolset`](ai_toolset/AGENTS.md), [`attachment`](attachment/AGENTS.md), [`cognition`](cognition/AGENTS.md), [`dictation`](dictation/), [`image_generation`](image_generation/), [`jev_classifier`](jev_classifier/AGENTS.md), [`mcp_toolset`](mcp_toolset/AGENTS.md), [`memory`](memory/AGENTS.md), [`shown_text`](shown_text/AGENTS.md), [`universal_input`](universal_input/AGENTS.md), [`web_search`](web_search/AGENTS.md).
-
-Each crate's own `AGENTS.md` covers it; the full table with one line per crate and layer, and this group's notes, are in [README.md](README.md).
+Each subgroup's `AGENTS.md` lists its crates; the full table with one line per
+crate, and this group's notes (folds), are in [README.md](README.md).

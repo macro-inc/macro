@@ -1,8 +1,8 @@
 /**
  * Why a brain gateway refused a model call, as a code a runtime acts on: the
- * gateway's `RefusalCode` (`crates/agents/brain_gateway/core/src/rejection.rs`).
+ * gateway's `RefusalCode` (`crates/ai/teammates/brain_gateway/core/src/rejection.rs`).
  * The codes and each gateway's refusal body are pinned in
- * `crates/agents/brain_gateway/contract/refusals.json`, which both ends test.
+ * `crates/ai/teammates/brain_gateway/contract/refusals.json`, which both ends test.
  */
 import { z } from 'zod';
 

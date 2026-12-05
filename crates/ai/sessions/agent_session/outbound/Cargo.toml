@@ -1,0 +1,60 @@
+[package]
+name = "agent_session_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["schema", "agent_session_core/default"]
+ai_tools = ["schema", "agent_session_core/ai_tools"]
+cli = ["agent_session_core/cli"]
+schema = ["agent_runtime_protocol_core/utoipa", "macro_user_id/schema", "trigger_context/schema", "agent_session_core/schema"]
+test-utils = ["agent_fold_core/test-utils", "agent_session_core/test-utils"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent-client-protocol = { workspace = true }
+agent_loop = { workspace = true }
+agent_session_core = {workspace = true, default-features = false, features = ["admission", "schema"]}
+anyhow = { workspace = true }
+bot_id = { workspace = true }
+chrono = { workspace = true }
+connection_gateway_client = { workspace = true }
+entity_access_db_utils = { workspace = true }
+entity_kind = { workspace = true }
+entity_registry_db_utils = { workspace = true }
+lazy-regex = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true, features = ["sqlx"] }
+macro_uuid = { workspace = true }
+model_owner = { workspace = true }
+permissions_types = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+share_permission_db_utils = { workspace = true }
+sqlx = { workspace = true, features = ["json"] }
+tracing = { workspace = true }
+trigger_context = { workspace = true }
+uuid = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+bots_core = {workspace = true,  default-features = false}
+bots_outbound = {workspace = true,  default-features = false}
+entity_registry_core = {workspace = true, default-features = false}
+macro_auth = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["schema"], default-features = false}
+messages_outbound = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+
+[dev-dependencies]
+agent_session_core = {workspace = true, default-features = false, features = ["admission", "schema", "test-utils"]}
+agent-client-protocol = { workspace = true }
+agent_session_inbound = { workspace = true, default-features = false }
+bot_id = { workspace = true, features = ["test-utils"] }
+entity_access_outbound = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "time", "test-util"] }
+entity_access_core = {workspace = true,  default-features = true}

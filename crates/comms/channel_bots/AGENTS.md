@@ -2,7 +2,7 @@
 
 Built-in agents for document comments and channel messages: reads committed posts from the
 common message boundary, decides whether to trigger, authorizes, and replies through the
-same boundary. Hosted by `services/document_storage_service`. Bot CRUD → `crates/agents/bots`;
+same boundary. Hosted by `services/document_storage_service`. Bot CRUD → `crates/ai/cloud_agents/bots`;
 the message store → `crates/comms/channels`, `crates/comms/messages`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Recipes

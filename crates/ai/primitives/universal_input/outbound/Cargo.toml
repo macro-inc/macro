@@ -1,0 +1,27 @@
+[package]
+name = "universal_input_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_loop = { workspace = true }
+macro_env_var = { workspace = true }
+macro_tower_layers = { workspace = true }
+reqwest = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+universal_input_core = { workspace = true, default-features = false }
+ai_usage_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+universal_input_core = { workspace = true, features = ["test-utils"] }
+uuid = { workspace = true }
+wiremock = { workspace = true }

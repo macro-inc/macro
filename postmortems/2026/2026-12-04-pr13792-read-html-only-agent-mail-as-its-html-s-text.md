@@ -6,12 +6,12 @@ area: "agent-mailbox"
 crates:
   - "agent_mailbox"
 paths:
-  - "crates/agents/agent_mailbox/AGENTS.md"
-  - "crates/agents/agent_mailbox/core/src/arrivals.rs"
-  - "crates/agents/agent_mailbox/core/src/models.rs"
-  - "crates/agents/agent_mailbox/core/src/service.rs"
-  - "crates/agents/agent_mailbox/core/src/service/test.rs"
-  - "crates/agents/agent_mailbox/core/src/service/test/verification_mail.html"
+  - "crates/ai/teammates/agent_mailbox/AGENTS.md"
+  - "crates/ai/teammates/agent_mailbox/core/src/arrivals.rs"
+  - "crates/ai/teammates/agent_mailbox/core/src/models.rs"
+  - "crates/ai/teammates/agent_mailbox/core/src/service.rs"
+  - "crates/ai/teammates/agent_mailbox/core/src/service/test.rs"
+  - "crates/ai/teammates/agent_mailbox/core/src/service/test/verification_mail.html"
 severity: user-facing
 source: written
 ---

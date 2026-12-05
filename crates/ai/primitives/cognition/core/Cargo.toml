@@ -1,0 +1,16 @@
+[package]
+name = "cognition_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-trait = { workspace = true }
+jev_classifier_core = { workspace = true, features = ["batches"] }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

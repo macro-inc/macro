@@ -68,7 +68,7 @@
   before the removal it follows; the removal's roster read still sees the
   rejoin. Every channel settings patch raises `channel.updated`, so conversions and
   auto-join changes reach members too, and so does a change of the bots in a
-  channel that `crates/agents/bots` makes (it raises one with the name unchanged).
+  channel that `crates/ai/cloud_agents/bots` makes (it raises one with the name unchanged).
   An agent DM's membership repair (`crates/comms/channels` `ensure_agent_dm`)
   raises nothing: no writer marks a direct agent DM row left except deleting
   its bot, after which the DM cannot be reopened.

@@ -208,7 +208,7 @@ Review at least:
 
 - `crates/databases/properties/inbound/src/toolset/get_entity_properties.rs`
 - `crates/databases/properties/inbound/src/toolset/set_entity_property.rs`
-- `crates/ai/agent_tools/src/tool_context.rs`
+- `crates/ai/primitives/agent_tools/src/tool_context.rs`
 - `services/document_storage_service/src/api/context.rs`
 - `crates/documents/documents/core/src/ports.rs`
 - `crates/documents/documents/core/src/service.rs`

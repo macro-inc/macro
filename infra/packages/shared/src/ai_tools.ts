@@ -4,7 +4,7 @@ import { stack } from '../../shared';
 
 /**
  * Infrastructure wiring required by services that host the `agent_tools` crate
- * (see `crates/ai/agent_tools/src/build_context.rs`). Callers spread
+ * (see `crates/ai/primitives/agent_tools/src/build_context.rs`). Callers spread
  * these into their service's IAM role and container environment alongside any
  * service-specific values.
  */
@@ -17,7 +17,7 @@ export type AiToolsInfra = {
 /**
  * The key native MCP servers' credentials are encrypted with. A host of the
  * `connectors` crate reads it by name (`MCP_CREDENTIALS_KEY_SECRET_NAME`, see
- * `crates/ai/agent_tools/src/connectors_config.rs`) and needs read access to it.
+ * `crates/ai/primitives/agent_tools/src/connectors_config.rs`) and needs read access to it.
  */
 export function getMcpCredentialsKey(): {
   secretName: string;

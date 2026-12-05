@@ -18,7 +18,7 @@ section below is one place, in order; past misses are called out inline.
 | Events on a topic | `crates/integrations/github_pull_requests/core/src/broker.rs` and `core/src/events.rs` (one variant), `crates/comms/messages/core/src/events.rs` and `outbound/src/broker.rs` (several) | Topic enum, its access in `events.rs`, keyed envelope, broker-backed adapter for a domain port |
 | A durable consumer | `crates/databases/crm/inbound/src/call_archived.rs` | Smallest grouped consumer: poison commit, bounded retry, commit after work, cancel-safe |
 | An at-least-once consumer that must not skip | `crates/integrations/webhook/inbound/src/kafka_consumer.rs` | Transient vs permanent errors; exits uncommitted so a restart redelivers |
-| A per-process fan-out (GraphQL subscription) | `crates/agents/agent_session_realtime/outbound/src/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
+| A per-process fan-out (GraphQL subscription) | `crates/ai/sessions/agent_session_realtime/outbound/src/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
 | Public events to API clients (SSE, webhooks) | Nothing to copy: declare access (section 8) | `crates/platform/event_stream` delivers every public event |
 
 Background: `crates/platform/macro_event_broker/AGENTS.md` maps the broker crate;
@@ -91,7 +91,7 @@ Services default their broker generic to `NoopMacroEventBroker`, so a compositio
 that forgets it compiles and silently publishes nothing.
 
 - Find every place the producing service is constructed: its service binaries,
-  `crates/ai/agent_tools/src/tool_context.rs` (AI tools and MCP; use
+  `crates/ai/primitives/agent_tools/src/tool_context.rs` (AI tools and MCP; use
   `MaybeToolEventBroker`), and any other host. A write path left on the no-op
   broker is a write that never produces an event.
 - Build the broker as `MacroEventBrokerService::new(KafkaEventPublisher::new(..)?,
@@ -116,8 +116,8 @@ rg -l 'declare_topics!' crates services | xargs rg -l '<XMacroEvent>'
 | Realtime Soup, `crates/search/soup_realtime/inbound/src/kafka_consumer.rs` | Patches for every Soup item the event changes, including items reached through the event (entities shared into a channel) | No patch means no realtime update; the channel-shared case was missed once |
 | Activity, `services/document_storage_service/src/service/activity.rs` and the owning domain's activity mapping | Map the variant to an activity row | No activity entry |
 | Search, `services/search_processing_service/src/inbound/kafka_consumer.rs` | Index or delete | Stale search results |
-| Routines and scheduled actions, `crates/agents/scheduled_action/inbound/src/kafka_consumer.rs` | Trigger filter support | Routine never fires |
-| Agent triggers, `crates/agents/agent_trigger/core/src/sources.rs` | Trigger input, when the event should start an agent | No agent session |
+| Routines and scheduled actions, `crates/ai/routines/scheduled_action/inbound/src/kafka_consumer.rs` | Trigger filter support | Routine never fires |
+| Agent triggers, `crates/ai/sessions/agent_trigger/core/src/sources.rs` | Trigger input, when the event should start an agent | No agent session |
 
 Adding a **new topic** to an existing consumer means adding its `XMacroEvent` to
 that consumer's `declare_topics!` list. The group then reads a partition it has

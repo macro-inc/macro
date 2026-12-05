@@ -19,7 +19,7 @@ static file content types and bytes, with attachment and CDN adapters. Layers: [
   "static file service resolves/serves it."
 - Not here: the static file service's upload/delete HTTP client →
   `crates/clients/services/static_file_service_client`; attachment storage/lifecycle →
-  `crates/ai/attachment`.
+  `crates/ai/primitives/attachment`.
 
 ## Boundaries
 
@@ -27,7 +27,7 @@ static file content types and bytes, with attachment and CDN adapters. Layers: [
   can select it directly without the adapters.
 - `static_file_inbound` implements the attachment port (feature `attachment`);
   `static_file_outbound` owns reqwest.
-- Used by: `crates/ai/agent_tools`, `crates/agents/agent_trigger`, `services/agent_harness_service`,
+- Used by: `crates/ai/primitives/agent_tools`, `crates/ai/sessions/agent_trigger`, `services/agent_harness_service`,
   `services/agent_trigger_service`.
 
 ## Recipes

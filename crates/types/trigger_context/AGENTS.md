@@ -15,7 +15,7 @@ Not here: rendering a context into a prompt (`services/lexical_service`), storin
 ## Recipes
 
 - Add an origin: a `TriggerOrigin` variant → its producer → `source_columns` in
-  `crates/agents/agent_session/outbound/src/postgres/source.rs` → the table's constraints. Hold
+  `crates/ai/sessions/agent_session/outbound/src/postgres/source.rs` → the table's constraints. Hold
   only references to users and entities, and only fields that path always has.
 
 ## Gotchas

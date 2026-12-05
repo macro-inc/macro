@@ -1,0 +1,34 @@
+[package]
+name = "agent_code_mode_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_code_mode_core = { workspace = true, default-features = false }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+dynamic_ui = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_error_response = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+cognition_core = {workspace = true, default-features = false}
+connectors_inbound = {workspace = true, default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+tokio = {workspace = true, features = ["macros", "rt-multi-thread", "test-util"]}
