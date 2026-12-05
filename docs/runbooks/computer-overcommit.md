@@ -51,7 +51,7 @@ are admitted like starts.
 ## Change a live host
 
 Edit the host through the control plane
-([`teammates_admin hosts`](../../tooling/teammates_admin/AGENTS.md)). An edit
+([`teammates_admin hosts`](teammates-admin.md#hosts)). An edit
 reads the host, changes only the flags given, asks for the host's name, and
 is refused if the host changed since it was read. Incoherent settings
 (watermarks must rise, ratios and durations be positive) are refused:

@@ -29,7 +29,8 @@ Macro computers: [architecture](architecture/macro-computers.md), the
 [teammate Home Manager](architecture/teammate-home-manager.md), the
 [Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
 [agent teammates on production](runbooks/agent-teammates-prod.md) with its
-[launch checklist](runbooks/teammates-prod-launch.md).
+[launch checklist](runbooks/teammates-prod-launch.md), and the
+[`teammates_admin` operator guide](runbooks/teammates-admin.md).
 
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).
