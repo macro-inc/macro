@@ -484,7 +484,7 @@ fn a_guest_command_on_the_bus_reads_back_as_one() {
     };
     let wire = serde_json::to_value(crate::computers::guest::ForwardGuestCommand {
         guest_command_replica: uuid::Uuid::from_u128(7),
-        guest_computer_id: hosted_runtimes::domain::ids::ComputerId::new_from_uuid(
+        guest_computer_id: hosted_runtimes_core::ids::ComputerId::new_from_uuid(
             uuid::Uuid::from_u128(0xc01),
         ),
         guest_connection: uuid::Uuid::from_u128(8),

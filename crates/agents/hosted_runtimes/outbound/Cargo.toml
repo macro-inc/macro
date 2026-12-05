@@ -14,6 +14,7 @@ default = ["fleet", "hosted_runtimes_core/default"]
 fleet = [
   "release-bucket",
   "dep:firecracker_host_api",
+  "dep:futures",
   "dep:harnesses_core",
   "dep:harnesses_outbound",
   "dep:macro_env",
@@ -38,6 +39,7 @@ aws-sdk-s3 = { workspace = true, optional = true }
 bot_id = {workspace = true, features = ["schema"]}
 chrono = { workspace = true, features = ["serde"] }
 firecracker_host_api = { workspace = true, optional = true, features = ["client"] }
+futures = { workspace = true, optional = true }
 harness_id = { workspace = true }
 hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema"]}
 macro_aws_config = { workspace = true, optional = true, features = ["s3"] }

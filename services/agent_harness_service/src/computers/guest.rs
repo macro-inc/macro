@@ -18,7 +18,7 @@
 //!   closes 4401 at the next renewal ([`GUEST_CONNECTION_RENEW_EVERY`]): the
 //!   renewal round checks every held credential, so revocation needs no
 //!   signal between replicas.
-//! - Commands (`hosted_runtimes::domain::guest::command`) reach the replica
+//! - Commands (`hosted_runtimes_core::guest::command`) reach the replica
 //!   holding the socket over the runtime bus ([`ForwardGuestCommand`]); one
 //!   it no longer holds is published undelivered. Each `progress` and
 //!   `outcome` frame is recorded and published before an outcome is acked;
@@ -641,7 +641,7 @@ pub(crate) async fn forward_command<CommandStore: GuestCommandStore, Bus: GuestC
         command_id = %id,
         queued = tracing::field::Empty,
     );
-    hosted_runtimes::domain::telemetry::attach(&span, request.envelope.traceparent.as_deref());
+    hosted_runtimes_core::telemetry::attach(&span, request.envelope.traceparent.as_deref());
     async {
         let queued = sockets.send(
             request.guest_computer_id,

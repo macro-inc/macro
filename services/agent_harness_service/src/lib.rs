@@ -1816,9 +1816,7 @@ pub async fn run() -> anyhow::Result<()> {
             computers::guest::RedisGuestCommandBus::new(redis.clone()),
         ),
     );
-    let guest_service = Arc::new(hosted_runtimes_core::guest::GuestService::new(
-        guest_store,
-    ));
+    let guest_service = Arc::new(hosted_runtimes_core::guest::GuestService::new(guest_store));
     let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
         hosted_runtimes_core::guest::HarnessReplica::from_uuid(replica.as_uuid()),
     ));
