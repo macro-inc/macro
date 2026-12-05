@@ -1,0 +1,64 @@
+packages/model-engine/src/viewer/render/dispose.ts
+  s_4467f71c519ac0::t_32d226263ae779 2,31-32,44-51
+packages/model-engine/src/viewer/load/feedback.ts
+  s_4467f71c519ac0::t_4fdf3393fa4d09 1-58
+packages/model-engine/src/core/types.ts
+  s_4467f71c519ac0::t_0e8955df560b04 836,838-842
+  s_4467f71c519ac0::t_8da1521a236bea 864-869,872-874,961-969,971-975
+packages/model-engine/src/viewer/load/apply-plan.ts
+  s_4467f71c519ac0::t_c98cddcc5495f7 38-46,73-80,82-89,128,159-162,165-167,169,171,189,197-198,402-403,408-410,412,439-440,454,461,479,488,515-516,522-524,536,538,556,569-570
+  s_4467f71c519ac0::t_69803ce70d8402 1-26,28-37,47-72,81,90-127,129-158,163-164,168,170,172-188,190-196,199-318,320-401,404-407,411,413-438,441-453,455-460,462-478,480-487,489-514,517-521,525-535,537,539-555,557-568,571-587
+  s_4467f71c519ac0::t_e52ab04ae16d3c 27,319
+packages/model-engine/README.md
+  s_4467f71c519ac0::t_6bcc419e82b17d 26-31,34,100,116-136
+packages/model-engine/src/viewer/load/network.ts
+  s_4467f71c519ac0::t_69803ce70d8402 1-87
+packages/model-engine/src/viewer/load/decoders.ts
+  s_4467f71c519ac0::t_49aee7cd90c4ca 116-117,119-127,138,146,172-173
+  s_4467f71c519ac0::t_69803ce70d8402 1-13,15-115,118,128-137,139-145,147-160,165-171,174-176
+  s_4467f71c519ac0::t_e52ab04ae16d3c 14,161-164
+packages/model-engine/AGENTS.md
+  s_4467f71c519ac0::t_f2d04a66922c81 37-41
+packages/model-engine/src/viewer/load/pipeline.ts
+  s_4467f71c519ac0::t_b64550aa199326 1-17,19-28,30,32-100,167-212,235-237,243-247,249-251,257-266,270-272,279,283,285,287-303,305-334,336-341,346-349,352-353,355-362
+  s_4467f71c519ac0::t_5fbac2c7b6e78c 213-234,238-242,248,252-256,267-269,304,335,350-351,354
+  s_4467f71c519ac0::t_f9c0e665ed1d4e 18,29,101-166,273-278,280-282,284,286
+  s_4467f71c519ac0::t_e52ab04ae16d3c 31,342-345
+packages/model-engine/src/viewer/create-viewer.ts
+  s_4467f71c519ac0::t_fc640ea88ccb30 167-169
+  s_4467f71c519ac0::t_0a8c63124ffc75 4-5,21-24,165-166,170-171,179,184-197,199-210,212-213,215,267-270,317-319
+packages/model-engine/src/viewer/load/worker-client.ts
+  s_4467f71c519ac0::t_e52ab04ae16d3c 70-80,82,99-103
+  s_4467f71c519ac0::t_69803ce70d8402 1-9,11-13,16-20,22-28,40-45,47-69,83-94,97-98,104-107,109-110,117,121-128,131-134,138-145
+  s_4467f71c519ac0::t_40250b43951c09 10,14-15,21,29-37,46,81,95-96,108,111-116,118-120,129-130
+  s_4467f71c519ac0::t_fc640ea88ccb30 38-39,135-137
+packages/model-engine/tests/load-build.test.ts
+  s_4467f71c519ac0::t_450df80a64a2e0 248,251,273
+  s_4467f71c519ac0::t_a66748ba36b2fa 253-257,272
+  s_4467f71c519ac0::t_07b4c2676ed39b 27-28,118-119,133,160-162,293,297-298
+  s_4467f71c519ac0::t_0dbec842d62334 1-24,26,29-98,104-117,120-132,134-159,163-200,211-243,246-247,249-250,252,258-263,266-267,269,274-286,291-292,294-296,299-303
+  s_4467f71c519ac0::t_e52ab04ae16d3c 25,99-103,201-210,287-290
+  s_4467f71c519ac0::t_d9bd64a0724c40 244-245,264-265,268,270-271
+packages/model-engine/src/viewer/types.ts
+  s_4467f71c519ac0::t_0e8955df560b04 33-37
+packages/model-engine/src/viewer/render/render-shell.ts
+  s_4467f71c519ac0::t_e52ab04ae16d3c 13
+  s_4467f71c519ac0::t_0cb2bce371c373 380
+  s_4467f71c519ac0::t_32d226263ae779 18,64-77,143-144,186-188,275-276,286-290,295-311,376-379,381-383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3d0fb6807533028d75c0c9b286d7c0d61aef6177",
+  "prompts": {},
+  "sessions": {
+    "s_4467f71c519ac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a10b5a33-b417-49fb-917d-c69b95a026ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
