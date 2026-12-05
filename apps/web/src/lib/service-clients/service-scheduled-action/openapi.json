@@ -5693,6 +5693,61 @@
           }
         }
       },
+      "Replay": {
+        "type": "object",
+        "description": "A rule replayed over a month of mail.",
+        "required": ["fires", "agreed", "days", "examples"],
+        "properties": {
+          "agreed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of those, the ones the person treated the way it would.",
+            "minimum": 0
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The days of mail it was replayed over.",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplayExample"
+            },
+            "description": "The newest messages it agreed on, newest first."
+          },
+          "fires": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Messages it would have fired on.",
+            "minimum": 0
+          }
+        }
+      },
+      "ReplayExample": {
+        "type": "object",
+        "description": "One message a rule would have acted on as the person did.",
+        "required": ["subject", "from", "at"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from": {
+            "type": "string",
+            "description": "The sender's name, or their address when the mail gives none."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "thread": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Macro's thread, to open it."
+          }
+        }
+      },
       "RetireSuggestion": {
         "type": "object",
         "description": "Retiring an open suggestion that no longer fits.",
@@ -6398,6 +6453,17 @@
             "type": "object",
             "required": ["id", "from", "surfaces", "onByDefault"],
             "properties": {
+              "evidence": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Replay",
+                    "description": "For a routine drawn from what the person did to their own mail: how\noften it would have acted over that month, how often that was what\nthey did, and the newest examples. Absent on every other suggestion."
+                  }
+                ]
+              },
               "from": {
                 "$ref": "#/components/schemas/SuggestionFrom",
                 "description": "Who suggests it: AI, for this person, or Macro, as a template."
