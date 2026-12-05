@@ -3,7 +3,8 @@
 use crate::domain::{
     access_requests::ChannelAccessRequest,
     models::{
-        ChannelMetadata, ChannelParticipant, ChannelType, EntityMention, MutatedMessage, Sender,
+        AttachmentKind, ChannelMetadata, ChannelParticipant, ChannelType, EntityMention,
+        MutatedMessage, Sender,
     },
 };
 use channel_sender::ChannelSender;
@@ -86,8 +87,8 @@ pub enum ChannelEvent {
         message: MutatedMessage,
         /// Mentions attached to the message.
         mentions: Vec<SimpleMention>,
-        /// Whether the message contains attachments.
-        has_attachments: bool,
+        /// What the message attached, one kind per attachment.
+        attachment_kinds: Vec<AttachmentKind>,
         /// Internal notification policy for this post.
         notification_policy: PostMessageNotificationPolicy,
     },

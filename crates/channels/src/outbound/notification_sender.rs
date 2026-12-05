@@ -1,7 +1,7 @@
 //! Notification adapter for channel notification side effects.
 
 use crate::domain::{
-    models::{ChannelMetadata, ChannelType},
+    models::{AttachmentKind, ChannelMetadata, ChannelType},
     ports::ChannelNotificationSender,
     side_effects::{ChannelMentionNotification, ChannelNotificationEffect},
 };
@@ -9,7 +9,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{
     ChannelAccessRequestedMetadata, ChannelInviteMetadata, ChannelMentionMetadata,
     ChannelMessageReactionMetadata, ChannelMessageSendMetadata, ChannelReplyMetadata,
-    CommonChannelMetadata, DocumentMentionMetadata, NotificationDocumentSubType,
+    CommonChannelMetadata, DocumentMentionMetadata, MessageAttachmentKind,
+    NotificationDocumentSubType,
 };
 use model_owner::Owner;
 use notification_hex::domain::{
@@ -262,11 +263,25 @@ fn secondary_channel_thread_entity(
     })
 }
 
+/// What a notification says a message attached.
+fn notified_attachment_kinds(kinds: &[AttachmentKind]) -> Vec<MessageAttachmentKind> {
+    kinds
+        .iter()
+        .map(|kind| match kind {
+            AttachmentKind::Image => MessageAttachmentKind::Image,
+            AttachmentKind::Video => MessageAttachmentKind::Video,
+            AttachmentKind::VoiceMemo => MessageAttachmentKind::VoiceMemo,
+            AttachmentKind::File => MessageAttachmentKind::File,
+        })
+        .collect()
+}
+
 fn to_channel_mention_metadata(mention: ChannelMentionNotification) -> ChannelMentionMetadata {
     ChannelMentionMetadata {
         message_content: mention.message_content,
         message_id: mention.message_id.to_string(),
-        has_attachments: mention.has_attachments,
+        has_attachments: !mention.attachment_kinds.is_empty(),
+        attachment_kinds: Some(notified_attachment_kinds(&mention.attachment_kinds)),
         thread_id: mention.thread_id.map(|thread_id| thread_id.to_string()),
         sender_display_name: mention.sender.display_name().map(ToOwned::to_owned),
         common: to_common_metadata(mention.metadata),
@@ -374,7 +389,7 @@ where
                 message_id,
                 sender,
                 message_content,
-                has_attachments,
+                attachment_kinds,
                 thread_parent_sender_id,
                 metadata,
                 sender_profile_picture_url,
@@ -396,7 +411,10 @@ where
                                 user_id: sender.as_user().cloned(),
                                 sender_display_name: sender.display_name().map(ToOwned::to_owned),
                                 message_content,
-                                has_attachments,
+                                has_attachments: !attachment_kinds.is_empty(),
+                                attachment_kinds: Some(notified_attachment_kinds(
+                                    &attachment_kinds,
+                                )),
                                 thread_parent_sender_id,
                                 common: to_common_metadata(metadata),
                                 sender_profile_picture_url,
@@ -417,7 +435,7 @@ where
                 message_id,
                 sender,
                 message_content,
-                has_attachments,
+                attachment_kinds,
                 metadata,
                 sender_profile_picture_url,
                 recipient_ids,
@@ -434,7 +452,10 @@ where
                                 sender: sender.as_user().cloned(),
                                 sender_display_name: sender.display_name().map(ToOwned::to_owned),
                                 message_content,
-                                has_attachments,
+                                has_attachments: !attachment_kinds.is_empty(),
+                                attachment_kinds: Some(notified_attachment_kinds(
+                                    &attachment_kinds,
+                                )),
                                 common: to_common_metadata(metadata),
                                 sender_profile_picture_url,
                             },

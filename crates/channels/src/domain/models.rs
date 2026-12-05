@@ -8,6 +8,7 @@ use item_filters::ast::{
 #[cfg(any(feature = "list", feature = "outbound"))]
 use macro_user_id::email::ReadEmailParts;
 use macro_user_id::user_id::MacroUserIdStr;
+use messages::domain::mentions::MessageReferenceKind;
 use models_pagination::{CreatedAt, CursorVal, Identify, SortOn};
 #[cfg(feature = "list")]
 use models_pagination::{Query, SimpleSortMethod};
@@ -183,6 +184,31 @@ pub struct MessageAttachment {
     pub height: Option<i32>,
     /// When the attachment was created.
     pub created_at: DateTime<Utc>,
+}
+
+/// What an attachment is, as a notification about its message names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachmentKind {
+    /// A picture (`static/image`).
+    Image,
+    /// A video (`static/video`).
+    Video,
+    /// A recorded voice memo (`static/audio`).
+    VoiceMemo,
+    /// Anything else attached, such as an uploaded file or a document.
+    File,
+}
+
+impl AttachmentKind {
+    /// The kind of an attachment of `entity_type`.
+    pub fn of(entity_type: &str) -> Self {
+        match MessageReferenceKind::parse(entity_type) {
+            Some(MessageReferenceKind::StaticImage) => Self::Image,
+            Some(MessageReferenceKind::StaticVideo) => Self::Video,
+            Some(MessageReferenceKind::StaticAudio) => Self::VoiceMemo,
+            _ => Self::File,
+        }
+    }
 }
 
 /// An attachment in a channel (for the channel-level attachments listing).

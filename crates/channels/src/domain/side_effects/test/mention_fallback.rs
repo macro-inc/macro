@@ -40,7 +40,7 @@ fn posted(
             deleted_at: None,
         },
         mentions,
-        has_attachments: false,
+        attachment_kinds: Vec::new(),
         notification_policy: PostMessageNotificationPolicy::Default,
     }
 }

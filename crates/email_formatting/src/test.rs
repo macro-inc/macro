@@ -50,6 +50,7 @@ fn digest_escapes_nameless_mention_placeholders() {
         message_content: r#"Filed <m-document-mention>{"documentId":"t1","documentName":"","blockName":"task","blockParams":{}}</m-document-mention>"#.to_string(),
         message_id: "m1".to_string(),
         has_attachments: false,
+        attachment_kinds: None,
         common: CommonChannelMetadata {
             channel_type: ChannelType::Team,
             channel_name: "AI Team".to_string(),
@@ -179,22 +180,34 @@ fn digest_previews_replies_and_attachment_only_messages() {
         },
     }))
     .unwrap();
-    let image: NotifEvent = serde_json::from_value(serde_json::json!({
-        "tag": "channel_message_send",
-        "content": {
+    let only_attachments = |message_id: &str, kinds: Option<serde_json::Value>| {
+        let mut content = serde_json::json!({
             "sender": "macro|image.sender@example.com",
             "messageContent": "",
-            "messageId": "m3",
+            "messageId": message_id,
             "hasAttachments": true,
             "channelType": "team",
             "channelName": "eng",
-        },
-    }))
-    .unwrap();
+        });
+        if let Some(kinds) = kinds {
+            content["attachmentKinds"] = kinds;
+        }
+        serde_json::from_value::<NotifEvent>(serde_json::json!({
+            "tag": "channel_message_send",
+            "content": content,
+        }))
+        .unwrap()
+    };
+    let images = only_attachments("m3", Some(serde_json::json!(["image", "image"])));
+    let video = only_attachments("m4", Some(serde_json::json!(["video"])));
+    // Stored before notifications recorded what was attached.
+    let unknown = only_attachments("m5", None);
 
     for (event, body) in [
         (reply, "On it, rolling back now"),
-        (image, "Sent an attachment"),
+        (images, "Sent 2 images"),
+        (video, "Sent a video"),
+        (unknown, "Sent an attachment"),
     ] {
         let html = render_one(NotifPreview {
             created_at: Utc::now(),

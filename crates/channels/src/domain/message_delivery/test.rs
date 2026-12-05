@@ -230,6 +230,15 @@ fn live_users() -> HashSet<String> {
 #[tokio::test]
 async fn a_post_emits_the_channel_notification_event_and_the_common_payload() {
     let log = Log::default();
+    let mut posted = message();
+    posted.attachments.push(MessageAttachment {
+        id: Uuid::from_u128(5),
+        entity_type: "static/image".into(),
+        entity_id: Uuid::from_u128(6).to_string(),
+        width: Some(640),
+        height: Some(480),
+        created_at: Utc::now(),
+    });
     let delivery = ChannelMessageDelivery::new(
         repo(),
         log.clone(),
@@ -241,7 +250,7 @@ async fn a_post_emits_the_channel_notification_event_and_the_common_payload() {
         delivery
             .publish(event(MessageChange::Posted {
                 notification_policy: Default::default(),
-                message: message(),
+                message: posted,
                 mentions: mentions(),
             }))
             .await
@@ -261,7 +270,7 @@ async fn a_post_emits_the_channel_notification_event_and_the_common_payload() {
         ChannelEvent::MessagePosted {
             channel_id,
             message,
-            has_attachments,
+            attachment_kinds,
             participants,
             ..
         },
@@ -272,7 +281,11 @@ async fn a_post_emits_the_channel_notification_event_and_the_common_payload() {
     assert_eq!(*channel_id, CHANNEL);
     assert_eq!(message.id, Uuid::from_u128(1));
     assert_eq!(message.channel_id, CHANNEL);
-    assert!(has_attachments);
+    assert_eq!(
+        attachment_kinds,
+        &[AttachmentKind::File, AttachmentKind::Image],
+        "one kind per attachment, in order"
+    );
     assert_eq!(participants.len(), 2);
     assert_eq!(
         *log.live.lock().unwrap(),

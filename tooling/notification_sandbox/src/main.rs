@@ -307,6 +307,7 @@ async fn run_notification_cycle<I: NotificationIngress>(
             message_content: "This is a message".to_string(),
             message_id: uuid::Uuid::now_v7().to_string(),
             has_attachments: false,
+            attachment_kinds: Some(Vec::new()),
             common: model_notifications::CommonChannelMetadata {
                 channel_type: model_notifications::ChannelType::Public,
                 channel_name: "test-channel-name".to_string(),

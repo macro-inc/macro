@@ -9,10 +9,13 @@ and `notification_service`. `src/lib.rs`'s re-exports list every kind;
 ## Gotchas
 
 - Metadata is stored: new fields need a serde default so older rows still
-  read (`has_attachments` defaults to false, so old rows read as none).
+  read (`has_attachments` reads false and `attachment_kinds` `None` on rows
+  stored before them).
 - The channel push and digest body is the message's plain text without its
-  reply quote, or "Sent an attachment" when it is empty and has attachments;
-  the web inbox mirrors it.
+  reply quote, or what it sent when that is empty ("Sent an image", "Sent 2
+  attachments"; `attachment_preview`). A row without `attachment_kinds` says
+  "Sent an attachment" when `has_attachments` is set or the message has no
+  text at all, not even a quote. The web (`channelMessagePreview`) mirrors it.
 - `channel_message_without_reply_quotes` keeps a message as written but for
   the quotes it opens with; `channels` stores an invite's `messageContent`
   through it, and the invite email writes it as plain words.
