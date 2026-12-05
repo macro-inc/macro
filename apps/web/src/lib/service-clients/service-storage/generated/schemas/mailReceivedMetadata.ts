@@ -8,7 +8,7 @@ import type { InjectionRisk } from './injectionRisk';
 import type { MailReceivedMetadataTraceparent } from './mailReceivedMetadataTraceparent';
 
 /**
- * Metadata for [`AgentMailTopicEvent::Received`].
+ * Public body of `mail.received`.
  */
 export interface MailReceivedMetadata {
   /** The provider's prompt-injection verdict. */

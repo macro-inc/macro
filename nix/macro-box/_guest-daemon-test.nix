@@ -15,7 +15,10 @@
 # asks for the agent's commands one at a time: a deliver installs both
 # environment files and restarts the agent, a deliver with the browser
 # network key in the agent's environment is refused, and a remove deletes
-# them and leaves the agent stopped.
+# them and leaves the agent stopped. Then the screen, clipboard and home
+# commands: a take-over shuts the display gate and writes the agent's drive
+# files, its hand-back opens the gate, a clipboard check reads the agent's
+# secret marks, and a home rebuild with nothing to switch to says so.
 {
   pkgs,
   guest,
@@ -44,7 +47,16 @@ let
     refused = "0193f0c4-5b6a-7c00-8d2e-00000000a008";
     remove = "0193f0c4-5b6a-7c00-8d2e-00000000a009";
     reinstall = "0193f0c4-5b6a-7c00-8d2e-00000000a00a";
+    take = "0193f0c4-5b6a-7c00-8d2e-00000000a00b";
+    release = "0193f0c4-5b6a-7c00-8d2e-00000000a00c";
+    held = "0193f0c4-5b6a-7c00-8d2e-00000000a00d";
+    clear = "0193f0c4-5b6a-7c00-8d2e-00000000a00e";
+    rebuild = "0193f0c4-5b6a-7c00-8d2e-00000000a00f";
+    rebuildFailed = "0193f0c4-5b6a-7c00-8d2e-00000000a010";
   };
+  drive = "0123456789abcdef01234567";
+  # 2025-12-05T00:00:00Z.
+  takenAtMs = 1764892800000;
   versions = {
     applied = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
     digest = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
@@ -128,6 +140,21 @@ let
                 "browserNetwork": {},
             }),
             "remove": ("${ids.remove}", {"area": "agent", "command": "remove"}),
+            "take": ("${ids.take}", {
+                "area": "screen",
+                "command": "take",
+                "drive": {"id": "${drive}", "driver": "Driver Name", "takenAtMs": ${toString takenAtMs}},
+            }),
+            "release": ("${ids.release}", {
+                "area": "screen",
+                "command": "release",
+                "drive": {"id": "${drive}", "driver": "Driver Name", "takenAtMs": ${toString takenAtMs}},
+                "handBack": {"returnedAtMs": ${toString (takenAtMs + 61000)}, "note": "all yours"},
+            }),
+            "held": ("${ids.held}", {"area": "clipboard", "command": "check"}),
+            "clear": ("${ids.clear}", {"area": "clipboard", "command": "check"}),
+            "rebuild": ("${ids.rebuild}", {"area": "home", "command": "rebuild"}),
+            "rebuildFailed": ("${ids.rebuildFailed}", {"area": "home", "command": "rebuild"}),
         }
         connections = 0
         latest = None
@@ -423,9 +450,12 @@ pkgs.testers.runNixOSTest {
         assert frame["frame"] == "hello", frame
         hello = frame["hello"]
         assert hello["generation"] == 7, hello
-        assert hello["protocol"] == 1, hello
+        assert hello["protocol"] == 3, hello
         assert hello["build"]["version"] == "${version}", hello
-        assert hello["capabilities"] == ["agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus"], hello
+        assert hello["capabilities"] == [
+            "agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus",
+            "homeRebuild", "screenTake", "screenRelease", "clipboardCheck",
+        ], hello
         assert hello["runtime"] is None, hello
 
     with subtest("it pings, and dials again with the same credential when replaced"):
@@ -439,14 +469,14 @@ pkgs.testers.runNixOSTest {
 
     with subtest("an install selects the first runtime and starts the waiting agent"):
         result = outcome("${ids.install}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "applied", "from": None}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "applied"}, "from": None}, result
         assert selection() == "${versions.install}", selection()
         agent.wait_until_succeeds("test -s /run/macro-agent-runtime/receipts/ready")
         assert ready_runtime() == f"${versions.install}:{digest}", ready_runtime()
 
     with subtest("an update downloads, drains, switches and restarts the agent ready"):
         result = outcome("${ids.applied}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "applied", "from": "${versions.install}"}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "applied"}, "from": "${versions.install}"}, result
         steps = progress("${ids.applied}")
         assert steps == [
             {"area": "runtime", "progress": "replacing", "from": "${versions.install}"},
@@ -460,19 +490,19 @@ pkgs.testers.runNixOSTest {
 
     with subtest("a digest mismatch is refused and changes nothing"):
         result = outcome("${ids.digest}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "refused", "from": "${versions.applied}"}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "refused", "reason": "digestMismatch"}, "from": "${versions.applied}"}, result
         assert selection() == "${versions.applied}", selection()
         agent.succeed(f"test ! -e {bundles}/${versions.digest}")
 
     with subtest("a candidate that never becomes ready rolls back"):
         result = outcome("${ids.rollback}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "rolledBack", "from": "${versions.applied}"}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "rolledBack"}, "from": "${versions.applied}"}, result
         assert selection() == "${versions.applied}", selection()
         assert ready_runtime() == f"${versions.applied}:{digest}", ready_runtime()
 
     with subtest("another install is refused while the agent runs"):
         result = outcome("${ids.reinstall}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "refused", "from": None}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "refused", "reason": "agentRunning"}, "from": None}, result
 
     with subtest("a transaction interrupted by the daemon's death is rolled back at its next start"):
         agent.wait_until_succeeds(f"test \"$(readlink {bundles}/current)\" = ${versions.interrupted}", timeout=900)
@@ -533,6 +563,50 @@ pkgs.testers.runNixOSTest {
         # Its path unit's restart finds no agent.env: it stays stopped.
         agent.succeed("systemctl start macro-agent-restart.service")
         agent.fail("systemctl is-active --quiet macro-agent.service")
+
+    agent_state = "/home/macro/agent/state"
+    gate = "/run/macro-agent-screen/driver"
+
+    with subtest("a take-over shuts the display gate and tells the agent"):
+        send_agent_command("take")
+        assert outcome("${ids.take}") == {"area": "screen", "outcome": "taken"}, seen()
+        assert agent.succeed(f"stat -c '%U %a' {gate}").strip() == "macro 644"
+        assert agent.succeed(f"cat {agent_state}/screen-driver") == "human:${drive}:${toString takenAtMs}\n"
+        record = json.loads(agent.succeed(f"cat {agent_state}/screen-drive.json"))
+        assert record == {"driveId": "${drive}", "driver": {"name": "Driver Name"}, "takenAt": "2025-12-05T00:00:00Z"}, record
+        for name in ["screen-driver", "screen-drive.json"]:
+            assert agent.succeed(f"stat -c '%U %a' {agent_state}/{name}").strip() == "macro 644"
+
+    with subtest("its hand-back tells the agent and opens the gate"):
+        send_agent_command("release")
+        assert outcome("${ids.release}") == {"area": "screen", "outcome": "released"}, seen()
+        agent.succeed(f"test ! -e {gate} && test ! -e {agent_state}/screen-driver")
+        record = json.loads(agent.succeed(f"cat {agent_state}/screen-drive.json"))
+        assert record["returnedAt"] == "2025-12-05T00:01:01Z" and record["note"] == "all yours", record
+        # Neither the driver's name nor the note is in a span or log.
+        agent.fail("journalctl -u teammate-guest.service | grep -q -e 'Driver Name' -e 'all yours'")
+
+    with subtest("a clipboard check reads the agent's secret marks"):
+        marks = f"{agent_state}/shared/clipboard-secrets"
+        agent.succeed(f"{as_agent} sh -c 'mkdir -p {marks} && echo 999999999999 > {marks}/1'")
+        send_agent_command("held")
+        assert outcome("${ids.held}") == {"area": "clipboard", "outcome": "secret"}, seen()
+        agent.succeed(f"rm {marks}/1")
+        send_agent_command("clear")
+        assert outcome("${ids.clear}") == {"area": "clipboard", "outcome": "clear"}, seen()
+
+    with subtest("a home rebuild with nothing to switch to says so"):
+        # No generation (home-activate wrote `none`): nothing runs.
+        send_agent_command("rebuild")
+        assert outcome("${ids.rebuild}") == {"area": "home", "outcome": "noConfiguration"}, seen()
+        # After a failed switch the image's rebuild runs again, and finds no
+        # home/flake.nix in the brain.
+        started = "systemctl show -P ExecMainStartTimestampMonotonic macro-home-rebuild"
+        before = agent.succeed(started).strip()
+        agent.succeed(f"{as_agent} sh -c 'echo switch-failed > /home/macro/agent/.local/state/macro-home/status'")
+        send_agent_command("rebuildFailed")
+        assert outcome("${ids.rebuildFailed}") == {"area": "home", "outcome": "noConfiguration"}, seen()
+        assert agent.succeed(started).strip() != before
 
     with subtest("acked outcomes are gone from the state"):
         agent.wait_until_succeeds(f"test -z \"$(ls -A {state}/outcomes)\"")

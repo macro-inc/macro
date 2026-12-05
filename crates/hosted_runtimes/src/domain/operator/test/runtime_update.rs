@@ -5,8 +5,8 @@ use super::*;
 use crate::domain::fakes::StoredRuntimeUpdate;
 use crate::domain::lifecycle::Phase;
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateDowntime, RuntimeUpdateOutcome, RuntimeUpdateProgress,
-    RuntimeUpdates,
+    RuntimeBundle, RuntimeUpdateAbandoned, RuntimeUpdateAdmin, RuntimeUpdateDowntime,
+    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdates,
 };
 
 const UPDATE: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001);
@@ -307,5 +307,86 @@ async fn an_update_an_earlier_lease_may_have_run_forgets_what_its_computer_runs(
             .unwrap()
             .iter()
             .any(|call| call.starts_with("update runtime"))
+    );
+}
+
+#[tokio::test]
+async fn an_update_its_guest_never_started_is_abandoned_and_frees_its_computer() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = computer_with_a_pending_update(&operator).await;
+    // A lease holds it, as one whose guest is unreachable keeps renewing.
+    let holder = Uuid::from_u128(9);
+    operator
+        .repo
+        .claim_runtime_update(holder, chrono::Duration::minutes(21), &[])
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        operator.abandon(UPDATE).await.unwrap(),
+        RuntimeUpdateAbandoned::Abandoned
+    );
+
+    let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
+    assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Abandoned));
+    assert_eq!(stored.finished_at, Some(now()));
+    assert_eq!(stored.lease_holder, None);
+    // A lease may have sent it to the guest: what the computer runs is unknown.
+    assert_eq!(
+        *operator.repo.runtime_versions_forgotten.lock().unwrap(),
+        vec![id]
+    );
+    // The holder's late outcome is ignored.
+    assert!(
+        !operator
+            .repo
+            .finish_runtime_update(holder, UPDATE, RuntimeUpdateOutcome::Applied.into())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        operator.outcome(UPDATE).await.unwrap(),
+        Some(RuntimeUpdateOutcome::Abandoned.into())
+    );
+    // Abandoning it again is the same answer.
+    assert_eq!(
+        operator.abandon(UPDATE).await.unwrap(),
+        RuntimeUpdateAbandoned::Abandoned
+    );
+    // It no longer holds the computer: another update can be requested.
+    assert!(
+        operator
+            .repo
+            .request_runtime_update(id, &bundle(), &[])
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn an_update_its_guest_started_or_that_ended_is_not_abandoned() {
+    let operator = operator(FakeFleet::default()).await;
+    computer_with_a_pending_update(&operator).await;
+    operator.repo.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
+
+    assert_eq!(
+        operator.abandon(UPDATE).await.unwrap(),
+        RuntimeUpdateAbandoned::Started
+    );
+    assert_eq!(
+        operator.repo.runtime_updates.lock().unwrap()[0].outcome,
+        None
+    );
+
+    operator.repo.runtime_updates.lock().unwrap()[0].outcome = Some(RuntimeUpdateOutcome::Applied);
+    assert_eq!(
+        operator.abandon(UPDATE).await.unwrap(),
+        RuntimeUpdateAbandoned::Settled(RuntimeUpdateOutcome::Applied)
+    );
+    assert_eq!(
+        operator.abandon(Uuid::from_u128(5)).await.unwrap(),
+        RuntimeUpdateAbandoned::NotFound
     );
 }

@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use channels::domain::models::{ChannelType, CreateChannelRequest};
+use channels::domain::models::{CreateChannelRequest, CreateChannelType};
 use messages::domain::models::PostMessage;
 use messages::domain::ports::MessagePatch;
 use model::project::request::{CreateProjectRequest, PatchProjectRequestV2};
@@ -290,7 +290,7 @@ impl Messages {
                 Call::new(Method::POST, "/dss/channels", "/dss/channels".to_owned()),
                 Some(&CreateChannelRequest {
                     name: Some(MARKER.to_owned()),
-                    channel_type: ChannelType::Private,
+                    channel_type: CreateChannelType::Private,
                     team_id: None,
                     auto_join_team: false,
                     participants: HashSet::new(),

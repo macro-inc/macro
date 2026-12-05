@@ -26,7 +26,8 @@ use crate::domain::release_channel::{
 };
 use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeRefusal, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
+    AbandonReason, RuntimeBundle, RuntimeRefusal, RuntimeUpdateAbandoned, RuntimeUpdateAdmin,
+    RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -134,6 +135,16 @@ pub enum RuntimeCommand {
         /// The update.
         id: Uuid,
     },
+    /// End an update its guest has not started, so it no longer holds its
+    /// computer; refused once the guest reported a step of it.
+    Abandon {
+        /// The update.
+        id: Uuid,
+        /// Why, for the audit log.
+        reason: AbandonReason,
+        /// The update's id as the operator typed it.
+        confirm: Uuid,
+    },
 }
 
 impl RuntimeCommand {
@@ -155,9 +166,52 @@ impl RuntimeCommand {
                 ..
             } => Some(version.to_string()),
             Self::Update { computer, .. } => Some(computer.to_string()),
-            Self::Status { id } => Some(id.to_string()),
+            Self::Status { id } | Self::Abandon { id, .. } => Some(id.to_string()),
         }
     }
+
+    /// Why it runs, for the audit log, for the commands that say.
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Abandon { reason, .. } => Some((*reason).into()),
+            Self::Desired {}
+            | Self::SetDesired { .. }
+            | Self::Update { .. }
+            | Self::Status { .. } => None,
+        }
+    }
+}
+
+/// Who abandoned a runtime update, as the control plane's audit log names
+/// them: never a person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum AbandonedBy {
+    /// An operator's terminal.
+    Operator,
+    /// A workflow run.
+    GithubRun {
+        /// The run's id.
+        run_id: u64,
+    },
+}
+
+/// Who abandoned a runtime update, why and when.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct RuntimeAbandonment {
+    /// Who.
+    pub by: AbandonedBy,
+    /// Why.
+    pub reason: AbandonReason,
+    /// When the command was sent.
+    pub at: DateTime<Utc>,
 }
 
 /// What a [`RuntimeCommand`] did. Never carries a bundle's URL.
@@ -195,6 +249,15 @@ pub enum RuntimeOutcome {
         result: Option<RuntimeUpdateOutcome>,
         /// Why the guest refused it, when it did.
         refusal: Option<RuntimeRefusal>,
+        /// Who abandoned it and why, when an operator did: read from the
+        /// control plane's audit log, which holds it (`None` from
+        /// [`RuntimeAdmin`]).
+        abandonment: Option<RuntimeAbandonment>,
+    },
+    /// Abandoned (`Abandon`): it no longer holds its computer.
+    Abandoned {
+        /// The update.
+        id: Uuid,
     },
 }
 
@@ -216,9 +279,26 @@ pub enum RuntimeAdminError<Err: std::error::Error + Send + Sync + 'static> {
     /// The release catalog could not be read.
     #[error("the release catalog could not be read")]
     Catalog(#[source] RuntimeCatalogError),
-    /// The command's `confirm` is not the computer it acts on.
+    /// The command's `confirm` is not the computer or update it acts on.
     #[error("not confirmed: type {0} exactly to confirm")]
-    Unconfirmed(ComputerId),
+    Unconfirmed(String),
+    /// No such runtime update.
+    #[error("no runtime update {0}")]
+    UnknownUpdate(Uuid),
+    /// The update already ended, so there is nothing to abandon.
+    #[error("runtime update {id} already ended: {}", .outcome.as_ref())]
+    AlreadyEnded {
+        /// The update.
+        id: Uuid,
+        /// How it ended.
+        outcome: RuntimeUpdateOutcome,
+    },
+    /// The guest reported a step of the update: a started transaction
+    /// finishes or rolls back on the guest, never by an operator.
+    #[error(
+        "runtime update {0} was started by its guest: it finishes or rolls back there, so it can't be abandoned"
+    )]
+    Started(Uuid),
     /// The bundle is not a well-formed request.
     #[error("the request is not a runtime bundle")]
     Malformed,
@@ -397,7 +477,7 @@ where
                 confirm,
             } => {
                 if computer != confirm {
-                    return Err(RuntimeAdminError::Unconfirmed(computer));
+                    return Err(RuntimeAdminError::Unconfirmed(computer.to_string()));
                 }
                 if !bundle.well_formed() {
                     return Err(RuntimeAdminError::Malformed);
@@ -416,7 +496,22 @@ where
                     id,
                     result: result.map(|result| result.outcome),
                     refusal: result.and_then(|result| result.refusal),
+                    abandonment: None,
                 })
+            }
+            RuntimeCommand::Abandon { id, confirm, .. } => {
+                if id != confirm {
+                    return Err(RuntimeAdminError::Unconfirmed(id.to_string()));
+                }
+                let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
+                match updates.abandon(id).await? {
+                    RuntimeUpdateAbandoned::Abandoned => Ok(RuntimeOutcome::Abandoned { id }),
+                    RuntimeUpdateAbandoned::NotFound => Err(RuntimeAdminError::UnknownUpdate(id)),
+                    RuntimeUpdateAbandoned::Settled(outcome) => {
+                        Err(RuntimeAdminError::AlreadyEnded { id, outcome })
+                    }
+                    RuntimeUpdateAbandoned::Started => Err(RuntimeAdminError::Started(id)),
+                }
             }
         }
     }

@@ -195,6 +195,14 @@ not shared across `zfs send`.
   service. Roll forward instead of back past one, or first clear the rows
   that hold it: the due timers of the new kind, and the computers that
   failed with the new failure.
+- **Image changes that need a recreate**: an agent computer enrolled before
+  one of these cannot take an image built after it by upgrade (its daemon's
+  stored state or protocol no longer fits); recreate it.
+  - #14162 (2026-12-05): `deployment.json` gains a required `environment`.
+    First image: `macro-box-agent/2026-12-05y`.
+  - #14165 (2026-12-05): guest protocol 1 to 2. The harness refuses older
+    daemons; an upgrade reaches them only with #14168, and only when the
+    stored state still fits.
 - **Rollback**: unpublish the bad image (no new purchases), then run a rolling
   upgrade back to the previous version (one the workflow published): each computer gets its previous system
   disk itself back (it is kept until the next upgrade). Nothing deletes
@@ -343,6 +351,9 @@ changed. For each unpaused channel:
    `hosted_runtime_guest_command` with no outcome, before its deadline) sits
    the pass out: nothing starts on it and it counts toward nothing
    (`guest_busy` on the pass's span), unless that update is the rollout's own.
+   A running, awake computer whose daemon is not connected sits the pass out
+   the same way (`daemon_disconnected`): an update sent to it would sit
+   unsettled until its deadline.
 4. Batches follow the channel's cumulative percents of its computers (at
    least one more computer per batch). A batch starts only when every
    computer of the batch before it applied the release, was excluded or is
@@ -465,6 +476,33 @@ release is refused while a runtime update is pending or needs operator
 recovery. Automatic hold clearance requires a successful upgrade to a
 different approved image on a running, idle guest with its daemon connected.
 
+An update the guest never started can be abandoned through the control plane,
+never by hand in SQL. Use it when a request sits unsettled on a computer whose
+guest daemon is disconnected (the lease keeps renewing until the deadline)
+and the hold blocks something that can't wait, such as removing the agent
+(release answers 500 while the update is pending):
+
+```sh
+teammates_admin --env dev runtime status <update id>
+teammates_admin --env dev runtime abandon <update id> --reason <recreate|other>
+```
+
+It asks for the update id typed again (`--yes` skips that) and is audited
+with its reason. It ends the request as `abandoned` (stamping `finished_at`)
+and releases its lease, so the computer is no longer held. It is refused
+(exit 6) once the controller recorded any step of the update (`fenced_at`,
+`restarted_at`, `from_version` or `back_online_at`): a started transaction
+finishes or rolls back on the guest, so never abandon a fenced update. An
+update that already ended is a conflict (exit 5), including one held as
+`needs_operator`, which only recovery clears. When a lease ever held the
+request, the guest may have been sent it, so what the computer runs is
+recorded as unknown and the rollout updates it again. A lease holder's late
+stamps or outcome for an abandoned update are ignored. The release rollout
+counts an abandoned update as no try, like a deferral: it neither counts
+toward skipping the computer nor applies the release, and the computer is
+retried after a backoff. `runtime status <id>` shows `abandoned` and who
+abandoned it, when and why, from the audit log.
+
 If the guest is ineligible for an image upgrade, use manual host recovery.
 After the guest daemon's `runtime.status` (the selection under
 `/home/.macro-agent-runtime/current`, no `transaction.json` left) shows
@@ -494,7 +532,8 @@ telemetry settings take effect on the next agent service restart.
 The workflow reports `applied`, `refused`, `rolled_back`,
 `rollback_failed`, `expired`, `needs_operator`, `busy`
 (the agent did not drain in time, or a restart, land or commit was in
-progress) or `incompatible` (the head failed the bundle's checks). An `agent_runtime_update` binary built before `busy`
+progress), `incompatible` (the head failed the bundle's checks) or
+`abandoned` (an operator ended it before the guest started it). An `agent_runtime_update` binary built before `busy`
 and `incompatible` existed fails on them with "invalid runtime update
 outcome"; run one built from the deployed commit. A guest's `refused` names
 its reason (`runtime status <id>` prints it after the outcome, `--json` as

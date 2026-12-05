@@ -10,9 +10,9 @@ use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
-    BundleOrigin, GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAdmin,
-    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateRequested, RuntimeUpdateResult,
-    RuntimeUpdates,
+    BundleOrigin, GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAbandoned,
+    RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateRequested,
+    RuntimeUpdateResult, RuntimeUpdates,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -328,5 +328,22 @@ where
 
     async fn outcome(&self, id: uuid::Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
         self.repo.runtime_update_outcome(id).await.map_err(internal)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.abandon", skip_all, fields(update_id = %id, abandoned = tracing::field::Empty), err)]
+    async fn abandon(&self, id: uuid::Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
+        let abandoned = self
+            .repo
+            .abandon_runtime_update(id)
+            .await
+            .map_err(internal)?;
+        let kind = match abandoned {
+            RuntimeUpdateAbandoned::Abandoned => "abandoned",
+            RuntimeUpdateAbandoned::NotFound => "not_found",
+            RuntimeUpdateAbandoned::Settled(_) => "settled",
+            RuntimeUpdateAbandoned::Started => "started",
+        };
+        tracing::Span::current().record("abandoned", kind);
+        Ok(abandoned)
     }
 }

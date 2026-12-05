@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::runtime_admin::{
-    DesiredRuntime, RuntimeChoice, RuntimeCommand, RuntimeOutcome,
+    AbandonedBy, DesiredRuntime, RuntimeChoice, RuntimeCommand, RuntimeOutcome,
 };
-use hosted_runtimes::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome};
+use hosted_runtimes::domain::runtime_update::{AbandonReason, RuntimeBundle, RuntimeUpdateOutcome};
 use semver::Version;
 use teammates_control::domain::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
@@ -70,6 +70,19 @@ pub enum RuntimeCommandLine {
     },
     /// A requested update's outcome.
     Status { id: Uuid },
+    /// End an update its guest has not started (no fence, replacement or
+    /// restart reported), so it no longer holds its computer: for one stuck
+    /// on a disconnected guest. Refused once the guest started it.
+    Abandon {
+        /// The update.
+        id: Uuid,
+        /// Why, for the audit log: a closed set, never free text.
+        #[arg(long, value_enum)]
+        reason: Reason,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Release the runtime `main` builds to the catalog, straight to the
     /// runtime bucket with CI's key (the release workflow's): plan first,
     /// then publish the built bundle. Feature `release` only.
@@ -106,6 +119,25 @@ impl FromStr for Expected {
             return Ok(Self(None));
         }
         Version::parse(text).map(|version| Self(Some(version)))
+    }
+}
+
+/// Why an update is abandoned, as typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Reason {
+    /// Its computer's agent is removed or recreated, which the update
+    /// holds up.
+    Recreate,
+    /// None of these.
+    Other,
+}
+
+impl From<Reason> for AbandonReason {
+    fn from(reason: Reason) -> Self {
+        match reason {
+            Reason::Recreate => Self::Recreate,
+            Reason::Other => Self::Other,
+        }
     }
 }
 
@@ -197,6 +229,23 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             let outcome = runtime(&control_plane, RuntimeCommand::Status { id }).await?;
             context.print(&outcome, human)
         }
+        RuntimeCommandLine::Abandon { id, reason, yes } => {
+            confirm::confirmed(
+                yes,
+                &format!("Abandon runtime update {id}"),
+                &id.to_string(),
+            )?;
+            let outcome = runtime(
+                &control_plane,
+                RuntimeCommand::Abandon {
+                    id,
+                    reason: reason.into(),
+                    confirm: id,
+                },
+            )
+            .await?;
+            context.print(&outcome, human)
+        }
         // `main` runs it before choosing an environment.
         #[cfg(feature = "release")]
         RuntimeCommandLine::Publish(_) => Err(Failure::new(
@@ -278,12 +327,29 @@ pub fn human(outcome: &RuntimeOutcome) -> String {
             id,
             result,
             refusal,
+            abandonment,
         } => {
             let result = result.as_ref().map_or("pending", |result| result.as_ref());
-            match refusal {
-                Some(refusal) => format!("runtime update {id}: {result} ({})", refusal.as_ref()),
-                None => format!("runtime update {id}: {result}"),
+            match (refusal, abandonment) {
+                (Some(refusal), _) => {
+                    format!("runtime update {id}: {result} ({})", refusal.as_ref())
+                }
+                (None, Some(abandonment)) => {
+                    let by = match abandonment.by {
+                        AbandonedBy::Operator => "an operator".to_owned(),
+                        AbandonedBy::GithubRun { run_id } => format!("GitHub run {run_id}"),
+                    };
+                    let reason: &str = abandonment.reason.into();
+                    format!(
+                        "runtime update {id}: {result} by {by} at {} ({reason})",
+                        abandonment.at
+                    )
+                }
+                (None, None) => format!("runtime update {id}: {result}"),
             }
+        }
+        RuntimeOutcome::Abandoned { id } => {
+            format!("runtime update {id} abandoned: it no longer holds its computer")
         }
     }
 }
@@ -306,7 +372,8 @@ async fn wait_for(control_plane: &ControlPlane, id: Uuid, context: Context) -> O
                 | RuntimeUpdateOutcome::Expired
                 | RuntimeUpdateOutcome::NeedsOperator
                 | RuntimeUpdateOutcome::Busy
-                | RuntimeUpdateOutcome::Incompatible => Err(Failure::new(
+                | RuntimeUpdateOutcome::Incompatible
+                | RuntimeUpdateOutcome::Abandoned => Err(Failure::new(
                     Exit::Failed,
                     rootcause::report!("runtime update {id} did not apply"),
                 )),
