@@ -306,8 +306,12 @@ There is no period with two sockets, no fallback to macrod, and no second creden
 
 ### Protocol
 
-The types live in `teammates_control::guest`, which both the harness and the daemon depend on
-with no adapters. They follow `AdminCommand`'s rules:
+The types live in a new small crate, `teammate_guest_protocol` (serde, uuid, chrono and strum
+only), which both the harness and the daemon depend on with no adapters. It is not
+`teammates_control`, which pulls `hosted_runtimes` and with it sqlx, axum and AWS into the
+daemon's build. `RuntimeUpdateProgress`, `RuntimeUpdateOutcome` and the runtime phase list move
+into it, and `hosted_runtimes` re-exports them: one copy, not a mirror (CS-69). The types follow
+`AdminCommand`'s rules:
 
 - internally tagged per level (`area`, then `command`);
 - `camelCase`, `deny_unknown_fields`;
@@ -315,7 +319,7 @@ with no adapters. They follow `AdminCommand`'s rules:
 - matched exhaustively on both sides.
 
 ```rust
-struct Envelope<Body> { id: Uuid /* v7, idempotency key */, traceparent: String, deadline: Timestamp, body: Body }
+struct Envelope<Body> { id: Uuid /* v7, idempotency key */, traceparent: String, deadline: Duration /* from receipt */, body: Body }
 
 #[serde(tag = "area")]
 enum GuestCommand {
@@ -327,19 +331,34 @@ enum GuestCommand {
     Home(HomeCommand),           // rebuild {}
 }
 enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome }, Event(GuestEvent) }
+// harness → guest besides commands: Ack { id } for each outcome it recorded
 ```
 
-- **Hello first.** The guest's first frame carries the protocol version, the capabilities it
-  serves, the image, the enrollment generation, the selected runtime and the Home Manager
-  status. The harness never sends a command whose capability the hello did not list, and it
-  closes on an unknown version.
+- **Hello first.** The guest's first frame carries:
+  - the protocol version and the daemon's own build (version and commit), so a stale daemon
+    is visible;
+  - the capabilities it serves;
+  - the image, the enrollment generation, the selected runtime and the Home Manager status.
+
+  The harness never sends a command whose capability the hello did not list, and it closes
+  on an unknown version.
 - **One outcome.** Every command ends in exactly one `Outcome` echoing its `id`.
   - Long commands (`runtime.install`, `runtime.update`, `home.rebuild`) send typed `Progress`
     frames first. Runtime progress reuses `RuntimeUpdateProgress` and the phase list.
   - The guest dedupes on `id`. After a reconnect, a repeated id gets the running command's
     progress or its stored outcome, never a second run.
-  - Past its deadline, a command still running finishes and is reported. The harness's own
+  - The deadline is relative to receipt, so neither side trusts the clock of a VM just
+    restored. Past it, a command still running finishes and is reported. The harness's own
     wait is what times out.
+- **Outcomes outlive a replica.** A long command can outlast the replica that sent it.
+  - The harness persists each command it sends by envelope id (a `guest_command` row, as
+    `agent_runtime_update` rows hold runtime updates today). Whichever replica holds the
+    socket when the outcome arrives records it against that row and acks the id.
+  - The guest keeps every outcome until it is acked, and replays unacked ones after its hello
+    on each reconnect. An outcome sent into a dying socket is not lost.
+- **One long command per kind.** Dedupe by id covers a retry of the same command. A second
+  `runtime.*` or `home.rebuild` with a new id while one runs is answered `busy`, as the
+  updater's exit 5 is today.
 - **Events.** `GuestEvent` is what the guest reports unasked, such as the browser network
   falling back to direct, or the agent stopping.
 - **Credentials in transit.** `agent.deliver` and `clipboard.put` carry credentials, so frames
@@ -355,7 +374,11 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   secret at `POST <agent_harness_url>/computers/{id}/guest/claim`. That is a new route in
   `hosted_runtimes`; there is no harness pairing.
 - **The credential.**
-  - `mgc_…`, bound to the computer id and the enrollment generation.
+  - `mgc_…`, bound to the computer id and the enrollment generation. The harness stores only
+    its hash, as user API keys are stored.
+  - A claim of a newer generation revokes the older credential, and so does `Destroy`. The
+    harness closes a live socket whose credential is revoked, rather than only refusing the
+    next upgrade.
   - Stored in `/home/.system/teammate-guest/credential` (root, 0600, on the data disk, masked
     from the agent sandbox).
   - A newer generation (reprovisioning) claims again, as macrod's marker does today. The
@@ -366,7 +389,8 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
     holds.
   - The harness routes commands through the existing runtime bus to the replica holding the
     socket, as `DeliverAgent` is routed today.
-  - Heartbeats both ways. A socket silent past the grace period is a miss, as macrod's is now.
+  - Heartbeats both ways every `GUEST_HEARTBEAT` (15 s). A socket silent for `GUEST_GRACE`
+    (`MACROD_GRACE`'s 3 min, carried over) is a miss, as macrod's is now.
 - **Nothing local.** The daemon serves no local socket or port, so the agent and its tools
   can't talk to it.
   - Its state and credential are under paths the agent sandbox masks.
@@ -420,7 +444,8 @@ Everything before the cut-over is dark: built and tested in a VM test and on a l
 but no agent computer depends on it.
 
 1. This section.
-2. `teammates_control::guest`: the types and a round-trip test of every variant.
+2. `teammate_guest_protocol`: the types (with the runtime update types moved in and re-exported
+   by `hosted_runtimes`) and a round-trip test of every variant.
 3. The daemon's enrollment, claim route, socket, hello, heartbeat and the harness's
    `/computers/guest/ws` with bus routing.
 4. `runtime.update`, `runtime.status` and `runtime.install`: the transaction in Rust, first,
@@ -428,8 +453,17 @@ but no agent computer depends on it.
 5. `agent.deliver` and `agent.remove`.
 6. **Cut-over.** Agent images drop macrod (role-gated units). The harness serves agent
    computers only through the daemon (`GuestConnected` in the lifecycle, `AgentUnsupported`
-   and the apply-agent accept go). The image runtime pin goes. Dev agent computers are
-   recreated.
+   and the apply-agent accept go). The image runtime pin goes.
+   - **Alerts move with it.** The presence renames (`MacrodConnected`/`Disconnected`,
+     `macrod_misses`, `restart_macrod`) land in the same PR. The log texts alerts key on
+     (`computer needs an operator`, `infra/stacks/monitoring/monitors/computers.ts`) keep firing
+     for the guest's misses, so no alert goes quiet.
+   - **What survives.** Agent computers move by an image upgrade, not a fresh computer: the
+     root disk is replaced, the data disk (`/home`) stays, and the harness bumps the
+     enrollment generation so the new daemon finds an enrollment to claim. The agent keeps
+     its brain checkout, browser profile (its logins), state and Home Manager generations,
+     which `home-rebuild` switches again. A computer that can't take the upgrade is
+     recreated, and loses only what its brain hadn't pushed and its browser logins.
 7. `screen`, `clipboard` and `home` commands; the exec scripts go.
 8. `browser.lease`; `agent-browser-net` and the browser network key go.
 9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
