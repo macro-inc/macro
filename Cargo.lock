@@ -728,6 +728,7 @@ dependencies = [
  "documents",
  "doppler-config",
  "email",
+ "email_reply_writer",
  "email_service_client",
  "entity_access",
  "entity_access_management",
@@ -842,7 +843,9 @@ dependencies = [
  "task_date_firings",
  "team_agents",
  "teammate_billing",
+ "teammate_guest_protocol",
  "teammate_work_log",
+ "teammates_control",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
@@ -5383,7 +5386,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -5420,7 +5422,6 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "utoipa",
- "workspace-hack",
 ]
 
 [[package]]
@@ -7980,6 +7981,7 @@ dependencies = [
  "futures",
  "gmail_client",
  "google_token",
+ "html-escape",
  "ical",
  "item_filters",
  "lexical_client",
@@ -8022,6 +8024,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "upstream_error",
  "url",
  "utoipa",
  "uuid",
@@ -8245,6 +8248,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_reply_writer"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "ai_billing",
+ "ai_usage",
+ "async-trait",
+ "axum",
+ "chrono",
+ "genai_telemetry",
+ "macro_authorization",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_scheduled_handler"
 version = "0.1.0"
 dependencies = [
@@ -8369,6 +8395,7 @@ dependencies = [
  "tracing-subscriber",
  "unfurl",
  "unicode-segmentation",
+ "upstream_error",
  "url",
  "urlencoding",
  "utoipa",
@@ -9139,7 +9166,6 @@ dependencies = [
  "tokio-tungstenite 0.28.0",
  "tracing",
  "utoipa",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -10036,6 +10062,7 @@ dependencies = [
  "graphql_common",
  "macro_user_id",
  "model-entity",
+ "model_owner",
  "models_pagination",
  "serde",
  "serde_json",
@@ -11103,6 +11130,7 @@ dependencies = [
  "futures",
  "harness_id",
  "harnesses",
+ "hex",
  "macro_authorization",
  "macro_aws_config",
  "macro_db_migrator",
@@ -11116,12 +11144,15 @@ dependencies = [
  "opentelemetry_sdk",
  "pairing_id",
  "proptest",
+ "rand 0.9.4",
  "rootcause",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
+ "teammate_guest_protocol",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -12184,6 +12215,7 @@ dependencies = [
  "mockall",
  "model-entity",
  "model-error-response",
+ "model_owner",
  "model_user",
  "models_permissions",
  "models_properties",
@@ -12488,6 +12520,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 name = "jev"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "ai_billing",
  "ai_usage",
  "async-trait",
@@ -16232,7 +16265,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -21992,6 +22024,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "teammate_guest_protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "url",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "teammate_work_log"
 version = "0.1.0"
 dependencies = [
@@ -22016,26 +22061,74 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_mailbox",
+ "axum",
  "chrono",
  "clap",
+ "computer_id",
+ "computer_types",
  "feature_flags",
+ "firecracker_host_api",
+ "futures",
  "hosted_runtimes",
+ "http 1.4.0",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
+ "nom 8.0.0",
+ "opentelemetry",
+ "opentelemetry-http",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
+ "rustix 1.1.6",
+ "rustls",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "tar",
  "team_agents",
+ "teammate_guest_protocol",
+ "teammates_control",
+ "tempfile",
+ "thiserror 2.0.18",
  "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "zeroize",
+ "zstd",
+]
+
+[[package]]
+name = "teammates_control"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "hosted_runtimes",
+ "macro_authorization",
+ "model_user",
+ "rootcause",
+ "semver",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
  "uuid",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]

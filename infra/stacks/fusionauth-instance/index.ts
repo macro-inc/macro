@@ -531,7 +531,7 @@ if (config.get('microsoft-idp-secret-key')) {
   }
 
   // Refuses a Microsoft sign-in unless its verified id_token says Microsoft
-  // verified the email's domain (`xms_edov`); see the template.
+  // verified the email's domain (`xms_edov`, or the consumer tenant); see the template.
   const reconcileMicrosoftSigninLambda = new FusionAuthLambda(
     'reconcile-microsoft-signin-lambda',
     {
