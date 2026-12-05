@@ -10791,6 +10791,7 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "opentelemetry",
+ "opentelemetry_sdk",
  "pagination_types",
  "rand 0.9.4",
  "rootcause",
