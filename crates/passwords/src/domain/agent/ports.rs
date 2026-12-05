@@ -72,8 +72,9 @@ pub struct IntentAgent {
     pub action: AgentAction,
 }
 
-/// Lifecycle state of an enrollment generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Lifecycle state of an enrollment generation; stored as its snake_case name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum EnrollmentState {
     /// Staged, not yet active.
     Pending,
@@ -397,8 +398,9 @@ pub enum CredentialRequestOpened {
     RetryAt(DateTime<Utc>),
 }
 
-/// Which fact a credential request event announces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which fact a credential request event announces; stored as its snake_case name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum CredentialRequestEventKind {
     /// The agent asked: announce it in its channel.
     Created,

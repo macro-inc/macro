@@ -4,6 +4,7 @@ use crate::{
     domain::{
         agent::{
             AgentAction, StoredRequestStatus,
+            credential_request::CredentialNeed,
             ports::{
                 AccessTransition, AgentRepository, Expected, NewRequest, RequestLimits,
                 RequestOutcome,
