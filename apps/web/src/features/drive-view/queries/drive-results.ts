@@ -23,12 +23,17 @@ function documentMatchesTab(
 function entityMatchesFolder(
   entity: EntityData,
   projectId: string,
-  trustMembership: boolean
+  trustMembership: boolean,
+  hideProjectBackingFolders: boolean
 ): boolean {
   switch (entity.type) {
     case 'document':
-    case 'chat':
+      if (entity.subType?.type === 'task') return false;
+      return entity.projectId === projectId;
     case 'project':
+      if (hideProjectBackingFolders && entity.initiativeId) return false;
+      return entity.projectId === projectId;
+    case 'chat':
     case 'database':
     case 'form':
       return entity.projectId === projectId;
@@ -49,17 +54,25 @@ export function driveEntityMatchesLocation(
   options: {
     trustFolderMembership?: boolean;
     allowCrossOwnerCreatorFilter?: boolean;
+    hideProjectBackingFolders?: boolean;
   } = {}
 ): boolean {
   const { location } = selection;
+  const hideBacking = options.hideProjectBackingFolders ?? false;
 
   if (location.kind === 'folder') {
-    if (!location.id) return entity.type === 'project';
+    if (!location.id) {
+      return (
+        entity.type === 'project' &&
+        !(hideBacking && Boolean(entity.initiativeId))
+      );
+    }
 
     return entityMatchesFolder(
       entity,
       location.id,
-      options.trustFolderMembership ?? false
+      options.trustFolderMembership ?? false,
+      hideBacking
     );
   }
 

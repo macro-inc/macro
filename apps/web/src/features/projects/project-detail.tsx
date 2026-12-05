@@ -15,7 +15,10 @@ import {
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
 import { leaveDeletedProject } from '@components/app/split-layout/project-back-navigation';
-import { enableTimeTracking } from '@core/constant/featureFlags';
+import {
+  enableProjectFolders,
+  enableTimeTracking,
+} from '@core/constant/featureFlags';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -134,12 +137,17 @@ function ProjectDetailHost(props: ProjectDetailProps) {
     mounted = false;
   });
   const timeFlag = useFeatureFlag(enableTimeTracking);
+  const projectFoldersFlag = useFeatureFlag(enableProjectFolders);
   // The project whose mounted description has laid out, so its discussion
   // scrolls to a linked message only once the text above it stops moving.
   const [descriptionSettled, setDescriptionSettled] = createSignal<string>();
-  const sections = () => projectSections(timeFlag().enabled);
+  const sections = () =>
+    projectSections(
+      timeFlag().enabled,
+      !projectFoldersFlag().loading && projectFoldersFlag().enabled
+    );
   const shownSection = () =>
-    shownProjectSection(props.route.section, timeFlag());
+    shownProjectSection(props.route.section, timeFlag(), projectFoldersFlag());
   const openTask = useOpenProjectTask({
     projectId: () => props.route.id,
     section: shownSection,

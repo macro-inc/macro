@@ -1,3 +1,4 @@
+import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import type { Accessor } from 'solid-js';
 import { createGraphqlFoldersQuery } from './graphql-folders';
 
@@ -6,6 +7,8 @@ export type FolderRow = {
   name: string;
   parentId?: string | null;
   userId: string;
+  initiativeId?: string | null;
+  appearance?: EntityAppearance | null;
   createdAt?: string | null;
 };
 

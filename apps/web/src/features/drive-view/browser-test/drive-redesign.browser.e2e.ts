@@ -848,4 +848,107 @@ test.describe('mobile phone width (390x844 touch)', () => {
       page.getByRole('button', { name: 'Load more in Shared directly' })
     ).toHaveCount(0);
   });
+
+  test('mobile project-backed folder shows Project label and project-safe item sheet actions', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1&projectFolders=1`);
+
+    await page.getByText('Product', { exact: true }).first().click();
+    await expect(page.getByText('Website Redesign')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const projectRow = page.locator(
+      '[data-drive-mobile-row="folder-proj-redesign"]'
+    );
+    await expect(projectRow).toContainText('Project');
+    await projectRow.getByRole('button', { name: 'More actions' }).click();
+
+    await expect(
+      page.getByRole('button', { name: 'Open in Projects' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Delete project…' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Duplicate', exact: true })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Move to Trash' })
+    ).toHaveCount(0);
+
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflows).toBe(false);
+  });
+});
+
+test('desktop project-backed folders appear in Drive with Project kind, inline mode switcher, and project-safe actions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sidebar&projectFolders=1`);
+
+  // Sidebar nests the project under Product.
+  const folderTree = page.getByRole('navigation', { name: 'My folders' });
+  await expect(folderTree.getByText('Product', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await folderTree.getByRole('button', { name: 'Expand Product' }).click();
+  await expect(
+    folderTree.getByText('Website Redesign', { exact: true })
+  ).toBeVisible();
+
+  // Inside Product, Website Redesign renders with kind "Project" and project-safe menu actions.
+  await folderTree.getByText('Product', { exact: true }).click();
+  const projectRow = page.locator('[data-drive-row-id="folder-proj-redesign"]');
+  await expect(projectRow).toBeVisible();
+  await expect(projectRow).toContainText('Project');
+
+  await projectRow.click({ button: 'right' });
+  await expect(
+    page.getByRole('menuitem', { name: 'Open in Projects' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'Delete project…' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'Duplicate', exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('menuitem', { name: 'Move to Trash' })
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Opening Website Redesign shows its files plus the inline Files | Tasks | Overview switcher.
+  await projectRow.dblclick();
+  await expect(
+    page.getByRole('row', { name: /Client Spec\.md/ })
+  ).toBeVisible();
+  const modeSwitcher = page.getByRole('radiogroup', { name: 'Project view' });
+  await expect(modeSwitcher).toBeVisible();
+  await modeSwitcher.getByText('Tasks', { exact: true }).click();
+  const inlineView = page.getByTestId('drive-project-inline-view');
+  await expect(inlineView).toHaveAttribute('data-mode', 'tasks');
+  await expect(inlineView).toHaveAttribute(
+    'data-initiative-id',
+    'init-redesign'
+  );
+
+  await modeSwitcher.getByText('Overview', { exact: true }).click();
+  await expect(inlineView).toHaveAttribute('data-mode', 'overview');
+
+  await modeSwitcher.getByText('Files', { exact: true }).click();
+  await expect(
+    page.getByRole('row', { name: /Client Spec\.md/ })
+  ).toBeVisible();
+
+  // Open in Projects button delegates cleanly to the Projects workspace host action.
+  await page.getByRole('button', { name: 'Open in Projects' }).click();
+  await expect(page.getByTestId('opened-log')).toContainText(
+    'project:init-redesign'
+  );
 });

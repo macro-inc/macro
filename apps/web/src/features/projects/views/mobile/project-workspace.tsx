@@ -14,6 +14,7 @@ import { ProjectSummary } from '../shared/project-summary';
 import { ProjectTasksEmptyState } from '../shared/project-tasks-empty-state';
 import { ProjectWorkspaceLayout } from '../shared/project-workspace-layout';
 import { MobileProjectDescription } from './project-description';
+import { MobileProjectFilesSection } from './project-files-section';
 
 export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
@@ -76,6 +77,10 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
               </div>
             </ProjectSummary>
           </div>
+          <MobileProjectFilesSection
+            project={props.project}
+            commands={props.commands}
+          />
           <section aria-label={t('nav.tasks')}>
             <div ref={setHeading} class="flex h-14 items-center gap-2 px-4">
               <ProjectProgress project={props.project} size="md" />

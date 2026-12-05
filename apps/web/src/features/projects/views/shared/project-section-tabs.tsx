@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { getIconConfig } from '@core/component/EntityIcon';
 import ClockIcon from '@icon/system/regular/clock.svg';
+import FolderIcon from '@icon/system/regular/folder.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import { Tabs } from '@ui';
 import type { Accessor } from 'solid-js';
@@ -11,6 +12,7 @@ export function projectSectionLabel(section: ProjectSection): string {
   return match(section)
     .with('overview', () => t('tabs.project-overview'))
     .with('tasks', () => t('tabs.project-tasks'))
+    .with('files', () => t('tabs.project-files'))
     .with('time', () => t('tabs.project-time'))
     .exhaustive();
 }
@@ -19,6 +21,7 @@ function sectionIcon(section: ProjectSection) {
   return match(section)
     .with('overview', () => SquaresFourIcon)
     .with('tasks', () => getIconConfig('task').icon)
+    .with('files', () => FolderIcon)
     .with('time', () => ClockIcon)
     .exhaustive();
 }

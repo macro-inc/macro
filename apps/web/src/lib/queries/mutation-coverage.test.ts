@@ -72,6 +72,10 @@ const policies = {
     'authoritative: boolean response; membership refresh after success',
   EnsureInitiativeDescriptionSurface:
     'authoritative: server provisions the collaborative description surface',
+  EnsureInitiativeFolder:
+    'authoritative: server provisions the backing Drive folder for a project',
+  SetEntityAccessInheritance:
+    'authoritative: server reconciles parent-access grants and inheritance overrides',
   RenameDatabase:
     'authoritative: database metadata and SQL catalog reload after success',
   TrashDatabase:

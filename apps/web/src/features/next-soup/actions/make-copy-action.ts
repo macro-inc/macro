@@ -32,7 +32,10 @@ export const makeCopyAction = () => {
   const bulkCopyMutation = createBulkCopyDssEntityMutation();
 
   // The types the copy mutation duplicates; it rejects any other.
+  // Project-backed folders represent native Projects (with tasks/time/CRM) and
+  // cannot be duplicated as plain folders.
   const canExecute = (entity: EntityData): boolean =>
+    !(entity.type === 'project' && entity.initiativeId) &&
     (entity.type === 'document' ||
       entity.type === 'chat' ||
       entity.type === 'project' ||

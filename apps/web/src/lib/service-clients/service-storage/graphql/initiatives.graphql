@@ -20,6 +20,8 @@ fragment InitiativeIdentityFields on GraphqlSoupInitiative {
 # and projection fields can make an otherwise loaded initiative page incomplete.
 fragment InitiativeListFields on GraphqlSoupInitiative {
   ...InitiativeIdentityFields
+  folderId
+  parentFolderId
   metadata {
     createdAt
     updatedAt
@@ -61,6 +63,8 @@ fragment InitiativeDetailFields on GraphqlSoupInitiative {
   __typename
   id
   displayName
+  folderId
+  parentFolderId
   metadata {
     ownerId
     createdAt
@@ -142,6 +146,10 @@ mutation UpdateInitiative($initiativeId: ID!, $input: UpdateInitiativeInput!) {
 
 mutation EnsureInitiativeDescriptionSurface($initiativeId: ID!) {
   ensureInitiativeDescriptionSurface(initiativeId: $initiativeId)
+}
+
+mutation EnsureInitiativeFolder($initiativeId: ID!) {
+  ensureInitiativeFolder(initiativeId: $initiativeId)
 }
 
 mutation DeleteInitiative($initiativeId: ID!) {

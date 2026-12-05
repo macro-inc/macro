@@ -30,6 +30,19 @@ export const openGlobalShareModal = async (props: {
     return;
   }
 
+  // A project-backed folder delegates sharing to its canonical native Project
+  // so there is a single Share surface per Project across Drive and Projects.
+  if (entity.type === 'project' && entity.initiativeId) {
+    return openShareModal({
+      id: entity.initiativeId,
+      blockAlias: 'initiative',
+      itemType: 'initiative',
+      name: entity.name,
+      userPermissions: Permissions.OWNER,
+      owner: entity.ownerId,
+    });
+  }
+
   return openShareModal({
     id: entity.id,
     blockAlias: itemToBlockName(entity) ?? 'unknown',
