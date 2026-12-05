@@ -26,10 +26,11 @@ pub async fn get_call_share_permissions_handler<
 >(
     State(state): State<CallRouterState<S, Svc, Auth>>,
     access: CallAccessLevelExtractor<OwnerAccessLevel, Svc, Auth>,
-) -> Result<Json<SharePermissionV2>, CallError> {
+) -> Result<Json<SharePermissionV2>, CallHttpError> {
     state
         .service
         .get_call_share_permissions(access.entity_access_receipt)
         .await
         .map(Json)
+        .map_err(CallHttpError::from)
 }
