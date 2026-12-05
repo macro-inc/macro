@@ -34,13 +34,15 @@ pub(crate) fn open_pending_browser(pending: &mut Option<BrowserTarget>) -> Optio
 
 pub(crate) fn launch_browser_helper(url: &str) -> std::io::Result<()> {
     let executable = std::env::current_exe()?;
-    std::process::Command::new(executable)
+    let helper = std::process::Command::new(executable)
         .args(["--open-url", url])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
+        .spawn()?;
+    // The panel does not wait on the browser.
+    drop(super::process::track_helper(helper));
+    Ok(())
 }
 
 pub(crate) fn browser_status(result: std::io::Result<()>) -> (String, bool) {
