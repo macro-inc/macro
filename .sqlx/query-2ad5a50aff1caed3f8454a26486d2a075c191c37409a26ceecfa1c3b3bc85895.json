@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\",\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\"\n            FROM agent_runtime_update attempt\n            WHERE attempt.channel = $1 AND attempt.release_version = $2\n            ",
+  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\",\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\",\n                   COALESCE(attempt.finished_at < computer.image_changed_at, false)\n                       AS \"before_image!\"\n            FROM agent_runtime_update attempt\n            JOIN hosted_runtime computer ON computer.id = attempt.computer_id\n            WHERE attempt.channel = $1 AND attempt.release_version = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,11 @@
         "ordinal": 8,
         "name": "superseded!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "before_image!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -64,8 +69,9 @@
       true,
       true,
       null,
+      null,
       null
     ]
   },
-  "hash": "901704b2b72cca9b42942914b02c69b9332ca792cf1ca7a6ab11a4a10ce8b40f"
+  "hash": "2ad5a50aff1caed3f8454a26486d2a075c191c37409a26ceecfa1c3b3bc85895"
 }

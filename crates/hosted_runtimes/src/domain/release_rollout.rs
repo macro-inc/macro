@@ -142,6 +142,10 @@ pub struct RolloutAttempt {
     /// CLI's) applied after this one: the computer no longer runs what this
     /// one applied.
     pub superseded: bool,
+    /// It ended before the computer's current image arrived. A guest refusal
+    /// then was the old image's runtime, so it does not count toward
+    /// [`MAX_GUEST_REFUSALS`].
+    pub before_image: bool,
 }
 
 /// What an attempt's outcome means for the rollout.
@@ -196,7 +200,7 @@ pub enum Exclusion {
 }
 
 /// Whether a computer's attempts of one release, oldest first, exclude it
-/// from that release, and why.
+/// from that release, and why. Refusals before its current image don't count.
 pub fn exclusion(attempts: &[&RolloutAttempt]) -> Option<Exclusion> {
     let tried: Vec<Disposition> = attempts
         .iter()
@@ -206,10 +210,17 @@ pub fn exclusion(attempts: &[&RolloutAttempt]) -> Option<Exclusion> {
     if tried.last() == Some(&Disposition::Excluded) {
         return Some(Exclusion::Incompatible);
     }
-    let refusals = tried
+    // Only this image's runtime refusing counts: a new image boots its own
+    // runtime, which gets its own tries.
+    let refusals = attempts
         .iter()
+        .filter(|attempt| {
+            Disposition::of(attempt).is_some_and(|disposition| disposition != Disposition::Deferred)
+        })
         .rev()
-        .take_while(|disposition| **disposition == Disposition::GuestRefused)
+        .take_while(|attempt| {
+            !attempt.before_image && Disposition::of(attempt) == Some(Disposition::GuestRefused)
+        })
         .count();
     (refusals >= MAX_GUEST_REFUSALS).then_some(Exclusion::Refused)
 }
@@ -292,6 +303,14 @@ pub fn retry_delay(failures: u32) -> Duration {
 
 /// Where a computer stands, from its attempts, oldest first.
 fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>) -> Standing {
+    // A new image boots its own runtime: what the old one did with this
+    // release no longer counts, toward a skip or a backoff.
+    let attempts: Vec<&RolloutAttempt> = attempts
+        .iter()
+        .copied()
+        .filter(|attempt| !attempt.before_image)
+        .collect();
+    let attempts = attempts.as_slice();
     let Some(latest) = attempts.last() else {
         return if runs_release {
             Standing::Done

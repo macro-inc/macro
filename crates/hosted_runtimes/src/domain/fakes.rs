@@ -615,6 +615,14 @@ impl ComputerRepo for FakeRepo {
     ) -> Result<(), FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(computer) = self.computers.lock().unwrap().get_mut(&computer_id) {
+            if computer.image.as_ref() != Some(image) {
+                // What finished before the new image no longer speaks for it.
+                for update in self.runtime_updates.lock().unwrap().iter_mut() {
+                    if update.computer == computer_id && update.outcome.is_some() {
+                        update.before_image = true;
+                    }
+                }
+            }
             computer.image = Some(image.clone());
         }
         Ok(())

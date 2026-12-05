@@ -30,10 +30,10 @@ channels, the release rollout and runtime updates.
 - `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`; purchases
   land on `admitting` hosts; agents worker needs `COMPUTERS_AGENT_EFFECTS=true`.
 - Root exec only restarts a daemon; runtime updates use the guest socket.
-- `runtime_version` is written only with the outcome that applied it
-  (`finish_runtime_update`, or `record_first_runtime` while NULL) and cleared
-  by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
-  terminal update outcome stamps `finished_at`.
+- `runtime_version`: set by `finish_runtime_update` or `record_first_runtime`
+  (while NULL), cleared by `record_image`, `rollback_failed`,
+  `forget_runtime_version`. Finished updates stamp `finished_at`; a rollout ignores
+  those before `image_changed_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target;
   `host_admin`, `computer_admin`: hosts, computers.
 - Only `runtime_publish` (feature `release-bucket`) writes releases, with CI's

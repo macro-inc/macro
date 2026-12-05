@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\",\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\"\n            FROM agent_runtime_update attempt\n            WHERE attempt.computer_id = $3\n              AND attempt.channel = $1 AND attempt.release_version = $2\n            ",
+  "query": "\n            SELECT attempt.id, attempt.computer_id, attempt.batch AS \"batch!\",\n                   attempt.outcome, attempt.finished_at, attempt.fenced_at,\n                   attempt.back_online_at, attempt.deferred_at IS NOT NULL AS \"deferred!\",\n                   EXISTS (\n                       SELECT 1 FROM agent_runtime_update later\n                       WHERE later.computer_id = attempt.computer_id\n                         AND later.id > attempt.id AND later.outcome = 'applied'\n                   ) AS \"superseded!\",\n                   COALESCE(attempt.finished_at < computer.image_changed_at, false)\n                       AS \"before_image!\"\n            FROM agent_runtime_update attempt\n            JOIN hosted_runtime computer ON computer.id = attempt.computer_id\n            WHERE attempt.computer_id = $3\n              AND attempt.channel = $1 AND attempt.release_version = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,11 @@
         "ordinal": 8,
         "name": "superseded!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "before_image!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -65,8 +70,9 @@
       true,
       true,
       null,
+      null,
       null
     ]
   },
-  "hash": "50ae3fdf4dd427f66348a7e8e9da04b37883d019aeecfc6bd306f0715f12565e"
+  "hash": "8e466373affc5ffd6d649e1e946e80441df429fb805935f6706df841bfe93a0b"
 }
