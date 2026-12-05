@@ -204,8 +204,10 @@ then call `teammates_admin` against the target environment's harness with that
 environment's internal key, fetched from a GitHub environment secret, not a
 Doppler download:
 
-- Teammate runtime release: publishes the bundle; `follow_newest` on the
-  default channel makes it desired (#13848), or `runtime set-desired`.
+- Teammate runtime release: `teammates_admin runtime publish` publishes the
+  bundle and its release record straight to the bucket, with no harness:
+  releases are build artifacts every environment reads. `follow_newest` on
+  the default channel makes it desired (#13848), or `runtime set-desired`.
 - Agent runtime rollout: `teammates_admin runtime update` for one computer,
   any environment.
 - Firecracker image rollout: publishes the files, then `images publish`
@@ -411,6 +413,27 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
     `GUEST_GRACE` remains the lifecycle's miss, for when the lifecycle reacts to the socket.
   - A revoked credential's socket closes (4401) at the holding replica's next presence
     renewal, within 10 s. A socket another replica took over closes 4409 the same way.
+- **As built (step 4a, harness side, dark).**
+  - `hosted_runtimes::domain::guest::command`: `GuestCommands::send` refuses a command
+    whose capability the presence row's hello lacks, records it in
+    `hosted_runtime_guest_command` by envelope id (computer, capability, deadline,
+    traceparent, sent, progress, outcome, ack times; never the body), forwards it, and
+    waits. A retry with the same id renews the row, or returns its recorded outcome.
+  - The envelope rides the runtime bus as a `ForwardGuestCommand` to the replica the
+    presence row names. One for a socket it no longer holds, or can't send on, is published
+    undelivered (`NotConnected`). Progress and outcomes are published on
+    `agent-harness.guest-command.<id>`. The waiter subscribes, then reads the row, again on
+    every resubscribe, so an outcome it wasn't subscribed for is still seen.
+  - The holding replica records a `progress` or `outcome` frame against the row before it
+    publishes. It acks an outcome after the row is written. A replayed outcome keeps the
+    first and is acked again; one for no known command is acked, so the guest stops
+    replaying it.
+  - `outbound::guest_runtime_update` implements `GuestRuntimeUpdate` with `runtime.update`,
+    using the update's id as the envelope id and a 15-minute deadline. Settled means no
+    runtime command on the computer lacks an outcome. The rollout still uses fleet exec.
+  - Spans: `teammates.guest.send` (computer, command id, capability, outcome kind,
+    `wait_ms`), then `teammates.guest.forward`, `.progress` and `.outcome`, parented on
+    the envelope's traceparent (frames read it from the row).
 
 ### Privileges
 
@@ -552,6 +575,35 @@ but no agent computer depends on it.
   `agent-runtime-files.py`, the `macro-agent-runtime-{update,recover,boot}` units, the
   harness's nom parser (`configured_fleet/runtime_update.rs`), and orders the agent
   after the daemon's `ExecStartPre`.
+
+### As built: agent.deliver (step 5, dark)
+
+- The daemon serves and lists `agent.deliver` and `agent.remove`
+  (`tooling/teammates_admin/src/guest/agent.rs`). It writes the files
+  `macro-agent-apply` writes: `agent.env` (macro's, 0600) and `browser-network.env`
+  (root's, 0600), in the same `KEY="value"` lines macrod stages. Each file is
+  staged beside its target and renamed over it, and only when it changes. The
+  browser network's file goes first, and an empty `browserNetwork` removes it.
+- The image's path units still do the restarts, as they do after
+  `macro-agent-apply`: a changed `agent.env` restarts the agent, and a changed file
+  restarts the browser network. A rotated browser network key alone doesn't restart
+  the agent. `remove` deletes both files first, so the agent's condition keeps it
+  down, then `systemctl stop`s it.
+- Refusals are typed (`refused` with `malformed`, `browserNetworkKeyInEnvironment`,
+  `browserNetworkWithoutKey`, `tooLarge`, nothing changed). A write or stop that
+  fails is `failed`. The name and one-line rules moved into
+  `teammate_guest_protocol::command::Environment`, and `hosted_runtimes`' `AgentEnvKey`
+  uses them.
+- Spans: `teammates.guest.agent.deliver` / `.remove`, parented on the envelope's
+  `traceparent`. Fields: variable counts, each file's change (`Written`,
+  `Unchanged`, `Removed`), the outcome. Never a value.
+- The unit binds `macro.box.macrodStateDirectory`, the real `/var/lib/macrod`. On
+  the data disk that is `/home/.system/macrod`, which `ProtectHome=tmpfs` would
+  otherwise hide. The runtime bucket's origin is read from the same directory.
+- Not carried over: the setup trace `macro-agent-apply` installs at
+  `/run/macrod/agent-traceparent`. The cut-over decides whether the deliver
+  envelope's `traceparent` takes its place. The inbox and apply units stay until
+  step 9. Verified by `macro-box-guest`: a deliver, a refusal and a remove.
 
 ## Related
 

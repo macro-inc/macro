@@ -1,6 +1,6 @@
 //! The teammate guest daemon's two routes on an agent computer
-//! (`hosted_runtimes::domain::guest`), dark: the harness sends no commands
-//! yet, and nothing in the computer lifecycle reacts to the socket.
+//! (`hosted_runtimes::domain::guest`), dark: nothing sends commands yet, and
+//! nothing in the computer lifecycle reacts to the socket.
 //!
 //! - `POST /computers/{computer_id}/guest/claim`, unauthenticated: trades the
 //!   enrollment's one-time secret for the computer credential. 200
@@ -18,9 +18,17 @@
 //!   closes 4401 at the next renewal ([`GUEST_CONNECTION_RENEW_EVERY`]): the
 //!   renewal round checks every held credential, so revocation needs no
 //!   signal between replicas.
+//! - Commands (`hosted_runtimes::domain::guest::command`) reach the replica
+//!   holding the socket over the runtime bus ([`ForwardGuestCommand`]); one
+//!   it no longer holds is published undelivered. Each `progress` and
+//!   `outcome` frame is recorded and published before an outcome is acked;
+//!   a replayed outcome is acked again. Other frames are dropped.
 
+mod bus;
 #[cfg(test)]
 mod test;
+
+pub(crate) use bus::{ForwardGuestCommand, RedisGuestCommandBus};
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -35,14 +43,17 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use hosted_runtimes::domain::enrollment::GuestSecret;
+use hosted_runtimes::domain::guest::command::{
+    GuestCommandBus, GuestCommandService, GuestCommandStore,
+};
 use hosted_runtimes::domain::guest::{
     GUEST_CONNECTION_RENEW_EVERY, GUEST_HEARTBEAT, GUEST_SILENCE, GuestClaimError, GuestClose,
     GuestConnection, GuestConnectionId, GuestCredential, GuestIdentity, GuestService, GuestStore,
     HELLO_DEADLINE, HarnessReplica, LiveGuest, admit_hello,
 };
 use hosted_runtimes::domain::ids::ComputerId;
-use teammate_guest_protocol::frame::{GuestFrame, Hello};
-use tokio::sync::oneshot;
+use teammate_guest_protocol::frame::{Envelope, GuestFrame, HarnessFrame, Hello};
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -57,6 +68,16 @@ pub(crate) struct GuestSockets {
 struct HeldSocket {
     guest: LiveGuest,
     close: oneshot::Sender<GuestClose>,
+    commands: mpsc::Sender<Envelope>,
+}
+
+/// Commands queued for one socket beyond which a forward is undelivered.
+const QUEUED_COMMANDS: usize = 16;
+
+/// What a held socket is told: when to close, and the commands to send.
+struct SocketControl {
+    closed: oneshot::Receiver<GuestClose>,
+    commands: mpsc::Receiver<Envelope>,
 }
 
 impl GuestSockets {
@@ -67,20 +88,44 @@ impl GuestSockets {
         }
     }
 
-    /// Hold `guest` as its computer's socket, closing the one it replaces;
-    /// the receiver says when this one must close.
-    fn hold(&self, guest: LiveGuest) -> oneshot::Receiver<GuestClose> {
+    /// Hold `guest` as its computer's socket, closing the one it replaces.
+    fn hold(&self, guest: LiveGuest) -> SocketControl {
         let (close, closed) = oneshot::channel();
+        let (commands, queued) = mpsc::channel(QUEUED_COMMANDS);
         let replaced = self
             .held
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(guest.identity.computer_id, HeldSocket { guest, close });
+            .insert(
+                guest.identity.computer_id,
+                HeldSocket {
+                    guest,
+                    close,
+                    commands,
+                },
+            );
         if let Some(replaced) = replaced {
             // Its socket may have closed already; then nobody listens.
             let _ = replaced.close.send(GuestClose::Replaced);
         }
-        closed
+        SocketControl {
+            closed,
+            commands: queued,
+        }
+    }
+
+    /// Queue `envelope` for `connection` if this replica holds it; whether
+    /// it was queued.
+    fn send(
+        &self,
+        computer_id: ComputerId,
+        connection: GuestConnectionId,
+        envelope: Envelope,
+    ) -> bool {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.get(&computer_id)
+            .filter(|socket| socket.guest.connection == connection)
+            .is_some_and(|socket| socket.commands.try_send(envelope).is_ok())
     }
 
     /// Forget `connection`, unless a newer socket of its computer replaced it.
@@ -120,8 +165,9 @@ impl GuestSockets {
 }
 
 /// What the routes share.
-pub(crate) struct GuestRoutes<Store> {
+pub(crate) struct GuestRoutes<Store, CommandStore, Bus> {
     pub guests: Arc<GuestService<Store>>,
+    pub commands: Arc<GuestCommandService<CommandStore, Bus>>,
     pub sockets: Arc<GuestSockets>,
     /// Claims per computer: a claim costs a transaction under the
     /// enrollment guard.
@@ -150,10 +196,11 @@ impl Default for GuestTimings {
     }
 }
 
-impl<Store> Clone for GuestRoutes<Store> {
+impl<Store, CommandStore, Bus> Clone for GuestRoutes<Store, CommandStore, Bus> {
     fn clone(&self) -> Self {
         Self {
             guests: Arc::clone(&self.guests),
+            commands: Arc::clone(&self.commands),
             sockets: Arc::clone(&self.sockets),
             claims: Arc::clone(&self.claims),
             dials: Arc::clone(&self.dials),
@@ -163,10 +210,15 @@ impl<Store> Clone for GuestRoutes<Store> {
 }
 
 /// The claim and socket routes.
-pub(crate) fn router<Store: GuestStore>(routes: GuestRoutes<Store>) -> Router {
+pub(crate) fn router<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    routes: GuestRoutes<Store, CommandStore, Bus>,
+) -> Router {
     Router::new()
-        .route("/computers/{computer_id}/guest/claim", post(claim::<Store>))
-        .route("/computers/guest/ws", get(dial::<Store>))
+        .route(
+            "/computers/{computer_id}/guest/claim",
+            post(claim::<Store, CommandStore, Bus>),
+        )
+        .route("/computers/guest/ws", get(dial::<Store, CommandStore, Bus>))
         .with_state(routes)
 }
 
@@ -197,8 +249,8 @@ fn rate_limited(retry_after: std::time::Duration) -> Response {
         .into_response()
 }
 
-async fn claim<Store: GuestStore>(
-    State(routes): State<GuestRoutes<Store>>,
+async fn claim<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    State(routes): State<GuestRoutes<Store, CommandStore, Bus>>,
     Path(computer_id): Path<ComputerId>,
     Json(request): Json<ClaimRequest>,
 ) -> Response {
@@ -258,8 +310,8 @@ enum ConnectOutcome {
         outcome = tracing::field::Empty,
     )
 )]
-async fn dial<Store: GuestStore>(
-    State(routes): State<GuestRoutes<Store>>,
+async fn dial<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    State(routes): State<GuestRoutes<Store, CommandStore, Bus>>,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -327,10 +379,10 @@ async fn close(socket: &mut WebSocket, reason: GuestClose) {
 }
 
 /// Admit the socket on its hello, then serve it until it ends.
-async fn serve<Store: GuestStore>(
+async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
     mut socket: WebSocket,
     identity: GuestIdentity,
-    routes: GuestRoutes<Store>,
+    routes: GuestRoutes<Store, CommandStore, Bus>,
     connect: tracing::Span,
 ) {
     let admitted = async {
@@ -374,7 +426,7 @@ async fn serve<Store: GuestStore>(
         }
 
         let connection = GuestConnectionId::generate();
-        let closed = routes.sockets.hold(LiveGuest {
+        let control = routes.sockets.hold(LiveGuest {
             connection,
             identity,
         });
@@ -402,19 +454,26 @@ async fn serve<Store: GuestStore>(
             return None;
         }
         outcome(ConnectOutcome::Connected);
-        Some((connection, closed))
+        Some((connection, control))
     }
     .instrument(connect.clone())
     .await;
     // The connect span ends with the admission; the disconnect joins its trace.
     let connect_context = connect.in_scope(hosted_runtimes::domain::telemetry::traceparent);
     drop(connect);
-    let Some((connection, closed)) = admitted else {
+    let Some((connection, control)) = admitted else {
         return;
     };
 
     let connected_at = Instant::now();
-    let reason = run(&mut socket, closed, routes.timings).await;
+    let reason = run(
+        &mut socket,
+        control,
+        identity.computer_id,
+        &routes.commands,
+        routes.timings,
+    )
+    .await;
     let disconnect = tracing::info_span!(
         "teammates.guest.disconnect",
         computer_id = %identity.computer_id,
@@ -437,13 +496,20 @@ async fn serve<Store: GuestStore>(
     .await;
 }
 
-/// Serve an admitted socket: ping, watch for silence, and close when told.
-/// Dark: frames after the hello are read and dropped. Returns why it ended.
-async fn run(
+/// Serve an admitted socket: ping, watch for silence, send the commands
+/// queued for it, record what the guest answers, and close when told.
+/// Returns why it ended.
+async fn run<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
     socket: &mut WebSocket,
-    mut closed: oneshot::Receiver<GuestClose>,
+    control: SocketControl,
+    computer_id: ComputerId,
+    commands: &GuestCommandService<CommandStore, Bus>,
     timings: GuestTimings,
 ) -> &'static str {
+    let SocketControl {
+        mut closed,
+        commands: mut queued,
+    } = control;
     let mut last_heard = Instant::now();
     let mut pings = tokio::time::interval_at(Instant::now() + timings.heartbeat, timings.heartbeat);
     pings.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -456,8 +522,19 @@ async fn run(
                 close(socket, reason).await;
                 return reason.into();
             }
+            Some(envelope) = queued.recv() => {
+                if !send_command(socket, commands, envelope).await {
+                    return "send_failed";
+                }
+            }
             frame = socket.recv() => match frame {
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return "guest_closed",
+                Some(Ok(Message::Text(text))) => {
+                    last_heard = Instant::now();
+                    if !answer(socket, computer_id, commands, text.as_str()).await {
+                        return "send_failed";
+                    }
+                }
                 Some(Ok(_)) => last_heard = Instant::now(),
             },
             _ = pings.tick() => {
@@ -471,6 +548,117 @@ async fn run(
             }
         }
     }
+}
+
+/// Send `frame` as a text message; whether the socket took it.
+async fn send_frame(socket: &mut WebSocket, frame: &HarnessFrame) -> bool {
+    let Ok(text) = serde_json::to_string(frame) else {
+        tracing::error!("could not encode a frame for a guest");
+        return false;
+    };
+    socket.send(Message::Text(text.into())).await.is_ok()
+}
+
+/// Send a queued command; whether the socket took it. One it didn't take
+/// is published undelivered, so its waiter doesn't wait out its deadline.
+async fn send_command<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    socket: &mut WebSocket,
+    commands: &GuestCommandService<CommandStore, Bus>,
+    envelope: Envelope,
+) -> bool {
+    let id = envelope.id;
+    let sent = send_frame(socket, &HarnessFrame::Command { envelope }).await;
+    if !sent {
+        commands
+            .undelivered(id)
+            .await
+            .inspect_err(|error| tracing::warn!(error = ?error, command_id = %id, "could not publish an undelivered guest command"))
+            .ok();
+    }
+    sent
+}
+
+/// Record a frame the guest sent after its hello, and ack an outcome once
+/// it is recorded; false when the socket failed. An outcome that couldn't be
+/// recorded is not acked: the guest replays it after its next hello.
+async fn answer<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    socket: &mut WebSocket,
+    computer_id: ComputerId,
+    commands: &GuestCommandService<CommandStore, Bus>,
+    text: &str,
+) -> bool {
+    // The parse error can quote the frame, so only its kind is logged.
+    let Ok(frame) = serde_json::from_str::<GuestFrame>(text) else {
+        tracing::warn!(%computer_id, "dropping a malformed guest frame");
+        return true;
+    };
+    match frame {
+        GuestFrame::Progress { id, progress } => {
+            commands
+                .progressed(computer_id, id, progress)
+                .await
+                .inspect_err(|error| tracing::warn!(error = ?error, command_id = %id, "could not record guest progress"))
+                .ok();
+            true
+        }
+        GuestFrame::Outcome { id, outcome } => {
+            if let Err(error) = commands.finished(computer_id, id, outcome).await {
+                tracing::warn!(error = ?error, command_id = %id, "could not record a guest outcome");
+                return true;
+            }
+            if !send_frame(socket, &HarnessFrame::Ack { id }).await {
+                return false;
+            }
+            commands
+                .acked(computer_id, id)
+                .await
+                .inspect_err(|error| tracing::warn!(error = ?error, command_id = %id, "could not note a guest ack"))
+                .ok();
+            true
+        }
+        // A second hello changes nothing; events are not acted on yet.
+        GuestFrame::Hello { .. } | GuestFrame::Event { .. } => true,
+    }
+}
+
+/// Carry out a [`ForwardGuestCommand`] from the runtime bus: queue it on the
+/// socket it names if this is the replica named, else ignore it. One for a
+/// socket this replica no longer holds is published undelivered.
+pub(crate) async fn forward_command<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    sockets: &GuestSockets,
+    commands: &GuestCommandService<CommandStore, Bus>,
+    request: ForwardGuestCommand,
+) {
+    if request.guest_command_replica != sockets.replica.as_uuid() {
+        return;
+    }
+    let id = request.envelope.id;
+    let span = tracing::info_span!(
+        "teammates.guest.forward",
+        otel.kind = "consumer",
+        messaging.system = "redis",
+        computer_id = %request.guest_computer_id,
+        command_id = %id,
+        queued = tracing::field::Empty,
+    );
+    hosted_runtimes::domain::telemetry::attach(&span, request.envelope.traceparent.as_deref());
+    async {
+        let queued = sockets.send(
+            request.guest_computer_id,
+            GuestConnectionId::from_uuid(request.guest_connection),
+            request.envelope,
+        );
+        tracing::Span::current().record("queued", queued);
+        if !queued {
+            commands
+                .undelivered(id)
+                .await
+                .inspect_err(|error| tracing::warn!(error = ?error, "could not publish an undelivered guest command"))
+                .ok();
+        }
+    }
+    .instrument(span)
+    .await;
 }
 
 /// Renew the presence of this replica's sockets every

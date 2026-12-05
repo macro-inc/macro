@@ -44,7 +44,6 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
-pub(crate) mod agent_redelivery;
 pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
@@ -52,7 +51,6 @@ pub(crate) mod default_agent;
 pub(crate) mod guest;
 pub mod harnessd;
 mod in_use;
-pub(crate) mod moves;
 pub mod next_wake;
 mod presence;
 pub mod screen;
@@ -244,7 +242,8 @@ impl screen::tunnel::GuestExec for Operator {
                 tracing::Span::current().record("computer.guest.image", image.as_str());
             }
             let process = fleet.exec(computer, argv).await.map_err(|error| {
-                if error.is_missing() {
+                // Gone, or hibernated or paused since the caller looked.
+                if error.is_missing() || error.is_not_running() {
                     TunnelError::ComputerOff
                 } else {
                     TunnelError::Unreachable(error.to_string())

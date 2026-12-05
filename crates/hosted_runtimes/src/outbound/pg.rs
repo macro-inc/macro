@@ -28,6 +28,7 @@ mod admission;
 mod apply;
 mod effect_signals;
 pub use effect_signals::PgEffectSignals;
+mod guest_commands;
 mod guests;
 pub use guests::PgGuests;
 mod hosts;

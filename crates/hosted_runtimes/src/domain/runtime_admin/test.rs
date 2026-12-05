@@ -110,7 +110,7 @@ async fn setting_it_from_a_stale_read_is_refused_with_what_it_is_now() {
 }
 
 #[tokio::test]
-async fn newest_takes_the_newest_release_of_the_major_and_follows_it() {
+async fn newest_takes_the_newest_release_of_any_major_and_follows_it() {
     let admin = admin(FakeReleaseChannels::default());
     admin.run(set(pinned("1.1.0"), None)).await.unwrap();
 
@@ -125,25 +125,42 @@ async fn newest_takes_the_newest_release_of_the_major_and_follows_it() {
     else {
         panic!("not the desired runtime: {outcome:?}");
     };
-    assert_eq!(desired.version, Some(version("1.2.0")));
+    assert_eq!(desired.version, Some(version("2.0.0")));
+    assert_eq!(desired.major, RuntimeMajor::try_new(2).unwrap());
     assert!(desired.follow_newest);
 }
 
 #[tokio::test]
-async fn newest_needs_a_version_first_and_a_version_stays_in_its_major() {
+async fn newest_needs_no_version_first() {
     let admin = admin(FakeReleaseChannels::default());
-    assert!(matches!(
-        admin.run(set(RuntimeChoice::Newest, None)).await,
-        Err(RuntimeAdminError::NoMajor)
-    ));
 
+    admin.run(set(RuntimeChoice::Newest, None)).await.unwrap();
+
+    let channel = admin.channels.default_channel().await.unwrap().unwrap();
+    assert_eq!(channel.target, Some(version("2.0.0")));
+    assert!(channel.settings.follow_newest);
+}
+
+#[tokio::test]
+async fn a_version_of_another_major_moves_the_major_and_an_unreleased_one_is_refused() {
+    let admin = admin(FakeReleaseChannels::default());
     admin.run(set(pinned("1.1.0"), None)).await.unwrap();
+
+    admin
+        .run(set(pinned("2.0.0"), Some("1.1.0")))
+        .await
+        .unwrap();
+    let channel = admin.channels.default_channel().await.unwrap().unwrap();
+    assert_eq!(channel.target, Some(version("2.0.0")));
+    assert_eq!(channel.major, RuntimeMajor::try_new(2).unwrap());
+
+    // And back: a rollback across majors is the same command.
+    admin
+        .run(set(pinned("1.2.0"), Some("2.0.0")))
+        .await
+        .unwrap();
     assert!(matches!(
-        admin.run(set(pinned("2.0.0"), Some("1.1.0"))).await,
-        Err(RuntimeAdminError::OtherMajor { .. })
-    ));
-    assert!(matches!(
-        admin.run(set(pinned("1.3.0"), Some("1.1.0"))).await,
+        admin.run(set(pinned("1.3.0"), Some("1.2.0"))).await,
         Err(RuntimeAdminError::Refused(PromoteRefusal::NotReleased(_)))
     ));
 }
@@ -220,4 +237,23 @@ fn a_runtime_update_command_never_prints_its_url() {
         confirm: ComputerId::new_from_uuid(Uuid::from_u128(1)),
     };
     assert!(!format!("{command:?}").contains("X-Amz-Signature"));
+}
+
+#[tokio::test]
+async fn the_desired_release_is_the_desired_version_with_its_record() {
+    let admin = admin(FakeReleaseChannels::default());
+    assert!(
+        desired_release(&admin.channels, &admin.catalog)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    admin.run(set(pinned("1.2.0"), None)).await.unwrap();
+
+    let release = desired_release(&admin.channels, &admin.catalog)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(release.version(), &version("1.2.0"));
 }

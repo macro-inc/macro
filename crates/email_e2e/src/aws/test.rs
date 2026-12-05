@@ -7,9 +7,13 @@ use super::{Aws, SQS_TARGET};
 #[tokio::test]
 async fn a_refused_send_is_answered_once() {
     // Nothing listens here, so a request that is passed on answers 502.
-    let aws = Aws::start("http://127.0.0.1:1", crate::evidence::Recorder::default())
-        .await
-        .unwrap();
+    let aws = Aws::start(
+        "http://127.0.0.1:1",
+        None,
+        crate::evidence::Recorder::default(),
+    )
+    .await
+    .unwrap();
     let queue_url = "http://127.0.0.1:1/000000000000/scheduled";
     aws.refuse_sends(queue_url, 1);
 
@@ -40,9 +44,13 @@ async fn a_refused_send_is_answered_once() {
 /// A batch delete removes the objects it names and leaves the others.
 #[tokio::test]
 async fn a_batch_delete_removes_the_named_objects() {
-    let aws = Aws::start("http://127.0.0.1:1", crate::evidence::Recorder::default())
-        .await
-        .unwrap();
+    let aws = Aws::start(
+        "http://127.0.0.1:1",
+        None,
+        crate::evidence::Recorder::default(),
+    )
+    .await
+    .unwrap();
     let http = reqwest::Client::new();
     for key in ["a&b.txt", "kept.txt", "dir/c.txt"] {
         let url = format!("{}/bucket/{}", aws.url(), urlencoding::encode(key));
