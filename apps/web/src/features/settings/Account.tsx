@@ -24,7 +24,6 @@ import { openFilePicker } from '@core/util/upload';
 import CheckIcon from '@icon/system/regular/check.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import SignOutIcon from '@icon/system/regular/sign-out.svg?component-solid';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import IconUpload from '@icon/system/regular/upload-simple.svg?component-solid';
 import WarningIcon from '@icon/system/regular/warning.svg';
@@ -748,7 +747,7 @@ function NameInput(props: {
         >
           <Switch>
             <Match when={status() === 'saving'}>
-              <SpinnerIcon class="size-3.5 animate-spin text-ink-muted" />
+              <Spinner decorative class="size-3.5 text-ink-muted" />
             </Match>
             <Match when={status() === 'saved'}>
               <CheckIcon class="size-3.5 text-success" />

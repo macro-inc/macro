@@ -2,7 +2,6 @@ import { SidePanel } from '@components/app/side-panel/SidePanel';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
 import Circle from '@icon/system/regular/circle.svg';
-import CircleNotch from '@icon/system/regular/circle-notch.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
 import MinusCircle from '@icon/system/regular/minus-circle.svg';
@@ -13,6 +12,7 @@ import type {
 } from '@service-storage/generated/schemas';
 import { cn, Layer } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { For, Match, Show, Switch } from 'solid-js';
 import { checkOutcome, orderChecks, summarizeChecks } from '../data/checks';
 
@@ -64,7 +64,7 @@ function GithubPullRequestCheckStatusIcon(props: {
   return (
     <Switch fallback={<Circle class="size-3.5 text-ink-placeholder" />}>
       <Match when={checkOutcome(props.check) === 'pending'}>
-        <CircleNotch class="size-3.5 text-ink-placeholder animate-spin" />
+        <Spinner decorative class="size-3.5 text-ink-placeholder" />
       </Match>
       <Match when={checkOutcome(props.check) === 'passed'}>
         <CheckCircle class="size-3.5 text-success" />

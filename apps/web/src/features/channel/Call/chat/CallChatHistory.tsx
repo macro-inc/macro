@@ -33,7 +33,11 @@ export function CallChatHistory(props: CallChatHistoryProps) {
   return (
     <section class="flex min-w-0 flex-col gap-3" aria-label="Call chat">
       <h3 class="text-sm font-semibold text-ink">Call chat</h3>
-      <Suspense fallback={<p class="text-sm text-ink-muted">Loading chat…</p>}>
+      <Suspense
+        fallback={
+          <Skeleton.List label="Loading chat" variant="message" count={3} />
+        }
+      >
         <CallChatHistoryContent {...props} />
       </Suspense>
     </section>
@@ -149,9 +153,7 @@ function CallChatHistoryContent(props: CallChatHistoryProps) {
   return (
     <StaticMarkdownContext>
       <Show when={chat.loading()}>
-        <p role="status" class="text-sm text-ink-muted">
-          Loading chat…
-        </p>
+        <Skeleton.List label="Loading chat" variant="message" count={3} />
       </Show>
       <Show when={chat.empty()}>
         <p class="text-sm text-ink-muted">

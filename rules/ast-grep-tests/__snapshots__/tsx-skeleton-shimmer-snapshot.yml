@@ -1,4 +1,4 @@
-id: tsx-skeleton-only-in-library
+id: tsx-skeleton-shimmer
 snapshots:
   "<div class=\"h-4 w-full rounded bg-skeleton\" />\n":
     labels:

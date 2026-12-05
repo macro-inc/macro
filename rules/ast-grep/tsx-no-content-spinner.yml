@@ -1,6 +1,6 @@
 id: tsx-no-content-spinner
 language: tsx
-severity: warning
+severity: error
 message: Content loading uses `Skeleton` from `@ui`; spinners are only for actions (`Spinner`, `Button loading`).
 note: |-
   Rule FE-68 in .agents/rules/web/design-system.md. `LoadingSpinner`,
@@ -11,6 +11,11 @@ files:
   - apps/web/src/**
 ignores:
   - apps/web/src/components/ui/components/Spinner.tsx
+  - apps/web/src/**/*.test.tsx
+  - apps/web/src/**/*.docs.tsx
+  - apps/web/src/**/browser-test/**
+  # The pull-to-refresh glyph rotates with the pull distance (sync indicator).
+  - apps/web/src/components/app/mobile/PullToRefresh.tsx
 rule:
   kind: import_statement
   has:

@@ -4,7 +4,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { formatRelativeTimestamp } from '@entity';
 import KeyIcon from '@icon/system/regular/key.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
@@ -211,7 +210,10 @@ function ApiKeyRow(props: {
           when={props.deleting}
           fallback={<TrashIcon class="size-3.5 touch:size-4" />}
         >
-          <SpinnerIcon class="animate-spin size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+          <Spinner
+            decorative
+            class="size-3.5 touch:size-6 shrink-0 pointer-events-none"
+          />
         </Show>
       </Button>
     </div>

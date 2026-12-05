@@ -115,7 +115,7 @@ export function DocumentBlockContainer(
                 documentId={documentId}
                 entityKind={entityKind}
               >
-                <Suspense>
+                <Suspense fallback={null}>
                   <PreviewFailedPanel documentId={documentId} />
                 </Suspense>
               </PreviewUnavailable>

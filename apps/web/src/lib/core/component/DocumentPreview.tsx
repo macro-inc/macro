@@ -68,7 +68,6 @@ import HighlightIcon from '@icon/system/regular/highlighter-circle.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import MapPinIcon from '@icon/system/regular/map-pin-simple.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
 import TextTIcon from '@icon/system/regular/text-t.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
@@ -88,6 +87,7 @@ import { createCallback } from '@solid-primitives/rootless';
 import { useNavigate } from '@solidjs/router';
 import { Button, Card, cn, Dropdown, Item } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import type { Component, JSX } from 'solid-js';
 import {
   createEffect,
@@ -301,7 +301,7 @@ function ImageCoverStrip(props: {
       <Suspense
         fallback={
           <div class="absolute inset-0 flex items-center justify-center">
-            <LoadingSpinner class="size-5 animate-spin text-ink-muted" />
+            <Spinner decorative class="size-5 text-ink-muted" />
           </div>
         }
       >

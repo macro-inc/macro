@@ -94,7 +94,7 @@ export function CalendarInvitationDay(props: {
         }
       >
         <Show when={query.isPending}>
-          <AgendaSkeleton label="Loading calendar…" />
+          <AgendaSkeleton label="Loading calendar" />
         </Show>
       </Show>
       <Show when={query.isError}>
