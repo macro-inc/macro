@@ -80,6 +80,20 @@ impl AdminCommand {
         }
     }
 
+    /// Why it runs, for the audit log: a closed set of kinds, set by the
+    /// commands that take one.
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Agents(command) => command.reason(),
+            Self::Runtime(_)
+            | Self::Images(_)
+            | Self::Hosts(_)
+            | Self::Computers(_)
+            | Self::Proxies(_)
+            | Self::Mail(_) => None,
+        }
+    }
+
     /// The id or version it acts on, for spans.
     pub fn target(&self) -> Option<String> {
         match self {

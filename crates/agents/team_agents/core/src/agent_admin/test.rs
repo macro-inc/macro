@@ -403,7 +403,7 @@ fn remove(read: AgentRead, confirm: String, dry_run: bool) -> AgentCommand {
     AgentCommand::Remove {
         agent: by_computer(),
         expected: ExpectedAgent::Read { read },
-        reason: "the owner asked support to take it back".to_owned(),
+        reason: RemovalReason::SeatEnded,
         confirm,
         dry_run,
     }
@@ -523,29 +523,29 @@ async fn a_removal_from_a_stale_read_is_refused() {
 }
 
 #[tokio::test]
-async fn a_removal_needs_the_typed_id_and_a_reason() {
+async fn a_removal_needs_the_typed_id() {
     let world = World::new(ComputerState::Ready);
-    let admin = admin(&world, WakeFound::Awake);
 
-    let unconfirmed = admin
+    let unconfirmed = admin(&world, WakeFound::Awake)
         .run(remove(running(), AGENT.to_owned(), false))
-        .await
-        .unwrap_err();
-    let reasonless = admin
-        .run(AgentCommand::Remove {
-            agent: by_computer(),
-            expected: ExpectedAgent::Read { read: running() },
-            reason: "  ".to_owned(),
-            confirm: computer().to_string(),
-            dry_run: false,
-        })
         .await
         .unwrap_err();
 
     assert!(matches!(unconfirmed, AgentAdminError::Unconfirmed));
     assert!(!unconfirmed.to_string().contains('@'));
-    assert!(matches!(reasonless, AgentAdminError::Reason));
     assert!(world.journal().is_empty());
+}
+
+#[test]
+fn only_a_removal_gives_the_audit_log_a_reason() {
+    let removal = remove(running(), computer().to_string(), false);
+    let restart = AgentCommand::Restart {
+        agent: by_computer(),
+        confirm: computer().to_string(),
+    };
+
+    assert_eq!(removal.reason(), Some("seatEnded"));
+    assert_eq!(restart.reason(), None);
 }
 
 #[tokio::test]

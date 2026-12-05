@@ -65,6 +65,7 @@ async fn a_command_is_recorded_before_it_runs_and_after_it_ends() {
             area,
             command,
             target,
+            reason,
         },
         AuditRecord::Finished {
             command_id: finished,
@@ -75,6 +76,7 @@ async fn a_command_is_recorded_before_it_runs_and_after_it_ends() {
         panic!("not a requested and a finished record: {records:?}");
     };
     assert_eq!(requested, finished);
+    assert_eq!(*reason, None);
     assert_eq!(*actor, Actor::GithubRun { run_id: 42 });
     assert_eq!(
         (*area, *command, target.as_deref()),

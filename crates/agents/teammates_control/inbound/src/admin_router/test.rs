@@ -20,6 +20,7 @@ use uuid::Uuid;
 use super::*;
 use teammates_control_core::areas::agents::{
     AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, ExpectedAgent,
+    RemovalReason,
 };
 use teammates_control_core::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
@@ -354,7 +355,7 @@ fn agents_example(kind: AgentCommandKind) -> AgentCommand {
                     computer: Some(computer()),
                 },
             },
-            reason: "the owner asked".to_owned(),
+            reason: RemovalReason::SeatEnded,
             dry_run: true,
         },
         AgentCommandKind::Restart => AgentCommand::Restart {

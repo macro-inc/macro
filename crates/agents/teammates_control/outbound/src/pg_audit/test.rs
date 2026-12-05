@@ -15,6 +15,7 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
             area: "runtime",
             command: "setDesired",
             target: Some("3.0.148".to_owned()),
+            reason: None,
         })
         .await
         .unwrap();
@@ -64,4 +65,47 @@ async fn a_command_leaves_a_requested_and_a_finished_row(pool: PgPool) {
             ),
         ]
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_destructive_command_keeps_its_reason_kind(pool: PgPool) {
+    let audit = PgAdminAudit::new(pool.clone());
+    let command_id = Uuid::now_v7();
+
+    audit
+        .record(AuditRecord::Requested {
+            command_id,
+            actor: Actor::Operator,
+            area: "agents",
+            command: "remove",
+            target: Some("01930000-0000-7000-8000-0000000000c1".to_owned()),
+            reason: Some("seatEnded"),
+        })
+        .await
+        .unwrap();
+
+    let reason = sqlx::query_scalar!(
+        "SELECT reason FROM teammates_admin_audit WHERE command_id = $1",
+        command_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reason.as_deref(), Some("seatEnded"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_reason_outside_the_closed_set_is_refused(pool: PgPool) {
+    let refused = PgAdminAudit::new(pool)
+        .record(AuditRecord::Requested {
+            command_id: Uuid::now_v7(),
+            actor: Actor::Operator,
+            area: "agents",
+            command: "remove",
+            target: None,
+            reason: Some("the owner, Ada, asked"),
+        })
+        .await;
+
+    assert!(refused.is_err());
 }
