@@ -309,20 +309,20 @@ use email_policy::EmailPolicySchemas;
 
 /// Keeps each operation's tag as the published clients know it. utoipa tags a
 /// path with its handler's module path, and moving handlers into layer crates
-/// renamed those paths (`call_inbound::...` was `call_inbound::...`); the SDK and
+/// renamed those paths (`call_inbound::...` was `call::inbound::...`); the SDK and
 /// the generated clients group operations by tag, so the tag text is contract.
 struct StableTags;
 
 /// Layer-crate module prefixes and the module prefixes they had before the
 /// split.
 const STABLE_TAG_PREFIXES: &[(&str, &str)] = &[
-    ("call_inbound::", "call_inbound::"),
-    ("crm_inbound::", "crm_inbound::"),
+    ("call_inbound::", "call::inbound::"),
+    ("crm_inbound::", "crm::inbound::"),
     ("folder_inbound::", "projects_hex::inbound::"),
-    ("github_inbound::", "github_inbound::"),
-    ("messages_inbound::", "messages_inbound::"),
-    ("soup_inbound::", "soup_inbound::"),
-    ("whatsapp_linked_inbound::", "whatsapp_linked_inbound::"),
+    ("github_inbound::", "github::inbound::"),
+    ("messages_inbound::", "messages::inbound::"),
+    ("soup_inbound::", "soup::inbound::"),
+    ("whatsapp_linked_inbound::", "whatsapp_linked::inbound::"),
 ];
 
 impl Modify for StableTags {
