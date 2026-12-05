@@ -117,6 +117,15 @@ export function isFeatureEnabled(flag: Flag): boolean {
 }
 
 /**
+ * Imperative snapshot that tells "off" from "not answered yet": `undefined`
+ * until PostHog has an answer for the flag. Env/`default` override wins.
+ */
+export function featureFlagAnswer(flag: RemoteFlag): boolean | undefined {
+  if (flag.override !== undefined) return flag.override;
+  return analytics.posthog.isFeatureEnabled(flag.key);
+}
+
+/**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
  */
@@ -605,6 +614,15 @@ export const enableEmailWideSearch = defineFlag({
 export const enableEmailFocus = defineFlag({
   key: 'enable-email-focus',
   env: 'ENABLE_EMAIL_FOCUS',
+  default: onInDev,
+});
+
+// Draft reply in Mail: a thread's reply row writes an AI reply to its latest
+// message as a saved draft, and Settings → Email can have Focus threads
+// drafted ahead of time. The email service reads the same flag per person.
+export const enableEmailDraftReply = defineFlag({
+  key: 'enable-email-draft-reply',
+  env: 'ENABLE_EMAIL_DRAFT_REPLY',
   default: onInDev,
 });
 

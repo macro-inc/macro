@@ -404,9 +404,9 @@ pub(crate) async fn unsent_draft_ids(
 
 /// Find an existing draft that replies to the given message, identified by
 /// the "Macro-In-Reply-To" header value.
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip(executor), err)]
 pub(crate) async fn get_draft_replying_to(
-    pool: &PgPool,
+    executor: impl sqlx::PgExecutor<'_>,
     link_id: Uuid,
     replying_to_id: Uuid,
 ) -> Result<Option<SimpleMessageInfo>, sqlx::Error> {
@@ -441,7 +441,7 @@ pub(crate) async fn get_draft_replying_to(
         link_id,
         replying_to_id,
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     Ok(row.map(SimpleMessageInfo::from))

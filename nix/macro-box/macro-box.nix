@@ -37,6 +37,7 @@ let
           {
             macro.box.macrod = self'.packages.macro-box-macrod;
             macro.box.harnessd.package = self'.packages.macro-box-harnessd;
+            macro.box.agent.guest.package = self'.packages.macro-box-teammate-guest;
           }
         ];
       }
@@ -190,6 +191,19 @@ in
           macrod = self'.packages.macro-box-macrod;
           harnessd = self'.packages.macro-box-harnessd;
           homeManager = inputs.home-manager;
+        };
+        macro-box-guest = import ./_guest-daemon-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
         };
         macro-box-firecracker-restore = import ./_firecracker-test.nix {
           inherit pkgs;

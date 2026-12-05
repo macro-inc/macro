@@ -203,3 +203,44 @@ pub struct MessageAttachmentRemovedMetadata {
     /// Attachments removed by this mutation.
     pub attachments: Vec<MessageEventAttachment>,
 }
+
+/// A reaction added to a message. Re-adding a reaction the user already has
+/// changes nothing and publishes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct MessageReactionAddedMetadata {
+    /// Entity that owns the message.
+    pub parent: MessageParent,
+    /// Message the reaction was added to.
+    pub message_id: Uuid,
+    /// Root identifier for a reply; absent for a root.
+    pub thread_id: Option<Uuid>,
+    /// Stable identity of the conversation.
+    pub root_id: Uuid,
+    /// User or bot that reacted.
+    pub actor: ChannelSender<'static>,
+    /// Emoji as the reactor sent it.
+    pub emoji: String,
+    /// When the reaction was published, just after it committed.
+    pub added_at: DateTime<Utc>,
+}
+
+/// A reaction removed from a message by the user who added it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct MessageReactionRemovedMetadata {
+    /// Entity that owns the message.
+    pub parent: MessageParent,
+    /// Message the reaction was removed from.
+    pub message_id: Uuid,
+    /// Root identifier for a reply; absent for a root.
+    pub thread_id: Option<Uuid>,
+    /// Stable identity of the conversation.
+    pub root_id: Uuid,
+    /// User or bot whose reaction was removed.
+    pub actor: ChannelSender<'static>,
+    /// Emoji as the reactor sent it.
+    pub emoji: String,
+    /// When the removal was published, just after it committed.
+    pub removed_at: DateTime<Utc>,
+}

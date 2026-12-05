@@ -1241,6 +1241,72 @@
         }
       }
     },
+    "/email/draft-reply/settings": {
+      "get": {
+        "tags": ["email"],
+        "summary": "The caller's Draft reply settings.",
+        "operationId": "get_draft_reply_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplySettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["email"],
+        "summary": "Replace the caller's Draft reply settings.",
+        "operationId": "put_draft_reply_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftReplySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplySettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/draft-transfers/{id}/recover": {
       "post": {
         "tags": ["Drafts"],
@@ -4264,6 +4330,138 @@
         }
       }
     },
+    "/email/threads/{thread_id}/draft-reply": {
+      "post": {
+        "tags": ["email"],
+        "summary": "Write a reply draft to the latest message of one of the caller's own\nthreads, on the model their setting names, unless that message already has\na reply draft.",
+        "operationId": "draft_reply",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "A thread in one of the caller's own inboxes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyResponse"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "AI usage limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/threads/{thread_id}/draft-reply/origins": {
+      "get": {
+        "tags": ["email"],
+        "summary": "The reply drafts Macro wrote in one of the caller's threads.",
+        "operationId": "draft_reply_origins",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "description": "A thread in one of the caller's own inboxes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyOrigins"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReplyErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/threads/{thread_id}/messages/{message_id}/calendar-invitations/{invitation_id}/copy": {
       "post": {
         "tags": ["email"],
@@ -6535,6 +6733,115 @@
             "description": "Local label. Pending provider creation is reported by settings operations."
           }
         }
+      },
+      "DraftModelId": {
+        "type": "string",
+        "description": "A model a person chose for drafts: a `provider/model` id from the chat\ncatalog. Whether their plan offers it is the writer's call."
+      },
+      "DraftReplyErrorBody": {
+        "type": "object",
+        "description": "A refused request: `code` is what clients branch on.",
+        "required": ["error", "code"],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftReplyOrigin": {
+        "type": "object",
+        "description": "A reply draft Macro wrote, as the thread shows it.",
+        "required": ["draft_id", "trigger"],
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The draft."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DraftReplyTrigger",
+            "description": "Who asked for it."
+          }
+        }
+      },
+      "DraftReplyOrigins": {
+        "type": "object",
+        "description": "The reply drafts Macro wrote in a thread.",
+        "required": ["origins"],
+        "properties": {
+          "origins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftReplyOrigin"
+            }
+          }
+        }
+      },
+      "DraftReplyResponse": {
+        "type": "object",
+        "description": "The draft a request saved or found.",
+        "required": ["outcome"],
+        "properties": {
+          "draft_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The draft; none when nothing was written ahead of time, or another\nrequest is still writing it."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DraftReplyResult",
+            "description": "What happened."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why nothing was written ahead of time."
+          }
+        }
+      },
+      "DraftReplyResult": {
+        "type": "string",
+        "description": "What a draft request did.",
+        "enum": ["created", "existing", "skipped"]
+      },
+      "DraftReplySettings": {
+        "type": "object",
+        "description": "A person's Draft reply settings. An absent model means the free model,\nrecorded but never billed.",
+        "required": ["ahead_enabled"],
+        "properties": {
+          "ahead_enabled": {
+            "type": "boolean",
+            "description": "Whether Focus threads that need a reply are drafted ahead of time."
+          },
+          "ahead_model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DraftModelId",
+                "description": "The model that writes drafts ahead of time."
+              }
+            ]
+          },
+          "click_model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DraftModelId",
+                "description": "The model that writes a draft when the person presses Draft reply."
+              }
+            ]
+          }
+        }
+      },
+      "DraftReplyTrigger": {
+        "type": "string",
+        "description": "Who asked for a draft.",
+        "enum": ["click", "ahead"]
       },
       "EmailFilterDeletePushStatus": {
         "type": "object",

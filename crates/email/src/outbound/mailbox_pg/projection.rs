@@ -29,13 +29,14 @@ impl MailboxProjectionRepository for PgMailboxSync {
         // end the index scan for each, as the message claim does. The link
         // is checked per row, which keeps the index read in order even when
         // statistics are stale; as a join, stale statistics can read every
-        // queued event of every link.
+        // queued event of every link. Links of a provider this binary does
+        // not know are left to the newer binary that queued their events.
         let row = sqlx::query!(r#"
             WITH candidate AS (
                 SELECT o.id FROM email_projection_outbox o
                 WHERE COALESCE(o.payload->>'is_import' = 'true', false) IN (false,true)
                     AND o.available_at <= now() AND (o.lease_until IS NULL OR o.lease_until < now())
-                    AND (SELECT l.is_sync_active FROM email_links l WHERE l.id = o.link_id)
+                    AND (SELECT l.is_sync_active AND l.provider IN ('GMAIL','OUTLOOK') FROM email_links l WHERE l.id = o.link_id)
                 ORDER BY COALESCE(o.payload->>'is_import' = 'true', false),o.available_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
             )
             -- Every recorded outcome deletes the entry or clears its lease, so a
