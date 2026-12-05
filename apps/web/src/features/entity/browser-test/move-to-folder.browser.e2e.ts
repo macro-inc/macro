@@ -75,7 +75,7 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
   const folders = [...FOLDERS, ...(options.extra ?? [])];
   const moves: MoveInput[] = [];
   const creates: CreateBody[] = [];
-  let folderLoads = 0;
+  let foldersAnswered = 0;
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -93,9 +93,8 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
     ) {
       const body = request.postDataJSON();
       if (body.operationName === 'DriveFolders') {
-        folderLoads++;
         await options.foldersLoaded;
-        return route.fulfill({
+        await route.fulfill({
           json: {
             data: {
               user: {
@@ -112,6 +111,8 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
             },
           },
         });
+        foldersAnswered++;
+        return;
       }
       if (body.operationName === 'MoveEntities') {
         const inputs: MoveInput[] = body.variables.inputs;
@@ -188,7 +189,7 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
     (url) => url.port !== VITE_PORT,
     (socket) => socket.close()
   );
-  return { moves, creates, folderLoads: () => folderLoads };
+  return { moves, creates, foldersAnswered: () => foldersAnswered };
 }
 
 const FIXTURE = '/src/features/entity/browser-test/move-to-folder.html';
@@ -550,10 +551,10 @@ test('Cancel while a new folder is being made moves nothing there', async ({
   await expect(picker.dialog).toBeHidden();
 
   // The create records the folder in history, then reads the folder list
-  // the fixture keeps mounted again; a move would follow that.
-  const loaded = picker.folderLoads();
+  // the fixture keeps mounted again; a move would follow that answer.
+  const answered = picker.foldersAnswered();
   landed.open();
-  await expect.poll(() => picker.folderLoads()).toBeGreaterThan(loaded);
+  await expect.poll(() => picker.foldersAnswered()).toBeGreaterThan(answered);
   // Nothing to wait for when nothing follows: give a move time to start.
   await page.waitForTimeout(500);
   expect(picker.moves).toEqual([]);
