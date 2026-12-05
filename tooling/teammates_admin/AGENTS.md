@@ -4,7 +4,8 @@ The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
 (residential browser proxies), `computers` (Firecracker computers), `channels`
 (teammate runtime release channels) and `runtime` (the desired runtime, and one
 computer's update, via `src/control_plane.rs`: `POST /internal/admin`,
-`TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as actor). Add provisioning and
+`TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as actor), and `runtime publish`
+(feature `release`). Add provisioning and
 removal under `agents`. Feature `mail` (default) links Kafka's C library;
 without it the binary builds musl-static (the runtime rollout workflow's).
 
@@ -13,7 +14,7 @@ without it the binary builds musl-static (the runtime rollout workflow's).
 - A new subcommand's use case lives in the owning domain crate behind its
   ports, tested there (like `agent_mailbox::domain::admin`); this binary has no
   SQL, raw provider calls or policy. Add `src/<area>.rs` and a `main.rs` variant.
-- `mail` runs under `email-service`; every other area under
+- `mail` runs under `email-service`; every other area but `runtime publish` under
   `agent-harness-service` (which lacks `ENVIRONMENT`) through the harness's
   internal routes, since the harness holds the grants, catalog and bucket:
 
@@ -33,6 +34,14 @@ without it the binary builds musl-static (the runtime rollout workflow's).
   (`--expected`) and is refused if it changed; `runtime update`'s
   `{version, digest, url}` request file is read and never printed
   ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
+- `runtime publish` is the one command with no control plane: it is for the
+  release workflow, with CI's bucket key (`NIX_CACHE_URL`, AWS credentials,
+  `GH_TOKEN` for `main`'s history) to release the runtime it built; the use
+  case is `hosted_runtimes::domain::runtime_publish`. Without `--bundle` it
+  only plans (`build=true|false` in `GITHUB_OUTPUT`).
+- Only feature `release` (off by default) links the AWS SDK, for `runtime
+  publish`; the rollout workflows' static build and every default build hold
+  no AWS. Never enable it anywhere but the release workflow.
 
 ## Checks
 

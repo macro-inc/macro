@@ -20,6 +20,10 @@ mail = [
   "dep:sqlx",
 ]
 
+# `runtime publish`: the release bucket over the AWS SDK. Only the release
+# workflow's build enables it; every other build holds no AWS.
+release = ["hosted_runtimes/release-bucket", "dep:tracing-subscriber"]
+
 [dependencies]
 agent_credentials = { path = "../../crates/agent_credentials", optional = true, features = ["postgres"] }
 agent_mailbox = { path = "../../crates/agent_mailbox", optional = true, features = ["outbound"] }
@@ -42,6 +46,7 @@ teammates_control = { path = "../../crates/teammates_control" }
 team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 zeroize = { workspace = true }
@@ -49,3 +54,6 @@ zeroize = { workspace = true }
 [package.metadata.cargo-shear]
 # `macro_env_var` macros expand to `#[tracing::instrument]`.
 ignored = ["tracing"]
+
+[dev-dependencies]
+tempfile = { workspace = true }

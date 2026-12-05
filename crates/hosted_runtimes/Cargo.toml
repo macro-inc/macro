@@ -23,6 +23,7 @@ inbound = [
   "ports",
 ]
 outbound = [
+  "release-bucket",
   "dep:aws-sdk-s3",
   "dep:firecracker_host_api",
   "dep:harnesses",
@@ -36,6 +37,17 @@ outbound = [
   "tokio/time",
 ]
 ports = []
+# The release bucket as the `Teammate runtime release` workflow writes it
+# (`teammates_admin runtime publish`), without the rest of the adapters.
+release-bucket = [
+  "dep:aws-sdk-s3",
+  "dep:hex",
+  "dep:macro_aws_config",
+  "dep:ruzstd",
+  "dep:sha2",
+  "dep:tempfile",
+  "tokio/fs",
+]
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
@@ -53,6 +65,7 @@ entity_access = { path = "../entity_access", optional = true, default-features =
 feature_flags = { path = "../feature_flags" }
 firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
 futures = { workspace = true }
+hex = { workspace = true, optional = true }
 harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
@@ -66,10 +79,13 @@ opentelemetry = { workspace = true, features = ["trace", "metrics"] }
 pairing_id = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 serde = { workspace = true }
+ruzstd = { workspace = true, optional = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 nom = { workspace = true }
 strum = { workspace = true }
+tempfile = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "rt", "sync"] }
 tokio-retry = { workspace = true }
@@ -82,6 +98,8 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+hex = { workspace = true }
+sha2 = { workspace = true }
 tokio-tungstenite = { workspace = true }
 firecracker_host_api = { path = "../firecracker_host_api", features = ["client", "test-support"] }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }

@@ -37,6 +37,10 @@ channels, the release rollout and runtime updates.
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target.
+- Releases are written only by `runtime_publish` (`teammates_admin runtime
+  publish`, for the release workflow; feature `release-bucket`), straight to the
+  bucket with CI's key; control planes only read the catalog. Never delete or
+  edit a release record or a contract: the newest patch is found by reading keys.
 - Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
   (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
   picks the major's newest release (`followed` span); `max_unavailable` is stored only.
