@@ -1,5 +1,8 @@
 //! The `proxies` area over `team_agents`' [`ProxyAdmin`].
 
+#[cfg(test)]
+mod test;
+
 use team_agents::domain::browser_proxies::BrowserProxyService;
 use team_agents::domain::models::TeamAgentError;
 use team_agents::domain::proxy_admin::{ProxyAdmin, ProxyAdminError, ProxyCommand, ProxyOutcome};
@@ -20,6 +23,9 @@ fn admin_error(error: ProxyAdminError) -> AdminError {
             tracing::error!(error = ?error, "proxy pool command failed");
             match error {
                 TeamAgentError::Forbidden(_) => AdminError::Refused {
+                    message: error.to_string(),
+                },
+                TeamAgentError::ImportContended => AdminError::Conflict {
                     message: error.to_string(),
                 },
                 _ => AdminError::Internal,
