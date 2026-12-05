@@ -408,13 +408,30 @@ fn agent_environment(
     Some(environment)
 }
 
-// Untagged: an agent hand-off's or redelivery's required fields appear in no
-// other event, so they are tried first.
+/// What this replica does with the computer events on the bus.
+#[derive(Clone)]
+pub(crate) struct ComputerBusHandlers {
+    /// Carries out an agent hand-off or redelivery.
+    pub(crate) deliver_agent:
+        Arc<dyn Fn(DeliverAgent) -> futures::future::BoxFuture<'static, ()> + Send + Sync>,
+    pub(crate) forward_guest_command: ForwardGuestCommandTo,
+}
+
+/// Sends a guest command from the bus down this replica's socket for it.
+pub(crate) type ForwardGuestCommandTo = Arc<
+    dyn Fn(crate::computers::guest::ForwardGuestCommand) -> futures::future::BoxFuture<'static, ()>
+        + Send
+        + Sync,
+>;
+
+// Untagged: an agent hand-off's, redelivery's or guest command's required
+// fields appear in no other event, so they are tried first.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum RuntimeBusEvent {
     DeliverAgent(DeliverAgent),
     RedeliverAgent(RedeliverAgent),
+    GuestCommand(Box<crate::computers::guest::ForwardGuestCommand>),
     Models(ModelProbeEvent),
     Command(Box<RuntimeCommandRequest>),
 }
@@ -426,9 +443,7 @@ pub(crate) async fn consume_runtime_commands<Harness>(
     harness_service: Arc<Harness>,
     ready: tokio::sync::watch::Sender<bool>,
     models: MacrodModels,
-    deliver_agent: Arc<
-        dyn Fn(DeliverAgent) -> futures::future::BoxFuture<'static, ()> + Send + Sync,
-    >,
+    computers: ComputerBusHandlers,
 ) -> anyhow::Result<()>
 where
     Harness: ForwardedCommands,
@@ -469,11 +484,16 @@ where
             RuntimeBusEvent::DeliverAgent(request) => {
                 // Only the replica holding the connection delivers; the rest
                 // find nothing to hand it to.
-                probes.spawn(deliver_agent(request));
+                probes.spawn((computers.deliver_agent)(request));
                 continue;
             }
             RuntimeBusEvent::RedeliverAgent(request) => {
-                probes.spawn(deliver_agent(request.into()));
+                probes.spawn((computers.deliver_agent)(request.into()));
+                continue;
+            }
+            RuntimeBusEvent::GuestCommand(request) => {
+                // Only the replica named sends it.
+                probes.spawn((computers.forward_guest_command)(*request));
                 continue;
             }
             RuntimeBusEvent::Command(request) => *request,

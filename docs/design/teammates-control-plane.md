@@ -413,6 +413,27 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
     `GUEST_GRACE` remains the lifecycle's miss, for when the lifecycle reacts to the socket.
   - A revoked credential's socket closes (4401) at the holding replica's next presence
     renewal, within 10 s. A socket another replica took over closes 4409 the same way.
+- **As built (step 4a, harness side, dark).**
+  - `hosted_runtimes::domain::guest::command`: `GuestCommands::send` refuses a command
+    whose capability the presence row's hello lacks, records it in
+    `hosted_runtime_guest_command` by envelope id (computer, capability, deadline,
+    traceparent, sent, progress, outcome, ack times; never the body), forwards it, and
+    waits. A retry with the same id renews the row, or returns its recorded outcome.
+  - The envelope rides the runtime bus as a `ForwardGuestCommand` to the replica the
+    presence row names. One for a socket it no longer holds, or can't send on, is published
+    undelivered (`NotConnected`). Progress and outcomes are published on
+    `agent-harness.guest-command.<id>`. The waiter subscribes, then reads the row, again on
+    every resubscribe, so an outcome it wasn't subscribed for is still seen.
+  - The holding replica records a `progress` or `outcome` frame against the row before it
+    publishes. It acks an outcome after the row is written. A replayed outcome keeps the
+    first and is acked again; one for no known command is acked, so the guest stops
+    replaying it.
+  - `outbound::guest_runtime_update` implements `GuestRuntimeUpdate` with `runtime.update`,
+    using the update's id as the envelope id and a 15-minute deadline. Settled means no
+    runtime command on the computer lacks an outcome. The rollout still uses fleet exec.
+  - Spans: `teammates.guest.send` (computer, command id, capability, outcome kind,
+    `wait_ms`), then `teammates.guest.forward`, `.progress` and `.outcome`, parented on
+    the envelope's traceparent (frames read it from the row).
 
 ### Privileges
 

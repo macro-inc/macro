@@ -10,6 +10,8 @@ pub mod docker_fleet;
 #[cfg(feature = "fleet")]
 pub mod firecracker_fleet;
 #[cfg(feature = "fleet")]
+pub mod guest_runtime_update;
+#[cfg(feature = "fleet")]
 pub mod host_fleets;
 #[cfg(feature = "fleet")]
 pub mod pg;
