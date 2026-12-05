@@ -156,8 +156,9 @@ let
           model = {
             refId = "D";
             type = "math";
-            # Not yet back past `recover` is past it inclusively.
-            expression = "${past "$B" true alert.critical} + ${past "$R" true alert.recover}";
+            # Back is strictly under `recover` for an alert that fires above,
+            # and at or over it for one that fires below.
+            expression = "${past "$B" true alert.critical} + ${past "$R" above alert.recover}";
           };
         }
         {

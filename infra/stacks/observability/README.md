@@ -901,7 +901,7 @@ and a critical rule in the `Prod` group, or, for an entry with a `recover`
 threshold, into one critical rule that resolves only back past it, reading
 CloudWatch in Virginia directly, and
 `nixos/grafana-provisioning/prod-alerts-dashboard.nix` draws it as one panel
-with both thresholds on the `Prod alerts` dashboard (`/d/prod-alerts`, rows macrodb, Redis and Queues).
+with both thresholds on the `Prod alerts` dashboard (`/d/prod-alerts`, rows macrodb, Redis, Queues, OpenSearch, Email workers and Dev macrodb).
 Each rule carries its panel as `__dashboardUid__`/`__panelId__`, so the rule
 view links to the graph of the metric that fired, and as a `panel_url`
 annotation built from Grafana's `externalURL`, because GoAlert's alert details

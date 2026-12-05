@@ -70,6 +70,7 @@ filled the disk.
 - Levers: restart or scale down the service holding the most connections;
   lower its pool; resize the dev instance if the load is real.
 
+## Connections
 
 Connection count on the primary or replica. Each ECS task opens its own pool,
 so connections scale with task count times pool size.

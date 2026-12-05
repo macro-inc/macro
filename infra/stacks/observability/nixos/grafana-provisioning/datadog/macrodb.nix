@@ -88,7 +88,7 @@ in
       route = "notify";
       status = "in-grafana";
       grafanaRules = [ "macrodb-primary-cpu-saturated-crit" ];
-      reason = "${prodAlerts} macro-db-prod's `CPUUtilization` Average, firing when every minute of five is at least 90% and resolving once every minute of five is under 80%. It notifies, as Datadog's copy will once the monitoring stack deploys it.";
+      reason = "${prodAlerts} macro-db-prod's `CPUUtilization` Average, firing when every minute of five is at least 90% and resolving once every minute of five is under 80%. Datadog's copy reads the same minimum 15 minutes late and recovers once that minimum is under 80. It notifies, as Datadog's copy will once the monitoring stack deploys it.";
     }
     (inGrafana {
       monitor = "macrodb-primary-connections";
