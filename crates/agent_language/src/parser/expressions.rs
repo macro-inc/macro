@@ -970,7 +970,18 @@ impl<'a> Parser<'a> {
 
     /// G7 for a string (or plain template) key inside `[ ]`.
     pub(crate) fn check_literal_key(&self, key: &Expression) -> Result<(), nom::Err<PError>> {
-        let value = match &key.kind {
+        // `x[("__proto__")]` names the same property as `x["__proto__"]`:
+        // look through parentheses, `!` and `as`.
+        let mut inner = key;
+        while let ExpressionKind::Paren(next)
+        | ExpressionKind::NonNull(next)
+        | ExpressionKind::As {
+            expression: next, ..
+        } = &inner.kind
+        {
+            inner = next;
+        }
+        let value = match &inner.kind {
             ExpressionKind::String(value) => value.to_string_lossy(),
             ExpressionKind::Template(template) if template.expressions.is_empty() => template
                 .quasis

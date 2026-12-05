@@ -310,6 +310,13 @@ pub enum KindTableError {
         /// Where the kind is.
         at: String,
     },
+    /// A member marked free whose value is a promise or a stream: getting
+    /// one means a request was started (N9 of the spec's generator notes).
+    #[error("{key} returns a promise or a stream but is marked request: false")]
+    FreeRequest {
+        /// The member's key.
+        key: String,
+    },
     /// A shape that refers to itself, directly or through other shapes.
     #[error("the shape {shape} refers to itself")]
     RecursiveShape {
@@ -421,6 +428,9 @@ impl KindTable {
                 if let Some(kind) = kind {
                     if RESERVED_NAMES.contains(&name.as_str()) {
                         return Err(KindTableError::ReservedName { key });
+                    }
+                    if !member.request() && matches!(kind, Kind::Promise(_) | Kind::Stream(_)) {
+                        return Err(KindTableError::FreeRequest { key });
                     }
                     check_kind(&data, kind, &key)?;
                 }

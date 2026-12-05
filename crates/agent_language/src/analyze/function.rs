@@ -209,7 +209,7 @@ impl Analyzer<'_> {
             return;
         };
 
-        let body = frame.returns.unwrap_or(Kind::Nil);
+        let body = frame.returns.unwrap_or(Kind::Nil).stored();
         let result = match (&info.declared_result, info.is_async) {
             (Some(declared), true) => Kind::promise(declared.awaited()),
             (Some(declared), false) => declared.clone(),
@@ -345,7 +345,7 @@ impl Analyzer<'_> {
         let frame = self.frames.pop()?;
         let _ = span;
 
-        let body = frame.returns.clone().unwrap_or(Kind::Nil);
+        let body = frame.returns.clone().unwrap_or(Kind::Nil).stored();
         let result = if arrow.is_async {
             Kind::promise(body)
         } else {
@@ -401,8 +401,11 @@ impl Analyzer<'_> {
                 }
                 None => match &param.init {
                     // A default replaces `undefined`, so the parameter holds either.
-                    Some(init) => supplied.join(&literal_kind(init)).unwrap_or(supplied),
-                    None => supplied,
+                    Some(init) => supplied
+                        .join(&literal_kind(init))
+                        .unwrap_or(supplied)
+                        .stored(),
+                    None => supplied.stored(),
                 },
             };
 
@@ -667,7 +670,7 @@ pub(super) fn literal_kind(init: &Expression) -> Kind {
         } if matches!(strip_parens(argument).kind, ExpressionKind::Number(_)) => Kind::Num,
         ExpressionKind::Null => Kind::Nil,
         ExpressionKind::Identifier(ident) if ident.name == "undefined" => Kind::Nil,
-        ExpressionKind::Array(elements) if elements.is_empty() => Kind::Empty,
+        // A parameter is stored: an empty array default is data (Kind::stored).
         _ => Kind::Data,
     }
 }

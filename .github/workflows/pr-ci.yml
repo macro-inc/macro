@@ -641,6 +641,8 @@ jobs:
               - '.github/workflows/observability_cluster.yml'
             agent_language:
               - 'crates/agent_language/**'
+              - 'crates/sdk_catalog/**'
+              - 'packages/sdk-mcp/scripts/kind-table.ts'
               - 'tooling/just/agent_language.just'
               - '.github/workflows/agent_language_check.yml'
             macrod_update:

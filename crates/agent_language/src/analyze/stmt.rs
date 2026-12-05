@@ -399,6 +399,12 @@ impl Analyzer<'_> {
             ExpressionKind::String(key) => Some(key.to_string_lossy()),
             _ => None,
         });
+        if let (Some(name), Some(index)) = (&literal_name, index)
+            && self.banned_key(name, index.span)
+        {
+            self.expr(value);
+            return;
+        }
         let name = property
             .map(|property| property.name.clone())
             .or(literal_name);
@@ -772,6 +778,9 @@ impl Analyzer<'_> {
                     match property {
                         BindingProperty::Single { name, init, .. } => {
                             named.push(name.name.clone());
+                            if self.banned_key(&name.name, name.span) {
+                                continue;
+                            }
                             let read = kind
                                 .as_ref()
                                 .and_then(|kind| self.read_member(source, kind, name));
@@ -795,6 +804,9 @@ impl Analyzer<'_> {
                                         span: key.span(),
                                     };
                                     named.push(ident.name.clone());
+                                    if self.banned_key(&ident.name, ident.span) {
+                                        continue;
+                                    }
                                     kind.as_ref()
                                         .and_then(|kind| self.read_member(source, kind, &ident))
                                 }
@@ -851,7 +863,15 @@ impl Analyzer<'_> {
                                 .collect();
                             self.join_positions(&remaining, rest.span).map(Kind::list)
                         }
-                        Some(_) | None => None,
+                        Some(other) => {
+                            let at = Expression {
+                                kind: ExpressionKind::Identifier(rest.clone()),
+                                span: rest.span,
+                            };
+                            self.spread_error(&at, other);
+                            None
+                        }
+                        None => None,
                     };
                     self.bind_name(rest, rest_kind, mutable, false);
                 }
