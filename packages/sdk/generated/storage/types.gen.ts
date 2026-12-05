@@ -19622,7 +19622,7 @@ export type PresentationRenderRequest = {
     /**
      * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
      */
-    slides?: Array<number> | null;
+    slides?: Array<SlideNumber> | null;
 };
 
 /**
@@ -21925,6 +21925,11 @@ export type SlackTimestamp = string;
  * Slack member identity (U or W prefix), including USLACKBOT.
  */
 export type SlackUserId = string;
+
+/**
+ * A 1-based slide number.
+ */
+export type SlideNumber = number;
 
 /**
  * How slide content follows a new slide size

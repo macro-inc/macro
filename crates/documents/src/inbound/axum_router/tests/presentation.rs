@@ -397,6 +397,17 @@ async fn render_refuses_a_slide_outside_the_deck() {
     .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [0] }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
 
 #[tokio::test]

@@ -5,6 +5,7 @@ import {
   editPresentationHandler,
   renderPresentationHandler,
 } from '@core/component/AI/component/tool/Presentation';
+import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import type { Component } from 'solid-js';
@@ -22,6 +23,12 @@ const renderContext = {
   grouped: false,
   followedBy: () => false,
 };
+
+// Renders are read as a signed-in account; the fixture stands one in.
+queryClient.setQueryData(authKeys.userInfo.queryKey, {
+  id: 'macro|viewer@example.com',
+  authenticated: true,
+});
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
