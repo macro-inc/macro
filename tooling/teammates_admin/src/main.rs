@@ -45,7 +45,7 @@ enum Command {
     /// Residential browser proxies leased by agent teammates.
     #[cfg(feature = "operator")]
     #[command(subcommand)]
-    Proxies(proxies::ProxyCommand),
+    Proxies(proxies::ProxyCommandLine),
     /// Firecracker hosts: register one, and its admission and overcommit.
     #[cfg(feature = "operator")]
     #[command(subcommand)]

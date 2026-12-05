@@ -1,6 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime`, `hosts` and
-//! `computers`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`
+//! and `proxies`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -25,11 +25,13 @@ use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use macro_service_urls::EmailServiceUrl;
 use sqlx::PgPool;
+use team_agents::domain::proxy_admin::ProxyAdmin;
 use teammates_control::domain::ControlPlane;
 use teammates_control::inbound::admin_router::{self, AdminRouterState, OperatorKey};
 use teammates_control::outbound::PgAdminAudit;
 use teammates_control::outbound::mail::EmailServiceMail;
 
+use crate::browser_proxies::BrowserProxies;
 use crate::computers::Operator;
 use crate::config::Config;
 
@@ -39,6 +41,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
     config: &Config,
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
+    proxies: Arc<BrowserProxies>,
     authorization_state: MacroAuthorizationState<Auth>,
 ) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
@@ -58,6 +61,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             )
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
             .with_computers(ComputerAdmin::new(operator.clone()))
+            .with_proxies(ProxyAdmin::new(proxies))
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,

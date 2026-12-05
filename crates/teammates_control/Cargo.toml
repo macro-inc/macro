@@ -14,6 +14,7 @@ inbound = [
   "dep:utoipa",
   "dep:zeroize",
   "hosted_runtimes/schema",
+  "team_agents/schema",
 ]
 # Each area's handler over its owning crate's admin service, the audit log,
 # and the `mail` area's client of email_service.
@@ -39,6 +40,7 @@ serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
+team_agents = { path = "../team_agents" }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

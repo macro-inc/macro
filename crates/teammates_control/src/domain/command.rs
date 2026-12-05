@@ -11,7 +11,7 @@ use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
-use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::domain::areas::proxies::{ProxyCommand, ProxyOutcome};
 
 /// One operator command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
@@ -33,7 +33,7 @@ pub enum AdminCommand {
     /// One computer.
     Computers(ComputerCommand),
     /// The browser proxy pool.
-    Proxies(ProxiesCommand),
+    Proxies(ProxyCommand),
     /// Agent mailboxes.
     Mail(MailCommand),
     /// Teammate provisioning.
@@ -54,7 +54,7 @@ pub enum AdminOutcome {
     /// A computers command's outcome.
     Computers(ComputerOutcome),
     /// A proxies command's outcome.
-    Proxies(ProxiesOutcome),
+    Proxies(ProxyOutcome),
     /// A mail command's outcome.
     Mail(MailOutcome),
     /// An agents command's outcome.

@@ -1,8 +1,8 @@
 //! `teammates_admin proxies`: import residential browser proxies, read the
-//! pool's counts, and serve the waiting line, through agent_harness_service's
-//! internal `/internal/browser-proxies` routes. The service encrypts the
-//! sign-ins with its own KMS grant, so the operator needs no AWS or database
-//! access: only the environment's internal API key.
+//! pool's counts, and serve the waiting line, as the control plane's
+//! `proxies` commands (`POST /internal/admin`). The harness encrypts the
+//! sign-ins with its own KMS grant, so the operator needs no AWS or
+//! database access: only the operator key.
 //!
 //! It prints counts only: never a proxy's host or sign-in, and never the
 //! list it reads.
@@ -11,19 +11,19 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use serde::Serialize;
 use team_agents::domain::browser_network::{ProxyCountry, ProxyScheme};
-use team_agents::inbound::browser_proxies_router::{DrainView, ImportView, StatusView};
+use team_agents::domain::proxy_admin::{ProxyCommand, ProxyCounts, ProxyLines, ProxyOutcome};
+use teammates_control::domain::{AdminCommand, AdminOutcome};
 use zeroize::Zeroizing;
 
-use crate::harness::Harness;
+use crate::control_plane::ControlPlane;
 
 /// How long one call may take: an import checks nothing, but writes the
 /// whole list and serves the line in one transaction.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, clap::Subcommand)]
-pub enum ProxyCommand {
+pub enum ProxyCommandLine {
     /// Add or update proxies from a provider's list: one
     /// `host:port:username:password` per line. A proxy already in the pool
     /// (by host, lowercased, and port) gets the list's sign-in, country and
@@ -51,67 +51,60 @@ pub enum ProxyCommand {
     Drain,
 }
 
-/// The import body: the list's lines, wiped when dropped.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ImportBody<'list> {
-    country: ProxyCountry,
-    scheme: ProxyScheme,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    expires: Option<NaiveDate>,
-    lines: Vec<&'list str>,
-}
-
-const ROUTES: &str = "/internal/browser-proxies";
-
 /// Run one `proxies` subcommand.
-pub async fn run(command: ProxyCommand) -> Result<(), rootcause::Report> {
-    let harness = Harness::new(REQUEST_TIMEOUT)?;
-    match command {
-        ProxyCommand::Import {
+pub async fn run(command: ProxyCommandLine) -> Result<(), rootcause::Report> {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
+    let command = match command {
+        ProxyCommandLine::Import {
             file,
             country,
             scheme,
             expires,
         } => {
             let list = Zeroizing::new(std::fs::read_to_string(&file)?);
-            let report: ImportView = harness
-                .post(
-                    &format!("{ROUTES}/import"),
-                    Some(&ImportBody {
-                        country,
-                        scheme,
-                        expires,
-                        lines: list.lines().collect(),
-                    }),
-                )
-                .await?;
-            println!(
-                "read {}: added {}, rotated {}, revived {}, unchanged {}; {} waiting agents served",
-                report.read,
-                report.added,
-                report.rotated,
-                report.revived,
-                report.unchanged,
-                report.assigned
-            );
+            ProxyCommand::Import {
+                country,
+                scheme,
+                expires,
+                lines: ProxyLines::new(list.lines().map(str::to_owned).collect()),
+            }
         }
-        ProxyCommand::Status => {
-            print_status(&harness.get(&format!("{ROUTES}/status")).await?);
+        ProxyCommandLine::Status => ProxyCommand::Status {},
+        ProxyCommandLine::Drain => ProxyCommand::Drain {},
+    };
+    match control_plane.run(&AdminCommand::Proxies(command)).await? {
+        AdminOutcome::Proxies(outcome) => {
+            println!("{}", line(&outcome));
+            Ok(())
         }
-        ProxyCommand::Drain => {
-            let drained: DrainView = harness
-                .post(&format!("{ROUTES}/drain"), None::<&()>)
-                .await?;
-            println!("{} waiting agents served", drained.assigned);
-            print_status(&drained.status);
-        }
+        other => Err(rootcause::report!(
+            "the harness answered another area's outcome: {other:?}"
+        )),
     }
-    Ok(())
 }
 
-fn print_status(counts: &StatusView) {
-    println!(
+/// What an outcome prints.
+fn line(outcome: &ProxyOutcome) -> String {
+    match outcome {
+        ProxyOutcome::Imported {
+            read,
+            added,
+            rotated,
+            revived,
+            unchanged,
+            assigned,
+        } => format!(
+            "read {read}: added {added}, rotated {rotated}, revived {revived}, unchanged {unchanged}; {assigned} waiting agents served"
+        ),
+        ProxyOutcome::Counts { counts } => counts_line(counts),
+        ProxyOutcome::Drained { assigned, counts } => {
+            format!("{assigned} waiting agents served; {}", counts_line(counts))
+        }
+    }
+}
+
+fn counts_line(counts: &ProxyCounts) -> String {
+    format!(
         "usable {} (leased {}, free {}), bad {}, lapsed {}, waiting {} ({} asking)",
         counts.usable,
         counts.leased,
@@ -120,5 +113,5 @@ fn print_status(counts: &StatusView) {
         counts.lapsed,
         counts.waiting,
         counts.waiting_asking
-    );
+    )
 }

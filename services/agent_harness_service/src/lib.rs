@@ -2423,6 +2423,7 @@ pub async fn run() -> anyhow::Result<()> {
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let proxy_admin = Arc::clone(&browser_proxies);
     let browser_network = browser_proxies::router(
         browser_proxies,
         entity_access.clone(),
@@ -2432,6 +2433,7 @@ pub async fn run() -> anyhow::Result<()> {
         &config,
         &pool,
         computer_operator.clone(),
+        proxy_admin,
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
     .await?;

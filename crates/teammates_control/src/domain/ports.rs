@@ -10,7 +10,7 @@ use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
-use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::domain::areas::proxies::{ProxyCommand, ProxyOutcome};
 use crate::domain::{Actor, AdminCommand, AdminError, AdminOutcome, AuditRecord};
 
 /// The `runtime` area.
@@ -54,8 +54,8 @@ pub trait ProxiesArea: Send + Sync + 'static {
     /// Run one proxies command.
     fn run(
         &self,
-        command: ProxiesCommand,
-    ) -> impl Future<Output = Result<ProxiesOutcome, AdminError>> + Send;
+        command: ProxyCommand,
+    ) -> impl Future<Output = Result<ProxyOutcome, AdminError>> + Send;
 }
 
 /// The `mail` area.

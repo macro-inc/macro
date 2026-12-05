@@ -9,7 +9,7 @@ use crate::domain::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
-use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::domain::areas::proxies::{ProxyCommand, ProxyOutcome};
 use crate::domain::{
     Actor, AdminAudit, AdminCommand, AdminCommands, AdminError, AdminOutcome, AgentsArea,
     AuditRecord, ComputersArea, HostsArea, ImagesArea, MailArea, ProxiesArea, RuntimeArea,
@@ -50,7 +50,7 @@ impl ComputersArea for Unbuilt {
 }
 
 impl ProxiesArea for Unbuilt {
-    async fn run(&self, _command: ProxiesCommand) -> Result<ProxiesOutcome, AdminError> {
+    async fn run(&self, _command: ProxyCommand) -> Result<ProxyOutcome, AdminError> {
         not_yet("proxies")
     }
 }
