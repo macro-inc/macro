@@ -42,4 +42,5 @@ Docs: `docs/architecture/firecracker-computers.md`,
 - Teammate Home Manager (`_home.nix`, `_macro-base/`, `home-*` units):
   `docs/architecture/teammate-home-manager.md`; verify `macro-box-home`.
 - Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.
-- Guest daemon: `macro.box.agent.guest.enable` (off, dark); verify `macro-box-guest`.
+- Guest daemon: `macro.box.agent.guest.enable` (off, dark), runs the runtime transaction
+  in Rust on the script's files and lock (keep both in step until the cut-over); verify `macro-box-guest`.
