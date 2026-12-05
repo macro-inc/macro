@@ -59,6 +59,7 @@ use macro_authorization::{
     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
     USER_API_KEY_HEADER,
 };
+use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use sha2::{Digest as _, Sha256};
 use std::convert::Infallible;
@@ -252,10 +253,14 @@ async fn principal<B: BotOwners>(
         }),
         // A Macro service reading a user's events as that user; the user's
         // own access applies, and their flag decides the limits as on any of
-        // their streams. It must name the user: a configured default
-        // identity never streams.
+        // their streams. Its standard user header must name the user it
+        // authenticated as: a configured default identity never streams.
         MacroAuthorization::Internal(_) if internal == InternalCallers::Admitted => {
-            if !headers.contains_key(INTERNAL_MACRO_USER_ID_HEADER) {
+            let named = headers
+                .get(INTERNAL_MACRO_USER_ID_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| MacroUserIdStr::parse_from_str(value).ok());
+            if named.as_ref() != Some(&user) {
                 return Err(StreamHandlerError(StreamError::Forbidden));
             }
             Ok(StreamPrincipal {
