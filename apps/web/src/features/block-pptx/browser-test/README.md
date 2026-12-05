@@ -36,7 +36,9 @@ just test-pptx-browser            # or: just test-pptx-browser pptx-ribbon --hea
 They cover rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, dragging and resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
-local changes, and read-only viewing. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+local changes, and read-only viewing. The real-world decks
+(`corpus/wild/`) are in Git LFS: run `git lfs pull` if they open as an invalid
+zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
@@ -63,4 +65,6 @@ engine crate or its web wrapper, the sync Worker or the collaboration package
 and nightly. Pull request CI doesn't run it: run `just test-pptx-browser`
 before merging a change to any of those. The job reuses the engine wasm and
 the Worker from its cache volume (`scripts/cached-wasm-build.sh`), so it
-compiles them only when their inputs changed.
+compiles them only when their inputs changed, and pulls only the `wild/` decks
+from LFS. A failing run keeps the failed tests' traces and screenshots as the
+`pptx-browser-test-results` artifact.
