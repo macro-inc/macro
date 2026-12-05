@@ -17,7 +17,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use config::Config;
+use config::{Config, PreviewDeployment};
 use macro_authorization::{
     InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
     MacroAuthorizationState, PgBotAuthorizationRepo, PgBotAuthorizer,
@@ -36,20 +36,22 @@ pub async fn build(
 ) -> Result<Router, rootcause::Report> {
     let app_url = macro_service_urls::AppServiceUrl::new()?;
     let control_url = macro_service_urls::PreviewGatewayUrl::new()?;
+    let (control_urls, loopback_hosts, local_ssh_fallback) = match config.preview_deployment {
+        PreviewDeployment::Gateway => (vec![control_url.parse_url()?], &[][..], false),
+        PreviewDeployment::LocalStack => (
+            vec![control_url.parse_url()?, app_url.parse_url()?],
+            &["localhost", "127.0.0.1"][..],
+            true,
+        ),
+    };
     let mut allowed_hosts = Vec::new();
-    let mut control_urls = vec![control_url.parse_url()?];
-    if matches!(config.environment, macro_env::Environment::Local) {
-        control_urls.push(app_url.parse_url()?);
-    }
     for url in control_urls {
         let host = url
             .host_str()
             .ok_or_else(|| rootcause::report!("preview control URL requires a host"))?;
         allowed_hosts.push(host.to_owned());
     }
-    if matches!(config.environment, macro_env::Environment::Local) {
-        allowed_hosts.extend(["localhost".to_owned(), "127.0.0.1".to_owned()]);
-    }
+    allowed_hosts.extend(loopback_hosts.iter().map(|host| (*host).to_owned()));
     let aws = macro_aws_config::get_macro_aws_config().await;
     let secrets =
         secretsmanager_client::SecretsManager::new(aws_sdk_secretsmanager::Client::new(&aws));
@@ -83,7 +85,7 @@ pub async fn build(
     let replica = macro_uuid::Uuid::now_v7();
     let service = PreviewService::new(
         Settings {
-            local_ssh_fallback: matches!(config.environment, macro_env::Environment::Local),
+            local_ssh_fallback,
             domain: config.preview_domain,
             https_port: config.preview_https_port,
             ssh_host: config.preview_ssh_host,

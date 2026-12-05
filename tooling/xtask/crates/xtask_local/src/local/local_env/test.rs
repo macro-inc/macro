@@ -708,6 +708,7 @@ fn the_preview_ssh_proxy_host_is_empty_without_a_published_tunnel() {
         .to_env();
     assert_eq!(env["PREVIEW_SSH_HOST"], "localhost");
     assert_eq!(env["PREVIEW_SSH_PROXY_HOST"], "");
+    assert_eq!(env["PREVIEW_DEPLOYMENT"], "local_stack");
 
     let env = LocalEnv::for_instance(
         Mode::Local,

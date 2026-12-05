@@ -54,8 +54,9 @@ forwards MCP paths unchanged and prepends `/cognition` for the cognition host;
 registered OAuth redirects and browser URLs are unchanged.
 
 `AppServiceUrl` supplies browser links and preview form origins. Preview control
-uses the host of `PreviewGatewayUrl`; local instances also accept their app and
-loopback hosts. Local instance generation supplies process-level
+uses the host of `PreviewGatewayUrl`; with `PREVIEW_DEPLOYMENT=local_stack`,
+which local instance generation sets, it also accepts the app and loopback
+hosts and offers agents the Docker-network SSH endpoint. Local instance generation supplies process-level
 `OVERRIDE_MCP_PUBLIC_URL`, `OVERRIDE_COGNITION_PUBLIC_URL`, and
 `OVERRIDE_APP_SERVICE_URL`. `PREVIEW_DOMAIN` and `PREVIEW_SSH_HOST` remain in
 Doppler because infrastructure generates them.
