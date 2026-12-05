@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { beginInteraction } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { openFolderIds } from '@components/app/split-layout/open-folders';
 import { toast } from '@core/component/Toast/Toast';
@@ -6,6 +7,7 @@ import { useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
+import type { Span } from '@macro-inc/observability';
 import { createFolderList, type FolderRow } from '@queries/storage/folder-list';
 import { createProject } from '@queries/storage/projects';
 import { Button, CommandMenuSearchInput, CommandMenuShell, Dialog } from '@ui';
@@ -65,6 +67,26 @@ const TREE_KEYS: Record<string, FolderTreeKey> = {
   Home: 'Home',
   End: 'End',
 };
+
+/**
+ * One picker write as an interaction trace: the click, the folder it creates
+ * and the move, findable by name.
+ */
+async function pickerOperation<T>(
+  name: string,
+  attributes: Record<string, string | number>,
+  operation: (span: Span) => Promise<T>
+): Promise<T> {
+  const interaction = beginInteraction(name, { attributes });
+  try {
+    return await interaction.span.run(() => operation(interaction.span));
+  } catch (error) {
+    interaction.span.error(error);
+    throw error;
+  } finally {
+    interaction.end();
+  }
+}
 
 /** The arrow a key press means: arrows, plus Ctrl+J and Ctrl+K. */
 function arrowKey(event: KeyboardEvent): FolderTreeKey | undefined {
@@ -164,45 +186,55 @@ export const BulkMoveToProjectView = (props: {
     if (row) setSearchKey(searchRowKey(row));
   };
 
-  const newFolder = async (name: string, parentId?: string) => {
-    const folderId = await createProject({
-      name,
-      parentId,
-      source: 'bulk_move',
-    });
-    if (!folderId) {
-      toast.failure(t('create.failedToCreateFolder'));
-      return undefined;
-    }
-    setCreated((list) => [
-      ...list,
-      {
-        id: folderId,
+  const newFolder = (parent: Span, name: string, parentId?: string) =>
+    parent.span('entity.create_folder', async (span) => {
+      span.setAttr('folder.parent', parentId ?? 'root');
+      const folderId = await createProject({
         name,
-        parentId: parentId ?? null,
-        userId: userId() ?? '',
-      },
-    ]);
-    return { id: folderId, name };
-  };
+        parentId,
+        source: 'bulk_move',
+      });
+      span.setAttr('create.outcome', folderId ? 'created' : 'failed');
+      if (!folderId) {
+        toast.failure(t('create.failedToCreateFolder'));
+        return undefined;
+      }
+      span.setAttr('folder.id', folderId);
+      setCreated((list) => [
+        ...list,
+        {
+          id: folderId,
+          name,
+          parentId: parentId ?? null,
+          userId: userId() ?? '',
+        },
+      ]);
+      return { id: folderId, name };
+    });
 
   const moveTo = async (target: MoveTarget) => {
     setIsPending(true);
     let moved = false;
     try {
-      const folder =
-        target.kind === 'folder'
-          ? { id: target.folder.id, name: target.folder.name }
-          : await newFolder(target.name);
-      if (!folder || dismissed) return;
-      const moving = entitiesToMove(
-        props.entities,
-        folder.id,
-        indexFolders(folders())
+      moved = await pickerOperation(
+        'entity.move_picker.move',
+        { 'move.source': 'bulk_move', 'move.target': target.kind },
+        async (span) => {
+          const folder =
+            target.kind === 'folder'
+              ? { id: target.folder.id, name: target.folder.name }
+              : await newFolder(span, target.name);
+          if (!folder || dismissed) return false;
+          const moving = entitiesToMove(
+            props.entities,
+            folder.id,
+            indexFolders(folders())
+          );
+          await span.run(() => moveEntities(moving, folder));
+          props.onMoved({ ...folder, count: moving.length });
+          return true;
+        }
       );
-      await moveEntities(moving, folder);
-      moved = true;
-      props.onMoved({ ...folder, count: moving.length });
     } catch (error) {
       console.error('Failed to move entities to folder:', error);
       props.onError?.(error);
@@ -238,11 +270,13 @@ export const BulkMoveToProjectView = (props: {
   const commitCreate = async (name: string) => {
     const parentKey = createIn();
     if (parentKey === undefined || dismissed) return;
-    const folder = await newFolder(
-      name,
-      parentKey === ROOT_KEY ? undefined : parentKey
+    const folder = await pickerOperation(
+      'entity.move_picker.create_folder',
+      { 'move.source': 'bulk_move' },
+      (span) =>
+        newFolder(span, name, parentKey === ROOT_KEY ? undefined : parentKey)
     );
-    if (!folder) return;
+    if (!folder || dismissed) return;
     setUserView(revealFolder(picker(), view(), folder.id));
     finishCreate();
     revealActive();
