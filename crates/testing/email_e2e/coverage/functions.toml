@@ -1261,6 +1261,16 @@ also = ["graphql EmailThreadFolderOutcome.effect"]
 "http GET /email/agent-mailbox/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/messages/{message_id}/reply" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /email/agent-mailbox/arrivals" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /email/agent-mailbox/caps" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http DELETE /email/agent-mailbox/queued/{queued_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http POST /email/agent-mailbox/webhooks/deadsimple" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http PUT /internal/agent-mailboxes/user/{user_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /internal/agent-mailboxes/user/{user_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /internal/agent-mailboxes/user/{user_id}/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /internal/agent-mailboxes/user/{user_id}/index" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
+"http GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 
 [F-198]  # Draft a reply to a thread's latest message with Macro, on a click or ahead of time
 outside = "the agent harness writes the reply text with a model; the stack runs neither"

@@ -15,6 +15,11 @@ and sorting. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [
 
 ## Gotchas
 
+- Enforce definition access in `service_impl/visibility.rs` for value reads
+  and writes: personal fields follow their owner, team fields require membership,
+  and database columns inherit row access. Clear-all is internal cleanup only.
+  Duplicate bulk targets intersect every supplied viewer's definition scope.
+
 - `get_property_values` reads explicit definition ids on one authorized
   entity; empty ids return nothing, never the whole catalog.
 - `outbound/src/record_merge.rs` moves a merged CRM record's values inside the

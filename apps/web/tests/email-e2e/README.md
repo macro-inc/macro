@@ -312,7 +312,7 @@ suites instead (the email composer, the calendar, event details, signatures,
 unavailable mentions) and in `packages/email-renderer`. `just
 apps/web/test-email-fixtures-browser` runs the ones that cover an email or
 calendar bug class; the recipe lists them. The CI job runs it beside this
-suite. `src/features/calendar/browser-test` mounts the calendar over scripted
+suite, each shard its share of every fixture suite (`--shard`). `src/features/calendar/browser-test` mounts the calendar over scripted
 `/calendar` routes and a scripted answer to Soup's `CalendarOccurrences`
 GraphQL read (`graphql-occurrences.ts`) until `calendar_service` is part of
 the stack.

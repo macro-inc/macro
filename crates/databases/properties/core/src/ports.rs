@@ -124,6 +124,13 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         user_id: &str,
     ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
 
+    /// Definitions by id, database-owned ones included. Missing ids are skipped;
+    /// authorization is the caller's. Does not load selectable options.
+    fn get_property_definitions(
+        &self,
+        property_definition_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<PropertyDefinition>, Self::Err>> + Send;
+
     /// Definitions by id with their options, database-owned ones included.
     /// Missing ids are skipped; authorization is the caller's.
     fn get_property_definitions_with_options(
