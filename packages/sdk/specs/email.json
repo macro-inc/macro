@@ -3136,6 +3136,16 @@
       "post": {
         "tags": ["crate::api::imap"],
         "operationId": "imap_discover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapDiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "",
@@ -7928,7 +7938,13 @@
       "ImapConnectRequest": {
         "type": "object",
         "description": "Public input never carries an owner identity or a credential binding.",
-        "required": ["requestId", "imap", "smtp", "confirmedHosts"],
+        "required": [
+          "requestId",
+          "emailAddress",
+          "imap",
+          "smtp",
+          "confirmedHosts"
+        ],
         "properties": {
           "confirmedHosts": {
             "type": "array",
@@ -7936,6 +7952,11 @@
               "type": "string"
             },
             "description": "Endpoints the user explicitly approved before credentials leave Macro."
+          },
+          "emailAddress": {
+            "type": "string",
+            "format": "email",
+            "description": "Mailbox address; a reconnect must repeat its link's address."
           },
           "imap": {
             "$ref": "#/components/schemas/Login",
@@ -8008,6 +8029,17 @@
         "type": "string",
         "description": "Provider offered using a catalog entry or a domain-only DNS hint.",
         "enum": ["none", "gmail", "outlook", "imap"]
+      },
+      "ImapDiscoverRequest": {
+        "type": "object",
+        "description": "Discovery for a typed address; it is never stored.",
+        "required": ["emailAddress"],
+        "properties": {
+          "emailAddress": {
+            "type": "string",
+            "format": "email"
+          }
+        }
       },
       "ImapSuggestion": {
         "type": "object",

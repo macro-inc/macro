@@ -14,6 +14,7 @@ struct State {
     attempt: Option<ImapConnectionAttempt>,
     payment_required: bool,
     verifies: u32,
+    verified: Vec<(String, String)>,
     promotions: u32,
     activations: u32,
     fail_next_promotion: bool,
@@ -48,6 +49,7 @@ impl ImapConnectionGateway for Fake {
     }
     async fn discover(
         &self,
+        _: &MacroUserIdStr<'_>,
         email: &Email<ArcCowStr<'_>>,
     ) -> Result<Discovery, ImapConnectionError> {
         self.0
@@ -58,9 +60,11 @@ impl ImapConnectionGateway for Fake {
         Ok(imap_engine::domain::discovery::manual())
     }
     async fn verify(&self, request: &VerifyRequest) -> Result<Verification, ImapConnectionError> {
-        assert_eq!(request.user_id, "macro|owner@example.com");
-        assert_eq!(request.email.0.as_ref(), "owner@example.com");
-        self.0.lock().unwrap().verifies += 1;
+        let mut state = self.0.lock().unwrap();
+        state.verifies += 1;
+        state
+            .verified
+            .push((request.user_id.clone(), request.email.0.as_ref().to_owned()));
         Ok(Verification {
             id: Uuid::from_u128(2),
             expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
@@ -82,7 +86,6 @@ impl ImapConnectionGateway for Fake {
             state.fail_next_promotion = false;
             return Err(Error::ConnectionUnavailable.into());
         }
-        assert_eq!(request.owner_user_id, "macro|owner@example.com");
         assert_eq!(request.verification_id, Uuid::from_u128(2));
         Ok(Binding {
             link_id: link,
@@ -106,18 +109,19 @@ impl ImapConnectionRepository for Fake {
     async fn preflight(
         &self,
         _: &MacroUserIdStr<'_>,
-        _: Option<Uuid>,
-    ) -> Result<(), ImapConnectionError> {
+        input: &ImapConnectRequest,
+    ) -> Result<EmailStr<'static>, ImapConnectionError> {
         if self.0.lock().unwrap().payment_required {
             return Err(ImapConnectionError::PaymentRequired);
         }
-        Ok(())
+        Ok(input.email_address.clone())
     }
     async fn reserve(
         &self,
         actor: &MacroUserIdStr<'_>,
         owner: &str,
         input: &ImapConnectRequest,
+        email: &EmailStr<'static>,
         verification: &Verification,
     ) -> Result<ImapConnectionAttempt, ImapConnectionError> {
         if self.0.lock().unwrap().payment_required {
@@ -127,7 +131,7 @@ impl ImapConnectionRepository for Fake {
             id: input.request_id,
             owner: MacroUserIdStr::try_from(actor.to_string()).unwrap(),
             credential_owner: owner.into(),
-            email: EmailStr(actor.email_part().into_owned()),
+            email: email.clone(),
             verification_id: verification.id,
             binding: Binding {
                 link_id: Uuid::from_u128(3),
@@ -211,6 +215,7 @@ fn request() -> ImapConnectRequest {
     ImapConnectRequest {
         request_id: Uuid::from_u128(1),
         link_id: None,
+        email_address: EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
         imap: login.clone(),
         smtp: login,
         confirmed_hosts: vec!["mail.example.com".into()],
@@ -291,8 +296,7 @@ async fn interrupted_promotion_recovers_the_same_verified_binding_and_completed_
     assert_eq!(state.activations, 1);
 }
 
-#[tokio::test]
-async fn live_discovery_uses_the_verified_actor_address() {
+fn enabled_service() -> (Fake, ImapConnectionService<Fake, Fake, Fake>) {
     let fake = Fake::default();
     fake.0.lock().unwrap().enabled = true;
     let service = ImapConnectionService {
@@ -300,44 +304,121 @@ async fn live_discovery_uses_the_verified_actor_address() {
         gateway: fake.clone(),
         enrollment: fake.clone(),
     };
-    let actor = MacroUserIdStr::try_from("macro|owner+tag@example.com").unwrap();
-    assert_eq!(actor.email_str(), "owner+tag@example.com");
-    service.discover(&actor).await.unwrap();
+    (fake, service)
+}
+
+#[tokio::test]
+async fn live_discovery_uses_the_typed_address() {
+    let (fake, service) = enabled_service();
+    let actor = MacroUserIdStr::try_from("macro|owner@example.com").unwrap();
+    service
+        .discover(
+            &actor,
+            &ImapDiscoverRequest {
+                email_address: EmailStr::try_from("Second+tag@Example.org".to_owned()).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
     assert_eq!(
         fake.0.lock().unwrap().discoveries,
-        ["owner+tag@example.com"]
+        ["Second+tag@Example.org"]
     );
 }
 
 #[tokio::test]
-async fn private_relay_policy_remains_enforced_with_validated_domain_parts() {
-    let fake = Fake::default();
-    fake.0.lock().unwrap().enabled = true;
-    let service = ImapConnectionService {
-        repository: fake.clone(),
-        gateway: fake.clone(),
-        enrollment: fake.clone(),
+async fn connect_verifies_and_reserves_the_typed_address_for_the_actor() {
+    let (fake, service) = enabled_service();
+    let actor = MacroUserIdStr::try_from("macro|owner@example.com").unwrap();
+    let input = ImapConnectRequest {
+        email_address: EmailStr::try_from("second@example.org".to_owned()).unwrap(),
+        ..request()
     };
+    assert_eq!(
+        service.connect(actor, "owner", input).await.unwrap(),
+        Uuid::from_u128(3)
+    );
+    let state = fake.0.lock().unwrap();
+    assert_eq!(
+        state.verified,
+        [(
+            "macro|owner@example.com".to_owned(),
+            "second@example.org".to_owned()
+        )]
+    );
+    assert_eq!(
+        state.attempt.as_ref().unwrap().email.0.as_ref(),
+        "second@example.org"
+    );
+}
+
+#[tokio::test]
+async fn a_retry_naming_another_address_is_refused_without_a_login() {
+    let (fake, service) = enabled_service();
+    let actor = MacroUserIdStr::try_from("macro|owner@example.com").unwrap();
+    fake.0.lock().unwrap().fail_next_promotion = true;
+    assert!(
+        service
+            .connect(actor.clone(), "owner", request())
+            .await
+            .is_err()
+    );
+    let retry = ImapConnectRequest {
+        email_address: EmailStr::try_from("other@example.org".to_owned()).unwrap(),
+        ..request()
+    };
+    assert!(matches!(
+        service.connect(actor, "owner", retry).await,
+        Err(ImapConnectionError::Changed)
+    ));
+    assert_eq!(fake.0.lock().unwrap().verifies, 1);
+}
+
+#[tokio::test]
+async fn a_private_relay_address_is_refused_but_a_private_relay_actor_may_connect_another() {
+    let (fake, service) = enabled_service();
     let domain = "PRIVATERELAY.APPLEID.COM";
-    let address = format!("owner@{domain}");
-    let actor = MacroUserIdStr::try_from(format!("macro|{address}")).unwrap();
+    let relay = EmailStr::try_from(format!("owner@{domain}")).unwrap();
+    let actor = MacroUserIdStr::try_from(format!("macro|owner@{domain}")).unwrap();
     assert!(matches!(
         service.suggestion(&actor).await.unwrap(),
         ImapConnectionOffer::None
     ));
     assert!(matches!(
-        service.discover(&actor).await,
-        Err(ImapConnectionError::AddressUnverified)
-    ));
-    assert!(matches!(
         service
-            .connect(actor.into_owned(), "owner", request())
+            .discover(
+                &actor,
+                &ImapDiscoverRequest {
+                    email_address: relay.clone()
+                }
+            )
             .await,
         Err(ImapConnectionError::AddressUnverified)
     ));
-    let state = fake.0.lock().unwrap();
-    assert!(state.discoveries.is_empty());
-    assert_eq!(state.verifies, 0);
+    let to_relay = ImapConnectRequest {
+        email_address: relay,
+        ..request()
+    };
+    assert!(matches!(
+        service.connect(actor.clone(), "owner", to_relay).await,
+        Err(ImapConnectionError::AddressUnverified)
+    ));
+    {
+        let state = fake.0.lock().unwrap();
+        assert!(state.discoveries.is_empty());
+        assert_eq!(state.verifies, 0);
+    }
+    service
+        .discover(
+            &actor,
+            &ImapDiscoverRequest {
+                email_address: EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    service.connect(actor, "owner", request()).await.unwrap();
+    assert_eq!(fake.0.lock().unwrap().verifies, 1);
 }
 
 #[tokio::test]
@@ -381,7 +462,13 @@ async fn recovery_yields_after_bounded_work_even_when_old_attempts_keep_failing(
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let attempt = fake
-        .reserve(&actor, "owner", &input, &verification)
+        .reserve(
+            &actor,
+            "owner",
+            &input,
+            &EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
+            &verification,
+        )
         .await
         .unwrap();
     {
@@ -412,9 +499,15 @@ async fn proven_invalid_promotion_is_abandoned_instead_of_poisoning_recovery() {
         id: Uuid::from_u128(2),
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
-    fake.reserve(&actor, "owner", &input, &verification)
-        .await
-        .unwrap();
+    fake.reserve(
+        &actor,
+        "owner",
+        &input,
+        &EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
+        &verification,
+    )
+    .await
+    .unwrap();
     fake.0.lock().unwrap().promotion_error = Some(Error::Invalid);
     let service = ImapConnectionService {
         repository: fake.clone(),
@@ -434,9 +527,15 @@ async fn unproven_auth_failure_defers_with_age_then_expires_at_the_cap() {
             id: Uuid::from_u128(2),
             expires_at: chrono::Utc::now() - chrono::Duration::minutes(1),
         };
-        fake.reserve(&actor, "owner", &request(), &verification)
-            .await
-            .unwrap();
+        fake.reserve(
+            &actor,
+            "owner",
+            &request(),
+            &EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
+            &verification,
+        )
+        .await
+        .unwrap();
         {
             let mut state = fake.0.lock().unwrap();
             state.recovery_age = Some(chrono::Duration::minutes(age));
@@ -471,7 +570,13 @@ async fn one_hundred_deferred_attempts_do_not_hide_a_healthy_promotion() {
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let attempt = fake
-        .reserve(&actor, "owner", &request(), &verification)
+        .reserve(
+            &actor,
+            "owner",
+            &request(),
+            &EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
+            &verification,
+        )
         .await
         .unwrap();
     {
@@ -521,7 +626,13 @@ async fn lease_contention_is_retryable_and_a_concurrent_completion_returns_its_r
             expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
         };
         let attempt = fake
-            .reserve(&actor, "owner", &request(), &verification)
+            .reserve(
+                &actor,
+                "owner",
+                &request(),
+                &EmailStr::try_from("owner@example.com".to_owned()).unwrap(),
+                &verification,
+            )
             .await
             .unwrap();
         {

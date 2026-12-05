@@ -58,6 +58,7 @@ import type {
   ImapConnectionErrorResponse,
   ImapConnectRequest,
   ImapConnectResponse,
+  ImapDiscoverRequest,
   ImapSuggestion,
   InitConflictResponse,
   InitErrorCodeResponse,
@@ -3580,11 +3581,14 @@ export const getImapDiscoverUrl = () => {
 };
 
 export const imapDiscover = async (
+  imapDiscoverRequest: ImapDiscoverRequest,
   options?: RequestInit
 ): Promise<imapDiscoverResponse> => {
   const res = await fetch(getImapDiscoverUrl(), {
     ...options,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(imapDiscoverRequest),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
