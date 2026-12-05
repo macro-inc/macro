@@ -456,6 +456,19 @@ encrypts the secret before calling it.
   the event (the users who can see it, as webhook workspaces) and only rows of
   those users can match, so a subscription never sees more than its user's
   webhooks would. A user who loses access stops receiving at the next event.
+- **Rollout.** The per-user PostHog flag `enable-mcp-events`
+  (`McpEventsRollout`, read by `outbound/flagged_mcp_events.rs`) gates
+  subscribing and every delivery, so turning a user off also stops their
+  existing subscriptions. Subscribe refuses an off or unreadable user with 403
+  `disabled` before anything is read, called or stored. Delivery checks the
+  row's user after loading it: off acknowledges the message without a POST
+  (`outcome = disabled`); unreadable sends nothing and retries on the webhook
+  schedule, so a PostHog outage shorter than about eight minutes loses no
+  event. Each process remembers a user's answer, failures included, for
+  30 s (`DECISION_LIFETIME`; one `/flags` call per user per 30 s at most,
+  concurrent asks sharing it, each bounded by the caller's PostHog timeout),
+  so a flag change takes effect within 30 s. A local stack has it on unless
+  PostHog sets the flag.
 - **Verification.** A new endpoint must echo a signed
   `{"type":"verification","challenge"}` within the call; a user's live
   subscription to the same URL counts as already verified. Failures map to

@@ -34,4 +34,6 @@ fields); read it before changing ingestion or delivery.
 - MCP Events subscriptions (`src/domain/mcp/`, README's "MCP Events
   subscriptions") match through the `mcp_event_subscription_event` index
   table; never match by scanning subscription rows. Filters stay exact (no
-  free text or patterns) so delivery is deterministic.
+  free text or patterns) so delivery is deterministic. `enable-mcp-events`
+  gates subscribing and every delivery (README's "Rollout"); a new MCP
+  Events path asks `McpEventsRollout` too, and treats unreadable as off.

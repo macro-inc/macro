@@ -1322,6 +1322,11 @@ async fn run_server() -> anyhow::Result<()> {
     // delivers, decrypting with the key id the ciphertext names.
     let mcp_subscription_repository =
         webhook::outbound::PgMcpSubscriptionRepository::new(db.clone());
+    // `enable-mcp-events` gates subscribing and every delivery, so turning a
+    // user off also stops their existing subscriptions. A local stack has it
+    // on unless PostHog sets it.
+    let mcp_events_rollout = webhook::outbound::FlaggedMcpEvents::new(flags.clone())
+        .with_on_without_flag(matches!(config.environment, Environment::Local));
     let mcp_subscription_state = webhook::inbound::mcp_router::McpSubscriptionRouterState::new(
         webhook::domain::mcp::service::McpEventSubscriptionServiceImpl::new(
             mcp_subscription_repository.clone(),
@@ -1331,6 +1336,7 @@ async fn run_server() -> anyhow::Result<()> {
                     redis: redis_client.clone(),
                 },
             }),
+            mcp_events_rollout.clone(),
         ),
         authorization_state.clone(),
     );
@@ -1343,6 +1349,7 @@ async fn run_server() -> anyhow::Result<()> {
                 )),
             ),
             webhook_http_client.clone(),
+            mcp_events_rollout,
         );
     let mcp_live_subscribers =
         webhook::domain::mcp::live_subscribers::McpLiveSubscribers::default();

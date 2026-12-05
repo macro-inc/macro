@@ -331,6 +331,7 @@ utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 webhook = { path = "../../crates/webhook", features = [
+  "flags",
   "inbound",
   "outbound",
   "worker",

@@ -24165,6 +24165,7 @@ dependencies = [
  "cursor_api_key",
  "documents",
  "entity_access",
+ "feature_flags",
  "futures",
  "genai_telemetry",
  "hex",

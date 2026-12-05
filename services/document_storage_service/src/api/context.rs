@@ -1022,6 +1022,7 @@ pub(crate) type DssMcpSubscriptionService =
         webhook::outbound::PgMcpSubscriptionRepository,
         ReqwestWebhookValidationClient,
         webhook::outbound::RateLimitedMcpVerifications<DssWebhookRateLimiter>,
+        webhook::outbound::FlaggedMcpEvents<PostHogFeatureFlags>,
     >;
 
 /// Type alias for the internal MCP Events subscription router state.

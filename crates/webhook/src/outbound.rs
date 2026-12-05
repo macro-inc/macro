@@ -33,6 +33,10 @@ pub use pg_repository::PgRepository;
 pub use rate_limited_mcp_verifications::RateLimitedMcpVerifications;
 #[cfg(feature = "outbound")]
 pub use sqs_queue::SqsWebhookQueue;
+#[cfg(feature = "flags")]
+pub mod flagged_mcp_events;
+#[cfg(feature = "flags")]
+pub use flagged_mcp_events::FlaggedMcpEvents;
 #[cfg(feature = "kms")]
 pub mod kms_mcp_secret_cipher;
 #[cfg(feature = "kms")]
