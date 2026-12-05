@@ -1,5 +1,6 @@
 import { Card } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
+import { Show } from 'solid-js';
 import { TableSkeleton } from '../../database/components/database-load-state';
 
 /** The records area of an embedded database, at the height it loads into. */
@@ -15,7 +16,10 @@ export function DatabaseGridSkeleton() {
  * An embedded database before its code loads, drawn like `DocumentDatabase`'s
  * card so the document does not move when it arrives.
  */
-export function DatabaseCardSkeleton(props: { name: string }) {
+export function DatabaseCardSkeleton(props: {
+  name: string;
+  collapsed?: boolean;
+}) {
   return (
     <Card
       variant="raised"
@@ -32,7 +36,9 @@ export function DatabaseCardSkeleton(props: { name: string }) {
           <Skeleton.Box class="h-7 w-16" />
           <Skeleton.Box class="h-7 w-20" />
         </div>
-        <DatabaseGridSkeleton />
+        <Show when={!props.collapsed}>
+          <DatabaseGridSkeleton />
+        </Show>
       </Skeleton.Root>
     </Card>
   );

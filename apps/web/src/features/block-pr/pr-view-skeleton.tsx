@@ -13,7 +13,7 @@ export function PrViewSkeleton() {
       delay={0}
       class="flex size-full min-h-0 flex-col overflow-hidden bg-panel"
     >
-      <span class="flex h-10 shrink-0 items-center justify-between gap-2 px-2 touch:hidden">
+      <span class="flex h-10 shrink-0 items-center justify-between gap-2 px-2">
         <Skeleton.Breadcrumb />
         <span class="flex items-center gap-2">
           <ViewSkeleton.Control control={2} />

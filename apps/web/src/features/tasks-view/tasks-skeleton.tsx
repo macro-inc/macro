@@ -17,7 +17,7 @@ export function GanttSkeleton(props: { label: string; rows?: number }) {
       <For each={rows()}>
         {(row) => (
           <span class="flex h-9 shrink-0 items-center border-b border-edge-muted">
-            <span class="flex w-60 shrink-0 items-center gap-2 px-3 touch:hidden">
+            <span class="flex w-60 shrink-0 items-center gap-2 px-3">
               <Skeleton.Box radius="sm" class="size-4" />
               <Skeleton.Line size="sm" width="3/5" />
             </span>
