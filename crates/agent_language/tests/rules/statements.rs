@@ -489,4 +489,17 @@ pub const GAPS: &[Case] = &[
         "const out = []; fill(out, task); await out[0].delete();",
         ErrorCode::Kind,
     ),
+    // rule: K-DESTRUCT: a `Raw` read binds only with `const`; numeric keys; data rests.
+    accept("K-DESTRUCT", "raw_into_a_const", "", "const { at } = { at: 1 }; const s = String(at); for (const { values } of [{ values: 1 }]) { const t = `${values}`; }", &[]),
+    refuse("K-DESTRUCT", "raw_into_a_let", "", "let { at } = { at: 1 };", ErrorCode::Raw),
+    refuse("K-DESTRUCT", "raw_into_a_loop_let", "", "for (let { at } of [{ at: 1 }]) { }", ErrorCode::Raw),
+    accept("K-DESTRUCT", "numeric_key_of_a_list", "", "const { 0: first } = tasks; await first.delete();", &["Task.delete"]),
+    accept("K-DESTRUCT", "rests_of_data", "", "const { a, ...others } = { a: 1, b: 2 }; const [x, ...more] = ids; const n = more.length;", &[]),
+    // rule: K-FOR: `for await` awaits each position of an array literal.
+    accept("K-FOR", "for_await_over_a_tuple_of_promises", "", "for await (const v of [task.name(), null]) { const s = String(v); }", &["Task.name"]),
+    refuse("K-FOR", "for_of_a_tuple_of_promises_does_not_await", "", "for (const p of [task.name(), null]) { const s = String(p); }", ErrorCode::NotData),
+    // rule: K-ASSIGN: compound writes keep kinds.
+    refuse("K-ASSIGN", "counting_a_pending_start_is_data", "", "let x = null; x += 1; const t = tasks[x];", ErrorCode::Key),
+    refuse("K-ASSIGN-M", "compound_write_into_a_list_of_handles", "", "tasks[0] += 1;", ErrorCode::Assign),
+    accept("K-FN", "array_default_with_elements_is_data", "function count(xs = [1]) { return xs.length; }", "const n = count(ids);", &[]),
 ];
