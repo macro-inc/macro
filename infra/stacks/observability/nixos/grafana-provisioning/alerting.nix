@@ -107,7 +107,7 @@ let
     makeRule: alert:
     let
       critical = builtins.toJSON alert.critical;
-      warning = builtins.toJSON alert.warning;
+      warning = builtins.toJSON (alert.warning or null);
       past = if alert.firesWhen == "above" then ">" else "<";
       within = if alert.firesWhen == "above" then "<=" else ">=";
       floor = lib.optionalString (alert ? floor) " && ${alert.floor}";
@@ -122,11 +122,12 @@ let
           else
             "is_number($B) && ${criticalBand}";
       })
-      (makeRule alert {
-        severity = "warning";
-        condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
-      })
-    ];
+    ]
+    # An entry without `warning` has only its critical rule.
+    ++ lib.optional (alert ? warning) (makeRule alert {
+      severity = "warning";
+      condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
+    });
   prodRules = lib.concatMap (
     row: lib.concatMap (prodRulePairWith prodRule) row.alerts
   ) prodAlerts.rows;
@@ -145,9 +146,9 @@ let
       for = "0s";
       # Every counter is published each minute, so no data means the worker
       # isn't publishing, or no samples for a percentile: nothing to judge.
-      # Checks with `noData = "Alerting"` fire on it, as critical: restarts,
-      # for a worker that stopped, and consumer lag, for a group MSK stopped
-      # reporting.
+      # Checks with `noData = "Alerting"` fire on it, as critical: the
+      # heartbeat, for a worker that stopped, and consumer lag, for a group
+      # MSK stopped reporting.
       noDataState = if severity == "critical" then check.noData or "OK" else "OK";
       execErrState = "Error";
       isPaused = false;
@@ -422,40 +423,66 @@ in
     # dd-4876245 read a log notification-service no longer writes
     # (datadog/logs.nix). The rest are shadows of retired Datadog monitors
     # (the rollout-era GraphQL soup capacity ones and the email backfill
-    # depth anomaly) and the link maintenance age's dropped warning.
+    # depth anomaly), dropped warning bands (link maintenance age, DSS 5xx and
+    # SES sends), and
+    # `rds-storage-utilization` for the four MacroDB instances, whose storage
+    # autoscales past the size the rule divided by (datadog/rds.nix).
     deleteRules =
       map
         (uid: {
           orgId = 1;
           inherit uid;
         })
-        [
-          "dd-1291772-critical"
-          "dd-1291772-warning"
-          "dd-1013923-critical"
-          "dd-1013923-warning"
-          "dd-4876245-critical"
-          "dd-4876245-warning"
-          # graphql-soup-db-connections
-          "dd-add1694e3413-crit"
-          "dd-add1694e3413-warn"
-          # graphql-soup-dss-cpu
-          "dd-f00cd0de5171-crit"
-          "dd-f00cd0de5171-warn"
-          # graphql-soup-dss-tasks
-          "dd-7b40471539a0-crit"
-          "dd-7b40471539a0-warn"
-          # graphql-soup-alb-bytes
-          "dd-8bcd81d22e0f-crit"
-          "dd-8bcd81d22e0f-warn"
-          # graphql-soup-alb-connections
-          "dd-9faf0b2728eb-crit"
-          "dd-9faf0b2728eb-warn"
-          # sqs-email-backfill-backlog-anomaly
-          "dd-72a2745db8c3-crit"
-          # sqs-link-maintenance-age's warning
-          "dd-966546e0837b-warn"
-        ];
+        (
+          [
+            "dd-1291772-critical"
+            "dd-1291772-warning"
+            "dd-1013923-critical"
+            "dd-1013923-warning"
+            "dd-4876245-critical"
+            "dd-4876245-warning"
+            # graphql-soup-db-connections
+            "dd-add1694e3413-crit"
+            "dd-add1694e3413-warn"
+            # graphql-soup-dss-cpu
+            "dd-f00cd0de5171-crit"
+            "dd-f00cd0de5171-warn"
+            # graphql-soup-dss-tasks
+            "dd-7b40471539a0-crit"
+            "dd-7b40471539a0-warn"
+            # graphql-soup-alb-bytes
+            "dd-8bcd81d22e0f-crit"
+            "dd-8bcd81d22e0f-warn"
+            # graphql-soup-alb-connections
+            "dd-9faf0b2728eb-crit"
+            "dd-9faf0b2728eb-warn"
+            # sqs-email-backfill-backlog-anomaly
+            "dd-72a2745db8c3-crit"
+            # sqs-link-maintenance-age's warning
+            "dd-966546e0837b-warn"
+            # graphql-soup-dss-5xx's and ses-high-email-sends' warnings
+            "dd-62f0debe358f-warn"
+            "dd-2ac9f2f73291-warn"
+          ]
+          ++ lib.concatMap
+            (
+              instance:
+              let
+                # datadog/default.nix's uid for a monitor's part.
+                key = builtins.substring 0 12 (builtins.hashString "sha256" "rds-storage-utilization/${instance}");
+              in
+              [
+                "dd-${key}-crit"
+                "dd-${key}-warn"
+              ]
+            )
+            [
+              "macro-db-prod"
+              "macro-db-prod-read-replica"
+              "macro-db-dev"
+              "macro-db-dev-read-replica"
+            ]
+        );
   };
   # The SLO rules, as a document of their own: they are nearly half a
   # megabyte, so the cluster keeps them out of the ConfigMap that holds the

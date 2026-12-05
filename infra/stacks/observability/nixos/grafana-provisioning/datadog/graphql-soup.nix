@@ -62,16 +62,17 @@ in
       duplicateDelivery = true;
       datadogId = 23404593;
       route = "page";
-      name = "[PROD] GraphQL soup: cloud-storage-service target group 5xx";
+      name = "[PROD] GraphQL soup: cloud-storage-service target group 5xx rate";
       environment = "prod";
       service = "cloud-storage-service";
-      inputs = [
+      inputs = map (
+        { id, metricName }:
         {
-          id = "errors";
+          inherit id;
           reducer = "sum";
           query = q.cloudwatch {
             namespace = "AWS/ApplicationELB";
-            metricName = "HTTPCode_Target_5XX_Count";
+            inherit metricName;
             dimensions = {
               LoadBalancer = [ "app/prod-gateway-alb/8e99d35bdc70b1c9" ];
               TargetGroup = [ "targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50" ];
@@ -79,13 +80,23 @@ in
             statistic = "Sum";
           };
         }
+      ) [
+        {
+          id = "errors";
+          metricName = "HTTPCode_Target_5XX_Count";
+        }
+        {
+          id = "requests";
+          metricName = "RequestCount";
+        }
       ];
+      value = "$errors / ($requests + 1000)";
       window = 900;
       comparator = ">";
-      critical = 25;
-      warning = 10;
-      translation = "The target group's 5xx count on prod-gateway-alb, its only load balancer, summed over 15 minutes. No 5xx means no datapoints, which is OK.";
-      comparison = "Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: each of Datadog's 129 warning or critical episodes overlaps a Grafana one, which starts a median minute earlier and ends a minute later, 106 of them within 5 minutes at both ends; 115 of Grafana's 118 overlap a Datadog one, and the other 3 lasted 1 to 2 minutes. Same state (OK, warning, critical) in 98.3% of minutes. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.";
+      critical = 0.005;
+      resolve.critical = 0.004;
+      translation = "The target group's 5xx responses as a share of its requests on prod-gateway-alb, its only load balancer, over 15 minutes, with 1,000 added to the requests as Datadog's query does, so a quiet window needs more errors to cross 0.5%. No 5xx means no datapoints, which sums to 0.";
+      comparison = "Not compared since the monitor became a rate on 2026-12-05. As a count (> 25, warning > 10), replay 2026-11-13 05:00 to 11-28 00:00 UTC: 115 of Grafana's 118 episodes overlapped Datadog's 129, same state in 98.3% of minutes.";
     }
     (
       service
