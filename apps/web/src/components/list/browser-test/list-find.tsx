@@ -14,7 +14,7 @@ import {
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal, on } from 'solid-js';
 import { render } from 'solid-js/web';
 import type { VirtualizerHandle } from 'virtua/solid';
 
@@ -68,9 +68,16 @@ type FindRequest = {
 const counters = {
   listPages: 0,
   gapPages: 0,
+  /** Far-row loads running at once, and the most there ever were. */
+  gapLoads: 0,
+  gapLoadsMax: 0,
   listRefreshes: 0,
   findRequests: [] as FindRequest[],
   highlightLatency: [] as number[],
+  /** The active match after every change, with when it changed. */
+  active: [] as { index: number; at: number }[],
+  /** When each page of matches landed. */
+  pageAt: [] as number[],
   focusLatency: [] as number[],
 };
 
@@ -107,16 +114,30 @@ const loadThrough = async (
   onProgress: (rows: number) => void
 ) => {
   const target = Number(hit.key.slice(1));
-  while (loadedFromSource() <= target) {
-    if (signal.aborted) return;
-    counters.gapPages += 1;
-    await respond(signal).catch(() => undefined);
-    if (signal.aborted) return;
-    setRows((current) => [
-      ...current,
-      ...rowsFrom(current.length - inserted, GAP_PAGE),
-    ]);
-    onProgress(loadedFromSource());
+  counters.gapLoads += 1;
+  counters.gapLoadsMax = Math.max(counters.gapLoadsMax, counters.gapLoads);
+  // A load stops running the moment it is cancelled.
+  let running = true;
+  const stop = () => {
+    if (!running) return;
+    running = false;
+    counters.gapLoads -= 1;
+  };
+  signal.addEventListener('abort', stop);
+  try {
+    while (loadedFromSource() <= target) {
+      if (signal.aborted) return;
+      counters.gapPages += 1;
+      await respond(signal).catch(() => undefined);
+      if (signal.aborted) return;
+      setRows((current) => [
+        ...current,
+        ...rowsFrom(current.length - inserted, GAP_PAGE),
+      ]);
+      onProgress(loadedFromSource());
+    }
+  } finally {
+    stop();
   }
 };
 
@@ -154,6 +175,7 @@ function createPager(term: string): ListFindPager {
         }
       }
       request.completed = true;
+      counters.pageAt.push(performance.now());
       state = {
         cursor: index,
         snapshot: {
@@ -208,6 +230,11 @@ function Fixture() {
     fallbackFocus: () => grid?.focus(),
   });
   useListFindHotkeys({ scopeId, find });
+  createEffect(
+    on(find.activeIndex, (index) =>
+      counters.active.push({ index, at: performance.now() })
+    )
+  );
 
   Object.assign(window, {
     __find: {

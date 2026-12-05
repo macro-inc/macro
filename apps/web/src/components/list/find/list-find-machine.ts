@@ -187,8 +187,6 @@ export type FindJumpState =
       readonly t: 'extending';
       /** How many matches there were when Enter passed the last one. */
       readonly from: number;
-      /** Steps taken past the last match while waiting: 1 for the first. */
-      readonly steps: number;
       readonly pages: number;
     };
 
@@ -213,7 +211,7 @@ const onJumpOrExtend = (
   }
   if (event.t === 'extend') {
     return {
-      state: { t: 'extending', from: event.from, steps: 1, pages: 0 },
+      state: { t: 'extending', from: event.from, pages: 0 },
     };
   }
   return undefined;
@@ -238,11 +236,9 @@ export const FIND_JUMP_MACHINE: MachineDef<FindJumpState, FindJumpEvent> = {
   },
   extending: {
     on: (state, event) => {
-      // More steps while waiting for the same page count up, so none is
-      // lost when the page lands.
-      if (event.t === 'extend' && event.from === state.from) {
-        return { state: { ...state, steps: state.steps + 1 } };
-      }
+      // At most one step waits for the next page: more steps while it loads
+      // (a held Enter's repeats) are dropped, so its arrival moves one match.
+      if (event.t === 'extend' && event.from === state.from) return undefined;
       if (event.t === 'paged') {
         const next = nextPage(state);
         return { state: next ?? { t: 'idle' } };

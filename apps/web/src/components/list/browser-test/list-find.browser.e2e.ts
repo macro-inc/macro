@@ -20,9 +20,13 @@ type FindRequest = {
 type Counters = {
   listPages: number;
   gapPages: number;
+  gapLoads: number;
+  gapLoadsMax: number;
   listRefreshes: number;
   findRequests: FindRequest[];
   highlightLatency: number[];
+  active: { index: number; at: number }[];
+  pageAt: number[];
   focusLatency: number[];
 };
 
@@ -134,10 +138,7 @@ test('S3 fast typing reads only the last term', async ({ page }) => {
   await open(page);
   await openFind(page);
   const started = Date.now();
-  for (const key of 'row 1234') {
-    await page.keyboard.type(key);
-    await page.waitForTimeout(75);
-  }
+  await page.keyboard.type('row 1234', { delay: 75 });
   const typedMs = Date.now() - started;
   await page.waitForTimeout(500);
   const result = await counters(page);
@@ -221,6 +222,51 @@ test('S6 stepping through 500 matches reads a page per hundred, ahead of the ste
   expect(Math.max(...waits)).toBeLessThanOrEqual(300);
 });
 
+test('holding Enter never runs ahead of the pages', async ({ page }) => {
+  // Pages of matches take 300 ms; repeats come every 25 ms, as a held key's
+  // do, from the first match to well past the first page's 100.
+  await open(page, '?latency=300');
+  await openFind(page);
+  await typeTerm(page, 'delta');
+  await expect(count(page)).toHaveText('100+ matches', { timeout: 5000 });
+  for (let repeat = 0; repeat < 160; repeat += 1) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(25);
+  }
+  const releasedAt = await page.evaluate(() => performance.now());
+  await page.waitForTimeout(1500);
+  const result = await counters(page);
+  // The active match after each move: a recount that lands on the same
+  // match (rows appending under it) is no move.
+  const steps = result.active
+    .filter((entry) => entry.index > 0)
+    .filter((entry, i, all) => i === 0 || entry.index !== all[i - 1]?.index);
+  const jumps = steps.slice(1).map((entry, i) => ({
+    by: entry.index - (steps[i]?.index ?? 0),
+    at: entry.at,
+  }));
+  const afterRelease = jumps.filter((jump) => jump.at > releasedAt);
+  metric('hold-enter', {
+    repeats: 160,
+    reached: steps.at(-1)?.index,
+    largest_jump: Math.max(...jumps.map((jump) => jump.by)),
+    moves_after_release: afterRelease.length,
+    far_loads_at_once: result.gapLoadsMax,
+    waited_at_page_boundary_ms: Math.round(
+      (steps.find((entry) => entry.index === 101)?.at ?? 0) -
+        (steps.find((entry) => entry.index === 100)?.at ?? 0)
+    ),
+    page_requests: result.findRequests.filter((r) => r.completed).length,
+  });
+  // Every move is one match on, or the wrap back to the first; a page that
+  // lands moves one match, and after release at most the one waiting step.
+  expect(jumps.every((jump) => jump.by === 1 || jump.by < 0)).toBe(true);
+  expect(afterRelease.every((jump) => jump.by === 1)).toBe(true);
+  expect(afterRelease.length).toBeLessThanOrEqual(1);
+  // Only the latest target's far-row load runs.
+  expect(result.gapLoadsMax).toBe(1);
+});
+
 test('S7 stepping back from the first match wraps to the last known one', async ({
   page,
 }) => {
@@ -295,13 +341,14 @@ test('S9 paging to the end makes the count exact and reads nothing more', async 
   await expect(count(page)).toHaveText('100+ matches');
   for (let step = 1; step <= 143; step += 1) {
     await page.keyboard.press('Enter');
+    await expect(count(page)).toHaveText(new RegExp(`^${step} of `));
   }
   await expect(count(page)).toHaveText('143 of 143');
   const requests = (await counters(page)).findRequests.length;
-  for (let step = 0; step < 10; step += 1) {
+  for (let step = 1; step <= 10; step += 1) {
     await page.keyboard.press('Enter');
+    await expect(count(page)).toHaveText(new RegExp(`^${step} of `));
   }
-  await expect(count(page)).toHaveText('10 of 143');
   const result = await counters(page);
   metric('S9', { requests, after_more_steps: result.findRequests.length });
   expect(result.findRequests.length).toBe(requests);

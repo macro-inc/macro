@@ -326,20 +326,24 @@ export function createListFindController<TRow>(
     readMachine.dispatch({ t: 'more' });
   };
 
-  // The list's gap pages toward a far match. A later jump while they load
-  // waits for them rather than starting over: the rows they bring stay, and
-  // only Escape (or a new term) stops them.
-  let through: { promise: Promise<void>; abort: AbortController } | undefined;
+  // The list's gap pages toward a far match. Only the latest jump's load
+  // runs: a jump to another match (rapid stepping) cancels the one before,
+  // keeping the rows it already brought.
+  let through:
+    | { hit: ListFindHit; promise: Promise<void>; abort: AbortController }
+    | undefined;
   const loadThrough = async (
     load: NonNullable<ListFindPaging['loadThrough']>,
     hit: ListFindHit
   ) => {
-    if (through) {
+    if (through?.hit.key === hit.key) {
       await through.promise;
       return;
     }
+    through?.abort.abort();
     const abort = new AbortController();
     const run = {
+      hit,
       abort,
       promise: load(hit, abort.signal, (rows) => {
         if (!abort.signal.aborted) setThroughRows(rows);
@@ -354,6 +358,13 @@ export function createListFindController<TRow>(
         setThroughRows(undefined);
       }
     }
+  };
+  // A jump that ends before its load does (a newer jump, a cancel) stops it.
+  const cancelLoadThrough = (hit: ListFindHit) => {
+    if (through?.hit.key !== hit.key) return;
+    through.abort.abort();
+    through = undefined;
+    setThroughRows(undefined);
   };
   const stopLoadingThrough = () => {
     through?.abort.abort();
@@ -376,6 +387,7 @@ export function createListFindController<TRow>(
         let loading = false;
         onCleanup(() => {
           live = false;
+          cancelLoadThrough(state.hit);
           span.end();
         });
 
@@ -427,11 +439,7 @@ export function createListFindController<TRow>(
         createEffect(() => {
           const found = matches();
           if (found.length > state.from) {
-            const target = Math.min(
-              state.from + state.steps - 1,
-              found.length - 1
-            );
-            untrack(() => jumpTo(target));
+            untrack(() => jumpTo(state.from));
             return;
           }
           const read = readMachine.state();
