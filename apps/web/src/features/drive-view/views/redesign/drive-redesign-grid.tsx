@@ -1,4 +1,5 @@
 import { createListController } from '@app/components/list';
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import {
   createFolderDropTargets,
   resolveEntityActionViewContext,
@@ -44,10 +45,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import {
-  DriveContentSkeleton,
-  DriveRedesignEmptyState,
-} from '../../components/redesign/drive-empty-state';
+import { DriveRedesignEmptyState } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
 import {
   DriveSectionLoadMore,
@@ -68,7 +66,7 @@ import {
   partitionFoldersAndFiles,
 } from '../../core/drive-items';
 import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
-import { gridNextIndex } from '../../core/drive-view-mode';
+import { type GridBand, gridBandsNextIndex } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { createDriveBrowseState } from '../../primitives/drive-browse-state';
 import {
@@ -558,6 +556,37 @@ function FileGridCard(props: {
   );
 }
 
+/** Loading placeholders at the file cards' size, in the Files band's columns. */
+function FileCardsSkeleton() {
+  return (
+    <ListSkeleton.Root
+      label={t('drive.loadingMore')}
+      class="flex size-full min-h-0 flex-col p-4"
+    >
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
+        <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
+          {() => (
+            <ComposerSurface
+              as="div"
+              class="flex flex-col overflow-hidden rounded-xl"
+            >
+              <div class="skeleton-shimmer h-22 w-full bg-skeleton" />
+              <div class="flex flex-col gap-1 px-3 py-2.5">
+                <div class="h-9 pt-0.75">
+                  <ListSkeleton.Bar class="h-3 w-3/4" />
+                </div>
+                <div class="flex h-4.5 items-center">
+                  <ListSkeleton.Bar class="w-1/2" />
+                </div>
+              </div>
+            </ComposerSurface>
+          )}
+        </For>
+      </div>
+    </ListSkeleton.Root>
+  );
+}
+
 export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
   const { inlineEdit, host, shareProvenance, registerSelection } =
@@ -628,17 +657,16 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     return [...splitBands().folders, ...splitBands().files];
   });
 
-  // Columns of the grid that holds the focused card, as laid out, so Up and
+  // Each card grid as laid out, in the order `visualRows` follows, so Up and
   // Down land on the card directly above or below at every width.
-  const focusedGridColumns = () => {
-    const id = focusedId();
-    if (!id) return 1;
-    const grid = containerRef()
-      ?.querySelector(`[data-drive-card-id="${CSS.escape(id)}"]`)
-      ?.closest('[data-drive-card-grid]');
-    if (!grid) return 1;
-    return getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-  };
+  const layoutBands = (): GridBand[] =>
+    Array.from(
+      containerRef()?.querySelectorAll('[data-drive-card-grid]') ?? [],
+      (grid) => ({
+        count: grid.querySelectorAll('[data-drive-card-id]').length,
+        columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      })
+    );
 
   onCleanup(
     registerSelection({
@@ -841,12 +869,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     if (moveDir) {
       event.preventDefault();
       browse.setKeyboardNav(true);
-      const nextIndex = gridNextIndex(
-        idx,
-        list.length,
-        focusedGridColumns(),
-        moveDir
-      );
+      const nextIndex = gridBandsNextIndex(idx, layoutBands(), moveDir);
       const target = list[nextIndex];
       if (target) {
         browse.focus(target.id);
@@ -905,7 +928,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
               visualRows().length === 0
             }
           >
-            <DriveContentSkeleton mode="grid" />
+            <FileCardsSkeleton />
           </Match>
           <Match when={visualRows().length === 0 && !isCreatingInlineHere()}>
             <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
