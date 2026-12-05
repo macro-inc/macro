@@ -515,4 +515,77 @@ mod principals {
         let (anonymous, _, _) = open(&[]).await;
         assert_eq!(anonymous, StatusCode::UNAUTHORIZED);
     }
+
+    /// A `POST` selects the stream from its body, so filter ids stay out of
+    /// the URL, and is the one route an internal credential may hold, as its
+    /// acting user.
+    #[tokio::test]
+    async fn a_post_body_selects_the_stream_and_admits_an_internal_caller() {
+        let streams = Streams::default();
+        let router: Router = event_stream_router(EventStreamRouterState::new(
+            streams.clone(),
+            Owners,
+            MacroAuthorizationState::new(Arc::new(Auth)),
+        ));
+        let request = Request::builder()
+            .method("POST")
+            .uri("/events/stream")
+            .header(INTERNAL_API_KEY_HEADER, "internal")
+            .header(INTERNAL_MACRO_USER_ID_HEADER, USER)
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::json!({"scope": "user", "filters": [{"events": ["agent_trigger.new"]}]})
+                    .to_string(),
+            ))
+            .unwrap();
+
+        let response = router.oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let principal = streams.opened.lock().unwrap().first().cloned().unwrap();
+        assert_eq!(
+            principal.kind,
+            PrincipalKind::User {
+                user: macro_user_id::user_id::MacroUserIdStr::parse_from_str(USER)
+                    .unwrap()
+                    .into_owned(),
+                api_key: false,
+            }
+        );
+        assert_eq!(principal.credential_id, "internal");
+    }
+
+    /// An internal caller must name, in the standard header, the user it
+    /// authenticated as: a service's configured default identity never opens
+    /// a stream.
+    #[tokio::test]
+    async fn a_post_from_an_internal_caller_not_naming_its_user_is_refused() {
+        for named in [None, Some("macro|someone-else@example.com")] {
+            let streams = Streams::default();
+            let router: Router = event_stream_router(EventStreamRouterState::new(
+                streams.clone(),
+                Owners,
+                MacroAuthorizationState::new(Arc::new(Auth)),
+            ));
+            let mut request = Request::builder()
+                .method("POST")
+                .uri("/events/stream")
+                .header(INTERNAL_API_KEY_HEADER, "internal")
+                .header("content-type", "application/json");
+            if let Some(named) = named {
+                request = request.header(INTERNAL_MACRO_USER_ID_HEADER, named);
+            }
+            let request = request
+                .body(Body::from(
+                    serde_json::json!({"scope": "user", "filters": [{"events": ["agent_trigger.new"]}]})
+                        .to_string(),
+                ))
+                .unwrap();
+
+            let response = router.oneshot(request).await.unwrap();
+
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{named:?}");
+            assert!(streams.opened.lock().unwrap().is_empty());
+        }
+    }
 }

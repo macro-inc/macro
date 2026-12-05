@@ -547,7 +547,8 @@ encrypts the secret before calling it.
   30 s (`DECISION_LIFETIME`; one `/flags` call per user per 30 s at most,
   concurrent asks sharing it, each bounded by the caller's PostHog timeout),
   so a flag change takes effect within 30 s. A local stack has it on unless
-  PostHog sets the flag.
+  PostHog sets the flag. The public MCP server reads the same flag the same
+  way to decide whether to offer MCP Events at all.
 - **Verification.** A new endpoint must echo a signed
   `{"type":"verification","challenge"}` within the call; a user's live
   subscription to the same URL counts as already verified. Failures map to
@@ -588,6 +589,14 @@ encrypts the secret before calling it.
 - **Secret.** The client supplies the `whsec_` secret. The MCP server
   encrypts it with its KMS key (purpose `mcp-event-subscription-secret`,
   bound to the user); this service only decrypts it, per delivery.
+- **Stream mode.** `events/stream` stores nothing here: the MCP server reads
+  the live event stream (`event_stream`'s `POST /events/stream`, scope
+  `user`, the filter in the body so its ids stay out of access logs) as the
+  subscriber, with the internal key and the user as acting user (only the
+  `POST` admits an internal credential), one connection per `stream_groups`
+  entry, and
+  matches each event against the filter itself, so access is the stream's
+  per-event check.
 - **Internal calls.** `inbound/mcp_router.rs`, nested under `/internal` in
   `document_storage_service`: `PUT /mcp/event_subscriptions` and
   `POST /mcp/event_subscriptions/unsubscribe`, internal key plus acting user.

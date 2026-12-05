@@ -286,15 +286,9 @@ impl GithubClaims for Unconfigured {
     }
 }
 
-/// A [`PreviewFlag`] no user has.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoPreview;
-
-impl PreviewFlag for NoPreview {
-    async fn enabled_for(&self, _user: &MacroUserIdStr<'static>) -> bool {
-        false
-    }
-}
+// The [`PreviewFlag`] no user has lives with the management service, which
+// builds without ingestion.
+use crate::domain::service::NoPreview;
 
 impl<A, R, Q> WebhookEventIngestionServiceImpl<A, R, Q> {
     /// Create a webhook event ingestion service with no preview access and

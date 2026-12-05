@@ -35,6 +35,7 @@ webhook lifecycle event types and the live SSE stream live in
 - MCP Events subscriptions (`src/domain/mcp/`, README's "MCP Events
   subscriptions") match through the `mcp_event_subscription_event` index
   table; never match by scanning subscription rows. They offer only
-  `MCP_EVENT_NAMES` (stable catalog events). `enable-mcp-events` gates
+  `MCP_EVENT_NAMES` (stable catalog events), each with its sentence in
+  `src/domain/mcp/catalog.rs` (a test fails without one). `enable-mcp-events` gates
   subscribing and every delivery (README's "Rollout"); a new MCP Events path
   asks `McpEventsRollout` too, and treats unreadable as off.

@@ -43,3 +43,6 @@ ship `Preview`. Access-changing events return an `Invalidation`
 - Link-share viewers are never in an audience; a bot listens as its acting
   user. A transient lookup failure is retried, then closes the streams it may
   reach as `lagged`; a missing entity or permanent error admits nobody.
+- Internal credentials are refused except on `POST /events/stream`, which
+  streams as the user `x-internal-macro-user-id` names (never a default
+  identity) for the MCP server's MCP Events stream mode.
