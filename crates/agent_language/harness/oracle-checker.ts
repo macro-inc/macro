@@ -28,7 +28,12 @@ const explanationOrder: Explanation[] = [
   "narrowing",
 ];
 
-export type SiteStatus = "agree" | "over-report" | "mismatch";
+/**
+ * `unresolved`: the checker named no key because TypeScript could not resolve
+ * the receiver (typically after an upstream type error). No checker key can be
+ * missing from Rust's set, so it cannot show a soundness failure.
+ */
+export type SiteStatus = "agree" | "over-report" | "mismatch" | "unresolved";
 
 export interface SiteContext {
   /** Table receivers at the site whose member the checker could not resolve. */
@@ -55,6 +60,11 @@ export interface SiteComparison extends SiteClassification {
   checker: string[];
   /** Why the checker resolved the site only partially, if it did. */
   reason?: string;
+  /**
+   * No single member access starts at the reported location: the Rust site
+   * itself is misplaced. Counted apart from `unresolved`, and fails the run.
+   */
+  unlocated?: true;
   declarations: string[];
 }
 
@@ -111,6 +121,9 @@ export function classifySite(
   parents: ReadonlyMap<string, string>,
   context: SiteContext = {},
 ): SiteClassification {
+  if (!checker.length && rust.length) {
+    return { status: "unresolved", extra: [], missing: [] };
+  }
   const rustSet = new Set(rust);
   const checkerSet = new Set(checker);
   const missing = sorted(checker.filter((key) => !rustSet.has(key)));
@@ -166,6 +179,17 @@ const options: ts.CompilerOptions = {
 
 function constituents(type: ts.Type): ts.Type[] {
   return type.isUnion() ? type.types.flatMap(constituents) : [type];
+}
+
+/**
+ * An intersection's members. A receiver typed `A<X> & A<Y>` maps to the table
+ * receivers its members map to; mapping goes by class symbol, so type
+ * arguments are ignored.
+ */
+function intersectionMembers(type: ts.Type): ts.Type[] {
+  return type.isIntersection()
+    ? type.types.flatMap(intersectionMembers)
+    : [type];
 }
 
 function useful(type: ts.Type): boolean {
@@ -386,6 +410,9 @@ export class CheckerOracle {
     }
 
     const namesForType = (type: ts.Type): string[] => {
+      if (type.isIntersection()) {
+        return sorted(intersectionMembers(type).flatMap(namesForType));
+      }
       const symbol = type.getSymbol();
       if (!symbol) return [];
       const names: string[] = [];
@@ -526,6 +553,7 @@ export class CheckerOracle {
           rust,
           checker: [],
           ...classifySite(rust, [], this.parents),
+          unlocated: true,
           reason:
             `Location identifies ${matching.length} SDK member accesses; use the member identifier's start`,
           declarations: [],
@@ -597,9 +625,12 @@ export class CheckerOracle {
           !(constituent.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) &&
           !receivers.some((receiver) => {
             const mapped = receiverTypes.get(receiver);
-            return mapped && (mapped === constituent ||
-              (mapped.getSymbol() !== undefined &&
-                mapped.getSymbol() === constituent.getSymbol()));
+            return mapped &&
+              intersectionMembers(constituent).some((member) =>
+                mapped === member ||
+                (mapped.getSymbol() !== undefined &&
+                  mapped.getSymbol() === member.getSymbol())
+              );
           })
         ) {
           missing.push(
@@ -607,8 +638,10 @@ export class CheckerOracle {
               checker.typeToString(constituent)
             }`,
           );
-          const name = constituent.getSymbol()?.name;
-          if (name) unresolved.push(name);
+          for (const member of intersectionMembers(constituent)) {
+            const name = member.getSymbol()?.name;
+            if (name) unresolved.push(name);
+          }
         }
       }
       if (
@@ -690,6 +723,8 @@ async function main(): Promise<void> {
     explainedByUnresolvedUnion: 0,
     explainedByNarrowing: 0,
     unexplainedOverReport: 0,
+    unresolved: 0,
+    unlocated: 0,
     mismatch: 0,
     partiallyResolved: 0,
   };
@@ -742,7 +777,9 @@ async function main(): Promise<void> {
         counts.agree++;
         continue;
       }
-      if (comparison.status === "mismatch") counts.mismatch++;
+      if (comparison.unlocated) counts.unlocated++;
+      else if (comparison.status === "unresolved") counts.unresolved++;
+      else if (comparison.status === "mismatch") counts.mismatch++;
       else {
         counts.overReport++;
         if (comparison.explanation) {
@@ -764,7 +801,9 @@ async function main(): Promise<void> {
   console.log(
     JSON.stringify({ oracle: "typescript-checker", ...counts, extraKeys }),
   );
-  if (counts.mismatch || counts.unexplainedOverReport) Deno.exitCode = 1;
+  if (counts.mismatch || counts.unexplainedOverReport || counts.unlocated) {
+    Deno.exitCode = 1;
+  }
 }
 
 if (import.meta.main) await main();
