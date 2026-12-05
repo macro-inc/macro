@@ -14,9 +14,9 @@ import {
   newFolderParentKey,
   ROOT_KEY,
   reconcileFolderView,
+  rowShown,
   searchFolderRows,
   searchRowKey,
-  showsChildren,
   toggleFolder,
   visibleFolders,
 } from './folder-destinations';
@@ -213,15 +213,15 @@ describe('initialFolderView', () => {
   });
 });
 
-describe('showsChildren', () => {
+describe('rowShown', () => {
   const tree = picker(TREE);
 
-  it('is true only when the row and every row above it are open', () => {
-    expect(showsChildren(tree, [ROOT_KEY, 'work', 'q4'], 'q4')).toBe(true);
-    expect(showsChildren(tree, [ROOT_KEY, 'q4'], 'q4')).toBe(false);
-    expect(showsChildren(tree, [ROOT_KEY, 'work'], 'q4')).toBe(false);
-    expect(showsChildren(tree, [ROOT_KEY], ROOT_KEY)).toBe(true);
-    expect(showsChildren(tree, [ROOT_KEY], 'gone')).toBe(false);
+  it('is true only when every row above it is open', () => {
+    expect(rowShown(tree, [ROOT_KEY, 'work'], 'q4')).toBe(true);
+    expect(rowShown(tree, [ROOT_KEY, 'q4'], 'q4')).toBe(false);
+    expect(rowShown(tree, ['work', 'q4'], 'q4')).toBe(false);
+    expect(rowShown(tree, [], ROOT_KEY)).toBe(true);
+    expect(rowShown(tree, [ROOT_KEY, 'work'], 'gone')).toBe(false);
   });
 });
 
@@ -319,7 +319,7 @@ describe('reconcileFolderView', () => {
 });
 
 describe('newFolderParentKey', () => {
-  it('creates inside an owned folder that can take the items, else in My Drive', () => {
+  it('creates inside an owned folder not being moved, else in My Drive', () => {
     const tree = picker(TREE, [folderRow('q4', 'work')]);
 
     expect(newFolderParentKey(tree, 'home')).toBe('home');
@@ -328,6 +328,10 @@ describe('newFolderParentKey', () => {
     expect(newFolderParentKey(tree, 'notes')).toBe(ROOT_KEY);
     expect(newFolderParentKey(tree, 'team')).toBe(ROOT_KEY);
     expect(newFolderParentKey(tree, undefined)).toBe(ROOT_KEY);
+    // The items' own folder can't take them, but can hold the new folder.
+    const current = picker(TREE, [doc('a', 'home')]);
+    expect(current.byKey.get('home')?.state).toBe('current');
+    expect(newFolderParentKey(current, 'home')).toBe('home');
   });
 });
 

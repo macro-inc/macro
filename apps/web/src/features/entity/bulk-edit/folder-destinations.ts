@@ -268,15 +268,15 @@ function spreadOut(entities: readonly EntityData[]): boolean {
   return locations.size > 1 && !locations.has(undefined);
 }
 
-/** Whether a row's children are on screen: it and every row above it are open. */
-export function showsChildren(
+/** Whether a row is on screen: every row above it is open. */
+export function rowShown(
   picker: FolderPicker,
   expanded: readonly string[],
   key: string
 ): boolean {
   return (
     picker.byKey.has(key) &&
-    [key, ...ancestorKeys(picker, key)].every((row) => expanded.includes(row))
+    ancestorKeys(picker, key).every((row) => expanded.includes(row))
   );
 }
 
@@ -368,7 +368,8 @@ export function folderTreeKeyStep(
 
 /**
  * Where New folder puts a folder: inside the chosen one when the user owns it
- * and it can take the items, else in My Drive.
+ * and it isn't being moved or inside a folder that is, else in My Drive. The
+ * items' current folder can hold the new one.
  */
 export function newFolderParentKey(
   picker: FolderPicker,

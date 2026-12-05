@@ -45,9 +45,9 @@ import {
   ROOT_KEY,
   reconcileFolderView,
   revealFolder,
+  rowShown,
   searchFolderRows,
   searchRowKey,
-  showsChildren,
   toggleFolder,
   visibleFolders,
 } from './folder-destinations';
@@ -313,11 +313,12 @@ export const BulkMoveToProjectView = (props: {
   };
 
   // The new folder's field stays on screen until it closes: closing a branch
-  // above it would drop the name, or a write still running.
+  // above it would drop the name, or a write still running. The folder it is
+  // in stays open while it shows.
   const changeTree = (next: FolderPickerView) => {
     const naming = createIn();
     if (next === view()) return;
-    if (naming !== undefined && !showsChildren(picker(), next.expanded, naming))
+    if (naming !== undefined && !rowShown(picker(), next.expanded, naming))
       return;
     setUserView(next);
   };

@@ -416,7 +416,14 @@ test('creates a folder inside the chosen one and moves there', async ({
 
   await newFolder.click();
   await nameField.fill('Receipts');
-  await page.keyboard.press('Enter');
+  // Other branches still open and close while the field is in a folder
+  // with none of its own.
+  const projects = tree.getByRole('treeitem', { name: 'Projects' });
+  await expect(projects).toHaveAttribute('aria-expanded', 'true');
+  await projects.locator('[data-folder-row]').first().locator('button').click();
+  await expect(projects).toHaveAttribute('aria-expanded', 'false');
+  await expect(nameField).toHaveValue('Receipts');
+  await nameField.press('Enter');
 
   const receipts = personal.getByRole('treeitem', { name: 'Receipts' });
   await expect(receipts).toBeVisible();
