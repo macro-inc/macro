@@ -35,7 +35,7 @@ channels, the release rollout and runtime updates.
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target;
-  `host_admin` lists, registers and edits hosts.
+  `host_admin`, `computer_admin`: hosts, computers.
 - Only `runtime_publish` (feature `release-bucket`) writes releases, with CI's
   key; never delete or edit a release or contract (newest = read keys).
 - Only `ChannelAdmin` checks catalog versions. Passes write only while unpaused

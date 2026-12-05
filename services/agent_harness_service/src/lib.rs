@@ -2666,14 +2666,6 @@ pub async fn run() -> anyhow::Result<()> {
                             authorization_service.clone(),
                         )),
                     }))
-                    .merge(computers::moves::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
-                    .merge(computers::agent_redelivery::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
                     .merge(computers::agent_wake::router(
                         Arc::clone(agent_waker),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),

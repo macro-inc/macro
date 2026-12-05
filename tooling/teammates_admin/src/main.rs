@@ -53,7 +53,7 @@ enum Command {
     /// Agent teammates' Firecracker computers.
     #[cfg(feature = "operator")]
     #[command(subcommand)]
-    Computers(computers::ComputerCommand),
+    Computers(computers::ComputerCommandLine),
     /// Teammate runtime release channels.
     #[cfg(feature = "operator")]
     #[command(subcommand)]
