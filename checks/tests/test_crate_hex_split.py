@@ -49,8 +49,9 @@ class Tree(unittest.TestCase):
         write(self.root, "Cargo.toml", """\
             [workspace]
             members = ["crates/*/*", "crates/*/*/core", "crates/*/*/inbound",
-                       "crates/*/*/outbound", "crates/*/*/cli", "crates/workspace_hack",
-                       "services/*"]
+                       "crates/*/*/outbound", "crates/*/*/cli", "crates/*/*/*/core",
+                       "crates/*/*/*/inbound", "crates/*/*/*/outbound",
+                       "crates/workspace_hack", "services/*"]
             """)
         package(self.root, "crates/workspace_hack", "workspace-hack")
         split_family(self.root)
@@ -120,6 +121,15 @@ aliased_inbound = { package = "other_inbound", version = "1" }
         package(self.root, "crates/things/widget/inbound", "widget_inbound",
                 '[dependencies]\nwidget_outbound = { path = "../outbound" }\n')
         self.assertFlags(self.hex(), "inbound depends on widget_outbound")
+
+    def test_a_family_in_a_subgroup_is_checked_like_any_family(self) -> None:
+        package(self.root, "crates/things/sub/gizmo/core", "gizmo_core",
+                '[dependencies]\nsqlx = "0.8"\n')
+        package(self.root, "crates/things/sub/gizmo/inbound", "gizmo_inbound",
+                '[dependencies]\ngizmo_core = { path = "../core" }\n')
+        package(self.root, "crates/things/sub/gizmo/outbound", "gizmo_outbound",
+                '[dependencies]\ngizmo_core = { path = "../core" }\n')
+        self.assertFlags(self.hex(), "crates/things/sub/gizmo/core")
 
     def test_an_inbound_depending_on_another_familys_outbound_in_tests_fails(self) -> None:
         with open(self.root / "Cargo.toml", "a") as manifest:

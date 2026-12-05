@@ -117,7 +117,7 @@ may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "do
 [[layer]]
 name = "core"
 paths = [
-  "crates/*/*/core",
+  "crates/**/core",
 ]
 overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "engines", "client", "domain", "core"]
@@ -141,7 +141,7 @@ features = { tokio = ["net", "fs", "process", "signal", "io-std"] }
 [[layer]]
 name = "inbound"
 paths = [
-  "crates/*/*/inbound",
+  "crates/**/inbound",
 ]
 overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound"]
@@ -150,7 +150,7 @@ may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "do
 [[layer]]
 name = "outbound"
 paths = [
-  "crates/*/*/outbound",
+  "crates/**/outbound",
 ]
 overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "outbound"]
@@ -160,7 +160,7 @@ may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "do
 [[layer]]
 name = "cli"
 paths = [
-  "crates/*/*/cli",
+  "crates/**/cli",
 ]
 overrides = ["domain", "platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]

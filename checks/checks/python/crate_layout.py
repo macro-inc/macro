@@ -1,5 +1,8 @@
 """Every workspace member under crates/ sits at `crates/<group>/<name>`, or at
-`crates/<group>/<name>/{core,inbound,outbound,cli}` for a hexagonal family.
+`crates/<group>/<name>/{core,inbound,outbound,cli}` for a hexagonal family. A
+group may hold one level of subgroups: `crates/<group>/<subgroup>/<name>`, with
+the same optional layer directories. A subgroup directory holds only crates
+and families, never a package of its own.
 
 Groups keep the tree navigable: no package sits loose under crates/, and there
 is one client group, `crates/clients`. The workspace member list in the root
@@ -17,6 +20,23 @@ from pathlib import Path
 
 EXEMPT = {"crates/workspace_hack"}
 LAYERS = ("core", "inbound", "outbound", "cli")
+
+
+def member_shape(member: str) -> tuple[str, str] | None:
+    """(crate or family directory, layer or "") for a member under crates/ in an
+    allowed place, or None. A trailing layer directory names a family layer."""
+    parts = member.split("/")
+    if parts[0] != "crates" or len(parts) < 3:
+        return None
+    if parts[-1] in LAYERS and len(parts) in (4, 5):
+        family, layer = parts[:-1], parts[-1]
+    elif len(parts) in (3, 4):
+        family, layer = parts, ""
+    else:
+        return None
+    if any(part in LAYERS for part in family[2:]):
+        return None
+    return "/".join(family), layer
 
 
 def dependency_tables(manifest: dict) -> list[tuple[str, dict]]:
@@ -132,14 +152,21 @@ def problems(root: Path) -> list[str]:
         for package in unlisted_packages(root)
     ]
     found.extend(f"{path}: use underscores in directory names" for path in dashed_directories(root))
-    for member in workspace_members(root):
-        parts = member.split("/")
-        if parts[0] != "crates" or member in EXEMPT:
+    members = workspace_members(root)
+    for member in members:
+        if not member.startswith("crates/") or member in EXEMPT:
             continue
-        if len(parts) == 3 or (len(parts) == 4 and parts[3] in LAYERS):
+        shape = member_shape(member)
+        if shape is None:
+            found.append(f"{member}: move to crates/<group>[/<subgroup>]/<name>"
+                         " or crates/<group>[/<subgroup>]/<name>/{core,inbound,outbound,cli}")
             continue
-        found.append(f"{member}: move to crates/<group>/<name>"
-                     " or crates/<group>/<name>/{core,inbound,outbound,cli}")
+        family = shape[0].split("/")
+        if len(family) == 4:
+            subgroup = "/".join(family[:3])
+            if subgroup in members or (root / subgroup / "Cargo.toml").is_file():
+                found.append(f"{member}: {subgroup} is a package; a subgroup holds only crates"
+                             " and families, so move one of them")
     singular_client_group = Path("crates") / "client"
     if (root / singular_client_group).exists():
         found.append(f"{singular_client_group}: merge into crates/clients, the one client group")

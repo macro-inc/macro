@@ -48,9 +48,31 @@ class CrateLayout(unittest.TestCase):
         self.assertTrue(any(problem.startswith("crates/loose:") for problem in self.layout()))
 
     def test_a_package_nested_too_deep_fails(self) -> None:
-        package(self.root, "crates/things/widget/extra", "widget_extra")
+        package(self.root, "crates/things/sub/widget/extra", "widget_extra")
         package(self.root, "crates/things/gadget", "gadget",
-                '[dependencies]\nwidget_extra = { path = "../widget/extra" }\n')
+                '[dependencies]\nwidget_extra = { path = "../sub/widget/extra" }\n')
+        self.assertTrue(any(problem.startswith("crates/things/sub/widget/extra:")
+                            for problem in self.layout()))
+
+    def test_a_crate_or_family_in_a_subgroup_passes(self) -> None:
+        write(self.root, "Cargo.toml",
+              '[workspace]\nmembers = ["crates/*/*", "crates/*/*/*", "crates/*/*/*/*"]\n')
+        package(self.root, "crates/things/sub/widget", "widget")
+        package(self.root, "crates/things/sub/gizmo/core", "gizmo_core")
+        package(self.root, "crates/things/sub/gizmo/outbound", "gizmo_outbound")
+        self.assertEqual(self.layout(), [])
+
+    def test_a_layer_named_subgroup_fails(self) -> None:
+        write(self.root, "Cargo.toml", '[workspace]\nmembers = ["crates/things/core/widget"]\n')
+        package(self.root, "crates/things/core/widget", "widget")
+        self.assertTrue(any(problem.startswith("crates/things/core/widget:")
+                            for problem in self.layout()))
+
+    def test_a_subgroup_that_is_a_package_fails(self) -> None:
+        write(self.root, "Cargo.toml",
+              '[workspace]\nmembers = ["crates/things/widget", "crates/things/widget/extra"]\n')
+        package(self.root, "crates/things/widget", "widget")
+        package(self.root, "crates/things/widget/extra", "widget_extra")
         self.assertTrue(any(problem.startswith("crates/things/widget/extra:")
                             for problem in self.layout()))
 

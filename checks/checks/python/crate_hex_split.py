@@ -13,7 +13,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from crate_layout import LAYERS, dependency_tables, workspace_members
+from crate_layout import LAYERS, dependency_tables, member_shape, workspace_members
 
 SIDES = ("inbound", "outbound")
 LAYER_FEATURES = {"domain", "inbound", "outbound", "ports", "sqlx"}
@@ -716,14 +716,13 @@ def problems(root: Path) -> list[str]:
     }
     families: dict[str, dict[str, str]] = {}
     for member in manifests:
-        parts = member.split("/")
-        if parts[0] != "crates" or len(parts) < 3:
+        shape = member_shape(member)
+        if shape is None:
             continue
-        family = "/".join(parts[:3])
-        if len(parts) == 3:
-            families.setdefault(family, {})
-        if len(parts) == 4 and parts[-1] in LAYERS:
-            families.setdefault(family, {})[parts[-1]] = member
+        family, layer = shape
+        families.setdefault(family, {})
+        if layer:
+            families[family][layer] = member
 
     found = []
     used_composition_entries = set()
