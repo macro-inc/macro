@@ -128,7 +128,9 @@ it('loads without suspending its host, exposes import notes, and preserves all d
   expect(screen.queryByText('Outer fallback')).toBeNull();
   expect(mocks.create).not.toHaveBeenCalled();
   finish(imported);
-  await screen.findByText('=SUM(B1:C1)');
+  // The first conversion starts the Loro engine and writes every cell, which
+  // takes longer than `findBy*`'s second on a busy runner.
+  await screen.findByText('=SUM(B1:C1)', {}, { timeout: 5_000 });
   expect(
     screen.getByRole('button', { name: 'Edit cell' }).hasAttribute('disabled')
   ).toBe(true);

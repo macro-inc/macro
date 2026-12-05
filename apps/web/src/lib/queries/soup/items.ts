@@ -254,6 +254,8 @@ export function useSoupItemsQuery(
       // Feed inserts go to flat lists only: a grouped list never takes one
       // (`feed-inserts.ts`), so an own-touch write reads it again.
       holds: (key) => !isGrouped() && graphqlFlatQuery.holds?.(key) === true,
+      shownRecord: (key) =>
+        isGrouped() ? undefined : graphqlFlatQuery.shownRecord?.(key),
       insertTarget: () =>
         isGrouped() ? undefined : graphqlFlatQuery.insertTarget?.(),
       takesInserts: async (key) =>

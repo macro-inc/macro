@@ -16,8 +16,16 @@ import { createToolRenderer, type RenderContext } from './ToolRenderer';
 
 type ProjectDetails = NamedTool<'CreateInitiative', 'response'>['data'];
 
-async function refreshProjectsAfterMutation(): Promise<void> {
-  await refreshProjectQueries();
+/** The written project's reads, and lists the cache cannot keep, read again. */
+async function refreshWrittenProject(context: {
+  tool: { data: { initiativeId: string } };
+}): Promise<void> {
+  await refreshProjectQueries([context.tool.data.initiativeId]);
+}
+
+/** A delete's answer does not name its project. */
+async function refreshAfterProjectDelete(): Promise<void> {
+  await refreshProjectQueries(null);
 }
 
 function resultCount(count: number, noun: string, more = false): string {
@@ -177,7 +185,7 @@ export const initiativeToolHandlers = {
   }),
   CreateInitiative: createToolRenderer({
     name: 'CreateInitiative',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshWrittenProject,
     render: (ctx) => (
       <ProjectToolCard
         label={`Create project ${ctx.tool.data.name}`}
@@ -193,7 +201,7 @@ export const initiativeToolHandlers = {
   }),
   UpdateInitiative: createToolRenderer({
     name: 'UpdateInitiative',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshWrittenProject,
     render: (ctx) => (
       <ProjectToolCard
         label="Update project"
@@ -210,7 +218,7 @@ export const initiativeToolHandlers = {
   }),
   DeleteInitiative: createToolRenderer({
     name: 'DeleteInitiative',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshAfterProjectDelete,
     render: (ctx) => (
       <ProjectToolCard
         label="Delete project"
@@ -235,7 +243,7 @@ export const initiativeToolHandlers = {
   }),
   UpdateInitiativeSharing: createToolRenderer({
     name: 'UpdateInitiativeSharing',
-    handleResponse: refreshProjectsAfterMutation,
+    handleResponse: refreshWrittenProject,
     render: (ctx) => (
       <ProjectToolCard
         label="Update project sharing"

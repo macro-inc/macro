@@ -5,6 +5,7 @@ import type { QueryCapabilities } from '../context/query-context';
 import type { QueryAnswer, QueryFailure, QueryProposal } from '../core/query';
 import { toQuerySchema } from './query-source';
 import { createQuestionCapabilities } from './question-capabilities';
+import { type SaveQuestionSql, saveQuestion } from './saved-question';
 
 type Describe = (
   databaseId: string
@@ -294,5 +295,32 @@ describe('automatic question source verification', () => {
     const result = (await capabilities.generate(request))._unsafeUnwrap();
     expect(result.source).toBeUndefined();
     expect(describe).not.toHaveBeenCalled();
+  });
+});
+
+describe('saving a document question', () => {
+  it('saves new SQL as a new query and stores only its id', async () => {
+    const save = vi.fn<SaveQuestionSql>(() => okAsync('new-query'));
+    const question = await saveQuestion({
+      definition: {
+        databaseId: 'db',
+        sql: 'SELECT COUNT(*) FROM "Projects"',
+        prompt: 'How many projects?',
+        title: 'Projects',
+        displayMode: 'scalar',
+      },
+      save,
+    });
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      sql: 'SELECT COUNT(*) FROM "Projects"',
+      databaseId: 'db',
+    });
+    expect(question._unsafeUnwrap()).toEqual({
+      queryId: 'new-query',
+      databaseId: 'db',
+      prompt: 'How many projects?',
+      title: 'Projects',
+      displayMode: 'scalar',
+    });
   });
 });

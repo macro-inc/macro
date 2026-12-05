@@ -50,6 +50,7 @@ fn session(root: &Path) -> Session {
         effort: Mutex::new(None),
         native_id: Mutex::new(None),
         prompt_pending: AtomicBool::new(false),
+        credential_stale: AtomicBool::new(false),
         live: tokio::sync::Mutex::new(None),
         cancel: Mutex::new(None),
         always_allowed: Mutex::new(std::collections::HashSet::new()),

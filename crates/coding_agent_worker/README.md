@@ -70,19 +70,25 @@ model when its first assistant record arrives.
 
 Unconfirmed prompt submission is reported as an error, never retried by pressing
 Enter. Cancellation (Stop in Macro, for a Macro prompt or an observed native
-turn) presses Escape until Herdr reports the agent stopped, at most three times
-(Claude Code's vim editor mode spends the first Escape leaving insert mode), and
-never sends an input-clearing key. The turn reports `cancelled` only once the
-agent has stopped; if it keeps running, macrod follows it to its real end.
+turn) presses Escape until Herdr reports the agent stopped or the transcript
+records the turn's end, at most three times (Claude Code's vim editor mode
+spends the first Escape leaving insert mode), and never sends an input-clearing
+key. A turn the transcript already ended gets no press, since Escape at an idle
+Claude Code prompt opens its rewind menu. The turn reports `cancelled` only once
+the agent has stopped; if it keeps running, macrod follows it to its real end.
 
-A prompt from Macro while the native agent is working or showing a dialog
+A prompt from Macro while a native turn is running or a dialog is showing
 waits, like input typed into the TUI mid-turn. The running turn keeps streaming
 and its permission dialogs still reach Macro; the prompt is typed once the turn
-ends. Stopping from Macro while it waits interrupts the native turn and drops
-the prompt, which fails with a `prompt_not_delivered` notice so Macro shows the
-message was never typed in rather than a stopped turn. Claude Code's exit confirmation, left by a second Ctrl-C while
-background work runs, is dismissed with Escape ("Stay") before the prompt is
-typed.
+ends. A turn is running while Herdr reports the agent working and the transcript
+has not recorded the turn's end: Claude Code keeps reporting working after its
+turn while a background command (a dev server, a CI watch) runs, and a prompt
+then is typed at once. The status message is never read. Stopping from Macro
+while it waits interrupts the native turn and drops the prompt, which fails with
+a `prompt_not_delivered` notice so Macro shows the message was never typed in
+rather than a stopped turn. Claude Code's exit confirmation, left by a second
+Ctrl-C while background work runs, is dismissed with Escape ("Stay") before the
+prompt is typed.
 
 New and reloaded sessions advertise `/compact`, `/init`, and `/fast` in Macro;
 Codex also advertises `/ultrafast`. Speed controls are delivered unchanged to
@@ -135,8 +141,25 @@ Claude receives MCP configuration in a private file. Codex receives per-launch
 MCP overrides; HTTP credentials come from private environment files sourced in
 the native pane, and stdio servers use private launch scripts. This requires a
 Bourne-compatible pane shell. User-wide Codex configuration is unchanged. SSE MCP
-servers are rejected for Codex; use streamable HTTP. Credentials are refreshed on
-native launch/resume, not injected into an already-running process.
+servers are rejected for Codex; use streamable HTTP.
+
+A native agent reads its Macro credential once, at launch, and keeps it while
+it runs. When a session binds again (macrod restarted, updated itself or
+reconnected, or Macro reloaded the session), Macro asks macrod for the
+credential the session's running agent was launched with (ACP
+`_session/credential`, advertised in `initialize`) and keeps it when it is
+still the session's, so the agent's Macro tools keep working without a
+relaunch. macrod records each launch's MCP servers in a private file to answer
+this; for agents an older macrod launched it reads Claude's MCP config. When
+Macro hands over a different credential anyway, macrod reports the agent stale
+(`_session/credential_stale`), which Macro shows on the session and in macrod's
+Sessions tab, and the next Macro prompt relaunches the agent with the new
+credential (`/exit` or `/quit`, then a resume of the same conversation) before
+typing it, once Herdr reports the agent idle and a resumable native session ID
+is known. An agent that is not idle (a background command still runs), reports
+no idle status or session ID (Codex under herdr-core), or does not exit takes
+the prompt as it is and stays stale until a later prompt or manual restart.
+Any launch, including the one after an agent was closed, clears the mark.
 
 Codex's documented [MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
@@ -198,8 +221,9 @@ macrod's hidden `<macrod-runtime>` header and other leading Macro tags.
 
 herdr-core does not guess status; it shows what a program reports through
 OSC 7501. Claude Code reports it. Codex does not, so under herdr-core a Codex
-session loses three things: busy detection before a prompt, remote permission
-answers (approve in Herdr), and cancelling a turn Macro did not start.
+session loses four things: busy detection before a prompt, remote permission
+answers (approve in Herdr), cancelling a turn Macro did not start, and
+automatic relaunch when its Macro credential goes stale (restart it in Herdr).
 Transcripts still end its turns. Without a reported session ID, macrod finds
 Codex's transcript by working directory and start time. Viewer windows
 (`macrod herdr-pane`) report their own state through OSC 7501.

@@ -71,14 +71,16 @@ const REWRITE_INSTRUCTIONS: &str = "You maintain TypeScript that a Macro routine
 /// Mints the short-lived token a routine's code acts as its owner with.
 pub trait RoutineCredentials: Send + Sync + 'static {
     /// A token for `owner` that outlives one step's deadline, its writes
-    /// attributed as `acts_as` says, for a run of `routine_id`. A dry run's
-    /// token can only read: every service that accepts it refuses a write.
+    /// attributed as `acts_as` says, for a run of `routine_id`, signing
+    /// `run` so the AI the step spends is the run's. A dry run's token can
+    /// only read: every service that accepts it refuses a write.
     fn mint(
         &self,
         owner: &MacroUserIdStr<'static>,
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
+        run: Option<ai_usage::RoutineUsage>,
     ) -> impl std::future::Future<Output = anyhow::Result<String>> + Send;
 }
 
@@ -89,12 +91,39 @@ impl RoutineCredentials for MacroApiTokenSigner {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
+        run: Option<ai_usage::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
+        let run = run.and_then(|usage| {
+            Some(macro_auth::macro_api_token::RoutineRun {
+                routine_id: usage.routine_id,
+                run_id: usage.run_id?,
+                root_id: usage.root_id,
+                step: usage.step,
+            })
+        });
         Ok(self
-            .mint_for_routine(owner, TOKEN_LIFETIME_SECONDS, agent_id, routine_id, scope)
+            .mint_for_routine(
+                owner,
+                TOKEN_LIFETIME_SECONDS,
+                agent_id,
+                routine_id,
+                run,
+                scope,
+            )
             .await?)
     }
+}
+
+/// The routine run the request being handled acts for, as its credential
+/// signs it, for recording the AI it spends.
+pub(crate) fn current_run() -> Option<ai_usage::RoutineUsage> {
+    agent_correlation::context::current_routine_run().map(|run| ai_usage::RoutineUsage {
+        routine_id: run.routine_id,
+        root_id: run.root_id,
+        run_id: Some(run.run_id),
+        step: run.step,
+    })
 }
 
 /// The agent and scope a routine step's token signs. The owner's access
@@ -233,7 +262,8 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             Ok(diagnostics) => diagnostics,
             Err(CheckError::InvalidSource) => {
                 return Ok(vec![StepProblems {
-                    index: 0,
+                    sub_routine: files[0].sub_routine.clone(),
+                    index: files[0].index,
                     title: files[0].title.clone(),
                     problems: vec![
                         "A code step is empty or larger than the 64 KiB limit.".to_owned(),
@@ -255,16 +285,20 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 .as_deref()
                 .and_then(|name| files.iter().find(|file| file.name == name))
                 .unwrap_or(&files[0]);
-            match failing.iter_mut().find(|step| step.index == file.index) {
+            match failing
+                .iter_mut()
+                .find(|step| step.sub_routine == file.sub_routine && step.index == file.index)
+            {
                 Some(step) => step.problems.push(diagnostic.message),
                 None => failing.push(StepProblems {
+                    sub_routine: file.sub_routine.clone(),
                     index: file.index,
                     title: file.title.clone(),
                     problems: vec![diagnostic.message],
                 }),
             }
         }
-        failing.sort_by_key(|step| step.index);
+        failing.sort_by(|a, b| (&a.sub_routine, a.index).cmp(&(&b.sub_routine, b.index)));
         Ok(failing)
     }
 
@@ -304,7 +338,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         };
         let token = match self
             .credentials
-            .mint(owner, run.acts_as, run.routine_id, run.dry_run)
+            .mint(owner, run.acts_as, run.routine_id, run.dry_run, run.run)
             .await
         {
             Ok(token) => token,
@@ -438,8 +472,9 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         step: &CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage::RoutineUsage>,
     ) -> Result<String, String> {
-        self.rewrite_source(owner, step, steps, problems)
+        self.rewrite_source(owner, step, steps, problems, run)
             .await
             .map_err(|_| "the model couldn't rewrite it".to_owned())
     }
@@ -454,6 +489,7 @@ impl<Credentials> SdkRoutineCode<Credentials> {
         step: &CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let declarations = declarations_for(problems);
         let prompt = format!(
@@ -480,7 +516,10 @@ impl<Credentials> SdkRoutineCode<Credentials> {
                 }),
             },
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::Automation, owner.clone()),
+            // Macro rewrites the code because its SDK changed, so the owner
+            // isn't billed; it is still the routine's, and the run's.
+            ai_usage::UsageContext::new(ai_usage::AiFeature::RoutineCodeUpgrade, owner.clone())
+                .with_routine(run),
         )
         .await?;
         value

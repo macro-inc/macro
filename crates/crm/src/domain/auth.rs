@@ -19,8 +19,8 @@
 //! caller can mint a receipt without passing an access check.
 
 use entity_access::domain::models::{
-    AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission,
-    TeamRole,
+    AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType, ImportAccess,
+    RequiredPermission, TeamRole,
 };
 use entity_access::domain::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -37,6 +37,37 @@ pub trait CrmMemberAccess: Send + Sync {
         team_id: Uuid,
         user_id: &str,
     ) -> impl Future<Output = Result<bool, CrmError>> + Send;
+}
+
+/// Classify an import caller from one read of their membership (`current`:
+/// their team and whether they may use its CRM): out of the request's team
+/// (in another, or in none) is a team change; in it without CRM access is a
+/// refusal.
+pub(crate) fn import_membership(
+    current: Option<(Uuid, bool)>,
+    request_team: Uuid,
+) -> Result<(), CrmError> {
+    match current {
+        Some((team_id, true)) if team_id == request_team => Ok(()),
+        Some((team_id, false)) if team_id == request_team => Err(CrmError::AccessDenied),
+        _ => Err(CrmError::ImportTeamChanged),
+    }
+}
+
+/// Classify an import check by the membership it read with its entity: a
+/// membership refusal first (whatever the entity, since a direct or channel
+/// grant outlives the team), else the entity's own decision.
+pub(crate) fn import_access<Access>(
+    found: ImportAccess<Access>,
+    request_team: Uuid,
+) -> Result<Access, CrmError> {
+    import_membership(
+        found
+            .membership
+            .map(|member| (member.team_id, member.crm_allowed)),
+        request_team,
+    )?;
+    Ok(found.access)
 }
 
 #[cfg(test)]
@@ -310,6 +341,20 @@ impl<T: RequiredPermission> CrmTeamReceipt<T> {
     /// The team whose records the call addresses.
     pub fn team_id(&self) -> Uuid {
         self.team_id
+    }
+
+    /// The member the receipt acts for: its user, or the user a user-scoped
+    /// bot acts for; `None` for a team-scoped bot or an internal call.
+    pub(crate) fn member_user(&self) -> Option<&str> {
+        use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
+        match self.receipt.auth() {
+            EntityAccessAuth::Authenticated(user) => Some(user.as_ref()),
+            EntityAccessAuth::Bot(bot) => match bot.scope() {
+                BotReceiptScope::User { acting_user } => Some(acting_user.as_ref()),
+                _ => None,
+            },
+            EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
+        }
     }
 
     /// The underlying verified access receipt.

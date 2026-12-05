@@ -9,10 +9,12 @@ import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { paneRoute } from '@app/routes/app-route';
 import {
   appRoute,
+  forYouRoute,
   homeSplitRoute,
   legacyContentRoute,
   notFoundRoute,
 } from '@app/routes/routes';
+import { mountGlobalFocusListener } from '@app/signal/focus';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
 import { SplitLayoutContext } from '@components/app/split-layout/context';
 import {
@@ -36,7 +38,12 @@ const routes: SplitRoutes = {
   definitions: [
     {
       ...appRoute,
-      children: [homeSplitRoute, legacyContentRoute, notFoundRoute],
+      children: [
+        homeSplitRoute,
+        forYouRoute,
+        legacyContentRoute,
+        notFoundRoute,
+      ],
     },
   ],
   defaultRoute: () => paneRoute({ id: 'view-home', params: {} }),
@@ -46,11 +53,14 @@ function App() {
   // As the app's root and layout set up hotkeys.
   useHotKeyRoot();
   attachGlobalDOMScope(document.body);
+  // As the app's layout does: the split focus tracker follows focus through it.
+  mountGlobalFocusListener();
 
   let manager!: SplitManager;
+  const history = createMemoryHistory('/md/l1');
   const router = createSplitRouter({
     routes,
-    history: createMemoryHistory('/md/l1'),
+    history,
     paneStore: createMemoryPaneStore<Entry>(),
     policy: createAppPanePolicy({
       manager: () => manager,
@@ -82,18 +92,39 @@ function App() {
         }
       );
     },
+    // For you in a new column, as the app's sidebar opens it.
+    openForYou: () => {
+      manager.openWithSplit(
+        { type: 'component', id: 'for-you' },
+        { preferNewSplit: true }
+      );
+    },
+    close: (document: string) => {
+      const split = splitShowing(document);
+      if (split) manager.getSplit(split)?.close();
+    },
     activate: (document: string) => {
       const split = splitShowing(document);
       if (!split) return;
       manager.activateSplit(split);
       manager.returnFocus();
     },
+    url: () => history.href(history.read()),
   });
+
+  // `?width=` widens the layout, so a new column fits beside two.
+  const width = new URLSearchParams(window.location.search).get('width');
 
   return (
     <SplitRouterProvider router={router}>
       <SplitLayoutContext.Provider value={{ manager }}>
-        <div style={{ position: 'relative', width: '1200px', height: '800px' }}>
+        <div
+          style={{
+            position: 'relative',
+            width: `${width ?? 1200}px`,
+            height: '800px',
+          }}
+        >
           <SplitLayout />
         </div>
       </SplitLayoutContext.Provider>

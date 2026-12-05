@@ -13,9 +13,8 @@ pub enum ComputerSetupOutcome {
         /// Why, in the words the computer's status shows.
         #[serde(rename = "failureReason")]
         failure_reason: String,
-        /// Setup gave up a second time, so the computer was released and its
-        /// purchase refunded (and an agent teammate taken back): there is
-        /// nothing to retry.
+        /// Setup gave up a second time, so the computer was released (and an
+        /// agent teammate taken back): there is nothing to retry.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         released: bool,
     },
@@ -82,7 +81,7 @@ impl NotificationTitle for ComputerSetupMetadata {
                     failure_reason,
                     released: true,
                 } => format!(
-                    "{failure_reason} We refunded its computer and removed {}; you can add the agent again.",
+                    "{failure_reason} We released its computer and removed {}; you can add the agent again.",
                     agent.name
                 ),
                 ComputerSetupOutcome::Failed {
@@ -102,7 +101,7 @@ impl NotificationTitle for ComputerSetupMetadata {
             ComputerSetupOutcome::Failed {
                 failure_reason,
                 released: true,
-            } => format!("{failure_reason} We released it and refunded the purchase."),
+            } => format!("{failure_reason} We released it; you can get a new one."),
             ComputerSetupOutcome::Failed {
                 failure_reason,
                 released: false,

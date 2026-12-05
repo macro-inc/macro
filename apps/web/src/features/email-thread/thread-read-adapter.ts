@@ -17,10 +17,14 @@ export function createThreadReadAdapter(
   EmailThreadCommands,
   | 'markThreadUnread'
   | 'markThreadRead'
+  | 'markArrivalSeen'
   | 'isThreadMarkedUnread'
   | 'isThreadMarkedRead'
 > {
   const markSeenMutation = useMarkThreadAsSeenMutation();
+  // Its own instance, as the open-time mark has: the reader's toggles keep
+  // their callbacks and are not refused while an arrival is marked.
+  const arrivalSeenMutation = useMarkThreadAsSeenMutation();
 
   // The source also updates when the current thread's own write changes it.
   const currentThreadId = createMemo(threadId);
@@ -67,13 +71,6 @@ export function createThreadReadAdapter(
     })
   );
 
-  const showUnreadSuccess = () => {
-    toast.success('Marked as unread', {
-      duration: 3_000,
-      stack: true,
-      hideOnMobile: true,
-    });
-  };
   const showUnreadFailure = (unreadThreadId: string, version: number) => {
     if (threadId() === unreadThreadId && readToggleVersion === version) {
       toggleUnread(false);
@@ -85,16 +82,11 @@ export function createThreadReadAdapter(
   const markUnreadMutation = useMarkThreadAsUnreadMutation(
     {
       onSuccess: (result, { threadId: unreadThreadId }) => {
-        if (result.kind === 'committed') {
-          showUnreadSuccess();
-          return;
-        }
-        if (!result.settlement) return;
+        if (result.kind === 'committed' || !result.settlement) return;
         const version = unreadWriteVersion;
         fireAndForget(
           (async () => {
             const settlement = await result.settlement;
-            if (settlement === 'committed') showUnreadSuccess();
             if (settlement === 'permanently-failed') {
               showUnreadFailure(unreadThreadId, version);
             }
@@ -141,15 +133,8 @@ export function createThreadReadAdapter(
     toggleUnread(false);
     setThreadMarkedRead(true);
     markSeenMutation.mutate(
-      { threadId: readThreadId },
+      { threadId: readThreadId, unread: true },
       {
-        onSuccess: () => {
-          toast.success('Marked as read', {
-            duration: 3_000,
-            stack: true,
-            hideOnMobile: true,
-          });
-        },
         onError: () => {
           if (threadId() === readThreadId && readToggleVersion === version) {
             toggleUnread(true);
@@ -162,9 +147,21 @@ export function createThreadReadAdapter(
     return true;
   };
 
+  const markArrivalSeen = () => {
+    const thread = threadSource();
+    if (!thread?.db_id || !readOnOpen()) return false;
+    if (unreadToggle()?.unread || markUnreadMutation.isPending) return false;
+    arrivalSeenMutation.mutate({
+      threadId: thread.db_id,
+      unread: thread.is_read === false,
+    });
+    return true;
+  };
+
   return {
     markThreadUnread,
     markThreadRead,
+    markArrivalSeen,
     isThreadMarkedUnread: threadMarkedUnread,
     isThreadMarkedRead: threadMarkedRead,
   };

@@ -8,6 +8,8 @@ use trigger_context::origin::{AgentActor, Caller, Lineage};
 use trigger_context::{TaskAssignedContext, TaskSnapshot, TriggerContext, TriggerOrigin};
 
 use crate::domain::context::PeopleDirectory;
+use crate::domain::fanout::{Admission, FanoutGuard};
+use agent_session::domain::lineage::SessionLineageRepo;
 use agent_session::domain::ports::AgentSessionRepo;
 use bot_id::{BotId, BotIdStr};
 use macro_event_broker::MacroEventBroker;
@@ -81,11 +83,19 @@ pub struct TaskAssignment {
     pub bots: Vec<BotId>,
     /// Who made the assignment, and how.
     pub origin: TriggerOrigin,
+    /// The agent invocation the source event names, which says which session
+    /// an agent assigned from.
+    pub correlation: Option<Uuid>,
 }
 
 impl TaskAssignment {
     /// Ignore other properties, human assignees, removals, and unchanged saves.
-    pub fn from_update(event_id: Uuid, updated: &EntityPropertyUpdatedMetadata) -> Option<Self> {
+    /// `correlation` is the agent invocation the event's envelope names.
+    pub fn from_update(
+        event_id: Uuid,
+        updated: &EntityPropertyUpdatedMetadata,
+        correlation: Option<Uuid>,
+    ) -> Option<Self> {
         if updated.entity_type != EntityType::Task
             || updated.property_definition_id != SystemPropertyKey::Assignees.uuid()
         {
@@ -110,6 +120,7 @@ impl TaskAssignment {
             origin: assignment_origin(updated, actor.clone()),
             actor,
             bots,
+            correlation,
         })
     }
 }
@@ -161,12 +172,14 @@ pub async fn process_task_assignment<
     Broker,
     Context,
     People,
+    Lineage,
 >(
     trigger: &AgentTriggerService<Repo, Bots, Teams, Channels, Replies, Judge, History>,
     publisher: &Broker,
     messages: &dyn MessageCommands,
     context: &Context,
     people: &People,
+    fanout: &FanoutGuard<Lineage>,
     assignment: &TaskAssignment,
 ) -> Result<(), ProcessMessageEventError>
 where
@@ -180,7 +193,11 @@ where
     Broker: MacroEventBroker,
     Context: TaskAssignmentContext,
     People: PeopleDirectory,
+    Lineage: SessionLineageRepo,
 {
+    let admission = fanout
+        .admit(assignment.origin.clone(), assignment.correlation)
+        .await?;
     for &bot_id in &assignment.bots {
         let Some(invocation) = trigger
             .authorize_task_assignment(
@@ -200,6 +217,23 @@ where
         {
             continue;
         }
+        let attributed = match &admission {
+            Admission::Start(attributed) => &**attributed,
+            // Said in the task's discussion, under the id the session's
+            // discussion would have had, so a replay posts nothing new.
+            Admission::TooDeep { max_depth, .. } => {
+                assignment_discussion(
+                    assignment,
+                    bot_id,
+                    discussion_id,
+                    invocation.access().clone(),
+                    messages,
+                    too_deep_reply(*max_depth),
+                )
+                .await?;
+                continue;
+            }
+        };
         let Some(brief) = context.task_brief(invocation.access().clone()).await? else {
             continue;
         };
@@ -209,6 +243,7 @@ where
             discussion_id,
             invocation.access().clone(),
             messages,
+            "Working on this task…".to_owned(),
         )
         .await?
         else {
@@ -222,7 +257,7 @@ where
                 discussion_id: message.id,
                 actor: assignment.actor.clone(),
                 prompt: assignment_prompt(assignment, &brief),
-                origin: assignment.origin.clone(),
+                origin: attributed.origin.clone(),
                 context: Some(context),
             },
         ));
@@ -348,12 +383,24 @@ fn task_reference(parent: &MessageParent, title: &str) -> String {
     format!("<m-document-mention>{task_reference}</m-document-mention>")
 }
 
+/// What the agent says instead when the assignment came from a chain of agent
+/// runs an agent teammate started that is already as deep as allowed.
+fn too_deep_reply(max_depth: u8) -> String {
+    format!(
+        "I didn't start on this task: it was assigned from a chain of agent runs an \
+         agent teammate started, already {max_depth} deep, the most a teammate's work may \
+         start. To start it, mention me here, or remove me from the task's assignees and \
+         add me again."
+    )
+}
+
 async fn assignment_discussion(
     assignment: &TaskAssignment,
     bot_id: BotId,
     discussion_id: Uuid,
     access: entity_access::domain::models::EntityAccessReceipt<MessageWrite>,
     commands: &dyn MessageCommands,
+    content: String,
 ) -> Result<Option<messages::domain::models::Message>, ProcessMessageEventError> {
     use entity_access::domain::models::{BotReceiptScope, EntityAccessReceipt};
     // Agent availability and the assigning user's capability were checked by
@@ -377,7 +424,7 @@ async fn assignment_discussion(
                 id: None,
                 attribution: MessageAttribution::ActingUser,
                 notification_policy: PostMessageNotificationPolicy::Silent,
-                content: "Working on this task…".to_owned(),
+                content,
                 thread_id: None,
                 anchor: None,
                 mentions: Vec::new(),

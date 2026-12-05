@@ -138,6 +138,24 @@ export function isAtPlayhead(
   return elapsed >= 0 && elapsed < PLAYHEAD_WINDOW_MS;
 }
 
+/** How long a region takes to fade in before its moment, and out after it. */
+export const REGION_FADE_MS = 2000;
+
+/**
+ * How visible a thread's region is with playback at `timeMs`: fully at its
+ * moment, fading linearly to nothing `REGION_FADE_MS` before and after it.
+ * 0 for a thread with no moment.
+ */
+export function regionOpacity(
+  thread: VideoCommentThread,
+  timeMs: number
+): number {
+  if (!thread.anchor) return 0;
+
+  const distance = Math.abs(timeMs - thread.anchor.timeMs);
+  return Math.max(0, 1 - distance / REGION_FADE_MS);
+}
+
 /**
  * Where the frame is drawn inside its stage: scaled to fit and centered, as
  * `object-fit: contain` draws it. `undefined` before either has a size.

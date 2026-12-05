@@ -45,6 +45,7 @@ fn enrollment_round_trips_through_json() {
     let enrollment = AgentEnrollment {
         agent_user_id: MacroUserIdStr::try_from("macro|ada-agent@macro.com".to_owned()).unwrap(),
         env: AgentEnv::new(values).unwrap(),
+        browser_network_key: None,
     };
     let json = serde_json::to_value(&enrollment).unwrap();
     assert_eq!(
@@ -56,6 +57,29 @@ fn enrollment_round_trips_through_json() {
     );
     let back: AgentEnrollment = serde_json::from_value(json).unwrap();
     assert_eq!(back, enrollment);
+}
+
+/// The browser network key travels beside the environment, never in it: a
+/// reader of only `agent_user_id` and `env` (an older harness) never sees
+/// it.
+#[test]
+fn the_browser_network_key_is_a_field_of_its_own() {
+    let enrollment = AgentEnrollment {
+        agent_user_id: MacroUserIdStr::try_from("macro|ada-agent@macro.com".to_owned()).unwrap(),
+        env: AgentEnv::default(),
+        browser_network_key: Some(AgentSecret::new("mbn_secret_value".to_owned())),
+    };
+    let json = serde_json::to_value(&enrollment).unwrap();
+    assert_eq!(json["browser_network_key"], "mbn_secret_value");
+    assert_eq!(json["env"], serde_json::json!({}));
+    assert!(!format!("{enrollment:?}").contains("mbn_secret_value"));
+
+    #[derive(serde::Deserialize)]
+    struct OlderReader {
+        env: std::collections::BTreeMap<String, String>,
+    }
+    let older: OlderReader = serde_json::from_value(json).unwrap();
+    assert!(older.env.is_empty());
 }
 
 #[test]

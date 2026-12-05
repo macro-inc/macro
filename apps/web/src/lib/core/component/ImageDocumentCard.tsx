@@ -4,7 +4,7 @@ import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler'
 import Image from '@icon/system/regular/image.svg';
 import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { useBinaryDocumentQuery } from '@queries/storage/binary-document';
-import { createSignal, Show, Suspense } from 'solid-js';
+import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
 
 export function ImageDocumentCardHeader(props: { fileName: string }) {
   return (
@@ -24,7 +24,7 @@ export function ImageDocumentPreviewStatus(props: {
 }) {
   return (
     <div
-      class="flex h-64 items-center justify-center gap-2 bg-surface text-sm text-ink-muted"
+      class="flex size-full items-center justify-center gap-2 text-sm text-ink-muted"
       role="status"
     >
       <Show when={!props.failed}>
@@ -35,6 +35,39 @@ export function ImageDocumentPreviewStatus(props: {
           ? 'Preview unavailable'
           : (props.label ?? 'Preparing preview')}
       </span>
+    </div>
+  );
+}
+
+/**
+ * The card's preview area. It keeps one height whether it shows the pending
+ * status or the image, and the image fits inside it (a small one keeps its
+ * own size), so loading never changes the card's height. The card's width is its own, not its image's,
+ * so a row of cards never rewraps either.
+ */
+function ImageDocumentPreviewFrame(props: ParentProps) {
+  return (
+    <div
+      class="flex h-64 w-full items-center justify-center bg-surface"
+      data-image-document-preview
+    >
+      {props.children}
+    </div>
+  );
+}
+
+/**
+ * An image document's card before its preview says it is a readable image:
+ * the same size as the card, fetching nothing and opening nothing, so the
+ * real card replaces it without moving anything.
+ */
+export function ImageDocumentCardPlaceholder(props: { fileName: string }) {
+  return (
+    <div class="w-112 max-w-full overflow-hidden rounded-xl border border-edge-muted">
+      <ImageDocumentCardHeader fileName={props.fileName} />
+      <ImageDocumentPreviewFrame>
+        <ImageDocumentPreviewStatus />
+      </ImageDocumentPreviewFrame>
     </div>
   );
 }
@@ -69,23 +102,25 @@ export function ImageDocumentCard(props: {
     <button
       type="button"
       aria-label={`Open ${props.fileName} in a new split`}
-      class="block w-fit max-w-full overflow-hidden rounded-xl border border-edge-muted text-left hover:border-accent hover-transition-border focus-visible:outline-2 focus-visible:outline-accent"
+      class="block w-112 max-w-full overflow-hidden rounded-xl border border-edge-muted text-left hover:border-accent hover-transition-border focus-visible:outline-2 focus-visible:outline-accent"
       {...open}
     >
       <ImageDocumentCardHeader fileName={props.fileName} />
-      <Suspense fallback={<ImageDocumentPreviewStatus />}>
-        <Show
-          when={url() && !failed()}
-          fallback={<ImageDocumentPreviewStatus failed={failed()} />}
-        >
-          <img
-            src={url()}
-            alt={props.fileName}
-            class="block h-auto max-h-96 w-auto max-w-full"
-            onError={() => setFailedUrl(url())}
-          />
-        </Show>
-      </Suspense>
+      <ImageDocumentPreviewFrame>
+        <Suspense fallback={<ImageDocumentPreviewStatus />}>
+          <Show
+            when={url() && !failed()}
+            fallback={<ImageDocumentPreviewStatus failed={failed()} />}
+          >
+            <img
+              src={url()}
+              alt={props.fileName}
+              class="block max-h-full max-w-full object-contain"
+              onError={() => setFailedUrl(url())}
+            />
+          </Show>
+        </Suspense>
+      </ImageDocumentPreviewFrame>
     </button>
   );
 }

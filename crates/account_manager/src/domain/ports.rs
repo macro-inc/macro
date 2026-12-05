@@ -43,6 +43,14 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         managed: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Vec<AccountManagerGrant>, Self::Err>> + Send;
 
+    /// The newest grant between two accounts, whichever side manages, in any
+    /// status.
+    fn latest_between(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        counterparty: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
+
     /// Resolve an unexpired pending request.
     fn respond(
         &self,
@@ -127,6 +135,14 @@ pub trait AccountManagerService: Send + Sync + 'static {
         &self,
         caller: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Vec<AccountManagerGrant>, AccountManagerError>> + Send;
+
+    /// The newest grant between the caller and `counterparty`, in either
+    /// direction and any status, or `None` when they have never had one.
+    fn get_pair(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        counterparty: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Option<AccountManagerGrant>, AccountManagerError>> + Send;
 
     /// Approve or decline a request the caller didn't make.
     fn respond(

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET recording_key = $2\n             WHERE egress_id = $1\n            RETURNING call_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "call_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bd39b3644625855df4cee43824e918c2bd2c008357d6a00acf4eeca073a4013d"
+}

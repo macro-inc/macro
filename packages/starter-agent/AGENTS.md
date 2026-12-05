@@ -1,8 +1,8 @@
 # starter-agent
 
-A template for a new agent on the muppet library: Claude, woken by events,
-running from this repository. Each copy is one particular agent, with an
-owner (`agent.json`).
+A template for a new agent on the muppet library: a model in a Pi session,
+woken by events, running from this repository. Each copy is one particular
+agent, with an owner (`agent.json`).
 
 Everything the agent does is the teammate package (`@macro-inc/teammate`,
 `../teammate`, in `node_modules` on a computer): its capabilities, prompts,
@@ -19,12 +19,18 @@ package's `AGENTS.md` and `PROMPTS.md` before changing what it does.
    charter or the code.
 2. `config/screen.json` is the relevance screen the agent tunes;
    `config/persona.json`, when present, is what its owner said about it at
-   invite (data the teammate package words until it writes its identity).
+   invite (data the teammate package words until it writes its identity);
+   `config/mcp.json`, when present, lists remote MCP servers it added itself;
+   `config/behavior.json` holds its behavior settings (`setMySetting`
+   commits it); `config/voice.json` is its call voice, which Macro commits
+   when it changes it (`setVoice`).
 3. `capabilities/` holds the capabilities it wrote for itself (see its
    README): they join the package's in its catalog.
 4. Its memory is `state/memory/`: `shared/notes.md` first.
 5. `package.json`'s `teammate` is the package version this repository was
    made for.
+6. `.migrations/` holds the record of each brain migration the agent
+   answered (its runtime carries the migrations themselves); `MIGRATIONS.md` says how to answer one.
 
 ## Capabilities
 
@@ -52,4 +58,7 @@ runs: input a function doesn't take is refused with the compiler's error.
 - Never start a second `bin/agent run`: two would answer the same messages.
 - Nothing in this repository names a particular agent, owner or product,
   outside `agent.json` and `state/`. Keep it that way: it is a template.
+- A key added to `agent.example.json` is a setting of the teammate package's
+  `Settings` first (its settings test checks), and reaches computers whose
+  runtime may be older: see the README's "How one is made".
 - Check before committing: `bun run check`.

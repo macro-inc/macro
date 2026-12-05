@@ -1,6 +1,7 @@
 import { createRoot } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useFormDatabaseSync } from './forms-sync';
+import { formsKeys, myResponseKeyOf } from './keys';
 
 const state = vi.hoisted(() => ({
   change: undefined as ((change: { databaseId: string }) => void) | undefined,
@@ -61,4 +62,12 @@ it('does not read the database for respondents, even if a stale ping arrives', (
     expect(state.invalidatePreview).not.toHaveBeenCalled();
     dispose();
   });
+});
+
+it('names one form’s own-response queries, for any viewer, and no other form’s', () => {
+  const prefix = myResponseKeyOf('form-1');
+  const mine = formsKeys.mine('form-1', 'macro|me@example.com').queryKey;
+  const other = formsKeys.mine('form-2', 'macro|me@example.com').queryKey;
+  expect(mine.slice(0, prefix.length)).toEqual(prefix);
+  expect(other.slice(0, prefix.length)).not.toEqual(prefix);
 });

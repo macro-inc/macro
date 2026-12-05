@@ -63,7 +63,7 @@
 //
 // - `search.freshness.probe_seconds`: seconds from a write the API
 //   acknowledged to the first search that showed it (histogram), recorded by
-//   services/search_freshness_probe in src/outbound/metrics.rs. The probe acts
+//   services/search_freshness_probe_service in src/outbound/metrics.rs. The probe acts
 //   as its own user through the public gateway, one round a minute per kind
 //   of round, by `entity_type` (`document`, `message`, `project`, `property`,
 //   `agent_session`, `call`), tagged `operation` (`create`, `edit`,

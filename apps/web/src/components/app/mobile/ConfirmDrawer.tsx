@@ -11,8 +11,16 @@ import { MobileDrawer } from './MobileDrawer';
 export function ConfirmDrawer(props: ConfirmDialogProps) {
   const titleId = createUniqueId();
   const descriptionId = createUniqueId();
+  const dismissible = () => !props.pending && props.dismissible !== false;
+  const cancelPending = () => props.pending && props.pendingAction === 'cancel';
+  const confirmPending = () => props.pending && !cancelPending();
   const close = () => {
-    if (!props.pending) props.onOpenChange(false);
+    if (dismissible()) props.onOpenChange(false);
+  };
+  const cancel = () => {
+    if (props.pending) return;
+    if (props.onCancel) props.onCancel();
+    else props.onOpenChange(false);
   };
   const confirmVariant = (): ButtonVariant => {
     if (props.tone === 'danger') return 'danger';
@@ -26,8 +34,8 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
       onOpenChange={(open) => !open && close()}
       onFinalFocus={props.onCloseAutoFocus}
       restoreFocus={!!props.mobileHero || !!props.onCloseAutoFocus}
-      closeOnOutsidePointer={!props.pending}
-      closeOnEscapeKeyDown={!props.pending}
+      closeOnOutsidePointer={dismissible()}
+      closeOnEscapeKeyDown={dismissible()}
     >
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
@@ -48,16 +56,18 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                   >
                     {props.title}
                   </h2>
-                  <Button
-                    variant="ghost"
-                    size="icon-lg"
-                    aria-label={t('mobile.closeConfirmation')}
-                    class="bg-ink/6"
-                    disabled={props.pending}
-                    onClick={close}
-                  >
-                    <CloseIcon class="size-5" />
-                  </Button>
+                  <Show when={props.dismissible !== false}>
+                    <Button
+                      variant="ghost"
+                      size="icon-lg"
+                      aria-label={t('mobile.closeConfirmation')}
+                      class="bg-ink/6"
+                      disabled={props.pending}
+                      onClick={close}
+                    >
+                      <CloseIcon class="size-5" />
+                    </Button>
+                  </Show>
                 </div>
                 <MobileDrawer.ScrollBody>
                   <div
@@ -73,8 +83,11 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     size="xl"
                     class="min-w-0 flex-1"
                     disabled={props.pending}
-                    onClick={close}
+                    onClick={cancel}
                   >
+                    <Show when={cancelPending()}>
+                      <SpinnerIcon class="size-4 animate-spin" />
+                    </Show>
                     {props.cancelLabel ?? t('mobile.cancel')}
                   </Button>
                   <Button
@@ -84,7 +97,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     disabled={props.pending}
                     onClick={() => !props.pending && props.onConfirm()}
                   >
-                    <Show when={props.pending}>
+                    <Show when={confirmPending()}>
                       <SpinnerIcon class="size-4 animate-spin" />
                     </Show>
                     {props.confirmLabel ?? t('mobile.confirm')}
@@ -124,7 +137,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                 disabled={props.pending}
                 onClick={() => !props.pending && props.onConfirm()}
               >
-                <Show when={props.pending}>
+                <Show when={confirmPending()}>
                   <SpinnerIcon class="size-4 animate-spin" />
                 </Show>
                 {props.confirmLabel ?? t('mobile.confirm')}

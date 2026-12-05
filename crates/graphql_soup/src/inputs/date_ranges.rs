@@ -64,6 +64,7 @@ impl TryFrom<GraphqlPropertyBucketing> for PropertyBucketing {
                 let ranges = PropertyDateRanges {
                     ranges,
                     missing_value_bucket_key: value.missing_value_bucket_key,
+                    whole_days_in: None,
                 };
                 ranges
                     .validate()

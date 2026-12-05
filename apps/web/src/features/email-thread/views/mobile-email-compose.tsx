@@ -1,6 +1,6 @@
 import { FloatingInputLoader } from '@core/component/FloatingInputLoader';
 import { Dialog } from '@ui';
-import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { createMemo, onCleanup, Show } from 'solid-js';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { ThreadReplyInput } from './thread-reply-input';
 
@@ -8,20 +8,20 @@ export function MobileEmailCompose(props: {
   markdownDomRef?: (ref: HTMLDivElement) => void | HTMLDivElement;
 }) {
   const context = useEmailThreadState();
-  const [contentRef, setContentRef] = createSignal<HTMLDivElement>();
 
   const replyInfo = createMemo(() => {
     const messageId = context.mobileReplyComposer.messageId();
     if (!messageId || !context.permissions().canReply) return;
 
+    const id = context.messages.shownAs(messageId) ?? messageId;
     const replyingTo = context.messages
       .unfiltered()
-      .find((message) => message.db_id === messageId);
-    if (!replyingTo) return;
+      .find((message) => message.db_id === id && !message.is_draft);
+    if (!replyingTo?.db_id) return;
 
     return {
       replyingTo,
-      draft: context.drafts.getDraftForMessage(messageId),
+      draft: context.drafts.getDraftForMessage(replyingTo.db_id),
     };
   });
 
@@ -42,7 +42,6 @@ export function MobileEmailCompose(props: {
       {(info) => (
         <Dialog
           fullscreen
-          contentRef={setContentRef}
           open={context.mobileReplyComposer.open()}
           onOpenChange={(open) =>
             open ? setComposerOpen(true) : requestClose()
@@ -74,7 +73,6 @@ export function MobileEmailCompose(props: {
               markdownDomRef={props.markdownDomRef}
               unframed
               mobileCompose={{
-                portalMount: contentRef,
                 onClose: () => setComposerOpen(false),
                 registerClose: (handler) => {
                   requestClose = handler;

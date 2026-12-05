@@ -17,9 +17,12 @@ use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
 use super::super::test::{
-    CALL_ARCHIVED, CALL1, CH1, CH2, USER_A, give_user_a_team, repo, team_entity_access_count,
+    CALL_ARCHIVED, CALL1, CALL1_ROOM, CH1, CH2, USER_A, give_user_a_team, repo,
+    team_entity_access_count,
 };
-use crate::domain::models::{CallError, CallRecordPage, EditCallRecordRepoArgs};
+use crate::domain::models::{
+    CallError, CallRecordPage, CallRecordingSettings, EditCallRecordRepoArgs,
+};
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
 
@@ -117,6 +120,9 @@ async fn stored_team_share(pool: &Pool<Postgres>, call_id: Uuid) -> StoredTeamSh
             SELECT share_permission_id FROM calls WHERE id = $1
             UNION ALL
             SELECT share_permission_id FROM call_records WHERE id = $1
+            UNION ALL
+            SELECT share_permission_id FROM call_entities
+            WHERE id = $1 AND created_via <> 'native'
             LIMIT 1
         )
         "#,
@@ -338,9 +344,16 @@ async fn create_call_starts_with_toggle_on_and_no_canonical_state(
     give_user_a_team(&pool, USER_A.as_ref(), &TEAM_ID).await?;
     let id = Uuid::now_v7();
 
-    repo.create_call(&id, &CH2, "room-ch2", USER_A.copied(), false)
-        .await?
-        .expect("call created");
+    repo.create_call(
+        &id,
+        &CH2,
+        "room-ch2",
+        USER_A.copied(),
+        false,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("call created");
 
     // The pending toggle defaults to on; nothing is granted until archive.
     assert!(live_toggle(&pool, id).await);
@@ -365,7 +378,14 @@ async fn create_call_lost_race_leaves_no_permission_or_grant_rows(
 
     // CH1 already has an active call (the fixture's CALL1).
     let created = repo
-        .create_call(&id, &CH1, "room-dup", USER_A.copied(), false)
+        .create_call(
+            &id,
+            &CH1,
+            "room-dup",
+            USER_A.copied(),
+            false,
+            CallRecordingSettings::default(),
+        )
         .await?;
 
     assert!(created.is_none());
@@ -462,7 +482,7 @@ async fn archive_translates_toggle_on_into_canonical_view(
     give_user_a_team(&pool, USER_A.as_ref(), &TEAM_ID).await?;
     assert!(live_toggle(&pool, CALL1).await);
 
-    repo.archive_call(&CALL1).await?;
+    repo.archive_call(&CALL1, CALL1_ROOM).await?;
 
     assert_eq!(stored_team_share(&pool, CALL1).await, shared_view(1));
     assert_eq!(team_row_level(&pool, CALL1).await, Some(AccessLevel::View));
@@ -489,7 +509,7 @@ async fn archive_translates_toggle_off_into_unshared(pool: Pool<Postgres>) -> an
     repo.toggle_share_with_team(&CALL1).await?;
     assert!(!live_toggle(&pool, CALL1).await);
 
-    repo.archive_call(&CALL1).await?;
+    repo.archive_call(&CALL1, CALL1_ROOM).await?;
 
     assert_eq!(stored_team_share(&pool, CALL1).await, unshared());
     assert_eq!(team_entity_access_count(&pool, CALL1).await?, 0);
@@ -509,7 +529,7 @@ async fn archive_with_toggle_on_but_no_team_shares_nothing(
     let repo = repo(pool.clone());
     assert!(live_toggle(&pool, CALL1).await);
 
-    repo.archive_call(&CALL1).await?;
+    repo.archive_call(&CALL1, CALL1_ROOM).await?;
 
     assert_eq!(stored_team_share(&pool, CALL1).await, unshared());
     assert_eq!(team_entity_access_count(&pool, CALL1).await?, 0);
@@ -536,17 +556,24 @@ async fn archive_adopts_legacy_view_grant_and_leaves_other_levels(
 
     // An older archive (or `shareWithTeam` edit) already wrote the View row.
     let adopted = Uuid::now_v7();
-    repo.create_call(&adopted, &CH2, "adopted", USER_A.copied(), false)
-        .await?
-        .expect("call created");
+    repo.create_call(
+        &adopted,
+        &CH2,
+        "adopted",
+        USER_A.copied(),
+        false,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("call created");
     insert_legacy_team_row(&pool, adopted, AccessLevel::View).await?;
-    repo.archive_call(&adopted).await?;
+    repo.archive_call(&adopted, "adopted").await?;
     assert_eq!(stored_team_share(&pool, adopted).await, shared_view(1));
     assert_eq!(team_entity_access_count(&pool, adopted).await?, 1);
 
     // A grant above View is left for review; the archive itself still succeeds.
     insert_legacy_team_row(&pool, CALL1, AccessLevel::Edit).await?;
-    repo.archive_call(&CALL1).await?;
+    repo.archive_call(&CALL1, CALL1_ROOM).await?;
     assert_eq!(stored_team_share(&pool, CALL1).await, unshared());
     assert_eq!(team_row_level(&pool, CALL1).await, Some(AccessLevel::Edit));
     Ok(())
@@ -836,6 +863,103 @@ async fn patch_team_share_link_share_and_name_in_one_call_persist_together(
     Ok(())
 }
 
+// -- imported calls -------------------------------------------------------------
+
+/// A call imported by USER_A (Granola and others): only a `call_entities` row,
+/// with no channel, and the importer's owner grant.
+async fn insert_imported_call(pool: &Pool<Postgres>) -> anyhow::Result<Uuid> {
+    let id = Uuid::now_v7();
+    let share_permission_id = Uuid::now_v7().to_string();
+    sqlx::query!(
+        r#"INSERT INTO "SharePermission" (id) VALUES ($1)"#,
+        share_permission_id
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO call_entities (id, user_id, title, created_via, share_permission_id)
+        VALUES ($1, $2, 'Imported review', 'import', $3)
+        "#,
+        id,
+        USER_A.as_ref(),
+        share_permission_id,
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES ($1, 'call', $2, 'user', 'owner')
+        "#,
+        id,
+        USER_A.as_ref(),
+    )
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
+#[sqlx::test(
+    fixtures(path = "../../../../fixtures", scripts("call_repo")),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn creator_shares_an_imported_call_with_the_team_and_a_link(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = repo(pool.clone());
+    give_user_a_team(&pool, USER_A.as_ref(), &TEAM_ID).await?;
+    let id = insert_imported_call(&pool).await?;
+
+    // The share dialog's patch: a team level beside a link share, which used
+    // to fail to find the import's permission row.
+    let facts = repo.get_team_share_facts(&id).await?;
+    repo.patch_call_record(
+        &id,
+        &args(
+            Some(UpdateSharePermissionRequestV2 {
+                link_share: Some(Some(LinkShare::Public)),
+                link_share_access_level: None,
+                team_share_access_level: Some(Some(AccessLevel::View)),
+                channel_share_permissions: None,
+            }),
+            Some(command(&facts, Some(AccessLevel::View))),
+        ),
+    )
+    .await?;
+
+    assert_eq!(stored_team_share(&pool, id).await, shared_view(1));
+    assert_eq!(team_row_level(&pool, id).await, Some(AccessLevel::View));
+    let link_share = sqlx::query_scalar!(
+        r#"
+        SELECT sp."linkShare" AS "link_share?"
+        FROM "SharePermission" sp
+        JOIN call_entities ce ON ce.share_permission_id = sp.id
+        WHERE ce.id = $1
+        "#,
+        id,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(link_share.as_deref(), Some("PUBLIC"));
+    let record = repo.get_call_record_by_call_id(&id).await?.unwrap();
+    assert!(record.imported);
+    assert!(record.team_shareable());
+    assert!(record.share_with_team);
+    assert_eq!(record.team_share_access_level, Some(AccessLevel::View));
+
+    set_team_share(&repo, id, None).await?;
+    assert_eq!(team_row_level(&pool, id).await, None);
+    assert!(
+        !repo
+            .get_call_record_by_call_id(&id)
+            .await?
+            .unwrap()
+            .share_with_team
+    );
+    Ok(())
+}
+
 // -- reads --------------------------------------------------------------------
 
 #[sqlx::test(
@@ -922,6 +1046,7 @@ async fn calls_in_dms_and_private_channels_start_private(
             &call_id.to_string(),
             USER_A.copied(),
             false,
+            CallRecordingSettings::default(),
         )
         .await?
         .expect("call created");

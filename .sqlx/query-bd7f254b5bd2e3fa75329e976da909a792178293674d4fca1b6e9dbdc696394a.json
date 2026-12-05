@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT removed_by FROM crm_record_removals\n               WHERE id = $1 AND team_id = $2 AND purge_after > now() FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "removed_by",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bd7f254b5bd2e3fa75329e976da909a792178293674d4fca1b6e9dbdc696394a"
+}

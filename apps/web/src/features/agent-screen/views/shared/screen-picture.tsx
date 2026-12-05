@@ -1,9 +1,12 @@
 import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { createBefore } from '@core/util/before';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { createEffect, type JSX, on } from 'solid-js';
+import { createEffect, type JSX, on, Show } from 'solid-js';
+import { ListeningBadge } from '../../components/listening-badge';
 import { ScreenOverlay } from '../../components/screen-overlay';
 import { ScreenStage } from '../../components/screen-stage';
+import { TakeOverPrompt } from '../../components/take-over-prompt';
 import { layoutFrame, toGuestPoint } from '../../core/geometry';
 import type { AgentScreenModel } from './agent-screen-model';
 import { screenTitle } from './labels';
@@ -30,6 +33,12 @@ export function ScreenPicture(props: {
     )
   );
 
+  // Shown while a listening session runs, whoever drives: anyone looking at
+  // the screen should know the agent hears it.
+  const listening = createBefore(
+    () => session.activity()?.listeningUntil ?? undefined
+  );
+
   const loupe = () => {
     const at = input.loupePoint();
     const frame = session.store.frame;
@@ -37,7 +46,6 @@ export function ScreenPicture(props: {
     const geometry = {
       container: { width: size.width ?? 0, height: size.height ?? 0 },
       frame,
-      rotation: 0 as const,
     };
     const guest = toGuestPoint(geometry, input.viewport(), at, true);
     if (!guest) return undefined;
@@ -65,6 +73,7 @@ export function ScreenPicture(props: {
       }
       drivingMe={session.drivingMe()}
       ownsKeyboard={session.holdsKeyboard()}
+      offersTakeOver={session.offersTakeOver()}
       takeOvers={session.store.takeOvers}
       focusOnTakeOver={!isTouchDevice()}
       stale={session.store.status.kind !== 'live'}
@@ -85,6 +94,16 @@ export function ScreenPicture(props: {
         onRetry={() => props.model.retry()}
         onClose={props.model.close}
       />
+      <Show when={props.model.takeOverPrompt.open()}>
+        <TakeOverPrompt
+          agentName={props.model.agentName()}
+          onTakeOver={() => props.model.takeOverPrompt.accept()}
+          onCancel={() => props.model.takeOverPrompt.cancel()}
+        />
+      </Show>
+      <Show when={listening()}>
+        <ListeningBadge class="pointer-events-none absolute top-2 left-2 z-10" />
+      </Show>
       {props.children}
     </ScreenStage>
   );

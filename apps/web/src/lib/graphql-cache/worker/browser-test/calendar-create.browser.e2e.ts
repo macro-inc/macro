@@ -5,8 +5,8 @@ import { expect, test } from '@playwright/test';
 // that hand-back), a create on the dialog's calendar waits on a calendar list
 // read, a create the server refuses stays on the calendar, a landed create's
 // local id no longer leads to the id the server gave it or to the copy its
-// answer carried (open details show it), or the local copy names a time zone
-// the server's never does (its details then show an "Original time").
+// answer carried (open details show it), or the local copy's occurrence names
+// a time zone the server's never does.
 test.describe('a calendar create through the real cache and queue', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('calendar-create.html');

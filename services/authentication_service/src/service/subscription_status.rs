@@ -1,14 +1,15 @@
 //! Read the caller's scheduled seat change without running usage settlement.
 
 use ai_billing::domain::{EntitlementSource, PlanTier, SubscriptionScope};
+use billing::BillingInterval;
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::{models::BillingInterval, rollout::ComputerRollout};
+use hosted_runtimes::domain::rollout::ComputerRollout;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use teams::domain::model::ScheduledSeatPlan;
 
 use super::subscription_plan::PlanChangeError;
 
-mod billing;
+pub(crate) mod billing;
 pub(crate) mod billing_facts;
 pub use billing::{
     SubscriptionBilling, SubscriptionBillingLineItem, SubscriptionBillingLineKind,
@@ -28,6 +29,8 @@ pub struct SubscriptionPlanFacts {
     pub interval: Option<BillingInterval>,
     /// Only the caller's seat, from the currently attached provider schedule.
     pub scheduled_change: Option<ScheduledSeatPlan>,
+    /// When the free trial ends, while the subscription is still in it.
+    pub trial_end: Option<DateTime<Utc>>,
     /// Actual provider billing details, exposed only to its billing administrator.
     pub billing: Option<billing_facts::SubscriptionBillingFacts>,
 }
@@ -62,6 +65,9 @@ pub struct SubscriptionStatus {
     pub interval: Option<BillingInterval>,
     /// Future downgrade for the caller's seat, if still pending.
     pub scheduled_change: Option<ScheduledSeatPlan>,
+    /// When the free trial ends, while the subscription is still in it. Its
+    /// first seat above Pro (Business or Max) ends the trial at once.
+    pub trial_end: Option<DateTime<Utc>>,
     /// Actual provider billing details, exposed only to its billing administrator.
     pub billing: Option<SubscriptionBilling>,
 }
@@ -130,6 +136,7 @@ impl<E: EntitlementSource, G: SubscriptionStatusGateway> SubscriptionStatusServi
             renewal_date: Some(facts.period_end),
             interval: facts.interval,
             scheduled_change,
+            trial_end: facts.trial_end,
             billing: if read_billing {
                 facts
                     .billing

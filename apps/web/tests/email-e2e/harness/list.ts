@@ -3,6 +3,7 @@
 
 import { expect, type Page } from '@playwright/test';
 import { did, saw } from '../ledger/record';
+import { graphqlOperation, isReadMark } from './drafts';
 import type { Mailbox } from './fixtures';
 import { streamedSyncFinished } from './front';
 import type { Mail } from './stack';
@@ -54,7 +55,7 @@ export function archiveRequests(sent: SentOperation[]): string[] {
 /** The threads the page asked to mark seen, in order, without repeats. */
 export function seenRequests(sent: SentOperation[]): string[] {
   const ids = sent
-    .filter(({ name }) => name === 'MarkEmailThreadSeen')
+    .filter(({ name }) => isReadMark(name))
     .map(
       ({ variables }) =>
         (variables as { input: { threadId: string } }).input.threadId
@@ -220,10 +221,7 @@ export async function liveUpdates(page: Page): Promise<() => Promise<number>> {
 export function seenRequestsInFlight(page: Page): () => number {
   const inFlight = new Set<unknown>();
   page.on('request', (request) => {
-    if (request.method() !== 'POST') return;
-    if (request.postData()?.includes('"MarkEmailThreadSeen"')) {
-      inFlight.add(request);
-    }
+    if (isReadMark(graphqlOperation(request))) inFlight.add(request);
   });
   page.on('requestfinished', (request) => inFlight.delete(request));
   page.on('requestfailed', (request) => inFlight.delete(request));

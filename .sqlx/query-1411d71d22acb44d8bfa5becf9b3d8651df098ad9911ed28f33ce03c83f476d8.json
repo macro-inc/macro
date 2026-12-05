@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE record_type = 'company') AS \"companies!\",\n                      count(*) FILTER (WHERE record_type = 'contact') AS \"contacts!\"\n               FROM crm_removed_records WHERE removal_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "companies!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "contacts!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "1411d71d22acb44d8bfa5becf9b3d8651df098ad9911ed28f33ce03c83f476d8"
+}

@@ -9,7 +9,7 @@ import { PasswordAgentErrorCode } from '@service-storage/generated/schemas/passw
 import type { PasswordAgentItemAccess } from '@service-storage/generated/schemas/passwordAgentItemAccess';
 import type { PasswordAgentResolveRequest } from '@service-storage/generated/schemas/passwordAgentResolveRequest';
 import type { PasswordAgentRevokeBody } from '@service-storage/generated/schemas/passwordAgentRevokeBody';
-import { queryOptions } from '@tanstack/solid-query';
+import { type QueryClient, queryOptions } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { match } from 'ts-pattern';
 import { passwordKeys } from './keys';
@@ -31,6 +31,10 @@ export type AgentRequestSource = {
   /** Every agent with a request or grant on the item, one state each. */
   forItem(
     itemId: string
+  ): AgentRequestResult<PasswordAgentAccessRequestState[]>;
+  /** One agent's requests and access on every item the viewer may manage. */
+  forAgent(
+    agentAccountId: string
   ): AgentRequestResult<PasswordAgentAccessRequestState[]>;
   resolve(
     itemId: string,
@@ -60,6 +64,44 @@ export function agentRequestsQueryOptions(
       return result.value;
     },
   });
+}
+
+/** One agent's states across the team's items, for its teammate sidebar. */
+export function agentAccessQueryOptions(
+  scopeKey: string,
+  source: AgentRequestSource,
+  agentAccountId: string
+) {
+  return queryOptions({
+    queryKey: passwordKeys.agentAccess(scopeKey, agentAccountId).queryKey,
+    queryFn: async () => {
+      const result = await source.forAgent(agentAccountId);
+      // Off or not reviewable: nothing to show.
+      if (result.isErr())
+        return result.error === 'failed' ? Promise.reject(result.error) : [];
+      return result.value;
+    },
+  });
+}
+
+/**
+ * Rereads both lists of agent access states, in the scope `scopeKey` names
+ * or, without one, in every scope: an item's agents (Passwords) and an
+ * agent's items (its teammate sidebar).
+ */
+export function invalidateAgentAccessStates(
+  queryClient: QueryClient,
+  scopeKey?: string
+) {
+  const scope = scopeKey === undefined ? [] : [scopeKey];
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: [...passwordKeys.agentRequests._def, ...scope],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: [...passwordKeys.agentAccess._def, ...scope],
+    }),
+  ]);
 }
 
 const PAGE_LIMIT = 100;
@@ -132,29 +174,43 @@ export function createAgentRequestSource(
       );
     }
   }
+  async function listPages(
+    filter: Record<string, string>
+  ): AgentRequestResult<PasswordAgentAccessRequestState[]> {
+    const states: PasswordAgentAccessRequestState[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const query = new URLSearchParams({
+        ...filter,
+        limit: String(PAGE_LIMIT),
+      });
+      if (cursor) query.set('cursor', cursor);
+      const result = await request<PasswordAgentAccessRequestPage>(
+        `/agent-access-requests?${query}`,
+        'GET'
+      );
+      if (result.isErr()) return err(result.error);
+      states.push(...result.value.requests);
+      cursor = result.value.nextCursor ?? null;
+      if (!cursor) return ok(states);
+    }
+    return ok(states);
+  }
   return {
     forItem(itemId) {
       return Telemetry.span('passwords.agent_requests.list', async (span) => {
         span.setAttr('passwords.item_id', itemId);
-        const states: PasswordAgentAccessRequestState[] = [];
-        let cursor: string | null = null;
-        for (let page = 0; page < MAX_PAGES; page++) {
-          const query = new URLSearchParams({
-            itemId,
-            limit: String(PAGE_LIMIT),
-          });
-          if (cursor) query.set('cursor', cursor);
-          const result = await request<PasswordAgentAccessRequestPage>(
-            `/agent-access-requests?${query}`,
-            'GET'
-          );
-          if (result.isErr()) return err(result.error);
-          states.push(...result.value.requests);
-          cursor = result.value.nextCursor ?? null;
-          if (!cursor) return ok(states);
-        }
-        return ok(states);
+        return listPages({ itemId });
       });
+    },
+    forAgent(agentAccountId) {
+      return Telemetry.span(
+        'passwords.agent_requests.list_agent',
+        async (span) => {
+          span.setAttr('passwords.agent_account_id', agentAccountId);
+          return listPages({ agentAccountId });
+        }
+      );
     },
     resolve(itemId, requestId, decision) {
       return Telemetry.span(

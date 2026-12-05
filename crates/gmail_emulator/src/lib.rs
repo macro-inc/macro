@@ -410,7 +410,9 @@ impl GmailEmulator {
     /// Forgets everything, then applies a seed.
     pub fn reset(&self, seed: &Seed) -> Result<(), SeedError> {
         self.with_state(|state| {
+            let answers_released = state.answers_released;
             *state = State::default();
+            state.answers_released = answers_released;
             state.apply_seed(seed)
         })
     }
@@ -486,6 +488,16 @@ impl GmailEmulator {
     ) -> Result<(), EmulatorError> {
         self.with_state(|state| {
             state.mailbox_mut(email)?.rename_label(label_id, name)?;
+            Ok(())
+        })
+    }
+
+    /// Takes a user label out of `labels.list` but leaves its id on the
+    /// messages that carry it, as Gmail does for some labels deleted long
+    /// ago: their messages keep an id no label list names.
+    pub fn unlist_label(&self, email: &str, label_id: &str) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.unlist_label(label_id)?;
             Ok(())
         })
     }
@@ -593,6 +605,33 @@ impl GmailEmulator {
     /// Removes every fault.
     pub fn clear_faults(&self) {
         self.with_state(|state| state.faults.clear());
+    }
+
+    /// Sends every answer a `held` fault holds, and stops the faults still
+    /// in force from holding the answers of requests yet to come.
+    pub fn release_held_answers(&self) {
+        self.with_state(|state| {
+            state.answers_released += 1;
+            for (_, fault) in &mut state.faults {
+                fault.held = false;
+            }
+        });
+    }
+
+    /// Waits until the held answers are released after the `released`th
+    /// release, or the emulator shuts down.
+    pub(crate) async fn wait_for_release(&self, released: u64) {
+        let mut changed = self.inner.changed.subscribe();
+        while self.lock().answers_released <= released {
+            tokio::select! {
+                changed = changed.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                () = self.inner.cancel.cancelled() => return,
+            }
+        }
     }
 
     // -- what the emulator saw and sent --

@@ -4,6 +4,7 @@ import {
   adjacentStop,
   nextThreadStop,
   shownStops,
+  stepOverComposer,
   type ThreadStop,
   threadStopFromHover,
 } from './thread-stops';
@@ -13,7 +14,7 @@ const message = (index: number): ThreadStop => ({ kind: 'message', index });
 describe('shownStops', () => {
   it('inserts the chip after the first card when the middle is collapsed', () => {
     expect(
-      shownStops({ length: 6, showMiddle: false, hasComposer: true })
+      shownStops({ length: 6, showMiddle: false, composerAfter: 5 })
     ).toEqual([
       { kind: 'title' },
       message(0),
@@ -21,6 +22,18 @@ describe('shownStops', () => {
       message(4),
       message(5),
       { kind: 'composer' },
+    ]);
+  });
+
+  it('puts the composer after the card its reply sits in', () => {
+    expect(
+      shownStops({ length: 3, showMiddle: true, composerAfter: 1 })
+    ).toEqual([
+      { kind: 'title' },
+      message(0),
+      message(1),
+      { kind: 'composer' },
+      message(2),
     ]);
   });
 
@@ -35,13 +48,27 @@ describe('shownStops', () => {
       message(5),
     ]);
   });
+
+  it('keeps the hidden run of the opened messages and stops at mail that arrived', () => {
+    expect(
+      shownStops({ length: 8, openedLength: 6, showMiddle: false })
+    ).toEqual([
+      { kind: 'title' },
+      message(0),
+      { kind: 'hidden-chip' },
+      message(4),
+      message(5),
+      message(6),
+      message(7),
+    ]);
+  });
 });
 
 describe('adjacentStop', () => {
   const collapsed = shownStops({
     length: 6,
     showMiddle: false,
-    hasComposer: true,
+    composerAfter: 5,
   });
 
   it('treats the chip as the stop after the first card', () => {
@@ -104,7 +131,7 @@ describe('nextThreadStop', () => {
   const stops = shownStops({
     length: 6,
     showMiddle: false,
-    hasComposer: true,
+    composerAfter: 5,
   });
 
   it('steps off the hovered card when nothing is keyboard-selected', () => {
@@ -154,5 +181,35 @@ describe('nextThreadStop', () => {
         dir: 'prev',
       })
     ).toEqual(message(5));
+  });
+});
+
+describe('stepOverComposer', () => {
+  // A reply open on the middle of three messages.
+  const stops = shownStops({ length: 3, showMiddle: true, composerAfter: 1 });
+  const composer: ThreadStop = { kind: 'composer' };
+
+  it.each([
+    ['n', 'next', message(2)],
+    ['p', 'prev', message(1)],
+    [undefined, 'next', message(2)],
+  ] as const)('steps a %s key over the open reply', (key, dir, landing) => {
+    expect(stepOverComposer(stops, composer, dir, key)).toEqual(landing);
+  });
+
+  it.each(['ArrowDown', 'ArrowUp'])(
+    'stops an %s key in the open reply',
+    (key) => {
+      expect(stepOverComposer(stops, composer, 'next', key)).toEqual(composer);
+    }
+  );
+
+  it('leaves the reply at the end of the thread with nothing past it', () => {
+    const bottom = shownStops({
+      length: 2,
+      showMiddle: true,
+      composerAfter: 1,
+    });
+    expect(stepOverComposer(bottom, composer, 'next', 'n')).toBeUndefined();
   });
 });

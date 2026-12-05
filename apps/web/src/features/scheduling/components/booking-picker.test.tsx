@@ -99,7 +99,7 @@ const october20 = 'Tuesday, October 20, 2026';
 const nineAmLabel = /^9:00\sAM$/;
 
 async function chooseNineAm(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: october20 }));
+  await user.click(screen.getByRole('gridcell', { name: october20 }));
   await user.click(await screen.findByRole('button', { name: nineAmLabel }));
 }
 
@@ -145,7 +145,7 @@ describe('BookingPicker', () => {
     expect(screen.getByText('Intro call')).toBeTruthy();
     expect(
       (
-        screen.getByRole('button', {
+        screen.getByRole('gridcell', {
           name: 'Sunday, October 4, 2026',
         }) as HTMLButtonElement
       ).disabled
@@ -224,7 +224,7 @@ describe('BookingPicker', () => {
       />
     ));
 
-    await user.click(screen.getByRole('button', { name: october20 }));
+    await user.click(screen.getByRole('gridcell', { name: october20 }));
     expect(screen.getByRole('status').textContent).toBe('Checking calendars…');
     pending.reject(new Error('offline'));
     expect((await screen.findByRole('alert')).textContent).toContain(
@@ -263,9 +263,9 @@ describe('BookingPicker', () => {
       true
     );
 
-    pending.reject(new BookingRejectedError('That time was just taken.'));
+    pending.reject(new BookingRejectedError());
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'That time was just taken.'
+      'The request was not accepted. Check your details and refresh availability before trying again.'
     );
     await user.click(
       screen.getByRole('button', { name: '← Choose another time' })

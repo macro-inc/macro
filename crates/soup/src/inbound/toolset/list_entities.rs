@@ -354,8 +354,8 @@ impl EntityItem {
                 unreachable!("ListEntities tool does not surface Initiative rows")
             }
             SoupItem::Chat(_) => unreachable!("legacy chats are excluded from agent tools"),
-            SoupItem::DatabaseRow(_) => {
-                unreachable!("ListEntities tool does not surface DatabaseRow rows")
+            SoupItem::DatabaseRow(_) | SoupItem::Database(_) | SoupItem::Form(_) => {
+                unreachable!("ListEntities tool does not surface databases, forms or their rows")
             }
             SoupItem::Harness(_) => {
                 unreachable!("ListEntities tool does not surface runtimes")
@@ -416,6 +416,8 @@ fn any_item_has_tags(items: &[EnrichedSoupItem]) -> bool {
             | SoupItem::ForeignEntity(_)
             | SoupItem::AgentSession(_)
             | SoupItem::DatabaseRow(_)
+            | SoupItem::Database(_)
+            | SoupItem::Form(_)
             | SoupItem::Harness(_)
             | SoupItem::Team(_) => return false,
         };
@@ -635,6 +637,8 @@ impl ListEntities {
             initiative_filter: None,
             // Database rows are opt-in as well; the tool never names a table.
             database_row_filter: None,
+            database_filter: None,
+            form_filter: None,
             properties_filter,
         };
 
@@ -714,6 +718,8 @@ impl ListEntities {
             },
             initiative_filter: None,
             database_row_filter: None,
+            database_filter: None,
+            form_filter: None,
             properties_filter: ast.properties_filter,
         }
     }

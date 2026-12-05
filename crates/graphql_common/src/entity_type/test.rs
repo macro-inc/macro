@@ -67,6 +67,11 @@ fn outside_soup_is_rejected_as_input() {
 }
 
 #[test]
-fn form_is_not_a_soup_entity_type() {
-    assert!(GraphqlSoupEntityType::try_new(EntityType::Form).is_none());
+fn databases_and_forms_round_trip_through_soup_entity_type() {
+    let database = GraphqlSoupEntityType::try_new(EntityType::Database).unwrap();
+    assert!(matches!(database, GraphqlSoupEntityType::Database));
+    assert_eq!(database.into_model().ok(), Some(EntityType::Database));
+    let form = GraphqlSoupEntityType::try_new(EntityType::Form).unwrap();
+    assert!(matches!(form, GraphqlSoupEntityType::Form));
+    assert_eq!(form.into_model().ok(), Some(EntityType::Form));
 }

@@ -648,6 +648,38 @@ fn database_row_hydration_targets_exact_ids_and_rules_rows_out_otherwise() {
     );
 }
 
+#[test]
+fn database_and_form_hydration_targets_exact_ids_and_rules_them_out_otherwise() {
+    use item_filters::ast::{database::DatabaseLiteral, form::FormLiteral};
+    let database = Uuid::from_u128(0xdb000000_0000_0000_0000_000000000001);
+    let form = Uuid::from_u128(0xf0000000_0000_0000_0000_000000000001);
+
+    let ast = entity_filter_ast(&[
+        EntityType::Database.with_entity_string(database.to_string()),
+        EntityType::Form.with_entity_string(form.to_string()),
+    ])
+    .unwrap();
+    assert_eq!(
+        ast.database_filter.as_deref(),
+        Some(&Expr::val(DatabaseLiteral::Id(database)))
+    );
+    assert_eq!(
+        ast.form_filter.as_deref(),
+        Some(&Expr::val(FormLiteral::Id(form)))
+    );
+
+    let ast = entity_filter_ast(&[EntityType::Document.with_entity_string(database.to_string())])
+        .unwrap();
+    assert_eq!(
+        ast.database_filter.as_deref(),
+        Some(&Expr::val(DatabaseLiteral::Id(Uuid::nil())))
+    );
+    assert_eq!(
+        ast.form_filter.as_deref(),
+        Some(&Expr::val(FormLiteral::Id(Uuid::nil())))
+    );
+}
+
 struct CurrentTeam(Mutex<Option<EntityAccessReceipt<MemberTeamRole>>>);
 impl SoupTeamReader for CurrentTeam {
     fn team_receipt(

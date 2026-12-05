@@ -10,7 +10,7 @@ import type {
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { unwrap } from 'solid-js/store';
-import { connectorKeys } from './keys';
+import { connectorListKey } from './keys';
 
 export type {
   CatalogApp,
@@ -26,19 +26,25 @@ export function appConnectorKey(slug: string): string {
   return `app/${slug}`;
 }
 
-/** Stable placeholder while the list has not loaded. */
-const NO_CONNECTORS: Connector[] = [];
+/**
+ * A fresh empty placeholder while the list has not loaded. Readers reconcile
+ * into it in place, so one array shared by every observer would hold
+ * whichever list (the viewer's or a teammate's) arrived last.
+ */
+function noConnectors(): Connector[] {
+  return [];
+}
 
-async function fetchConnectors() {
+async function fetchConnectors(account: string | undefined) {
   return await throwOnErr(
-    async () => await cognitionApiServiceClient.listConnectors()
+    async () => await cognitionApiServiceClient.listConnectors({ account })
   );
 }
 
-function connectorsQueryOptions() {
+function connectorsQueryOptions(account?: string) {
   return queryOptions({
-    queryKey: connectorKeys.list.queryKey,
-    queryFn: fetchConnectors,
+    queryKey: connectorListKey(account),
+    queryFn: async () => await fetchConnectors(account),
   });
 }
 
@@ -67,23 +73,26 @@ export type ConnectorsSource = {
 };
 
 /**
- * The viewer's connectors. Never suspends: check `ready` before reading an
- * empty list as "nothing connected". Refetches on mount and window focus,
- * because consent often finishes in another window.
+ * The viewer's connectors, or those of an account they manage. Never
+ * suspends: check `ready` before reading an empty list as "nothing
+ * connected". Refetches on mount and window focus, because consent often
+ * finishes in another window.
  */
 export function useConnectors(options?: {
+  /** An account the viewer manages (an agent teammate's user id). */
+  account?: () => string;
   /** Poll while a surface waits for a connection to change. */
   refetchInterval?: number;
   /** Defer fetching until the surface needs the list. */
   enabled?: () => boolean;
 }): ConnectorsSource {
   const query = useQuery(() => ({
-    ...connectorsQueryOptions(),
+    ...connectorsQueryOptions(options?.account?.()),
     enabled: options?.enabled?.() ?? true,
     refetchOnMount: 'always' as const,
     refetchOnWindowFocus: 'always' as const,
     refetchInterval: options?.refetchInterval,
-    placeholderData: NO_CONNECTORS,
+    placeholderData: noConnectors,
     reconcile: 'key',
   }));
   const ready = () => !query.isPlaceholderData && queryReadyGate(query);
@@ -116,10 +125,13 @@ export function useConnectors(options?: {
   };
 }
 
-/** Put a connector the server just answered with into every reader's list. */
-export function upsertConnector(connector: Connector) {
+/**
+ * Put a connector the server just answered with into every reader's list:
+ * the viewer's, or the managed `account`'s.
+ */
+export function upsertConnector(connector: Connector, account?: string) {
   queryClient.setQueryData(
-    connectorKeys.list.queryKey,
+    connectorListKey(account),
     (current: Connector[] | undefined) => {
       if (!current) return [connector];
       const index = current.findIndex((row) => row.key === connector.key);
@@ -135,9 +147,9 @@ export function upsertConnector(connector: Connector) {
  * A copy of the cached list to roll back to. Readers reconcile by key, which
  * writes into the cached rows, so the cached list itself would change too.
  */
-function snapshotConnectors(): Connector[] | undefined {
+function snapshotConnectors(account: string | undefined) {
   const current = queryClient.getQueryData<Connector[]>(
-    connectorKeys.list.queryKey
+    connectorListKey(account)
   );
   return current && structuredClone(unwrap(current));
 }
@@ -145,11 +157,12 @@ function snapshotConnectors(): Connector[] | undefined {
 /** Change a held connector in every reader's list; returns the previous list. */
 export function patchConnector(
   key: string,
-  patch: (connector: Connector) => Connector
+  patch: (connector: Connector) => Connector,
+  account?: string
 ): Connector[] | undefined {
-  const previous = snapshotConnectors();
+  const previous = snapshotConnectors(account);
   queryClient.setQueryData(
-    connectorKeys.list.queryKey,
+    connectorListKey(account),
     (current: Connector[] | undefined) =>
       current?.map((row) => (row.key === key ? patch(row) : row))
   );
@@ -157,10 +170,13 @@ export function patchConnector(
 }
 
 /** Drop a connector from every reader's list; returns the previous list. */
-export function dropConnector(key: string): Connector[] | undefined {
-  const previous = snapshotConnectors();
+export function dropConnector(
+  key: string,
+  account?: string
+): Connector[] | undefined {
+  const previous = snapshotConnectors(account);
   queryClient.setQueryData(
-    connectorKeys.list.queryKey,
+    connectorListKey(account),
     (current: Connector[] | undefined) =>
       current?.filter((row) => row.key !== key)
   );
@@ -168,14 +184,17 @@ export function dropConnector(key: string): Connector[] | undefined {
 }
 
 /** Put back the list a failed optimistic change replaced. */
-export function restoreConnectors(previous: Connector[] | undefined) {
-  queryClient.setQueryData(connectorKeys.list.queryKey, previous);
+export function restoreConnectors(
+  previous: Connector[] | undefined,
+  account?: string
+) {
+  queryClient.setQueryData(connectorListKey(account), previous);
 }
 
 /** Read the list again for every reader. */
-export function invalidateConnectors() {
+export function invalidateConnectors(account?: string) {
   return queryClient.invalidateQueries({
-    queryKey: connectorKeys.list.queryKey,
+    queryKey: connectorListKey(account),
   });
 }
 

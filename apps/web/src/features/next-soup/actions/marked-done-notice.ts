@@ -36,6 +36,7 @@ export function createMarkedDoneNotice(undo: () => void): MarkedDoneNotice {
       label: t('entityActions.undo'),
       icon: ArrowCounterClockwise,
       onClick: undo,
+      keepFocus: true,
     },
   ];
 

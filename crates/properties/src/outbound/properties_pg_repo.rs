@@ -216,6 +216,15 @@ impl PropertiesRepo for PropertiesPgRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn get_property_definitions(
+        &self,
+        property_definition_ids: &[Uuid],
+    ) -> Result<Vec<PropertyDefinition>, Self::Err> {
+        property_definition_queries::get_property_definitions(&self.pool, property_definition_ids)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn get_property_definitions_with_options(
         &self,
         property_definition_ids: &[Uuid],
@@ -656,6 +665,22 @@ impl PropertiesRepo for PropertiesPgRepo {
         project_id: &str,
     ) -> Result<Option<ProjectMetadata>, Self::Err> {
         metadata_queries::get_project_metadata(&self.pool, project_id).await
+    }
+
+    #[tracing::instrument(skip(self, property_ids), err)]
+    async fn get_entity_property_values(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, PropertyValue>, Self::Err> {
+        entity_property_queries::get_entity_property_values(
+            &self.pool,
+            entity_id,
+            entity_type,
+            property_ids,
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self))]

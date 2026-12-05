@@ -18,25 +18,23 @@ export function buildCrmViewShareUrl(config: CrmViewConfig): string {
   return url.toString();
 }
 
-export async function copyCrmViewLink(
-  config: CrmViewConfig,
-  options: { silent?: boolean } = {}
-) {
-  return copyCrmLink(buildCrmViewShareUrl(config), options);
+// CRM copy controls (record headers, the pipeline Share copy button, saved
+// view rows and menus) confirm a copy in place, so these report failures only.
+export async function copyCrmViewLink(config: CrmViewConfig) {
+  return copyCrmLink(buildCrmViewShareUrl(config));
 }
 /** A pipeline's link opens Customers on it. */
 export async function copyCrmPipelineLink(pipelineId: string) {
-  await copyCrmLink(
+  return copyCrmLink(
     new URL(
       `/app/companies/pipeline/${encodeURIComponent(pipelineId)}`,
       getWebOrigin()
     ).toString()
   );
 }
-async function copyCrmLink(url: string, options: { silent?: boolean } = {}) {
+async function copyCrmLink(url: string) {
   try {
     await navigator.clipboard.writeText(url);
-    if (!options.silent) toast.success('Link copied to clipboard');
     return true;
   } catch {
     toast.failure('Failed to copy link');
@@ -49,7 +47,6 @@ export async function copyCrmRecordLink(target: {
 }) {
   try {
     await navigator.clipboard.writeText(buildSimpleEntityUrl(target));
-    toast.success('Link copied to clipboard');
     return true;
   } catch {
     toast.failure('Could not copy link. Please try again.');

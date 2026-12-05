@@ -24,6 +24,7 @@ use soup_filter_projection::{
 };
 use std::collections::HashSet;
 
+mod agent_sessions;
 mod calls;
 pub mod channel_list_row;
 mod channels;
@@ -334,6 +335,7 @@ fn walk_authoritative_object(
             == vocabulary::channel_partition()
             || partition == vocabulary::database_row_partition()
             || crm::is_partition(&partition)
+            || partition == item_filter_index::agent_sessions::partition()
         {
             match direct_patch::selected_object(object, &fields) {
                 Ok(selected) => (selected, true),
@@ -377,6 +379,17 @@ fn walk_authoritative_object(
                 // CRM never sends a projection: its selected fields decide.
                 Some(
                     crm::authoritative(record_key.clone(), partition.clone(), &projection_object)
+                        .unwrap_or(ProjectionMutation::MarkIncomplete {
+                            record_key,
+                            profile: vocabulary::profile_v4(),
+                            partition,
+                            kind: ProjectionIncompleteKind::Dirty,
+                        }),
+                )
+            } else if partition == item_filter_index::agent_sessions::partition() {
+                // Sessions never send a projection either.
+                Some(
+                    agent_sessions::authoritative(record_key.clone(), &projection_object)
                         .unwrap_or(ProjectionMutation::MarkIncomplete {
                             record_key,
                             profile: vocabulary::profile_v4(),
@@ -956,6 +969,10 @@ fn optimistic_projection_for_object(
         // base but cannot fabricate a newly listed record.
         return crm::patch(record_key, partition, object).ok();
     }
+    if partition == item_filter_index::agent_sessions::partition() {
+        // Sessions enter lists from authoritative reads only.
+        return agent_sessions::patch(record_key, object).ok();
+    }
     let kind = projection_kind(&partition)?;
     if kind != SoupFlatEntityKind::Document
         && let Some(input) = direct_projection_input_for_object(
@@ -1079,6 +1096,7 @@ fn projection_partition(typename: &str) -> Option<Token> {
         "GraphqlSoupChannel" => Some(vocabulary::channel_partition()),
         "GraphqlSoupDatabaseRow" => Some(vocabulary::database_row_partition()),
         calls::TYPE => Some(item_filter_index::calls::partition()),
+        agent_sessions::TYPE => Some(item_filter_index::agent_sessions::partition()),
         crm::COMPANY => Some(item_filter_index::crm::company_partition()),
         crm::CONTACT => Some(item_filter_index::crm::contact_partition()),
         _ => None,

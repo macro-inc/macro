@@ -63,7 +63,8 @@ impl<U> CompanyMetadataResolver for UnfurlCompanyMetadataResolver<U>
 where
     U: UnfurlService,
 {
-    #[tracing::instrument(skip(self))]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all)]
     async fn resolve(&self, domain: &str) -> DomainResolution {
         let url = format!("https://{domain}");
         match self.unfurl_service.unfurl(&url).await {
@@ -86,8 +87,12 @@ where
                     ..Default::default()
                 }))
             }
-            Err(e) => {
-                tracing::warn!(error=?e, domain, "unfurl failed; domain metadata unavailable");
+            // The error quotes the URL, which names the domain.
+            Err(_) => {
+                tracing::warn!(
+                    error.kind = "unfurl",
+                    "unfurl failed; domain metadata unavailable"
+                );
                 DomainResolution::Unavailable
             }
         }

@@ -25,6 +25,7 @@ const creationDescriptions: Partial<Record<CreatableName, TranslationKey>> = {
   snippet: 'create.guideSnippet',
   spreadsheet: 'create.guideSpreadsheet',
   canvas: 'create.guideCanvas',
+  slides: 'create.guideSlides',
   code: 'create.guideCode',
   project: 'create.guideFolderProject',
   database: 'create.guideDatabase',
@@ -80,6 +81,7 @@ export function DriveCreateMenu(props: {
           'snippet',
           'spreadsheet',
           'canvas',
+          'slides',
           'code',
           'project',
           'database',
@@ -120,7 +122,7 @@ export function DriveCreateMenu(props: {
           aria-label={label()}
         />
       </Show>
-      <Dropdown.Content class="w-80 max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto">
+      <Dropdown.Content class="w-[32rem] max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto">
         <Dropdown.Group>
           <Dropdown.GroupLabel class="min-w-0 gap-1.5">
             <span class="shrink-0">{t('create.createIn')}</span>
@@ -138,6 +140,7 @@ export function DriveCreateMenu(props: {
                   creationDescriptions[option.blockName] ??
                     'create.guideInThisFolder'
                 )}
+                singleLine
                 onSelect={() => select(option.blockName)}
               />
             )}
@@ -148,12 +151,14 @@ export function DriveCreateMenu(props: {
             icon={UploadIcon}
             title={t('create.uploadFiles')}
             description={t('create.guideUploadFiles')}
+            singleLine
             onSelect={actions.uploadFiles}
           />
           <CreateMenuItem
             icon={FolderIcon}
             title={t('create.uploadFolder')}
             description={t('create.guideUploadFolder')}
+            singleLine
             onSelect={actions.uploadFolder}
           />
         </Dropdown.Group>

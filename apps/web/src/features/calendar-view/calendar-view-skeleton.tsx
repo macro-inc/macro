@@ -8,11 +8,6 @@ import { Show } from 'solid-js';
 import { CalendarMainSkeleton } from './views/CalendarMainSkeleton';
 import { MobileCalendarMainSkeleton } from './views/mobile/calendar-main-skeleton';
 
-const monthTitle = () =>
-  new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(
-    new Date()
-  );
-
 /** Calendar loading geometry follows the route or saved period. */
 export function CalendarViewSkeleton(props: { period?: CalendarPeriodView }) {
   const period = () => props.period ?? getPreferredCalendarPeriodView();
@@ -47,7 +42,7 @@ export function CalendarViewSkeleton(props: { period?: CalendarPeriodView }) {
       <Show
         when={isTouchDevice()}
         fallback={
-          <CalendarMainSkeleton title={monthTitle()} period={period()}>
+          <CalendarMainSkeleton date={new Date()} period={period()}>
             {content()}
           </CalendarMainSkeleton>
         }

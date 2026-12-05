@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE macro_user_info SET profile_picture = $2\n                WHERE macro_user_id = (SELECT macro_user_id FROM \"User\" WHERE id = $1)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "092913cfef16c2a7aec744e43aafbf6639978bfba3a7ac4de6d475cc65801849"
+}

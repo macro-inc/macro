@@ -7,7 +7,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 
 const LAMBDA_BASE_NAME = 'call_recording_preview_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${LAMBDA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/call_recording_preview_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBDA_BASE_NAME}/bootstrap.zip`;
 const FFMPEG_LAYER_ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBDA_BASE_NAME}/ffmpeg-layer.zip`;
 const FFMPEG_LAYER_ARTIFACT_BUCKET_NAME = `macro-call-recording-preview-layer-artifacts-${stack}`;
@@ -37,7 +37,7 @@ type CallRecordingPreviewLambdaArgs = {
 function fileBase64Sha256(filePath: string): string {
   if (!fs.existsSync(filePath)) {
     throw new Error(
-      `FFmpeg Lambda layer zip not found at ${filePath}. Run \`just services/call_recording_preview_handler/build\` from the repository root before deploying.`
+      `FFmpeg Lambda layer zip not found at ${filePath}. Run \`just services/call_recording_preview_service/build\` from the repository root before deploying.`
     );
   }
 

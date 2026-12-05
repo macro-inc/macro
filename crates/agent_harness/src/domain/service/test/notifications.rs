@@ -18,6 +18,17 @@ struct Outbox {
     renewals: Mutex<Vec<Uuid>>,
     expired: AtomicBool,
     session: Mutex<Option<AgentSessionId>>,
+    origins: Mutex<std::collections::HashMap<Uuid, crate::domain::owner_wakes::ReviewOrigin>>,
+}
+impl crate::domain::owner_wakes::ReviewOrigins for Outbox {
+    fn review_origin(
+        &self,
+        _: AgentSessionId,
+        review: Uuid,
+    ) -> crate::domain::owner_wakes::ReviewOriginFuture<'_> {
+        let origin = self.origins.lock().unwrap().get(&review).cloned();
+        Box::pin(async move { Ok(origin) })
+    }
 }
 impl NotificationStore for Outbox {
     fn pending_sessions(
@@ -158,25 +169,29 @@ fn harness_with_outbox(outbox: Arc<Outbox>) -> (TestBench, TurnSignals) {
         EgressProvisionerMock::new(),
         None,
         None,
-        Some(outbox),
+        Some(outbox.clone()),
         None,
+        Some(outbox),
     )
 }
-async fn event(outbox: &Outbox, session: AgentSessionId, subject: &str, wake: bool) {
+async fn event(outbox: &Outbox, session: AgentSessionId, review: Uuid, wake: bool) {
     outbox
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: session,
-                subject_id: subject.into(),
-                // Any event but `app.connected`, which may continue the
-                // owner's own work (see `app_connected`).
-                event: NotificationEvent::ImportPlanned(ImportPlan {
-                    source: Default::default(),
-                    copy: 1,
-                    task_lists: 0,
-                    skipped: 0,
-                    by_hand: 0,
-                }),
+                // An `import.planned`: it acts for nobody unless `review`
+                // is one a turn acting for the owner presented (see
+                // `presented_review`).
+                event: NotificationEvent::ImportPlanned {
+                    review,
+                    plan: ImportPlan {
+                        source: Default::default(),
+                        copy: 1,
+                        task_lists: 0,
+                        skipped: 0,
+                        by_hand: 0,
+                    },
+                },
                 dedupe_key: None,
                 wake,
             })
@@ -197,12 +212,12 @@ async fn discovery_moves_past_a_full_page_of_unreachable_sessions() {
         event(
             &outbox,
             AgentSessionId::new_from_uuid(Uuid::from_u128(value)),
-            "waiting",
+            Uuid::now_v7(),
             true,
         )
         .await;
     }
-    event(&outbox, id, "reachable", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 1);
     assert_eq!(outbox.pending.lock().unwrap().len(), 101);
@@ -212,7 +227,7 @@ async fn discovery_moves_past_a_full_page_of_unreachable_sessions() {
     assert_eq!(outbox.pending.lock().unwrap().len(), 100);
     container.agent().completes_prompt().await;
     turns.settled(id).await;
-    event(&outbox, id, "after wrap", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 2);
     service.recover_notifications().await.unwrap();
@@ -235,8 +250,8 @@ async fn events_behind_busy_turn_coalesce_with_system_authority_and_no_user_mess
     };
     let (opened, container) = tokio::join!(open, drive);
     opened.unwrap();
-    event(&outbox, id, "one", true).await;
-    event(&outbox, id, "two", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(
         prompts(&container.agent()).len(),
@@ -282,7 +297,7 @@ async fn quiet_event_waits_for_user_prompt_and_keeps_the_user_as_prompter() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 1);
     let command = forward_message("continue my request");
@@ -315,7 +330,7 @@ async fn failed_acknowledgment_retries_without_starting_another_turn() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     outbox.fail_ack.store(true, Ordering::SeqCst);
@@ -343,7 +358,7 @@ async fn recovery_waits_for_running_delivery_without_reprompting() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     service.inner.notification_batches.remove(&id);
@@ -382,7 +397,7 @@ async fn recovered_system_identity_overrides_a_legacy_wire_owner() {
         .await
         .unwrap();
     container.agent().wait_for_requests(4).await;
-    event(&outbox, id, "legacy review", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     let batch = outbox.claim(id, false).await.unwrap().unwrap();
     outbox.bind_action(batch.lease_id, action).await.unwrap();
     // PostgreSQL's legacy claim already conditionally demoted this action.
@@ -414,7 +429,7 @@ async fn quiet_batch_recovery_keeps_its_real_prompt_identity() {
         let id = AgentSessionId::new();
         let container = live_session(&service, &containers, id).await;
         turns.settled(id).await;
-        event(&outbox, id, "quiet", false).await;
+        event(&outbox, id, Uuid::now_v7(), false).await;
         let command = forward_message("owner request");
         let original_id = command.id;
         let original_actor = command.actor.clone();
@@ -467,7 +482,7 @@ async fn silent_delivery_acknowledges_without_assistant_message_or_settled_notif
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     let message_count = FoldedMessageService::new(repo.clone())
@@ -509,7 +524,7 @@ async fn background_recovery_reconciles_a_quiet_user_turn_before_new_waking_even
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     let command = forward_message("owner request");
     let original = command.id;
     service
@@ -520,7 +535,7 @@ async fn background_recovery_reconciles_a_quiet_user_turn_before_new_waking_even
     service.inner.notification_batches.remove(&id);
     service.inner.busy.clear(id);
     outbox.expired.store(true, Ordering::SeqCst);
-    event(&outbox, id, "new wake", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 2);
     assert_eq!(
@@ -545,7 +560,7 @@ async fn an_unaccepted_quiet_attempt_defers_without_waking_until_a_real_prompt()
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     let original = outbox.claim(id, true).await.unwrap().unwrap();
     outbox.expired.store(true, Ordering::SeqCst);
     service.recover_notifications().await.unwrap();
@@ -580,7 +595,7 @@ async fn active_leases_reconcile_lost_completion_callbacks_and_late_noop_stays_s
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     let action = service
@@ -630,7 +645,7 @@ async fn recovering_a_real_prompt_completion_resolves_its_reply_and_deduplicates
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     service
         .execute(
             id,
@@ -685,7 +700,7 @@ async fn recovering_an_interrupted_real_prompt_cleans_up_its_pending_reply() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     service
         .execute(
             id,
@@ -723,8 +738,8 @@ async fn a_blocked_worker_does_not_block_discovery_or_renewal_or_queue_duplicate
     complete_handshake(&container).await;
     opened.await.unwrap();
     turns.settled(id).await;
-    event(&outbox, blocked, "blocked", true).await;
-    event(&outbox, id, "available", true).await;
+    event(&outbox, blocked, Uuid::now_v7(), true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 2);
     let pending = service.inner.notification_drains.lock().await[&blocked].clone();
@@ -752,34 +767,36 @@ async fn a_settled_import_wakes_an_idle_session_with_its_final_report() {
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: id,
-                subject_id: review.to_string(),
-                event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                    import: ImportSettlement {
-                        warnings: Vec::new(),
-                        source: ImportWorkspace::Notion,
-                        outcome: ImportOutcome::Completed,
-                        error: None,
-                        error_kind: None,
-                        imported: 3,
-                        planned: 3,
-                        documents: 3,
-                        databases: 0,
-                        database_rows: 0,
-                        partial_database_rows: 0,
-                        task_lists: 0,
-                        task_rows: 0,
-                        skipped: 1,
-                        not_written: 0,
-                        shared_with_team: 0,
-                        already_in_macro: 0,
-                        waiting_on_teammates: 0,
-                        root_folder_id: None,
-                        failures: Vec::new(),
-                        failure_count: None,
-                        details_truncated: false,
-                        hand_items: Vec::new(),
+                event: NotificationEvent::ReviewSettled {
+                    review,
+                    settlement: ReviewSettlement::Import {
+                        import: ImportSettlement {
+                            warnings: Vec::new(),
+                            source: ImportWorkspace::Notion,
+                            outcome: ImportOutcome::Completed,
+                            error: None,
+                            error_kind: None,
+                            imported: 3,
+                            planned: 3,
+                            documents: 3,
+                            databases: 0,
+                            database_rows: 0,
+                            partial_database_rows: 0,
+                            task_lists: 0,
+                            task_rows: 0,
+                            skipped: 1,
+                            not_written: 0,
+                            shared_with_team: 0,
+                            already_in_macro: 0,
+                            waiting_on_teammates: 0,
+                            root_folder_id: None,
+                            failures: Vec::new(),
+                            failure_count: None,
+                            details_truncated: false,
+                            hand_items: Vec::new(),
+                        },
                     },
-                }),
+                },
                 dedupe_key: None,
                 wake: true,
             })
@@ -829,25 +846,55 @@ async fn owner_session_answered(
         let container = containers.container(id).unwrap();
         complete_session_handshake(&container).await;
         container.agent().wait_for_requests(3).await;
-        container.agent().sends_raw(
-            agent_client_protocol::RawJsonRpcMessage::notification(
-                "session/update".to_owned(),
-                serde_json::json!({
-                    "sessionId": "acp-test",
-                    "update": {
-                        "sessionUpdate": "agent_message_chunk",
-                        "content": {"type": "text", "text": reply}
-                    }
-                }),
-            )
-            .unwrap(),
-        );
-        container.agent().completes_prompt().await;
+        answers(&container, reply).await;
         container
     };
     let (opened, container) = tokio::join!(open, drive);
     opened.unwrap();
     container
+}
+
+/// The agent ends the running turn with `reply`.
+async fn answers(container: &ContainerMock, reply: &str) {
+    container.agent().sends_raw(
+        agent_client_protocol::RawJsonRpcMessage::notification(
+            "session/update".to_owned(),
+            serde_json::json!({
+                "sessionId": "acp-test",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": reply}
+                }
+            }),
+        )
+        .unwrap(),
+    );
+    container.agent().completes_prompt().await;
+}
+
+/// `actor` prompts the live session from the session itself, and the agent
+/// answers `reply`; the session has then been prompted `requests` times.
+async fn prompted_and_answered(
+    service: &TestHarness,
+    container: &ContainerMock,
+    turns: &mut TurnSignals,
+    id: AgentSessionId,
+    actor: DeliverAction,
+    requests: usize,
+    reply: &str,
+) {
+    service
+        .execute(id, HarnessCommand::Deliver(actor))
+        .await
+        .unwrap();
+    container.agent().wait_for_requests(requests).await;
+    answers(container, reply).await;
+    turns.settled(id).await;
+}
+
+/// The owner's own follow-up prompt, typed into the session.
+fn owners_prompt(content: &str) -> DeliverAction {
+    DeliverAction::prompt(AgentAction::prompt(content), Some(sender()), None)
 }
 
 const ASKS_FOR_CONFLUENCE: &str = "Confluence isn't connected yet. Connect it below.\n\n<m-connect-app>{\"appSlug\":\"confluence\",\"name\":\"Confluence\"}</m-connect-app>";
@@ -858,8 +905,8 @@ async fn app_connected(outbox: &Outbox, session: AgentSessionId) {
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: session,
-                subject_id: "confluence".into(),
                 event: NotificationEvent::AppConnected {
+                    app_slug: "confluence".into(),
                     app: "Confluence".into(),
                 },
                 dedupe_key: None,
@@ -999,7 +1046,7 @@ async fn an_app_connected_batched_with_another_event_acts_for_nobody() {
     let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
     turns.settled(id).await;
     app_connected(&outbox, id).await;
-    event(&outbox, id, "import", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     let prompter = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(
         prompter.kind,
@@ -1008,9 +1055,162 @@ async fn an_app_connected_batched_with_another_event_acts_for_nobody() {
     assert!(prompter.acting_user().is_none());
 }
 
-/// A connect button the owner's latest turn did not offer: the turn that
-/// asked for the app is an older one, maybe somebody else's, so the
-/// continuation acts for nobody.
+/// The owner asked something else before connecting from the card an
+/// earlier turn of theirs offered: the continuation still acts for them, so
+/// their own calls are not held for their approval.
+#[tokio::test]
+async fn an_app_connected_after_the_owner_asked_again_acts_for_the_owner() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("and the other page?"),
+        4,
+        "That page has no owner yet.",
+    )
+    .await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 5).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::Program
+    );
+    assert_eq!(prompter.acting_user(), Some(&sender()));
+}
+
+/// A card from the owner's turn with somebody else's turn after it: the
+/// work it continues may be theirs, so the continuation acts for nobody,
+/// even though the owner prompted last.
+#[tokio::test]
+async fn an_app_connected_from_a_card_before_someone_elses_turn_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("list my spaces"),
+        4,
+        "Here are the spaces.",
+    )
+    .await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("thanks"),
+        5,
+        "Glad to help.",
+    )
+    .await;
+    assert_eq!(
+        repo.turn_prompter(id).await.unwrap().unwrap().acting_user(),
+        Some(&sender()),
+        "the owner prompted last"
+    );
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// Somebody else's turn offered the card and the owner prompted after it:
+/// connecting continues what that person asked, so it acts for nobody,
+/// even though the owner prompted last.
+#[tokio::test]
+async fn an_app_connected_from_someone_elses_card_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Here are your tasks.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("connect confluence for me"),
+        4,
+        ASKS_FOR_CONFLUENCE,
+    )
+    .await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("thanks"),
+        5,
+        "Glad to help.",
+    )
+    .await;
+    assert_eq!(
+        repo.turn_prompter(id).await.unwrap().unwrap().acting_user(),
+        Some(&sender()),
+        "the owner prompted last"
+    );
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// A system turn between the owner's card and their latest turn: nobody
+/// typed it, so the card no longer continues only the owner's own work and
+/// the continuation acts for nobody.
+#[tokio::test]
+async fn an_app_connected_from_a_card_before_a_system_turn_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
+    let woken = woken_prompter(&service, &repo, &container, id, 4).await;
+    assert_eq!(
+        woken.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    answers(&container, "The import is planned.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("and now?"),
+        5,
+        "Nothing else yet.",
+    )
+    .await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// No turn of the owner's offered the connected app's button: the turn that
+/// asked for it, if any, is not theirs, so the continuation acts for nobody.
 #[tokio::test]
 async fn an_app_connected_the_owners_latest_turn_did_not_ask_for_acts_for_nobody() {
     let outbox = Arc::new(Outbox::default());
@@ -1029,6 +1229,293 @@ async fn an_app_connected_the_owners_latest_turn_did_not_ask_for_acts_for_nobody
         agent_session::domain::model::PrompterKind::System
     );
     assert!(prompter.acting_user().is_none());
+}
+
+/// `by` decided `review` from its card: the review is decided, and its
+/// approved action is done, both waking the session in one system turn.
+async fn review_decided(
+    outbox: &Outbox,
+    session: AgentSessionId,
+    review: Uuid,
+    by: &MacroUserIdStr<'static>,
+) {
+    use agent_runtime_protocol::domain::notification::{
+        DecisionOutcome, DecisionVia, ReviewOutcome, ReviewSettlement,
+    };
+    let outcome = ReviewOutcome {
+        outcome: DecisionOutcome::Approved,
+        by: by.to_string(),
+        via: DecisionVia::Card,
+        items: Vec::new(),
+    };
+    for event in [
+        NotificationEvent::ReviewDecided {
+            review,
+            outcome: outcome.clone(),
+        },
+        NotificationEvent::ReviewSettled {
+            review,
+            settlement: ReviewSettlement::Actions(outcome),
+        },
+    ] {
+        outbox
+            .enqueue(
+                PendingNotification::new(ProduceNotification {
+                    session_id: session,
+                    event,
+                    dedupe_key: None,
+                    wake: true,
+                })
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+}
+
+/// The session's latest turn presented `review`, for the owner's account.
+async fn presented_review(
+    outbox: &Outbox,
+    repo: &InMemoryAgentSessionRepo,
+    id: AgentSessionId,
+) -> Uuid {
+    let review = Uuid::now_v7();
+    let turn = repo.turn_prompter(id).await.unwrap().unwrap().action_id;
+    outbox.origins.lock().unwrap().insert(
+        review,
+        crate::domain::owner_wakes::ReviewOrigin {
+            raised_in: Some(turn),
+            decided_by: None,
+            acting_user: sender(),
+        },
+    );
+    review
+}
+
+/// The session wakes for the events waiting in the outbox, as the
+/// `requests`th prompt, and the agent answers it with `reply`.
+async fn woken_and_answered(
+    service: &TestHarness,
+    repo: &InMemoryAgentSessionRepo,
+    container: &ContainerMock,
+    turns: &mut TurnSignals,
+    id: AgentSessionId,
+    requests: usize,
+    reply: &str,
+) -> agent_session::domain::model::TurnPrompter {
+    let woken = woken_prompter(service, repo, container, id, requests).await;
+    answers(container, reply).await;
+    turns.settled(id).await;
+    woken
+}
+
+fn acts_for_the_owner(prompter: &agent_session::domain::model::TurnPrompter) {
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::Program,
+        "the owner's access, never the owner's word"
+    );
+    assert_eq!(prompter.acting_user(), Some(&sender()));
+}
+
+fn acts_for_nobody(prompter: &agent_session::domain::model::TurnPrompter) {
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// The reported sequence: the owner's turn offered a connect card, the owner
+/// asked twice more (the second drafted an email), approved the draft on its
+/// card, and only then connected the app. The approval's wake acts for the
+/// owner, and so does the connection's.
+#[tokio::test]
+async fn an_app_connected_after_the_owner_approved_a_draft_acts_for_the_owner() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    for (requests, prompt) in [(4, "and the other page?"), (5, "draft an email about it")] {
+        prompted_and_answered(
+            &service,
+            &container,
+            &mut turns,
+            id,
+            owners_prompt(prompt),
+            requests,
+            "Done.",
+        )
+        .await;
+    }
+    let review = presented_review(&outbox, &repo, id).await;
+    review_decided(&outbox, id, review, &sender()).await;
+    let approved =
+        woken_and_answered(&service, &repo, &container, &mut turns, id, 6, "Sent.").await;
+    acts_for_the_owner(&approved);
+    app_connected(&outbox, id).await;
+    let connected = woken_prompter(&service, &repo, &container, id, 7).await;
+    acts_for_the_owner(&connected);
+    assert_eq!(service.inner.busy.turn(id).unwrap().actor, Some(sender()));
+}
+
+/// The owner approved a draft their own turn asked for: the agent's calls
+/// after the approval run with the owner's access instead of each waiting
+/// for the owner's approval again.
+#[tokio::test]
+async fn a_review_the_owner_decided_acts_for_the_owner() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Here is the draft.").await;
+    turns.settled(id).await;
+    let review = presented_review(&outbox, &repo, id).await;
+    review_decided(&outbox, id, review, &sender()).await;
+    let approved = woken_prompter(&service, &repo, &container, id, 4).await;
+    acts_for_the_owner(&approved);
+    assert_eq!(service.inner.busy.turn(id).unwrap().actor, Some(sender()));
+}
+
+/// The import plan the owner's turn asked for is ready: the wake acts for
+/// the owner.
+#[tokio::test]
+async fn an_import_planned_for_the_owner_acts_for_the_owner() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Planning it now.").await;
+    turns.settled(id).await;
+    let review = presented_review(&outbox, &repo, id).await;
+    event(&outbox, id, review, true).await;
+    acts_for_the_owner(&woken_prompter(&service, &repo, &container, id, 4).await);
+}
+
+/// A review somebody else decided is not the owner's click: its wake acts
+/// for nobody, and its turn breaks the chain to the owner's card.
+#[tokio::test]
+async fn a_review_someone_else_decided_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    let review = presented_review(&outbox, &repo, id).await;
+    review_decided(&outbox, id, review, &staff_sender()).await;
+    let decided = woken_and_answered(&service, &repo, &container, &mut turns, id, 4, "Sent.").await;
+    acts_for_nobody(&decided);
+    app_connected(&outbox, id).await;
+    acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 5).await);
+}
+
+/// The owner decided a draft somebody else's turn asked for: the owner's
+/// click is not their word on what that person asked, so it acts for nobody.
+#[tokio::test]
+async fn the_owner_deciding_a_draft_someone_else_asked_for_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Hello.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("draft a reply for me"),
+        4,
+        "Here is the draft.",
+    )
+    .await;
+    let review = presented_review(&outbox, &repo, id).await;
+    review_decided(&outbox, id, review, &sender()).await;
+    acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 5).await);
+}
+
+/// The owner's review decision woke the session together with another event:
+/// that turn is not only the owner's click, so it acts for nobody and breaks
+/// the chain to the owner's card.
+#[tokio::test]
+async fn an_owners_review_batched_with_another_event_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    let review = presented_review(&outbox, &repo, id).await;
+    review_decided(&outbox, id, review, &sender()).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
+    let woken = woken_and_answered(&service, &repo, &container, &mut turns, id, 4, "Sent.").await;
+    acts_for_nobody(&woken);
+    app_connected(&outbox, id).await;
+    acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 5).await);
+}
+
+/// The owner's review turn is passed over, but not somebody else's turn
+/// before it: the owner's card was followed by another person's prompt, so
+/// the connection acts for nobody.
+#[tokio::test]
+async fn an_owners_review_after_someone_elses_turn_still_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("list my spaces"),
+        4,
+        "Here are the spaces.",
+    )
+    .await;
+    review_decided(&outbox, id, Uuid::now_v7(), &sender()).await;
+    woken_and_answered(&service, &repo, &container, &mut turns, id, 5, "Sent.").await;
+    app_connected(&outbox, id).await;
+    acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 6).await);
+}
+
+/// A card in the reply to a wake that acted for nobody (here, a review the
+/// harness cannot trace) is not the owner's: connecting from it acts for
+/// nobody.
+#[tokio::test]
+async fn a_card_offered_by_a_wake_that_acted_for_nobody_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Here are your tasks.").await;
+    turns.settled(id).await;
+    review_decided(&outbox, id, Uuid::now_v7(), &sender()).await;
+    let woken = woken_and_answered(
+        &service,
+        &repo,
+        &container,
+        &mut turns,
+        id,
+        4,
+        ASKS_FOR_CONFLUENCE,
+    )
+    .await;
+    acts_for_nobody(&woken);
+    app_connected(&outbox, id).await;
+    acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 5).await);
+}
+
+/// Any other system turn right before the connection is not passed over:
+/// the connection acts for nobody.
+#[tokio::test]
+async fn an_app_connected_right_after_another_system_turn_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
+    woken_and_answered(&service, &repo, &container, &mut turns, id, 4, "Planned.").await;
+    app_connected(&outbox, id).await;
+    acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 5).await);
 }
 
 #[test]

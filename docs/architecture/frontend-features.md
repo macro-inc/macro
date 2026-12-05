@@ -575,8 +575,8 @@ current-user hook, or display resolvers.
 | Projection/decode/select | Wire fixtures passed to pure adapters | Domain output, missing versus empty, unsupported variants, malformed property payloads |
 | Query adapters | `createRoot` with a fake client; dispose roots after each test | Request variables, enabled gates, decoding, cursors, cache behavior, source lifecycle |
 | Primitives | `createRoot` with fake feature sources and controlled domain data/status | Loading/error/ready decisions, grouping, background failures, pagination actions, changing inputs |
-| Components/views | Testing Library; feature provider for composed views | Visible states, emitted callbacks, pagination controls, interaction behavior |
-| Host integration | Browser verification on the relevant surfaces | Flag gates, mounting, real mentions, navigation, focus/scroll behavior |
+| `@ui` primitives / stateful controls | Unmocked `.test.tsx` (zero `vi.mock()`) when DOM-event logic cannot live in pure TS | Accessible states, keyboard/focus transitions, emitted callbacks |
+| Composed views / host integration | Backend-free Playwright `browser-test/` over fake context (see FE-55) | Flag gates, mounting, layout/overflow, real mentions, navigation, focus/scroll behavior |
 
 The reference's
 [mock-context.ts](../../apps/web/src/features/activity/tests/mock-context.ts) supplies
@@ -598,11 +598,7 @@ that omitted provider setup fails clearly. Use existing import smoke tests where
 available, or inspect and exercise the import boundary when migrating it.
 
 See [my-activity.test.ts](../../apps/web/src/features/activity/primitives/my-activity.test.ts)
-and [my-activity-view.test.tsx](../../apps/web/src/features/activity/views/my-activity-view.test.tsx).
-The current view test still stubs shared layout/Markdown UI and quarantines
-websocket import-time effects with `vi.mock`. Those are integration limitations;
-feature data and capability behavior are supplied through the provider. Do not
-turn those stubs into a pattern for replacing the feature logic under test.
+for feature data and capability behavior exercised through a fake context.
 
 The same fakes make whole-feature browser tests possible without a backend.
 `features/onboarding` and `features/auth` keep an in-memory fake of their context

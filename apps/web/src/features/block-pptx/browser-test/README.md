@@ -45,7 +45,7 @@ compiled Rust sync Worker in Miniflare (`sync-server.ts`). Build the Worker
 once before running it:
 
 ```sh
-(\cd services/sync-service && just worker-build)
+(\cd services/sync_service && just worker-build)
 ```
 
 It covers live edits and selections, concurrent edits to one slide, slides

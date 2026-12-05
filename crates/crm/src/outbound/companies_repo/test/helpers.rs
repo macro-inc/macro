@@ -1,3 +1,4 @@
+use crate::domain::email_policy_api::EmailPolicyActor;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -94,6 +95,7 @@ pub(super) async fn consent_to_mailbox(
         .change_email_privacy(
             team,
             &user,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: true,
                 link_id: Some(link),

@@ -1,5 +1,6 @@
 use super::*;
 use crm::domain::{
+    import_requests::ImportRequest,
     pipelines::records::PipelineRecord,
     record_import::{CrmRecordImports, ImportedDeal, ImportedOutcome},
 };
@@ -105,13 +106,22 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
         Arc::new(Workflows::new(pipelines, crm, access)),
     );
     let member = viewer(MEMBER);
-    assert!(imports.crm_team(&member).await.unwrap().is_some());
+    let team_id = imports.crm_team(&member).await.unwrap().unwrap();
+    let request = || ImportRequest {
+        team_id,
+        id: Uuid::now_v7(),
+    };
 
     deny_crm_access(&pool, MEMBER).await;
     assert_eq!(imports.crm_team(&member).await.unwrap(), None);
     assert!(
         imports
-            .create_company(&member, "Imported Co", Some("imported.example.com"))
+            .create_company(
+                &member,
+                "Imported Co",
+                Some("imported.example.com"),
+                request(),
+            )
             .await
             .is_err()
     );
@@ -121,14 +131,15 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
                 &member,
                 "Imported Person",
                 &["person@imported.example.com".into()],
-                None
+                None,
+                request(),
             )
             .await
             .is_err()
     );
     assert!(
         imports
-            .create_deal_pipeline(&member, "Imported deals", &["Open".into()])
+            .create_deal_pipeline(&member, "Imported deals", &["Open".into()], request())
             .await
             .is_err()
     );
@@ -147,6 +158,7 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
                     owner: None,
                     link: "https://crm.example.com/deals/1".into(),
                 },
+                request(),
             )
             .await
             .is_err()
@@ -163,4 +175,10 @@ async fn a_member_without_crm_access_cannot_import_another_crm(pool: PgPool) {
         .await
         .unwrap();
     assert!(found.entries.is_empty());
+    // A refused import leaves no receipt behind.
+    let receipts = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM crm_import_requests"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(receipts, 0);
 }

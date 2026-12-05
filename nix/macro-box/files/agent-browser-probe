@@ -1,0 +1,35 @@
+# For `agent-browser-net`, after files/agent-browser-common.
+
+# `probe <forwarder> <url> <seconds> [<curl option>...]`: whether <url>
+# answers through the forwarder, on 127.0.0.1:<forwarder> (a port: HTTP
+# CONNECT, as Chromium reaches it) or on the unix socket <forwarder> (a
+# path: the candidate's SOCKS service, before Chromium can reach it),
+# tunneled as an https page would be; any answer passes. A failure sets $probe_failure to a category of
+# `curl_failure`, or `forwarder` when nothing answers there (the forwarder
+# isn't running, so the proxy wasn't tried).
+probe_failure=
+probe() {
+  local connect status=0 via=()
+  probe_failure=
+  if [[ $1 == /* ]]; then
+    via=(--proxy "socks5h://localhost$1")
+  else
+    via=(--proxy "http://127.0.0.1:$1")
+  fi
+  connect=$(curl --silent --output /dev/null --max-time "$3" \
+    --write-out '%{http_connect}' --proxytunnel "${via[@]}" \
+    "${@:4}" "$2") || status=$?
+  if ((status == 0)); then
+    return 0
+  fi
+  # With retries curl writes one status per attempt; the last counts.
+  connect=${connect: -3}
+  # 7 is also curl's exit for a CONNECT the forwarder refused (gost answers
+  # 503 when the pool is down); only no answer at all means no forwarder.
+  if ((status == 7)) && [[ ${connect:-000} == 000 ]]; then
+    probe_failure=forwarder
+  else
+    probe_failure=$(curl_failure "$status" "$connect")
+  fi
+  return 1
+}

@@ -37,6 +37,7 @@ const {
   createSearchOperatorValues,
   createSearchPeopleValues,
   operatorChannels,
+  ownInboxAddresses,
 } = await import('./search-operator-values');
 
 describe('createSearchOperatorValues', () => {
@@ -49,6 +50,30 @@ describe('createSearchOperatorValues', () => {
       ]);
       dispose();
     });
+  });
+});
+
+describe('ownInboxAddresses', () => {
+  it('lists the inboxes the viewer owns, not those shared with them', () => {
+    const links = [
+      {
+        email_address: 'viewer@example.com',
+        macro_id: 'macro|viewer@example.com',
+      },
+      {
+        email_address: 'work@example.com',
+        macro_id: 'macro|Viewer@example.com',
+      },
+      {
+        email_address: 'shared@example.com',
+        macro_id: 'macro|sharer@example.com',
+      },
+    ];
+    expect(ownInboxAddresses(links, 'macro|viewer@example.com')).toEqual([
+      'viewer@example.com',
+      'work@example.com',
+    ]);
+    expect(ownInboxAddresses(links, undefined)).toEqual([]);
   });
 });
 
@@ -81,6 +106,7 @@ describe('createSearchPeopleValues', () => {
         ],
         tags: [],
         inboxes: [],
+        ownInboxes: [],
         channels: [],
       });
       setTyped('zed');
@@ -125,12 +151,22 @@ describe('operatorChannels', () => {
       'Acme'
     );
     expect(channels).toEqual([
-      { id: 'dm', name: 'Macronaught', detail: 'leo@example.com' },
+      {
+        id: 'dm',
+        name: 'Macronaught',
+        detail: 'leo@example.com',
+        memberAddresses: ['leo@example.com'],
+      },
       {
         id: 'group',
         name: 'Macronaught',
         detail:
           'searchOperators.channelMembers {"names":"ana@example.com, bo@example.com","count":1}',
+        memberAddresses: [
+          'ana@example.com',
+          'bo@example.com',
+          'cy@example.com',
+        ],
       },
       { id: 'team', name: 'Macronaught', detail: 'Acme' },
       { id: 'other', name: 'Launch' },

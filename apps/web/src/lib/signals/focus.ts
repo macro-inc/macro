@@ -12,9 +12,15 @@ const [rawActiveElement, setRawActiveElement] = createSignal<Element | null>(
 );
 
 const [dirty, setDirty] = createSignal(undefined, { equals: () => false });
+// When focus last moved, recorded as it happens: effects that read
+// `activeElement` can run well after the change while a split renders.
+let focusChangedAt = 0;
 // A listener passed `setDirty` itself would store the event, whose target
 // keeps a removed view alive until the next focus change.
-const markDirty = () => setDirty();
+const markDirty = () => {
+  focusChangedAt = performance.now();
+  setDirty();
+};
 
 export function mountGlobalFocusListener(withDebug?: boolean) {
   const owner = getOwner();
@@ -54,4 +60,6 @@ export function mountGlobalFocusListener(withDebug?: boolean) {
 }
 
 export const activeElement = rawActiveElement;
+/** When focus last moved, in `performance.now()` time. */
+export const lastFocusChangeAt = () => focusChangedAt;
 const _recheckFocus = markDirty;

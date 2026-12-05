@@ -172,7 +172,13 @@ export function NarrowInboxLayout(props: LayoutProps) {
 
       <Switch>
         <Match when={isChannelMessageEntity(props.entity) && props.entity}>
-          {(entity) => <ChannelMessageNarrowBody entity={entity()} />}
+          {(entity) => (
+            <ChannelMessageNarrowBody
+              entity={entity()}
+              setContainerRef={props.setSnippetContainerRef}
+              chars={props.chars}
+            />
+          )}
         </Match>
         <Match
           when={isChannelEntity(props.entity) && props.entity.latestMessage}

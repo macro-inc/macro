@@ -100,9 +100,11 @@ fn extend_document(
     if document.partition == item_filter_index::calls::partition() {
         return ProjectionMutation::Replace(document);
     }
-    if crate::crm::is_partition(&document.partition) {
-        // CRM lists compile without property or favorite filters, so their
-        // documents are complete without that evidence.
+    if crate::crm::is_partition(&document.partition)
+        || document.partition == item_filter_index::agent_sessions::partition()
+    {
+        // CRM lists and session legs compile without property or favorite
+        // filters, so their documents are complete without that evidence.
         return ProjectionMutation::Replace(document);
     }
     let Some(properties) = properties.filter(|facts| {
@@ -214,6 +216,7 @@ pub async fn augment_authoritative_response<S: DurableRead>(
     }
     if reuse_stored_identity && operation == Some("Soup") {
         result.extend(crate::calls::first_page_updates(storage, variables, data, &result).await?);
+        result.extend(crate::agent_sessions::first_page_updates(storage, variables, data).await?);
         result.extend(
             crate::mail::reconciliation::first_page_updates(storage, variables, data, &result)
                 .await?,

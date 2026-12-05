@@ -29,7 +29,13 @@ export function createDriveState(options: {
     return location.id ?? undefined;
   };
 
-  const navigate = (location: DriveLocation) => {
+  const navigate = (
+    location: DriveLocation,
+    target: Pick<DriveState, 'scope' | 'search'> = {
+      scope: 'default',
+      search: '',
+    }
+  ) => {
     const current = state();
 
     const expandedFolderIds = new Set(current.expandedFolderIds);
@@ -44,9 +50,9 @@ export function createDriveState(options: {
       setState({
         ...current,
         location,
-        scope: 'default',
+        scope: target.scope,
         facets: {},
-        search: '',
+        search: target.search,
         rootOpen: true,
         expandedFolderIds: [...expandedFolderIds],
       });
@@ -85,6 +91,17 @@ export function createDriveState(options: {
 
     selectFolder: (id: string | null) => navigate({ kind: 'folder', id }),
 
+    /**
+     * Repeats the current search across every owner's files. My Drive's
+     * default scope lists only the viewer's own documents, so a folder search
+     * that widens to it would miss the shared files it just matched.
+     */
+    searchAllDrive: () =>
+      navigate(
+        { kind: 'tab', tab: 'owned' },
+        { scope: 'all', search: state().search }
+      ),
+
     setScope: (scope: DriveScope) =>
       updateFilter(() => {
         setState((current) => ({ ...current, scope, facets: {} }));
@@ -96,6 +113,18 @@ export function createDriveState(options: {
       updateFilter(() => setState((current) => ({ ...current, search }))),
 
     setFacetSelected,
+
+    /** Replaces one facet's values in a single write. */
+    setFacetValues: (facetId: string, ids: readonly string[]) =>
+      updateFilter(() => {
+        setState((current) => ({
+          ...current,
+          facets: normalizeFacetSelection({
+            ...current.facets,
+            [facetId]: [...ids],
+          }),
+        }));
+      }),
 
     setTags: (ids: string[]) =>
       updateFilter(() => {

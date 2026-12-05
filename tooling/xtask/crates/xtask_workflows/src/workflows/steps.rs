@@ -371,6 +371,14 @@ pub fn configure_namespace_sccache(cache_name: &str) -> Step<Run> {
     namespace_sccache_step(cache_name).if_condition(trusted_namespace_sccache_context())
 }
 
+/// [`configure_namespace_sccache`] with the cache's name from an expression
+/// (see [`vars::on_main_or`]), passed through the environment.
+pub fn configure_namespace_sccache_named(cache_name: String) -> Step<Run> {
+    namespace_sccache_step(r#""$NAMESPACE_SCCACHE_NAME""#)
+        .add_env(("NAMESPACE_SCCACHE_NAME", cache_name))
+        .if_condition(trusted_namespace_sccache_context())
+}
+
 fn namespace_sccache_step(cache_name: &str) -> Step<Run> {
     Step::new("Configure Namespace remote sccache").run(format!(
         r#"set -euo pipefail

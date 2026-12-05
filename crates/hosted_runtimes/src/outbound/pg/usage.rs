@@ -54,37 +54,6 @@ impl UsageHistory for PgComputerRepo {
         Ok(kept)
     }
 
-    #[tracing::instrument(name = "computer.usage.record_awake", skip_all, fields(computers = computers.len()), err)]
-    async fn record_awake(
-        &self,
-        sampled_at: DateTime<Utc>,
-        computers: &[ComputerId],
-    ) -> Result<(), PgComputerError> {
-        let minute = minute_of(sampled_at);
-        let computer_ids: Vec<uuid::Uuid> = computers
-            .iter()
-            .map(|computer_id| computer_id.as_uuid())
-            .collect();
-        // One bit per minute of the hour: setting it again changes nothing.
-        // The join skips guests this database has no computer for.
-        sqlx::query!(
-            r#"
-            INSERT INTO hosted_runtime_awake_hour (computer_id, hour, minutes)
-            SELECT hosted_runtime.id, date_trunc('hour', $1::timestamptz),
-                   set_bit(B'0'::bit(60), extract(minute FROM $1::timestamptz)::int, 1)
-            FROM UNNEST($2::uuid[]) AS awake(computer_id)
-            JOIN hosted_runtime ON hosted_runtime.id = awake.computer_id
-            ON CONFLICT (computer_id, hour)
-            DO UPDATE SET minutes = hosted_runtime_awake_hour.minutes | EXCLUDED.minutes
-            "#,
-            minute,
-            &computer_ids,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
     #[tracing::instrument(name = "computer.usage.read", skip_all, fields(computers = computers.len(), samples = tracing::field::Empty), err)]
     async fn usage_since(
         &self,

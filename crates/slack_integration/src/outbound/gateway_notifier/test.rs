@@ -108,7 +108,7 @@ async fn gateway_uses_requester_entity_and_json_object_for_string_framing() {
         serde_json::json!({ "jobId": job(), "teamId": team(), "revision": 9, "status": "processing" })
     );
     assert!(body.message.is_object());
-    // services/connection_gateway/src/api/message.rs calls message.to_string()
+    // services/connection_gateway_service/src/api/message.rs calls message.to_string()
     // before constructing its websocket Message. The browser JSON.parse(data)
     // must yield the object, not a second encoded JSON string.
     let websocket_data = body.message.to_string();

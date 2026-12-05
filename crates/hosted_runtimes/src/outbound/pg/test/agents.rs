@@ -29,7 +29,7 @@ pub(super) async fn insert_agent(pool: &PgPool) -> MacroUserIdStr<'static> {
 async fn a_purchase_for_an_agent_links_it_while_confirming_and_after(pool: PgPool) {
     insert_team(&pool).await;
     let agent = insert_agent(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let id = ComputerId::new_from_uuid(Uuid::from_u128(1));
 
@@ -56,7 +56,7 @@ async fn a_purchase_for_an_agent_links_it_while_confirming_and_after(pool: PgPoo
         std::collections::HashMap::from([(id, agent.clone())])
     );
 
-    repo.convert_reservation(reservation.id, active(1), now())
+    repo.convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
@@ -117,7 +117,7 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool: 
     use tracing_subscriber::prelude::*;
 
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "commit-test-host", 31, 7, 3).await;
     let mut for_agent = standard(1);
     for_agent.agent = Some(insert_agent(&pool).await);
@@ -133,12 +133,12 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool: 
     async {
         bought(&repo, 2).await;
         let inserted = repo
-            .convert_reservation(reservation.id, active(1), now())
+            .convert_reservation(reservation.id, now())
             .await
             .expect("agent computer transaction");
         assert!(inserted.is_some());
         let repeated = repo
-            .convert_reservation(reservation.id, active(1), now())
+            .convert_reservation(reservation.id, now())
             .await
             .expect("repeated conversion");
         assert!(repeated.is_none());
@@ -169,7 +169,7 @@ async fn the_purchase_trace_records_only_the_agent_computer_insert_commit(pool: 
 async fn an_agent_gets_only_one_computer(pool: PgPool) {
     insert_team(&pool).await;
     let agent = insert_agent(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "runtime-dev-1", 31, 7, 3).await;
 
     let mut first = standard(1);
@@ -190,7 +190,7 @@ async fn an_agent_gets_only_one_computer(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_agent_hand_off_and_start_are_timed_in_postgres(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "agent-timing-host", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     changed(&repo, id, Event::InstanceStarted, now()).await;

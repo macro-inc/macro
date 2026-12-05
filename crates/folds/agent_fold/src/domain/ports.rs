@@ -25,6 +25,7 @@
 
 use crate::domain::log::{AgentSessionId, AgentSessionLog};
 use crate::domain::model::{FoldEvent, FoldedMessage, TurnId};
+use agent_runtime_protocol::domain::action::AgentActionId;
 use std::collections::VecDeque;
 
 /// Read a session's raw protocol log.
@@ -52,10 +53,14 @@ pub trait FoldSession {
         session: AgentSessionId,
     ) -> impl Future<Output = Result<Vec<FoldedMessage>, rootcause::Report>> + Send;
 
-    /// Turn id the next prompt in this session will open.
+    /// Turn id the next prompt in this session will answer in. With the
+    /// prompt's `action`, a resend of an action whose delivery failed answers
+    /// in the turn its first send opened; see
+    /// [`FoldMachineImpl::turn_for_prompt`](crate::domain::fold::FoldMachineImpl::turn_for_prompt).
     fn next_turn_id(
         &self,
         session: AgentSessionId,
+        action: Option<AgentActionId>,
     ) -> impl Future<Output = Result<TurnId, rootcause::Report>> + Send;
 }
 
@@ -99,9 +104,13 @@ pub trait FoldedMessageRepo {
         session: AgentSessionId,
     ) -> impl Future<Output = Result<Vec<FoldedMessage>, rootcause::Report>> + Send;
 
-    /// Turn id the next prompt in this session will open.
+    /// Turn id the next prompt in this session will answer in. With the
+    /// prompt's `action`, a resend of an action whose delivery failed answers
+    /// in the turn its first send opened; see
+    /// [`FoldMachineImpl::turn_for_prompt`](crate::domain::fold::FoldMachineImpl::turn_for_prompt).
     fn next_turn_id(
         &self,
         session: AgentSessionId,
+        action: Option<AgentActionId>,
     ) -> impl Future<Output = Result<TurnId, rootcause::Report>> + Send;
 }

@@ -26,16 +26,10 @@ fn bundle() -> RuntimeBundle {
 
 fn running_agent_computer() -> FakeRepo {
     let repo = FakeRepo::default();
-    repo.computers.lock().unwrap().insert(
-        COMPUTER,
-        computer(
-            COMPUTER,
-            Phase::Running,
-            BillingState::Active {
-                subscription_item: item("si_1"),
-            },
-        ),
-    );
+    repo.computers
+        .lock()
+        .unwrap()
+        .insert(COMPUTER, computer(COMPUTER, Phase::Running));
     repo
 }
 
@@ -50,7 +44,7 @@ async fn the_first_online_report_after_the_restart_stamps_the_newest_update() {
     pending.fenced_at = Some(now() - chrono::Duration::seconds(12));
     pending.restarted_at = Some(now() - chrono::Duration::seconds(5));
     *repo.runtime_updates.lock().unwrap() = vec![finished, pending];
-    let service = service_with(repo, FakeBilling::default());
+    let service = service_with(repo, FakePlan::default());
     let exporter = InMemorySpanExporter::default();
     let provider = SdkTracerProvider::builder()
         .with_simple_exporter(exporter.clone())
@@ -104,7 +98,7 @@ async fn an_update_that_has_not_restarted_the_agent_is_not_stamped() {
     let mut draining = StoredRuntimeUpdate::pending(NEWER, COMPUTER, bundle());
     draining.fenced_at = Some(now() - chrono::Duration::seconds(3));
     *repo.runtime_updates.lock().unwrap() = vec![draining];
-    let service = service_with(repo, FakeBilling::default());
+    let service = service_with(repo, FakePlan::default());
 
     service.agent_online(TEAM, COMPUTER).await.unwrap();
 
@@ -123,7 +117,7 @@ async fn an_older_update_never_pairs_with_a_later_online_report() {
     let mut refused = StoredRuntimeUpdate::pending(NEWER, COMPUTER, bundle());
     refused.outcome = Some(RuntimeUpdateOutcome::Refused);
     *repo.runtime_updates.lock().unwrap() = vec![older, refused];
-    let service = service_with(repo, FakeBilling::default());
+    let service = service_with(repo, FakePlan::default());
 
     service.agent_online(TEAM, COMPUTER).await.unwrap();
 
@@ -140,7 +134,7 @@ async fn a_stamp_that_cannot_be_written_does_not_fail_the_online_report() {
     *repo.runtime_updates.lock().unwrap() = vec![pending];
     repo.fail_runtime_update_stamps
         .store(true, Ordering::SeqCst);
-    let service = service_with(repo, FakeBilling::default());
+    let service = service_with(repo, FakePlan::default());
 
     service.agent_online(TEAM, COMPUTER).await.unwrap();
 

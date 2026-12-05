@@ -19,6 +19,7 @@ mod test;
 mod admission;
 mod deliver;
 mod external_replies;
+mod fanout;
 mod idle;
 mod lifecycle;
 mod lifecycle_events;
@@ -125,6 +126,9 @@ impl<S: CodingAgentSource> ErasedCodingAgentSource for S {
     }
 }
 
+/// How many teammates' lines one fan-out sweep wakes.
+const FANOUT_SWEEP_TEAMMATES: u16 = 64;
+
 struct AgentHarnessInner<
     Sessions,
     Containers,
@@ -139,6 +143,8 @@ struct AgentHarnessInner<
     sessions: Sessions,
     /// The only admission for session work: agent key, else allowance.
     funding: agent_api_keys::domain::SessionFunding,
+    /// Running slots for sessions in teammates' chains, held to a number per teammate.
+    fanout: Arc<dyn crate::domain::fanout::FanoutSlots>,
     containers: Containers,
     announcer: Announcer,
     runtimes: Runtimes,
@@ -152,6 +158,9 @@ struct AgentHarnessInner<
     conversation_turns: Option<Arc<dyn crate::domain::conversation_turns::ConversationTurnStore>>,
     external_replies: Option<Arc<dyn crate::domain::external_replies::ExternalReplyStore>>,
     notification_store: Option<Arc<dyn agent_session::domain::notifications::NotificationStore>>,
+    /// Where reviews came from, so a wake the owner's review decision caused
+    /// can act for them; without it such wakes act for nobody.
+    review_origins: Option<Arc<dyn crate::domain::owner_wakes::ReviewOrigins>>,
     /// Discovery advances past busy or unreachable sessions and wraps each cycle.
     notification_cursor: tokio::sync::Mutex<Option<AgentSessionId>>,
     notification_drains:
@@ -370,6 +379,13 @@ where
             inner: Arc::new(AgentHarnessInner {
                 sessions,
                 funding: agent_api_keys::domain::SessionFunding::unconfigured(),
+                // Until the host sets the slot store, a session that might
+                // be held fails instead of running uncapped. Tests start
+                // with no teammates.
+                #[cfg(not(test))]
+                fanout: Arc::new(crate::domain::fanout::UnconfiguredFanout),
+                #[cfg(test)]
+                fanout: Arc::new(crate::domain::fanout::NoTeammates),
                 containers,
                 announcer,
                 runtimes,
@@ -383,6 +399,7 @@ where
                 conversation_turns: None,
                 external_replies: None,
                 notification_store: None,
+                review_origins: None,
                 notification_cursor: tokio::sync::Mutex::new(None),
                 notification_drains: Default::default(),
                 notification_batches: DashMap::new(),
@@ -454,6 +471,18 @@ where
         Arc::get_mut(&mut self.inner)
             .expect("configure outbox before cloning harness")
             .notification_store = Some(store);
+        self
+    }
+
+    /// Configure where reviews came from before cloning the harness, so wakes
+    /// the owner's review decisions cause can act for them.
+    pub fn with_review_origins(
+        mut self,
+        origins: Arc<dyn crate::domain::owner_wakes::ReviewOrigins>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure review origins before cloning harness")
+            .review_origins = Some(origins);
         self
     }
 
@@ -677,6 +706,66 @@ where
         self
     }
 
+    /// Hold the sessions caused in each agent teammate's chain to a number
+    /// running at once. Required: until it is set, every session that might
+    /// be held fails to dispatch. Configure before sharing the harness.
+    pub fn with_fanout(mut self, fanout: Arc<dyn crate::domain::fanout::FanoutSlots>) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure fan-out slots before sharing the harness")
+            .fanout = fanout;
+        self
+    }
+
+    /// Wake the sessions waiting for a fan-out slot: for each teammate with
+    /// a line, the oldest waiters its free slots can take. Each wake is a
+    /// command on that session's own worker, wherever it is managed, which
+    /// claims a slot again before dispatching; one that finds no slot free
+    /// stays where it was in line. One teammate's failure is logged and the
+    /// rest are still woken. The host runs this every few seconds.
+    #[tracing::instrument(
+        name = "agent.fanout.sweep",
+        err,
+        skip(self),
+        fields(
+            agent.fanout.teammates = tracing::field::Empty,
+            agent.fanout.woken = tracing::field::Empty,
+            agent.fanout.failed = tracing::field::Empty,
+        )
+    )]
+    pub async fn wake_waiting_sessions(&self) -> Result<()> {
+        let fanout = &self.inner.fanout;
+        let teammates = fanout.waiting_teammates(FANOUT_SWEEP_TEAMMATES).await?;
+        let mut woken = 0_usize;
+        let mut failed = 0_usize;
+        for teammate in &teammates {
+            let sessions = match fanout.wakeable(teammate).await {
+                Ok(sessions) => sessions,
+                Err(error) => {
+                    failed += 1;
+                    tracing::warn!(?error, "failed to read a teammate's fan-out line");
+                    continue;
+                }
+            };
+            for session in sessions {
+                woken += 1;
+                let wake = self.enqueue(session, HarnessCommand::DispatchWaiting, true);
+                tokio::spawn(
+                    async move {
+                        if let Err(error) = wake.await {
+                            tracing::warn!(?error, %session, "a fan-out wake will be retried");
+                        }
+                    }
+                    .in_current_span(),
+                );
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("agent.fanout.teammates", teammates.len());
+        span.record("agent.fanout.woken", woken);
+        span.record("agent.fanout.failed", failed);
+        Ok(())
+    }
+
     /// Enable explicit repository choices, authorized against the owner's reachable repositories.
     pub fn with_repositories(
         mut self,
@@ -768,7 +857,7 @@ where
                 prompted_message_id: self
                     .inner
                     .sessions
-                    .next_prompt_message_id(session_id)
+                    .next_prompt_message_id(session_id, None)
                     .await?,
                 prompted_content: prompt.content,
                 triggered_by: prompt.sender,

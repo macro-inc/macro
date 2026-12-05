@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::email_policy_api::EmailPolicyActor;
 use crate::domain::{
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     email_policy_work::*,
@@ -296,6 +297,7 @@ async fn historical_effects_reauthorize_before_enrichment_and_after_withdrawal_d
     repo.change_email_privacy(
         request.team_id,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,

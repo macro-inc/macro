@@ -1,9 +1,10 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import {
   fetchComputers,
+  refetchComputerOffer,
   usePurchaseComputerMutation,
 } from '@queries/computers/computers';
-import type { ComputerSize } from '@service-auth/computers';
 import { createSignal, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
 import { purchaseRefusalOf } from '../core/purchase-refusal';
@@ -15,17 +16,15 @@ import {
 import { waitForProgress } from './wait-for-progress';
 
 /**
- * Where the Buy step is. A refusal keeps the dialog open with the size:
- * - `declined`: the card was refused; nothing was bought. Try again buys
- *   with a new purchase key.
- * - `no_room`: no host has room for `size`; nothing was charged.
+ * Where the Buy step is. A refusal keeps the dialog open with the name:
+ * - `no_room`: no host had room for the computer at `at`; nothing was
+ *   set up. The offer is read again, and a newer one ends it.
  * - `failed`: any other failure, in the computer flow's words.
  */
 export type BuyComputerState =
   | { kind: 'choosing' }
   | { kind: 'buying' }
-  | { kind: 'declined' }
-  | { kind: 'no_room'; size: ComputerSize }
+  | { kind: 'no_room'; at: number }
   | { kind: 'failed'; error: unknown };
 
 /** The bought computer, and whether it came up within the wait. */
@@ -43,8 +42,8 @@ async function readProgress(
 
 /**
  * Buy a computer and wait in the dialog, up to `PURCHASE_WAIT_MS`, until it
- * is up. One purchase key per dialog, replaced only after a declined card, so
- * a retry never pays twice.
+ * is up. One purchase key per dialog, so a retry never gets a second
+ * computer.
  */
 export function useBuyComputer(options: {
   onBought: (bought: BoughtComputer) => void;
@@ -59,16 +58,14 @@ export function useBuyComputer(options: {
     disposed = true;
   });
 
-  const buy = async (size: ComputerSize, name: string | undefined) => {
+  const buy = async (name: string | undefined) => {
     if (state().kind === 'buying') return;
     setState({ kind: 'buying' });
     await Telemetry.span('computers.buy', async (span) => {
-      span.setAttr('computer.size', size);
       let computerId: string;
       try {
         const bought = await purchase.mutateAsync({
           purchaseKey: purchaseKey(),
-          size,
           name,
           parentSpan: span,
         });
@@ -77,14 +74,14 @@ export function useBuyComputer(options: {
         const refused = purchaseRefusalOf(error);
         span.setAttr('buy.outcome', refused ?? 'failed');
         if (disposed) return;
-        if (refused === 'PAYMENT_DECLINED') setPurchaseKey(crypto.randomUUID());
         setState(
           match(refused)
             .returnType<BuyComputerState>()
-            .with('PAYMENT_DECLINED', () => ({ kind: 'declined' }))
-            .with('NO_ROOM', () => ({ kind: 'no_room', size }))
+            .with('NO_ROOM', () => ({ kind: 'no_room', at: Date.now() }))
             .otherwise(() => ({ kind: 'failed', error }))
         );
+        if (refused === 'NO_ROOM')
+          fireAndForget(refetchComputerOffer(), 'macro-computers');
         return;
       }
       span.setAttr('computer.id', computerId);
@@ -109,7 +106,7 @@ export function useBuyComputer(options: {
     state,
     purchaseKey,
     buy,
-    /** Back to choosing after the size or name changed. */
+    /** Back to choosing after the name changed. */
     edit: () => {
       const current = state().kind;
       if (current === 'no_room' || current === 'failed')

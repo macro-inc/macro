@@ -954,7 +954,7 @@ fn sync_service_inputs() -> Result<Vec<String>> {
         "rust-toolchain.toml",
         ".cargo",
         "vendor",
-        "services/sync-service",
+        "services/sync_service",
     ]
     .iter()
     .map(|path| path.to_string())
@@ -982,7 +982,7 @@ fn lexical_service_inputs() -> Result<Vec<String>> {
         "apps/web/patches",
         "packages",
         "vendor/ironcalc/pkg",
-        "services/lexical-service",
+        "services/lexical_service",
     ]
     .iter()
     .map(|path| path.to_string())

@@ -74,6 +74,7 @@ export const inputForCursor = (
           expand: true,
           emailView: input.initial.emailView,
           sortDirection: input.initial.sortDirection,
+          ...(input.initial.timeZone && { timeZone: input.initial.timeZone }),
         },
       };
 

@@ -75,6 +75,7 @@ function vaultItem(overrides: Partial<PasswordItem>): PasswordItem {
     sharedWithTeam: true,
     canManage: true,
     canEdit: true,
+    credentialUse: null,
     createdAt: '2026-11-01T00:00:00Z',
     updatedAt: '2026-11-01T00:00:00Z',
     lastUsedAt: null,

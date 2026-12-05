@@ -117,6 +117,16 @@ impl SessionToken {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether this token is the one `stored_hash` (a [`SessionToken::hash`])
+    /// was stored for, compared in constant time.
+    ///
+    /// For a token a runtime presents to keep its session's credential: the
+    /// comparison is over secret-derived bytes in memory, not an index lookup.
+    pub fn matches_hash(&self, stored_hash: &str) -> bool {
+        use subtle::ConstantTimeEq as _;
+        self.hash().as_bytes().ct_eq(stored_hash.as_bytes()).into()
+    }
 }
 
 // Redacted: a proxy logs every request it handles, and the credential is on
@@ -1185,4 +1195,45 @@ fn strip(headers: &mut HeaderMap, stripped: &[HeaderName]) {
         // `remove` takes one; a header sent twice needs draining.
         while headers.remove(name).is_some() {}
     }
+}
+
+/// A response's `content-type`, when it is readable text.
+pub(crate) fn content_type(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+}
+
+/// Whether a response is an event stream: `text/event-stream`, with or
+/// without parameters, in any case (a media type is case-insensitive).
+pub(crate) fn is_event_stream(headers: &HeaderMap) -> bool {
+    content_type(headers)
+        .and_then(media_type)
+        .is_some_and(|(kind, subtype)| {
+            kind.eq_ignore_ascii_case("text") && subtype.eq_ignore_ascii_case("event-stream")
+        })
+}
+
+/// A `Content-Type` value's type and subtype (RFC 9110 8.3.1), without its
+/// parameters.
+fn media_type(value: &str) -> Option<(&str, &str)> {
+    use nom::Parser as _;
+    use nom::branch::alt;
+    use nom::bytes::complete::{tag, take_while1};
+    use nom::character::complete::{char, space0};
+    use nom::combinator::eof;
+    use nom::sequence::{delimited, separated_pair};
+
+    fn token(input: &str) -> nom::IResult<&str, &str> {
+        take_while1(|c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c))
+            .parse(input)
+    }
+
+    let parsed: nom::IResult<&str, (&str, &str)> = delimited(
+        space0,
+        separated_pair(token, char('/'), token),
+        (space0, alt((eof, tag(";")))),
+    )
+    .parse(value);
+    parsed.ok().map(|(_, media)| media)
 }

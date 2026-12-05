@@ -2,7 +2,6 @@ import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserContext } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createEffectOnEntityTypeNotification } from '@notifications';
 import { InlineFetchedEntityTagsPill, LabelsMenuPill } from '@property/tags';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useShownThreadLabels } from '@queries/email/thread-labels';
@@ -35,10 +34,13 @@ import type {
   EmailThreadSource,
 } from './context/email-thread-context';
 import type { EmailThreadOrganizationStatus } from './context/email-thread-view-context';
+import { createDraftReplyAdapter } from './draft-reply-adapter';
 import { EmailThreadOperations } from './email-thread-operations';
+import { refreshOnNewMail } from './primitives/new-mail-refresh';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
 import { createThreadReadReceipts } from './read-receipts';
 import { createThreadActionAdapter } from './thread-action-adapter';
+import { createThreadPresence } from './thread-presence-adapter';
 import {
   EmailThreadSurface,
   type EmailThreadSurfaceProps,
@@ -66,12 +68,18 @@ export function EmailThread(props: EmailThreadProps) {
     viewerEmail,
     viewerLoading: user.isLoading,
     isTouch: isTouchDevice,
+    present: createThreadPresence(),
     // Thread addresses remain scoped to the thread; personal suggestions come
     // from each open composer's directory source, not a retained address book.
     recipients: () => [],
     createCommands: (snapshot) =>
       createThreadActionAdapter(source.id, snapshot),
   };
+  const draftReply = createDraftReplyAdapter({
+    threadId: source.id,
+    owned: () => source.thread()?.access_level === 'owner',
+    refresh: source.refresh,
+  });
   const viewContext = {
     copySubject: async (subject: string) => {
       try {
@@ -83,6 +91,7 @@ export function EmailThread(props: EmailThreadProps) {
       }
     },
     thread: threadContext,
+    draftReply: draftReply.capability,
     compose,
     composeHost: createEmailComposeHost(),
     rendering: {
@@ -97,12 +106,20 @@ export function EmailThread(props: EmailThreadProps) {
         message.operation && !operationSettled(message.operation) ? (
           <EmailMessageOperation message={message} />
         ) : undefined,
-      renderDraftOrigin: (draftId: string) => (
-        <SuggestionDraftOrigin
-          draftId={draftId}
-          thread={{ id: props.threadId(), name: props.title }}
-        />
-      ),
+      renderDraftOrigin: (
+        draftId: string,
+        actions: { onRewrite: () => void }
+      ) =>
+        draftReply.renderOrigin(
+          draftId,
+          () => ({ id: props.threadId(), name: props.title }),
+          actions,
+          <SuggestionDraftOrigin
+            draftId={draftId}
+            thread={{ id: props.threadId(), name: props.title }}
+            onRewrite={actions.onRewrite}
+          />
+        ),
       renderTags: () => (
         <Suspense
           fallback={
@@ -145,18 +162,7 @@ export function EmailThread(props: EmailThreadProps) {
     },
   };
   const rendering = createEmailRenderingContext();
-  createEffectOnEntityTypeNotification(
-    useGlobalNotificationSource(),
-    'email',
-    (notification) => {
-      const meta = notification.notification_metadata;
-      if (
-        meta.tag === 'new_email' &&
-        meta.content.threadId === source.thread()?.db_id
-      )
-        void source.refresh().catch(compose.notices.reportError);
-    }
-  );
+  refreshOnNewMail(useGlobalNotificationSource(), source);
   return (
     <EmailThreadSurface
       {...props}

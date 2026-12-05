@@ -2,6 +2,7 @@ import type {
   SetPropertyValue,
   TaskTemplateConfiguration,
   TaskTemplate as TaskTemplateRecord,
+  TemplateDates,
 } from '../../../generated/storage/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
@@ -28,6 +29,8 @@ export interface CreateTaskTemplateOptions {
   title?: string;
   /** Default task sharing, independent of the template's owning team. */
   shareWithTeam?: boolean;
+  /** Fixed calendar dates or whole-day offsets; omission keeps legacy property defaults. */
+  dates?: TemplateDates;
   /** Description Markdown inserted into a blank task description. */
   descriptionMarkdown?: string;
   /** Selected fields and optional default values. */
@@ -44,20 +47,24 @@ export interface UpdateTaskTemplateOptions {
   title?: string;
   /** Replacement task-sharing default; omission keeps the saved value. */
   shareWithTeam?: boolean;
+  /** Replacement date rules; use null start/due values to clear them. */
+  dates?: TemplateDates;
   /** Replacement description Markdown. */
   descriptionMarkdown?: string;
   /** Replacement selected fields and defaults; an empty array removes all fields. */
   properties?: readonly TaskTemplateProperty[];
 }
 
-function configuration(
+export function templateConfiguration(
   fields: readonly TaskTemplateProperty[],
   descriptionMarkdown: string,
   title?: string,
   shareWithTeam?: boolean,
+  dates?: TemplateDates,
 ): TaskTemplateConfiguration {
   return {
     title,
+    dates,
     shareWithTeam,
     propertyIds: fields.map((field) => field.property.id),
     defaults: fields.flatMap((field) =>
@@ -106,11 +113,12 @@ export class TaskTemplate extends MacroEntity<TaskTemplateRecord> {
           id: opts.idempotencyKey,
           name: opts.name,
           teamId: opts.team?.id,
-          configuration: configuration(
+          configuration: templateConfiguration(
             opts.properties ?? [],
             opts.descriptionMarkdown ?? '',
             opts.title,
             opts.shareWithTeam,
+            opts.dates,
           ),
         },
       }),
@@ -133,6 +141,11 @@ export class TaskTemplate extends MacroEntity<TaskTemplateRecord> {
     (value) => value.shareWithTeam ?? undefined,
   );
 
+  /** Tagged date defaults; absent on legacy templates that store fixed property values. */
+  readonly dates = this.mappedField(
+    'configuration',
+    (value) => value.dates ?? undefined,
+  );
   /** Whether the current actor can update or delete this template. */
   readonly canManage = this.field('canManage');
 
@@ -196,11 +209,12 @@ export class TaskTemplate extends MacroEntity<TaskTemplateRecord> {
                   title: opts.title ?? current.configuration.title,
                   shareWithTeam:
                     opts.shareWithTeam ?? current.configuration.shareWithTeam,
+                  dates: opts.dates ?? current.configuration.dates,
                   descriptionMarkdown:
                     opts.descriptionMarkdown ??
                     current.configuration.descriptionMarkdown,
                 }
-              : configuration(
+              : templateConfiguration(
                   opts.properties,
                   opts.descriptionMarkdown ??
                     current.configuration.descriptionMarkdown,
@@ -208,6 +222,7 @@ export class TaskTemplate extends MacroEntity<TaskTemplateRecord> {
                   opts.shareWithTeam ??
                     current.configuration.shareWithTeam ??
                     undefined,
+                  opts.dates ?? current.configuration.dates ?? undefined,
                 ),
         },
       }),

@@ -57,10 +57,21 @@ fi
 # eval is safe only because every value passes through @sh: never add an
 # unquoted field.
 eval "$(jq --raw-output '
-  @sh "id=\(.id) role=\(.role // error("no identity.role")) time_ms=\(.time_unix_ms) address=\(.network.address) gateway=\(.network.gateway)",
+  @sh "id=\(.id) role=\(.role // error("no identity.role")) image=\(.image // "") time_ms=\(.time_unix_ms) address=\(.network.address) gateway=\(.network.gateway)",
   "dns=(\(.network.dns | if length > 0 then map(@sh) | join(" ") else error("no DNS servers") end))"
 ' /run/macro-identity.json)"
 step mmds
+
+# The image this boot runs, which its files can't know (an image is
+# published under a name after it is built): the agent's start
+# (`start-agent`) tags its spans with it. Written every boot and wake, since
+# a system disk replacement keeps the identity; an older host sends none.
+[ -d /run/macro ] || mkdir -p /run/macro
+if [[ $image =~ ^[A-Za-z0-9_./:@-]{1,255}$ ]]; then
+  printf '%s\n' "$image" > /run/macro/image
+elif [ -e /run/macro/image ]; then
+  rm -f /run/macro/image
+fi
 
 # A snapshot's wall clock can be the golden boot's (a restore without
 # clock_realtime). Step it forward to the host's time, which the host wrote
@@ -141,7 +152,7 @@ step network
 # Decided once per identity, here, never later (an agent can't be given a
 # computer whose macro had root).
 if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
-  mkdir -p /run/macro /run/sudoers.d
+  mkdir -p /run/macro /run/sudoers.d /var/lib/macro-restore
   case $role in
     person)
       printf 'macro ALL=(ALL:ALL) NOPASSWD: ALL\n' > /run/sudoers.d/macro.new
@@ -159,6 +170,9 @@ if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
       ;;
   esac
   printf '%s\n' "$role" > /run/macro/role
+  # For a cold boot of this computer, before logind starts macro's lingering
+  # session (macro-desktop-defer).
+  printf '%s\n' "$role" > /var/lib/macro-restore/role
 fi
 read -r role < /run/macro/role
 step role

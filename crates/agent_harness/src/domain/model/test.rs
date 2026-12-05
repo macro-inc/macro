@@ -1,6 +1,71 @@
 use super::*;
 use bot_id::{CODEX_BOT_ID, CURSOR_BOT_ID};
 
+const CREDENTIAL: &str = "Bearer placeholder-session-credential";
+
+#[test]
+fn acp_server_lists_remain_available_to_runtime_but_not_to_log_serialization() {
+    use agent_egress::domain::model::{CustomMcpServerKey, CustomMcpServerListing, McpServerSlug};
+    use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+    use agent_session::domain::model::Message;
+
+    for populated in [false, true] {
+        let egress = SandboxEgress {
+            base_url: "https://egress.example.test".to_owned(),
+            session_token: "placeholder-session-credential".to_owned(),
+            mcp_servers: if populated {
+                vec![McpServerSlug::parse("calendar").unwrap()]
+            } else {
+                Vec::new()
+            },
+            custom_servers: if populated {
+                vec![CustomMcpServerListing {
+                    key: CustomMcpServerKey::for_url("https://custom.example.test/mcp"),
+                    name: "custom".to_owned(),
+                }]
+            } else {
+                Vec::new()
+            },
+        };
+        let servers = egress.acp_servers();
+        let names: Vec<&str> = servers
+            .iter()
+            .map(|server| match server {
+                agent_client_protocol::schema::v1::McpServer::Http(server) => server.name.as_str(),
+                _ => panic!("expected HTTP server"),
+            })
+            .collect();
+        let expected = if populated {
+            vec![
+                "macro",
+                "macro_internal",
+                "macro-preview",
+                "calendar",
+                "custom",
+            ]
+        } else {
+            vec!["macro", "macro_internal", "macro-preview"]
+        };
+        assert_eq!(names, expected);
+        for server in &servers {
+            let encoded = serde_json::to_string(server).unwrap();
+            assert!(encoded.contains(CREDENTIAL));
+        }
+
+        let message: ToRuntimeMessage = serde_json::from_value(serde_json::json!({
+            "type": "acp", "jsonrpc": "2.0", "id": 1, "method": "session/new",
+            "params": {"cwd": "/workspace", "mcpServers": servers}
+        }))
+        .unwrap();
+        let logged = serde_json::to_value(Message::ToRuntime(message)).unwrap();
+        assert!(!logged.to_string().contains(CREDENTIAL));
+        assert_eq!(
+            logged["content"]["params"]["mcpServers"],
+            serde_json::json!([])
+        );
+    }
+}
+
 #[test]
 fn only_external_runtimes_prompt_by_default() {
     assert_eq!(
@@ -111,7 +176,9 @@ fn first_party_cloud_kinds_own_a_fixed_harness_slug() {
     // corrected from the bot, not from the wrong slug it was handed.
     for (bot, slug) in [(CURSOR_BOT_ID, "cursor"), (CODEX_BOT_ID, "codex-cloud")] {
         assert_eq!(
-            AgentKind::for_session(bot, "opencode").harness_slug(),
+            AgentKind::for_session(bot, "opencode")
+                .unwrap()
+                .harness_slug(),
             Some(slug),
             "{bot:?}"
         );
@@ -294,4 +361,34 @@ fn an_edit_without_a_prompter_reads_as_a_persons() {
         "actor": "macro|owner@example.com",
     }});
     assert_eq!(decoded_prompter(command), PrompterKind::User);
+}
+
+#[test]
+fn a_session_slug_resolves_its_runtime_and_a_blank_one_is_an_error() {
+    let persona = BotId::new_from_uuid(Uuid::from_u128(0xa6e17));
+    assert_eq!(
+        AgentKind::for_session(persona, "cursor"),
+        Ok(AgentKind::Cursor)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "macro-inmem"),
+        Ok(AgentKind::InMemory)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "macrod"),
+        Ok(AgentKind::External)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "opencode"),
+        Ok(AgentKind::External)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "").unwrap_err().to_string(),
+        "blank harness slug \"\""
+    );
+    // A fixed bot's slug is deployment configuration and is not read.
+    assert_eq!(
+        AgentKind::for_session(CODEX_BOT_ID, ""),
+        Ok(AgentKind::CodexCloud)
+    );
 }

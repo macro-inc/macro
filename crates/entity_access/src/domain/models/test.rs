@@ -254,3 +254,26 @@ fn all_channel_participant_roles_satisfy_view_only_requirement() {
         assert!(permission.satisfies::<ViewOnly>());
     }
 }
+
+fn named(name: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from_email(&format!("{name}@example.com")).unwrap()
+}
+
+#[test]
+fn users_left_out_keeps_the_before_order_once_each() {
+    let before = vec![named("b"), named("stays"), named("a"), named("b")];
+    assert_eq!(
+        users_left_out(before, &[named("stays")]),
+        vec![named("b"), named("a")]
+    );
+}
+
+#[test]
+fn users_left_out_names_at_most_the_cap() {
+    let before = (0..MAX_NAMED_LEFT_OUT + 5)
+        .map(|n| named(&format!("user{n}")))
+        .collect::<Vec<_>>();
+    let left_out = users_left_out(before.clone(), &[]);
+    assert_eq!(left_out.len(), MAX_NAMED_LEFT_OUT);
+    assert_eq!(left_out[..], before[..MAX_NAMED_LEFT_OUT]);
+}

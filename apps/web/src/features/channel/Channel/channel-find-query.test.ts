@@ -19,6 +19,37 @@ describe('readChannelFindQuery', () => {
     expect(read('')).toEqual({ kind: 'nothing' });
   });
 
+  it('keeps an OR between words, as the phrase it finds holds it', () => {
+    expect(read('more or less')).toEqual({
+      kind: 'search',
+      words: 'more or less',
+      senderIds: [],
+    });
+    expect(read('from:me sooner or later')).toEqual({
+      kind: 'search',
+      words: 'sooner or later',
+      senderIds: [VIEWER],
+    });
+  });
+
+  it('finds an OR typed in quotes as a word, with an OR beside it only between words', () => {
+    expect(read('tea OR "OR"')).toEqual({
+      kind: 'search',
+      words: 'tea OR OR',
+      senderIds: [],
+    });
+    expect(read('OR "OR" tea')).toEqual({
+      kind: 'search',
+      words: 'OR tea',
+      senderIds: [],
+    });
+    expect(read('from:me tea OR "OR" coffee')).toEqual({
+      kind: 'search',
+      words: 'tea OR OR coffee',
+      senderIds: [VIEWER],
+    });
+  });
+
   it('keeps the messages from: names, with or without words beside it', () => {
     expect(read('from:me')).toEqual({
       kind: 'search',
@@ -32,8 +63,8 @@ describe('readChannelFindQuery', () => {
     });
     expect(read('type:channel "from:me" budget')).toEqual({
       kind: 'search',
-      words: 'budget',
-      senderIds: [VIEWER],
+      words: 'from:me budget',
+      senderIds: [],
     });
   });
 
@@ -58,6 +89,7 @@ describe('readChannelFindQuery', () => {
       'tag:finance',
       'assignee:me budget',
       'in:#general budget',
+      '-from:me budget',
     ]) {
       expect(read(text)).toEqual({
         kind: 'search',
@@ -198,10 +230,34 @@ describe('channelMembersTyped', () => {
     expect(emails('zed')).toEqual([]);
   });
 
-  it('leaves out the viewer, whom me offers', () => {
+  it('offers only addresses that start with an address being typed', () => {
+    expect(emails('ana@')).toEqual(['ana@example.com']);
+    expect(emails('lima@')).toEqual([]);
+    expect(emails('ana@ex')).toEqual(['ana@example.com']);
+  });
+
+  it('leaves out the viewer while me offers them, and offers them by name otherwise', () => {
     expect(emails('', 'macro|BO@example.com')).toEqual([
       'ana@example.com',
       'lin@example.com',
     ]);
+    expect(emails('b', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('chen', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('l', 'macro|BO@example.com')).toEqual([
+      'ana@example.com',
+      'lin@example.com',
+    ]);
+    const mia = {
+      id: 'macro|mia@example.com',
+      email: 'mia@example.com',
+      name: 'Mia Park',
+    };
+    const offered = (typed: string) =>
+      channelMembersTyped([...MEMBERS, mia], typed, mia.id).map(
+        (person) => person.email
+      );
+    expect(offered('m')).toEqual([]);
+    expect(offered('mi')).toEqual(['mia@example.com']);
+    expect(offered('park')).toEqual(['mia@example.com']);
   });
 });

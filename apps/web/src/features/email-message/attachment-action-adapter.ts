@@ -3,10 +3,10 @@ import { beginInteraction } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
+import { startFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { downloadFile } from '@filesystem/download';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { getEmailAttachmentDownloadUrl } from '@queries/email/attachment';
+import { emailAttachmentDownloadSource } from '@queries/email/attachment-download';
 import { getEmailAttachmentDocument } from '@queries/email/integration';
 import {
   discardPrefetchedDocumentFile,
@@ -14,7 +14,6 @@ import {
 } from '@queries/storage/binary-document';
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
-import { ResultAsync } from 'neverthrow';
 import { type EmailAttachment, isCalendarFile } from './core/email-message';
 
 type AttachmentViewer = ReturnType<typeof attachmentBlockName>;
@@ -26,37 +25,12 @@ function attachmentBlockName(attachment: EmailAttachment) {
   return fileType ? fileTypeToBlockName(fileType as FileType) : 'unknown';
 }
 
-async function fetchAttachmentBlob(id: string) {
-  const response = await fetch(await getEmailAttachmentDownloadUrl(id));
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.blob();
-}
-
 /**
  * Save an attachment through its authorized download URL. No Drive document
  * is created, so nothing lands in the viewer's files unless they ask for it.
  */
 export async function downloadEmailAttachment(attachment: EmailAttachment) {
-  return Telemetry.span('email.download_attachment', async (span) => {
-    span.setAttr('email.attachment_id', attachment.db_id);
-    const blob = await ResultAsync.fromPromise(
-      fetchAttachmentBlob(attachment.db_id),
-      (error) => error
-    );
-    if (blob.isErr()) {
-      span.error('Attachment download failed');
-      toast.failure('Download failed', {
-        subtext: 'Please try again',
-      });
-      return;
-    }
-    await downloadFile(
-      new Blob([blob.value], {
-        type: attachment.mime_type ?? blob.value.type,
-      }),
-      attachment.filename ?? 'attachment'
-    );
-  });
+  await startFileDownload(emailAttachmentDownloadSource(attachment));
 }
 
 /** Viewers that load the file's bytes before showing it, so a head start helps. */

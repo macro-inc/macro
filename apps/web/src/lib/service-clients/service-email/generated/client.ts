@@ -30,6 +30,10 @@ import type {
   DeleteDraftParams,
   DeleteEmailFilterParams,
   DeleteScheduledDraftParams,
+  DraftReplyErrorBody,
+  DraftReplyOrigins,
+  DraftReplyResponse,
+  DraftReplySettings,
   EmailFilterDeletePushStatus,
   EmlFile,
   EmptyResponse,
@@ -51,6 +55,7 @@ import type {
   InitErrorCodeResponse,
   InitResponse,
   InitUserParams,
+  ListAgentMailboxArrivalsParams,
   ListAgentMailboxMessagesParams,
   ListBackfillJobsResponse,
   ListBlockedResponse,
@@ -73,9 +78,10 @@ import type {
   ResolveMessageOperationRequest,
   ResyncResponse,
   SendAgentMessageRequest,
+  SendCaps,
   SendMessageRequest,
   SendMessageResponse,
-  SentMessage,
+  SendOutcome,
   ThreadReadReceipts,
   TransferDraftRequest,
   TransferDraftResponse,
@@ -94,6 +100,7 @@ import type {
   UpsertScheduledMessageParams,
   UpsertScheduledRequest,
   UpsertScheduledResponse,
+  WakeArrivals,
 } from './schemas';
 
 /**
@@ -154,6 +161,139 @@ export const getAgentMailbox = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxResponse;
+};
+
+/**
+ * @summary The caller's mail that woke it, or will, recorded after `after`, oldest
+first: what an agent catches up on after its event stream was down.
+Ids only; read each message for its content, which is untrusted mail.
+ */
+export type listAgentMailboxArrivalsResponse200 = {
+  data: WakeArrivals;
+  status: 200;
+};
+
+export type listAgentMailboxArrivalsResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type listAgentMailboxArrivalsResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type listAgentMailboxArrivalsResponseSuccess =
+  listAgentMailboxArrivalsResponse200 & {
+    headers: Headers;
+  };
+export type listAgentMailboxArrivalsResponseError = (
+  | listAgentMailboxArrivalsResponse403
+  | listAgentMailboxArrivalsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAgentMailboxArrivalsResponse =
+  | listAgentMailboxArrivalsResponseSuccess
+  | listAgentMailboxArrivalsResponseError;
+
+export const getListAgentMailboxArrivalsUrl = (
+  params?: ListAgentMailboxArrivalsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/email/agent-mailbox/arrivals?${stringifiedParams}`
+    : `/email/agent-mailbox/arrivals`;
+};
+
+export const listAgentMailboxArrivals = async (
+  params?: ListAgentMailboxArrivalsParams,
+  options?: RequestInit
+): Promise<listAgentMailboxArrivalsResponse> => {
+  const res = await fetch(getListAgentMailboxArrivalsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listAgentMailboxArrivalsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listAgentMailboxArrivalsResponse;
+};
+
+/**
+ * @summary The caller's send caps as they stand (sends in the last hour and 24
+hours, and when each window next frees one) and its queue of sends past
+them.
+ */
+export type getAgentMailboxSendCapsResponse200 = {
+  data: SendCaps;
+  status: 200;
+};
+
+export type getAgentMailboxSendCapsResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type getAgentMailboxSendCapsResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type getAgentMailboxSendCapsResponseSuccess =
+  getAgentMailboxSendCapsResponse200 & {
+    headers: Headers;
+  };
+export type getAgentMailboxSendCapsResponseError = (
+  | getAgentMailboxSendCapsResponse403
+  | getAgentMailboxSendCapsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAgentMailboxSendCapsResponse =
+  | getAgentMailboxSendCapsResponseSuccess
+  | getAgentMailboxSendCapsResponseError;
+
+export const getGetAgentMailboxSendCapsUrl = () => {
+  return `/email/agent-mailbox/caps`;
+};
+
+export const getAgentMailboxSendCaps = async (
+  options?: RequestInit
+): Promise<getAgentMailboxSendCapsResponse> => {
+  const res = await fetch(getGetAgentMailboxSendCapsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentMailboxSendCapsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentMailboxSendCapsResponse;
 };
 
 /**
@@ -242,11 +382,18 @@ export const listAgentMailboxMessages = async (
 };
 
 /**
- * @summary Send a new message from the caller's mailbox.
+ * @summary Send a new message from the caller's mailbox. Past a send cap it is
+queued (`202`) and goes out once both caps fit; a retry with the same key
+answers the same queued send.
  */
-export type sendAgentMailboxMessageResponse201 = {
-  data: SentMessage;
-  status: 201;
+export type sendAgentMailboxMessageResponse200 = {
+  data: SendOutcome;
+  status: 200;
+};
+
+export type sendAgentMailboxMessageResponse202 = {
+  data: SendOutcome;
+  status: 202;
 };
 
 export type sendAgentMailboxMessageResponse400 = {
@@ -274,10 +421,12 @@ export type sendAgentMailboxMessageResponse503 = {
   status: 503;
 };
 
-export type sendAgentMailboxMessageResponseSuccess =
-  sendAgentMailboxMessageResponse201 & {
-    headers: Headers;
-  };
+export type sendAgentMailboxMessageResponseSuccess = (
+  | sendAgentMailboxMessageResponse200
+  | sendAgentMailboxMessageResponse202
+) & {
+  headers: Headers;
+};
 export type sendAgentMailboxMessageResponseError = (
   | sendAgentMailboxMessageResponse400
   | sendAgentMailboxMessageResponse403
@@ -390,11 +539,17 @@ export const readAgentMailboxMessage = async (
 };
 
 /**
- * @summary Reply to a message in the caller's mailbox.
+ * @summary Reply to a message in the caller's mailbox, or queue the reply past a
+send cap (`202`), as a send is.
  */
-export type replyAgentMailboxMessageResponse201 = {
-  data: SentMessage;
-  status: 201;
+export type replyAgentMailboxMessageResponse200 = {
+  data: SendOutcome;
+  status: 200;
+};
+
+export type replyAgentMailboxMessageResponse202 = {
+  data: SendOutcome;
+  status: 202;
 };
 
 export type replyAgentMailboxMessageResponse400 = {
@@ -427,10 +582,12 @@ export type replyAgentMailboxMessageResponse503 = {
   status: 503;
 };
 
-export type replyAgentMailboxMessageResponseSuccess =
-  replyAgentMailboxMessageResponse201 & {
-    headers: Headers;
-  };
+export type replyAgentMailboxMessageResponseSuccess = (
+  | replyAgentMailboxMessageResponse200
+  | replyAgentMailboxMessageResponse202
+) & {
+  headers: Headers;
+};
 export type replyAgentMailboxMessageResponseError = (
   | replyAgentMailboxMessageResponse400
   | replyAgentMailboxMessageResponse403
@@ -472,6 +629,78 @@ export const replyAgentMailboxMessage = async (
     status: res.status,
     headers: res.headers,
   } as replyAgentMailboxMessageResponse;
+};
+
+/**
+ * @summary Cancel one of the caller's queued sends, by the `id` its queued answer
+gave. `409 send_in_progress` while the relay is sending it (it goes out);
+`404` once it is no longer queued (sent, failed, or never there).
+ */
+export type cancelAgentMailboxQueuedSendResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type cancelAgentMailboxQueuedSendResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type cancelAgentMailboxQueuedSendResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type cancelAgentMailboxQueuedSendResponse404 = {
+  data: AgentMailboxErrorBody;
+  status: 404;
+};
+
+export type cancelAgentMailboxQueuedSendResponse409 = {
+  data: AgentMailboxErrorBody;
+  status: 409;
+};
+
+export type cancelAgentMailboxQueuedSendResponseSuccess =
+  cancelAgentMailboxQueuedSendResponse204 & {
+    headers: Headers;
+  };
+export type cancelAgentMailboxQueuedSendResponseError = (
+  | cancelAgentMailboxQueuedSendResponse400
+  | cancelAgentMailboxQueuedSendResponse403
+  | cancelAgentMailboxQueuedSendResponse404
+  | cancelAgentMailboxQueuedSendResponse409
+) & {
+  headers: Headers;
+};
+
+export type cancelAgentMailboxQueuedSendResponse =
+  | cancelAgentMailboxQueuedSendResponseSuccess
+  | cancelAgentMailboxQueuedSendResponseError;
+
+export const getCancelAgentMailboxQueuedSendUrl = (queuedId: string) => {
+  return `/email/agent-mailbox/queued/${queuedId}`;
+};
+
+export const cancelAgentMailboxQueuedSend = async (
+  queuedId: string,
+  options?: RequestInit
+): Promise<cancelAgentMailboxQueuedSendResponse> => {
+  const res = await fetch(getCancelAgentMailboxQueuedSendUrl(queuedId), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: cancelAgentMailboxQueuedSendResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as cancelAgentMailboxQueuedSendResponse;
 };
 
 /**
@@ -1220,6 +1449,109 @@ export const unblockSender = async (
     status: res.status,
     headers: res.headers,
   } as unblockSenderResponse;
+};
+
+/**
+ * @summary The caller's Draft reply settings.
+ */
+export type getDraftReplySettingsResponse200 = {
+  data: DraftReplySettings;
+  status: 200;
+};
+
+export type getDraftReplySettingsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type getDraftReplySettingsResponseSuccess =
+  getDraftReplySettingsResponse200 & {
+    headers: Headers;
+  };
+export type getDraftReplySettingsResponseError =
+  getDraftReplySettingsResponse403 & {
+    headers: Headers;
+  };
+
+export type getDraftReplySettingsResponse =
+  | getDraftReplySettingsResponseSuccess
+  | getDraftReplySettingsResponseError;
+
+export const getGetDraftReplySettingsUrl = () => {
+  return `/email/draft-reply/settings`;
+};
+
+export const getDraftReplySettings = async (
+  options?: RequestInit
+): Promise<getDraftReplySettingsResponse> => {
+  const res = await fetch(getGetDraftReplySettingsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDraftReplySettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getDraftReplySettingsResponse;
+};
+
+/**
+ * @summary Replace the caller's Draft reply settings.
+ */
+export type putDraftReplySettingsResponse200 = {
+  data: DraftReplySettings;
+  status: 200;
+};
+
+export type putDraftReplySettingsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type putDraftReplySettingsResponseSuccess =
+  putDraftReplySettingsResponse200 & {
+    headers: Headers;
+  };
+export type putDraftReplySettingsResponseError =
+  putDraftReplySettingsResponse403 & {
+    headers: Headers;
+  };
+
+export type putDraftReplySettingsResponse =
+  | putDraftReplySettingsResponseSuccess
+  | putDraftReplySettingsResponseError;
+
+export const getPutDraftReplySettingsUrl = () => {
+  return `/email/draft-reply/settings`;
+};
+
+export const putDraftReplySettings = async (
+  draftReplySettings: DraftReplySettings,
+  options?: RequestInit
+): Promise<putDraftReplySettingsResponse> => {
+  const res = await fetch(getPutDraftReplySettingsUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(draftReplySettings),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putDraftReplySettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putDraftReplySettingsResponse;
 };
 
 export type recoverDraftTransferResponse200 = {
@@ -4361,6 +4693,134 @@ export const getThreadCalendarInvitations = async (
     status: res.status,
     headers: res.headers,
   } as getThreadCalendarInvitationsResponse;
+};
+
+/**
+ * @summary Write a reply draft to the latest message of one of the caller's own
+threads, on the model their setting names, unless that message already has
+a reply draft.
+ */
+export type draftReplyResponse200 = {
+  data: DraftReplyResponse;
+  status: 200;
+};
+
+export type draftReplyResponse402 = {
+  data: DraftReplyErrorBody;
+  status: 402;
+};
+
+export type draftReplyResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyResponse404 = {
+  data: DraftReplyErrorBody;
+  status: 404;
+};
+
+export type draftReplyResponse422 = {
+  data: DraftReplyErrorBody;
+  status: 422;
+};
+
+export type draftReplyResponse503 = {
+  data: DraftReplyErrorBody;
+  status: 503;
+};
+
+export type draftReplyResponse504 = {
+  data: DraftReplyErrorBody;
+  status: 504;
+};
+
+export type draftReplyResponseSuccess = draftReplyResponse200 & {
+  headers: Headers;
+};
+export type draftReplyResponseError = (
+  | draftReplyResponse402
+  | draftReplyResponse403
+  | draftReplyResponse404
+  | draftReplyResponse422
+  | draftReplyResponse503
+  | draftReplyResponse504
+) & {
+  headers: Headers;
+};
+
+export type draftReplyResponse =
+  | draftReplyResponseSuccess
+  | draftReplyResponseError;
+
+export const getDraftReplyUrl = (threadId: string) => {
+  return `/email/threads/${threadId}/draft-reply`;
+};
+
+export const draftReply = async (
+  threadId: string,
+  options?: RequestInit
+): Promise<draftReplyResponse> => {
+  const res = await fetch(getDraftReplyUrl(threadId), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyResponse;
+};
+
+/**
+ * @summary The reply drafts Macro wrote in one of the caller's threads.
+ */
+export type draftReplyOriginsResponse200 = {
+  data: DraftReplyOrigins;
+  status: 200;
+};
+
+export type draftReplyOriginsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyOriginsResponseSuccess = draftReplyOriginsResponse200 & {
+  headers: Headers;
+};
+export type draftReplyOriginsResponseError = draftReplyOriginsResponse403 & {
+  headers: Headers;
+};
+
+export type draftReplyOriginsResponse =
+  | draftReplyOriginsResponseSuccess
+  | draftReplyOriginsResponseError;
+
+export const getDraftReplyOriginsUrl = (threadId: string) => {
+  return `/email/threads/${threadId}/draft-reply/origins`;
+};
+
+export const draftReplyOrigins = async (
+  threadId: string,
+  options?: RequestInit
+): Promise<draftReplyOriginsResponse> => {
+  const res = await fetch(getDraftReplyOriginsUrl(threadId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyOriginsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyOriginsResponse;
 };
 
 /**

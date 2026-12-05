@@ -246,6 +246,8 @@ async fn import_performance() {
                     .expect("provider"),
                 );
                 let service = PasswordService {
+                    setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
+                    changes: Arc::new(crate::domain::ports::NoVaultChanges),
                     repository: repository.clone(),
                     provider,
                     availability: Arc::new(FakeAvailability),

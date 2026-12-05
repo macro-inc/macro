@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DateField, StartDue } from '../../utils/start-due';
+import { PropertyDateSelector } from './PropertyDateSelector';
 import { StartDueSelector } from './StartDueSelector';
 
 type Change = { dates: StartDue; changed: DateField[] };
@@ -362,5 +363,41 @@ describe('StartDueSelector', () => {
     ]);
     expect(onClose).not.toHaveBeenCalled();
     expect(rows()).not.toContain('Clear date');
+  });
+  it('keeps the committed date checked while keyboard focus moves to a date action', () => {
+    render(() => (
+      <PropertyDateSelector
+        property={{ displayName: 'Due date' }}
+        selectedDate={new Date(2026, 10, 20)}
+        onSelectDate={() => {}}
+      />
+    ));
+    const input = screen.getByRole('combobox');
+    input.focus();
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(1);
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(screen.getAllByRole('option', { selected: true })).toHaveLength(1);
+    const activeId = input.getAttribute('aria-activedescendant');
+    expect(
+      activeId && document.getElementById(activeId)?.textContent
+    ).toContain('Clear date');
+  });
+
+  it('prepends and selects a current date that is absent from the default options', () => {
+    const selected = new Date(2026, 0, 1, 15, 30);
+    const onSelectDate = vi.fn();
+    render(() => (
+      <PropertyDateSelector
+        property={{ displayName: 'Due date' }}
+        selectedDate={selected}
+        onSelectDate={onSelectDate}
+      />
+    ));
+    const options = screen.getAllByRole('option');
+    expect(options[0].getAttribute('aria-selected')).toBe('true');
+    const input = screen.getByRole('combobox');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelectDate).toHaveBeenCalledWith(selected);
   });
 });

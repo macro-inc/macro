@@ -11,7 +11,7 @@ jobs:
     runs-on: namespace-profile-linux-small
     defaults:
       run:
-        working-directory: services/analytics-proxy
+        working-directory: services/analytics_proxy_service
     timeout-minutes: 10
     steps:
       - name: Checkout

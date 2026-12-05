@@ -156,3 +156,122 @@ async fn failed_publication_does_not_report_a_committed_write_as_failed() {
         .unwrap();
     assert_eq!(foreign.records()[0].id, saved.foreign_entity.id);
 }
+
+#[tokio::test]
+async fn stack_changes_publish_after_storage_without_per_source_member_fanout() {
+    use crate::domain::models::{
+        CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource, CodeReviewStackStatus,
+        GithubPullRequestStackUpdate,
+    };
+    let member_key = "macro/app/pull/8";
+    let mut member = stored_record(&team(), serde_json::json!({"status": "open"}));
+    member.foreign_entity_id = member_key.into();
+    let foreign = StubForeignEntityService::with_records(vec![member.clone()]);
+    let rows = StubPullRequestRows::default();
+    let mut member_row = GithubPullRequestRow::from_metadata(
+        &pull_request(GithubPullRequestStatus::Open)
+            .foreign_entity_metadata(None)
+            .unwrap(),
+    )
+    .unwrap();
+    rows.rows.lock().unwrap().push(member_row.clone());
+    member_row.github_key = member_key.into();
+    member_row.number = 8;
+    rows.rows.lock().unwrap().push(member_row);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let service = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: false,
+    });
+    let stack = CodeReviewStack {
+        id: "native".into(),
+        source: CodeReviewStackSource::ProviderNative,
+        position: 1,
+        items: vec![CodeReviewStackItem {
+            provider_id: "8".into(),
+            macro_pr_id: None,
+            number: 8,
+            title: "Member".into(),
+            status: CodeReviewStackStatus::Open,
+            url: "https://github.com/macro/app/pull/8".into(),
+        }],
+    };
+    let update = GithubPullRequestStackUpdate {
+        github_key: GITHUB_KEY.into(),
+        stack: Some(stack),
+    };
+    assert!(
+        service
+            .stored_stacks(99, &vec![GITHUB_KEY.into(); 1001])
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .update_stacks(99, &vec![update.clone(); 2001])
+            .await
+            .is_err()
+    );
+    assert!(events.lock().unwrap().is_empty());
+    rows.stack_changes
+        .lock()
+        .unwrap()
+        .insert(GITHUB_KEY.into(), vec![]);
+    service
+        .update_stacks(99, std::slice::from_ref(&update))
+        .await
+        .unwrap();
+    assert!(events.lock().unwrap().is_empty());
+    rows.stack_changes
+        .lock()
+        .unwrap()
+        .insert(GITHUB_KEY.into(), vec![member.id]);
+    service
+        .update_stacks(99, std::slice::from_ref(&update))
+        .await
+        .unwrap();
+    assert_eq!(
+        events.lock().unwrap()[0].foreign_entity_ids,
+        vec![member.id]
+    );
+    events.lock().unwrap().clear();
+    rows.stacks
+        .lock()
+        .unwrap()
+        .insert(GITHUB_KEY.into(), update.stack);
+    service
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: pull_request(GithubPullRequestStatus::Open),
+            stored_for: team(),
+        })
+        .await
+        .unwrap();
+    let published = events.lock().unwrap();
+    assert_eq!(published.len(), 1);
+    assert_eq!(published[0].github_key, GITHUB_KEY);
+}
+
+#[tokio::test]
+async fn new_source_still_succeeds_and_publishes_when_stack_read_fails() {
+    let foreign = StubForeignEntityService::default();
+    let rows = StubPullRequestRows::default();
+    *rows.fail_stack_read.lock().unwrap() = true;
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let service = service(&foreign, &rows).with_event_publisher(RecordingPublisher {
+        events: events.clone(),
+        rows: rows.clone(),
+        fail: false,
+    });
+    let saved = service
+        .upsert_pull_request(UpsertGithubPullRequest {
+            pull_request: pull_request(GithubPullRequestStatus::Open),
+            stored_for: user(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(foreign.records()[0].id, saved.foreign_entity.id);
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].foreign_entity_ids, vec![saved.foreign_entity.id]);
+}

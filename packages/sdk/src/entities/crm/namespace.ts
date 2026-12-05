@@ -10,6 +10,10 @@ import type {
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { CrmEmailPrivacyNamespace } from '../crm-email-privacy/email-privacy';
+import {
+  CrmSharedMailboxNamespace,
+  CrmTrashNamespace,
+} from '../crm-mailbox-removal/mailbox-removal';
 import { CrmMergeNamespace } from '../crm-merges/merges';
 import type { Document } from '../documents/document';
 import type { SearchOpts } from '../search/options';
@@ -34,9 +38,9 @@ import { PipelineNamespace } from './pipelines';
  *
  * An organization that mails from several domains (a school's `.edu` and `.com`) is one company: add each further domain to it with `company.addDomain` instead of creating a company for it, and `removeDomain` one added by mistake. `addDomain` refuses a domain another company of the team already tracks.
  *
- * A company also has its own Stage, Owner and Revenue properties on its CRM page. They are separate from every pipeline and not kept in sync with it. When the user has pipelines, deal and stage requests mean pipeline entries; change the company's own properties only when the user asks for those properties specifically.
+ * A company has no deal fields of its own: its `properties()` leave out the old Stage, Owner and Revenue, and setting them is refused. A deal's stage, owner and revenue live on its pipeline entry; `crm.pipelines.entriesFor` finds a company's.
  *
- * Companies and contacts both take the team's custom properties, such as a phone number or a LinkedIn link: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`.
+ * Companies and contacts both take the team's custom properties, such as a phone number: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`. A person's LinkedIn profile is the contact's own field, not a property: read it with `contact.linkedinUrl()` and set it with `contact.setLinkedinUrl(url)`.
  */
 export class CrmNamespace {
   /** Your email contribution. */
@@ -48,10 +52,18 @@ export class CrmNamespace {
   /** Pipelines, their records and sharing settings. */
   readonly pipelines: PipelineNamespace;
 
+  /** Mailboxes that share with CRM, and removing what one added. */
+  readonly sharedMailboxes: CrmSharedMailboxNamespace;
+
+  /** What mailbox removals took out of CRM, kept 30 days. */
+  readonly trash: CrmTrashNamespace;
+
   constructor(private readonly client: MacroClient) {
     this.pipelines = new PipelineNamespace(client);
     this.emailPrivacy = new CrmEmailPrivacyNamespace(client);
     this.merges = new CrmMergeNamespace(client);
+    this.sharedMailboxes = new CrmSharedMailboxNamespace(client);
+    this.trash = new CrmTrashNamespace(client);
   }
 
   /**
@@ -87,7 +99,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Resolve a CRM contact by email in the caller's current team, if present.
+   * Resolve a CRM contact by email, if present. Looks in the caller's
+   * current team.
    *
    * @readonly
    */
@@ -115,9 +128,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Search the caller's team's CRM contacts by email or name, most recently
-   * interacted first. Matches contain `query`, case-insensitive; an empty
-   * query lists the most recent contacts.
+   * Search CRM contacts by email or name, most recently interacted first.
+   * Searches the caller's current team; matches contain `query`,
+   * case-insensitive, and an empty query lists the most recent contacts.
    *
    * @param opts.limit Maximum contacts to return (1-500, default 20).
    *
@@ -165,7 +178,8 @@ export class CrmNamespace {
   }
 
   /**
-   * The domains the caller's current team keeps out of email sync.
+   * The domains the team keeps out of email sync. The team is the caller's
+   * current team.
    *
    * @readonly
    */
@@ -214,7 +228,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Partially update the caller's current team's CRM settings.
+   * Partially update the team's CRM settings. The team is the caller's
+   * current team.
    *
    * @write
    * @idempotent
@@ -228,7 +243,21 @@ export class CrmNamespace {
   }
 
   /**
-   * Replace the caller's current team's deal stages, in pipeline order.
+   * The default stages for new pipelines. They are the stages the caller's
+   * current team's new pipelines start with: the team's own once customized,
+   * otherwise Macro's. Existing pipelines keep their own stages; change those
+   * with the pipeline's `edit`.
+   *
+   * @readonly
+   */
+  async stages(): Promise<CrmStagesResponse> {
+    return unwrap(await this.client.storage.getCrmTeamStages());
+  }
+
+  /**
+   * Replace the default stages for new pipelines. Takes the stages the
+   * caller's current team's new pipelines start with, in pipeline order; no
+   * existing pipeline or company changes.
    *
    * @destructive
    * @idempotent
@@ -238,7 +267,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Reset the caller's current team's deal stages to the defaults.
+   * Reset the default stages for new pipelines. The caller's current team's
+   * new pipelines start with Macro's stages again; no existing pipeline or
+   * company changes.
    *
    * @destructive
    * @idempotent

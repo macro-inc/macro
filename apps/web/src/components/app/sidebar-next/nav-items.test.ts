@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   customizableNavItems,
+  defaultNavItem,
   moreMenuItems,
   type NavItemGates,
   orderNavItems,
   SIDEBAR_NEXT_NAV_ITEMS,
   visibleNavItems,
 } from './nav-items';
+import { railNavFitCount } from './rail-fit';
 import { DEFAULT_HIDDEN_IDS, type SidebarPrefs } from './use-sidebar-prefs';
 
 const defaultPrefs = (overrides: Partial<SidebarPrefs> = {}): SidebarPrefs => ({
@@ -91,15 +93,18 @@ describe('sidebar visibility preferences', () => {
     expect(items.some((item) => item.id === 'reviews')).toBe(false);
   });
 
-  it('never hides home from the rail', () => {
-    const items = visibleNavItems(
-      defaultGates({
-        prefs: defaultPrefs({ hidden: new Set(['home', 'tasks']) }),
-      })
-    );
+  it('hides Home like any other item and offers it in More', () => {
+    const gates = defaultGates({
+      prefs: defaultPrefs({ hidden: new Set(['home', 'tasks']) }),
+    });
 
-    expect(items.some((item) => item.id === 'home')).toBe(true);
-    expect(items.some((item) => item.id === 'tasks')).toBe(false);
+    expect(visibleNavItems(gates).some((item) => item.id === 'home')).toBe(
+      false
+    );
+    expect(moreMenuItems(gates).map((item) => item.id)).toEqual([
+      'home',
+      'tasks',
+    ]);
   });
 
   it('lists shown and hidden items in the customize menu', () => {
@@ -166,7 +171,7 @@ describe('External', () => {
 });
 
 describe('orderNavItems', () => {
-  it('keeps home first and applies a custom order', () => {
+  it('puts Home where the person put it, with For you under it', () => {
     const ordered = orderNavItems(SIDEBAR_NEXT_NAV_ITEMS, [
       'tasks',
       'mail',
@@ -175,15 +180,15 @@ describe('orderNavItems', () => {
     ]);
 
     expect(ordered.map((item) => item.id).slice(0, 5)).toEqual([
-      'home',
-      'for-you',
       'tasks',
       'mail',
+      'home',
+      'for-you',
       'documents',
     ]);
   });
 
-  it('keeps For you where the person put it', () => {
+  it('keeps Home first in an order without it, and For you where the person put it', () => {
     const ordered = orderNavItems(SIDEBAR_NEXT_NAV_ITEMS, ['tasks', 'for-you']);
 
     expect(ordered.map((item) => item.id).slice(0, 3)).toEqual([
@@ -261,4 +266,50 @@ it('omits CRM from the rail, More, and customization for a denied member', () =>
   expect(
     customizableNavItems(defaultGates()).some((item) => item.id === 'companies')
   ).toBe(true);
+});
+
+describe('railNavFitCount', () => {
+  it('counts only whole buttons, never one cut short', () => {
+    // 16px padding + 9 buttons (360px) + 8 gaps (32px) = 408px.
+    expect(railNavFitCount(408)).toBe(9);
+    expect(railNavFitCount(407)).toBe(8);
+    // The navs a 750px and a 700px window left: no sliver of a 10th or 9th.
+    expect(railNavFitCount(432)).toBe(9);
+    expect(railNavFitCount(384)).toBe(8);
+  });
+
+  it('fits nothing when there is no room', () => {
+    expect(railNavFitCount(0)).toBe(0);
+    expect(railNavFitCount(55)).toBe(0);
+    expect(railNavFitCount(56)).toBe(1);
+  });
+});
+
+describe('the default page', () => {
+  const page = (
+    prefs: Partial<SidebarPrefs>,
+    gates: Partial<NavItemGates> = {}
+  ) =>
+    defaultNavItem(defaultGates({ ...gates, prefs: defaultPrefs(prefs) })).id;
+
+  it('is Home until the person changes the sidebar', () => {
+    expect(page({})).toBe('home');
+  });
+
+  it('is the top item shown on the rail', () => {
+    expect(page({ order: ['mail', 'home'] })).toBe('mail');
+    expect(page({ order: ['calls', 'mail', 'home'] })).toBe('mail');
+    expect(page({ hidden: new Set(['home']) })).toBe('notifications');
+  });
+
+  it('skips an item the account does not have', () => {
+    expect(
+      page({ order: ['external', 'tasks', 'home'] }, { showExternal: false })
+    ).toBe('tasks');
+  });
+
+  it('is Home when every item is hidden', () => {
+    const everything = new Set(SIDEBAR_NEXT_NAV_ITEMS.map((item) => item.id));
+    expect(page({ hidden: everything, order: ['mail'] })).toBe('home');
+  });
 });

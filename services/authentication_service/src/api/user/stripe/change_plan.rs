@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use teams::domain::{model::SetTeamMemberPlanError, team_repo::TeamService};
 use utoipa::ToSchema;
 
-use super::{PaidPlan, StripeOperationError};
+use super::{PaidPlan, StripeOperationError, refuse_team_member_purchase};
 use crate::api::context::{ApiContext, AuthorizationService};
 use model::response::ErrorResponse;
 
@@ -43,11 +43,11 @@ pub struct ChangePlanResponse {
         (status = 402, description = "The team has no active subscription", body = ErrorResponse),
         (status = 403, description = "Only team admins change plans on a team", body = ErrorResponse),
         (status = 404, description = "No active subscription", body = ErrorResponse),
-        (status = 409, description = "More than one active subscription", body = ErrorResponse),
+        (status = 409, description = "More than one active subscription, or a team member's plan, which the team's owner manages", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, user), err, fields(user_id = %user.authorization.user.macro_user_id, plan = ?req.plan))]
+#[tracing::instrument(skip(ctx, user), err, fields(plan = ?req.plan))]
 pub async fn change_plan(
     State(ctx): State<ApiContext>,
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
@@ -56,34 +56,38 @@ pub async fn change_plan(
     let user_id = &user.authorization.user.macro_user_id;
 
     // A member of a team billed per seat is billed through the team: move
-    // their seat. A free team bills nobody, so its members (admin or not)
-    // change their own personal subscription below.
+    // their seat. Nobody on a team pays for a plan of their own, so on a
+    // free team only the owner can have a subscription to change: one
+    // bought before teams billed per seat, which the team takes over at its
+    // next join.
     if let Some(team) = ctx
         .entity_access_service
         .get_user_team(user_id)
         .await
         .map_err(|e| StripeOperationError::TeamsErr(e.into()))?
-        && ctx.teams_service.team_bills_per_seat(&team.team_id).await?
     {
-        let receipt = EntityAccessReceipt::<AdminTeamRole>::try_new_authenticated_user(
-            user_id.clone().into_owned(),
-            Entity {
-                entity_id: team.team_id.to_string(),
-                entity_type: EntityType::Team,
-            },
-            EntityPermission::TeamRole { role: team.role },
-        )
-        .map_err(|_| StripeOperationError::NotTeamAdmin)?;
-        match ctx
-            .teams_service
-            .set_team_member_plan(receipt, user_id, req.plan)
-            .await
-        {
-            Ok(member) => return Ok(Json(ChangePlanResponse { plan: member.plan })),
-            // The team stopped paying between the two calls: personal it is.
-            Err(SetTeamMemberPlanError::TeamNotPaying) => {}
-            Err(e) => return Err(e.into()),
+        if ctx.teams_service.team_bills_per_seat(&team.team_id).await? {
+            let receipt = EntityAccessReceipt::<AdminTeamRole>::try_new_authenticated_user(
+                user_id.clone().into_owned(),
+                Entity {
+                    entity_id: team.team_id.to_string(),
+                    entity_type: EntityType::Team,
+                },
+                EntityPermission::TeamRole { role: team.role },
+            )
+            .map_err(|_| StripeOperationError::NotTeamAdmin)?;
+            match ctx
+                .teams_service
+                .set_team_member_plan(receipt, user_id, req.plan)
+                .await
+            {
+                Ok(member) => return Ok(Json(ChangePlanResponse { plan: member.plan })),
+                // The team stopped paying between the two calls.
+                Err(SetTeamMemberPlanError::TeamNotPaying) => {}
+                Err(e) => return Err(e.into()),
+            }
         }
+        refuse_team_member_purchase(Some(&team))?;
     }
 
     let plan = ctx.subscription_plan.change(user_id, req.plan).await?;

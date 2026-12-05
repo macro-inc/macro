@@ -34,6 +34,7 @@ inbound = [
   "rate_limit/axum",
   "user_events/schema",
   "password_events/schema",
+  "agent_mail_events/schema",
 ]
 ingestion = [
   "dep:agent_session",
@@ -45,6 +46,7 @@ ingestion = [
   "dep:futures",
   "dep:user_events",
   "dep:password_events",
+  "dep:agent_mail_events",
   "dep:uuid",
   "ports",
 ]
@@ -62,6 +64,8 @@ ports = ["dep:serde_json", "dep:url"]
 stream = [
   "dep:futures",
   "dep:kafka_util",
+  "dep:opentelemetry",
+  "dep:tracing-opentelemetry",
   "dep:tokio",
   "dep:uuid",
   "ingestion",
@@ -96,6 +100,7 @@ macro_user_id = { path = "../macro_user_id" }
 macro_uuid = { path = "../macro_uuid", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
 model_user = { path = "../model_user", optional = true }
+opentelemetry = { workspace = true, features = ["trace"], optional = true }
 rate_limit = { path = "../rate_limit", optional = true, default-features = false }
 rdkafka = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
@@ -110,8 +115,10 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
 tokio-retry = { workspace = true, optional = true }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true, optional = true }
 user_events = { path = "../user_events", optional = true }
 password_events = { path = "../password_events", optional = true }
+agent_mail_events = { path = "../agent_mail_events", optional = true }
 url = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
@@ -132,5 +139,7 @@ rate_limit = { path = "../rate_limit", default-features = false, features = [
   "axum",
   "testing",
 ] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
 tower = { workspace = true }
+tracing-subscriber = { workspace = true }

@@ -1,6 +1,10 @@
 import '../../index.css';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/roboto-mono';
+import { EmailLinksContextProvider } from '@core/context/emailLinks';
+import { UserContextProvider } from '@core/context/user';
+import { queryClient } from '@queries/client';
+import { QueryClientProvider } from '@tanstack/solid-query';
 import { applyTheme, resolveActiveThemeId } from '@theme/utils/themeUtils';
 import { onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -24,7 +28,17 @@ function BillingLab() {
     );
   window.addEventListener('popstate', onPopState);
   onCleanup(() => window.removeEventListener('popstate', onPopState));
-  return <BillingLabView lab={lab} onSelect={onSelect} />;
+  // Team settings' member avatars need the app's user and inbox providers.
+  // Signed out, as the lab is, their reads stay off; avatars show initials.
+  return (
+    <QueryClientProvider client={queryClient}>
+      <UserContextProvider>
+        <EmailLinksContextProvider>
+          <BillingLabView lab={lab} onSelect={onSelect} />
+        </EmailLinksContextProvider>
+      </UserContextProvider>
+    </QueryClientProvider>
+  );
 }
 
 // This HTML entry is deliberately absent from Vite's production build inputs.

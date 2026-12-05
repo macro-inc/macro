@@ -442,6 +442,18 @@ async fn privacy_http_preserves_records_and_enforces_mailbox_and_role_boundaries
     );
     assert!(!allowed(&pool, team, thread).await?);
     assert_eq!(request(&app, "owner", None).await.1["enabled"], false);
+    let history = repo.email_policy_audit(team, OWNER, None).await?;
+    assert_eq!(
+        history
+            .iter()
+            .map(|event| (event.entry.action, event.entry.actor_kind))
+            .collect::<Vec<_>>(),
+        [(
+            EmailPolicyAuditAction::Withdrawn,
+            EmailPolicyActorKind::Member
+        )],
+        "a member's own Stop is theirs in the sharing history"
+    );
 
     let member_link = insert_email_link(&pool, MEMBER, "member@example.com").await?;
     let member_thread =

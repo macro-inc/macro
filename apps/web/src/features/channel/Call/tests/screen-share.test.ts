@@ -45,7 +45,10 @@ function fakeRoom() {
 const span = { setAttr: vi.fn() } as unknown as Span;
 
 function fakeTrack() {
-  return { stop: vi.fn() } as unknown as MediaStreamTrack;
+  return {
+    stop: vi.fn(),
+    getSettings: () => ({ width: 1920, height: 1200, frameRate: 30 }),
+  } as unknown as MediaStreamTrack;
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -58,10 +61,10 @@ describe('startScreenShare', () => {
     const options = { audio: false };
 
     await expect(startScreenShare(room, span, options)).resolves.toBe('shared');
-    expect(localParticipant.setScreenShareEnabled).toHaveBeenCalledWith(
-      true,
-      options
-    );
+    expect(localParticipant.setScreenShareEnabled).toHaveBeenCalledWith(true, {
+      ...options,
+      contentHint: 'detail',
+    });
     expect(native.pick).not.toHaveBeenCalled();
   });
 
@@ -77,6 +80,11 @@ describe('startScreenShare', () => {
     expect(localParticipant.publishTrack).toHaveBeenCalledWith(track, {
       source: 'screen_share',
     });
+    expect(track.contentHint).toBe('detail');
+    expect(span.setAttr).toHaveBeenCalledWith(
+      'call.media.screen_share.height',
+      1200
+    );
   });
 
   it('opens nothing when the picker is dismissed', async () => {

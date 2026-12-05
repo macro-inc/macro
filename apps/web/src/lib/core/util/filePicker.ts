@@ -3,6 +3,10 @@
  * caller that only needs the picker does not load the upload pipeline.
  */
 
+import {
+  acceptList,
+  pickUploadFilesOrOpenInput,
+} from '@core/util/desktopUploadPicker';
 import { fireAndForget } from '@core/util/fireAndForget';
 
 type UploadPickerCleanup = () => void;
@@ -13,6 +17,12 @@ type UploadPickerOptions = {
   acceptedFileExtensions?: string[];
   directory?: boolean;
   filterDotfiles?: boolean;
+  /**
+   * The picked files go straight to the upload pipeline, never read in JS,
+   * so the desktop app may pick them natively and upload them from disk
+   * (`pickUploadFilesOrOpenInput`). Files only.
+   */
+  nativeUpload?: boolean;
 };
 
 function buildAcceptString(options?: UploadPickerOptions): string {
@@ -28,12 +38,12 @@ function buildAcceptString(options?: UploadPickerOptions): string {
   return acceptString;
 }
 
-function filterFilesFromInput(
-  fileList: FileList | null,
+/** Picked files the caller takes: dotfiles leave unless it keeps them. */
+function filterPickedFiles(
+  files: File[],
   options?: UploadPickerOptions
 ): File[] {
   const filterDotfiles = options?.filterDotfiles ?? true;
-  const files = Array.from(fileList || []);
   return filterDotfiles ? files.filter((f) => !f.name.startsWith('.')) : files;
 }
 
@@ -72,7 +82,7 @@ function openUploadPicker(
   const input = createHiddenFileInput(options);
 
   const handleChange = () => {
-    const files = filterFilesFromInput(input.files, options);
+    const files = filterPickedFiles(Array.from(input.files ?? []), options);
     // Always cleanup before invoking callback to avoid re-entrancy leaks
     cleanup();
     // Only call onSelect if there are files selected
@@ -87,10 +97,30 @@ function openUploadPicker(
   };
 
   input.addEventListener('change', handleChange);
-  document.body.appendChild(input);
-  input.click();
+  const openInput = () => {
+    document.body.appendChild(input);
+    input.click();
+  };
+  if (options.nativeUpload && !options.directory) {
+    fireAndForget(pickNatively(options, openInput, onSelect), 'file-upload');
+  } else {
+    openInput();
+  }
 
   return cleanup;
+}
+
+async function pickNatively(
+  options: UploadPickerOptions,
+  openInput: () => void,
+  onSelect: (files: File[]) => void | Promise<void>
+) {
+  const picked = await pickUploadFilesOrOpenInput(openInput, {
+    multiple: options.multiple,
+    accept: acceptList(buildAcceptString(options)),
+  });
+  const files = filterPickedFiles(picked, options);
+  if (files.length > 0) await onSelect(files);
 }
 
 export function openFilePicker(

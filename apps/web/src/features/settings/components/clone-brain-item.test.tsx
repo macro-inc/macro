@@ -105,3 +105,14 @@ it('is not offered without cloneBrain', () => {
   render(() => <TeamAgentMenu name="Ada" />);
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('holds the width of its widest label, so the menu keeps its width when it copies', async () => {
+  const item = await openMenu();
+
+  const held = Array.from(
+    item.querySelectorAll('[aria-hidden="true"]'),
+    (label) => label.textContent
+  );
+  expect(held).toContain('Copied · expires in 99 min');
+  expect(held).toContain("Couldn't copy. Try again");
+});

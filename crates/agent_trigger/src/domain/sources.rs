@@ -68,6 +68,8 @@ impl TriggerEvents for MessageTriggerEvents {
             MessageTopicEvent::Mentioned(_) => ("message.mentioned", None),
             MessageTopicEvent::AttachmentCreated(_) => ("message.attachment_created", None),
             MessageTopicEvent::AttachmentRemoved(_) => ("message.attachment_removed", None),
+            MessageTopicEvent::ReactionAdded(_) => ("message.reaction_added", None),
+            MessageTopicEvent::ReactionRemoved(_) => ("message.reaction_removed", None),
         };
         DecodedTrigger {
             event_id: envelope.event_id,
@@ -84,8 +86,8 @@ fn property_trigger(event: PropertyMacroEvent) -> DecodedTrigger {
     let (event_type, assignment, project_task) = match &envelope.event {
         PropertyTopicEvent::EntityPropertyUpdated(updated) => (
             "entity_property.updated",
-            TaskAssignment::from_update(envelope.event_id, updated),
-            ProjectTaskAdded::from_update(updated),
+            TaskAssignment::from_update(envelope.event_id, updated, envelope.agent_correlation_id),
+            ProjectTaskAdded::from_update(updated, envelope.agent_correlation_id),
         ),
         PropertyTopicEvent::Created(_) => ("property.created", None, None),
         PropertyTopicEvent::Deleted(_) => ("property.deleted", None, None),

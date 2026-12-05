@@ -55,7 +55,6 @@ function CodexHarnessContent() {
     try {
       await disconnect.mutateAsync();
       setAttempt(undefined);
-      toast.success('ChatGPT disconnected');
     } catch {
       setError('Could not disconnect ChatGPT. Please try again.');
     }

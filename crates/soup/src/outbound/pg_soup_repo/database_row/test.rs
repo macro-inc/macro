@@ -50,6 +50,8 @@ fn stranger() -> MacroUserIdStr<'static> {
 fn rows_of(row_filter: Option<Expr<DatabaseRowLiteral>>) -> EntityFilterAst {
     EntityFilterAst {
         database_row_filter: row_filter.map(Arc::new),
+        database_filter: None,
+        form_filter: None,
         document_filter: Some(Arc::new(Expr::val(DocumentLiteral::Id(Uuid::nil())))),
         chat_filter: Some(Arc::new(Expr::val(ChatLiteral::Importance(false)))),
         project_filter: Some(Arc::new(Expr::val(ProjectLiteral::Importance(false)))),

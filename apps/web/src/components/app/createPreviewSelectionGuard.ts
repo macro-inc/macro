@@ -25,6 +25,12 @@ export type PreviewYieldOptions = {
    * pane's editor.
    */
   focus?: boolean;
+  /**
+   * Leave this pane active instead of bringing forward the pane that already
+   * shows the selection: the list stays the active split, so its keys keep
+   * working while focus stays in it.
+   */
+  keepActive?: boolean;
 };
 
 type SelectPreview = (
@@ -41,7 +47,29 @@ export type PreviewSelectionGuard = SelectPreview & {
    * requested selection, as a yielded selection does.
    */
   bringForward: (show: () => void, options?: PreviewYieldOptions) => void;
+  /**
+   * Whether a pane other than this one already shows the selection, without
+   * yielding to it: no toast and no activation.
+   */
+  shownElsewhere: (selection: PreviewSelectionInput) => boolean;
+  /**
+   * Sends the place a selection opens at, such as a comment, to the view
+   * that already shows its item. False when the selection names no place.
+   */
+  locateElsewhere: (selection: PreviewSelectionInput | undefined) => boolean;
 };
+
+/**
+ * The place inside its item a target opens at, such as a comment, when it
+ * names one. A project's params always name a section; only a discussion
+ * message is a place to land on.
+ */
+function targetLocation(target: PreviewBlockTarget) {
+  const params = target.params;
+  if (!params) return;
+  if (target.blockType !== 'initiative') return params;
+  return 'discussionId' in params && params.discussionId ? params : undefined;
+}
 
 /** Call after changing selection. Use canSelect before cancellable navigation. */
 export function createPreviewSelectionGuard(): PreviewSelectionGuard {
@@ -75,8 +103,73 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     show: () => void,
     options: PreviewYieldOptions = {}
   ) => {
+    if (options.keepActive) return;
     show();
     if (options.focus && !isTouchDevice()) manager.returnFocus();
+  };
+  const locateElsewhere = (selection: PreviewSelectionInput | undefined) => {
+    const target = targetFor(selection);
+    if (!target) return false;
+    const params = target.params;
+    if (target.blockType === 'channel') {
+      const messageId =
+        params && 'channel_message_id' in params
+          ? params.channel_message_id
+          : undefined;
+      const threadId =
+        params && 'channel_thread_id' in params
+          ? params.channel_thread_id
+          : undefined;
+      if (typeof messageId !== 'string') return false;
+      // Keep the current preview and send the location to its existing owner.
+      fireAndForget(
+        Telemetry.span('channel.navigate_from_preview', async (span) => {
+          span.setAttr('channel.id', target.blockId);
+          span.setAttr('message.id', messageId);
+          try {
+            await goToChannelMessage(
+              manager.getOrchestrator(),
+              target.blockId,
+              messageId,
+              typeof threadId === 'string' ? threadId : undefined
+            );
+          } catch (error) {
+            span.error(error);
+            throw error;
+          }
+        }),
+        'preview-selection'
+      );
+      return true;
+    }
+    const location = targetLocation(target);
+    const orchestrator = manager.getOrchestrator();
+    // A view without a location handler, such as a project's preview, still
+    // only comes forward and says so.
+    if (
+      !location ||
+      !orchestrator.hasBlockHandle(target.blockId, target.blockType)
+    )
+      return false;
+    fireAndForget(
+      Telemetry.span('preview.locate_in_open_view', async (span) => {
+        span.setAttr('block.type', target.blockType);
+        span.setAttr('block.id', target.blockId);
+        try {
+          const handle = await orchestrator.getBlockHandle(
+            target.blockId,
+            target.blockType
+          );
+          span.setAttr('handle.found', handle !== undefined);
+          await handle?.goToLocationFromParams(location);
+        } catch (error) {
+          span.error(error);
+          throw error;
+        }
+      }),
+      'preview-selection'
+    );
+    return true;
   };
   const canSelect: SelectPreview = (selection, reason = 'navigate', options) =>
     untrack(() => {
@@ -86,41 +179,7 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
       if (existing && existing.owner !== owner) {
         if (reason === 'navigate') {
           if (existing.activate) bringForward(existing.activate, options);
-          const params = target?.params;
-          const messageId =
-            params && 'channel_message_id' in params
-              ? params.channel_message_id
-              : undefined;
-          const threadId =
-            params && 'channel_thread_id' in params
-              ? params.channel_thread_id
-              : undefined;
-          if (
-            target?.blockType === 'channel' &&
-            typeof messageId === 'string'
-          ) {
-            // Keep the current preview and send the location to its existing owner.
-            fireAndForget(
-              Telemetry.span('channel.navigate_from_preview', async (span) => {
-                span.setAttr('channel.id', target.blockId);
-                span.setAttr('message.id', messageId);
-                try {
-                  await goToChannelMessage(
-                    manager.getOrchestrator(),
-                    target.blockId,
-                    messageId,
-                    typeof threadId === 'string' ? threadId : undefined
-                  );
-                } catch (error) {
-                  span.error(error);
-                  throw error;
-                }
-              }),
-              'preview-selection'
-            );
-          } else {
-            toast.alert('Content already open');
-          }
+          if (!locateElsewhere(target)) toast.alert('Content already open');
         }
         return false;
       }
@@ -142,5 +201,16 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     return true;
   };
 
-  return Object.assign(select, { canSelect, bringForward });
+  const shownElsewhere = (selection: PreviewSelectionInput) => {
+    const next = identity(targetFor(selection));
+    const existing = next && manager.findOpenView(next);
+    return !!existing && existing.owner !== owner;
+  };
+
+  return Object.assign(select, {
+    canSelect,
+    bringForward,
+    shownElsewhere,
+    locateElsewhere,
+  });
 }

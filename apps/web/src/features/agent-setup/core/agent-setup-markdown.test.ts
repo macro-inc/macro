@@ -10,28 +10,42 @@ const COPY = new Proxy({} as AgentSetupCopy, {
 });
 
 describe('agentSetupMarkdown', () => {
-  it('sends the agent through macrod setup with clickable docs and source', () => {
-    const markdown = agentSetupMarkdown({
+  it('gives the token, the SDK and docs, with no step that pairs a local agent', () => {
+    const page = agentSetupMarkdown({
       copy: COPY,
       apiKey: 'token',
       teamJoinFailed: false,
       openAppUrl: 'https://app.test/done',
     });
+    const markdown = `${page.token}\n\n${page.rest}`;
 
-    expect(markdown).toContain(
-      '--config ~/.macrod/agent.toml --agent <agent id>'
-    );
-    expect(markdown).toContain("harnesses.pairing('<code>').approve()");
+    expect(page.token).toContain('```text\ntoken\n```');
+    expect(markdown).toContain('npm install @macro-inc/sdk');
+    expect(markdown).not.toContain('macrod');
     expect(
       markdownParts(markdown).flatMap((part) =>
         part.t === 'link' ? [part.url] : []
       )
     ).toEqual(
       expect.arrayContaining([
-        'https://macro.com/docs/AI/bring-your-own',
-        'https://github.com/macro-inc/macro/tree/main/crates/coding_agent_worker',
+        'https://macro.com/docs',
+        'https://sdk.macro.com',
       ])
     );
+  });
+
+  it('says an issued token was shown before and still links to confirming', () => {
+    const page = agentSetupMarkdown({
+      copy: COPY,
+      apiKey: undefined,
+      teamJoinFailed: true,
+      openAppUrl: 'https://app.test/done',
+    });
+
+    expect(page.token).toContain('tokenIssued');
+    expect(page.token).toContain('teamJoinFailed');
+    expect(page.token).not.toContain('```text');
+    expect(page.rest).toContain('(https://app.test/done)');
   });
 });
 

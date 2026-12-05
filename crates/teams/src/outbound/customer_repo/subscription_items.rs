@@ -1,20 +1,6 @@
-//! Subscription item quantities and provider error/interval mapping.
+//! Provider interval mapping and subscription item reads.
 
 use super::*;
-
-/// A declined error-if-incomplete update leaves the subscription unchanged.
-pub(super) fn update_error(error: stripe::StripeError, error_if_incomplete: bool) -> CustomerError {
-    match &error {
-        stripe::StripeError::Stripe(request)
-            if error_if_incomplete
-                && (request.http_status == 402
-                    || request.error_type == stripe::ErrorType::Card) =>
-        {
-            CustomerError::PaymentFailed
-        }
-        _ => storage(error),
-    }
-}
 
 pub(super) fn cadence(interval: stripe::RecurringInterval) -> BillingCadence {
     match interval {
@@ -25,59 +11,34 @@ pub(super) fn cadence(interval: stripe::RecurringInterval) -> BillingCadence {
     }
 }
 
-/// Combine deltas by price, deleting an existing item when its quantity reaches zero.
-pub(super) fn item_quantity_updates(
-    subscription: &stripe::Subscription,
-    changes: &[ItemQuantityChange],
-) -> Result<Vec<UpdateSubscriptionItems>, CustomerError> {
-    let mut deltas: Vec<(&str, i64)> = Vec::new();
-    for change in changes {
-        match deltas
-            .iter_mut()
-            .find(|(price, _)| *price == change.price_id.as_str())
-        {
-            Some((_, delta)) => {
-                *delta = delta
-                    .checked_add(change.delta)
-                    .ok_or(SubscriptionDataError::QuantityOverflow)?
-            }
-            None => deltas.push((change.price_id.as_str(), change.delta)),
+/// Subscription items read per page.
+const ITEM_PAGE: u64 = 100;
+
+/// Every item on a subscription, read a page at a time.
+pub async fn list_subscription_items(
+    client: &stripe::Client,
+    subscription_id: &stripe::SubscriptionId,
+) -> Result<Vec<stripe::SubscriptionItem>, stripe::StripeError> {
+    let mut params = stripe::ListSubscriptionItems::new(subscription_id.clone());
+    params.limit = Some(ITEM_PAGE);
+    let mut items = Vec::new();
+    loop {
+        let page = traced(
+            stripe_span!("stripe.subscription_items.list", subscription_id = %subscription_id),
+            stripe::SubscriptionItem::list(client, &params),
+        )
+        .await?;
+        if !page.has_more {
+            items.extend(page.data);
+            return Ok(items);
         }
+        // More to read needs a cursor; an empty page has none to give.
+        let Some(last) = page.data.last() else {
+            return Err(stripe::StripeError::ClientError(
+                "missing subscription item cursor".to_owned(),
+            ));
+        };
+        params.starting_after = Some(last.id.clone());
+        items.extend(page.data);
     }
-    let mut updates = Vec::new();
-    for (price, delta) in deltas {
-        if delta == 0 {
-            continue;
-        }
-        let existing = subscription.items.data.iter().find(|item| {
-            item.price
-                .as_ref()
-                .is_some_and(|candidate| candidate.id.as_str() == price)
-        });
-        let current = existing.map_or(0, |item| item.quantity.unwrap_or(1));
-        let quantity = i64::try_from(current)
-            .ok()
-            .and_then(|current| current.checked_add(delta))
-            .ok_or(SubscriptionDataError::QuantityOverflow)?;
-        let quantity =
-            u64::try_from(quantity).map_err(|_| CustomerError::QuantityBelowZero(price.into()))?;
-        updates.push(match existing {
-            Some(item) if quantity == 0 => UpdateSubscriptionItems {
-                id: Some(item.id.to_string()),
-                deleted: Some(true),
-                ..Default::default()
-            },
-            Some(item) => UpdateSubscriptionItems {
-                id: Some(item.id.to_string()),
-                quantity: Some(quantity),
-                ..Default::default()
-            },
-            None => UpdateSubscriptionItems {
-                price: Some(price.to_string()),
-                quantity: Some(quantity),
-                ..Default::default()
-            },
-        });
-    }
-    Ok(updates)
 }

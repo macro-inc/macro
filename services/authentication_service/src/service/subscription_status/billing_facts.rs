@@ -1,12 +1,7 @@
 //! Billing allocation and access policy over provider and owning-domain facts.
 use super::billing::{
-    SubscriptionBilling, SubscriptionBillingLineItem, SubscriptionBillingLineKind,
+    BillingInterval, SubscriptionBilling, SubscriptionBillingLineItem, SubscriptionBillingLineKind,
     SubscriptionNextInvoice, SubscriptionSeatTotal,
-};
-use hosted_runtimes::domain::{
-    ids::ComputerId,
-    models::{BillingInterval, ComputerName, ComputerStatusKind},
-    size::CatalogEntry,
 };
 use teams::domain::model::{SeatPlan, SeatPrices, TeamRole};
 
@@ -32,7 +27,6 @@ pub struct SubscriptionBillingFacts {
     pub interval: BillingInterval,
     pub items: Vec<RecurringItem>,
     pub seats: Vec<BillingSeat>,
-    pub computers: Vec<BillingComputer>,
     pub next_invoice: Option<SubscriptionNextInvoice>,
 }
 
@@ -46,7 +40,6 @@ pub enum RecurringItemKind {
 pub struct RecurringItem {
     pub kind: RecurringItemKind,
     pub price_id: stripe::PriceId,
-    pub computer_id: Option<ComputerId>,
     pub quantity: u64,
     pub unit_amount: i64,
     pub name: String,
@@ -57,32 +50,9 @@ pub struct BillingSeat {
     pub plan: Option<SeatPlan>,
 }
 
-#[derive(Clone)]
-pub struct BillingComputer {
-    pub id: ComputerId,
-    pub catalog_entry: CatalogEntry,
-    pub price_id: Option<stripe::PriceId>,
-    pub name: ComputerName,
-    pub status: ComputerStatusKind,
-    pub included: bool,
-}
-
 impl RecurringItemKind {
-    /// Recorded computer identity wins over current price-table classifications.
-    pub fn for_provider_price(
-        seats: &SeatPrices,
-        computers: &[BillingComputer],
-        price_id: &stripe::PriceId,
-        computer_id: Option<ComputerId>,
-    ) -> Self {
-        if computers.iter().any(|computer| {
-            computer_id.map_or_else(
-                || computer.price_id.as_ref() == Some(price_id),
-                |id| computer.id == id,
-            )
-        }) {
-            return Self::Other;
-        }
+    /// A seat plan's price is a seat; anything else is other.
+    pub fn for_provider_price(seats: &SeatPrices, price_id: &stripe::PriceId) -> Self {
         if let Some(plan) = seats.plan_for_price(price_id.as_str()) {
             return Self::Seat(plan);
         }
@@ -141,33 +111,13 @@ impl SubscriptionBillingFacts {
                                 quantity,
                                 unit_amount: Some(item.unit_amount),
                                 amount,
-                                computer_id: None,
                                 name: "Human seats".to_owned(),
-                                size: None,
-                                status: None,
-                                included: false,
                             });
                             remaining -= quantity;
                         }
                     }
                 }
-                RecurringItemKind::Other => {
-                    let computers: Vec<_> = self
-                        .computers
-                        .iter()
-                        .filter(|computer| computer.matches(item))
-                        .collect();
-                    if u64::try_from(computers.len()).ok()? <= remaining
-                        && computers.iter().all(|computer| {
-                            items.iter().filter(|other| computer.matches(other)).count() == 1
-                        })
-                    {
-                        for computer in computers {
-                            result.line_items.push(computer.row(item.unit_amount));
-                            remaining -= 1;
-                        }
-                    }
-                }
+                RecurringItemKind::Other => {}
             }
             if remaining > 0 {
                 result.line_items.push(SubscriptionBillingLineItem {
@@ -178,43 +128,11 @@ impl SubscriptionBillingFacts {
                     amount: item
                         .unit_amount
                         .checked_mul(i64::try_from(remaining).ok()?)?,
-                    computer_id: None,
                     name: item.name.clone(),
-                    size: None,
-                    status: None,
-                    included: false,
                 });
             }
         }
-        for computer in self.computers.iter().filter(|computer| computer.included) {
-            result.line_items.push(computer.row(0));
-        }
         Some(result)
-    }
-}
-
-impl BillingComputer {
-    fn matches(&self, item: &RecurringItem) -> bool {
-        !self.included
-            && item.computer_id.map_or_else(
-                || self.price_id.as_ref() == Some(&item.price_id),
-                |id| self.id == id,
-            )
-    }
-
-    fn row(&self, unit_amount: i64) -> SubscriptionBillingLineItem {
-        SubscriptionBillingLineItem {
-            kind: SubscriptionBillingLineKind::Computer,
-            plan: None,
-            quantity: 1,
-            unit_amount: Some(unit_amount),
-            amount: unit_amount,
-            computer_id: Some(self.id.as_uuid()),
-            name: self.name.as_str().to_owned(),
-            size: Some(self.catalog_entry.size),
-            status: Some(self.status),
-            included: self.included,
-        }
     }
 }
 

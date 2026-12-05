@@ -243,6 +243,7 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                         section={companySection()}
                         headerToggle={false}
                         onOpenPipeline={props.onOpenPipeline}
+                        onShowEmails={() => props.onSectionChange('emails')}
                         onMerged={(id) =>
                           props.onMerged?.({ type: 'company', id })
                         }
@@ -261,6 +262,7 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                       section={contactSection()}
                       headerToggle={false}
                       onOpenPipeline={props.onOpenPipeline}
+                      onShowEmails={() => props.onSectionChange('emails')}
                       onMerged={(id) =>
                         props.onMerged?.({ type: 'contact', id })
                       }

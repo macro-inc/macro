@@ -79,10 +79,10 @@ pub enum RenderError {
 /// The example settings the template ships; rendered into `agent.json`.
 const SETTINGS_EXAMPLE_PATH: &str = "agent.example.json";
 /// The agent's settings: who it is in Macro, its owner, its git identity.
-const SETTINGS_PATH: &str = "agent.json";
+pub(crate) const SETTINGS_PATH: &str = "agent.json";
 /// What the invite said about the agent, as data: the teammate package's
 /// identity area words it, until the agent writes its own identity.
-const PERSONA_PATH: &str = "config/persona.json";
+pub(crate) const PERSONA_PATH: &str = "config/persona.json";
 /// The zone wall-clock times mean until the agent learns its owner's.
 const DEFAULT_TIME_ZONE: &str = "UTC";
 

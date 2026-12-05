@@ -54,6 +54,7 @@
 use std::borrow::Cow;
 
 use agent_client_protocol::schema::v1::SessionId;
+use agent_runtime_protocol::domain::action::AgentActionId;
 
 use crate::domain::log::{AgentSessionId, AgentSessionLog};
 use crate::domain::model::{
@@ -250,6 +251,16 @@ impl FoldMachineImpl {
         TurnId(self.state.turns_opened)
     }
 
+    /// Turn id a prompt sent under `action` will answer in: the unanswered
+    /// turn an earlier send of the same action opened, when it is a resend
+    /// after a failed delivery, else [`Self::next_turn_id`].
+    #[must_use]
+    pub fn turn_for_prompt(&self, action: AgentActionId) -> TurnId {
+        self.state
+            .resent_turn(action)
+            .map_or_else(|| self.next_turn_id(), |(turn, _)| turn)
+    }
+
     /// Session-level state derived so far, for callers that want state
     /// rather than [`FoldEvent::MetadataUpdated`] changes.
     #[must_use]
@@ -295,8 +306,16 @@ impl<T: LogRepo + Sync> FoldSession for T {
         Ok(fold(log))
     }
 
-    async fn next_turn_id(&self, session: AgentSessionId) -> Result<TurnId, rootcause::Report> {
+    async fn next_turn_id(
+        &self,
+        session: AgentSessionId,
+        action: Option<AgentActionId>,
+    ) -> Result<TurnId, rootcause::Report> {
         let log = self.list_by_session(session).await?;
-        Ok(fold_machine(log).next_turn_id())
+        let machine = fold_machine(log);
+        Ok(action.map_or_else(
+            || machine.next_turn_id(),
+            |action| machine.turn_for_prompt(action),
+        ))
     }
 }

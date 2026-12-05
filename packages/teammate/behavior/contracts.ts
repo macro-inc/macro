@@ -4,7 +4,12 @@
  * decorates the context with it. Nothing else crosses between areas except
  * events, hooks, and capabilities called by name.
  */
-import type { Entry } from './capabilities/chat/entry.ts';
+import type {
+  CredentialUse as SdkCredentialUse,
+  VaultItemKind,
+} from '@macro-inc/sdk';
+import type { Priority } from './capabilities/jobs/digest.ts';
+import type { Said } from './capabilities/people/appraise.ts';
 
 /** Work handed to a later run of its own, which reports back where it was asked. */
 export type WorkRequest = {
@@ -18,6 +23,10 @@ export type WorkRequest = {
   readonly root?: string;
   /** A line saying the agent is on it, posted in that conversation only once the task is saved. */
   readonly ack?: string;
+  /** How soon it should run: urgent, high, normal (the default) or low. */
+  readonly priority?: Priority;
+  /** Whether it needs the computer (the browser, a CAPTCHA, the desktop). One such task runs at a time. */
+  readonly computer?: boolean;
 };
 
 /** Whether the acknowledgement reached the conversation. */
@@ -44,9 +53,74 @@ export type People = {
       readonly alone?: boolean;
     }
   ) => Promise<string>;
-  /** Records what an exchange showed about the people in it. Returns at once; the work happens later. Never throws. */
+  /**
+   * Records an interaction with people: each one in it is seen, with no
+   * model, and then what they said is appraised. Returns at once; the work
+   * happens later. Never throws.
+   */
   readonly appraise: (exchange: {
+    /** The channel, call or mail thread it happened in. */
     readonly channelId: string;
-    readonly messages: readonly Entry[];
+    readonly messages: readonly Said[];
+    /** What else was said around it; the channel's recent history when left out. */
+    readonly context?: readonly Said[];
+    /** Its senders aren't proven (mail): they are seen, and nothing is appraised. */
+    readonly unproven?: boolean;
   }) => void;
 };
+
+/**
+ * A vault item's pinned use (the SDK's type): the https hosts (exact, or one
+ * `*.` label) its value may go to, and how. Set when the agent stores the
+ * item or first uses it; only a person can clear it.
+ */
+export type CredentialUse = SdkCredentialUse;
+
+/** How a vault value is sent when the agent's code uses it as a credential: a bearer token, or the whole value of one header. */
+export type CredentialScheme = CredentialUse['scheme'];
+
+/** A vault item's kind (the SDK's type): agents use only logins and API credentials. */
+export type ItemKind = VaultItemKind;
+
+/** A field of a login or an API credential. */
+export type SecretFieldName = 'username' | 'password' | 'key' | 'secret';
+
+/** An item the agent stored, as the vault returned it: never its value. */
+export type StoredSecret = {
+  readonly teamId: string;
+  readonly itemId: string;
+  readonly name: string;
+  readonly kind: ItemKind;
+  readonly version: number;
+  /** Its pinned use; null while unpinned. */
+  readonly credentialUse: CredentialUse | null;
+};
+
+/** Where a value goes in the vault: a new login or API credential, or a field of one the agent may edit (a search hit). */
+export type SecretTarget =
+  | {
+      readonly name: string;
+      readonly kind: 'login' | 'api';
+      readonly url?: string;
+      /** Pins the new item's credential use at once. */
+      readonly use?: CredentialUse;
+    }
+  | {
+      readonly teamId: string;
+      readonly itemId: string;
+      readonly name: string;
+      readonly kind: ItemKind;
+      /** The version it was found at: the vault refuses to change an item that changed since. */
+      readonly version?: number;
+    };
+
+/**
+ * Provided by the secrets area as `storeSecret`, to the agent's own process:
+ * stores a value it read (a token on a page) as `field` of `item`. The value
+ * never reaches the agent; the stored item comes back.
+ */
+export type StoreSecret = (input: {
+  readonly value: string;
+  readonly field: SecretFieldName;
+  readonly item: SecretTarget;
+}) => Promise<{ readonly item: StoredSecret; readonly version: number }>;

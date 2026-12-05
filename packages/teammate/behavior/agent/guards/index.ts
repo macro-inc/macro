@@ -5,6 +5,8 @@ import { browserDevtools } from './browser.ts';
 import { desktopSetup } from './desktop-setup.ts';
 import { ghIdentityGuard } from './gh-identity.ts';
 import { gitIdentityGuard } from './git-identity.ts';
+import { libraryStateGuard } from './library-state.ts';
+import { mailWakeGuard } from './mail-wake.ts';
 import { noEmail } from './no-email.ts';
 import { replyRunGuard } from './reply-run.ts';
 
@@ -12,7 +14,10 @@ import { replyRunGuard } from './reply-run.ts';
 export const guards: readonly Guard[] = [
   ghIdentityGuard,
   gitIdentityGuard,
+  libraryStateGuard,
   noEmail,
+  // A run woken by mail: held to less than any other.
+  mailWakeGuard,
   // The areas that drive the computer: never in a reply run.
   replyRunGuard({
     areas: ['browser', 'captcha'],

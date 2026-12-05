@@ -60,6 +60,13 @@ pub trait OvercommitRepo: Send + Sync {
         host: HostId,
     ) -> impl Future<Output = Result<Option<HostOvercommit>, Self::Err>> + Send;
 
+    /// The disk quota of every computer and reservation that holds capacity
+    /// on any host, each once: hosts prepare their `/home` sizes
+    /// ([`crate::domain::image::sold_home_disk_gib`]).
+    fn held_disk_gib(
+        &self,
+    ) -> impl Future<Output = Result<Vec<crate::domain::spec::DiskGib>, Self::Err>> + Send;
+
     /// Store the host's latest memory report; an older one never replaces a newer.
     fn record_memory_report(
         &self,

@@ -15,6 +15,18 @@ max-threads = 1
 filter = "package(opensearch_client) & binary(content_search)"
 test-group = "opensearch-content-search"
 
+# macrod's tests drive real child processes and fake herdr CLIs; the whole
+# crate runs in about 20 seconds, so a test still going after two minutes is
+# stuck, not slow.
+[[profile.default.overrides]]
+filter = "package(coding_agent_worker)"
+slow-timeout = { period = "60s", terminate-after = 2 }
+
+# The workspace suite in CI (`main_tests`): the default profile, plus the
+# JUnit report (target/nextest/ci/junit.xml) its alert names failed tests from.
+[profile.ci.junit]
+path = "junit.xml"
+
 [profile.email-e2e]
 default-filter = "package(email_e2e)"
 # A scenario that hangs is a failure, not something to wait an hour for.

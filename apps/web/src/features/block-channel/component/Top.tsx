@@ -1,4 +1,6 @@
 import { useViewTabHotkeys } from '@app/components/view-shell';
+import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
+import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
 import { withChannelTabIcons } from '@channel/Channel/channel-tab-icons';
 import type { ChannelTabId } from '@channel/Channel/channel-tabs';
 import { ChannelTopIcon } from '@channel/components/ChannelTopIcon';
@@ -14,7 +16,6 @@ import {
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
 import { useBlockId } from '@core/block';
-import { useChannelName } from '@core/context/channels';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { ChannelParticipant } from '@queries/channel/types';
 import type { ChannelType } from '@service-storage/generated/schemas/channelType';
@@ -38,7 +39,7 @@ type ChannelTopLeftProps = TopProps & {
 export function ChannelTopLeft(props: ChannelTopLeftProps) {
   const panel = useSplitPanelOrThrow();
   const blockId = useBlockId();
-  const channelName = useChannelName(
+  const channelName = useConversationName(
     blockId,
     props.channelName ?? 'New Channel'
   );
@@ -59,11 +60,13 @@ export function ChannelTopLeft(props: ChannelTopLeftProps) {
     <SplitHeaderLeft>
       <HeaderIsland class="shrink">
         <div class="ph-no-capture z-split-header-content relative flex items-center gap-2 max-w-full h-full shrink min-w-15">
-          <ChannelTopIcon
-            channelId={props.channelId}
-            channelType={props.channelType}
-            participants={props.participants}
-          />
+          <TeammateHeaderFace>
+            <ChannelTopIcon
+              channelId={props.channelId}
+              channelType={props.channelType}
+              participants={props.participants}
+            />
+          </TeammateHeaderFace>
           <SplitLabel
             label={channelName() ?? 'New Channel'}
             lockRename={props.lockRename}

@@ -3,6 +3,7 @@ import {
   ARTIFACT_CSP,
   composeArtifactDocument,
   isArtifactLoadMarker,
+  usesArtifactLibrary,
 } from './artifact-document';
 
 const NO_LIBRARY = { styles: {}, components: {} };
@@ -38,16 +39,80 @@ describe('composeArtifactDocument', () => {
     expect(parse(composed).head.firstElementChild?.tagName).toBe('META');
   });
 
-  it('removes meta refresh, which would navigate out of the policy', () => {
-    const composed = composeArtifactDocument(
-      '<meta http-equiv="REFRESH" content="0;url=https://example.com"><p>Hi</p>',
+  it('disarms meta refresh in every kind, which would navigate out of the policy', () => {
+    const refresh =
+      '<meta http-equiv="REFRESH" content="0;url=https://example.com">';
+    for (const source of [
+      `${refresh}<p>Hi</p>`,
+      `<section>${refresh}<h1>Hi</h1></section>`,
+      `<body><x-dc>${refresh}<p>Hi</p></x-dc></body>`,
+    ]) {
+      const composed = composeArtifactDocument(source, {}, NO_LIBRARY, 'token');
+
+      expect(composed).toContain('Hi');
+      expect(composed).not.toMatch(/http-equiv="refresh"/i);
+    }
+  });
+
+  it('marks where each element sits in its source only while it is edited', () => {
+    const at = (composed: string, selector: string) =>
+      parse(composed).querySelector(selector)?.getAttribute('data-macro-at');
+    const slide =
+      '<section><h1>Title</h1><div><p>One</p><img alt=""></div></section>';
+    const page =
+      '<html><body><h1>Title</h1><div><p>One</p></div></body></html>';
+    const editing = { editToken: 'edit' };
+
+    const slideEdited = composeArtifactDocument(
+      slide,
       {},
       NO_LIBRARY,
-      'token'
+      'token',
+      editing
+    );
+    expect(at(slideEdited, 'h1')).toBe('0');
+    expect(at(slideEdited, 'img')).toBe('1.1');
+    expect(at(slideEdited, 'section')).toBeNull();
+    expect(
+      at(composeArtifactDocument(page, {}, NO_LIBRARY, 'token', editing), 'p')
+    ).toBe('1.0');
+
+    expect(
+      composeArtifactDocument(slide, {}, NO_LIBRARY, 'token')
+    ).not.toContain('data-macro-at');
+    expect(
+      composeArtifactDocument(page, {}, NO_LIBRARY, 'token')
+    ).not.toContain('data-macro-at');
+  });
+
+  it('names each component template as the runtime mounts it, quotes and all', () => {
+    const name = 'A"B&';
+    const composed = composeArtifactDocument(
+      `<html><head><meta name="dc-file" content="Root"></head><body><x-dc><dc-import name='A"B&amp;'></dc-import></x-dc></body></html>`,
+      {},
+      NO_LIBRARY,
+      'token',
+      {
+        component: (wanted) =>
+          wanted === name
+            ? '<html><body><x-dc><p>Part</p></x-dc></body></html>'
+            : undefined,
+      }
     );
 
-    expect(composed).not.toContain('example.com');
-    expect(composed).toContain('<p>Hi</p>');
+    const names = Array.from(
+      parse(composed).querySelectorAll('template[data-dc-template]'),
+      (template) => template.getAttribute('data-dc-template')
+    );
+    expect(names).toContain(name);
+  });
+
+  it('tells a page built from shared components from one that is not', () => {
+    expect(
+      usesArtifactLibrary('<macro-component name="card"></macro-component>')
+    ).toBe(true);
+    expect(usesArtifactLibrary('<macro-style name="brand">')).toBe(true);
+    expect(usesArtifactLibrary('<p>macro-component</p>')).toBe(false);
   });
 
   it('exposes theme tokens as CSS variables', () => {

@@ -11,6 +11,8 @@ import {
 
 /** How often a copied item recounts its minutes. */
 const TICK_MS = 15_000;
+/** Stands in for the minutes left when sizing the item: two digits. */
+const WIDEST_MINUTES = 99;
 
 export type CloneBrainAgent = { userId: string; name: string };
 
@@ -98,5 +100,16 @@ export function createCloneBrain(
       .with({ kind: 'failed' }, () => t('teamAgents.cloneBrainFailed'))
       .exhaustive();
 
-  return { state, label, copy };
+  /**
+   * Every label the item can show, its minutes at two digits: the item is
+   * as wide as the widest, so the menu doesn't resize as its state changes.
+   */
+  const labels = () => [
+    t('teamAgents.cloneBrain'),
+    t('teamAgents.cloneBrainCopying'),
+    t('teamAgents.cloneBrainCopied', { minutes: WIDEST_MINUTES }),
+    t('teamAgents.cloneBrainFailed'),
+  ];
+
+  return { state, label, labels, copy };
 }

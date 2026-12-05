@@ -39,6 +39,12 @@ export type NavigationUnreadOptions = {
    * number would repeat the one next to it.
    */
   homeIsNotifications?: boolean;
+  /**
+   * Report numbers whatever the navigation-numbers flag says. For a surface
+   * that is only a number, such as the macOS Dock badge, where the flag's
+   * sidebar and mobile-dock rollout does not apply.
+   */
+  alwaysCount?: boolean;
 };
 
 type CountRows = (
@@ -109,7 +115,7 @@ export function useNavigationUnread(
   return {
     has: (id) => source()?.has(id) ?? false,
     count: (id) =>
-      isFeatureEnabled(enableNavigationUnreadCounts)
+      options.alwaysCount || isFeatureEnabled(enableNavigationUnreadCounts)
         ? source()?.count(id)
         : undefined,
   };

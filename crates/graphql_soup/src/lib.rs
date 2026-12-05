@@ -21,6 +21,9 @@ mod objects;
 /// Top-level Soup query resolver.
 mod resolvers;
 
+/// Viewer-relative share provenance, batched per request.
+mod share_provenance;
+
 pub use folders::{
     FoldersQuery, FoldersQueryError, FoldersQueryReader, NoOpFoldersQueryReader, resolve_folders,
 };
@@ -37,17 +40,23 @@ pub use mutation_thread::{
     EmailMutationThreadLoader, EmailMutationThreadReader, email_mutation_thread_loader,
 };
 pub use objects::{
-    GraphqlReminderScheduleType, GraphqlSoupAgentSession, GraphqlSoupBin, GraphqlSoupCall,
-    GraphqlSoupChannel, GraphqlSoupChannelMessage, GraphqlSoupChannelMessagePreview,
-    GraphqlSoupChat, GraphqlSoupCrmCompany, GraphqlSoupCrmContact, GraphqlSoupDatabaseRow,
-    GraphqlSoupDocument, GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
-    GraphqlSoupForeignEntity, GraphqlSoupInitiative, GraphqlSoupProject, GraphqlSoupReminder,
-    GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection, SoupEntityEdges, SoupPage,
-    SoupPagePrefetch, SoupPatch, SoupUpdated,
+    GraphqlFormAudience, GraphqlFormStatus, GraphqlReminderScheduleType, GraphqlSoupAgentSession,
+    GraphqlSoupBin, GraphqlSoupCall, GraphqlSoupChannel, GraphqlSoupChannelMessage,
+    GraphqlSoupChannelMessagePreview, GraphqlSoupChat, GraphqlSoupCrmCompany,
+    GraphqlSoupCrmContact, GraphqlSoupDatabase, GraphqlSoupDatabaseRow, GraphqlSoupDocument,
+    GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
+    GraphqlSoupForeignEntity, GraphqlSoupForm, GraphqlSoupInitiative, GraphqlSoupProject,
+    GraphqlSoupReminder, GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection,
+    SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch, SoupUpdated,
 };
 pub use resolvers::{
     PRIMARY_CHANNEL_READS_REFUSED, PRIMARY_CHANNEL_SOUP_MISSING, PrimaryChannelSoup,
     SoupEmailThreadMutationOutput, SyncStreamSoup, load_soup_agent_session, resolve_grouped_soup,
     resolve_soup, resolve_soup_agent_session, resolve_soup_email_thread,
     resolve_soup_email_threads, resolve_soup_entity, resolve_soup_updates,
+};
+pub use share_provenance::{
+    GraphqlShareProvenance, GraphqlShareProvenanceKind, NoOpShareProvenanceReader,
+    ShareProvenanceDataLoader, ShareProvenancePerOperation, ShareProvenanceReader,
+    ShareProvenanceSource, load_share_provenance, share_provenance_loader,
 };

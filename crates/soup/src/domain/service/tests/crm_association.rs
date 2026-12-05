@@ -99,6 +99,7 @@ impl EmailPrivacyService for FakeCrm {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &crm::domain::email_policy_api::EmailPolicyActor,
         _: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         panic!("unexpected change_email_privacy call")
@@ -355,6 +356,14 @@ impl CrmService for FakeCrm {
         _name: &str,
     ) -> Result<(), CrmError> {
         unimplemented!("FakeCrm.set_contact_name")
+    }
+
+    async fn set_contact_linkedin(
+        &self,
+        _access: &CrmContactReceipt<ViewAccessLevel>,
+        _url: Option<&str>,
+    ) -> Result<CrmContact, CrmError> {
+        unimplemented!("FakeCrm.set_contact_linkedin")
     }
 
     async fn crm_scope_precheck(

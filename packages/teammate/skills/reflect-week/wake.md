@@ -1,0 +1,1 @@
+It's time for your weekly reflection. Run it: `runSkill(context, { name: 'reflect-week', input: {} })`. Then carry out what it proposes as its guidance says, and tell your owner briefly what it found.

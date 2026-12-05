@@ -1,8 +1,11 @@
 import { analytics } from '@app/lib/analytics';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { toast } from '@core/component/Toast/Toast';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
+import type { TraceContext } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type {
@@ -489,6 +492,7 @@ function trackTaskPropertySave(
     source: 'property_editor',
     ...detail,
   });
+  if (detail.completed === true) noteAppReviewMoment('task_completed');
 }
 
 type BulkSaveEntityPropertiesParams = BulkSaveEntityPropertiesInput;
@@ -562,11 +566,19 @@ function reportBulkPropertySaveFailure(error: Error): void {
 }
 
 /** Transport-neutral mutation interface exposed to property consumers. */
+type PropertySaveOptions = { trace?: TraceContext };
+
 export type BulkSaveEntityPropertiesMutation = {
   readonly isPending: boolean;
   readonly error: Error | null;
-  mutate(variables: BulkSaveEntityPropertiesParams): void;
-  mutateAsync(variables: BulkSaveEntityPropertiesParams): Promise<void>;
+  mutate(
+    variables: BulkSaveEntityPropertiesParams,
+    options?: PropertySaveOptions
+  ): void;
+  mutateAsync(
+    variables: BulkSaveEntityPropertiesParams,
+    options?: PropertySaveOptions
+  ): Promise<void>;
 };
 
 /** Saves entity properties through GraphQL. */
@@ -625,11 +637,19 @@ export function useBulkSaveEntityPropertiesMutation(
     get error() {
       return graphqlMutation.error ?? null;
     },
-    mutate(variables) {
-      graphqlMutation.mutate(variables);
+    mutate(variables, options) {
+      graphqlMutation.mutate(variables, {
+        context: options?.trace
+          ? { [TRACE_PARENT_CONTEXT_KEY]: options.trace }
+          : undefined,
+      });
     },
-    async mutateAsync(variables) {
-      const result = await graphqlMutation.mutateAsync(variables);
+    async mutateAsync(variables, options) {
+      const result = await graphqlMutation.mutateAsync(variables, {
+        context: options?.trace
+          ? { [TRACE_PARENT_CONTEXT_KEY]: options.trace }
+          : undefined,
+      });
       if (result.error) throw result.error;
     },
   };

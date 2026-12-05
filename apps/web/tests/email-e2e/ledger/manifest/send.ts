@@ -43,7 +43,7 @@ export const send = {
     },
     {
       id: 'SC-19',
-      name: 'Draft load states (Loading draft… / Unable to load this draft. Retry)',
+      name: 'Draft load states (the composer frame with a Loading draft skeleton / Unable to load this draft with Retry)',
       opened: 'opening a composer whose local draft read is pending or failed',
       viewports: BOTH_VIEWPORTS,
     },
@@ -313,7 +313,7 @@ export const send = {
       surface: 'SC-19',
       fn: ['F-117', 'F-118'],
       action: 'retry loading a local reply draft',
-      trigger: 'Retry button in Unable to load local draft',
+      trigger: "Retry button in a reply's Unable to load this draft",
       source: ['src/features/email-compose/views/reply-input.tsx'],
     },
     {
@@ -474,7 +474,7 @@ export const send = {
       id: 'STC-001',
       surface: 'SC-19',
       fn: ['F-116', 'F-117', 'F-118'],
-      state: 'Loading draft…',
+      state: 'Loading draft skeleton in the composer frame',
       trigger: 'composer or reply whose local draft is still being read',
       source: [
         'src/features/email-compose/views/email-compose.tsx',
@@ -485,7 +485,7 @@ export const send = {
       id: 'STC-002',
       surface: 'SC-19',
       fn: ['F-116'],
-      state: 'Unable to load this draft. Retry',
+      state: 'Unable to load this draft, with Retry',
       trigger: 'draft load failed',
       source: ['src/features/email-compose/views/email-compose.tsx'],
     },
@@ -493,7 +493,7 @@ export const send = {
       id: 'STC-003',
       surface: 'SC-19',
       fn: ['F-117', 'F-118'],
-      state: 'Unable to load local draft. Retry',
+      state: "a reply's Unable to load this draft, with Retry",
       trigger: 'local reply draft read failed',
       source: ['src/features/email-compose/views/reply-input.tsx'],
     },
@@ -726,9 +726,12 @@ export const send = {
       id: 'STC-039',
       surface: 'SC-18',
       fn: ['F-132'],
-      state: 'toast: Email failed to send. No recipients provided',
+      state: 'under To: Please select at least one recipient',
       trigger: 'reply send with no recipients',
-      source: ['src/features/email-compose/primitives/reply-composer.ts'],
+      source: [
+        'src/features/email-compose/primitives/reply-composer.ts',
+        'src/features/email-compose/views/reply-envelope.tsx',
+      ],
     },
     {
       id: 'STC-040',
@@ -1056,9 +1059,15 @@ export const send = {
       id: 'STC-065',
       surface: 'SC-18',
       fn: ['F-144'],
-      state: 'toast: Schedule cancelled.',
-      trigger: 'Undo of initial schedule',
-      source: ['src/features/email-compose/primitives/email-send-schedule.ts'],
+      state:
+        'the message is an editable draft again, with what was written (no notice)',
+      trigger:
+        'Undo of initial schedule, or Cancel of a held schedule from this composer',
+      source: [
+        'src/features/email-compose/primitives/email-send-schedule.ts',
+        'src/features/email-compose/primitives/email-composer.ts',
+        'src/features/email-compose/primitives/reply-composer.ts',
+      ],
       flag: SCHEDULE_FLAG,
     },
     {
@@ -1105,12 +1114,12 @@ export const send = {
       fn: ['F-144'],
       state: 'toast: Schedule cancelled. This email is editable again.',
       trigger:
-        'cancel confirmed, here or from another tab or device while the composer is open',
+        'schedule cancelled from another tab or device while the composer is open',
       source: [
-        'src/features/email-compose/primitives/email-send-schedule.ts',
         'src/features/email-compose/primitives/email-composer.ts',
         'src/features/email-compose/primitives/reply-composer.ts',
       ],
+      note: 'a cancel from this composer raises no notice: the editor unlocking confirms it (STC-065)',
       flag: SCHEDULE_FLAG,
     },
     {

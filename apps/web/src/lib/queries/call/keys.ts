@@ -7,6 +7,9 @@ const link = [...root, 'link'] as const;
 export const callKeys = {
   _def: root,
   meetings: { queryKey: [...root, 'meetings'] as const },
+  recordingSettings: (userId: string) => ({
+    queryKey: [...root, 'recording-settings', userId] as const,
+  }),
   activeMeetings: { queryKey: [...active, 'meetings'] as const },
   meeting: Object.assign(
     (shareToken: string) => ({
@@ -46,3 +49,10 @@ export const callKeys = {
     { _def: record }
   ),
 } as const;
+
+/** Saves of the recording settings share this key and one scope, in order. */
+export const CALL_RECORDING_SETTINGS_MUTATION_KEY = [
+  ...root,
+  'recording-settings',
+  'save',
+] as const;

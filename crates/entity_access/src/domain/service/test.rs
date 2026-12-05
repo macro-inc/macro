@@ -6,6 +6,7 @@ use super::*;
 mod call_session;
 mod entity_audiences;
 mod one_query;
+mod outside_team_people;
 mod telemetry;
 use crate::domain::models::{
     AdminParticipantRole, AdminTeamRole, AnyEntityPermission, BotAccessScope, BotId,
@@ -56,6 +57,7 @@ struct MockRepo {
     database_row_access_calls: Arc<AtomicUsize>,
     form_access: Arc<Mutex<Option<AccessLevel>>>,
     form_access_callers: Arc<Mutex<Vec<Option<String>>>>,
+    forms_access_list: Arc<Mutex<Vec<(Uuid, AccessLevel)>>>,
     form_users: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
     form_access_list: Arc<Mutex<Vec<(Uuid, AccessLevel)>>>,
     external_chat_access: Arc<Mutex<Option<AccessLevel>>>,
@@ -89,6 +91,9 @@ struct MockRepo {
     call_users: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
     user_team: Arc<Mutex<Option<UserTeamInfo>>>,
     grant_audience_lookups: Arc<AtomicUsize>,
+    outside_team_people: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
+    /// Each outside-team lookup's entity id, type and limit.
+    outside_team_people_calls: Arc<Mutex<Vec<(Uuid, EntityType, u8)>>>,
 }
 
 impl MockRepo {
@@ -124,6 +129,7 @@ impl MockRepo {
             database_row_access_calls: Arc::default(),
             form_access: Arc::default(),
             form_access_callers: Arc::default(),
+            forms_access_list: Arc::default(),
             form_users: Arc::default(),
             form_access_list: Arc::default(),
             external_chat_access: Arc::default(),
@@ -157,6 +163,8 @@ impl MockRepo {
             call_users: Arc::default(),
             user_team: Arc::new(Mutex::new(None)),
             grant_audience_lookups: Arc::new(AtomicUsize::new(0)),
+            outside_team_people: Arc::default(),
+            outside_team_people_calls: Arc::default(),
         }
     }
 
@@ -397,6 +405,28 @@ impl AccessRepository for MockRepo {
             .collect())
     }
 
+    async fn get_entities_share_provenance(
+        &self,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+        _entities: &[(Uuid, EntityType)],
+    ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
+        Ok(Vec::new())
+    }
+
+    async fn get_outside_team_people(
+        &self,
+        _viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.outside_team_people_calls
+            .lock()
+            .await
+            .push((entity_id, entity_type, limit));
+        Ok(self.outside_team_people.lock().await.clone())
+    }
+
     async fn get_chat_access(
         &self,
         _chat_id: &str,
@@ -615,6 +645,36 @@ impl AccessRepository for MockRepo {
         Ok(*self.database_row_access.lock().await)
     }
 
+    async fn get_databases_access(
+        &self,
+        database_ids: &[Uuid],
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
+        Ok(self
+            .database_access_list
+            .lock()
+            .await
+            .iter()
+            .filter(|(id, _)| database_ids.contains(id))
+            .copied()
+            .collect())
+    }
+
+    async fn get_forms_access(
+        &self,
+        form_ids: &[Uuid],
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, AccessLevel>, AccessError> {
+        Ok(self
+            .forms_access_list
+            .lock()
+            .await
+            .iter()
+            .filter(|(id, _)| form_ids.contains(id))
+            .copied()
+            .collect())
+    }
+
     async fn get_database_rows_access(
         &self,
         row_ids: &[Uuid],
@@ -726,6 +786,30 @@ impl AccessRepository for MockRepo {
                 team_role: TeamRole::Member,
             }),
         )
+    }
+
+    async fn get_import_pipeline_access(
+        &self,
+        _pipeline_id: Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<AccessLevel>>, AccessError> {
+        Err(AccessError::internal("the mock does not check imports"))
+    }
+
+    async fn get_import_crm_company_access(
+        &self,
+        _company_id: Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        Err(AccessError::internal("the mock does not check imports"))
+    }
+
+    async fn get_import_crm_contact_access(
+        &self,
+        _contact_id: Uuid,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<ImportAccess<Option<CrmEntityAccess>>, AccessError> {
+        Err(AccessError::internal("the mock does not check imports"))
     }
 
     async fn get_merged_crm_company_ids(
@@ -1759,6 +1843,36 @@ async fn batch_permissions_read_all_documents_in_one_lookup() {
     }
     assert_eq!(batch.load(Ordering::SeqCst), 1);
     assert_eq!(single.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn batch_permissions_settle_granted_databases_and_forms_in_one_lookup() {
+    let (granted_database, other_database) = (Uuid::new_v4(), Uuid::new_v4());
+    let (granted_form, public_form) = (Uuid::new_v4(), Uuid::new_v4());
+    let repo =
+        MockRepo::new().with_database_access_list(vec![(granted_database, AccessLevel::Edit)]);
+    *repo.forms_access_list.lock().await = vec![(granted_form, AccessLevel::Owner)];
+    // Each one's own lookup answers View: only the batch answers more.
+    *repo.form_access.lock().await = Some(AccessLevel::View);
+    let form_lookups = repo.form_access_callers.clone();
+    let service = EntityAccessServiceImpl::new(repo);
+    let entities = [
+        entity(EntityType::Database, granted_database),
+        entity(EntityType::Database, other_database),
+        entity(EntityType::Form, granted_form),
+        entity(EntityType::Form, public_form),
+    ];
+
+    let permissions = service
+        .get_entity_permissions(&test_user_id(), None, &entities)
+        .await;
+
+    assert_eq!(permissions[0].as_ref().unwrap(), &level(AccessLevel::Edit));
+    // No grant in the batch: its own lookup decides, and denies.
+    assert!(matches!(permissions[1], Err(AccessError::Unauthorized)));
+    assert_eq!(permissions[2].as_ref().unwrap(), &level(AccessLevel::Owner));
+    assert_eq!(permissions[3].as_ref().unwrap(), &level(AccessLevel::View));
+    assert_eq!(form_lookups.lock().await.len(), 1);
 }
 
 #[tokio::test]
@@ -3179,6 +3293,7 @@ async fn standalone_call_recipients_use_explicit_entity_grants() {
     *repo.call_channel.lock().await = Some(CallChannelInfo {
         channel_id: None,
         share_permission_id: "share".into(),
+        imported: false,
     });
     *repo.call_users.lock().await = vec![granted.clone()];
     *repo.channel_users.lock().await = vec![
@@ -3203,6 +3318,7 @@ async fn channel_call_recipients_still_use_channel_membership() {
     *repo.call_channel.lock().await = Some(CallChannelInfo {
         channel_id: Some(Uuid::now_v7()),
         share_permission_id: "share".into(),
+        imported: false,
     });
     *repo.channel_users.lock().await = vec![member.clone()];
     let service = EntityAccessServiceImpl::new(repo);

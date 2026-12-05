@@ -3,6 +3,15 @@ import ArrowUp from '@icon/system/regular/arrow-up.svg?component-solid';
 import { cn, Layer } from '@ui';
 import { Show } from 'solid-js';
 
+/** The pill's gap from the list's end plus its height. */
+const BELOW_PILL_OFFSET_PX = 16;
+/**
+ * The room a pill pointing down takes at the end of the list, with a gap
+ * above it: the list reserves it while the pill shows, so the pill never
+ * covers the last lines.
+ */
+export const BELOW_PILL_RESERVE_PX = BELOW_PILL_OFFSET_PX + 30 + 8;
+
 export function UnreadNotificationsOverlay(props: {
   direction: 'above' | 'below';
   count: number;
@@ -23,7 +32,9 @@ export function UnreadNotificationsOverlay(props: {
           )}
           style={
             props.direction === 'below'
-              ? { bottom: `${(props.bottomInset ?? 0) + 16}px` }
+              ? {
+                  bottom: `${(props.bottomInset ?? 0) + BELOW_PILL_OFFSET_PX}px`,
+                }
               : undefined
           }
           onClick={props.onClick}

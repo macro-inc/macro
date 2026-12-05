@@ -8,8 +8,8 @@
 
 use crate::domain::catalog::Overlays;
 use crate::domain::models::{
-    AddedBy, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
-    Upstream,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
+    ServerUrl, Surfaces, Upstream,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -26,6 +26,18 @@ pub(crate) enum SourceKind {
     Pipedream,
     /// Macro Connect (`pipedream_mcp_connections`, provider `connect`).
     Connect,
+}
+
+impl SourceKind {
+    /// Whether only the account signed in to the browser can connect through
+    /// this source: the GitHub link page links whoever is signed in, so it
+    /// can't connect a managed account.
+    pub(crate) fn signed_in_account_only(self) -> bool {
+        match self {
+            Self::GithubLink => true,
+            Self::Native | Self::Pipedream | Self::Connect => false,
+        }
+    }
 }
 
 /// One connection a source holds for a user, with what it provides.
@@ -213,9 +225,29 @@ pub(crate) trait ApiConnection: Send + Sync {
         None
     }
 
+    /// Whether [`call_bytes`](Self::call_bytes) can carry a raw body. A
+    /// source that cannot (Macro Connect) keeps the default refusal.
+    fn downloads_bytes(&self) -> bool {
+        false
+    }
+
     /// Send `request` with the connection's credentials. A non-2xx answer is
     /// a response, not an error.
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report>;
+
+    /// Send `request` and keep the answer's body byte for byte, for file
+    /// downloads, reading no more than `limit` bytes of it (a longer body is
+    /// [`ApiBytesResponse::over_limit`]). Sources that cannot carry raw
+    /// bodies refuse.
+    async fn call_bytes(
+        &self,
+        _request: ApiRequest,
+        _limit: u64,
+    ) -> Result<ApiBytesResponse, rootcause::Report> {
+        Err(rootcause::report!(
+            "this connection cannot download file contents"
+        ))
+    }
 }
 
 /// The Macro Connect rollout flag for a user. Read in one place only, through one

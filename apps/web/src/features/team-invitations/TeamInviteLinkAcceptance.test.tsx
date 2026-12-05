@@ -5,7 +5,14 @@
 import { TraceFlow, useFlow } from '@app/observability/flow';
 import { initializeUiOperationTelemetry } from '@app/observability/ui-operation';
 import { ThrownResultError } from '@core/util/result';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
+import { ImperativeDialogHost } from '@ui';
 import {
   afterEach,
   beforeEach,
@@ -28,6 +35,12 @@ const state = vi.hoisted(() => ({
   currentTeamPaused: false,
   join: vi.fn(),
   navigate: vi.fn(),
+  // The viewer's billing, read before joining.
+  billing: {
+    tier: 'free',
+    unlimited: false,
+    can_manage_billing: true,
+  } as { tier: string; unlimited: boolean; can_manage_billing: boolean },
   // Reads subscribe through `track`; a test calls `changed` after editing
   // the state so the page sees the new answer.
   track: () => {},
@@ -38,6 +51,9 @@ vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: vi.fn(), failure: vi.fn() },
 }));
 vi.mock('@solidjs/router', () => ({ useNavigate: () => state.navigate }));
+vi.mock('@queries/auth', () => ({
+  fetchAiBillingSummary: async () => state.billing,
+}));
 vi.mock('@queries/team/invite-link', async () => {
   const { createSignal } = await import('solid-js');
   const [version, setVersion] = createSignal(0);
@@ -98,19 +114,113 @@ beforeEach(() => {
   state.teamError = undefined;
   state.joinError = undefined;
   state.join.mockReset();
+  state.billing = { tier: 'free', unlimited: false, can_manage_billing: true };
+  // Closing a dialog restores the page's scroll, which jsdom doesn't implement.
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
 afterEach(cleanup);
 
 describe('TeamInviteLinkAcceptance', () => {
-  it('names the team and joins it with the link token', () => {
+  it('names the team and joins it with the link token', async () => {
     state.team = { team_id: 'team-1', team_name: 'Acme' };
     render(() => <TeamInviteLinkAcceptance token="abc-123" />);
 
     expect(screen.getByRole('heading', { name: 'Join Acme' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Join Team' }));
 
-    expect(state.join).toHaveBeenCalledWith({ token: 'abc-123' });
+    await waitFor(() =>
+      expect(state.join).toHaveBeenCalledWith({ token: 'abc-123' })
+    );
+  });
+
+  it.each([
+    [
+      'team-paid seat',
+      { tier: 'max', unlimited: false, can_manage_billing: false },
+    ],
+    [
+      'unlimited access',
+      { tier: 'max', unlimited: true, can_manage_billing: true },
+    ],
+  ])('joins without a warning for %s', async (_name, billing) => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.billing = billing;
+    render(() => (
+      <>
+        <TeamInviteLinkAcceptance token="abc-123" />
+        <ImperativeDialogHost />
+      </>
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Join Team' }));
+
+    await waitFor(() => expect(state.join).toHaveBeenCalledOnce());
+    expect(screen.queryByText(/Joining ends your/)).toBeNull();
+  });
+
+  it.each([
+    ['Join team', true],
+    ['Cancel', false],
+  ])(
+    'warns that joining ends a personal plan, then %s',
+    async (choice, joins) => {
+      state.team = { team_id: 'team-1', team_name: 'Acme' };
+      state.billing = {
+        tier: 'premium',
+        unlimited: false,
+        can_manage_billing: true,
+      };
+      render(() => (
+        <>
+          <TeamInviteLinkAcceptance token="abc-123" />
+          <ImperativeDialogHost />
+        </>
+      ));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Join Team' }));
+      expect(
+        await screen.findByText('Joining ends your Pro plan')
+      ).toBeTruthy();
+      expect(
+        screen.getByText(/When you join Acme, your personal Pro plan ends/)
+      ).toBeTruthy();
+      expect(state.join).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: choice }));
+      await waitFor(() =>
+        expect(screen.queryByText('Joining ends your Pro plan')).toBeNull()
+      );
+      await waitFor(() =>
+        expect(state.join).toHaveBeenCalledTimes(joins ? 1 : 0)
+      );
+    }
+  );
+
+  it('opens one warning and sends one join for a double click', async () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.billing = {
+      tier: 'premium',
+      unlimited: false,
+      can_manage_billing: true,
+    };
+    render(() => (
+      <>
+        <TeamInviteLinkAcceptance token="abc-123" />
+        <ImperativeDialogHost />
+      </>
+    ));
+
+    const join = screen.getByRole('button', { name: 'Join Team' });
+    fireEvent.click(join);
+    fireEvent.click(join);
+    expect(
+      await screen.findAllByText('Joining ends your Pro plan')
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Join team' }));
+    await waitFor(() => expect(state.join).toHaveBeenCalledOnce());
+    expect(screen.queryAllByText('Joining ends your Pro plan')).toHaveLength(0);
   });
 
   it('explains a link that was reset or turned off', () => {

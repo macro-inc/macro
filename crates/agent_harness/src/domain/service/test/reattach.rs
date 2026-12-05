@@ -295,7 +295,7 @@ fn listing_harness() -> (
         AgentSessionServiceImpl::new(
             repo.clone(),
             FoldedMessageService::new(repo.clone()),
-            NoOpRealtime,
+            FollowersAtPublish::new(repo.clone()),
             NoOpAgentSessionNameGenerator,
             turn_observer.clone(),
             Arc::new(RecordingLifecyclePublisher::new()),

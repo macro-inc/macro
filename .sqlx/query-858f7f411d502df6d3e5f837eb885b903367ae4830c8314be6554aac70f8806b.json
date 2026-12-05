@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT team_role IN ('admin', 'owner') AS \"admin!\",\n                      (crm_access OR team_role <> 'member') AS \"allowed!\"\n               FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admin!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "allowed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "858f7f411d502df6d3e5f837eb885b903367ae4830c8314be6554aac70f8806b"
+}

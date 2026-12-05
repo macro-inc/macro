@@ -1,4 +1,4 @@
-use super::{GateError, InputEvent, RfbGate, encode};
+use super::{GateError, InputEvent, MAX_CLIPBOARD_BYTES, Relayed, RfbGate, encode};
 
 /// Version 3.8, security None, an exclusive ClientInit.
 const HANDSHAKE: &[u8] = b"RFB 003.008\n\x01\x00";
@@ -284,6 +284,16 @@ fn screen_traffic() -> (Vec<u8>, Vec<u8>) {
     (all, after)
 }
 
+/// Everything relayed, clipboards included, as one byte stream.
+fn joined(relayed: Vec<Relayed>) -> Vec<u8> {
+    relayed
+        .into_iter()
+        .flat_map(|each| match each {
+            Relayed::Bytes(bytes) | Relayed::Clipboard(bytes) => bytes,
+        })
+        .collect()
+}
+
 #[test]
 fn a_viewer_who_does_not_drive_never_gets_the_clipboard() {
     let mut server = RfbGate::new().server_filter();
@@ -295,17 +305,31 @@ fn a_viewer_who_does_not_drive_never_gets_the_clipboard() {
 
     let mut expected = server_greeting();
     expected.extend(without_clipboard);
-    assert_eq!(passed, expected);
+    assert_eq!(passed, vec![Relayed::Bytes(expected)]);
 }
 
 #[test]
-fn the_driver_gets_the_clipboard_and_everything_else_byte_for_byte() {
+fn the_driver_gets_the_clipboard_on_its_own_in_stream_order_and_everything_else_byte_for_byte() {
     let mut server = RfbGate::new().server_filter();
     let (traffic, _) = screen_traffic();
     let mut stream = server_greeting();
     stream.extend(&traffic);
 
-    assert_eq!(server.filter(&stream, true).unwrap(), stream);
+    let relayed = server.filter(&stream, true).unwrap();
+
+    let clipboard = cut_text(b"secret");
+    let at = stream
+        .windows(clipboard.len())
+        .position(|window| window == clipboard.as_slice())
+        .unwrap();
+    assert_eq!(
+        relayed,
+        vec![
+            Relayed::Bytes(stream[..at].to_vec()),
+            Relayed::Clipboard(clipboard.clone()),
+            Relayed::Bytes(stream[at + clipboard.len()..].to_vec()),
+        ]
+    );
 }
 
 #[test]
@@ -317,7 +341,9 @@ fn the_server_side_frames_bytes_however_they_are_split() {
 
     let mut passed = Vec::new();
     for byte in &stream {
-        passed.extend(server.filter(std::slice::from_ref(byte), false).unwrap());
+        passed.extend(joined(
+            server.filter(std::slice::from_ref(byte), false).unwrap(),
+        ));
     }
 
     let mut expected = server_greeting();
@@ -326,30 +352,55 @@ fn the_server_side_frames_bytes_however_they_are_split() {
 }
 
 #[test]
-fn a_drive_that_ends_mid_clipboard_passes_none_of_the_rest() {
+fn a_drive_that_ends_mid_clipboard_passes_none_of_it_and_goes_on() {
     let mut server = RfbGate::new().server_filter();
     let mut stream = server_greeting();
     let clipboard = cut_text(b"secret");
     let (start, rest) = clipboard.split_at(10);
     stream.extend(start);
-    let passed = server.filter(&stream, true).unwrap();
-    assert_eq!(passed, stream);
+    assert_eq!(
+        server.filter(&stream, true).unwrap(),
+        vec![Relayed::Bytes(server_greeting())]
+    );
 
-    assert_eq!(server.filter(rest, false), Err(GateError::ClipboardCut));
+    let mut after = rest.to_vec();
+    after.push(2);
+    assert_eq!(
+        server.filter(&after, false).unwrap(),
+        vec![Relayed::Bytes(vec![2])]
+    );
 }
 
 #[test]
-fn a_clipboard_split_across_reads_passes_whole_while_the_drive_lasts() {
+fn a_clipboard_split_across_reads_is_handed_over_whole_while_the_drive_lasts() {
     let mut server = RfbGate::new().server_filter();
     let mut stream = server_greeting();
     stream.extend(cut_text(b"secret"));
 
-    let mut passed = Vec::new();
+    let mut relayed = Vec::new();
     for byte in &stream {
-        passed.extend(server.filter(std::slice::from_ref(byte), true).unwrap());
+        relayed.extend(server.filter(std::slice::from_ref(byte), true).unwrap());
     }
 
-    assert_eq!(passed, stream);
+    assert_eq!(
+        relayed.last(),
+        Some(&Relayed::Clipboard(cut_text(b"secret")))
+    );
+    assert_eq!(joined(relayed), stream);
+}
+
+#[test]
+fn a_clipboard_longer_than_the_cap_never_reaches_the_driver() {
+    let mut server = RfbGate::new().server_filter();
+    let mut stream = server_greeting();
+    stream.extend(cut_text(&vec![b'a'; MAX_CLIPBOARD_BYTES + 1]));
+    stream.push(2);
+
+    let relayed = server.filter(&stream, true).unwrap();
+
+    let mut expected = server_greeting();
+    expected.push(2);
+    assert_eq!(joined(relayed), expected);
 }
 
 /// noVNC's SetPixelFormat: 32 bits per pixel, depth 24, true colour.

@@ -1,7 +1,6 @@
 import { promptActionOf } from '@app/features/block-agent/component/prompt-action';
 import { createRecentAgentSelections } from '@app/features/block-agent/context/recent-agent-selections';
 import { requestRuntimeAccess } from '@app/features/runtime-sharing/core/request-access';
-import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { t } from '@app/lib/i18n';
 import {
   type InputAttachmentData,
@@ -48,6 +47,7 @@ import {
   effortConfigOption,
   selectConfigOption,
 } from '../../block-agent/state/session-config';
+import { createChatUsage } from '../../usage/chat-usage';
 import { ChatComposer } from '../components/ChatComposer';
 import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
 import {
@@ -139,6 +139,7 @@ export function NewChatPage(props: {
 }) {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
+  const usage = createChatUsage();
   const { openSettings } = useSettingsState();
   const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const repositories = createRecentRepositories(userId());
@@ -427,7 +428,7 @@ export function NewChatPage(props: {
       return;
     }
     // Both land on Settings → Runtimes: Cursor to save an API key, macrod to
-    // restart the local runtime (one click on desktop) or re-pair it.
+    // re-pair its runtime.
     if (agent.harness === 'cursor' || agent.harness === 'macrod') {
       openSettings('Harness');
     }
@@ -796,8 +797,11 @@ export function NewChatPage(props: {
       blockedReason={blocked()}
       selector={
         // Auto picks the agent per prompt, so it has no agent, model, or effort to choose.
-        <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
-          {agentSelector()}
+        <div class="flex min-w-0 items-center gap-1">
+          {usage.meter()}
+          <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
+            {agentSelector()}
+          </div>
         </div>
       }
       drawer={
@@ -845,7 +849,15 @@ export function NewChatPage(props: {
   );
 
   return (
-    <Show when={!props.compact} fallback={composer()}>
+    <Show
+      when={!props.compact}
+      fallback={
+        <>
+          {usage.notice()}
+          {composer()}
+        </>
+      }
+    >
       <section class="page newchat" data-active aria-label="New conversation">
         <div ref={tourTarget(AGENTS_TOUR.composer)} class="col">
           <div class="greeting">
@@ -869,7 +881,7 @@ export function NewChatPage(props: {
               data-agent-new-composer={props.workspaceId}
               class="agents-view-portal agents-scope touch:px-(--mobile-chrome-gutter) pointer-events-auto min-w-0"
             >
-              <LocalRuntimePrompt />
+              {usage.notice()}
               {composer()}
             </div>
           </FloatRegionOrInline>

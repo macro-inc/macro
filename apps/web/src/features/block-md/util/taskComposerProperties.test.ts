@@ -1,5 +1,5 @@
 import { initialTaskPinDefinitionIds } from '@app/features/task-composer/property-defaults';
-import { captureTaskTemplate } from '@app/features/task-templates/core/template';
+import { captureTemplate } from '@app/features/templates/core/contents';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertySelection } from '@property/hooks/usePropertySelection';
 import type { PropertyApiValues } from '@property/types';
@@ -26,7 +26,10 @@ vi.mock('@queries/task-create', async (importOriginal) => ({
 vi.mock('@queries/auth', () => ({
   invalidateUserQuota: () => Promise.resolve(),
 }));
-vi.mock('@app/lib/analytics', () => ({ analytics: { track: mock.track } }));
+vi.mock('@app/lib/analytics', () => ({
+  // Flags read through PostHog (whole-day dates) are off.
+  analytics: { track: mock.track, posthog: { isFeatureEnabled: () => false } },
+}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mock.failure },
 }));
@@ -294,7 +297,7 @@ it('captures and pins host-controlled fields without adding duplicate property p
     );
     composer.setPropertyValues('contacts', { valueType: 'ENTITY', refs: null });
     const ids = composer.selectedPropertyIds();
-    const captured = captureTaskTemplate(
+    const captured = captureTemplate(
       {
         propertyIds: ids,
         propertyDefaults: structuredClone(unwrap(composer.propertyValues)),

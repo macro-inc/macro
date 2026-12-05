@@ -94,7 +94,7 @@ where
     }
 
     /// The home host, if any, and every host row this control plane drives.
-    pub(super) async fn driven_hosts(&self) -> Result<Vec<HostId>, ComputerError> {
+    pub async fn driven_hosts(&self) -> Result<Vec<HostId>, ComputerError> {
         let home = self.home_host().await?;
         let mut hosts: Vec<HostId> = self
             .repo
@@ -107,6 +107,37 @@ where
             .collect();
         hosts.extend(home);
         Ok(hosts)
+    }
+
+    /// The admitting host rows this control plane drives through a host
+    /// agent (Firecracker hosts, `hosted_runtime_host.admitting`): where new
+    /// computers land, so where their images and goldens must be ready. The
+    /// home host is a local Docker host and holds neither.
+    pub(super) async fn admitting_firecracker_hosts(
+        &self,
+    ) -> Result<Vec<HostRecord>, ComputerError> {
+        let home = self.home_host().await?;
+        let admitting: std::collections::HashSet<HostId> = self
+            .repo
+            .allocation()
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|allocation| allocation.host.id)
+            .collect();
+        Ok(self
+            .repo
+            .hosts()
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|record| {
+                Some(record.id) != home
+                    && record.connection.is_some()
+                    && self.fleet.drives(record)
+                    && admitting.contains(&record.id)
+            })
+            .collect())
     }
 
     /// The fleet running `computer_id`, for running programs in its guest.

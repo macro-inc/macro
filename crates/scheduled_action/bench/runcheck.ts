@@ -361,6 +361,12 @@ async function read(
   const notifications = (await db`
     select n.metadata from user_notification u join notification n on n.id = u.notification_id
     where u.user_id = ${userId(OWNER)} and u.created_at >= ${since}`) as { metadata: unknown }[];
+  // The same ping is delivered once per ten-minute window, so a ping sent
+  // again in it adds no row: the ones from the window before count for it.
+  const pings = (await db`
+    select n.metadata from user_notification u join notification n on n.id = u.notification_id
+    where u.user_id = ${userId(OWNER)} and u.created_at >= ${new Date(since.getTime() - 10 * 60_000)}
+      and n.metadata ? 'body'`) as { metadata: unknown }[];
   const posted = messages.filter((message) => message.id !== fired);
   const texts = await withMentionNames(db, posted.map((message) => message.content));
   return {
@@ -375,6 +381,7 @@ async function read(
       tasks.map(async (task) => ({ id: task.id, name: task.name, text: await body(task.id).catch(() => '') })),
     ),
     notifications: notifications.map((row) => JSON.stringify(row.metadata)),
+    recentPings: pings.map((row) => JSON.stringify(row.metadata)),
   };
 }
 

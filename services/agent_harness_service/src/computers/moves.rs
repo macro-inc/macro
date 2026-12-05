@@ -1,11 +1,15 @@
 //! The operator's entrypoint for moving a Macro computer to another host
-//! (`hosted_runtimes::domain::moves`): internal callers only (the internal
-//! API key), for an on-call operator or a host-draining script.
+//! (`hosted_runtimes::domain::moves`) and retrying one that gave up:
+//! internal callers only (the internal API key), for an on-call operator or
+//! a host-draining script.
 //!
 //! - `POST /internal/computers/{computer_id}/move` `{"toHost": "<host id>"}`:
 //!   start a move; answers the move (201).
 //! - `GET /internal/computers/{computer_id}/moves`: the computer's moves,
 //!   newest first.
+//! - `POST /internal/computers/{computer_id}/retry`: retry a computer that
+//!   gave up, as the operator (a later give-up still pages); answers its
+//!   status, or 409 when it has not given up.
 
 use std::sync::Arc;
 
@@ -16,6 +20,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use hosted_runtimes::domain::ids::{ComputerId, HostId};
+use hosted_runtimes::domain::models::ComputerStatus;
 use hosted_runtimes::domain::moves::{ComputerMove, MoveStage};
 use hosted_runtimes::domain::service::ComputerError;
 use macro_authorization::{
@@ -29,12 +34,12 @@ use super::Operator;
 /// key names no person.
 const INTERNAL_CALLER: &str = "internal";
 
-struct MovesState<Auth> {
+struct OperatorState<Auth> {
     operator: Arc<Operator>,
     authorization_state: MacroAuthorizationState<Auth>,
 }
 
-impl<Auth> Clone for MovesState<Auth> {
+impl<Auth> Clone for OperatorState<Auth> {
     fn clone(&self) -> Self {
         Self {
             operator: Arc::clone(&self.operator),
@@ -43,8 +48,8 @@ impl<Auth> Clone for MovesState<Auth> {
     }
 }
 
-impl<Auth> FromRef<MovesState<Auth>> for MacroAuthorizationState<Auth> {
-    fn from_ref(state: &MovesState<Auth>) -> Self {
+impl<Auth> FromRef<OperatorState<Auth>> for MacroAuthorizationState<Auth> {
+    fn from_ref(state: &OperatorState<Auth>) -> Self {
         state.authorization_state.clone()
     }
 }
@@ -63,7 +68,11 @@ pub fn router<Auth: MacroAuthorizationService>(
             "/internal/computers/{computer_id}/moves",
             get(moves_of::<Auth>),
         )
-        .with_state(MovesState {
+        .route(
+            "/internal/computers/{computer_id}/retry",
+            post(retry::<Auth>),
+        )
+        .with_state(OperatorState {
             operator,
             authorization_state,
         })
@@ -110,18 +119,20 @@ impl From<ComputerMove> for MoveView {
     }
 }
 
-struct MoveHttpError(ComputerError);
+struct OperatorHttpError(ComputerError);
 
-impl IntoResponse for MoveHttpError {
+impl IntoResponse for OperatorHttpError {
     fn into_response(self) -> Response {
         let status = match &self.0 {
             ComputerError::NotFound => StatusCode::NOT_FOUND,
-            ComputerError::BadRequest(_) => StatusCode::CONFLICT,
+            ComputerError::BadRequest(_)
+            | ComputerError::NeedsAttention
+            | ComputerError::Rejected(_) => StatusCode::CONFLICT,
             error if error.is_storage_unavailable() => StatusCode::SERVICE_UNAVAILABLE,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         if status == StatusCode::INTERNAL_SERVER_ERROR {
-            tracing::error!(error = ?self.0, "computer move request failed");
+            tracing::error!(error = ?self.0, "internal computer request failed");
         }
         (
             status,
@@ -133,40 +144,54 @@ impl IntoResponse for MoveHttpError {
 
 #[tracing::instrument(skip_all, fields(%computer_id), err(Debug))]
 async fn start_move<Auth: MacroAuthorizationService>(
-    State(state): State<MovesState<Auth>>,
+    State(state): State<OperatorState<Auth>>,
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(computer_id): Path<ComputerId>,
     Json(request): Json<StartMoveRequest>,
-) -> Result<(StatusCode, Json<MoveView>), MoveHttpError> {
+) -> Result<(StatusCode, Json<MoveView>), OperatorHttpError> {
     let moved = state
         .operator
         .start_move(computer_id, request.to_host, INTERNAL_CALLER)
         .await
-        .map_err(MoveHttpError)?;
+        .map_err(OperatorHttpError)?;
     Ok((StatusCode::CREATED, Json(moved.into())))
 }
 
 #[tracing::instrument(skip_all, fields(%computer_id), err(Debug))]
 async fn moves_of<Auth: MacroAuthorizationService>(
-    State(state): State<MovesState<Auth>>,
+    State(state): State<OperatorState<Auth>>,
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(computer_id): Path<ComputerId>,
-) -> Result<Json<Vec<MoveView>>, MoveHttpError> {
+) -> Result<Json<Vec<MoveView>>, OperatorHttpError> {
     let moves = state
         .operator
         .moves_of(computer_id)
         .await
-        .map_err(MoveHttpError)?;
+        .map_err(OperatorHttpError)?;
     Ok(Json(moves.into_iter().map(MoveView::from).collect()))
 }
 
-impl std::fmt::Debug for MoveHttpError {
+#[tracing::instrument(skip_all, fields(%computer_id), err(Debug))]
+async fn retry<Auth: MacroAuthorizationService>(
+    State(state): State<OperatorState<Auth>>,
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    Path(computer_id): Path<ComputerId>,
+) -> Result<Json<ComputerStatus>, OperatorHttpError> {
+    let status = state
+        .operator
+        .retry(computer_id)
+        .await
+        .map_err(OperatorHttpError)?;
+    Ok(Json(status))
+}
+
+impl std::fmt::Debug for OperatorHttpError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(formatter)
     }
 }
 
-impl std::fmt::Display for MoveHttpError {
+impl std::fmt::Display for OperatorHttpError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(formatter)
     }

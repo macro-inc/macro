@@ -48,6 +48,7 @@ use scheduled_action::domain::suggestions::{
 use scheduled_action::domain::target_runner::TargetRunner;
 use scheduled_action::domain::target_validation::TargetValidation;
 use scheduled_action::domain::templates::RoutineTemplateServiceImpl;
+use scheduled_action::domain::usage::RoutineUsageServiceImpl;
 use scheduled_action::inbound::axum_router::{ScheduledActionRouterState, scheduled_action_router};
 use scheduled_action::inbound::draft_job_router::{
     RoutineDraftJobRouterState, routine_draft_job_router,
@@ -62,6 +63,7 @@ use scheduled_action::inbound::task_dates::RoutineTaskDates;
 use scheduled_action::inbound::template_router::{
     RoutineTemplateRouterState, routine_template_router,
 };
+use scheduled_action::inbound::usage_router::{RoutineUsageRouterState, routine_usage_router};
 use scheduled_action::outbound::agent_session_client::AgentSessionClient;
 use scheduled_action::outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
 use scheduled_action::outbound::email_owner_inboxes::EmailOwnerInboxes;
@@ -77,6 +79,7 @@ use scheduled_action::outbound::pg_polling_dispatcher::{
     PgPollingDispatcher, PgPollingDispatcherLifecycle,
 };
 use scheduled_action::outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
+use scheduled_action::outbound::pg_routine_usage::PgRoutineUsage;
 use scheduled_action::outbound::pg_run_stops::{PgStopRelay, listen_for_stops};
 use scheduled_action::outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
 use scheduled_action::outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
@@ -197,11 +200,10 @@ impl RequestSessions for CorrelationSessions {
 }
 
 /// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
-struct EntitlementPlans(ai_billing::composition::PgEntitlementSource);
+pub(crate) struct EntitlementPlans(pub(crate) ai_billing::composition::PgEntitlementSource);
 
-#[async_trait::async_trait]
-impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
-    async fn paid(
+impl EntitlementPlans {
+    async fn is_paid(
         &self,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
     ) -> Result<bool, rootcause::Report> {
@@ -212,6 +214,26 @@ impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
             .await
             .map_err(|error| rootcause::report!("{error:?}"))?;
         Ok(entitlement.unlimited || entitlement.tier.is_paid())
+    }
+}
+
+#[async_trait::async_trait]
+impl email_reply_writer::domain::PaidPlans for EntitlementPlans {
+    async fn paid(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
+        self.is_paid(user).await
+    }
+}
+
+#[async_trait::async_trait]
+impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
+    async fn paid(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
+        self.is_paid(user).await
     }
 }
 
@@ -778,7 +800,9 @@ where
         .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
     // Event routines follow each owner's PostHog flag; without PostHog no one has it.
     // `email.labeled`, `task.due` and `task.starting` are on in development
-    // until PostHog has their flags.
+    // until PostHog has their flags. Sub-routines are on without their flag
+    // only locally: a shared environment rolls out over replicas, and one
+    // older than sub-routines refuses a task holding them.
     let in_development = matches!(
         config.environment,
         macro_env::Environment::Develop | macro_env::Environment::Local
@@ -787,6 +811,10 @@ where
         FlaggedEventRoutines::new(flags)
             .with_email_labels_without_flag(in_development)
             .with_task_dates_without_flag(in_development)
+            .with_sub_routines_without_flag(matches!(
+                config.environment,
+                macro_env::Environment::Local
+            ))
     });
     let event_dispatch = EventDispatchService::new(
         Arc::clone(&event_repo),
@@ -812,6 +840,10 @@ where
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
             ),
             owner_zones,
+            whole_days: properties::outbound::whole_day_dates::whole_day_dates(
+                matches!(config.environment, macro_env::Environment::Local),
+                routine_flags.clone(),
+            ),
         },
     );
     let suggestions_ready = ready.clone();
@@ -1207,6 +1239,14 @@ where
         access_service: Arc::clone(&access),
         authorization_state: authorization_state.clone(),
     };
+    let usage_state = RoutineUsageRouterState {
+        service: Arc::new(RoutineUsageServiceImpl::new(
+            Arc::clone(&repo),
+            Arc::new(PgRoutineUsage::new(db.clone())),
+        )),
+        access_service: Arc::clone(&access),
+        authorization_state: authorization_state.clone(),
+    };
     let draft_state = RoutineDraftRouterState {
         service: drafts,
         authorization_state: authorization_state.clone(),
@@ -1222,6 +1262,7 @@ where
     };
     let authed_routes = scheduled_action_router::<_, _, _, ()>(state)
         .merge(routine_template_router::<_, _, _, ()>(template_state))
+        .merge(routine_usage_router::<_, _, _, ()>(usage_state))
         .merge(routine_draft_router::<_, _, ()>(draft_state))
         .merge(routine_draft_job_router::<_, _, ()>(draft_job_state))
         .merge(routine_suggestion_router::<_, _, ()>(suggestion_state))
@@ -1383,6 +1424,7 @@ struct TaskDateTimer<A> {
     ready: tokio::sync::watch::Receiver<bool>,
     admission: A,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
+    whole_days: Arc<dyn properties::domain::ports::WholeDayDates>,
 }
 
 /// The task date timer: a consumer that keeps the schedule of task dates
@@ -1436,7 +1478,8 @@ fn start_task_dates<A: EventIngestion>(
         ),
         task_dates::CalendarOwnerZones(timer.owner_zones),
         RoutineTaskDates::new(timer.admission),
-    );
+    )
+    .with_whole_day_dates(timer.whole_days);
     let stop = lifecycle.stop_workers.clone();
     let mut ready = timer.ready;
     lifecycle.workers.spawn(async move {

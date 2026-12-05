@@ -78,17 +78,18 @@
       # for the Deno bootstrap and timer shims; `.lua` for the Redis scripts
       # `crates/rate_limit` embeds;
       # `.proto` for the protobuf files the `whatsmeow_proto` and
-      # `whatsmeow_signal` build scripts compile.
+      # `whatsmeow_signal` build scripts compile; `.schema` for the marker
+      # `cache-core` embeds with `include_bytes!`.
       assetFilter =
         path: _type:
-        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua)$" path != null;
+        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua|schema)$" path != null;
       # `crates/routine_program` embeds its catalog programs with `include_str!`.
       # Only these `.ts` files: matching every `.ts` would pull the web app into
       # the Rust source hash.
       routineCatalogFilter =
         path: _type: builtins.match ".*/crates/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
       # Rust templates (askama, minijinja) include their stylesheets, such as
-      # `services/mcp_auth_proxy/templates/broker_page.css`. Only `templates/`
+      # `services/mcp_auth_proxy_service/templates/broker_page.css`. Only `templates/`
       # stylesheets under Rust crates and services: matching every `.css` would
       # pull the web app into the Rust source hash.
       templateCssFilter =
@@ -756,6 +757,51 @@
         }) guestBinaryDefinitions
       );
 
+      # The teammate guest daemon (`teammates_admin guest serve`), baked into
+      # the Macro computer image beside macrod. Its own pruned workspace and
+      # deps: it builds with no features, so without the operator
+      # subcommands and the harness's domain crates (no sqlx, axum or AWS),
+      # which one cargo run with macrod's default features can't express.
+      teammateGuestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
+        name = "macro-box-teammate-guest";
+        root = ../.;
+        memberDirs = workspaceDepClosures.teammates_admin;
+        inherit crateDirSrc rootDepsSrc;
+        outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
+      };
+
+      teammateGuestCommonArgs =
+        commonArgs
+        // teammateGuestWorkspace.lockCheck
+        // {
+          inherit (teammateGuestWorkspace) src cargoVendorDir;
+          # No --locked: the pruned lock is not cargo's own serialization.
+          cargoExtraArgs = "--offline --no-default-features --package teammates_admin --bin teammates_admin";
+          CARGO_PROFILE = "release";
+          doCheck = false;
+        };
+
+      teammateGuestCargoArtifacts = craneLib.buildDepsOnly (
+        teammateGuestCommonArgs
+        // {
+          inherit (teammateGuestWorkspace) dummySrc;
+          pname = "macro-box-teammate-guest-deps";
+          cargoCheckCommand = "true";
+        }
+      );
+
+      teammateGuestPackage = craneLib.buildPackage (
+        teammateGuestCommonArgs
+        // {
+          pname = "macro-box-teammate-guest";
+          cargoArtifacts = teammateGuestCargoArtifacts;
+          installPhaseCommand = ''
+            install -Dm0755 target/release/teammates_admin "$out/bin/teammates_admin"
+          '';
+          meta.mainProgram = "teammates_admin";
+        }
+      );
+
       deployServiceBinaryPackages = pkgs.lib.listToAttrs (
         map (def: {
           name = "deploy-service-binaries-${def.serviceName}";
@@ -1043,7 +1089,7 @@
                 # ./pdfium-lib/linux/libpdfium.so relative to the Lambda task
                 # root, so the blob has to ride along in bootstrap.zip at that
                 # same relative path.
-                ( cd services/${lambdaName} && ${pkgs.zip}/bin/zip -r -X "$out/${lambdaName}/bootstrap.zip" pdfium-lib/linux )
+                ( cd services/document_text_extractor_service && ${pkgs.zip}/bin/zip -r -X "$out/${lambdaName}/bootstrap.zip" pdfium-lib/linux )
               ''}
               ${pkgs.lib.optionalString (lambdaName == "call_recording_preview_handler") ''
                 cp "${callRecordingPreviewFfmpegLayer}/${lambdaName}/ffmpeg-layer.zip" "$out/${lambdaName}/ffmpeg-layer.zip"
@@ -1325,6 +1371,18 @@
                   guestWorkspace.src
                 ]
               }
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') teammateGuestWorkspace.patchDirs
+                )
+                [
+                  teammateGuestCargoArtifacts.src
+                  teammateGuestWorkspace.src
+                ]
+              }
               touch $out
             '';
         pruned-deploy-src-starter-agent =
@@ -1420,6 +1478,9 @@
       // dopplerConfigBinPackages
       // deployServiceBinaryPackages
       // guestBinaryPackages
+      // {
+        macro-box-teammate-guest = teammateGuestPackage;
+      }
       // {
         deploy-service-binaries-document-storage-service = documentStorageDeployBinaries;
         deploy-service-binaries-email-service = emailServiceDeployBinaries;

@@ -53,34 +53,7 @@ export async function forgetMergedCrmRecords(
   for (const key of keys) drops.pending.add(key);
   let dropped = false;
   try {
-    const typenames = [
-      ...new Set(keys.map((key) => key.slice(0, key.indexOf(':')))),
-    ];
-    const canCache = captureQueryAuthorization();
-    const session = captureCacheWriteSession();
-    try {
-      // Outside the session's write, so a sign-out never waits for the owner.
-      await host.authority?.current();
-    } catch (error) {
-      Telemetry.error(error);
-      return;
-    }
-    await session.run(async () => {
-      if (
-        host.disabled ||
-        !canCache() ||
-        !session.isCurrent() ||
-        host !== getGraphqlSoupCacheHost()
-      )
-        return;
-      recordExternalWrite(host, typenames);
-      try {
-        await host.deleteRecords(keys);
-        dropped = true;
-      } catch (error) {
-        Telemetry.error(error);
-      }
-    });
+    dropped = await dropCachedRecords(host, keys);
   } finally {
     // A drop that didn't happen is left for a later call to try again.
     for (const key of keys) {
@@ -88,4 +61,56 @@ export async function forgetMergedCrmRecords(
       if (dropped) drops.done.add(key);
     }
   }
+}
+
+/**
+ * Drops the cached records of companies and contacts moved to the CRM Trash,
+ * when the removal's answer could not drop them itself. Unlike a merged id, a
+ * removed id comes back when it is restored, so nothing is remembered.
+ */
+export async function forgetRemovedCrmRecords(
+  removed: MergedCrmRecords
+): Promise<void> {
+  const host = getGraphqlSoupCacheHost();
+  if (!host || host.disabled) return;
+  const keys = [
+    ...new Set([
+      ...removed.companies.map((id) => `GraphqlSoupCrmCompany:${id}`),
+      ...removed.contacts.map((id) => `GraphqlSoupCrmContact:${id}`),
+    ]),
+  ];
+  if (keys.length > 0) await dropCachedRecords(host, keys);
+}
+
+async function dropCachedRecords(host: CacheHost, keys: string[]) {
+  const typenames = [
+    ...new Set(keys.map((key) => key.slice(0, key.indexOf(':')))),
+  ];
+  const canCache = captureQueryAuthorization();
+  const session = captureCacheWriteSession();
+  try {
+    // Outside the session's write, so a sign-out never waits for the owner.
+    await host.authority?.current();
+  } catch (error) {
+    Telemetry.error(error);
+    return false;
+  }
+  let dropped = false;
+  await session.run(async () => {
+    if (
+      host.disabled ||
+      !canCache() ||
+      !session.isCurrent() ||
+      host !== getGraphqlSoupCacheHost()
+    )
+      return;
+    recordExternalWrite(host, typenames);
+    try {
+      await host.deleteRecords(keys);
+      dropped = true;
+    } catch (error) {
+      Telemetry.error(error);
+    }
+  });
+  return dropped;
 }

@@ -194,6 +194,18 @@ export function unmarkRows(
   return next;
 }
 
+/** Lift marks that still hold the revision each row was marked at. */
+export function unmarkRevisions(
+  marks: RowMarks,
+  rows: readonly Pick<InboxRow<unknown>, 'id' | 'revision'>[]
+): RowMarks {
+  const next = new Map(marks);
+  for (const row of rows) {
+    if (next.get(row.id) === row.revision) next.delete(row.id);
+  }
+  return next;
+}
+
 /**
  * Forget marks a fresh read settled: the feed no longer holds the row, or
  * holds it with newer notifications. Only rows still shown at the

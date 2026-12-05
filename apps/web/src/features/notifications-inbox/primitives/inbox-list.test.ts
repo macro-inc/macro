@@ -230,6 +230,42 @@ describe('createInboxList', () => {
     expect(announced.dismiss).toHaveBeenCalled();
   });
 
+  it('tells the caller as a clear’s undo starts, from its notice or the undo stack', async () => {
+    const settle: (() => void)[] = [];
+    const fail: ((error: Error) => void)[] = [];
+    const { feed } = fakeFeed({
+      clear: vi.fn(async () => ({
+        count: 2,
+        complete: true,
+        undo: () =>
+          new Promise<void>((resolve, reject) => {
+            settle.push(resolve);
+            fail.push(reject);
+          }),
+      })),
+    });
+    const announced = notices();
+    const inbox = createInboxList(feed, announced.value);
+    const fromNotice = vi.fn();
+    const fromStack = vi.fn();
+
+    await inbox.clear({ rowTypes: ['email'], unreadOnly: false }, fromNotice);
+    const noticeUndo = announced.value.announceCleared.mock.calls[0][1]();
+    await vi.waitFor(() => expect(settle).toHaveLength(1));
+    expect(fromNotice).toHaveBeenCalledOnce();
+    settle[0]();
+    await noticeUndo;
+
+    await inbox.clear({ rowTypes: ['task'], unreadOnly: false }, fromStack);
+    const stackUndo = announced.undoEntries[1].undo();
+    await vi.waitFor(() => expect(fail).toHaveLength(2));
+    expect(fromStack).toHaveBeenCalledOnce();
+    fail[1](new Error('undo failed'));
+    await expect(stackUndo).rejects.toThrow('undo failed');
+    expect(fromStack).toHaveBeenCalledOnce();
+    expect(fromNotice).toHaveBeenCalledOnce();
+  });
+
   it('offers undo for a clear still running, even with nothing cleared yet', async () => {
     const undo = vi.fn(async () => {});
     const { feed } = fakeFeed({

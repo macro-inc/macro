@@ -151,11 +151,16 @@ export type OnboardingContext = {
     allowDomainJoin: boolean;
     notifyDomain: boolean;
   }): Promise<void>;
-  /** Rejects on failure; the capability reports its own errors. */
-  joinTeam(inviteId: string): Promise<void>;
+  /**
+   * Resolves whether the viewer joined: false when they chose not to, after
+   * a warning that joining ends their personal plan. Rejects on failure; the
+   * capability reports its own errors.
+   */
+  joinTeam(inviteId: string): Promise<boolean>;
   /**
    * Copies the viewer's team invite link, creating the link when the team has
-   * none. Rejects on failure; the capability reports its own result.
+   * none. Rejects on failure, which the capability reports; the copy button
+   * confirms success in place.
    */
   copyTeamInviteLink(): Promise<void>;
   /**
@@ -163,8 +168,8 @@ export type OnboardingContext = {
    * when none was sent; the capability reports its own result.
    */
   sendReferralInvites(emails: string[]): Promise<void>;
-  /** Copies the viewer's referral sign-up link. Rejects on failure; the
-   * capability reports its own result. */
+  /** Copies the viewer's referral sign-up link. Rejects on failure, which
+   * the capability reports; the copy button confirms success in place. */
   copyReferralLink(): Promise<void>;
   /** The invite promotion the account holds; null when it has none. */
   createInviteOffer(): Accessor<Loadable<InviteOffer | null>>;
@@ -190,6 +195,8 @@ export type OnboardingContext = {
    * `skipped` records that the user left without going through the steps.
    */
   completeOnboarding(options: { skipped: boolean }): Promise<CompletionResult>;
+  /** Where the app opens, for leaving without a deep link: the sidebar's top item. */
+  defaultPage(): string;
   /** Routine suggestions are on: the flow ends with the routines step. */
   routineSuggestionsEnabled: Accessor<boolean>;
   /**

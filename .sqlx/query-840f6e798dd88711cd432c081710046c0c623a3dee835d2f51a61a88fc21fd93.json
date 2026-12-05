@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT mailbox.user_id\n            FROM agent_mailboxes AS mailbox\n            WHERE NOT EXISTS (\n                SELECT 1\n                FROM team_agents AS seat\n                JOIN \"User\" AS account ON account.id = seat.user_id AND account.\"isAgent\"\n                WHERE seat.user_id = mailbox.user_id\n            )\n            ORDER BY mailbox.created_at\n            LIMIT $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "840f6e798dd88711cd432c081710046c0c623a3dee835d2f51a61a88fc21fd93"
+}

@@ -55,6 +55,17 @@ impl RuntimeConnections for Offline {
         None
     }
 
+    /// What a runtime answers about an agent it still runs, so a test can
+    /// tell the question reached it.
+    async fn session_credential(
+        &self,
+        _bot: BotId,
+        _session: &SessionId,
+    ) -> Option<agent_runtime_protocol::domain::credential::PresentedCredential> {
+        self.harness
+            .map(|_| agent_runtime_protocol::domain::credential::PresentedCredential::new("held"))
+    }
+
     async fn sessions_on_harness(
         &self,
         _harness: HarnessId,
@@ -132,4 +143,23 @@ async fn nothing_is_woken_for_an_unbound_bot_or_without_a_fleet() {
     let no_fleet = WakingConnections::<_, Waker>::new(Offline::bound_to(Some(HARNESS)), None);
     assert!(no_fleet.bind(BOT, AgentSessionId::new()).await.is_none());
     assert_eq!(*no_fleet.inner.binds.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn the_running_agents_credential_is_asked_of_the_runtime_without_waking_anything() {
+    let waker = Waker::answering(DispatchWake::Connected);
+    let connections =
+        WakingConnections::new(Offline::bound_to(Some(HARNESS)), Some(Arc::clone(&waker)));
+
+    let presented = connections
+        .session_credential(BOT, &SessionId::new("acp"))
+        .await;
+
+    assert_eq!(
+        presented
+            .as_ref()
+            .map(agent_runtime_protocol::domain::credential::PresentedCredential::expose),
+        Some("held")
+    );
+    assert!(waker.asked.lock().unwrap().is_empty());
 }

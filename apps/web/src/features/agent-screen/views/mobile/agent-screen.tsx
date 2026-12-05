@@ -7,12 +7,12 @@ import CursorIcon from '@icon/system/regular/cursor.svg';
 import InfoIcon from '@icon/system/regular/info.svg';
 import KeyboardIcon from '@icon/system/regular/keyboard.svg';
 import LockIcon from '@icon/system/regular/lock.svg';
-import PauseIcon from '@icon/system/regular/pause.svg';
 import StopIcon from '@icon/system/regular/stop.svg';
 import { Button } from '@ui/components/Button';
 import { Tabs } from '@ui/components/Tabs';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { ActivityLine } from '../../components/activity-line';
 import { ControlLostBanner } from '../../components/control-lost-banner';
 import { HandBackDialog } from '../../components/hand-back-dialog';
 import { KeyBar } from '../../components/key-bar';
@@ -52,11 +52,6 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
     return at !== undefined && at.y > 120;
   };
 
-  // A portrait stage is filled, readable, rather than a strip with empty
-  // space around it; it follows the stage through resizes and rotation
-  // until the person zooms, pans or picks Fit.
-  input.fillStage();
-
   const modes = () => [
     {
       value: 'view' as const,
@@ -94,7 +89,9 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
             <StatusPill
               status={session.store.status}
               driver={driverLabel(
-                session.drivingMe() || session.resumingDrive(),
+                session.drivingMe() ||
+                  session.resumingDrive() ||
+                  session.drivingInThisTab(),
                 session.drivingElsewhere(),
                 props.model.driverName()
               )}
@@ -128,19 +125,27 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
             'border-transparent': !(driver() && live()),
           }}
         >
-          {/* The header names the desktop; this line only says what the agent does. */}
+          {/*
+            The header names the desktop; this line only says what the agent
+            does: while someone drives, that it is held; otherwise its own
+            status line.
+          */}
           <span class="flex min-w-0 grow items-center gap-1.5 text-sm">
-            <Show when={driver() && live()}>
-              <Show
-                when={session.store.server?.agentHeld}
-                fallback={<CursorIcon class="size-4 shrink-0" />}
-              >
-                <PauseIcon class="size-4 shrink-0" />
-              </Show>
+            <Show
+              when={driver() && live()}
+              fallback={
+                <Show when={session.activity()}>
+                  {(activity) => <ActivityLine activity={activity()} />}
+                </Show>
+              }
+            >
+              <CursorIcon class="size-4 shrink-0" />
               <span class="truncate">
                 {agentWhileDriven(
                   session.store.server?.agentHeld ?? false,
-                  props.model.agentName()
+                  session.drivingMe(),
+                  props.model.agentName(),
+                  true
                 )}
               </span>
             </Show>
@@ -164,7 +169,9 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
                 {t('agentScreen.handBack')}
               </Button>
             </Match>
-            <Match when={session.drivingElsewhere()}>
+            <Match
+              when={session.drivingElsewhere() || session.drivingInThisTab()}
+            >
               {/* The harness takes a hand-back from any tab of the driver. */}
               <Show when={props.model.canDrive()}>
                 <Button

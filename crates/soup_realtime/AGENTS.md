@@ -1,108 +1,38 @@
 # soup_realtime
 
-## What it is
-
-Part of the Soup query feature (Home/Recent/Signal) — keeps cached Soup
-results live by turning document/project/chat/email/channel/property/call Kafka
-events into recipient-targeted Soup patches, and fanning those out to
-instance-local, user-keyed subscriptions. No composition root; starts no
-tasks itself.
-
-## Start here
-
-- `src/domain/service.rs`: resolves the current accessors of a batch of patches
-  in one access lookup (plus an uncached roster read per channel a membership
-  removal changed) and publishes one `Patch` per recipient to `macro.soup`.
-- `src/domain/models.rs` + `src/domain/ports.rs`: the `Patch<Entity>` shape
-  and the ports the service depends on.
-- `src/inbound/kafka_consumer.rs`: maps each source Kafka event to
-  `Patch::Updated`/`Patch::Deleted` (`consumer` feature).
-- `src/outbound/soup_consumer.rs`: `SoupRealtimeConsumerService`, consuming
-  recipient-targeted patches into per-user subscriptions.
-- `src/outbound/kafka_publisher.rs`, `entity_access.rs`, `agent_sessions.rs`:
-  the Kafka and access-expansion adapters; `entity_access.rs` makes one
-  `EntityAudienceLookup` call per entity type in a batch.
-
-## Scope
-
-- Owns: event → recipient-targeted Soup patch mapping, and local fan-out of
-  those patches to subscribers.
-- Not here: the Soup query/filter logic itself → `soup`; deciding what's
-  filterable/cacheable per entity → `soup_filter_projection`.
-
-## Boundaries
-
-- Depends on: `macro_event_broker`, `macro_event_topics`, `model-entity`,
-  `model_owner`; feature-gated: `channels`, `chat`, `documents`, `email`,
-  `call`, `github_pull_requests`, `initiative`, `properties`, `projects`,
-  `system_properties`, `time_tracking`, `rdkafka` (`consumer`),
-  `agent_session`/`entity_access` (`outbound`).
-- Used by: `complete_graph`, `graphql_soup`, `attention_feed`.
-
-## Recipes
-
-- Add a new source event: `src/inbound/kafka_consumer.rs` (map to `Patch`) →
-  `src/domain/service.rs` if access expansion differs → its test in
-  `src/inbound/kafka_consumer/test/`.
+Keeps cached Soup results (Home, Recent, Signal) live: turns entity Kafka events
+into recipient-targeted Soup patches on `macro.soup`
+(`src/inbound/kafka_consumer.rs`, `src/domain/service.rs`) and fans them out to
+instance-local, user-keyed subscriptions (`src/outbound/soup_consumer.rs`). No
+composition root; starts no tasks. Query logic is `soup`; what is filterable per
+entity is `soup_filter_projection`. See [README.md](README.md).
 
 ## Checks
 
-- `cargo test -p soup_realtime` (`SQLX_OFFLINE` unset).
+- `cargo test -p soup_realtime` (`SQLX_OFFLINE` unset); new source events get a
+  test in `src/inbound/kafka_consumer/test/`.
 
 ## Gotchas
 
-- An event's patches go out in batches of up to 500 (`NOTIFY_BATCH_SIZE`), one
-  recipient lookup each, retried as a unit: a retry republishes the batch, and
-  the event span records `entity_count`, `recipient_lookup_count`,
-  `recipient_set_count` and `publish_count`.
-- A source event's offset commits once every batch is published, or once a
-  batch exhausts its five attempts: the rest of that event is then logged and
-  dropped, so one event cannot wedge its partition. Shutdown mid-event leaves
-  it uncommitted for redelivery, so downstream consumers must tolerate
-  duplicate patches. The Soup-topic receiver (`SoupRealtimeConsumerService::run`)
-  instead returns after five failed receives for its supervisor to restart.
-- Property definition/option lifecycle events are intentionally ignored; they
-  don't identify every affected entity.
-- Channel threads use their containing channel as the access source.
-- Archive imports publish the channel for its current uncached roster through
-  the same recipient-targeted Soup stream.
-- Recipients come from current access when the event is processed, so an
-  entity hard-deleted before then reaches no one by lookup. `channel.deleted`
-  names the members it had (`participant_user_ids`), and its `Deleted` patch
-  goes to them as well (`SoupRealtimePatch::with_named_recipients`); events
-  from before that field reach only current accessors.
-- The audience lookup answers channels from entity access's roster cache,
-  up to ten seconds old, so a membership event is not routed by it alone.
-  `channel.participant_added` names the added users as recipients.
-  `channel.participant_removed` updates the channel for its remaining members
-  and sends the removed members their own patch
-  (`SoupRealtimePatch::only_for_former_members`): `Updated` for a team or
-  public channel, which they can still open unjoined, `Deleted` for a private
-  channel or DM. That patch has the channel's roster read now, uncached
-  (`UserAccessExpander::current_channel_members`), once per channel in a
-  batch, and the members' update uses the same read: a removed member added
-  back before the event is consumed gets only the members' update. Channel
-  side effects publish from separate tasks, so a re-add can be published
-  before the removal it follows; the removal's roster read still sees the
-  rejoin. Every channel settings patch raises `channel.updated`, so conversions and
-  auto-join changes reach members too, and so does a change of the bots in a
-  channel that `crates/bots` makes (it raises one with the name unchanged).
-  An agent DM's membership repair (`crates/channels` `ensure_agent_dm`)
-  raises nothing: no writer marks a direct agent DM row left except deleting
-  its bot, after which the DM cannot be reopened.
-- Agent sessions have no source event here: their patches come from channel
-  references, linked pull requests, and the harness publishing through
-  `outbound/agent_sessions.rs`' `SoupWorkRegistrationSignal` for registered work.
-- Every `macro.time_entries` event refreshes its task's document row, which
-  carries the new Time logged property; the event itself is not a property
-  event, so this is the only way a total reaches other viewers live.
-- Call starts, archives, record edits and imports patch the
-  viewer's current row. Attendance patches go only to the viewer whose
-  attendance changed. Edits revisit prior viewers when a grant may have
-  changed, and deletion goes to prior viewers because current grants are gone.
-  Summary and recording-ready events leave list membership alone. Unmaintained
-  call lists still reconcile when a call patch arrives.
-
-## Related
-
-- `README.md` (same content as above, kept for non-agent readers)
+- Patches publish in batches of up to 500 (`NOTIFY_BATCH_SIZE`), retried as a
+  unit. An event's offset commits when every batch is published or one fails
+  five times (the rest is logged and dropped); shutdown mid-event redelivers,
+  so consumers must tolerate duplicate patches.
+- Recipients come from current access, so a hard-deleted entity reaches no one
+  by lookup. Events that remove access name the users who lost it
+  (`participant_user_ids`, `lost_access`), patched through
+  `SoupRealtimePatch::with_named_recipients` / `only_for_former_accessors`.
+- The audience lookup answers channels from a roster cache up to 10 s old, so
+  membership events read the roster uncached
+  (`UserAccessExpander::current_accessors`).
+- A removed channel member gets `Updated` for team or public channels and
+  `Deleted` for private channels and DMs.
+- Property definition and option lifecycle events are ignored: they don't name
+  every affected entity. Channel threads use their channel as access source.
+- Only `agent_session.opened` and `.deleted` patch sessions here; list-field
+  changes come from the harness through `SessionListRealtime` and
+  `SoupSessionListSignal`.
+- Every `macro.time_entries` event refreshes its task's document row: the only
+  way a Time logged total reaches other viewers live.
+- Call attendance patches go only to the viewer whose attendance changed; call
+  deletion goes to prior viewers because current grants are gone.

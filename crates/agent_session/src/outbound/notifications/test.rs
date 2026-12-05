@@ -9,8 +9,8 @@ async fn outbox_is_transactional_deduplicated_and_cascades(pool: PgPool) {
     let store = PgNotificationStore(pool.clone());
     let pending = PendingNotification::new(ProduceNotification {
         session_id: session,
-        subject_id: "connection".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "connection".into(),
             app: "Calendar".into(),
         },
         dedupe_key: None,
@@ -58,8 +58,8 @@ async fn quiet_events_coalesce_and_expired_leases_keep_their_action_identity(poo
             .enqueue(
                 PendingNotification::new(ProduceNotification {
                     session_id: session,
-                    subject_id: subject.into(),
                     event: NotificationEvent::AppConnected {
+                        app_slug: subject.into(),
                         app: "Calendar".into(),
                     },
                     dedupe_key: None,
@@ -82,8 +82,8 @@ async fn quiet_events_coalesce_and_expired_leases_keep_their_action_identity(poo
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: session,
-                subject_id: "new".into(),
                 event: NotificationEvent::AppConnected {
+                    app_slug: "new".into(),
                     app: "Calendar".into(),
                 },
                 dedupe_key: None,
@@ -128,8 +128,8 @@ async fn waking_turn_leaves_quiet_events_for_a_real_prompt(pool: PgPool) {
             .enqueue(
                 PendingNotification::new(ProduceNotification {
                     session_id: session,
-                    subject_id: subject.into(),
                     event: NotificationEvent::AppConnected {
+                        app_slug: subject.into(),
                         app: "Calendar".into(),
                     },
                     dedupe_key: None,
@@ -142,7 +142,7 @@ async fn waking_turn_leaves_quiet_events_for_a_real_prompt(pool: PgPool) {
     }
     let waking = store.claim(session, false).await.unwrap().unwrap();
     assert_eq!(waking.notifications.len(), 1);
-    assert_eq!(waking.notifications[0].subject_id, "wake");
+    assert_eq!(waking.notifications[0].event.subject_id(), "wake");
     store
         .complete(waking.lease_id, NotificationOutcome::Delivered)
         .await
@@ -150,7 +150,7 @@ async fn waking_turn_leaves_quiet_events_for_a_real_prompt(pool: PgPool) {
     assert!(store.claim(session, false).await.unwrap().is_none());
     let quiet = store.claim(session, true).await.unwrap().unwrap();
     assert_eq!(quiet.notifications.len(), 1);
-    assert_eq!(quiet.notifications[0].subject_id, "quiet");
+    assert_eq!(quiet.notifications[0].event.subject_id(), "quiet");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -186,10 +186,9 @@ async fn legacy_review_writes_during_rollout_enter_the_typed_outbox_once(pool: P
     let batch = store.claim(session, false).await.unwrap().unwrap();
     assert_eq!(batch.action_id.as_uuid(), action);
     assert_eq!(batch.notifications.len(), 1);
-    assert_eq!(batch.notifications[0].subject_id, review.to_string());
     assert!(matches!(
         batch.notifications[0].event,
-        NotificationEvent::ReviewSettled(_)
+        NotificationEvent::ReviewSettled { review: settled, .. } if settled == review
     ));
     assert_eq!(
         read_prompter(&pool, session).await,
@@ -254,8 +253,8 @@ async fn prior_actions_reconcile_before_fresh_inputs_and_interrupted_quiet_event
     let pending = |subject: &str, wake| {
         PendingNotification::new(ProduceNotification {
             session_id: session,
-            subject_id: subject.into(),
             event: NotificationEvent::AppConnected {
+                app_slug: subject.into(),
                 app: "Calendar".into(),
             },
             dedupe_key: None,
@@ -272,7 +271,7 @@ async fn prior_actions_reconcile_before_fresh_inputs_and_interrupted_quiet_event
         .unwrap();
     let recovered = store.claim(session, true).await.unwrap().unwrap();
     assert_eq!(recovered.action_id, first.action_id);
-    assert_eq!(recovered.notifications[0].subject_id, "wake");
+    assert_eq!(recovered.notifications[0].event.subject_id(), "wake");
     store
         .complete(recovered.lease_id, NotificationOutcome::Delivered)
         .await
@@ -285,7 +284,7 @@ async fn prior_actions_reconcile_before_fresh_inputs_and_interrupted_quiet_event
     assert!(!recovered.wake);
     store.defer_until_prompt(recovered.lease_id).await.unwrap();
     let waking = store.claim(session, false).await.unwrap().unwrap();
-    assert_eq!(waking.notifications[0].subject_id, "later wake");
+    assert_eq!(waking.notifications[0].event.subject_id(), "later wake");
     store
         .complete(waking.lease_id, NotificationOutcome::Delivered)
         .await
@@ -304,8 +303,8 @@ async fn discovery_pages_advance_while_previous_sessions_remain_eligible(pool: P
     for value in 1..=101 {
         let pending = PendingNotification::new(ProduceNotification {
             session_id: AgentSessionId::new_from_uuid(Uuid::from_u128(value)),
-            subject_id: "connection".into(),
             event: NotificationEvent::AppConnected {
+                app_slug: "connection".into(),
                 app: "Calendar".into(),
             },
             dedupe_key: None,
@@ -342,8 +341,8 @@ async fn unreadable_fresh_events_wait_without_blocking_or_sharing_a_delivered_ac
             .enqueue(
                 PendingNotification::new(ProduceNotification {
                     session_id: session,
-                    subject_id: subject.into(),
                     event: NotificationEvent::AppConnected {
+                        app_slug: subject.into(),
                         app: "Calendar".into(),
                     },
                     dedupe_key: None,
@@ -368,7 +367,7 @@ async fn unreadable_fresh_events_wait_without_blocking_or_sharing_a_delivered_ac
     .unwrap();
     let first = store.claim(session, false).await.unwrap().unwrap();
     assert_eq!(first.notifications.len(), 1);
-    assert_eq!(first.notifications[0].subject_id, "valid");
+    assert_eq!(first.notifications[0].event.subject_id(), "valid");
     store
         .complete(first.lease_id, NotificationOutcome::Delivered)
         .await
@@ -399,8 +398,8 @@ async fn unreadable_bound_events_keep_the_entire_original_action_for_a_compatibl
             .enqueue(
                 PendingNotification::new(ProduceNotification {
                     session_id: session,
-                    subject_id: subject.into(),
                     event: NotificationEvent::AppConnected {
+                        app_slug: subject.into(),
                         app: "Calendar".into(),
                     },
                     dedupe_key: None,
@@ -481,13 +480,17 @@ async fn stored_settlements_read_back_as_the_kind_they_were_written(pool: PgPool
         via: DecisionVia::Card,
         items: Vec::new(),
     });
-    for (subject, settlement) in [("import", &import), ("email", &actions)] {
+    let import_review = Uuid::from_u128(0x019a0000_0000_7000_8000_000000000001);
+    let actions_review = Uuid::from_u128(0x019a0000_0000_7000_8000_000000000002);
+    for (review, settlement) in [(import_review, &import), (actions_review, &actions)] {
         store
             .enqueue(
                 PendingNotification::new(ProduceNotification {
                     session_id: session,
-                    subject_id: subject.into(),
-                    event: NotificationEvent::ReviewSettled(settlement.clone()),
+                    event: NotificationEvent::ReviewSettled {
+                        review,
+                        settlement: settlement.clone(),
+                    },
                     dedupe_key: None,
                     wake: true,
                 })
@@ -507,8 +510,14 @@ async fn stored_settlements_read_back_as_the_kind_they_were_written(pool: PgPool
     assert_eq!(
         read,
         [
-            NotificationEvent::ReviewSettled(import),
-            NotificationEvent::ReviewSettled(actions)
+            NotificationEvent::ReviewSettled {
+                review: import_review,
+                settlement: import,
+            },
+            NotificationEvent::ReviewSettled {
+                review: actions_review,
+                settlement: actions,
+            }
         ]
     );
 }

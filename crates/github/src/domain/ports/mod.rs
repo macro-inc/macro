@@ -12,7 +12,7 @@ mod sync;
 #[cfg(feature = "installation_claims")]
 pub use installation_claims::GithubInstallationClaims;
 #[cfg(feature = "link")]
-pub use link::{Auth, GithubLinkService, GithubOauth, GithubRepo};
+pub use link::{Auth, GithubAutoMergeOperation, GithubLinkService, GithubOauth, GithubRepo};
 #[cfg(all(test, feature = "sync"))]
 pub use sync::MockGithubSyncRepo;
 #[cfg(feature = "sync")]

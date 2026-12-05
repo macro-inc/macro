@@ -362,6 +362,7 @@ export function createFakeOnboarding(
             { name: `${invite.invitedBy}'s team`, ownerId: FAKE_INVITER_ID },
           ];
       });
+      return true;
     },
     copyTeamInviteLink: async () => {
       call('copyTeamInviteLink');
@@ -409,6 +410,7 @@ export function createFakeOnboarding(
       });
       return { t: 'completed' };
     },
+    defaultPage: () => '/home',
     routineSuggestionsEnabled: () => world.routineSuggestionsEnabled,
     suggestionGenerationEnabled: () =>
       world.routineSuggestionsEnabled || world.suggestionsEnabled,

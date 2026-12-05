@@ -18,6 +18,8 @@ import {
   createPlatformFetch,
   initializePlatformFetch,
   installPlatformFetch,
+  NATIVE_HTTP_MAX_BODY_BYTES,
+  NativeRequestTooLargeError,
   platformFetch,
   webviewFetch,
 } from './platformFetch';
@@ -324,4 +326,34 @@ it('keeps a cancelled native request out of network errors', async () => {
   await expect(
     platformFetch('https://sync.example/', { signal: controller.signal })
   ).rejects.toBe('Request canceled');
+});
+
+it('refuses a body too large for the native transport instead of sending it', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  // A sparse Blob: its size is known without allocating the bytes.
+  const body = new Blob([new ArrayBuffer(NATIVE_HTTP_MAX_BODY_BYTES + 1)]);
+
+  await expect(
+    transport('https://storage.example/put', { method: 'PUT', body })
+  ).rejects.toBeInstanceOf(NativeRequestTooLargeError);
+  expect(nativeFetch).not.toHaveBeenCalled();
+});
+
+it('sends a body at the native transport limit', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  const body = new Uint8Array(NATIVE_HTTP_MAX_BODY_BYTES);
+
+  await transport('https://storage.example/put', { method: 'PUT', body });
+  expect(nativeFetch).toHaveBeenCalledOnce();
+});
+
+it('counts a string body in UTF-8 bytes', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  // Three UTF-8 bytes per character: over the limit, though its length isn't.
+  const body = '€'.repeat(Math.floor(NATIVE_HTTP_MAX_BODY_BYTES / 3) + 1);
+
+  await expect(
+    transport('https://storage.example/put', { method: 'PUT', body })
+  ).rejects.toBeInstanceOf(NativeRequestTooLargeError);
+  expect(nativeFetch).not.toHaveBeenCalled();
 });

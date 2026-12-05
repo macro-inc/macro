@@ -6,6 +6,10 @@ import type { ActiveCallsResponse } from '@service-storage/generated/schemas/act
 import type { ActiveMeeting as ApiActiveMeeting } from '@service-storage/generated/schemas/activeMeeting';
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
+import type { CallRecordingPart } from '@service-storage/generated/schemas/callRecordingPart';
+import type { CallRecordingResumed } from '@service-storage/generated/schemas/callRecordingResumed';
+import type { CallRecordingSettings } from '@service-storage/generated/schemas/callRecordingSettings';
+import type { CallRecordingStopped } from '@service-storage/generated/schemas/callRecordingStopped';
 import type { CallTokenResponse as ApiCallTokenResponse } from '@service-storage/generated/schemas/callTokenResponse';
 import type { CreateMeetingRequest } from '@service-storage/generated/schemas/createMeetingRequest';
 import type { GuestChatMessage } from '@service-storage/generated/schemas/guestChatMessage';
@@ -19,11 +23,16 @@ import type { LeaveCallResponse } from '@service-storage/generated/schemas/leave
 import type { Meeting as ApiMeeting } from '@service-storage/generated/schemas/meeting';
 import type { MeetingPreparation } from '@service-storage/generated/schemas/meetingPreparation';
 import type { ReactionInput } from '@service-storage/generated/schemas/reactionInput';
+import type { SharePermissionV2 } from '@service-storage/generated/schemas/sharePermissionV2';
 import type { UpdateMeetingRequest } from '@service-storage/generated/schemas/updateMeetingRequest';
 import type { Message } from '@service-storage/messages';
 
 export type {
   CallRecord,
+  CallRecordingPart,
+  CallRecordingResumed,
+  CallRecordingSettings,
+  CallRecordingStopped,
   CreateMeetingRequest,
   GuestChatMessage,
   GuestChatPage,
@@ -98,26 +107,6 @@ export const callServiceClient = {
   ) {
     return safeFetch<Message>(
       `${host}/call/guest-chat/${encodeURIComponent(callId)}/messages/${encodeURIComponent(messageId)}/reactions`,
-      {
-        method: 'POST',
-        credentials: 'omit',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify(input),
-      }
-    );
-  },
-  getGuestChat(callId: string, token: string) {
-    return safeFetch<GuestChatPage>(
-      `${host}/call/guest-chat/${encodeURIComponent(callId)}`,
-      {
-        credentials: 'omit',
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-  },
-  postGuestChat(callId: string, token: string, input: GuestChatPost) {
-    return safeFetch<GuestChatMessage>(
-      `${host}/call/guest-chat/${encodeURIComponent(callId)}`,
       {
         method: 'POST',
         credentials: 'omit',
@@ -323,6 +312,58 @@ export const callServiceClient = {
         method: 'GET',
       })
     ).map((response) => response.calls ?? []);
+  },
+
+  /** The signed-in person's recording choices for the calls they own. */
+  async getRecordingSettings(signal?: AbortSignal) {
+    return await fetchWithToken<CallRecordingSettings>(
+      `${host}/call/settings`,
+      {
+        method: 'GET',
+        signal,
+      }
+    );
+  },
+
+  /** Save recording choices for calls the person starts from now on. */
+  async setRecordingSettings(settings: CallRecordingSettings) {
+    return await fetchWithToken<CallRecordingSettings>(
+      `${host}/call/settings`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(settings),
+      }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/stop`: the call's owner stops recording
+   * and transcribing the rest of a live call. What was recorded is kept.
+   */
+  async stopCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingStopped>(
+      `${host}/call/record/${callId}/recording/stop`,
+      { method: 'POST' }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/resume`: the call's owner resumes the
+   * live call's stopped recording and transcription from now on.
+   */
+  async resumeCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingResumed>(
+      `${host}/call/record/${callId}/recording/resume`,
+      { method: 'POST' }
+    );
+  },
+
+  /** The owner's saved channel grants and link policy, without the transcript. */
+  getCallSharePermissions(callId: string) {
+    return fetchWithToken<SharePermissionV2>(
+      `${host}/call/record/${encodeURIComponent(callId)}/permissions`,
+      { method: 'GET' }
+    );
   },
 
   async getCallRecord(callId: string) {

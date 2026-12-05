@@ -6,10 +6,8 @@ import { throwOnErr } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
-import {
-  type AgentActivityPage,
-  EntityType,
-} from '@service-agent-harness/generated/schemas';
+import type { AgentActivityPage } from '@service-agent-harness/generated/schemas/agentActivityPage';
+import { EntityType } from '@service-agent-harness/generated/schemas/entityType';
 import { AgentSessionActivityAppendedDocument } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlSoupClient,

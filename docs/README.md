@@ -22,8 +22,13 @@ Email: [frontend architecture](architecture/email.md) and
 
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
+Macro computers: [architecture](architecture/macro-computers.md), the
+[setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the
-[Firecracker rollout](runbooks/firecracker-computers-rollout.md), and the
+[teammate Home Manager](architecture/teammate-home-manager.md), the
+[Firecracker rollout](runbooks/firecracker-computers-rollout.md), and
+[agent teammates on production](runbooks/agent-teammates-prod.md) with its
+[launch checklist](runbooks/teammates-prod-launch.md).
 
 Contacts: [disk-backed directory implementation plan](design/disk-backed-contacts.md),
 [approved name-focused search design](design/contact-name-search-proposal.md) (implementation in progress).
@@ -41,6 +46,8 @@ Bots: [building a bot](guides/bots.md) (set one up in the app, then search and
 post from the TypeScript SDK).
 
 Agent session activity: [correlation and visibility](architecture/agent-activity-correlation.md).
+
+Agent teammates control plane: [one typed admin endpoint and reconcilers](design/teammates-control-plane.md) (proposed).
 
 Agent screens: [watch and take over an agent teammate's desktop](design/agent-screen.md).
 

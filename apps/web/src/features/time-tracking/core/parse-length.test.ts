@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatLength } from './format-length';
 import { MAX_ENTRY_MINUTES, parseLength } from './parse-length';
 
 describe('parseLength', () => {
@@ -55,5 +56,19 @@ describe('parseLength', () => {
     });
     expect(parseLength('25h')).toEqual({ kind: 'too-long', minutes: 1500 });
     expect(parseLength('24:01')).toEqual({ kind: 'too-long', minutes: 1441 });
+  });
+});
+
+describe('formatLength', () => {
+  it.each([
+    [45, '45m'],
+    [60, '1h'],
+    [120, '2h'],
+    [90, '1h 30m'],
+    [275, '4h 35m'],
+    [1440, '24h'],
+    [0, '0m'],
+  ])('reads %i minutes as %s', (minutes, expected) => {
+    expect(formatLength(minutes)).toBe(expected);
   });
 });

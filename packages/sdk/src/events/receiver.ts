@@ -5,9 +5,11 @@ import type {
 } from '../../generated/storage/types.gen';
 import { MacroError } from '../utils';
 import type { MacroClient } from '../utils/client';
+import { hydrateAgentMailEvent } from './hydrate/agentMail';
 import { hydrateAgentSessionEvent } from './hydrate/agentSession';
 import { hydrateCallEvent } from './hydrate/call';
 import { hydrateChannelEvent } from './hydrate/channel';
+import { hydrateCredentialChangedEvent } from './hydrate/credential';
 import { hydrateDocumentEvent } from './hydrate/document';
 import { hydrateMessageEvent } from './hydrate/message';
 import { hydrateUserEvent } from './hydrate/user';
@@ -85,7 +87,11 @@ const safely =
     }
   };
 
-/** Attach the entity handles defined for each webhook event. */
+/**
+ * Attach the entity handles defined for each webhook event. Of the vault's
+ * events only `passwords.credential.changed` is delivered: the one an agent's
+ * runtime acts on, sent only to that agent.
+ */
 function hydrate(
   client: MacroClient,
   event: MacroEvent,
@@ -106,10 +112,16 @@ function hydrate(
     .with({ event_type: P.string.startsWith('user.') }, (userEvent) =>
       hydrateUserEvent(client, userEvent),
     )
+    .with({ event_type: 'passwords.credential.changed' }, (credentialEvent) =>
+      hydrateCredentialChangedEvent(client, credentialEvent),
+    )
     .with(
       { event_type: P.string.startsWith('agent_session.') },
       (agentSessionEvent) =>
         hydrateAgentSessionEvent(client, agentSessionEvent),
+    )
+    .with({ event_type: P.string.startsWith('mail.') }, (agentMailEvent) =>
+      hydrateAgentMailEvent(client, agentMailEvent),
     )
     .otherwise(() => undefined);
 }
@@ -363,8 +375,13 @@ export class MacroEvents {
     const handlers = this.handlers.get(typed.event_type);
     if (!handlers || handlers.size === 0) return;
 
-    const payload = hydrate(this.client, typed);
-    if (!payload) return;
+    const hydrated = hydrate(this.client, typed);
+    if (!hydrated) return;
+    // The stream sends the publisher's trace beside the envelope.
+    const payload =
+      'traceparent' in event && typeof event.traceparent === 'string'
+        ? { ...hydrated, traceparent: event.traceparent }
+        : hydrated;
     await Promise.all([...handlers].map((handler) => handler(payload)));
   }
 }

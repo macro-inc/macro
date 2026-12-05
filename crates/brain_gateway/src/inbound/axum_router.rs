@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use ai_usage::financial::RunId;
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -18,7 +19,7 @@ use tracing::{Instrument, Span, field::Empty};
 
 use crate::domain::models::Provider;
 use crate::domain::ports::{BrainCallers, ProviderWire, ScreenNotices};
-use crate::domain::rejection::{Rejection, RejectionKind};
+use crate::domain::rejection::{REFUSAL_HEADER, Rejection, RejectionKind};
 use crate::domain::request::Target;
 use crate::domain::service::{BrainAnswer, BrainGateway, BrainRequest};
 
@@ -32,6 +33,11 @@ pub const MAIN_LOOP_HEADER: &str = "x-macro-agent-loop";
 /// usage journal's run.
 pub const INVOCATION_HEADER: &str = "x-macro-invocation";
 const MAIN_LOOP: &str = "main";
+/// What a call whose wake header names no wake is told.
+const BAD_WAKE: &str =
+    "x-macro-agent-session-id names no wake: send a UUIDv7 from the last day, or no header";
+/// What a call whose invocation header is not a run id is told.
+const BAD_INVOCATION: &str = "x-macro-invocation is not a non-nil UUID: send one, or no header";
 /// The largest request body taken.
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 
@@ -52,6 +58,7 @@ macro_rules! brain_span {
             gen_ai.usage.cache_read.input_tokens = Empty,
             gen_ai.usage.cache_creation.input_tokens = Empty,
             brain.invocation = Empty,
+            agent.wake.id = Empty,
             brain.stream = Empty,
             brain.notices = Empty,
             brain.outcome = Empty,
@@ -176,9 +183,24 @@ where
         let body = to_bytes(body, MAX_REQUEST_BYTES)
             .await
             .map_err(|_| Rejection::invalid("request body is unreadable or too large"))?;
-        let invocation = invocation(&parts.headers);
+        let wake = agent_wake::WakeId::from_header(
+            parts
+                .headers
+                .get(agent_wake::WAKE_HEADER)
+                .map(HeaderValue::as_bytes),
+            chrono::Utc::now(),
+        )
+        .map_err(|_| Rejection::invalid(BAD_WAKE))?;
+        if let Some(wake) = wake {
+            span.record("agent.wake.id", tracing::field::display(wake));
+        }
+        let invocation =
+            invocation(&parts.headers).map_err(|()| Rejection::invalid(BAD_INVOCATION))?;
         if let Some(invocation) = invocation {
-            span.record("brain.invocation", tracing::field::display(invocation));
+            span.record(
+                "brain.invocation",
+                tracing::field::display(invocation.as_uuid()),
+            );
         }
         let request = BrainRequest {
             target,
@@ -188,6 +210,7 @@ where
                 .map(|bearer| bearer.token().to_owned()),
             main_loop: main_loop(&parts.headers),
             invocation,
+            wake,
             body,
         };
         gateway.call(request, &span).await
@@ -217,11 +240,19 @@ fn main_loop(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value.trim().eq_ignore_ascii_case(MAIN_LOOP))
 }
 
-fn invocation(headers: &HeaderMap) -> Option<uuid::Uuid> {
-    headers
-        .get(INVOCATION_HEADER)
-        .and_then(|value| value.to_str().ok())
+/// The run an `x-macro-invocation` header names: none without the header, an
+/// error for one that is not a run id, so a malformed id never splits a
+/// brain's usage across fresh runs.
+fn invocation(headers: &HeaderMap) -> Result<Option<RunId>, ()> {
+    let Some(value) = headers.get(INVOCATION_HEADER) else {
+        return Ok(None);
+    };
+    let id = value
+        .to_str()
+        .ok()
         .and_then(|value| uuid::Uuid::parse_str(value.trim()).ok())
+        .ok_or(())?;
+    RunId::try_from(id).map(Some).map_err(|_| ())
 }
 
 fn passed_on(answer: BrainAnswer) -> Response {
@@ -269,13 +300,19 @@ fn refusal(provider: Provider, rejection: Rejection) -> Response {
             HeaderValue::from(retry_after.as_secs()),
         );
     }
+    if let Some(code) = rejection.kind.refusal_code() {
+        response.headers_mut().insert(
+            header::HeaderName::from_static(REFUSAL_HEADER),
+            HeaderValue::from_static(code.as_str()),
+        );
+    }
     response
 }
 
 fn openai_error_type(kind: RejectionKind) -> &'static str {
     match kind {
         RejectionKind::Unauthenticated => "authentication_error",
-        RejectionKind::Forbidden => "permission_error",
+        RejectionKind::Forbidden | RejectionKind::OutOfAiCredits => "permission_error",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "invalid_request_error",
         RejectionKind::UnsupportedEndpoint => "not_found_error",
         RejectionKind::AgentHeld
@@ -289,7 +326,7 @@ fn openai_error_type(kind: RejectionKind) -> &'static str {
 fn google_status(kind: RejectionKind) -> &'static str {
     match kind {
         RejectionKind::Unauthenticated => "UNAUTHENTICATED",
-        RejectionKind::Forbidden => "PERMISSION_DENIED",
+        RejectionKind::Forbidden | RejectionKind::OutOfAiCredits => "PERMISSION_DENIED",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "INVALID_ARGUMENT",
         RejectionKind::UnsupportedEndpoint => "NOT_FOUND",
         RejectionKind::AgentHeld

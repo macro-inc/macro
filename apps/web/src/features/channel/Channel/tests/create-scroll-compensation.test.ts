@@ -1,11 +1,7 @@
+import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createScrollCompensation } from '../create-scroll-compensation';
-
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => {
-  vi.useRealTimers();
-  document.body.replaceChildren();
-});
+import { createScrollLifecycle } from '../create-scroll-lifecycle';
 
 function setup() {
   const element = document.createElement('div');
@@ -32,6 +28,12 @@ function setup() {
 }
 
 describe('gesture scroll compensation', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
   it('preserves native motion that has not reached the offset observer yet', () => {
     const f = setup();
     f.compensation.observeOffset(1000, false);
@@ -285,4 +287,31 @@ describe('gesture scroll compensation', () => {
     vi.advanceTimersByTime(150);
     expect(f.writeOffset).toHaveBeenCalledExactlyOnceWith(1200);
   });
+});
+
+describe('initial scroll lifecycle', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['navigate', 'user-scroll', 'dispose'] as const)(
+    '%s permanently cancels a pending element fallback',
+    (event) => {
+      vi.useFakeTimers();
+      createRoot((dispose) => {
+        const positionFallback = vi.fn();
+        const lifecycle = createScrollLifecycle({
+          hasLayout: () => true,
+          waitForElement: true,
+          positionInitial: vi.fn(),
+          positionFallback,
+          onReady: vi.fn(),
+        });
+        lifecycle.send('layout');
+        lifecycle.send(event);
+        vi.advanceTimersByTime(2000);
+        lifecycle.send('layout');
+        expect(positionFallback).not.toHaveBeenCalled();
+        dispose();
+      });
+    }
+  );
 });

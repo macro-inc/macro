@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_runtime_update\n            SET settle_failures = settle_failures + 1,\n                lease_until = now() + interval '1 minute',\n                outcome = CASE WHEN settle_failures >= 2 THEN 'needs_operator' END,\n                finished_at = CASE WHEN settle_failures >= 2 THEN now() END,\n                source_url = CASE WHEN settle_failures < 2 THEN source_url END\n            WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL\n              AND deadline_at <= now()\n            RETURNING (outcome = 'needs_operator') AS terminal\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "terminal",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2f6c7b05f418d929bb3be98de2bddf923cdb1fc57e141400deb3d9c503ea3fff"
+}

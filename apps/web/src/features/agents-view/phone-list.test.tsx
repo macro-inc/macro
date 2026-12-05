@@ -91,6 +91,7 @@ afterEach(() => {
 
 function Harness(props: {
   archived?: boolean;
+  invitesTeammates?: boolean;
   loading?: boolean;
   hasNextPage?: boolean;
   rows?: AgentConversationEntity[];
@@ -123,7 +124,7 @@ function Harness(props: {
       onRetry={() => {}}
       onOpenConversation={() => {}}
       onSelectAgent={() => {}}
-      onCreateAgent={() => {}}
+      onCreateAgent={props.invitesTeammates ? undefined : () => {}}
       onFocusComposer={props.focus ?? (() => {})}
       actions={{
         openPullRequest: () => {},
@@ -184,6 +185,11 @@ describe('phone Agents list', () => {
       );
     }
   );
+  it('leaves inviting to the teammates section: no New agent bubble beside it', () => {
+    render(() => <Harness invitesTeammates />);
+    expect(screen.queryByRole('button', { name: 'New agent' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Agents' })).toBeNull();
+  });
   it('shows the conversation empty panel after the bubbles and in-flow heading, and focuses the existing composer', () => {
     const focus = vi.fn();
     render(() => <Harness focus={focus} />);

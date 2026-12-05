@@ -4,7 +4,8 @@ import { accessRequestKeys } from '@queries/access-requests/keys';
 import {
   accessRequestsClient,
   invalidateAccessRequests,
-  refreshSharedAccess,
+  refreshAccessRequests,
+  refreshGrantedAccess,
   useAccessRequestState,
 } from '@queries/access-requests/requests';
 import { useMutation, useQuery } from '@tanstack/solid-query';
@@ -92,7 +93,13 @@ export function createSharingSource(
         );
     },
     onSuccess: (_result, change) => {
-      refreshSharedAccess(change.target);
+      // A request, withdrawal or refusal changes only the request state.
+      if (
+        change.kind === 'grant' ||
+        (change.kind === 'resolve' && change.level != null)
+      )
+        refreshGrantedAccess(change.target);
+      else refreshAccessRequests(change.target);
       const current = entity();
       if (
         current?.entityType === change.target.entityType &&

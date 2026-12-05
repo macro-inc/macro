@@ -2,21 +2,84 @@ import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
-import { queryOptions, useQuery } from '@tanstack/solid-query';
+import { storageServiceClient } from '@service-storage/client';
+import {
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { PipelinesSource } from '../context/pipelines';
 import type { Pipeline } from '../core/pipeline';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
 
+type PipelineListDependencies = {
+  storage: Pick<CrmQueryDependencies['storage'], 'listCrmPipelines'>;
+};
+
 function pipelinesQueryOptions(
-  deps: CrmQueryDependencies,
+  deps: PipelineListDependencies,
   teamId: string | undefined
 ) {
   return queryOptions({
     queryKey: crmKeys.pipelines(teamId).queryKey,
     queryFn: () => throwOnErr(() => deps.storage.listCrmPipelines()),
     enabled: !!teamId,
+  });
+}
+
+/**
+ * The same list, read again whenever the app regains focus or the network:
+ * nothing tells this client a pipeline was shared with or unshared from the
+ * viewer. A change of CRM access refetches every active query as well.
+ */
+function watchedPipelinesQueryOptions(
+  deps: PipelineListDependencies,
+  teamId: string | undefined
+) {
+  return queryOptions({
+    ...pipelinesQueryOptions(deps, teamId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Whether the viewer holds a grant on any of the team's pipelines; read only while a team is given. */
+export function useHasPipelines(
+  teamId: Accessor<string | undefined>
+): Accessor<boolean> {
+  return createHasPipelines(
+    { storage: storageServiceClient, client: useQueryClient() },
+    teamId
+  );
+}
+
+export function createHasPipelines(
+  deps: PipelineListDependencies & Pick<CrmQueryDependencies, 'client'>,
+  teamId: Accessor<string | undefined>
+): Accessor<boolean> {
+  const query = useQuery(
+    () => watchedPipelinesQueryOptions(deps, teamId()),
+    () => deps.client
+  );
+  return () => queryReadyGate(query) && query.data.length > 0;
+}
+
+/**
+ * Writes a local change to a cached pipeline list. It keeps the read time of
+ * the list it changes, so `readAt` moves only when the server is read; a list
+ * the server has not returned yet keeps none.
+ */
+export function patchPipelineList(
+  client: QueryClient,
+  queryKey: QueryKey,
+  change: (before: Pipeline[] | undefined) => Pipeline[] | undefined
+) {
+  client.setQueryData<Pipeline[]>(queryKey, change, {
+    updatedAt: client.getQueryState(queryKey)?.dataUpdatedAt ?? 0,
   });
 }
 
@@ -43,7 +106,8 @@ export function createPipelinesSource(
     }
   }
   function update(id: string, change?: Partial<Pipeline>) {
-    deps.client.setQueryData<Pipeline[]>(
+    patchPipelineList(
+      deps.client,
       crmKeys.pipelines(teamId()).queryKey,
       (before) =>
         before?.flatMap((pipeline) =>
@@ -59,6 +123,10 @@ export function createPipelinesSource(
     pipelines: () => (queryReadyGate(query) ? query.data : []),
     loading: () => query.isLoading,
     error: () => query.isError,
+    readAt: () =>
+      queryReadyGate(query) && query.dataUpdatedAt > 0
+        ? query.dataUpdatedAt
+        : undefined,
     refresh,
     create: async (input) => {
       const canCache = captureQueryAuthorization();
@@ -66,9 +134,10 @@ export function createPipelinesSource(
         deps.storage.createCrmPipeline(input)
       );
       if (canCache()) {
-        deps.client.setQueryData(
+        patchPipelineList(
+          deps.client,
           crmKeys.pipelines(pipeline.teamId).queryKey,
-          (old: (typeof pipeline)[] | undefined) => [...(old ?? []), pipeline]
+          (old) => [...(old ?? []), pipeline]
         );
       }
       fireAndForget(refreshAfterSave(), 'crm');

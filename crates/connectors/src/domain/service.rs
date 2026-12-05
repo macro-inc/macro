@@ -5,9 +5,10 @@
 
 use crate::domain::catalog::{ConnectSupport, Overlays};
 use crate::domain::models::{
-    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
-    Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted,
-    Result, ServerUrl, Sought, Status, Surfaces, Upstream, UserMcpTools,
+    AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
+    ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError,
+    McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
+    UserMcpTools,
 };
 use crate::domain::ports::{
     MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source, SourceConnection,
@@ -76,6 +77,19 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
         connection: &ApiHandle,
         request: ApiRequest,
     ) -> impl Future<Output = Result<ApiResponse>> + Send;
+
+    /// Call the app's API through a connection and keep the answer's body
+    /// byte for byte: file downloads and binary exports, which
+    /// [`call`](Self::call) would decode as text. No more than `limit` bytes
+    /// of the body are read; a longer one is
+    /// [`over_limit`](ApiBytesResponse::over_limit). A connection whose
+    /// source cannot carry raw bodies fails.
+    fn call_bytes(
+        &self,
+        connection: &ApiHandle,
+        request: ApiRequest,
+        limit: u64,
+    ) -> impl Future<Output = Result<ApiBytesResponse>> + Send;
 }
 
 /// Listing, connecting and changing a user's connections.
@@ -94,6 +108,7 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> impl Future<Output = Result<ConnectStep>> + Send;
 
     /// Record the connection the user just finished making to an app.
@@ -487,7 +502,12 @@ impl Connectors {
         app: &ConnectorId,
         outage: SourceOutage<'_>,
     ) -> Result<Option<ApiHandle>> {
-        let snapshot = self.snapshot(user, outage).await?;
+        // Only the sources that can count for `app`: a background sync asks
+        // this for every holder of its app, and the GitHub link (one call to
+        // the authentication service per user) never counts for another app.
+        let snapshot = self
+            .snapshot_of(user, Some(Sought::App(app)), outage)
+            .await?;
 
         Ok(snapshot
             .resolve(user)
@@ -533,7 +553,9 @@ impl Connectors {
                 );
                 let surfaces = match counted {
                     SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true).naming_account(true),
+                    SourceKind::Pipedream => Surfaces::new(true, true)
+                        .naming_account(true)
+                        .downloading(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
                 };
                 listed.insert(
@@ -695,6 +717,22 @@ impl ApiConnectionsService for Connectors {
             .await
             .map_err(refusal_error)
     }
+
+    #[tracing::instrument(name = "connectors.api_call_bytes", skip_all, err, fields(app = %connection.app(), bytes = tracing::field::Empty))]
+    async fn call_bytes(
+        &self,
+        connection: &ApiHandle,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse> {
+        let response = connection
+            .connection()
+            .call_bytes(request, limit)
+            .await
+            .map_err(refusal_error)?;
+        tracing::Span::current().record("bytes", response.body.len());
+        Ok(response)
+    }
 }
 
 impl ConnectionManagementService for Connectors {
@@ -739,6 +777,7 @@ impl ConnectionManagementService for Connectors {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> Result<ConnectStep> {
         let (source, key) = match key {
             ConnectorKey::Server(_) => {
@@ -757,6 +796,9 @@ impl ConnectionManagementService for Connectors {
                 (source, source_key)
             }
         };
+        if connecting == ConnectingFor::ManagedAccount && source.kind().signed_in_account_only() {
+            return Err(ConnectorsError::SignedInAccountOnly(key));
+        }
 
         source
             .start_connect(user, &key)

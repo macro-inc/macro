@@ -2,15 +2,16 @@
 
 use super::{
     LifecycleAudience, TriggerAudience, WebhookEventIngestionError, lifecycle_audience,
-    normalized_agent_session_lifecycle_event, normalized_agent_trigger_event,
-    normalized_call_notification_event, normalized_channel_event, normalized_document_event,
-    normalized_message_event, normalized_password_event, normalized_user_event,
-    normalized_webhook_event,
+    normalized_agent_mail_event, normalized_agent_session_lifecycle_event,
+    normalized_agent_trigger_event, normalized_call_notification_event, normalized_channel_event,
+    normalized_document_event, normalized_message_event, normalized_password_event,
+    normalized_user_event, normalized_webhook_event,
 };
 use crate::domain::{
     events::WebhookTopicEvent,
     stream::{StreamAudience, StreamCandidateEvent},
 };
+use agent_mail_events::AgentMailTopicEvent;
 use agent_session::domain::events::AgentSessionLifecycleEvent;
 use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
 use call::domain::notification_events::CallNotificationEvent;
@@ -32,6 +33,7 @@ pub(crate) fn document_stream_candidate(
                 entity_type: EntityType::Document,
             },
             event: normalized,
+            trace_context: None,
         }),
     )
 }
@@ -46,6 +48,7 @@ pub(crate) fn channel_stream_candidate(
             entity_type: EntityType::Channel,
         },
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -63,6 +66,7 @@ pub(crate) fn call_stream_candidate(
     Ok(StreamCandidateEvent {
         event: normalized,
         audience,
+        trace_context: None,
     })
 }
 
@@ -76,12 +80,10 @@ pub(crate) fn message_stream_candidate(
             entity_type,
         },
         event: normalized,
+        trace_context: None,
     })
 }
 
-/// `team_workspace_ids` are the user's team workspaces (resolved once per
-/// event by the consumer); the user and their contacts are matched per
-/// subscriber through [`StreamAudience::ContactsOf`].
 /// A vault fact streams only to the account it is addressed to.
 pub(crate) fn password_stream_candidate(
     event: &Event<PasswordTopicEvent>,
@@ -92,9 +94,30 @@ pub(crate) fn password_stream_candidate(
             user_id: recipient.as_ref().to_string(),
         },
         event: normalized,
+        trace_context: None,
     })
 }
 
+/// An agent mailbox fact streams only to the agent it is addressed to; a
+/// `mail.changed` hint streams to no one.
+pub(crate) fn agent_mail_stream_candidate(
+    event: &Event<AgentMailTopicEvent>,
+) -> Result<Option<StreamCandidateEvent>, WebhookEventIngestionError> {
+    let Some((normalized, recipient)) = normalized_agent_mail_event(event)? else {
+        return Ok(None);
+    };
+    Ok(Some(StreamCandidateEvent {
+        audience: StreamAudience::User {
+            user_id: recipient.as_ref().to_string(),
+        },
+        event: normalized,
+        trace_context: None,
+    }))
+}
+
+/// `team_workspace_ids` are the user's team workspaces (resolved once per
+/// event by the consumer); the user and their contacts are matched per
+/// subscriber through [`StreamAudience::ContactsOf`].
 pub(crate) fn user_stream_candidate(
     event: &Event<UserTopicEvent>,
     team_workspace_ids: Vec<String>,
@@ -111,6 +134,7 @@ pub(crate) fn user_stream_candidate(
     Ok(StreamCandidateEvent {
         audience: StreamAudience::Any(audiences),
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -121,6 +145,7 @@ pub(crate) fn webhook_stream_candidate(
     Ok(StreamCandidateEvent {
         audience: StreamAudience::Workspace { workspace_id },
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -155,6 +180,7 @@ pub(crate) fn agent_trigger_stream_candidate(
     Ok(StreamCandidateEvent {
         audience,
         event: normalized,
+        trace_context: None,
     })
 }
 
@@ -204,5 +230,6 @@ pub(crate) fn agent_session_lifecycle_stream_candidate(
     Ok(StreamCandidateEvent {
         audience,
         event: normalized,
+        trace_context: None,
     })
 }

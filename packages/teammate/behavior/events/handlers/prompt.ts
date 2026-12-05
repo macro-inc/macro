@@ -3,7 +3,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 
 /** What a section is given before a wake: the wake, and where its text goes. */
 export type Hook = {
-  readonly wake: Pick<WakeContext, 'event'>;
+  readonly wake: Pick<WakeContext, 'event' | 'request'>;
   readonly add: (text: string) => void;
 };
 

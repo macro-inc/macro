@@ -38,6 +38,7 @@ impl BrainAuthenticator for OneAgent {
             Ok((key == "mak_agent").then(|| BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
             }))
         })
     }
@@ -186,6 +187,7 @@ fn access(teammates_on: bool) -> BrainAccess {
         brains: Arc::new(OneAgent),
         rollout: rollout(teammates_on),
         admission: Arc::new(DisabledAiAdmissionService),
+        credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
     }
 }
 
@@ -632,4 +634,33 @@ async fn two_calls_of_a_run_may_run_at_once(pool: PgPool) {
     assert_eq!(finished, StatusCode::OK);
     assert_eq!(fourth, StatusCode::OK);
     assert_eq!(seen.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn a_payer_out_of_credits_is_refused_with_the_code() {
+    let response = IntoResponse::into_response(Rejection::refused(BrainRefusal::OutOfAiCredits(
+        ai_billing::DenyReason::AllowanceExhausted,
+    )));
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("out_of_ai_credits: "),
+        "{body}"
+    );
+    assert_eq!(body["error"]["code"], "out_of_ai_credits");
+    // The refusal contract the teammate runtime reads.
+    let contract: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../crates/brain_gateway/contract/refusals.json"
+    ))
+    .unwrap();
+    assert_eq!(body, contract["outOfAiCredits"]["bodies"]["fireworks"]);
 }

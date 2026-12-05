@@ -16,7 +16,7 @@ async fn the_operator_leaves_another_hosts_effects_and_timers_alone() {
         .host = HostId::new(Uuid::from_u128(0xdead));
     operator.repo.timers.lock().unwrap().push(DueTimer {
         computer_id: id,
-        kind: TimerKind::RetentionExpired,
+        kind: TimerKind::RestartDue,
         fire_at: now(),
     });
 

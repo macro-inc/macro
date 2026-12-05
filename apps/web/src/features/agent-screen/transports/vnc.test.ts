@@ -60,6 +60,7 @@ function handlers(): ScreenSessionHandlers {
     onState: () => {},
     onFrameSize: () => {},
     onError: () => {},
+    onClipboard: () => {},
     onEnded: () => {},
   };
 }
@@ -271,6 +272,33 @@ describe('VNC_TRANSPORT', () => {
     await vi.waitFor(() =>
       expect(sizes).toEqual([{ width: 1920, height: 1080 }])
     );
+    abandon.abort();
+    await expect(connecting).rejects.toMatchObject({ name: 'AbortError' });
+    port.close();
+    element.remove();
+  });
+
+  it('takes from the frame only what the guest clipboard can be: Latin-1 text within the cap', async () => {
+    const element = document.createElement('div');
+    document.body.append(element);
+    const clipboards: string[] = [];
+    const abandon = new AbortController();
+    const connecting = VNC_TRANSPORT.connect(
+      element,
+      TICKET,
+      { ...handlers(), onClipboard: (text) => clipboards.push(text) },
+      abandon.signal
+    );
+    FakeSocket.last?.open();
+    const frame = await frameIn(element);
+    const port = await frameAsksForPort(frame);
+
+    const fromFrame = (message: FromVncFrame) => port.postMessage(message);
+    fromFrame({ type: 'clipboard', text: 'snowman ☃' });
+    fromFrame({ type: 'clipboard', text: 'a'.repeat((1 << 20) + 1) });
+    fromFrame({ type: 'clipboard', text: 'Café, 20' });
+
+    await vi.waitFor(() => expect(clipboards).toEqual(['Café, 20']));
     abandon.abort();
     await expect(connecting).rejects.toMatchObject({ name: 'AbortError' });
     port.close();

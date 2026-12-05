@@ -7,11 +7,11 @@
 import type { CrmStageResponse } from './crmStageResponse';
 
 /**
- * The team's custom stage set.
+ * The stages the team's new pipelines start with.
  */
 export interface CrmStagesResponse {
-  /** Team-scoped stage definition id. */
-  definition_id: string;
+  /** Whether the team chose its own; otherwise these are Macro's. */
+  customized: boolean;
   /** Stages in pipeline order. */
   stages: CrmStageResponse[];
 }

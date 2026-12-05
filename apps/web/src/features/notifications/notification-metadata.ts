@@ -1,6 +1,8 @@
+import { emailSharingStoppedByAdminBody } from '@app/features/crm/email-sharing-notice';
 import { providerIdentity } from '@app/features/external-chat/providers/identity';
 import { t } from '@app/lib/i18n';
 import { isNamedForPeople } from '@channel/group-chat-name';
+import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
 import type { AgentProvider } from '@service-notification/generated/schemas';
 import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
@@ -22,19 +24,49 @@ export function stoppedAgentsText(
   return `${first} and ${rest.length + 1} others have stopped.`;
 }
 
+/** A message with attachments and no text, as the notification service words it. */
+export const ATTACHMENT_ONLY_PREVIEW = 'Sent an attachment';
+
+/**
+ * A message's markdown without the quotes it opens with. A reply carries a
+ * quote of each message it answers, ahead of its own words, and the message
+ * shows them above those words.
+ */
+export function withoutReplyQuotes(markdown: string): string {
+  let rest = markdown;
+  for (;;) {
+    const next = stripLeadingReplyTargetMarkdown(rest);
+    if (next === rest) return rest;
+    rest = next;
+  }
+}
+
+/**
+ * A channel message's preview: its own words, without the quote of the message
+ * it answers, which the message shows above them. A message of only
+ * attachments is "Sent an attachment".
+ */
+export function channelMessagePreview(content: {
+  messageContent?: string;
+  hasAttachments?: boolean;
+}): string {
+  const text = withoutReplyQuotes(content.messageContent ?? '').trim();
+  if (!text && content.hasAttachments) return ATTACHMENT_ONLY_PREVIEW;
+  return text;
+}
+
 /**
  * What a reaction did, as Slack's Activity words it: "Reacted 👍 to: …".
  * The reaction leads, so it is never cut off behind the message. A message
- * with no text (only attachments) is "your message".
+ * with no text of its own (only attachments) is "your message".
  */
 export function reactionText(content: {
   emoji: string;
   messageContent: string;
 }): string {
-  if (!content.messageContent.trim()) {
-    return `Reacted ${content.emoji} to your message`;
-  }
-  return `Reacted ${content.emoji} to: ${content.messageContent}`;
+  const text = withoutReplyQuotes(content.messageContent).trim();
+  if (!text) return `Reacted ${content.emoji} to your message`;
+  return `Reacted ${content.emoji} to: ${text}`;
 }
 
 /**
@@ -302,11 +334,18 @@ export function getNotificationContent(
   const m = n.notification_metadata;
   return (
     match(m)
-      .with({ tag: 'channel_mention' }, (m) => m.content.messageContent)
-      .with({ tag: 'channel_message_send' }, (m) => m.content.messageContent)
+      .with(
+        {
+          tag: P.union(
+            'channel_mention',
+            'channel_message_send',
+            'channel_message_reply'
+          ),
+        },
+        (m) => channelMessagePreview(m.content)
+      )
       .with({ tag: 'channel_message_reaction' }, (m) => reactionText(m.content))
       .with({ tag: 'ai_response' }, (m) => m.content.summary)
-      .with({ tag: 'channel_message_reply' }, (m) => m.content.messageContent)
       .with({ tag: 'call_started' }, () => undefined)
       .with({ tag: 'document_mention' }, (m) => m.content.documentName)
       .with({ tag: 'mentioned_in_document_comment' }, (m) => m.content.text)
@@ -360,11 +399,19 @@ export function getNotificationContent(
       .with({ tag: 'calendar_event_join_request' }, () => undefined)
       .with({ tag: 'password_access_requested' }, () => undefined)
       .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress)
-      // Names nothing the recipient may not see: their rules show the rest.
+      // Names no company or person the recipient may not see: their rules,
+      // and for admins the Trash, show the rest.
       .with({ tag: 'crm_email_sharing_changed' }, (m) =>
-        m.content.reason === 'contacts_merged'
-          ? t('crm.emailSharingChangedPeopleBody')
-          : t('crm.emailSharingChangedBody')
+        match(m.content.reason)
+          .with('contacts_merged', () => t('crm.emailSharingChangedPeopleBody'))
+          .with('stopped_by_admin', () =>
+            emailSharingStoppedByAdminBody(
+              m.content.trashedCompanies ?? 0,
+              m.content.trashedContacts ?? 0
+            )
+          )
+          .with('companies_merged', () => t('crm.emailSharingChangedBody'))
+          .exhaustive(() => t('crm.emailSharingChangedBody'))
       )
       .with(
         { tag: 'agent_session_settled' },

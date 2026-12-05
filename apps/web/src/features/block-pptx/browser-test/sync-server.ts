@@ -1,7 +1,7 @@
 /**
  * The real sync service for browser tests: the compiled Rust Worker in an
  * isolated Miniflare instance, with a document JWT signed by its test secret.
- * Build the Worker first: `(\cd services/sync-service && just worker-build)`.
+ * Build the Worker first: `(\cd services/sync_service && just worker-build)`.
  */
 
 import { createHmac } from 'node:crypto';
@@ -31,7 +31,7 @@ export function syncToken(documentId: string, user: string, access = 'edit') {
 
 /** Boots the Worker; resolves with its base URL (ending in `/`). */
 export async function startSyncServer() {
-  const syncPath = `${root}services/sync-service`;
+  const syncPath = `${root}services/sync_service`;
   const server = new Miniflare({
     host: '127.0.0.1',
     port: 0,

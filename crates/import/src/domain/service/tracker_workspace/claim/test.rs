@@ -54,3 +54,26 @@ async fn a_registered_waiter_is_preserved_and_churn_is_bounded() {
         Err(ImportError::NotReady(_))
     ));
 }
+
+#[tokio::test]
+async fn a_busy_wait_registration_claims_again() {
+    let calls = AtomicUsize::new(0);
+    let holder = Uuid::now_v7();
+    let result = resolve(
+        || async { Ok(TeamClaim::Waiting { holder }) },
+        |_| {
+            let call = calls.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if call == 0 {
+                    Err(ImportError::LedgerBusy)
+                } else {
+                    Ok(true)
+                }
+            }
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(result, TeamClaim::Waiting { holder });
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}

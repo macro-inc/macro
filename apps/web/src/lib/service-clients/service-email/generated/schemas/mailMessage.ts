@@ -4,6 +4,8 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { InjectionRisk } from './injectionRisk';
 import type { MailMessageCreatedAt } from './mailMessageCreatedAt';
 import type { MailMessageTextBody } from './mailMessageTextBody';
 import type { MailMessageThreadId } from './mailMessageThreadId';
@@ -25,6 +27,9 @@ export interface MailMessage {
   from: string;
   /** The provider's id. */
   id: ProviderMessageId;
+  /** The provider's prompt-injection verdict. Advisory: a message rated
+`none` is still untrusted. */
+  injectionRisk: InjectionRisk;
   /** Subject line. */
   subject: string;
   /** Plain-text body, when the provider returned one. */

@@ -215,6 +215,7 @@ impl RoutineCredentials for RecordedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         _: bool,
+        _: Option<ai_usage::RoutineUsage>,
     ) -> anyhow::Result<String> {
         self.0.lock().unwrap().push((acts_as, routine_id));
         Ok("fixture-routine-token".into())
@@ -259,6 +260,7 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
                     dry_run: false,
                     acts_as: CodeIdentity::Owner,
                     routine_id,
+                    run: None,
                 },
             )
             .await
@@ -314,6 +316,7 @@ impl RoutineCredentials for SignedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
+        _: Option<ai_usage::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         macro_auth::macro_api_token::encode_macro_api_token(
@@ -329,6 +332,7 @@ impl RoutineCredentials for SignedTokens {
                 agent_correlation_id: None,
                 agent_session_id: None,
                 routine_id: Some(routine_id),
+                routine_run: None,
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
             },
         )
@@ -401,6 +405,7 @@ async fn a_dry_run_token_is_refused_every_write() {
                     dry_run,
                     acts_as,
                     routine_id: Uuid::from_u128(7),
+                    run: None,
                 },
             )
             .await;
@@ -500,6 +505,7 @@ mod real_deno {
             _: CodeIdentity,
             _: Uuid,
             _: bool,
+            _: Option<ai_usage::RoutineUsage>,
         ) -> anyhow::Result<String> {
             Ok("fixture-routine-token".into())
         }
@@ -696,6 +702,90 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         assert!(failing[0].problems[0].contains("Property 'total' does not exist"));
     }
 
+    /// A routine's code spawns its sub-routines typed from their
+    /// definitions, and a definition's own code reads its inputs and knobs;
+    /// a failure inside a definition is named for it.
+    #[tokio::test]
+    #[ignore = "requires pinned Deno runtime"]
+    async fn sub_routines_are_spawned_and_checked_typed_from_their_definitions() {
+        let (_root, code) = code("http://127.0.0.1:9").await;
+        let routine = |spawn: &str, read: &str| {
+            let mut program = RoutineProgram::from_task(&json!({
+                "steps": [{
+                    "type": "code",
+                    "title": "Watch threads",
+                    "source": format!("export async function main({{ subRoutines, run }}: StepContext) {{ {spawn} }}"),
+                }],
+                "sub_routines": [{
+                    "id": "check_replies",
+                    "name": "Check for replies",
+                    "trigger": { "type": "once", "after_minutes": 60 },
+                    "inputs": [
+                        { "name": "threadId", "type": "text" },
+                        { "name": "days", "type": "number", "value": 3 },
+                    ],
+                    "steps": [{
+                        "type": "code",
+                        "title": "Look for replies",
+                        "source": format!("export async function main({{ inputs, knobs, subRoutines }}: StepContext) {{ {read} }}"),
+                        "knobs": [{ "type": "text", "name": "label", "label": "Label", "value": "Waiting" }],
+                    }],
+                }],
+            }))
+            .unwrap();
+            program.assign_step_ids();
+            program
+        };
+        let read_fine = "const id: string = inputs.threadId; const days: number = inputs.days; return { id, days, label: knobs.label, siblings: Object.keys(subRoutines).length };";
+        assert_eq!(
+            code.check_program(&routine(
+                "const child = await subRoutines.check_replies.spawn({ inputs: { threadId: 't1' }, at: run.at, key: 't1' }); return { id: child.id };",
+                read_fine,
+            ))
+            .await
+            .unwrap(),
+            Vec::new()
+        );
+        // An input the definition doesn't declare, or one left out, fails
+        // the routine's own step.
+        for spawn in [
+            "await subRoutines.check_replies.spawn({ inputs: { thread: 't1' } });",
+            "await subRoutines.check_replies.spawn({ inputs: { days: 2 } });",
+            "await subRoutines.nope.spawn({});",
+        ] {
+            let failing = code
+                .check_program(&routine(spawn, read_fine))
+                .await
+                .unwrap();
+            assert_eq!(failing.len(), 1, "{spawn}: {failing:?}");
+            assert_eq!(failing[0].sub_routine, None, "{spawn}");
+        }
+        let failing = code
+            .check_program(&routine(
+                "await subRoutines.check_replies.spawn({ inputs: { threadId: 't1' } });",
+                "return inputs.thread;",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(failing.len(), 1, "{failing:?}");
+        assert_eq!(
+            failing[0].sub_routine.as_ref().map(|id| id.as_str()),
+            Some("check_replies")
+        );
+        assert_eq!(
+            (failing[0].index, failing[0].title.as_str()),
+            (0, "Look for replies")
+        );
+        assert!(
+            failing[0].problems[0].contains("Property 'thread' does not exist"),
+            "{failing:?}"
+        );
+        assert!(
+            failing[0].problems[0].contains("sub_check_replies_0.ts"),
+            "{failing:?}"
+        );
+    }
+
     /// A channel message is typed, so a field the event doesn't carry fails
     /// the check; every read the code-step guide has taught still checks,
     /// so saved routines that make them aren't rewritten when the contract
@@ -791,6 +881,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -859,6 +950,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -928,6 +1020,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -951,6 +1044,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await
@@ -1071,6 +1165,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                         dry_run: false,
                         acts_as: CodeIdentity::Agent,
                         routine_id: Uuid::from_u128(1),
+                        run: None,
                     },
                 )
                 .await;
@@ -1115,6 +1210,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: true,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -1165,7 +1261,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             "type": "code",
             "title": "Post the bug",
             "summary": "Posts a message that reports a bug in the triage channel.",
-            "knobs": [{ "type": "text", "name": "channel", "label": "Channel to post bugs in", "value": "bug-triage" }],
+            "knobs": [{ "type": "entity", "name": "channel", "label": "Channel to post bugs in", "entity_types": ["channel"], "value": null }],
             "sentence": "Post the message in {channel}.",
             "source": source,
         }]);

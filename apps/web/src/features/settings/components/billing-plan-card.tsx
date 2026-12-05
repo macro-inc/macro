@@ -10,7 +10,7 @@ import {
 import CheckIcon from '@phosphor-fill/check-fat-fill.svg';
 import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { Button } from '@ui';
-import { For, Show } from 'solid-js';
+import { For, Match, Show, Switch } from 'solid-js';
 import type { BillingState } from '../core/billing-state';
 import { SettingsCard } from '../primitives';
 
@@ -76,8 +76,9 @@ export function BillingPlanCard(props: {
     | 'aiUsageEnabled'
     | 'pending'
     | 'trialEligible'
-    | 'trialing'
   >;
+  /** Choosing this plan ends the subscription's Pro trial. */
+  endsTrial?: boolean;
   onSelectPlan?: (plan: PaidPlanTier, interval: BillingInterval) => void;
 }) {
   const name = () => PLAN_BY_TIER[props.plan].name;
@@ -152,6 +153,17 @@ export function BillingPlanCard(props: {
         </ul>
         <Show
           when={
+            !props.state.hasPaid &&
+            props.onSelectPlan &&
+            props.state.teamRole === 'owner'
+          }
+        >
+          <p class="text-xs text-ink-extra-muted">
+            Upgrades your whole team: one seat for each member.
+          </p>
+        </Show>
+        <Show
+          when={
             props.state.hasPaid &&
             props.onSelectPlan &&
             (upgrade() || props.state.teamRole === 'owner')
@@ -159,9 +171,17 @@ export function BillingPlanCard(props: {
         >
           <p class="text-xs text-ink-extra-muted">
             <Show when={upgrade()}>
-              {props.state.trialing
-                ? 'Charged today. The Pro trial ends.'
-                : 'Prorated for the rest of this period.'}
+              <Switch fallback="Prorated for the rest of this period.">
+                <Match
+                  when={props.endsTrial && props.state.teamRole === 'owner'}
+                >
+                  Ends the team's free trial: every seat is charged today at
+                  full price.
+                </Match>
+                <Match when={props.endsTrial}>
+                  Ends your free trial: charged today at full price.
+                </Match>
+              </Switch>
             </Show>
             <Show when={props.state.teamRole === 'owner'}>
               {' '}
