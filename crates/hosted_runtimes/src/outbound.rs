@@ -7,6 +7,8 @@ pub mod docker_fleet;
 #[cfg(feature = "outbound")]
 pub mod firecracker_fleet;
 #[cfg(feature = "outbound")]
+pub mod guest_runtime_update;
+#[cfg(feature = "outbound")]
 pub mod host_fleets;
 #[cfg(feature = "outbound")]
 pub mod pg;
