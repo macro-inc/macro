@@ -1259,7 +1259,7 @@ export const thread = {
       trigger: 'Add to calendar succeeds',
       source: [INVITATION],
       toasts: [
-        'src/features/email-thread/calendar-invitation.tsx#Added to your calendar',
+        'src/features/email-thread/calendar-invitation.tsx#calendar.addedToCalendar',
       ],
       flag: 'enable-calendar-add-shared-event',
       needs: 'the calendar service',

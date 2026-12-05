@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
 use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
-use crate::domain::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::domain::areas::hosts::{HostCommand, HostOutcome};
 use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::domain::areas::mail::{MailCommand, MailOutcome};
 use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
@@ -38,7 +38,7 @@ impl ImagesArea for Unbuilt {
 }
 
 impl HostsArea for Unbuilt {
-    async fn run(&self, _command: HostsCommand) -> Result<HostsOutcome, AdminError> {
+    async fn run(&self, _command: HostCommand) -> Result<HostOutcome, AdminError> {
         not_yet("hosts")
     }
 }
