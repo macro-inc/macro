@@ -4023,7 +4023,9 @@
           "image_generation",
           "email_focus",
           "web_search",
-          "non_billable_agent_session"
+          "non_billable_agent_session",
+          "email_draft_reply",
+          "email_draft_reply_free"
         ]
       },
       "AssistantMessagePart": {

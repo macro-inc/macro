@@ -15,10 +15,11 @@
 let
   cfg = config.macro.box.home;
   json = pkgs.formats.json { };
-  # `default.nix` beside what this image decides.
+  # `default.nix` and `tools.nix` beside what this image decides.
   base = pkgs.runCommand "macro-base" { } ''
     mkdir $out
     cp ${./_macro-base/default.nix} $out/default.nix
+    cp ${./_macro-base/tools.nix} $out/tools.nix
     cp ${
       json.generate "macro-base-settings.json" {
         username = config.users.users.macro.name;

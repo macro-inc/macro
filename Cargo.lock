@@ -1202,6 +1202,9 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
+ "email_reply_writer_core",
+ "email_reply_writer_inbound",
+ "email_reply_writer_outbound",
  "email_service_client",
  "email_types",
  "entity_access_core",
@@ -10742,6 +10745,7 @@ dependencies = [
  "filter_ast",
  "frecency_core",
  "futures",
+ "html-escape",
  "ical",
  "item_filters",
  "lol_html",
@@ -10768,6 +10772,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "upstream_error",
  "url",
  "utoipa",
  "uuid",
@@ -11061,6 +11066,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_reply_writer_core"
+version = "0.1.0"
+dependencies = [
+ "ai_billing_core",
+ "ai_usage_core",
+ "async-trait",
+ "chrono",
+ "genai_telemetry",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_reply_writer_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "email_reply_writer_core",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "serde",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_reply_writer_outbound"
+version = "0.1.0"
+dependencies = [
+ "agent_loop",
+ "ai_usage_core",
+ "email_reply_writer_core",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_scheduled_handler"
 version = "0.1.0"
 dependencies = [
@@ -11209,6 +11257,7 @@ dependencies = [
  "unfurl_core",
  "unfurl_outbound",
  "unicode-segmentation",
+ "upstream_error",
  "url",
  "urlencoding",
  "utoipa",

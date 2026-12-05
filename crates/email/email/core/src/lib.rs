@@ -10,6 +10,9 @@ pub mod activity;
 #[cfg(feature = "calendar_invitations")]
 pub mod calendar_invitation_parser;
 #[cfg(feature = "calendar_invitations")]
+/// Mail's Draft reply: Macro's reply drafts, written on a click or ahead of time.
+#[cfg(feature = "ports")]
+pub mod draft_reply;
 pub mod event_forward;
 pub mod events;
 pub mod focus;

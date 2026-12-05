@@ -141,3 +141,16 @@ condition it can't evaluate locally (a cohort, variants, an unknown field),
 every user reads as unknown and nothing is classified: the backfill's
 `EnrollmentUnknown` count rises and the worker logs the reason
 (`feature_flags.definitions_poll` spans, "can't be evaluated locally").
+
+## Drafts written ahead of time
+
+When the worker classifies new incoming mail as a Focus thread waiting on the
+owner's reply, it also asks the email service to draft a reply ahead of time
+(`outbound/ahead_drafts.rs`, span `email_focus.draft_ahead`), off the
+classification path. It asks only for owners with `enable-email-draft-reply`,
+which it evaluates locally from its own definitions poll, so that flag can
+never stop Focus's reads; the email service then checks the owner's switch,
+the daily cap and any draft in the thread. Four requests run at once and up to
+64 wait; past that the worker drops one with a warning, and nothing retries.
+Stopping it: lower `enable-email-draft-reply`, or turn the owner's switch off
+in Settings → Email.

@@ -14,6 +14,9 @@ starter seeds them, and brain migration 07 adds them to older brains. It runs th
   every switch locks to the running image.
 - Generations and the profile live in the teammate's home on the data disk. The agent unit's
   PATH ends with `~/.nix-profile/bin`, so what it installs never shadows the image's tools.
+- `_macro-base/tools.nix` is the one list of everyday command-line tools: the image installs
+  it system-wide (people's computers use it), and `macro-base` installs it in the teammate's
+  home as `macro.base.packages`, which the teammate can trim or clear.
 - `min-free`/`max-free` collect garbage before a build fills the store's disk.
 
 ## Boot and image updates

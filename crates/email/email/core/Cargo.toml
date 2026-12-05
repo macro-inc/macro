@@ -16,6 +16,7 @@ gmail_senders = ["dep:email_types"]
 sqs = ["dep:email_types"]
 
 [dependencies]
+html-escape = { workspace = true }
 soup_types = { workspace = true }
 test_visibility = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -62,6 +63,7 @@ thiserror = { workspace = true }
 tokio = {workspace = true, features = ["macros", "time"]}
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
+upstream_error = { workspace = true }
 url = { workspace = true, optional = true }
 utoipa = {workspace = true}
 uuid = { workspace = true }

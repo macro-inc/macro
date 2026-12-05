@@ -189,6 +189,7 @@ tower-http = { workspace = true, features = [
 ] }
 tracing = { workspace = true }
 unicode-segmentation = { workspace = true }
+upstream_error = { workspace = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
 utoipa = { workspace = true }

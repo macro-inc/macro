@@ -94,6 +94,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     listening: Option<tokio::sync::watch::Sender<bool>>,
     cognition: Router,
     universal_input: Router,
+    email_reply: Router,
     scheduling: Router,
     preview: Router,
     agent_git: Router,
@@ -160,6 +161,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             listening: None,
             cognition: Router::new(),
             universal_input: Router::new(),
+            email_reply: Router::new(),
             scheduling: Router::new(),
             preview: Router::new(),
             agent_git: Router::new(),
@@ -215,6 +217,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the crate-owned Command K inference router.
     pub fn with_universal_input(mut self, router: Router) -> Self {
         self.universal_input = router;
+        self
+    }
+
+    /// Attach the internal router that writes Mail's reply drafts.
+    pub fn with_email_reply(mut self, router: Router) -> Self {
+        self.email_reply = router;
         self
     }
 
@@ -516,6 +524,7 @@ where
         .merge(states.conversations)
         .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
+        .nest("/email_reply", states.email_reply)
         .nest("/runtime", runtime_gateway_router(states.gateway))
         .merge(states.operational_telemetry)
 }

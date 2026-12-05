@@ -287,6 +287,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Stopping a chat's stream reaches nobody and starts nothing.
         "cognition.stopChatStream",
         "email.createDraft",
+        "email.draftReply",
         "email.deleteDraft",
         "email.deleteScheduledDraft",
         // Cancelling the caller's queued mail stops a send.
@@ -360,6 +361,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.healthCheckLinks",
         "email.initUser",
         "email.patchSettings",
+        "email.putDraftReplySettings",
         "email.resyncLink",
         "email.updateThreadProject",
         "email.updateThreadState",

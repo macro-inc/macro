@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "email_reply_writer_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_loop = { workspace = true }
+ai_usage_core = { workspace = true }
+email_reply_writer_core = { workspace = true }
+tracing = { workspace = true }
