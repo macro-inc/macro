@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/functions.rs
-expression: "reject_bodies(&[\"const f = (x): number => x;\",\n\"const f = async (x): Promise<number> => x;\",\n\"const f = function (x) { return x; };\",\n\"const f = async function (x) { return x; };\", \"const f = function* () {};\",\n\"const f = <T>(x: T) => x;\", \"const f = (x)\\n=> x;\",\n\"const f = async\\n(x) => x;\", \"const f = async\\n=> async;\",\n\"const f = () => { return 1 };\", \"const f = x => y => z;\",])"
+expression: "reject_bodies(&[\"const f = (x): number => x;\",\n\"const f = async (x): Promise<number> => x;\",\n\"const f = function (x) { return x; };\",\n\"const f = async function (x) { return x; };\", \"const f = function* () {};\",\n\"const f = <T>(x: T) => x;\", \"const f = (x)\\n=> x;\",\n\"const f = async\\n(x) => x;\", \"const f = async\\n=> async;\",\n\"const f = ({ ...a.b }) => 1;\", \"const f = ([...[x]]) => x;\",\n\"const f = ({ [s]: v }) => v;\", \"const f = (...rest) => rest;\",\n\"const f = () => { return 1 };\", \"const f = x => y => z;\",])"
 ---
 === const f = (x): number => x;
 error[E-ARROWTYPE] 7:14
@@ -73,6 +73,37 @@ error[E-LINEBREAK] 8:1
 found: a line break before `=>`
 why:   an arrow's parameters and its `=>` must be on the same line
 write: move `=>` up to the line of the parameters
+
+=== const f = ({ ...a.b }) => 1;
+error[E-SYNTAX] 7:18
+    const f = ({ ...a.b }) => 1;
+                     ^
+found: `.`
+why:   expected `}` (the `...` rest comes last) here
+
+=== const f = ([...[x]]) => x;
+error[E-SYNTAX] 7:16
+    const f = ([...[x]]) => x;
+                   ^
+found: a pattern after `...`
+why:   a rest element binds one name
+write: ...rest, then destructure `rest` in its own declaration
+
+=== const f = ({ [s]: v }) => v;
+error[E-SYNTAX] 7:14
+    const f = ({ [s]: v }) => v;
+                 ^
+found: a computed key `[…]` in a destructuring pattern
+why:   a destructuring key is a fixed name
+write: { fixedName: value }
+
+=== const f = (...rest) => rest;
+error[E-REST] 7:12
+    const f = (...rest) => rest;
+               ^^^
+found: a rest parameter `...`
+why:   it is not part of this language
+write: take an array parameter: `(items: string[]) => …`
 
 === const f = () => { return 1 };
 error[E-SEMI] 7:27
