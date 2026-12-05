@@ -23,6 +23,9 @@ use crate::domain::models::{
     HostRegistration, NewReservation, Reservation, Reserved,
 };
 
+mod hosts;
+pub use hosts::{HostAdminRepo, HostSettingsWrite};
+
 mod overcommit;
 pub use overcommit::{
     ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
@@ -81,6 +84,11 @@ pub trait FleetError: std::error::Error + Send + Sync + 'static {
     /// True when retrying the same request cannot succeed, such as a
     /// request the fleet rejected as invalid.
     fn is_permanent(&self) -> bool;
+    /// True when the instance exists but does not run now (hibernated,
+    /// paused or stopped), so a program can't be run in it.
+    fn is_not_running(&self) -> bool {
+        false
+    }
 }
 
 /// An effect waiting in the outbox.
@@ -171,6 +179,23 @@ pub trait ComputerRepo: Send + Sync + 'static {
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<Self::EnrollmentGuard, Self::Err>> + Send;
+
+    /// Store the hash of generation `generation`'s guest claim secret,
+    /// replacing an unclaimed earlier issue of it. Called under the
+    /// enrollment guard.
+    fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Revoke every guest credential of the computer and drop its unclaimed
+    /// secrets, so nothing of a destroyed computer can dial or claim again.
+    fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Under the host lock: return what `reservation.purchase_key` already
     /// led to, or hold the purchase's units on the host, among those whose
@@ -281,6 +306,16 @@ pub trait ComputerRepo: Send + Sync + 'static {
         image: &GuestImage,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Record `release` as the runtime a computer's guest installed before
+    /// its agent first started, so the release rollout counts it on the
+    /// release. Only while it records none: an update's outcome is never
+    /// overwritten. True when it was recorded.
+    fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Record the coding agent the computer came with.
     fn set_default_agent(
         &self,
@@ -362,7 +397,7 @@ pub trait ComputerRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<Computer>, Self::Err>> + Send;
 
     /// Give healthy computers' macrod timers a fresh grace after startup, scoped to the host.
-    fn postpone_macrod_timers(
+    fn postpone_daemon_timers(
         &self,
         host: HostId,
         deadline: DateTime<Utc>,
@@ -438,10 +473,12 @@ pub trait Fleet: Send + Sync + 'static {
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-    /// Restart macrod without rebooting the guest.
-    fn restart_macrod(
+    /// Restart the computer's daemon without rebooting the guest: macrod on
+    /// a person's computer, the teammate guest daemon on an agent's.
+    fn restart_daemon(
         &self,
         computer_id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
     /// Delete the instance, then its data disk. Missing ones are not an error.
     fn destroy(
@@ -703,26 +740,24 @@ pub trait Harnesses: Send + Sync + 'static {
     fn revoke(&self, computer: &Computer) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Ask for the agent teammate of `computer_id` (enrollment `generation`)
-    /// to be handed to macrod on `harness_id`, so the guest starts it.
-    /// Carries no credential: the replica holding macrod's socket issues the
-    /// agent's environment and sends it down that socket. Not confirmed here:
-    /// the agent's own online report is.
+    /// to be handed to its guest daemon (`agent.deliver`), so the guest
+    /// starts it. Carries no credential: the replica holding the guest's
+    /// socket issues the agent's environment and sends it. Not confirmed
+    /// here: the agent's own online report is.
     fn deliver_agent(
         &self,
-        harness_id: HarnessId,
         computer_id: ComputerId,
         generation: crate::domain::enrollment::EnrollmentGeneration,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Hand the agent teammate of `computer_id` its environment again, issued
-    /// afresh for its running guest (`generation`), down macrod's socket on
-    /// `harness_id` ([`agent_redelivery`](crate::domain::agent_redelivery)).
-    /// Waits for the replica holding that socket: whether it sent it, or
-    /// that another redelivery of the computer is under way. Carries no
-    /// credential.
+    /// afresh for its running guest (`generation`), to its guest daemon
+    /// ([`agent_redelivery`](crate::domain::agent_redelivery)). Waits for
+    /// the replica holding the guest's socket: whether the guest installed
+    /// it, or that another redelivery of the computer is under way. Carries
+    /// no credential.
     fn redeliver_agent(
         &self,
-        harness_id: HarnessId,
         computer_id: ComputerId,
         generation: crate::domain::enrollment::EnrollmentGeneration,
     ) -> impl Future<Output = Result<crate::domain::agent_redelivery::RedeliveryHandOff, Self::Err>> + Send;

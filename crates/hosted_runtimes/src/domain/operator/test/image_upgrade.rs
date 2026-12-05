@@ -257,7 +257,7 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
     let mut computers = operator.repo.computers.lock().unwrap();
     let computer = computers.get_mut(&id).unwrap();
     computer.state.phase = Phase::Running;
-    computer.state.macrod_connected = true;
+    computer.state.daemon_connected = true;
     computer.image = Some(GuestImage::try_new(BASE_IMAGE).unwrap());
     id
 }
@@ -417,7 +417,7 @@ async fn no_macrod_after_the_boot_rolls_that_computer_back_and_pauses_the_upgrad
             .error
             .as_deref()
             .unwrap()
-            .contains("macrod did not connect")
+            .contains("daemon did not connect")
     );
 }
 
@@ -1038,6 +1038,34 @@ async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host
         1
     );
     assert_eq!(operator.fleet.home.logged("stage"), 0);
+    assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
+}
+
+#[tokio::test]
+async fn an_upgrade_of_no_computers_stages_every_admitting_host_and_finishes() {
+    let operator = upgrade_operator(vec![]).await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    operator
+        .start_image_upgrade(&request(vec![], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    *operator.fleet.microvm.staged.lock().unwrap() = vec![StagedImage::Ready(Some(files()))];
+
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+
+    assert_eq!(
+        operator.fleet.microvm.logged(&format!("stage {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .microvm
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
     assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
 }
 

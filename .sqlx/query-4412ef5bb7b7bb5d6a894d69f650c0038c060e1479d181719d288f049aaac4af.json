@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime_guest_command SET last_progress_at = now()\n            WHERE id = $1 AND computer_id = $2\n            RETURNING traceparent\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4412ef5bb7b7bb5d6a894d69f650c0038c060e1479d181719d288f049aaac4af"
+}

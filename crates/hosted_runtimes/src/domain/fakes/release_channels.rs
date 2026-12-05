@@ -11,7 +11,7 @@ use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::ports::{ChannelResult, ReleaseChannels};
 use crate::domain::release_channel::{
     ChannelName, ChannelPause, ChannelSettings, NewReleaseChannel, PauseReason, ReleaseChannel,
-    ReleaseChannelError, check_release_version,
+    ReleaseChannelError, RuntimeMajor, check_release_version,
 };
 use crate::domain::release_rollout::ChannelComputer;
 
@@ -26,6 +26,8 @@ pub struct ComputerRuntime {
     pub host: Option<HostId>,
     /// Since when it is held for operator recovery.
     pub held_since: Option<DateTime<Utc>>,
+    /// Its guest is running a runtime command.
+    pub guest_busy: bool,
 }
 
 /// Channels by name, and the computers that exist.
@@ -178,6 +180,7 @@ impl ReleaseChannels for FakeReleaseChannels {
     async fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> FakeResult<ReleaseChannel> {
@@ -186,13 +189,16 @@ impl ReleaseChannels for FakeReleaseChannels {
         let channel = channels
             .get_mut(name)
             .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
-        if !channel.major.includes(version) {
-            return Err(ReleaseChannelError::WrongMajor {
+        let major =
+            RuntimeMajor::try_new(version.major).map_err(|_| ReleaseChannelError::WrongMajor {
                 channel: channel.name.clone(),
                 major: channel.major,
                 version: version.clone(),
-            });
+            })?;
+        if channel.target.as_ref() != expected {
+            return Err(ReleaseChannelError::Changed(name.clone()));
         }
+        channel.major = major;
         channel.target = Some(version.clone());
         channel.candidate = None;
         channel.set_at = now;
@@ -328,6 +334,7 @@ impl ReleaseChannels for FakeReleaseChannels {
                 ready: runtime.ready,
                 driven: runtime.host.is_none_or(|host| hosts.contains(&host)),
                 held_since: runtime.held_since,
+                guest_busy: runtime.guest_busy,
             })
             .collect();
         computers.sort_by_key(|computer| computer.id.as_uuid());

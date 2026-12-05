@@ -1070,10 +1070,14 @@ leave it undefined, and it is unvalidated.
 
 Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
 and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
-`attachment_created`, `attachment_removed`) cover channel messages and document
-comments alike: `metadata.parent` names the channel or document, and the
-hydrated `target` carries a `Channel` plus `Message` (and the `Thread` for a
-reply) or a `Document` plus `Comment`. `macro.events.onSelfMention` subscribes to
+`attachment_created`, `attachment_removed`, `reaction_added`,
+`reaction_removed`) cover channel messages, document comments and other
+discussions alike: `metadata.parent` names the channel, document, call, CRM
+record or initiative, and the hydrated `target` carries a `Channel` plus
+`Message` (and the `Thread` for a reply), a `Document` plus `Comment`, a
+`CallRecord` plus `CallMessage`, or a `DiscussionComment` (`type:
+'discussion'`) for a CRM company, CRM contact or initiative.
+`macro.events.onSelfMention` subscribes to
 `message.mentioned` deliveries that name the caller.
 `user.picture_changed` tells you a user's own profile picture changed (set or
 removed) and is delivered only to the changed user's own workspaces; it hydrates
