@@ -491,9 +491,15 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
             "name": "set_work_status", "arguments": {"status": "done", "session": other.id.as_uuid()},
         })).await;
         assert!(bad.get("error").is_some(), "{bad}");
-        let (_, reported) = rpc(app.clone(), Some("secret"), "tools/call", serde_json::json!({
-            "name": "set_work_status", "arguments": {"status": "working"},
-        })).await;
+        let (_, reported) = rpc(
+            app.clone(),
+            Some("secret"),
+            "tools/call",
+            serde_json::json!({
+                "name": "set_work_status", "arguments": {"status": "working"},
+            }),
+        )
+        .await;
         assert_ne!(reported["result"]["isError"], true, "{reported}");
         let reported: serde_json::Value =
             serde_json::from_str(reported["result"]["content"][0]["text"].as_str().unwrap())

@@ -78,9 +78,9 @@ use super::ports::{
     SessionOwnership, SessionToolCatalog, SessionTurnObserver, SessionViewAccess,
 };
 use super::retitle::ConversationDigest;
-use super::session_status::SessionWorkStatusRepo;
 use super::session::actors::{ActorInput, SessionActor, SessionCommand, SessionMessage, Stepped};
 use super::session::{CloseReason, Input, PermissionPolicy, StopReason as SessionStopReason};
+use super::session_status::SessionWorkStatusRepo;
 use crate::domain::events::{AgentSessionLifecycleEvent, SessionRenamedMetadata};
 
 /// Buffered not-yet-accepted commands per session actor.

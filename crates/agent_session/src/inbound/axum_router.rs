@@ -816,10 +816,8 @@ pub async fn get_agent_session_handler<
     Path(session_id): Path<Uuid>,
 ) -> Result<Json<AgentSessionResponse>, AgentSessionApiError> {
     let id = AgentSessionId::new_from_uuid(session_id);
-    let (session, work_status) = tokio::try_join!(
-        state.service.get_session(id),
-        state.service.work_status(id)
-    )?;
+    let (session, work_status) =
+        tokio::try_join!(state.service.get_session(id), state.service.work_status(id))?;
     let can_edit = !session.is_archived()
         && access
             .entity_access_receipt

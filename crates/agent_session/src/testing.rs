@@ -103,9 +103,8 @@ pub struct InMemoryAgentSessionRepo {
     /// [`InMemoryAgentSessionRepo::hold_disconnects`].
     disconnect_hold: Arc<Mutex<Option<DisconnectHold>>>,
     /// Session -> work status reports, oldest first, mirroring `agent_session_status`.
-    work_statuses: Arc<
-        Mutex<HashMap<AgentSessionId, Vec<crate::domain::session_status::WorkStatusReport>>>,
-    >,
+    work_statuses:
+        Arc<Mutex<HashMap<AgentSessionId, Vec<crate::domain::session_status::WorkStatusReport>>>>,
 }
 
 /// Shared state of a [`InMemoryAgentSessionRepo::hold_disconnects`] hold.

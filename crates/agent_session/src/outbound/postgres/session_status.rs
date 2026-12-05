@@ -27,7 +27,10 @@ impl<B: BotFacts + 'static> SessionWorkStatusRepo for PgAgentSessionRepo<B> {
         Ok(WorkStatusReport { status, at })
     }
 
-    async fn latest_work_status(&self, session: AgentSessionId) -> Result<Option<WorkStatusReport>> {
+    async fn latest_work_status(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<Option<WorkStatusReport>> {
         let row = sqlx::query!(
             r#"
             SELECT status, created_at

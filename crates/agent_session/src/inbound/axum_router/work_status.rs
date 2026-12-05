@@ -103,8 +103,7 @@ impl From<crate::domain::error::AgentSessionError> for WorkStatusApiError {
 }
 
 /// Why a credential other than the session's own code execution is refused.
-const NOT_THE_SESSION: &str =
-    "only this session's own code execution can report its work status";
+const NOT_THE_SESSION: &str = "only this session's own code execution can report its work status";
 
 impl IntoResponse for WorkStatusApiError {
     fn into_response(self) -> Response {

@@ -26,6 +26,7 @@ use agent_session::domain::model::{ArchiveCause, SandboxSize, SessionBot};
 use agent_session::domain::pull_request_links::{
     PullRequestLinkSource, PullRequestLinkedSession, PullRequestSessions, SessionPullRequestLink,
 };
+use agent_session::domain::session_status::{WorkStatus, WorkStatusReport};
 use agent_session::domain::updates::{AgentUpdate, AgentUpdateKind, AgentUpdates};
 use agent_session::inbound::axum_router::auto_archive::{
     AutoArchiveOverridesBody, AutoArchivePreferencesBody, SessionAutoArchiveResponse,
@@ -34,7 +35,6 @@ use agent_session::inbound::axum_router::pull_requests::{
     PullRequestSessionsResponse, PullRequestUrl, PullRequestUrls, PullRequestsSessionsResponse,
     SessionPullRequestsResponse,
 };
-use agent_session::domain::session_status::{WorkStatus, WorkStatusReport};
 use agent_session::inbound::axum_router::task::{LinkTaskRequest, LinkedTaskResponse};
 use agent_session::inbound::axum_router::work_status::SetWorkStatusRequest;
 use agent_session::inbound::axum_router::{
