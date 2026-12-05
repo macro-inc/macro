@@ -1,4 +1,5 @@
 import {
+  currentAppPath,
   PermissionApprovalCard,
   parsePermissionHold,
   useAgentPermissionsFlag,
@@ -58,7 +59,7 @@ export function PermissionApprovalRequest(props: {
   const editPermissions = () => {
     const id = agentId();
     if (!flag() || !id) return undefined;
-    return () => openPermissions(id);
+    return () => openPermissions(id, { returnTo: currentAppPath() });
   };
 
   return (

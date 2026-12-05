@@ -5,6 +5,7 @@ import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
 import agentNotificationSettings from './en/agent-notification-settings';
+import agentPermissions from './en/agent-permissions';
 import agentPermissionsChat from './en/agent-permissions-chat';
 import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
@@ -90,6 +91,7 @@ export default {
   agentControls,
   aiUsage,
   agentNavigation,
+  agentPermissions,
   agentPermissionsChat,
   agentRequests,
   agentScreen,
