@@ -24,7 +24,7 @@ async fn read(output: &str) -> (GuestOutput, Vec<RuntimeUpdateProgress>, Vec<Spa
             from_version = tracing::field::Empty,
             reason = tracing::field::Empty
         );
-        let mut phases = GuestPhases {
+        let mut phases = RuntimePhases {
             guest: guest.clone(),
             computer: COMPUTER,
             update: UPDATE,
@@ -57,11 +57,11 @@ fn attribute(span: &SpanData, key: &str) -> Option<String> {
 fn guest_lines_parse_phases_and_the_replaced_runtime_only_in_their_exact_form() {
     assert_eq!(
         guest_line("macro-agent-runtime-phase=drain_wait:start"),
-        GuestLine::PhaseStart(GuestPhase::DrainWait)
+        GuestLine::PhaseStart(RuntimePhase::DrainWait)
     );
     assert_eq!(
         guest_line("macro-agent-runtime-phase=restart_ready:end"),
-        GuestLine::PhaseEnd(GuestPhase::RestartReady)
+        GuestLine::PhaseEnd(RuntimePhase::RestartReady)
     );
     assert_eq!(
         guest_line("macro-agent-runtime-from=image"),
@@ -133,9 +133,11 @@ macro-agent-runtime-result=0
     assert_eq!(
         steps,
         vec![
-            RuntimeUpdateProgress::Replacing(FROM.to_owned()),
-            RuntimeUpdateProgress::Fenced,
-            RuntimeUpdateProgress::Restarted,
+            RuntimeUpdateProgress::Replacing {
+                from: FROM.to_owned()
+            },
+            RuntimeUpdateProgress::Fenced {},
+            RuntimeUpdateProgress::Restarted {},
         ]
     );
     let guest = spans
@@ -209,9 +211,11 @@ macro-agent-runtime-result=2
     assert_eq!(
         steps,
         vec![
-            RuntimeUpdateProgress::Replacing("image".to_owned()),
-            RuntimeUpdateProgress::Fenced,
-            RuntimeUpdateProgress::Restarted,
+            RuntimeUpdateProgress::Replacing {
+                from: "image".to_owned()
+            },
+            RuntimeUpdateProgress::Fenced {},
+            RuntimeUpdateProgress::Restarted {},
         ]
     );
     let phases: Vec<_> = spans
@@ -258,8 +262,10 @@ macro-agent-runtime-phase=drain_wait:start
     assert_eq!(
         steps,
         vec![
-            RuntimeUpdateProgress::Replacing("image".to_owned()),
-            RuntimeUpdateProgress::Fenced,
+            RuntimeUpdateProgress::Replacing {
+                from: "image".to_owned()
+            },
+            RuntimeUpdateProgress::Fenced {},
         ]
     );
     let drain = spans

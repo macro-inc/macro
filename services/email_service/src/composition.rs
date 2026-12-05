@@ -105,6 +105,13 @@ pub fn inbox_health(
     )
 }
 
+pub type DraftReplies = email::domain::draft_reply::DraftReplyService<
+    email::outbound::draft_reply_pg::DraftReplyPg,
+    crate::outbound::draft_reply::HarnessReplyWriter,
+    std::sync::Arc<crate::api::context::EmailSvc>,
+    crate::outbound::draft_reply::FlagDraftReplyRollout,
+>;
+
 pub type ReadReceipts = email::domain::read_receipts::ReadReceiptService<
     email::outbound::read_receipts_pg::ReadReceiptPgRepository,
 >;

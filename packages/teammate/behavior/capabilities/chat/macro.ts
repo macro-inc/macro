@@ -6,6 +6,7 @@
 import type { Macro } from '@macro-inc/sdk';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
+import { emailOf } from '../../context/user-id.ts';
 import type { Fetched } from './attachment.ts';
 import { fetchAttachment } from './attachment-fetch.ts';
 import { type Attachment, type Incoming, Traceparent } from './entry.ts';
@@ -179,7 +180,7 @@ export const attachmentsOf = (
 
 /** A name for someone with no display name: the front of their id's email. */
 export const nameFromId = (id: string): string =>
-  id.replace(/^macro\|/, '').replace(/@.*/, '');
+  emailOf(id).replace(/@.*/, '');
 
 /** Each picture stored as a static image, in order, to attach to a message. */
 const uploaded = (macro: Macro, pictures: readonly Picture[]) =>
