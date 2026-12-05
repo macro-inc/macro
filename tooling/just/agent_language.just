@@ -71,3 +71,17 @@ agent-language-coverage:
     # HTML in target/llvm-cov/html; the summary table on stdout.
     {{ _agent_language_tool }} nixpkgs#cargo-llvm-cov -c cargo llvm-cov -p agent_language --branch --html
     {{ _agent_language_tool }} nixpkgs#cargo-llvm-cov -c cargo llvm-cov report -p agent_language --branch --ignore-filename-regex 'src/generate|/test\.rs$|/tests/'
+
+# Everything a reviewer runs locally, in sequence (about 10 minutes; mutants
+# only with `mutants="true"`, about 35 more). Needs DENO=<Deno 2.9.6>.
+agent-language-all mutants="false":
+    cargo test -p agent_language
+    cargo clippy -p agent_language --all-targets --all-features -- -D warnings
+    "${DENO:-deno}" test -A --config crates/agent_language/harness/deno.json crates/agent_language/harness/harness_test.ts
+    just agent-language-differential
+    just agent-language-generated 500
+    just agent-language-oracles crates/agent_language/tests/fixtures/tables/sdk.json crates/agent_language/tests/fixtures/examples-typed
+    just agent-language-oracles-generated 300
+    just agent-language-fuzz 30
+    just agent-language-coverage
+    if [ "{{mutants}}" = "true" ]; then just agent-language-mutants; fi

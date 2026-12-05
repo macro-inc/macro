@@ -16,6 +16,9 @@ flake's pinned nixpkgs (`nix shell --inputs-from .`), nothing to install.
 | `just agent-language-fuzz-long [target=parse_bytes] [seconds=600] [libFuzzer args]` | One target for longer, e.g. `just agent-language-fuzz-long roundtrip 1800 -fork=8 -ignore_crashes=1`. |
 | `just agent-language-mutants [jobs=16] [args]` | cargo-mutants over `src/parser*`, `src/rules*`, `src/analyze*` ([config](.cargo/mutants.toml)); report in `target/agent_language-mutants/mutants.out/`. About 35 minutes at 16 jobs. |
 | `just agent-language-coverage` | cargo-llvm-cov over `cargo test -p agent_language`: line, region and branch numbers per file, HTML in `target/llvm-cov/html`. |
+| `just agent-language-generated [count=500] [seed=1]` | `count` generated programs and `count` one-step mutations through the differential harness (needs `DENO`, Deno 2.9.6). |
+| `just agent-language-oracles-generated [count=500] [table]` | SDK-calling programs drawn from a kind table through the runtime and TypeScript-checker oracles. |
+| `just agent-language-all [mutants=false]` | All of the above in sequence for a reviewer (about 10 minutes; mutants add 35). |
 
 **Nightly flags without a nightly toolchain.** cargo-fuzz and
 `cargo llvm-cov --branch` need unstable rustc flags. They run on the
@@ -25,6 +28,42 @@ would find nothing a panic doesn't). libFuzzer is C++, so the fuzz recipes
 put the pinned `stdenv.cc.cc.lib` on `LD_LIBRARY_PATH`. Coverage uses
 `llvmPackages_21.llvm`'s `llvm-cov`/`llvm-profdata` (rustc 1.94 is built on
 LLVM 21). The repository's `rust-toolchain.toml` has no `llvm-tools`.
+
+## Generated programs and property tests
+
+`src/generate` (feature `generate`, on for the crate's own tests and
+examples through a self dev-dependency) holds a grammar-based generator
+written from section 2 of the spec, not from the parser: every production is
+reachable; programs keep G5, G1, G2 (no line break at a restricted spot),
+G4, scoping S1–S5 (fresh names, shadowing only of names not yet used in the
+scope, hidden while their initializer is written) and ASCII. Choices come from
+`arbitrary::Unstructured`; when the bytes run out every choice takes its
+first, smallest option, so generation always ends. One program renders in a
+compact, a pretty or a random layout (spaces, line breaks where G2 allows,
+comments), which must all read as one tree. `mutate` changes one step (token
+deleted, swapped, duplicated; a section 6/7 construct inserted; `.p` to
+`['p']`; a `;` dropped; a line break at a G2 spot; non-ASCII; a `\u` escape in
+a name; a prefix such as `#!` or `<!--`; deep nesting). `sdk_program` tracks
+kinds through a kind table to write SDK-calling programs the analyzer
+accepts. `tests/generated.rs` holds the property tests (256 cases each,
+`PROPTEST_CASES` for more) and the adversarial nesting timing test.
+
+Where the generator steers away from legal shapes, it is for a judge, not for
+the language: `(await e) ** n` (E-PAREN since Deno 2.9.6 drops its
+parentheses), and three shapes the harness's older SWC emitter mis-prints
+(`await (x => …)`, a statement or concise body starting with `({`, shadowing a
+function's own name).
+
+## CI
+
+`Agent language check` (`agent_language_check.yml`, from
+`tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_check.rs`)
+is a path-filtered, gating `PR CI` call: `cargo test -p agent_language`, the
+curated differential, 500 generated plus 500 mutated programs through the
+differential, and 30 s per fuzz target. `Agent language nightly` (07:00 UTC
+and by hand) runs the upstream corpora, 20,000 generated programs, 2,000 SDK
+programs through both oracles, the property tests at 20,000 cases, 10 minutes
+per fuzz target, and mutants (reported, never failing the run).
 
 ## Fuzz targets
 
