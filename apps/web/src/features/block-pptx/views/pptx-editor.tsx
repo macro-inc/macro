@@ -12,6 +12,7 @@ import {
 } from '@core/component/ContextMenu';
 import type {
   CellRef,
+  ChartDataRanges,
   ShapeOutline,
   SlideOutline,
 } from '@core/pptx-engine/types';
@@ -126,6 +127,7 @@ import {
 } from '../components/stage-context-menu';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
 import { caretSegment, positionAt, selectionQuads } from '../core/caret';
+import { type ChartRangeRole, chartRangeRoles } from '../core/chart-sheet';
 import {
   equationAt,
   equationOfSelection,
@@ -236,6 +238,19 @@ type TableGesture =
 const PAINT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M2 2v15l4-4 3 6 2-1-3-6h5z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/><g transform="translate(12 10) scale(0.06)"><path d="M232,32a8,8,0,0,0-8-8c-44.08,0-89.31,49.71-114.43,82.63A60,60,0,0,0,32,164c0,30.88-19.54,44.73-20.47,45.37A8,8,0,0,0,16,224H92a60,60,0,0,0,57.37-77.57C182.3,121.31,232,76.08,232,32Z" fill="#fff" stroke="#000" stroke-width="18"/></g></svg>'
 )}") 2 2, copy`;
+
+/** The kinds of ranges a chart reads, in the colour key's order. */
+function chartRoles(ranges: ChartDataRanges): ChartRangeRole[] {
+  const present = new Set(chartRangeRoles(ranges).map((r) => r.role));
+  const order: ChartRangeRole[] = [
+    'name',
+    'categories',
+    'x',
+    'values',
+    'sizes',
+  ];
+  return order.filter((role) => present.has(role));
+}
 
 /** The Edit Data grid, loaded (with the spreadsheet grid and its
  * calculation engine) only when a chart's data opens. */
@@ -3222,6 +3237,7 @@ export function PptxEditor() {
             {(open) => (
               <ChartDataPanel
                 title={editor.findShape(open.id)?.name ?? 'Chart'}
+                roles={chartRoles(open.data.ranges)}
                 readonly={readonly()}
                 source={embeddedChartSheet({
                   data: open.data,

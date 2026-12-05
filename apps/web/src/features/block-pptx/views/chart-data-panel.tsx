@@ -14,6 +14,7 @@ import {
   batch,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   onMount,
   Show,
@@ -33,7 +34,11 @@ import type {
   ChartSheetSnapshot,
   ChartSheetSource,
 } from '../context/chart-sheet-source';
-import { chartRangeRoles, type SheetCell } from '../core/chart-sheet';
+import {
+  type ChartRangeRole,
+  chartRangeRoles,
+  type SheetCell,
+} from '../core/chart-sheet';
 import { createChartSheetSync } from '../primitives/create-chart-sheet-sync';
 
 /** Cell menu actions that don't apply to a chart's data. */
@@ -46,20 +51,32 @@ const HIDDEN_HEADER_ACTIONS: readonly HeaderAction[] = [
   'sort-desc',
 ];
 
+const ROLE_LABELS: Record<ChartRangeRole, string> = {
+  name: 'Series names',
+  categories: 'Categories',
+  x: 'X values',
+  values: 'Values',
+  sizes: 'Bubble sizes',
+};
+
 /** The panel's first height, in pixels. */
 const DEFAULT_HEIGHT = 288;
 /** The panel's smallest height: its header and a few rows. */
 const MIN_HEIGHT = 128;
 
-const ROLE_COLORS = {
+const ROLE_COLORS: Record<ChartRangeRole, string> = {
   categories: 'var(--color-purple)',
   name: 'var(--color-red)',
   values: 'var(--color-blue)',
-} as const;
+  x: 'var(--color-orange)',
+  sizes: 'var(--color-green)',
+};
 
 export interface ChartDataPanelProps {
   /** The chart's name, for the panel's title. */
   title: string;
+  /** The kinds of ranges the chart reads, for the colour key. */
+  roles: readonly ChartRangeRole[];
   source: ChartSheetSource;
   readonly: boolean;
   onClose: () => void;
@@ -137,9 +154,11 @@ export default function ChartDataPanel(props: ChartDataPanelProps) {
           <span class="ml-2 font-normal text-ink-muted">{props.title}</span>
         </h2>
         <span class="ml-auto flex items-center gap-3 text-ink-muted text-xs max-sm:hidden">
-          <RangeKey color={ROLE_COLORS.name} label="Series names" />
-          <RangeKey color={ROLE_COLORS.categories} label="Categories" />
-          <RangeKey color={ROLE_COLORS.values} label="Values" />
+          <For each={props.roles}>
+            {(role) => (
+              <RangeKey color={ROLE_COLORS[role]} label={ROLE_LABELS[role]} />
+            )}
+          </For>
         </span>
         <Button
           aria-label="Close chart data"

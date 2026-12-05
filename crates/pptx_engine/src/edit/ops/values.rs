@@ -505,8 +505,15 @@ pub struct ChartSeriesRange {
     /// The name's cell (absent for a name the chart holds itself).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The values: one row or column, as long as the categories.
+    /// The values (y values of a scatter or bubble series): one row or
+    /// column, as long as the categories.
     pub values: String,
+    /// A scatter or bubble series' x values, as long as its values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<String>,
+    /// A bubble series' sizes, as long as its values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<String>,
 }
 
 /// A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
