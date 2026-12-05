@@ -331,6 +331,278 @@ export const claimAccountManagerTokenResponse = zod
   .describe('The credential, returned only by the claim that issued it.');
 
 /**
+ * @summary Ask the people in a channel the agent is in to approve one dangerous action.
+ */
+export const agentApprovalsAgentRequestBodyScreenshotHeightMin = 0;
+
+export const agentApprovalsAgentRequestBodyScreenshotWidthMin = 0;
+
+export const agentApprovalsAgentRequestBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "People to ask, each in the channel; empty asks the agent's responsible\nhuman."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    purpose: zod
+      .string()
+      .describe('The question, shown quoted to people; 1 to 500 characters.'),
+    screenshot: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            fileId: zod.string().describe('The stored image file.'),
+            height: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotHeightMin)
+              .describe('Height in pixels.'),
+            width: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotWidthMin)
+              .describe('Width in pixels.'),
+          })
+          .describe(
+            'A screenshot of what the agent is about to do, stored as a file.'
+          ),
+      ])
+      .optional(),
+  })
+  .describe('Agent request body.');
+
+export const agentApprovalsAgentRequestResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own approval request.
+ */
+export const agentApprovalsAgentGetParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentGetResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary Spend this agent's approval right before taking the approved action.
+ */
+export const agentApprovalsAgentUseParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentUseBody = zod
+  .object({
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+  })
+  .describe(
+    'The agent spending an approval names the action it is about to take.'
+  );
+
+export const agentApprovalsAgentUseResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary An agent's approval request, as a person in its channel sees it on its card.
+ */
+export const agentApprovalsStateParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsStateResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Approve an agent's request: it may take the action once, within the hour.
+ */
+export const agentApprovalsApproveParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsApproveResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Decline an agent's request.
+ */
+export const agentApprovalsDeclineParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsDeclineResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
  * @summary Handler for `GET /agents`.
  */
 export const listAgentsResponseItem = zod

@@ -11,6 +11,7 @@ mod test;
 
 use crate::domain::webhook_lifecycle::WebhookMacroEvent;
 use activity::ActivityMacroEvent;
+use agent_approval_events::AgentApprovalMacroEvent;
 use agent_mail_events::AgentMailMacroEvent;
 use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
 use agent_trigger::domain::broker_events::AgentSessionMacroEvent;
@@ -69,6 +70,7 @@ macro_event_broker::declare_topics!(
     GithubWebhookMacroEvent,
     AgentMailMacroEvent,
     TimeEntryMacroEvent,
+    AgentApprovalMacroEvent,
 );
 
 macro_event_broker::declare_topics!(
@@ -99,6 +101,7 @@ macro_event_broker::declare_topics!(
     GithubWebhookMacroEvent,
     AgentMailMacroEvent,
     TimeEntryMacroEvent,
+    AgentApprovalMacroEvent,
 );
 
 /// Internal topics the live stream consumer also reads because their events

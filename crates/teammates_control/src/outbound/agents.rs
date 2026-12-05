@@ -12,6 +12,9 @@ use team_agents::domain::ports::{Computers, TeamAgentRepository};
 
 use crate::domain::{AdminError, AgentsArea};
 
+#[cfg(test)]
+mod test;
+
 impl<Repository, Computer, Invites, Removals, Mail, Pool, Operations> AgentsArea
     for AgentAdmin<Repository, Computer, Invites, Removals, Mail, Pool, Operations>
 where
@@ -51,6 +54,8 @@ fn admin_error(error: AgentAdminError) -> AdminError {
             tracing::error!(error = %message, "agent invite failed");
             AdminError::Upstream { message }
         }
+        // Transient, not a failure: the operator retries shortly.
+        AgentAdminError::Agents(TeamAgentError::ComputerBusy) => AdminError::Busy { message },
         AgentAdminError::Agents(error) => {
             tracing::error!(error = ?error, "agents command failed");
             match error {
