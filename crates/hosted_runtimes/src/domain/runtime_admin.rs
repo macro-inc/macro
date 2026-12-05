@@ -3,8 +3,10 @@
 //! update. [`RuntimeCommand`] in, [`RuntimeOutcome`] out, run by
 //! [`RuntimeAdmin::run`].
 //!
-//! The desired runtime is the default release channel's target, rolled to
-//! every computer at once: [`RuntimeAdmin`] keeps that channel's settings at
+//! The desired runtime is the default release channel's target, of any
+//! major (the channel's major moves with it; a brain that can't run a
+//! release is refused by the guest updater, exit 6), rolled to every
+//! computer at once: [`RuntimeAdmin`] keeps that channel's settings at
 //! [`all_at_once`] whenever it sets the target, and creates the channel on
 //! the first [`RuntimeCommand::SetDesired`]. The rollout pass
 //! ([`crate::domain::operator`]) converges the computers.
@@ -20,9 +22,9 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ReleaseChannels, RuntimeReleaseCatalog};
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PromoteRefusal, ReleaseChannel,
-    ReleaseChannelError, RuntimeMajor, check_promotable,
+    ReleaseChannelError, RuntimeMajor,
 };
-use crate::domain::runtime_release::RuntimeCatalogError;
+use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
 use crate::domain::runtime_update::{
     RuntimeBundle, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
@@ -44,8 +46,9 @@ pub const DEFAULT_CHANNEL: &str = "default";
 )]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum RuntimeChoice {
-    /// The newest release of the runtime's major, now and as each newer one
-    /// is released.
+    /// The newest release of any major, prereleases excluded, now and (once
+    /// the rollout follows it) as each newer one is released. A brain that
+    /// can't run a release is refused by the guest updater (exit 6).
     Newest,
     /// This release, until it is set again.
     Version {
@@ -62,7 +65,7 @@ pub enum RuntimeChoice {
 pub struct DesiredRuntime {
     /// Whether it follows the newest release.
     pub follow_newest: bool,
-    /// The runtime major it stays in.
+    /// The major of `version`.
     pub major: RuntimeMajor,
     /// The release every computer should run; `None` before one is set.
     #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
@@ -202,20 +205,9 @@ pub enum RuntimeAdminError<Err: std::error::Error + Send + Sync + 'static> {
         /// The desired version now.
         current: Option<Version>,
     },
-    /// `Newest` needs a major, which only a first version gives.
-    #[error("no desired runtime yet: set a version first")]
-    NoMajor,
-    /// The major has no release.
-    #[error("major {0} has no release")]
-    NoRelease(RuntimeMajor),
-    /// The version is in another major than the desired runtime's.
-    #[error("{version} is not in major {major}, the desired runtime's")]
-    OtherMajor {
-        /// The desired runtime's major.
-        major: RuntimeMajor,
-        /// The refused version.
-        version: Version,
-    },
+    /// The catalog has no release to follow.
+    #[error("the release catalog has no release")]
+    NoRelease,
     /// The version is not a release the runtime can take.
     #[error(transparent)]
     Refused(PromoteRefusal),
@@ -279,6 +271,36 @@ pub fn all_at_once(follow_newest: bool, stored: &ChannelSettings) -> ChannelSett
         max_unavailable: stored.max_unavailable,
         is_default: true,
     }
+}
+
+/// The release every computer in this environment should run, with its
+/// record from the catalog (for its digest and bundle): the desired
+/// runtime's version. `None` before one is set; a version the catalog no
+/// longer holds is refused with [`PromoteRefusal::NotReleased`]. For a new
+/// computer that installs the desired runtime before its agent's first start.
+pub async fn desired_release<Channels, Catalog>(
+    channels: &Channels,
+    catalog: &Catalog,
+) -> RuntimeAdminResult<Option<RuntimeRelease>, Channels::Err>
+where
+    Channels: ReleaseChannels,
+    Catalog: RuntimeReleaseCatalog,
+{
+    let Some(version) = channels
+        .default_channel()
+        .await?
+        .and_then(|channel| channel.target)
+    else {
+        return Ok(None);
+    };
+    catalog
+        .get(&version)
+        .await
+        .map_err(RuntimeAdminError::Catalog)?
+        .map(Some)
+        .ok_or(RuntimeAdminError::Refused(PromoteRefusal::NotReleased(
+            version,
+        )))
 }
 
 /// The runtime commands over channel storage, the release catalog and,
@@ -365,26 +387,48 @@ where
     ) -> RuntimeAdminResult<DesiredRuntime, Channels::Err> {
         let now = self.clock.now();
         let follow_newest = matches!(choice, RuntimeChoice::Newest);
+        let version = match choice {
+            RuntimeChoice::Version { version } => {
+                if self
+                    .catalog
+                    .get(&version)
+                    .await
+                    .map_err(RuntimeAdminError::Catalog)?
+                    .is_none()
+                {
+                    return Err(RuntimeAdminError::Refused(PromoteRefusal::NotReleased(
+                        version,
+                    )));
+                }
+                version
+            }
+            RuntimeChoice::Newest => self
+                .catalog
+                .newest()
+                .await
+                .map_err(RuntimeAdminError::Catalog)?
+                .ok_or(RuntimeAdminError::NoRelease)?
+                .version()
+                .clone(),
+        };
         let channel = match self.channels.default_channel().await? {
             Some(channel) => channel,
             None => {
-                let RuntimeChoice::Version { version } = &choice else {
-                    return Err(RuntimeAdminError::NoMajor);
-                };
                 if expected.is_some() {
                     return Err(RuntimeAdminError::Changed { current: None });
                 }
                 let major = RuntimeMajor::try_new(version.major).map_err(|_| {
                     RuntimeAdminError::Refused(PromoteRefusal::NotReleased(version.clone()))
                 })?;
-                let name = ChannelName::try_new(DEFAULT_CHANNEL)
-                    .map_err(|_| RuntimeAdminError::NoMajor)?;
+                let name = ChannelName::try_new(DEFAULT_CHANNEL).map_err(|_| {
+                    RuntimeAdminError::Refused(PromoteRefusal::NotReleased(version.clone()))
+                })?;
                 self.channels
                     .create(
                         NewReleaseChannel {
                             name,
                             major,
-                            settings: all_at_once(false, &ChannelSettings::default()),
+                            settings: all_at_once(follow_newest, &ChannelSettings::default()),
                         },
                         now,
                     )
@@ -396,26 +440,6 @@ where
                 current: channel.target,
             });
         }
-        let version = match choice {
-            RuntimeChoice::Version { version } => {
-                if !channel.major.includes(&version) {
-                    return Err(RuntimeAdminError::OtherMajor {
-                        major: channel.major,
-                        version,
-                    });
-                }
-                version
-            }
-            RuntimeChoice::Newest => self
-                .catalog
-                .newest_in_major(u64::from(channel.major.get()))
-                .await
-                .map_err(RuntimeAdminError::Catalog)?
-                .ok_or(RuntimeAdminError::NoRelease(channel.major))?
-                .version()
-                .clone(),
-        };
-        check_promotable(&self.catalog, &channel, &version).await?;
         let settings = all_at_once(follow_newest, &channel.settings);
         let channel = if channel.settings == settings {
             channel
