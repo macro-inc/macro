@@ -485,6 +485,37 @@ but no agent computer depends on it.
 9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
    agent-only paths in the harness.
 
+### As built: the guest's runtime commands (step 4, guest side, dark)
+
+- The daemon serves `runtime.update` and `runtime.status` and lists only those two
+  capabilities; `runtime.install` waits for the image pin to go. Code:
+  `tooling/teammates_admin/src/guest/{commands,runtime}.rs`.
+- `runtime.update` checks the bundle with `well_formed()`, asks the updater's `status`
+  first (a pending transaction is `busy`), then runs `macro-agent-runtime-update submit`
+  with the bundle on stdin, exactly as the harness's fleet exec did. The daemon parses its
+  `phase=`, `from=`, `reason=` and `result=` lines with nom into `Replacing`, `Fenced`
+  (at `drain_wait`), `Restarted` (at `restart_ready`) and one `finished` outcome. `from`
+  is reported as the updater said it, `image` included. A missing updater (exit 127) is
+  `refused`.
+- A run with no result and no `from=` line never reached the selection (another
+  transaction took the unit or the lock first): `busy`.
+- A run with a `from=` line and no final result line was interrupted: the daemon asks `status` until the
+  updater's own recovery settles (at most 10 minutes). Then it reports `applied` if the
+  bundle is selected, else `rolledBack`, or `rollbackFailed` if recovery never settles.
+- The selection is the updater's `current` symlink under `/home/.macro-agent-runtime`
+  (absent: the image's runtime, `None`). `runtime.status` and the hello's `runtime` both
+  report it.
+- The script sits behind a `RuntimeTransaction` trait, which step 4c's Rust
+  transaction implements in its place.
+- Outcomes are kept in `outcomes/<id>.json` (0600) under the daemon's state until acked,
+  and replayed after every hello. A running command's id answers with its latest progress.
+  A daemon restart forgets running commands, and the updater's lock then answers a repeat
+  `busy`.
+- Spans: `teammates.guest.runtime.update` / `.status`, parented on the envelope's
+  `traceparent`. Each phase is a child span (`teammates.guest.runtime.<phase>`). The
+  reason (at most 200 characters), `from_version`, `interrupted` and `deadline_passed`
+  are fields.
+
 ## Related
 
 #13393 (release channels), #13418 (the image upgrade pass in every environment, stage-only upgrades),

@@ -7276,7 +7276,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -7329,7 +7328,6 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "utoipa",
- "workspace-hack",
 ]
 
 [[package]]
@@ -12266,7 +12264,6 @@ dependencies = [
  "tokio-tungstenite 0.28.0",
  "tracing",
  "utoipa",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -20284,7 +20281,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -27316,7 +27312,6 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -27360,17 +27355,30 @@ dependencies = [
  "agent_credentials",
  "agent_mailbox_core",
  "agent_mailbox_outbound",
+ "axum",
  "chrono",
  "clap",
+ "computer_id",
+ "computer_types",
  "feature_flags_outbound",
+ "firecracker_host_api",
+ "futures",
  "hosted_runtimes_core",
  "hosted_runtimes_inbound",
+ "http 1.4.0",
  "macro_authorization_inbound",
  "macro_env_var",
  "macro_tower_layers",
  "macro_user_id",
+ "nom 8.0.0",
+ "opentelemetry",
+ "opentelemetry-http",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "rand 0.9.4",
  "reqwest 0.13.4",
  "rootcause",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
@@ -27378,11 +27386,18 @@ dependencies = [
  "sqlx",
  "team_agents_core",
  "team_agents_inbound",
+ "teammate_guest_protocol",
  "teammates_control_core",
+ "tempfile",
+ "thiserror 2.0.18",
  "tokio",
+ "tokio-tungstenite 0.28.0",
+ "tokio-util",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "url",
  "uuid",
- "workspace-hack",
  "zeroize",
 ]
 
