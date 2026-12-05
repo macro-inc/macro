@@ -173,20 +173,13 @@ where
 /// The optional messages the dialing runtime listed in
 /// [`RUNTIME_ACCEPTS_HEADER`]. Runtimes that predate the header list none.
 fn runtime_accepts(headers: &HeaderMap) -> RuntimeAccepts {
-    let listed = headers
+    let agents_changed = headers
         .get_all(RUNTIME_ACCEPTS_HEADER)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
-        .map(str::trim);
-    let mut accepts = RuntimeAccepts::default();
-    for message in listed {
-        match message {
-            ACCEPTS_AGENTS_CHANGED => accepts.agents_changed = true,
-            _ => {}
-        }
-    }
-    accepts
+        .any(|message| message.trim() == ACCEPTS_AGENTS_CHANGED);
+    RuntimeAccepts { agents_changed }
 }
 
 /// What the gateway did with a dial, as recorded on its span.
