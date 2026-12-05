@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14146
 title: "fix(notifications): keep the mute menu's choices when its row refreshes"
 date: 2026-12-05
 area: "notifications"
@@ -13,7 +13,7 @@ source: written
 
 # fix(notifications): keep the mute menu's choices when its row refreshes
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14146](https://github.com/macro-inc/macro/pull/14146), merged 2026-12-05.
 
 ## Symptom
 
