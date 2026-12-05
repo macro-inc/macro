@@ -6,6 +6,7 @@ exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
   "crates/pg_conflict_retry",
+  "crates/egress_guard",
   "crates/passwords",
   "crates/password_events",
   "crates/password_realtime",
@@ -22,6 +23,7 @@ members = [
   "crates/agent_git",
   "crates/team_agents",
   "crates/teammates_control",
+  "crates/teammate_guest_protocol",
   "crates/agent_wake",
   "crates/teammate_billing",
   "crates/teammate_work_log",
@@ -91,6 +93,7 @@ members = [
   "crates/dictation",
   "crates/email_api_client",
   "crates/email_e2e",
+  "crates/email_reply_writer",
   "crates/connectors_e2e",
   "crates/entity_mutation",
   "crates/entity_templates",

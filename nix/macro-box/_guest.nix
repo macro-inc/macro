@@ -282,30 +282,11 @@ in
       cfg.chromeDevtoolsMcp
       herdr
     ]
+    # The everyday tools, which a teammate's Home Manager also gets by default.
+    ++ import ./_macro-base/tools.nix pkgs
     ++ (with pkgs; [
       chromium
-      nodejs_24
-      python3
-      uv
       git
-      gcc
-      gnumake
-      pkg-config
-      openssl
-      curl
-      wget
-      jq
-      unzip
-      zip
-      xz
-      zstd
-      file
-      tmux
-      rsync
-      htop
-      lsof
-      psmisc
-      vim
       openbox
       tigervnc
       xterm
