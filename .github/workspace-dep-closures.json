@@ -5255,8 +5255,7 @@
       "crates/workspace-hack"
     ],
     "computer_id": [
-      "crates/computer_id",
-      "crates/workspace-hack"
+      "crates/computer_id"
     ],
     "computer_screen": [
       "crates/computer_id",
@@ -5267,8 +5266,7 @@
       "crates/workspace-hack"
     ],
     "computer_types": [
-      "crates/computer_types",
-      "crates/workspace-hack"
+      "crates/computer_types"
     ],
     "computer_wake_client": [
       "crates/computer_wake_client",
@@ -8718,8 +8716,7 @@
       "crates/computer_id",
       "crates/computer_types",
       "crates/firecracker_host_api",
-      "crates/pairing_id",
-      "crates/workspace-hack"
+      "crates/pairing_id"
     ],
     "firecracker_host_rpc": [
       "crates/computer_id",
@@ -15065,8 +15062,7 @@
       "crates/workspace-hack"
     ],
     "pairing_id": [
-      "crates/pairing_id",
-      "crates/workspace-hack"
+      "crates/pairing_id"
     ],
     "password_events": [
       "crates/agent_correlation",
@@ -18860,8 +18856,7 @@
       "crates/workspace-hack"
     ],
     "teammate_guest_protocol": [
-      "crates/teammate_guest_protocol",
-      "crates/workspace-hack"
+      "crates/teammate_guest_protocol"
     ],
     "teammate_work_log": [
       "crates/cowlike",

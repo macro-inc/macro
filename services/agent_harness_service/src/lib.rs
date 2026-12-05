@@ -1764,6 +1764,27 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    // Agent computers' guest daemons: their credential claim and socket,
+    // dark until the harness sends them commands.
+    let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
+        hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
+    ));
+    let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
+        hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
+    ));
+    computers::guest::spawn_renewal(
+        Arc::clone(&guest_service),
+        Arc::clone(&guest_sockets),
+        &computer_tasks,
+        service_shutdown.clone(),
+    );
+    let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
+        guests: guest_service,
+        sockets: guest_sockets,
+        claims: Arc::default(),
+        dials: Arc::default(),
+        timings: computers::guest::GuestTimings::default(),
+    });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
     browser_proxies::spawn_rounds(
@@ -2657,6 +2678,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_voices(voices)
             .with_browser_network(browser_network)
             .with_runtime_operations(runtime_operations)
+            .with_guests(guest_routes)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
