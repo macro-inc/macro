@@ -31,6 +31,16 @@ An image update replaces the root disk, and the store with it.
   image under a lock, then writes `active`, or `switch-failed` with the output in
   `rebuild.log`.
 
+## Telemetry
+
+The native CLI reports nothing itself. `macro-base` appends a record of each activation (the
+generation, the packages added and removed, the activation time, and who ran it: a switch, the
+boot or the rebuild) to `~/.local/state/macro-home/activations.jsonl`, and `home-rebuild` one of
+each rebuild with its outcome and total time. As each wake ends, the runtime exports the new
+records as `agent.home.switch` and `agent.home.rebuild` spans under the wake's span
+(`packages/teammate/behavior/agent/home-switches.ts`). A switch whose build fails is not
+recorded, since activation never runs.
+
 ## Checks
 
 `nix build .#checks.x86_64-linux.macro-box-home` runs a switch, rollback, reboot and image

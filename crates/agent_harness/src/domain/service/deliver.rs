@@ -83,7 +83,7 @@ where
         let permission_policy = self
             .permission_policy_for_session(session_id, session.bot_id)
             .await?;
-        let kind = AgentKind::for_session(session.bot_id, &session.harness);
+        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
         if kind.is_managed() {
             let container = self.containers.resume(session_id).await?;
             let mcp_servers = self
@@ -234,7 +234,7 @@ where
         let span = tracing::Span::current();
         let session = self.sessions.get_session(session_id).await?;
         if session.is_archived()
-            || AgentKind::for_session(session.bot_id, &session.harness) != AgentKind::External
+            || AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External
         {
             span.record("agent.session.reattached", false);
             return Ok(false);
@@ -297,7 +297,7 @@ where
     ) -> Result<DialReattach> {
         let session = self.sessions.get_session(session_id).await?;
         if session.is_archived()
-            || AgentKind::for_session(session.bot_id, &session.harness) != AgentKind::External
+            || AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External
         {
             return Ok(DialReattach::Skip);
         }
@@ -698,7 +698,7 @@ where
         // A runtime with no system prompt of ours reads the session's instructions, and the
         // rule for reporting its work status, in its first prompt. Runtimes that ignore Macro
         // Internal MCP's server instructions see the rule only here.
-        let kind = AgentKind::for_session(session.bot_id, &session.harness);
+        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
         let mut sections: Vec<&str> = Vec::new();
         if first_turn && kind.folds_instructions() {
             sections.extend(

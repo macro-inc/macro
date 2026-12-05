@@ -22,6 +22,7 @@ members = [
   "crates/agent_git",
   "crates/team_agents",
   "crates/teammates_control",
+  "crates/teammate_guest_protocol",
   "crates/agent_wake",
   "crates/teammate_billing",
   "crates/teammate_work_log",

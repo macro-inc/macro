@@ -10066,6 +10066,7 @@ dependencies = [
  "graphql_common",
  "macro_user_id",
  "model-entity",
+ "model_owner",
  "models_pagination",
  "serde",
  "serde_json",
@@ -11152,6 +11153,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "strum 0.27.2",
+ "teammate_guest_protocol",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -12214,6 +12216,7 @@ dependencies = [
  "mockall",
  "model-entity",
  "model-error-response",
+ "model_owner",
  "model_user",
  "models_permissions",
  "models_properties",
@@ -22017,6 +22020,20 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_guest_protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "url",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]

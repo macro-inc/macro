@@ -262,8 +262,216 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 (its Doppler and mail `DATABASE_URL` recipes), `services/agent_harness_service/AGENTS.md`,
 `crates/hosted_runtimes/AGENTS.md` and the runbooks whose hand SQL it removes.
 
+## The teammate guest daemon
+
+Status: proposed (2026-12-05). The control plane above is how operators reach
+the harness; this is how the harness reaches an agent teammate's computer.
+
+### Why
+
+The harness reaches an agent computer today through four mechanisms:
+
+- macrod's `/runtime/ws` socket, which an agent computer uses only to deliver `ApplyAgent`;
+- root shell commands over the fleet's exec, such as `macro-agent-runtime-update submit`, whose
+  stdout lines the harness parses with nom;
+- `sh -c` scripts over exec for the screen take-over and the clipboard;
+- bash daemons the guest runs itself, such as the browser network.
+
+None of it is typed end to end. Each piece has its own credential, and macrod carries a
+person computer's whole client (ACP, triggers, herdr, self-update) onto a computer that uses
+none of it.
+
+**Target:** no macrod on an agent computer. One daemon, `teammates_admin guest serve`,
+holds one typed socket to the harness, and the harness sends it typed commands.
+
+**No compatibility.** Existing agent computers are killed and recreated when the cut-over lands.
+There is no period with two sockets, no fallback to macrod, and no second credential.
+
+### What macrod and the scripts do on an agent computer, and what replaces them
+
+| Today | Where | End state |
+| --- | --- | --- |
+| Enrollment: MMDS (root) → `macrod enroll` claims a harness pairing (`/harness-pairings/{id}/claim`), writes `mhns_` to `~/.macrod/macrod.toml` (macro), marker `/var/lib/macrod/enrolled` (generation), `telemetry.env`, `runtime-bucket-url` | `crates/coding_agent_worker/src/enroll.rs` | The daemon enrolls (below); no harness pairing, no `macrod.toml` |
+| Presence: macrod dials `/runtime/ws`; `MacrodConnected`/`Disconnected` drive setup, `AgentStartDue`, wake readiness, `macrod_misses` → `restart_macrod` | `hosted_runtimes` lifecycle, `agent_harness_service/src/computers.rs` | The daemon's socket: `GuestConnected`/`GuestDisconnected`; `restart_macrod` becomes restarting the daemon (fleet root exec, kept for that) |
+| `ApplyAgent` → `/run/macro-agent-inbox` → root `macro-agent-apply` → `agent.env` + `browser-network.env` | `agent_env.rs`, `_agent-inbox.nix` | `agent.deliver`: the daemon installs both files itself; inbox and apply unit go |
+| Runtime update: fleet root exec of `macro-agent-runtime-update submit` (bundle JSON on stdin), `systemd-run` transaction, nom-parsed `phase=`/`result=` lines, `status` probe | `configured_fleet/runtime_update.rs`, `files/agent-runtime-update` | `runtime.update` and `runtime.status`: the transaction in Rust in the daemon, typed progress and outcome |
+| First runtime: the image's pinned release (`image-runtime.json`, `getFlake` of its commit) | `_image-runtime.nix` | `runtime.install` on first connect, of the environment's desired runtime; the image pin goes |
+| Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.put` |
+| Screen stream: `socat … TCP:127.0.0.1:5901` over fleet exec | `computers/screen/tunnel.rs` | Stays on fleet exec: bulk bytes on the host's vsock path, not the control socket |
+| Browser network: `agent-browser-net` (bash, gost) leases with `MACRO_BROWSER_NETWORK_KEY` over HTTP | `files/agent-browser-*` | `browser.lease` pushed by the harness on the socket; the daemon runs gost as `macro-browser-net`; the browser network key goes |
+| Home Manager rebuild after an image update | `files/home-rebuild` | `home.status` in the daemon's hello; `home.rebuild` on demand; the boot unit stays (it needs no harness) |
+| Wake | host restore + `macro-restore` | Unchanged; readiness is the daemon's hello |
+| ACP sessions, model probes, `AgentsChanged`/triggers, herdr panes, self-update, `detect-agents`, the Claude ACP adapter, harnessd sign-in | macrod, harnessd | Dropped on agent computers: the harness already refuses them there |
+| Operator exec | fleet exec | Unchanged; the protocol has no generic exec |
+
+### Protocol
+
+The types live in a new small crate, `teammate_guest_protocol` (serde, uuid, chrono and strum
+only), which both the harness and the daemon depend on with no adapters. It is not
+`teammates_control`, which pulls `hosted_runtimes` and with it sqlx, axum and AWS into the
+daemon's build. `RuntimeUpdateProgress`, `RuntimeUpdateOutcome` and the runtime phase list move
+into it, and `hosted_runtimes` re-exports them: one copy, not a mirror (CS-69). The types follow
+`AdminCommand`'s rules:
+
+- internally tagged per level (`area`, then `command`);
+- `camelCase`, `deny_unknown_fields`;
+- empty struct variants for field-less commands;
+- matched exhaustively on both sides.
+
+```rust
+struct Envelope<Body> { id: Uuid /* v7, idempotency key */, traceparent: String, deadline: Duration /* from receipt */, body: Body }
+
+#[serde(tag = "area")]
+enum GuestCommand {
+    Agent(AgentCommand),         // deliver { environment, browserNetwork }, remove
+    Runtime(RuntimeCommand),     // install { bundle }, update { bundle }, status { id }
+    Screen(ScreenCommand),       // take { driver }, release {}
+    Clipboard(ClipboardCommand), // put { secret }
+    Browser(BrowserCommand),     // lease { setting } | none {}
+    Home(HomeCommand),           // rebuild {}
+}
+enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome }, Event(GuestEvent) }
+// harness → guest besides commands: Ack { id } for each outcome it recorded
+```
+
+- **Hello first.** The guest's first frame carries:
+  - the protocol version and the daemon's own build (version and commit), so a stale daemon
+    is visible;
+  - the capabilities it serves;
+  - the image, the enrollment generation, the selected runtime and the Home Manager status.
+
+  The harness never sends a command whose capability the hello did not list, and it closes
+  on an unknown version.
+- **One outcome.** Every command ends in exactly one `Outcome` echoing its `id`.
+  - Long commands (`runtime.install`, `runtime.update`, `home.rebuild`) send typed `Progress`
+    frames first. Runtime progress reuses `RuntimeUpdateProgress` and the phase list.
+  - The guest dedupes on `id`. After a reconnect, a repeated id gets the running command's
+    progress or its stored outcome, never a second run.
+  - The deadline is relative to receipt, so neither side trusts the clock of a VM just
+    restored. Past it, a command still running finishes and is reported. The harness's own
+    wait is what times out.
+- **Outcomes outlive a replica.** A long command can outlast the replica that sent it.
+  - The harness persists each command it sends by envelope id (a `guest_command` row, as
+    `agent_runtime_update` rows hold runtime updates today). Whichever replica holds the
+    socket when the outcome arrives records it against that row and acks the id.
+  - The guest keeps every outcome until it is acked, and replays unacked ones after its hello
+    on each reconnect. An outcome sent into a dying socket is not lost.
+- **One long command per kind.** Dedupe by id covers a retry of the same command. A second
+  `runtime.*` or `home.rebuild` with a new id while one runs is answered `busy`, as the
+  updater's exit 5 is today.
+- **Events.** `GuestEvent` is what the guest reports unasked, such as the browser network
+  falling back to direct, or the agent stopping.
+- **Credentials in transit.** `agent.deliver` and `clipboard.put` carry credentials, so frames
+  are never logged.
+  - Spans carry ids, versions, counts and outcome kinds, never content.
+  - The outcome of a credential-carrying command is a kind (`installed`, `refused`), never
+    an echo of what it was given.
+
+### Enrollment and the socket
+
+- **The daemon enrolls, as root.** It reads `macro.enrollment` from MMDS, which only root
+  reaches, or the Docker file. It claims a computer credential with the enrollment's one-time
+  secret at `POST <agent_harness_url>/computers/{id}/guest/claim`. That is a new route in
+  `hosted_runtimes`; there is no harness pairing.
+- **The credential.**
+  - `mgc_…`, bound to the computer id and the enrollment generation. The harness stores only
+    its hash, as user API keys are stored.
+  - A claim of a newer generation revokes the older credential, and so does `Destroy`. The
+    harness closes a live socket whose credential is revoked, rather than only refusing the
+    next upgrade.
+  - Stored in `/home/.system/teammate-guest/credential` (root, 0600, on the data disk, masked
+    from the agent sandbox).
+  - A newer generation (reprovisioning) claims again, as macrod's marker does today. The
+    telemetry and bucket URLs come from the same enrollment and are written beside it.
+- **One socket per computer.**
+  - The daemon dials `wss://<agent_harness_url>/computers/guest/ws` with the credential on
+    the upgrade (`Authorization: Bearer`). Never the operator key; never anything the agent
+    holds.
+  - The harness routes commands through the existing runtime bus to the replica holding the
+    socket, as `DeliverAgent` is routed today.
+  - Heartbeats both ways every `GUEST_HEARTBEAT` (15 s). A socket silent for `GUEST_GRACE`
+    (`MACROD_GRACE`'s 3 min, carried over) is a miss, as macrod's is now.
+- **Nothing local.** The daemon serves no local socket or port, so the agent and its tools
+  can't talk to it.
+  - Its state and credential are under paths the agent sandbox masks.
+  - The agent's own channel to Macro stays its key from `agent.env`.
+
+### Privileges
+
+The daemon runs as root, because its jobs need it:
+
+- installing credentials the agent reads only through `LoadCredential`;
+- swapping runtime bundles under `/home/.macro-agent-runtime`;
+- running gost as `macro-browser-net`;
+- writing the screen driver the agent must not;
+- restarting the agent's units.
+
+It is confined by its unit rather than by a second helper:
+
+- `ProtectSystem=strict` with `ReadWritePaths` for exactly those directories, and
+  `ProtectHome=tmpfs` with binds of the agent's home and `/home/.system/teammate-guest`.
+- `CapabilityBoundingSet` limited to `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID
+  CAP_SETGID CAP_KILL`.
+- `NoNewPrivileges`, and no inbound sockets.
+- It drives systemd over the system bus, as root needs no polkit.
+
+Splitting it into an unprivileged socket holder and a root helper would add a local IPC
+surface the agent could reach, for little gain over a confined root unit.
+
+### The image
+
+- **One image for both roles.** The Firecracker image stays one image for people and agents.
+  `macro-restore` already writes the role.
+  - `macrod-enroll`, `macrod` and `harnessd` become wanted only by a person target.
+  - `teammate-guest.service` is wanted only by `macro-agent.target`.
+  - An agent computer never starts macrod, and a person's never starts the daemon.
+- **The binary.** `.#macro-box-teammate-guest` builds `teammates_admin` without `mail` in
+  the pruned workspace, as `.#macro-box-macrod` is built. The operator subcommands ride along
+  and need credentials the computer doesn't have.
+
+### Observability
+
+- The daemon exports spans to the enrollment's telemetry intake.
+- Each command is a span (`teammates.guest.<area>.<command>`) parented on the envelope's
+  `traceparent`, so a harness pass, its command and the guest's work are one trace.
+- Runtime phases are child spans.
+- The harness side opens `teammates.guest.send` with the computer, the command, the outcome
+  kind and the wait.
+
+### Order, in small PRs
+
+Everything before the cut-over is dark: built and tested in a VM test and on a local stack,
+but no agent computer depends on it.
+
+1. This section.
+2. `teammate_guest_protocol`: the types (with the runtime update types moved in and re-exported
+   by `hosted_runtimes`) and a round-trip test of every variant.
+3. The daemon's enrollment, claim route, socket, hello, heartbeat and the harness's
+   `/computers/guest/ws` with bus routing.
+4. `runtime.update`, `runtime.status` and `runtime.install`: the transaction in Rust, first,
+   since it replaces the most bash and the only nom-parsed protocol.
+5. `agent.deliver` and `agent.remove`.
+6. **Cut-over.** Agent images drop macrod (role-gated units). The harness serves agent
+   computers only through the daemon (`GuestConnected` in the lifecycle, `AgentUnsupported`
+   and the apply-agent accept go). The image runtime pin goes.
+   - **Alerts move with it.** The presence renames (`MacrodConnected`/`Disconnected`,
+     `macrod_misses`, `restart_macrod`) land in the same PR. The log texts alerts key on
+     (`computer needs an operator`, `infra/stacks/monitoring/monitors/computers.ts`) keep firing
+     for the guest's misses, so no alert goes quiet.
+   - **What survives.** Agent computers move by an image upgrade, not a fresh computer: the
+     root disk is replaced, the data disk (`/home`) stays, and the harness bumps the
+     enrollment generation so the new daemon finds an enrollment to claim. The agent keeps
+     its brain checkout, browser profile (its logins), state and Home Manager generations,
+     which `home-rebuild` switches again. A computer that can't take the upgrade is
+     recreated, and loses only what its brain hadn't pushed and its browser logins.
+7. `screen`, `clipboard` and `home` commands; the exec scripts go.
+8. `browser.lease`; `agent-browser-net` and the browser network key go.
+9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
+   agent-only paths in the harness.
+
 ## Related
 
 #13393 (release channels), #13418 (the image upgrade pass in every environment, stage-only upgrades),
 #13848 (`follow_newest`), #13197 (one reconciler for teammate provisioning:
-the `Agents` area is its operator surface), #12863 (local runtime release).
+the `Agents` area is its operator surface), #12863 (local runtime release),
+#13863 (teammate Home Manager).
