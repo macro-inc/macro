@@ -372,7 +372,8 @@ to production. That change must cover:
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
    with `environment=prod`, `image_version` and `source_sha` from step 1, the
-   computer ids to move (empty on a new fleet, once allowed), `batch_size`,
+   computer ids to move (empty means every agent computer; a new fleet's
+   stage-only upgrade, naming none, needs that change too), `batch_size`,
    `idle_wait_minutes` and `reconnect_timeout_minutes`. The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
    if it fails; it then publishes (or reuses) the files and records the
