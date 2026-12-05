@@ -1,0 +1,20 @@
+tooling/just/connect.just
+  s_7387d53daca97e::t_a9cf41656238ab 8,12
+  s_7387d53daca97e::t_1708c3d4775c91 6,10,14,18,26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8dc3f37720d9b08e22f8d48779b42f810e50c448",
+  "prompts": {},
+  "sessions": {
+    "s_7387d53daca97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506b497f-8d76-481e-a7a4-cc934c820bb4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
