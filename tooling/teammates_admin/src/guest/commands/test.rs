@@ -388,6 +388,22 @@ async fn a_malformed_bundle_or_a_pending_transaction_runs_nothing() {
         }
     );
     assert!(!computer.path("request").exists());
+
+    // The run printed nothing and failed (another took systemd-run's unit
+    // between the check and the submit): busy, not a guessed rollback.
+    std::fs::write(computer.path("status-exit"), "0\n").unwrap();
+    std::fs::write(computer.path("output"), "").unwrap();
+    std::fs::write(computer.path("exit"), "1\n").unwrap();
+    computer
+        .commands
+        .receive(update("0193f0c4-5b6a-7c00-8d2e-00000000a003", 60_000));
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str("0193f0c4-5b6a-7c00-8d2e-00000000a003").unwrap(),
+            outcome: GuestOutcome::Runtime(RuntimeOutcome::Busy {}),
+        }
+    );
 }
 
 #[tokio::test]
@@ -436,6 +452,18 @@ async fn a_second_update_is_busy_and_a_repeat_gets_progress_not_a_second_run() {
     // The same id again: its latest progress.
     computer.commands.receive(update(FIRST_ID, 60_000));
     assert_eq!(computer.next().await, fenced);
+    // A new connection gets it too, and the unacked busy outcome.
+    let (sender, mut replayed) = mpsc::unbounded_channel();
+    computer.commands.attach(sender);
+    assert_eq!(replayed.try_recv().unwrap(), fenced);
+    assert!(matches!(
+        replayed.try_recv().unwrap(),
+        GuestFrame::Outcome { id, .. } if id == second
+    ));
+    let (sender, frames) = mpsc::unbounded_channel();
+    computer.commands.attach(sender);
+    computer.frames = frames;
+    while computer.frames.try_recv().is_ok() {}
     // A status is not long: served while the update runs.
     computer
         .commands

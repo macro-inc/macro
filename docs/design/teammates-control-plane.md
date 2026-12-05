@@ -497,7 +497,9 @@ but no agent computer depends on it.
   (at `drain_wait`), `Restarted` (at `restart_ready`) and one `finished` outcome. `from`
   is reported as the updater said it, `image` included. A missing updater (exit 127) is
   `refused`.
-- A run with no final result line was interrupted: the daemon asks `status` until the
+- A run with no result and no `from=` line never reached the selection (another
+  transaction took the unit or the lock first): `busy`.
+- A run with a `from=` line and no final result line was interrupted: the daemon asks `status` until the
   updater's own recovery settles (at most 10 minutes). Then it reports `applied` if the
   bundle is selected, else `rolledBack`, or `rollbackFailed` if recovery never settles.
 - The selection is the updater's `current` symlink under `/home/.macro-agent-runtime`

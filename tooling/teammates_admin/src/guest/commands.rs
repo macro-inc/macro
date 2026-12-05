@@ -103,22 +103,36 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
     }
 
     /// Send frames to `connection` from now on, starting with every unacked
-    /// outcome. Call it right after the hello.
+    /// outcome and each running command's latest progress. Call it right
+    /// after the hello.
     pub fn attach(&self, connection: UnboundedSender<GuestFrame>) -> Attachment {
         let mut inner = self.inner();
         inner.attachments += 1;
         let attachment = Attachment(inner.attachments);
-        let mut unacked: Vec<_> = inner
+        let mut frames: Vec<_> = inner
             .commands
             .iter()
             .filter_map(|(id, entry)| match entry {
-                Entry::Finished(outcome) => Some((*id, outcome.clone())),
-                Entry::Running { .. } => None,
+                Entry::Finished(outcome) => Some(GuestFrame::Outcome {
+                    id: *id,
+                    outcome: outcome.clone(),
+                }),
+                Entry::Running {
+                    progress: Some(progress),
+                    ..
+                } => Some(GuestFrame::Progress {
+                    id: *id,
+                    progress: progress.clone(),
+                }),
+                Entry::Running { progress: None, .. } => None,
             })
             .collect();
-        unacked.sort_by_key(|(id, _)| *id);
-        for (id, outcome) in unacked {
-            let _ = connection.send(GuestFrame::Outcome { id, outcome });
+        frames.sort_by_key(|frame| match frame {
+            GuestFrame::Outcome { id, .. } | GuestFrame::Progress { id, .. } => Some(*id),
+            GuestFrame::Hello { .. } | GuestFrame::Event { .. } => None,
+        });
+        for frame in frames {
+            let _ = connection.send(frame);
         }
         inner.connection = Some((attachment, connection));
         attachment

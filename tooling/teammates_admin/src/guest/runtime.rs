@@ -114,10 +114,10 @@ impl RuntimeTransaction for UpdaterScript {
 
         let run = match self.submit(bundle, &progress).await {
             Ok(run) => run,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return refused(),
+            // Nothing ran.
             Err(error) => {
                 tracing::error!(error = %error, "the runtime updater could not be run");
-                Run::default()
+                return refused();
             }
         };
         let span = tracing::Span::current();
@@ -132,6 +132,14 @@ impl RuntimeTransaction for UpdaterScript {
                 result,
                 from: run.output.from,
             };
+        }
+
+        // No result and no `from=` line: the transaction never got as far as
+        // reading the selection (another took systemd-run's unit or the
+        // updater's lock first), so nothing changed.
+        if run.output.from.is_none() {
+            span.record("reason", "another runtime transaction is running");
+            return RuntimeOutcome::Busy {};
         }
 
         // systemd-run's worker was killed, or systemd-run failed: its
@@ -240,7 +248,11 @@ impl UpdaterScript {
         if let Err(error) = written {
             tracing::warn!(error = %error, "the runtime updater did not take the whole request");
         }
-        let output = output?;
+        // Even when reading fails, the run is waited for.
+        let output = output.unwrap_or_else(|error| {
+            tracing::warn!(error = %error, "the runtime updater's output could not be read");
+            UpdaterOutput::default()
+        });
         let status = child.wait().await?;
         Ok(Run {
             output,
@@ -269,8 +281,18 @@ pub(crate) async fn read_output(
 ) -> std::io::Result<UpdaterOutput> {
     let mut output = UpdaterOutput::default();
     let mut phases = Phases::default();
-    let mut lines = BufReader::new(stdout.take(OUTPUT_LIMIT)).lines();
-    while let Some(line) = lines.next_line().await? {
+    // Lossy, so a line that isn't UTF-8 is one more unknown line.
+    let mut reader = BufReader::new(stdout.take(OUTPUT_LIMIT));
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        if reader.read_until(b'\n', &mut bytes).await? == 0 {
+            break;
+        }
+        if bytes.last() == Some(&b'\n') {
+            bytes.pop();
+        }
+        let line = String::from_utf8_lossy(&bytes);
         let parsed = updater_line(&line);
         // Only a last line counts as the result, as the harness read it.
         output.result = None;
@@ -304,7 +326,7 @@ pub(crate) async fn read_output(
     }
     phases.close(false);
     // The exit status arrives only once stdout is drained.
-    let mut rest = lines.into_inner().into_inner().into_inner();
+    let mut rest = reader.into_inner().into_inner();
     tokio::io::copy(&mut rest, &mut tokio::io::sink()).await?;
     Ok(output)
 }
