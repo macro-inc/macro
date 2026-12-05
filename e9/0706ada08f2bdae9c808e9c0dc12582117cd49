@@ -1,0 +1,41 @@
+connect/tooling/import-from-macro-connect.sh
+  s_ff57d7599db574::t_a2b6ca2d521fd5 127-131,142-143,146-148,184-187,202-207
+connect/tooling/import/overlay/crates/connect_vendor_mock/AGENTS.md
+  s_ff57d7599db574::t_75094506934768 1-25
+connect/tooling/import/overlay/crates/connect_vendor_mock/CLAUDE.md
+  s_ff57d7599db574::t_00e51fc8e68937 1
+connect/tooling/import/overlay/services/connect_service/AGENTS.md
+  s_ff57d7599db574::t_af2b774fa8670a 1-37
+connect/tooling/import/overlay/services/connect_service/CLAUDE.md
+  s_ff57d7599db574::t_40829ab03a25fc 1
+connect/tooling/import/patches/0001-gateway-asks-vendors-for-no-compression.patch
+  s_b463fef64282d1::t_d43682a8573bc1 1-14
+connect/tooling/import/patches/0002-compare-recorded-token-errors-as-json.patch
+  s_b463fef64282d1::t_3f0813bb912fb2 1-27
+connect/tooling/import/patches/0003-card-setup-json-in-sorted-key-order.patch
+  s_b463fef64282d1::t_0b6abdc4c190f9 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e90706ada08f2bdae9c808e9c0dc12582117cd49",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ff57d7599db574": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f17ceb-8914-438d-b76b-0e9fbf427ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
