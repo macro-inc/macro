@@ -16,6 +16,7 @@ fn statement_list_items_and_blocks() {
         ";;",
         "function inner() { return 1; } n = inner();",
         "async function later() { return 1; } n = 1;",
+        "const async = (x: number) => x; async(1);",
         "const x = 1; let y = 2; y = x;",
         "{ const a = 9; n = a; }",
     ]);
@@ -54,13 +55,17 @@ fn expression_statements_and_semicolons() {
         "n = 1, n = 2;",
         "n\n++\nn;",
         "{ n = 1 }",
+        "const type = 1;\ntype\nn = 2;",
+        "if (a) { return }",
     ]));
 }
 
 #[test]
 fn a_missing_semicolon_list_is_capped() {
+    // 30 missing: 20 listed and "9 more"; 21 missing: all 20 others listed.
     let body: String = (0..30).map(|i| format!("    n = {i}\n")).collect();
-    insta::assert_snapshot!(reject_bodies(&[&body]));
+    let exactly: String = (0..21).map(|i| format!("    n = {i}\n")).collect();
+    insta::assert_snapshot!(reject_bodies(&[&body, &exactly]));
 }
 
 #[test]

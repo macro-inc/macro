@@ -57,6 +57,32 @@ fn numeric_literals() {
     assert_eq!(number("0x20000000000003"), 9_007_199_254_740_996.0);
     assert_eq!(number("0xFFFFFFFFFFFFFFFFFFFF"), 1.2089258196146292e24);
     assert_eq!(number("1e400"), f64::INFINITY);
+    // Over 127 significant bits: the bits past the kept ones still decide
+    // a tie (as JavaScript's Number() does; values from Python's float(int)).
+    assert_eq!(
+        number("0x400000000000020000000000000000001").to_bits(),
+        0x4810_0000_0000_0001
+    );
+    assert_eq!(
+        number("0x400000000000020000000000000000000").to_bits(),
+        0x4810_0000_0000_0000
+    );
+    assert_eq!(
+        number("0x100000000000000000000000000000000000000000000000000").to_bits(),
+        0x4c70_0000_0000_0000
+    );
+    assert_eq!(
+        number("0xffffffffffffffffffffffffffffffffffffffff").to_bits(),
+        0x49f0_0000_0000_0000
+    );
+    assert_eq!(
+        number(&format!("0b1{}1{}1", "0".repeat(52), "0".repeat(86))).to_bits(),
+        0x48b0_0000_0000_0001
+    );
+    assert_eq!(
+        number(&format!("0o1{}4{}1", "0".repeat(17), "0".repeat(26))).to_bits(),
+        0x4860_0000_0000_0001
+    );
     assert_eq!(
         number("2.2250738585072011e-308"),
         2.225_073_858_507_201e-308
@@ -122,6 +148,7 @@ fn template_literals() {
     assert_eq!(string("`plain`"), "plain");
     assert_eq!(string("`a\r\nb\rc`"), "a\nb\nc");
     assert_eq!(string("`\\u0041${''}`"), "A");
+    assert_eq!(string("`a$b$`"), "a$b$");
     accept_bodies(&[
         "const t = ``;",
         "const t = `${a}`;",
@@ -163,6 +190,7 @@ fn regular_expression_literals() {
         "const r = /x/q;",
         "const r = /x\n/;",
         "const r = /[/;",
+        "const r = /a\\\n/;",
         "const r = /\\p{Nope}/u;",
     ]));
 }

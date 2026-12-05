@@ -1,0 +1,16 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTVALUE] 11:28
+      const r = ids.map(flag ? f : g);
+                               ^
+found: `f`, a function, used as a value
+why:   functions can be called by name or given to built-in methods (`map`, `filter`, `then`, …), not stored or passed on
+write: call it: `f(…)`
+error[E-NOTVALUE] 11:32
+      const r = ids.map(flag ? f : g);
+                                   ^
+found: `g`, a function, used as a value
+why:   functions can be called by name or given to built-in methods (`map`, `filter`, `then`, …), not stored or passed on
+write: call it: `g(…)`

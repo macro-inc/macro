@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-ARG] 8:16
+      await rename(tasks);
+                   ^^^^^
+found: a list of Tasks passed to `rename`, whose first parameter `all` is a list of Channels or Tasks (declared at 1:23)
+why:   a parameter's type tells the checker what it holds
+write: pass a list of Channels or Tasks as `all`

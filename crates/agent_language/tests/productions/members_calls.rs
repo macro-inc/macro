@@ -23,6 +23,7 @@ fn member_and_call_chains() {
         "const t = macro\n  .tasks\n  .byId('x');",
         "const t = macro.tasks.byId('x')\n  .name();",
         "const t = s.toString();",
+        "const t = xs[`constructor${a}`];",
         "const f = (x: number) => x; const t = f(1);",
         "const fns = [1]; const t = fns[0];",
     ]);
@@ -110,6 +111,8 @@ fn angle_brackets_and_type_arguments() {
         "const t = Math.max<number>(1);",
         "const t = s.at(0)<string>(1);",
         "const f = (x: number) => x; n = f<number>`x`;",
+        "n = 1<number>(2) ? 1 : 0;",
+        "n = 'x'<number>(2) ? 1 : 0;",
     ]));
 }
 
@@ -151,6 +154,10 @@ fn a_pending_angle_reaches_into_brackets() {
         "n = a < `${b > (c)}`.length ? 1 : 0;",
         "n = a < xs.map((x) => x > (b))[0] ? 1 : 0;",
         "n = a < { [b > (c) ? 's' : 't']: 1 }.s ? 1 : 0;",
+        "const f = (x = a < b > (c)) => x;",
+        "const { k = a < b > (c) } = { k: 1 };",
+        "const [k = a < b > (c)] = xs;",
+        "const { k: { j = a < b > (c) } } = { k: { j: 1 } };",
         // `/` (a regular expression), `as`, `satisfies` after the `>`.
         "const v = a < (b > /x/);",
         "const v = a < [b > /x/.test('')];",

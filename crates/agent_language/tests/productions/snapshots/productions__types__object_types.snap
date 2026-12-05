@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/types.rs
-expression: "reject_bodies(&[\"let t: { [key: string]: number };\", \"let t: { m(): void };\",\n\"let t: { readonly id: string };\", \"let t: { id: string id2: string };\",\n\"let t: { constructor: string };\", \"let t: { id };\",])"
+expression: "reject_bodies(&[\"let t: { [key: string]: number };\", \"let t: { m(): void };\",\n\"let t: { readonly id: string };\", \"let t: { get id: string };\",\n\"let t: { set 'id': string };\", \"let t: { id: string id2: string };\",\n\"let t: { constructor: string };\", \"let t: { id };\",])"
 ---
 === let t: { [key: string]: number };
 error[E-SYNTAX] 7:10
@@ -23,6 +23,22 @@ error[E-SYNTAX] 7:10
     let t: { readonly id: string };
              ^^^^^^^^
 found: `readonly` in an object type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: { get id: string };
+error[E-SYNTAX] 7:10
+    let t: { get id: string };
+             ^^^
+found: `get` in an object type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: { set 'id': string };
+error[E-SYNTAX] 7:10
+    let t: { set 'id': string };
+             ^^^
+found: `set` in an object type
 why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
 write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
 

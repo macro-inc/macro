@@ -195,6 +195,12 @@ fn statement_rules() {
     run(statements::CASES);
 }
 
+#[test]
+fn mutation_gaps() {
+    run(statements::GAPS);
+    run(calls::GAPS);
+}
+
 /// Rules with no program to refuse: every literal has a kind.
 const NO_NEAR_MISS: [&str; 1] = ["K-LIT"];
 
@@ -207,6 +213,8 @@ fn every_rule_and_every_analyzer_code_has_a_case() {
         calls::CASES,
         functions::CASES,
         statements::CASES,
+        statements::GAPS,
+        calls::GAPS,
     ]
     .iter()
     .flat_map(|cases| cases.iter())

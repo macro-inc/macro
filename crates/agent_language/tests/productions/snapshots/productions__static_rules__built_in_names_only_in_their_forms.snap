@@ -1,6 +1,6 @@
 ---
 source: crates/agent_language/tests/productions/static_rules.rs
-expression: "reject_bodies(&[\"const P = Promise;\", \"const all = Promise.all;\",\n\"const t = Promise.all(xs, xs);\", \"const t = Promise.resolve();\",\n\"const t = JSON.stringify(xs, null);\",\n\"const t = Object.defineProperty({}, 'k', {});\",\n\"Object.setPrototypeOf({}, null);\", \"Array.prototype.map = 1;\",\n\"const t = Math.floor;\", \"const t = Math.PI();\", \"const t = Math?.max(1);\",\n\"const t = Math['max'](1);\", \"const t = Date();\", \"const t = Map();\",\n\"const t = String(1, 2);\", \"const t = xs.forEach(String);\",\n\"const t = xs.map(String, 1);\", \"const t = [console];\", \"const t = { Math };\",\n\"const t = typeof JSON;\", \"const t = Date.now(1);\", \"const t = Number.foo;\",\n\"const t = xs instanceof Array;\", \"class Foo {}\",])"
+expression: "reject_bodies(&[\"const P = Promise;\", \"const all = Promise.all;\",\n\"const t = Promise.all(xs, xs);\", \"const t = Promise.resolve();\",\n\"const t = Promise.all(...[xs]);\", \"const t = JSON.stringify(xs, null);\",\n\"const t = Object.defineProperty({}, 'k', {});\",\n\"Object.setPrototypeOf({}, null);\", \"Array.prototype.map = 1;\",\n\"const t = Math.floor;\", \"const t = Math.PI();\", \"const t = Math?.max(1);\",\n\"const t = Math['max'](1);\", \"const t = Date();\", \"const t = Map();\",\n\"const t = String(1, 2);\", \"const t = xs.forEach(String);\",\n\"const t = xs.map(String, 1);\", \"const t = [console];\", \"const t = { Math };\",\n\"const t = typeof JSON;\", \"const t = Date.now(1);\", \"const t = Number.foo;\",\n\"const t = xs instanceof Array;\", \"class Foo {}\",])"
 ---
 === const P = Promise;
 error[E-NOTVALUE] 7:11
@@ -31,6 +31,14 @@ error[E-NOTVALUE] 7:11
     const t = Promise.resolve();
               ^^^^^^^^^^^^^^^^^
 found: `Promise.resolve` called with 0 arguments
+why:   a built-in name is not a value; `Promise` is used only as `Promise.all/allSettled/race/any/resolve/reject(…)`
+write: write one of those forms: `Promise.all/allSettled/race/any/resolve/reject(…)`
+
+=== const t = Promise.all(...[xs]);
+error[E-NOTVALUE] 7:11
+    const t = Promise.all(...[xs]);
+              ^^^^^^^^^^^^^^^^^^^^
+found: `Promise.all` called with 1 argument
 why:   a built-in name is not a value; `Promise` is used only as `Promise.all/allSettled/race/any/resolve/reject(…)`
 write: write one of those forms: `Promise.all/allSettled/race/any/resolve/reject(…)`
 

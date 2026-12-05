@@ -253,3 +253,44 @@ pub const CASES: &[Case] = &[
         ErrorCode::Arg,
     ),
 ];
+
+/// Mutation-testing gaps: each case fails if the check it names is removed.
+pub const GAPS: &[Case] = &[
+    // rule: K-SDKCALL: spreading into an SDK call.
+    accept(
+        "K-SDKCALL",
+        "spread_of_a_list_of_handles",
+        "",
+        "await channel.send(...[task.id]); await task.rename(...ids);",
+        &["Channel.send", "Task.rename"],
+    ),
+    refuse(
+        "K-SDKCALL",
+        "spread_of_a_handle",
+        "",
+        "await channel.send(...task);",
+        ErrorCode::Spread,
+    ),
+    refuse(
+        "K-SDKCALL",
+        "spread_of_a_promise",
+        "",
+        "await channel.send(...task.name());",
+        ErrorCode::Spread,
+    ),
+    // rule: K-CALLBACK: a callback is an arrow or a function name.
+    refuse(
+        "K-CALLBACK",
+        "chosen_function",
+        "function f(x: string) { return x; }\nfunction g(x: string) { return x; }",
+        "const r = ids.map(flag ? f : g);",
+        ErrorCode::NotValue,
+    ),
+    refuse(
+        "K-CALLBACK",
+        "data_as_a_callback",
+        "",
+        "const r = ids.map(id);",
+        ErrorCode::Arg,
+    ),
+];
