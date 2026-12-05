@@ -554,4 +554,31 @@ mod principals {
         );
         assert_eq!(principal.credential_id, "internal");
     }
+
+    /// An internal caller must name the user it streams as: a service's
+    /// configured default identity never opens a stream.
+    #[tokio::test]
+    async fn a_post_from_an_internal_caller_naming_no_user_is_refused() {
+        let streams = Streams::default();
+        let router: Router = event_stream_router(EventStreamRouterState::new(
+            streams.clone(),
+            Owners,
+            MacroAuthorizationState::new(Arc::new(Auth)),
+        ));
+        let request = Request::builder()
+            .method("POST")
+            .uri("/events/stream")
+            .header(INTERNAL_API_KEY_HEADER, "internal")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::json!({"scope": "user", "filters": [{"events": ["agent_trigger.new"]}]})
+                    .to_string(),
+            ))
+            .unwrap();
+
+        let response = router.oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(streams.opened.lock().unwrap().is_empty());
+    }
 }
