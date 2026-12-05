@@ -6,12 +6,12 @@
 use hosted_runtimes_core::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 use serde::{Deserialize, Serialize};
 
-use crate::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::areas::agents::{AgentCommand, AgentOutcome};
 use crate::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
-use crate::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::areas::proxies::{ProxyCommand, ProxyOutcome};
 
 /// One operator command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
@@ -33,11 +33,11 @@ pub enum AdminCommand {
     /// One computer.
     Computers(ComputerCommand),
     /// The browser proxy pool.
-    Proxies(ProxiesCommand),
+    Proxies(ProxyCommand),
     /// Agent mailboxes.
     Mail(MailCommand),
     /// Teammate provisioning.
-    Agents(AgentsCommand),
+    Agents(AgentCommand),
 }
 
 /// What an [`AdminCommand`] did, in the same area.
@@ -54,11 +54,11 @@ pub enum AdminOutcome {
     /// A computers command's outcome.
     Computers(ComputerOutcome),
     /// A proxies command's outcome.
-    Proxies(ProxiesOutcome),
+    Proxies(ProxyOutcome),
     /// A mail command's outcome.
     Mail(MailOutcome),
     /// An agents command's outcome.
-    Agents(AgentsOutcome),
+    Agents(AgentOutcome),
 }
 
 impl AdminCommand {

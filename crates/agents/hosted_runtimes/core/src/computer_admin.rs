@@ -74,6 +74,11 @@ impl Teammate {
 )]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ComputerCommand {
+    /// One computer: where it is, what it runs and its status.
+    Show {
+        /// The computer.
+        computer: ComputerId,
+    },
     /// A computer's moves, newest first.
     Moves {
         /// The computer.
@@ -122,7 +127,8 @@ impl ComputerCommand {
     /// id (an email) names it.
     pub fn target(&self) -> Option<String> {
         match self {
-            Self::Moves { computer }
+            Self::Show { computer }
+            | Self::Moves { computer }
             | Self::Move { computer, .. }
             | Self::Retry { computer, .. }
             | Self::Redeliver {
@@ -136,6 +142,36 @@ impl ComputerCommand {
             | Self::Wake { .. } => None,
         }
     }
+}
+
+/// One computer as the operator sees it: ids, versions and states only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct ComputerFacts {
+    /// The computer.
+    pub id: ComputerId,
+    /// The team that owns it.
+    pub team_id: uuid::Uuid,
+    /// The host it is on; `None` for a row that needs repair and names none.
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    pub host: Option<HostId>,
+    /// Its status as its team sees it (`needs_attention` for a row that needs
+    /// repair).
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    pub status: ComputerStatusKind,
+    /// The image its guest was created from.
+    pub image: Option<String>,
+    /// The teammate runtime release it runs, when it runs one.
+    pub runtime_version: Option<String>,
+    /// Its guest's enrollment generation; `None` for a computer that needs
+    /// attention, whose row records none.
+    #[cfg_attr(feature = "schema", schema(value_type = Option<u32>))]
+    pub enrollment_generation: Option<crate::domain::enrollment::EnrollmentGeneration>,
+    /// Whether relief hibernated it.
+    pub hibernated: bool,
+    /// When macrod first connected.
+    pub enrolled_at: Option<DateTime<Utc>>,
 }
 
 /// A move as the operator sees it: never its ticket.
@@ -212,6 +248,11 @@ pub enum WakeFound {
 )]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ComputerOutcome {
+    /// The computer (`Show`).
+    Computer {
+        /// It.
+        computer: ComputerFacts,
+    },
     /// The computer's moves, newest first (`Moves`).
     Moves {
         /// The moves.
@@ -263,6 +304,12 @@ impl From<AgentRedelivery> for ComputerOutcome {
 
 /// The computer operator, as the `computers` commands use it.
 pub trait ComputerOperations: AgentRedeliveries {
+    /// `computer` as the operator sees it; `None` when there is none.
+    fn show(
+        &self,
+        computer: ComputerId,
+    ) -> impl Future<Output = Result<Option<ComputerFacts>, ComputerError>> + Send;
+
     /// Start moving `computer` to `to_host`, recorded as started by `by`.
     fn start_move(
         &self,
@@ -288,6 +335,20 @@ pub trait ComputerOperations: AgentRedeliveries {
         &self,
         agent: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<WakeFound, ComputerError>> + Send;
+}
+
+/// The teammate runtime release each computer runs, as its last applied
+/// update recorded it.
+pub trait ComputerRuntimeVersions: Send + Sync {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The release `computer` runs; `None` for its image's runtime, or a
+    /// bundle that is no release.
+    fn runtime_version(
+        &self,
+        computer: ComputerId,
+    ) -> impl Future<Output = Result<Option<semver::Version>, Self::Err>> + Send;
 }
 
 /// Who a move the control plane starts is recorded as: the internal key
@@ -360,6 +421,12 @@ impl<Operations: ComputerOperations> ComputerAdmin<Operations> {
             .as_ref()
             .ok_or(ComputerAdminError::NoFleet)?;
         match command {
+            ComputerCommand::Show { computer } => Ok(ComputerOutcome::Computer {
+                computer: operations
+                    .show(computer)
+                    .await?
+                    .ok_or(ComputerAdminError::NotFound)?,
+            }),
             ComputerCommand::Moves { computer } => Ok(ComputerOutcome::Moves {
                 moves: operations
                     .moves_of(computer)

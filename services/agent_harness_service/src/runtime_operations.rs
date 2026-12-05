@@ -1,6 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
-//! `POST /internal/admin` (`teammates_admin runtime`, `hosts` and
-//! `computers`), and the release
+//! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`,
+//! `proxies` and `agents`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -26,11 +26,18 @@ use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_authorization_inbound::MacroAuthorizationState;
 use service_urls::EmailServiceUrl;
 use sqlx::PgPool;
+use team_agents_core::agent_admin::AgentAdmin;
+use team_agents_core::proxy_admin::ProxyAdmin;
+use team_agents_outbound::email_service_mail::EmailServiceMailReader;
+use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use teammates_control_core::ControlPlane;
 use teammates_control_inbound::admin_router::{self, AdminRouterState, OperatorKey};
 use teammates_control_outbound::PgAdminAudit;
 use teammates_control_outbound::mail::EmailServiceMail;
 
+use crate::agent_removals::AuthAgentRemovals;
+use crate::browser_proxies::BrowserProxies;
+use crate::browser_proxies::agent_computers;
 use crate::computers::Operator;
 use crate::config::Config;
 
@@ -40,6 +47,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
     config: &Config,
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
+    proxies: Arc<BrowserProxies>,
     authorization_state: MacroAuthorizationState<Auth>,
 ) -> anyhow::Result<Router> {
     let catalog = S3RuntimeReleaseCatalog::from_client(
@@ -59,6 +67,19 @@ pub(crate) async fn router<Auth: MacroAuthorizationService>(
             )
             .with_hosts(HostAdmin::new(PgComputerRepo::new(pool.clone())))
             .with_computers(ComputerAdmin::new(operator.clone()))
+            .with_proxies(ProxyAdmin::new(Arc::clone(&proxies)))
+            .with_agents(AgentAdmin {
+                repository: PgTeamAgentsRepo::new(pool.clone()),
+                computers: agent_computers(pool),
+                removals: AuthAgentRemovals::new(&config.internal_api_key)?,
+                mail: EmailServiceMailReader::new(
+                    &EmailServiceUrl::new()?,
+                    config.internal_api_key.clone(),
+                )
+                .map_err(|report| anyhow::anyhow!("{report}"))?,
+                pool: proxies,
+                operations: operator.clone(),
+            })
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,

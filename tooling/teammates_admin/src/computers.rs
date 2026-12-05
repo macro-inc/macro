@@ -28,6 +28,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ComputerCommandLine {
+    /// One computer: its host, image, runtime and status.
+    Show {
+        /// The computer.
+        computer: ComputerId,
+    },
     /// A computer's moves, newest first.
     Moves {
         /// The computer.
@@ -142,6 +147,7 @@ fn typed_computer(
 pub async fn run(command: ComputerCommandLine) -> Result<(), rootcause::Report> {
     let control_plane = ControlPlane::new(REQUEST_TIMEOUT)?;
     let command = match command {
+        ComputerCommandLine::Show { computer } => ComputerCommand::Show { computer },
         ComputerCommandLine::Moves { computer } => ComputerCommand::Moves { computer },
         ComputerCommandLine::Move {
             computer,
@@ -194,6 +200,25 @@ pub async fn run(command: ComputerCommandLine) -> Result<(), rootcause::Report> 
 /// What an outcome prints, one line each.
 fn lines(outcome: &ComputerOutcome) -> Vec<String> {
     match outcome {
+        ComputerOutcome::Computer { computer } => vec![format!(
+            "computer {} of team {}: {:?} on host {}, image {}, runtime {}, generation {}{}",
+            computer.id,
+            computer.team_id,
+            computer.status,
+            computer
+                .host
+                .map_or_else(|| "unknown".to_owned(), |host| host.to_string()),
+            computer.image.as_deref().unwrap_or("none"),
+            computer.runtime_version.as_deref().unwrap_or("the image's"),
+            computer
+                .enrollment_generation
+                .map_or_else(|| "none".to_owned(), |generation| generation.to_string()),
+            if computer.hibernated {
+                ", hibernated"
+            } else {
+                ""
+            }
+        )],
         ComputerOutcome::Moves { moves } if moves.is_empty() => vec!["no moves".to_owned()],
         ComputerOutcome::Moves { moves } => moves.iter().map(move_line).collect(),
         ComputerOutcome::Moving { moving } => vec![move_line(moving)],

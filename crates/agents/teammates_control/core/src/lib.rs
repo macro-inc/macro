@@ -9,10 +9,12 @@
 pub mod areas;
 mod audit;
 mod command;
+mod agents_area;
 mod computers_area;
 mod control_plane;
 mod error;
 mod hosts_area;
+mod proxies_area;
 mod ports;
 mod runtime_area;
 pub mod wire;

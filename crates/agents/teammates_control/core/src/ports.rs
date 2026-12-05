@@ -5,12 +5,12 @@ use std::future::Future;
 
 use hosted_runtimes_core::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 
-use crate::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::areas::agents::{AgentCommand, AgentOutcome};
 use crate::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
-use crate::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::areas::proxies::{ProxyCommand, ProxyOutcome};
 use crate::{Actor, AdminCommand, AdminError, AdminOutcome, AuditRecord};
 
 /// The `runtime` area.
@@ -54,8 +54,8 @@ pub trait ProxiesArea: Send + Sync + 'static {
     /// Run one proxies command.
     fn run(
         &self,
-        command: ProxiesCommand,
-    ) -> impl Future<Output = Result<ProxiesOutcome, AdminError>> + Send;
+        command: ProxyCommand,
+    ) -> impl Future<Output = Result<ProxyOutcome, AdminError>> + Send;
 }
 
 /// The `mail` area.
@@ -72,8 +72,8 @@ pub trait AgentsArea: Send + Sync + 'static {
     /// Run one agents command.
     fn run(
         &self,
-        command: AgentsCommand,
-    ) -> impl Future<Output = Result<AgentsOutcome, AdminError>> + Send;
+        command: AgentCommand,
+    ) -> impl Future<Output = Result<AgentOutcome, AdminError>> + Send;
 }
 
 /// Runs an operator's command: the control plane, as the route sees it.

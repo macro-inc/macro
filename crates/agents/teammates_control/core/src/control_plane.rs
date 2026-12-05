@@ -4,12 +4,12 @@
 use tracing::Instrument;
 use uuid::Uuid;
 
-use crate::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::areas::agents::{AgentCommand, AgentOutcome};
 use crate::areas::computers::{ComputerCommand, ComputerOutcome};
 use crate::areas::hosts::{HostCommand, HostOutcome};
 use crate::areas::images::{ImagesCommand, ImagesOutcome};
 use crate::areas::mail::{MailCommand, MailOutcome};
-use crate::areas::proxies::{ProxiesCommand, ProxiesOutcome};
+use crate::areas::proxies::{ProxyCommand, ProxyOutcome};
 use crate::{
     Actor, AdminAudit, AdminCommand, AdminCommands, AdminError, AdminOutcome, AgentsArea,
     AuditRecord, ComputersArea, HostsArea, ImagesArea, MailArea, ProxiesArea, RuntimeArea,
@@ -50,7 +50,7 @@ impl ComputersArea for Unbuilt {
 }
 
 impl ProxiesArea for Unbuilt {
-    async fn run(&self, _command: ProxiesCommand) -> Result<ProxiesOutcome, AdminError> {
+    async fn run(&self, _command: ProxyCommand) -> Result<ProxyOutcome, AdminError> {
         not_yet("proxies")
     }
 }
@@ -62,7 +62,7 @@ impl MailArea for Unbuilt {
 }
 
 impl AgentsArea for Unbuilt {
-    async fn run(&self, _command: AgentsCommand) -> Result<AgentsOutcome, AdminError> {
+    async fn run(&self, _command: AgentCommand) -> Result<AgentOutcome, AdminError> {
         not_yet("agents")
     }
 }

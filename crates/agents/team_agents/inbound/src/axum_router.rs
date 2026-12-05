@@ -116,7 +116,8 @@ impl IntoResponse for TeamAgentApiError {
             TeamAgentError::ComputerUnavailable(_)
             | TeamAgentError::NoRoom
             | TeamAgentError::PurchaseConfirming
-            | TeamAgentError::InviteInProgress => StatusCode::CONFLICT,
+            | TeamAgentError::InviteInProgress
+            | TeamAgentError::ImportContended => StatusCode::CONFLICT,
             TeamAgentError::RepoUnavailable(_)
             | TeamAgentError::VoiceUnavailable(_)
             | TeamAgentError::MailUnavailable(_) => StatusCode::BAD_GATEWAY,
