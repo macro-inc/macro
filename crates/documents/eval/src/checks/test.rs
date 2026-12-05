@@ -15,7 +15,7 @@ fn check(json: serde_json::Value, after: &[u8]) -> CheckResult {
     let check: Check = serde_json::from_value(json).unwrap();
     let before = Deck::open(DECK).unwrap();
     let mut after = Deck::open(after).unwrap();
-    evaluate(&[check], &before, &mut after, None).remove(0)
+    evaluate(&[check], &before, &mut after).remove(0)
 }
 
 /// Slide 1's id and the id of its title.
@@ -180,25 +180,14 @@ fn slides_preserved_catches_deletions_but_allows_edits() {
 }
 
 #[test]
-fn reply_checks_read_the_reply() {
-    let check: Check =
-        serde_json::from_value(serde_json::json!({"kind": "reply", "contains_any": ["only 8"]}))
-            .unwrap();
+fn reply_says_is_left_to_the_model_run() {
+    let check: Check = serde_json::from_value(
+        serde_json::json!({"kind": "reply_says", "claim": "the deck has no slide 12"}),
+    )
+    .unwrap();
     let before = Deck::open(DECK).unwrap();
     let mut after = Deck::open(DECK).unwrap();
-    let said = evaluate(
-        std::slice::from_ref(&check),
-        &before,
-        &mut after,
-        Some("The deck has Only 8 slides."),
-    );
-    assert!(said[0].passed);
-    let silent = evaluate(&[check], &before, &mut after, None);
-    assert!(
-        silent[0].detail.contains("no reply"),
-        "{}",
-        silent[0].detail
-    );
+    assert!(evaluate(&[check], &before, &mut after).is_empty());
 }
 
 #[test]
@@ -238,4 +227,97 @@ fn contrast_flags_white_text_on_white() {
         &navy,
     );
     assert!(ok.passed, "{}", ok.detail);
+}
+
+#[test]
+fn header_footer_wants_the_placeholders_and_no_drawn_copies() {
+    let blank = pptx_engine::blank::blank_deck().unwrap();
+    let slide = Deck::open(&blank).unwrap().outline().slides[0].id;
+    let run = |ops: serde_json::Value, json: serde_json::Value| {
+        let ops: Vec<EditOp> = serde_json::from_value(ops).unwrap();
+        let mut pres = Presentation::open(blank.clone()).unwrap();
+        pres.apply(&ops, FontDb::global()).unwrap();
+        let after = pres.save().unwrap();
+        let check: Check = serde_json::from_value(json).unwrap();
+        let before = Deck::open(&blank).unwrap();
+        evaluate(&[check], &before, &mut Deck::open(&after).unwrap()).remove(0)
+    };
+    let wanted =
+        serde_json::json!({"kind": "header_footer", "slide_number": true, "footer": "internal"});
+    let none = run(serde_json::json!([]), wanted.clone());
+    assert!(none.detail.contains("no slide number"), "{}", none.detail);
+    let set = serde_json::json!([{"op": "setHeaderFooter", "slideNumber": true, "footer": true, "footerText": "Internal"}]);
+    let shown = run(set.clone(), wanted);
+    assert!(shown.passed, "{}", shown.detail);
+
+    let chrome = serde_json::json!({"kind": "no_drawn_chrome", "footer": "Internal"});
+    assert!(run(set, chrome.clone()).passed);
+    let drawn = run(
+        serde_json::json!([
+            {"op": "addShape", "slide": slide, "shape": {"kind": "textBox", "text": "Internal"}, "x": 20, "y": 500, "w": 200, "h": 20},
+            {"op": "addShape", "slide": slide, "shape": {"kind": "textBox", "text": "1 / 4"}, "x": 860, "y": 500, "w": 60, "h": 20},
+            {"op": "addShape", "slide": slide, "shape": {"kind": "textBox", "text": "2"}, "x": 40, "y": 40, "w": 40, "h": 40}
+        ]),
+        chrome,
+    );
+    assert!(
+        drawn.detail.contains("\"Internal\"")
+            && drawn.detail.contains("\"1 / 4\"")
+            && !drawn.detail.contains("\"2\""),
+        "{}",
+        drawn.detail
+    );
+}
+
+#[test]
+fn page_numbers() {
+    for (text, number) in [
+        ("3", 3),
+        ("Slide 3", 3),
+        ("page 12", 12),
+        ("3 / 5", 3),
+        ("3 of 5", 3),
+        (" 04 ", 4),
+    ] {
+        assert_eq!(page_number(text), Some(number), "{text}");
+    }
+    for no in ["", "18%", "Q3 2026", "$75", "Step 3", "1/2/3"] {
+        assert_eq!(page_number(no), None, "{no}");
+    }
+}
+
+#[test]
+fn no_overlap_allows_a_badge_on_a_card_clear_of_its_text() {
+    let blank = pptx_engine::blank::blank_deck().unwrap();
+    let slide = Deck::open(&blank).unwrap().outline().slides[0].id;
+    let check = |badge_y: f32| {
+        let add: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+            {"op": "addShape", "slide": slide, "shape": {"kind": "shape", "preset": "rect", "text": "File in the expense app"}, "x": 300, "y": 150, "w": 250, "h": 250},
+            {"op": "addShape", "slide": slide, "shape": {"kind": "shape", "preset": "ellipse", "text": "1"}, "x": 320, "y": badge_y, "w": 40, "h": 40}
+        ]))
+        .unwrap();
+        let mut pres = Presentation::open(blank.clone()).unwrap();
+        pres.apply(&add, FontDb::global()).unwrap();
+        let ids: Vec<u32> = pres.outline().unwrap().slides[0]
+            .shapes
+            .iter()
+            .filter(|s| s.placeholder.is_none())
+            .map(|s| s.id)
+            .collect();
+        let fill: Vec<EditOp> = serde_json::from_value(serde_json::json!(ids
+            .iter()
+            .map(|id| serde_json::json!({"op": "setFill", "slide": slide, "shape": id, "fill": {"kind": "solid", "color": "1D4ED8"}}))
+            .collect::<Vec<_>>()))
+        .unwrap();
+        pres.apply(&fill, FontDb::global()).unwrap();
+        let after = pres.save().unwrap();
+        let check: Check =
+            serde_json::from_value(serde_json::json!({"kind": "no_overlap"})).unwrap();
+        let before = Deck::open(&blank).unwrap();
+        evaluate(&[check], &before, &mut Deck::open(&after).unwrap()).remove(0)
+    };
+    let clear = check(165.0);
+    assert!(clear.passed, "{}", clear.detail);
+    let covering = check(260.0);
+    assert!(covering.detail.contains("overlap"), "{}", covering.detail);
 }

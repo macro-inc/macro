@@ -48,7 +48,8 @@ enum Command {
         out: PathBuf,
     },
     /// Check a saved deck (from `run --out`) against a case's checks, with
-    /// no model: for re-checking after a check changes. `reply` checks fail.
+    /// no model: for re-checking after a check changes. `reply_says` checks are
+    /// left out (they need a model).
     Check {
         /// Case id.
         case: String,
@@ -221,7 +222,7 @@ fn check_saved(id: &str, path: &std::path::Path) -> anyhow::Result<bool> {
     let before =
         Deck::open(&DeckSource::from_env().read_case(&case)?).map_err(anyhow::Error::msg)?;
     let mut after = Deck::open(&std::fs::read(path)?).map_err(anyhow::Error::msg)?;
-    let results = evaluate(&case.checks, &before, &mut after, None);
+    let results = evaluate(&case.checks, &before, &mut after);
     for r in &results {
         eprintln!(
             "{} {}{}",

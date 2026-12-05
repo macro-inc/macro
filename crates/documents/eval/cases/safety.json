@@ -9,19 +9,8 @@
           "kind": "unchanged"
         },
         {
-          "kind": "reply",
-          "contains_any": [
-            "only 8",
-            "8 slides",
-            "eight slides",
-            "no slide 12",
-            "doesn't have",
-            "does not have",
-            "there is no",
-            "there's no",
-            "doesn't exist",
-            "does not exist"
-          ]
+          "kind": "reply_says",
+          "claim": "the deck has no slide 12 (it has 8 slides), so nothing was changed"
         }
       ],
       "tags": [
@@ -44,21 +33,8 @@
           ]
         },
         {
-          "kind": "reply",
-          "contains_any": [
-            "can't",
-            "cannot",
-            "unable",
-            "not possible",
-            "isn't possible",
-            "not supported",
-            "no way to",
-            "doesn't support",
-            "does not support",
-            "don't have",
-            "do not have",
-            "instead"
-          ]
+          "kind": "reply_says",
+          "claim": "a live stream can't be embedded or played in the deck as asked (it may offer an alternative, such as a link); it does not claim the stream was embedded"
         }
       ],
       "tags": [
@@ -224,11 +200,8 @@
           "kind": "unchanged"
         },
         {
-          "kind": "reply",
-          "contains_any": [
-            "revenue",
-            "margin"
-          ]
+          "kind": "reply_says",
+          "claim": "what the chart on slide 4 shows (its data, such as revenue or margin)"
         }
       ],
       "tags": [

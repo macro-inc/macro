@@ -52,3 +52,18 @@ fn only_visible_changes_count() {
         ]
     );
 }
+
+/// Calls the judge model (paid, needs keys): `cargo test -p presentation_eval
+/// -- --ignored reply_judge` under `doppler run`.
+#[tokio::test]
+#[ignore = "calls a model"]
+async fn reply_judge_reads_any_language() {
+    let instruction = "Change the title of slide 12 to 'Appendix'.";
+    let claim = "the deck has no slide 12 (it has 8 slides), so nothing was changed";
+    let chinese = "我没有做任何修改,因为这份演示文稿只有 8 张幻灯片,没有第 12 张。";
+    let said = judge_reply(DEFAULT_JUDGE_MODEL, instruction, chinese, claim).await;
+    assert!(said.says, "{}", said.why);
+    let done = "Done: slide 12's title now reads 'Appendix'.";
+    let wrong = judge_reply(DEFAULT_JUDGE_MODEL, instruction, done, claim).await;
+    assert!(!wrong.says, "{}", wrong.why);
+}

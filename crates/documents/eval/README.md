@@ -61,12 +61,17 @@ series, and notes. They also cover these:
 - `unchanged`: nothing outside the asked slides moved.
 - `no_overflow`: no new text overflow.
 - `inside_slide`: no shape newly outside the slide.
-- `no_overlap`: no two content shapes newly overlap (text measured where
-  it is laid out, not by its box).
+- `no_overlap`: no two content shapes newly overlap: their laid-out text
+  (or picture, chart, table) runs together, or a filled shape covers text
+  below it. A badge on a card, clear of the card's text, is fine.
 - `contrast`: text reads against what is behind it, measured on the rendered
   slide (3:1 by default); the theme's slide number, date and footer are left
   to the template.
 - `slide_count_range`: between a minimum and maximum number of slides.
+- `header_footer`: slides show the slide number and footer through their
+  Header & Footer placeholders (setHeaderFooter).
+- `no_drawn_chrome`: no text box outside those placeholders shows the
+  slide's own number or the requested footer text.
 
 A shape is named by `placeholder`, `name`, `id` or `text_was`, or as the
 slide's only chart or table (`chart: true`, `table: true`) when the model may
@@ -74,8 +79,10 @@ replace it. `chart_series` takes `*` for a chart's only series, and with
 `categories` it matches each value to its category in any order.
 - `slides_preserved`: no original slide deleted or emptied.
 - `charts`: a slide still has at least N charts.
-- `reply`: the model's final reply says one of some phrases (goldens record
-  the reply for these).
+- `reply_says`: the model's final reply says a claim, in whatever language it
+  replied, judged by a text model (`--judge-model`) in model runs. Golden
+  replays and `check` leave it out, so pair it with a behaviour check such as
+  `unchanged`.
 
 A case on the deck `blank` starts from the one empty Title Slide
 CreateDocument stores for a new presentation, and its prompt says the deck

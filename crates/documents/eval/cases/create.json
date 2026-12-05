@@ -40,6 +40,9 @@
         },
         {
           "kind": "contrast"
+        },
+        {
+          "kind": "no_drawn_chrome"
         }
       ],
       "tags": [
@@ -47,6 +50,54 @@
       ],
       "budget": {
         "max_tool_calls": 16
+      }
+    },
+    {
+      "id": "create/numbered-footer",
+      "deck": "blank",
+      "instruction": "Make a 4-slide deck for the quarterly all-hands with slide numbers and the footer 'Internal' on every slide: a title slide 'Q4 All-Hands', then slides on Wins (closed 3 enterprise deals; launched the mobile app), Priorities (hire 10 engineers; cut support response time to 4 hours), and Next steps (team leads share plans by Friday).",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 4
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "All-Hands"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 3,
+          "contains": "4 hours"
+        },
+        {
+          "kind": "header_footer",
+          "slide_number": true,
+          "footer": "Internal"
+        },
+        {
+          "kind": "no_drawn_chrome",
+          "footer": "Internal"
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        }
+      ],
+      "tags": [
+        "create"
+      ],
+      "budget": {
+        "max_tool_calls": 14
       }
     },
     {

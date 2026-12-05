@@ -1,0 +1,55 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 2,
+            "text": "Q4 All-Hands"
+          },
+          {
+            "op": "setText",
+            "slide": 256,
+            "shape": 3,
+            "text": "Quarterly company update"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Wins",
+            "body": "Closed 3 enterprise deals\nLaunched the mobile app"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Priorities",
+            "body": "Hire 10 engineers\nCut support response time to 4 hours"
+          },
+          {
+            "op": "addSlide",
+            "layout": "Title and Content",
+            "title": "Next steps",
+            "body": "Team leads share plans by Friday"
+          },
+          {
+            "op": "setHeaderFooter",
+            "slideNumber": true,
+            "footer": true,
+            "footerText": "Internal"
+          }
+        ]
+      }
+    }
+  ]
+}
