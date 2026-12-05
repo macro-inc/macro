@@ -6,7 +6,7 @@
 use crate::{
     constants::{
         CONNECTION_CLEANUP_CONCURRENCY, ORPHAN_PRUNE_BATCH, ORPHAN_PRUNE_DEDUPE_CAPACITY,
-        ORPHAN_PRUNE_DEDUPE_WINDOW, ORPHAN_PRUNE_QUEUE_CAPACITY,
+        ORPHAN_PRUNE_DEDUPE_WINDOW, ORPHAN_PRUNE_QUEUE_CAPACITY, ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND,
     },
     model::connection::StoredConnectionEntity,
     service::{
@@ -79,19 +79,23 @@ enum Mark {
 }
 
 impl OrphanLedger {
-    /// Offers `entries` to `send` in order, up to `limit` it takes, skipping
-    /// rows queued already or tried within [ORPHAN_PRUNE_DEDUPE_WINDOW]. Stops
-    /// at the first `send` refuses. Returns how many it took.
+    /// Offers the first [ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND] of `entries` to
+    /// `send` in order, up to `limit` it takes, skipping rows queued already
+    /// or tried within [ORPHAN_PRUNE_DEDUPE_WINDOW]. Stops at the first
+    /// `send` refuses. Returns how many it took.
     pub(crate) fn queue(
         &self,
         entries: &[&StoredConnectionEntity],
         limit: usize,
         mut send: impl FnMut(&StoredConnectionEntity) -> bool,
     ) -> usize {
+        if entries.is_empty() {
+            return 0;
+        }
         let now = Instant::now();
         let mut marks = self.lock();
         let mut queued = 0;
-        for entry in entries {
+        for entry in entries.iter().take(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND) {
             if queued >= limit {
                 break;
             }

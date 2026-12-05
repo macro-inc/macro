@@ -94,6 +94,11 @@ pub(crate) const CONNECTION_CLEANUP_CONCURRENCY: usize = 16;
 /// is skipped either way; the cap bounds what one send queues.
 pub(crate) const ORPHAN_PRUNE_LIMIT_PER_SEND: usize = 128;
 
+/// The most of a send's orphaned rows the ledger looks at, under its lock,
+/// to find ones to queue. Rows past it wait until those before them are
+/// deleted.
+pub(crate) const ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND: usize = 2 * ORPHAN_PRUNE_LIMIT_PER_SEND;
+
 /// The most rows the orphan ledger remembers, queued or attempted, so it
 /// stays bounded. Past it, it forgets the attempted ones, and at worst a row
 /// is deleted twice.

@@ -1,6 +1,8 @@
 use super::*;
 use crate::{
-    constants::{BACKGROUND_CALL_TIMEOUT, ORPHAN_PRUNE_LIMIT_PER_SEND},
+    constants::{
+        BACKGROUND_CALL_TIMEOUT, ORPHAN_PRUNE_LIMIT_PER_SEND, ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND,
+    },
     service::{
         connection::{ConnectionManager, fake::CleanupRepo},
         gateway_registry::{GatewayRecord, millis, unix_millis},
@@ -322,6 +324,31 @@ fn the_ledger_takes_rows_up_to_the_limit_and_stops_at_a_full_queue() {
     );
 }
 
+#[test]
+fn a_send_looks_at_a_bounded_number_of_its_orphans() {
+    let ledger = OrphanLedger::default();
+    let rows = dead_rows(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND + 1);
+    let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
+    let (scanned, past) = entries.split_at(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND);
+    assert_eq!(
+        ledger.queue(scanned, scanned.len(), |_| true),
+        ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND
+    );
+
+    let mut offered = 0;
+    let taken = ledger.queue(&entries, entries.len(), |_| {
+        offered += 1;
+        true
+    });
+    assert_eq!(
+        (taken, offered),
+        (0, 0),
+        "the row past the rows already queued waits for them to go"
+    );
+    assert_eq!(ledger.queue(past, 1, |_| true), 1);
+    assert_eq!(ledger.queue(&[], 1, |_| true), 0);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_full_ledger_forgets_attempts_before_it_refuses_rows() {
     let ledger = OrphanLedger::default();
@@ -329,10 +356,11 @@ async fn a_full_ledger_forgets_attempts_before_it_refuses_rows() {
     let entries: Vec<&StoredConnectionEntity> = rows.iter().collect();
     let (attempted, extra) = entries.split_at(ORPHAN_PRUNE_DEDUPE_CAPACITY);
 
-    assert_eq!(
-        ledger.queue(attempted, ORPHAN_PRUNE_DEDUPE_CAPACITY, |_| true),
-        ORPHAN_PRUNE_DEDUPE_CAPACITY
-    );
+    let queued: usize = attempted
+        .chunks(ORPHAN_PRUNE_SCAN_LIMIT_PER_SEND)
+        .map(|chunk| ledger.queue(chunk, chunk.len(), |_| true))
+        .sum();
+    assert_eq!(queued, ORPHAN_PRUNE_DEDUPE_CAPACITY);
     assert_eq!(ledger.queue(extra, 1, |_| true), 0, "full of queued rows");
 
     for entry in attempted {
