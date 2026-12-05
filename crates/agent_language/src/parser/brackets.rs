@@ -4,11 +4,16 @@
 //!
 //! One scan from a `(` records the match of every `(` inside it, so each byte
 //! is scanned at most once however deep the nesting. The scan knows strings,
-//! templates (with nested substitutions), comments and regular expressions;
-//! whether a `/` starts a regular expression is decided by the token before
-//! it, as JavaScript tokenizers do. A scan that cannot finish (an unclosed
-//! string, mismatched brackets) reports nothing, and the text is parsed as an
-//! expression, which then reports the real error.
+//! templates (with nested substitutions), comments and regular expressions.
+//! Whether a `/` starts a regular expression follows ECMAScript's choice of
+//! goal symbol, decided by the token before it: after an operand (a name, a
+//! number, a string, a template, a regular expression, `)`, `]`, an object
+//! literal's `}`, a postfix `++`/`--`) it is division; after an operator,
+//! punctuator or keyword such as `return`/`typeof`/`await`, and at the start
+//! of a statement (after `;`, a block's `}`, the `)` of an `if`/`while`/
+//! `for`/`catch` head), it starts a regular expression. A scan that cannot
+//! finish (an unclosed string, mismatched brackets) reports nothing, and the
+//! text is parsed as an expression, which then reports the real error.
 
 use super::Parser;
 
@@ -29,17 +34,37 @@ pub(crate) enum AfterParen {
 /// An open bracket during a scan.
 #[derive(Debug, Clone, Copy)]
 enum Open {
-    /// `(` at this offset.
-    Paren(usize),
+    /// `(` at this offset; `head` when it is an `if`/`while`/`for`/`catch`
+    /// head, after which a statement starts.
+    Paren {
+        /// Offset of the `(`.
+        start: usize,
+        /// Whether it is a statement head.
+        head: bool,
+    },
     /// `[`.
     Bracket,
-    /// `{`.
-    Brace,
+    /// `{`: a block (`true`) or an object literal.
+    Brace(bool),
     /// `${` inside a template.
     Substitution,
 }
 
-/// Words after which a `/` starts a regular expression.
+/// The previous significant token, as far as the next `/` and `{` care.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Previous {
+    /// An operand: `/` after it is division.
+    Operand,
+    /// A punctuator or operator other than the ones below.
+    Punctuator,
+    /// `=>`, `;`, a block's `{` or `}`, `)`: a `{` after it opens a block.
+    BlockStart,
+    /// A keyword after which `/` starts a regular expression.
+    Keyword,
+}
+
+/// Words after which a `/` starts a regular expression (an expression or a
+/// statement follows them).
 const REGEX_AFTER_WORDS: &[&str] = &[
     "return",
     "typeof",
@@ -55,7 +80,15 @@ const REGEX_AFTER_WORDS: &[&str] = &[
     "do",
     "else",
     "of",
+    "try",
+    "finally",
 ];
+
+/// Words after which a `{` opens a block.
+const BLOCK_AFTER_WORDS: &[&str] = &["do", "else", "try", "finally"];
+
+/// Words whose `(` is a statement head.
+const HEAD_WORDS: &[&str] = &["if", "while", "for", "catch"];
 
 /// Whether `byte` can be part of an identifier or a number.
 fn is_word_byte(byte: u8) -> bool {
@@ -102,22 +135,63 @@ impl Scan<'_> {
         }
     }
 
+    /// The end of a word (a name, a keyword or a number) starting at `index`.
+    /// A number may end in `.` (`7.`), have a fraction and a signed exponent.
+    fn word_end(&self, start: usize) -> usize {
+        let mut index = start;
+        while self.at(index).is_some_and(is_word_byte) {
+            index += 1;
+        }
+        let is_number = self.at(start).is_some_and(|b| b.is_ascii_digit());
+        if !is_number {
+            return index;
+        }
+        let is_radix = self.at(start) == Some(b'0')
+            && matches!(
+                self.at(start + 1),
+                Some(b'x' | b'X' | b'o' | b'O' | b'b' | b'B')
+            );
+        if !is_radix && self.at(index) == Some(b'.') {
+            index += 1;
+            while self.at(index).is_some_and(is_word_byte) {
+                index += 1;
+            }
+        }
+        let ends_in_exponent =
+            !is_radix && matches!(self.at(index.saturating_sub(1)), Some(b'e' | b'E'));
+        if ends_in_exponent && matches!(self.at(index), Some(b'+' | b'-')) {
+            index += 1;
+            while self.at(index).is_some_and(is_word_byte) {
+                index += 1;
+            }
+        }
+        index
+    }
+
     /// Scans from the `(` at `open` to its `)`, recording every match.
     /// Returns the offset of that `)`, or `None` when the scan cannot finish.
     fn run(&mut self, open: usize) -> Option<usize> {
         let mut stack: Vec<Open> = Vec::new();
         let mut index = open;
-        // Whether a `/` here would start a regular expression.
-        let mut regex_allowed = true;
+        let mut previous = Previous::Punctuator;
+        // The last two words, to recognize `if (`, `for await (`, `do {`.
+        let mut last_word: &[u8] = b"";
+        let mut word_before: &[u8] = b"";
 
         loop {
             let byte = self.at(index)?;
+            let regex_allowed = previous != Previous::Operand;
+            let word_token = is_word_byte(byte);
             match byte {
-                b' ' | b'\t' | b'\n' | b'\r' => index += 1,
+                b' ' | b'\t' | b'\n' | b'\r' => {
+                    index += 1;
+                    continue;
+                }
                 b'/' if self.at(index + 1) == Some(b'/') => {
                     while self.at(index).is_some() && !self.line_terminator_at(index) {
                         index += 1;
                     }
+                    continue;
                 }
                 b'/' if self.at(index + 1) == Some(b'*') => {
                     index += 2;
@@ -125,6 +199,7 @@ impl Scan<'_> {
                         index += 1;
                     }
                     index += 2;
+                    continue;
                 }
                 b'/' if regex_allowed => {
                     index += 1;
@@ -146,7 +221,7 @@ impl Scan<'_> {
                     while self.at(index).is_some_and(is_word_byte) {
                         index += 1;
                     }
-                    regex_allowed = false;
+                    previous = Previous::Operand;
                 }
                 b'\'' | b'"' => {
                     index += 1;
@@ -165,25 +240,27 @@ impl Scan<'_> {
                         }
                     }
                     index += 1;
-                    regex_allowed = false;
+                    previous = Previous::Operand;
                 }
                 b'`' => {
                     let (next, opened) = self.template_body(index + 1)?;
                     index = next;
                     if opened {
                         stack.push(Open::Substitution);
-                        regex_allowed = true;
+                        previous = Previous::Punctuator;
                     } else {
-                        regex_allowed = false;
+                        previous = Previous::Operand;
                     }
                 }
                 b'(' => {
-                    stack.push(Open::Paren(index));
+                    let head = HEAD_WORDS.iter().any(|w| w.as_bytes() == last_word)
+                        || (last_word == b"await" && word_before == b"for");
+                    stack.push(Open::Paren { start: index, head });
                     index += 1;
-                    regex_allowed = true;
+                    previous = Previous::Punctuator;
                 }
                 b')' => {
-                    let Some(Open::Paren(start)) = stack.pop() else {
+                    let Some(Open::Paren { start, head }) = stack.pop() else {
                         return None;
                     };
                     self.matches.push((start, index));
@@ -191,59 +268,127 @@ impl Scan<'_> {
                         return Some(index);
                     }
                     index += 1;
-                    regex_allowed = false;
+                    // After a statement head a statement starts; after any
+                    // other `)` an operand has ended. A `{` after either
+                    // opens a block (a body).
+                    previous = if head {
+                        Previous::BlockStart
+                    } else {
+                        Previous::Operand
+                    };
+                    if !head {
+                        // Remember that a `{` here would be a body.
+                        if self.next_significant(index) == Some(b'{') {
+                            previous = Previous::BlockStart;
+                        }
+                    }
                 }
                 b'[' => {
                     stack.push(Open::Bracket);
                     index += 1;
-                    regex_allowed = true;
+                    previous = Previous::Punctuator;
                 }
                 b']' => {
                     let Some(Open::Bracket) = stack.pop() else {
                         return None;
                     };
                     index += 1;
-                    regex_allowed = false;
+                    previous = Previous::Operand;
                 }
                 b'{' => {
-                    stack.push(Open::Brace);
+                    let block = previous == Previous::BlockStart
+                        || (previous == Previous::Keyword
+                            && BLOCK_AFTER_WORDS.iter().any(|w| w.as_bytes() == last_word));
+                    stack.push(Open::Brace(block));
                     index += 1;
-                    regex_allowed = true;
+                    previous = if block {
+                        Previous::BlockStart
+                    } else {
+                        Previous::Punctuator
+                    };
                 }
                 b'}' => match stack.pop()? {
-                    Open::Brace => {
+                    Open::Brace(block) => {
                         index += 1;
-                        regex_allowed = false;
+                        previous = if block {
+                            Previous::BlockStart
+                        } else {
+                            Previous::Operand
+                        };
                     }
                     Open::Substitution => {
                         let (next, opened) = self.template_body(index + 1)?;
                         index = next;
                         if opened {
                             stack.push(Open::Substitution);
-                            regex_allowed = true;
+                            previous = Previous::Punctuator;
                         } else {
-                            regex_allowed = false;
+                            previous = Previous::Operand;
                         }
                     }
-                    Open::Paren(_) | Open::Bracket => return None,
+                    Open::Paren { .. } | Open::Bracket => return None,
                 },
+                b';' => {
+                    index += 1;
+                    previous = Previous::BlockStart;
+                }
+                b'=' if self.at(index + 1) == Some(b'>') => {
+                    index += 2;
+                    previous = Previous::BlockStart;
+                }
                 b'+' | b'-' if self.at(index + 1) == Some(byte) => {
                     // `++` / `--` keep what came before: after an operand they
                     // are postfix, before one prefix.
                     index += 2;
                 }
-                byte if is_word_byte(byte) => {
+                b'.' if self.at(index + 1).is_some_and(|b| b.is_ascii_digit()) => {
+                    // `.5`: a number.
+                    index = self.word_end(index + 1);
+                    previous = Previous::Operand;
+                }
+                _ if word_token => {
                     let start = index;
-                    while self.at(index).is_some_and(is_word_byte) {
-                        index += 1;
-                    }
-                    let word = std::str::from_utf8(self.bytes.get(start..index)?).ok()?;
-                    regex_allowed = REGEX_AFTER_WORDS.contains(&word);
+                    index = self.word_end(start);
+                    let word = self.bytes.get(start..index).unwrap_or(b"");
+                    previous = if REGEX_AFTER_WORDS.iter().any(|w| w.as_bytes() == word) {
+                        Previous::Keyword
+                    } else {
+                        Previous::Operand
+                    };
+                    word_before = last_word;
+                    last_word = word;
+                    continue;
                 }
                 _ => {
                     index += 1;
-                    regex_allowed = true;
+                    previous = Previous::Punctuator;
                 }
+            }
+            if !word_token {
+                word_before = b"";
+                last_word = b"";
+            }
+        }
+    }
+
+    /// The first byte after `index` that is not white space or a comment.
+    fn next_significant(&self, mut index: usize) -> Option<u8> {
+        loop {
+            match self.at(index)? {
+                b' ' | b'\t' | b'\n' | b'\r' => index += 1,
+                b'/' if self.at(index + 1) == Some(b'/') => {
+                    while self.at(index).is_some() && !self.line_terminator_at(index) {
+                        index += 1;
+                    }
+                }
+                b'/' if self.at(index + 1) == Some(b'*') => {
+                    index += 2;
+                    while !(self.at(index)? == b'*' && self.at(index + 1) == Some(b'/')) {
+                        index += 1;
+                    }
+                    index += 2;
+                }
+                byte => return Some(byte),
             }
         }
     }
