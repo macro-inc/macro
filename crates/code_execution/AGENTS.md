@@ -39,16 +39,11 @@ SDK bundles and declarations → `crates/code_mode_assets`.
   summarized (later routine steps read them whole), so oversize fails the run.
 - An early unhandled rejection is reported as the run's error, with the
   warning that started calls may have taken effect.
-- `code_execution.process` spans record exit, wall/CPU time and peak RSS
-  (`src/outbound/deno/exit.rs`).
+- `code_execution.process` spans record exit, wall/CPU, peak RSS (`exit.rs`).
 - A module's worker (README) has only `net` to its run's proxy; a run without
   one is unchanged. Keep secrets out of scratch: module imports can read it.
-- A run with `approved_methods` loads `backstop.mjs` (README, "A
-  permission-gated run"); without it the bootstrap must behave byte for
-  byte as before. The backstop finds SDK classes through the bundle's
-  `sdkReceivers` (generated with the kind table), and tells the program's
-  calls from the SDK's by the calling frame's file (`sdk.mjs`,
-  `bootstrap.mjs`, `backstop.mjs`): keep those file names.
+- Only an `approved_methods` run loads `backstop.mjs` (README); it tells
+  program calls from SDK ones by frame file: keep `sdk.mjs`/`bootstrap.mjs`.
 
 ## Related
 
