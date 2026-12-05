@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14113
 title: "fix(observability): bound what a Loki query holds on each replica"
 date: 2026-12-05
 area: "observability"
@@ -16,7 +16,7 @@ source: written
 
 # fix(observability): bound what a Loki query holds on each replica
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14113](https://github.com/macro-inc/macro/pull/14113).
 
 ## Symptom
 
