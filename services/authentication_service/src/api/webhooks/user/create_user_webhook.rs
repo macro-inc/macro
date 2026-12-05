@@ -49,10 +49,6 @@ use shared_types::authentication::webhooks::{
 };
 use teams_core::team_repo::TeamService;
 use tracing::Instrument;
-use {
-    channels_core::models::ChannelType, channels_core::models::CreateChannelRequest,
-    channels_core::ports::ChannelService,
-};
 
 /// Macro team members added to every new user's support channel.
 const MACRO_SUPPORT_EMAILS: [&str; 15] = [
