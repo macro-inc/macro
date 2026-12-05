@@ -13,7 +13,7 @@ import type {
   EditOp,
   EditResult,
 } from '@core/pptx-engine/types';
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   type PptxEditorContext,
@@ -223,17 +223,22 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// The app mounts blocks under split-layout's Suspense; a resource the
+// editor reads while it loads would replace the whole block with nothing.
 render(
-  () =>
-    params.has('socket') ? (
-      <CollabFixture
-        params={params}
-        deckUrl={
-          CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
-        }
-      />
-    ) : (
-      <Fixture />
-    ),
+  () => (
+    <Suspense>
+      {params.has('socket') ? (
+        <CollabFixture
+          params={params}
+          deckUrl={
+            CORPUS + (params.get('deck') ?? DECKS['Kitchen sink (financial)'])
+          }
+        />
+      ) : (
+        <Fixture />
+      )}
+    </Suspense>
+  ),
   document.getElementById('root')!
 );
