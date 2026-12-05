@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-NOMEMBER] 8:38
+      const pair = [task, channel]; pair.push(task);
+                                         ^^^^
+found: `push` called on an array holding SDK objects
+why:   an array literal of mixed kinds cannot be changed
+write: map it to data first: `pair.map((item) => item.id).push(…)`

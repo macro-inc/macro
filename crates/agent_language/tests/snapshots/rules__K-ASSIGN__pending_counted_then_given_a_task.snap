@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-KIND] 10:26
+      let x = null; x++; x = task;
+                             ^^^^
+found: a Task assigned to `x`, which holds plain data (decided at 10:17, where it was counted)
+why:   a variable keeps one kind of value
+write: use a second variable for it

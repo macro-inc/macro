@@ -1,0 +1,80 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"n = this;\", \"n = super.x;\", \"n = class {};\",\n\"n = import('fs');\", \"n = import.meta;\", \"n = ();\", \"n = (a;\", \"n = if;\",\n\"n = @a;\", \"n = new.target;\",])"
+---
+=== n = this;
+error[E-THIS] 7:5
+    n = this;
+        ^^^^
+found: `this`
+why:   there are no classes or methods, so `this` means nothing here
+write: pass the value as a parameter
+
+=== n = super.x;
+error[E-CLASS] 7:5
+    n = super.x;
+        ^^^^^
+found: `super`
+why:   classes are not part of this language
+write: use plain objects and functions
+
+=== n = class {};
+error[E-CLASS] 7:5
+    n = class {};
+        ^^^^^
+found: `class`
+why:   classes are not part of this language
+write: use plain objects and functions
+
+=== n = import('fs');
+error[E-IMPORT] 7:5
+    n = import('fs');
+        ^^^^^^
+found: an import
+why:   an SDK program can reach only `macro`, `session`, `execution` and `module`
+write: put code that needs a library in the `module` argument and call it as `await module.render(data)`
+
+=== n = import.meta;
+error[E-IMPORT] 7:5
+    n = import.meta;
+        ^^^^^^
+found: an import
+why:   an SDK program can reach only `macro`, `session`, `execution` and `module`
+write: put code that needs a library in the `module` argument and call it as `await module.render(data)`
+
+=== n = ();
+error[E-SYNTAX] 7:6
+    n = ();
+         ^
+found: `)`
+why:   expected an expression here
+
+=== n = (a;
+error[E-SYNTAX] 7:7
+    n = (a;
+          ^
+found: `;`
+why:   expected `)` here
+
+=== n = if;
+error[E-SYNTAX] 7:5
+    n = if;
+        ^^
+found: `if`, which cannot start an expression
+why:   a reserved word is not a value
+
+=== n = @a;
+error[E-DECORATOR] 7:5
+    n = @a;
+        ^
+found: a decorator `@`
+why:   it is not part of this language
+write: call the function directly
+
+=== n = new.target;
+error[E-NEW] 7:5
+    n = new.target;
+        ^^^^
+found: `new` followed by `.`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: build a plain object, or use one of those four

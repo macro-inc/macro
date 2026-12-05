@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:9
+      throw task;
+            ^^^^
+found: a Task in `throw`
+why:   only plain data, `new Error(…)` or a caught value is thrown; anything else arrives in a `catch` unknown
+write: use the data you need, such as `task.id` or `await task.name()`

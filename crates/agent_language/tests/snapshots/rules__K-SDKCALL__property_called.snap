@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTCALLABLE] 10:14
+      await task.id();
+                 ^^
+found: `Task.id` called, but it is a property
+why:   a property is read, not called
+write: task.id

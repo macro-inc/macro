@@ -1,0 +1,25 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"n = a ? b;\", \"n = a ? : c;\", \"n = a ? (b, c) : c;\"])"
+---
+=== n = a ? b;
+error[E-SYNTAX] 7:10
+    n = a ? b;
+             ^
+found: `;`
+why:   expected : here
+
+=== n = a ? : c;
+error[E-SYNTAX] 7:9
+    n = a ? : c;
+            ^
+found: `:`
+why:   expected an expression here
+
+=== n = a ? (b, c) : c;
+error[E-COMMA] 7:11
+    n = a ? (b, c) : c;
+              ^
+found: the comma operator `,`
+why:   it is not part of this language
+write: separate statements

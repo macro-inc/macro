@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ASSIGN] 10:49
+      const r = { owner: task }; const k = 'owner'; r[k] = channel;
+                                                    ^^^^
+found: a write into an object holding SDK objects (`r`)
+why:   no member of an SDK object, an array literal of mixed kinds, a built-in, the module or a function is ever assigned
+write: build a new value instead

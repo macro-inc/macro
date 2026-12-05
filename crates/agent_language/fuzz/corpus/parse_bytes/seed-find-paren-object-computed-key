@@ -1,0 +1,4 @@
+export async function main({ macro }: CodeContext) {
+  const o = ({ [0]: 0 } ?? 0);
+  return { data: o };
+}

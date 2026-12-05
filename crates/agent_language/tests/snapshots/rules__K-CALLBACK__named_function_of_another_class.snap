@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-ARG] 10:28
+      const labels = tasks.map(label);
+                               ^^^^^
+found: `.map` passes a Task as the first argument, but `t` is declared as a Channel
+why:   a callback's parameters must accept what the built-in method passes
+write: declare `t: Task`, or leave it without a type

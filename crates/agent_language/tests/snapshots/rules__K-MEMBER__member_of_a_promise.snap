@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOMEMBER] 10:25
+      const n = task.name().length;
+                            ^^^^^^
+found: `length` on a promise
+why:   a promise has no fields or methods of its value
+write: await it first: (await task.name()).length

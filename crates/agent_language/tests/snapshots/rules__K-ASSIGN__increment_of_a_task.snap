@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTDATA] 10:17
+      let t = task; t++;
+                    ^
+found: a Task in `++`/`--`
+why:   arithmetic works on plain data
+write: use the data you need, such as `t.id` or `await t.name()`

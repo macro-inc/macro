@@ -1,0 +1,24 @@
+---
+source: crates/agent_language/tests/productions/types.rs
+expression: "reject_bodies(&[\"let t: Promise<>;\", \"let t: Promise<Task;\",\n\"let t: Map<string,>;\"])"
+---
+=== let t: Promise<>;
+error[E-SYNTAX] 7:16
+    let t: Promise<>;
+                   ^
+found: `>`
+why:   expected a type here
+
+=== let t: Promise<Task;
+error[E-SYNTAX] 7:20
+    let t: Promise<Task;
+                       ^
+found: `;`
+why:   expected `>` here
+
+=== let t: Map<string,>;
+error[E-SYNTAX] 7:19
+    let t: Map<string,>;
+                      ^
+found: `>`
+why:   expected a type here

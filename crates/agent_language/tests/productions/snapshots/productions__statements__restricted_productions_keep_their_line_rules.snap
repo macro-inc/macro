@@ -1,0 +1,43 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_programs(&[\"export async function main({ macro }: CodeContext) {\\n  const f = (x: number)\\n    => x;\\n}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  const f = x\\n    => x;\\n}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  let n = 1;\\n  n\\n  ++;\\n}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  const x = 1\\n  as number;\\n}\\n\",\n\"export async function main({ macro }: CodeContext) {\\n  const x = a\\n  !;\\n}\\n\",])"
+---
+=== export async function main({ macro }: CodeContext) {⏎  const f = (x: number)⏎    => x;⏎}
+error[E-LINEBREAK] 3:5
+        => x;
+        ^^
+found: a line break before `=>`
+why:   an arrow's parameters and its `=>` must be on the same line
+write: move `=>` up to the line of the parameters
+
+=== export async function main({ macro }: CodeContext) {⏎  const f = x⏎    => x;⏎}
+error[E-LINEBREAK] 3:5
+        => x;
+        ^^
+found: a line break before `=>`
+why:   an arrow's parameters and its `=>` must be on the same line
+write: move `=>` up to the line of the parameters
+
+=== export async function main({ macro }: CodeContext) {⏎  let n = 1;⏎  n⏎  ++;⏎}
+error[E-SEMI] 3:4
+      n
+       ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== export async function main({ macro }: CodeContext) {⏎  const x = 1⏎  as number;⏎}
+error[E-SEMI] 2:14
+      const x = 1
+                 ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== export async function main({ macro }: CodeContext) {⏎  const x = a⏎  !;⏎}
+error[E-SEMI] 2:14
+      const x = a
+                 ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement

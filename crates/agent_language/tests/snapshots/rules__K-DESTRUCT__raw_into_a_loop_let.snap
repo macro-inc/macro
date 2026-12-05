@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RAW] 10:14
+      for (let { at } of [{ at: 1 }]) { }
+                 ^^
+found: `at` bound to a field named like a built-in method
+why:   on a string or array that field would be a function, and data must never hold one
+write: declare it with `const`, or read it as `String(…)`

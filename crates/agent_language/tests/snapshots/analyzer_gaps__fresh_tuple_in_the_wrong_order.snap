@@ -1,0 +1,16 @@
+---
+source: crates/agent_language/tests/analyzer_gaps.rs
+expression: rendered
+---
+error[E-ARG] 8:15
+      await both([channel, task]);
+                  ^^^^^^^
+found: a Channel passed to `both`, whose first parameter `pair` is a Task (declared at 1:21)
+why:   a parameter's type tells the checker what it holds
+write: pass a Task as `pair`
+error[E-ARG] 8:24
+      await both([channel, task]);
+                           ^^^^
+found: a Task passed to `both`, whose first parameter `pair` is a Channel (declared at 1:21)
+why:   a parameter's type tells the checker what it holds
+write: pass a Channel as `pair`

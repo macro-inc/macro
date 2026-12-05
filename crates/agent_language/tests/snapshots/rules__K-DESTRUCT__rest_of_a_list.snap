@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SPREAD] 10:14
+      const { ...rest } = tasks;
+                 ^^^^
+found: `...` on a list of Tasks
+why:   only plain data, lists and objects of data can be spread
+write: name the fields you need

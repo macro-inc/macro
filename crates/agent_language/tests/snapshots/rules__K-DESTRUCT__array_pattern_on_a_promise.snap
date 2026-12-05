@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-INDEX] 10:10
+      const [x] = task.name();
+             ^
+found: an array pattern on a promise (`task.name()`)
+why:   only plain data and lists are read by position
+write: await it first: `const [first] = await task.name()`

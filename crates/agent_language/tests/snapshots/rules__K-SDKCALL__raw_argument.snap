@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-SDKARG] 10:22
+      await channel.send('abc'.at);
+                         ^^^^^^^^
+found: a value that may be a built-in method passed to `Channel.send`
+why:   SDK methods take data and SDK objects
+write: pass `String('abc'.at)`

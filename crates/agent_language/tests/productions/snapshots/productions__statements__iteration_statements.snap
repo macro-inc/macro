@@ -1,0 +1,87 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_bodies(&[\"for (const k in xs) {}\", \"for (var i = 0; i < 3; i++) {}\",\n\"for (;;) {}\", \"for (n = 0; n < 3; n++) {}\", \"for (n of xs) {}\",\n\"for (let i = 0; i < 3; i++, n++) {}\", \"for await (let i = 0; i < 3; i++) {}\",\n\"for (const x of xs, xs) {}\", \"for (const x: number of xs) {}\",\n\"for (const x of xs {}\", \"while n < 3 {}\",])"
+---
+=== for (const k in xs) {}
+error[E-FORIN] 7:14
+    for (const k in xs) {}
+                 ^^
+found: a `for`-`in` loop
+why:   it is not part of this language
+write: for (const [key, value] of Object.entries(obj)) { … }
+
+=== for (var i = 0; i < 3; i++) {}
+error[E-VAR] 7:6
+    for (var i = 0; i < 3; i++) {}
+         ^^^
+found: a `var` declaration
+why:   it is not part of this language
+write: `const`, or `let` when the value changes
+
+=== for (;;) {}
+error[E-SYNTAX] 7:6
+    for (;;) {}
+         ^
+found: a `for` loop without a declaration
+why:   a `for` loop declares its counter
+write: for (let i = 0; i < n; i++) { … }, or `while (…)`
+
+=== for (n = 0; n < 3; n++) {}
+error[E-SYNTAX] 7:6
+    for (n = 0; n < 3; n++) {}
+         ^^^^^
+found: a `for` loop that starts with an expression
+why:   a `for` loop declares its counter
+write: for (let i = 0; i < n; i++) { … }
+
+=== for (n of xs) {}
+error[E-SYNTAX] 7:6
+    for (n of xs) {}
+         ^
+found: a `for` loop over a variable declared elsewhere
+why:   the loop variable is declared in the loop
+write: for (const item of items) { … }
+
+=== for (let i = 0; i < 3; i++, n++) {}
+error[E-COMMA] 7:27
+    for (let i = 0; i < 3; i++, n++) {}
+                              ^
+found: the comma operator `,`
+why:   it is not part of this language
+write: separate statements
+
+=== for await (let i = 0; i < 3; i++) {}
+error[E-SYNTAX] 7:18
+    for await (let i = 0; i < 3; i++) {}
+                     ^
+found: `=`
+why:   expected `of` (`for await` loops are `for await (const x of …)`) here
+
+=== for (const x of xs, xs) {}
+error[E-SYNTAX] 7:19
+    for (const x of xs, xs) {}
+                      ^
+found: `,`
+why:   expected ) here
+
+=== for (const x: number of xs) {}
+error[E-INIT] 7:12
+    for (const x: number of xs) {}
+               ^^^^^^^^^
+found: a `const` without a value
+why:   a `const` is given its value where it is declared, and a pattern destructures a value
+write: x: number = …;
+
+=== for (const x of xs {}
+error[E-SYNTAX] 7:20
+    for (const x of xs {}
+                       ^
+found: `{`
+why:   expected ) here
+
+=== while n < 3 {}
+error[E-SYNTAX] 7:7
+    while n < 3 {}
+          ^
+found: `n`
+why:   expected ( here

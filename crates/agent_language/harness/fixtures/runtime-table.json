@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "context": {
+    "macro": {
+      "object": [
+        "macro"
+      ]
+    }
+  },
+  "receivers": {
+    "macro": {
+      "members": {
+        "tasks": {
+          "prop": {
+            "kind": {
+              "object": [
+                "tasks"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "tasks": {
+      "members": {
+        "byId": {
+          "call": {
+            "returns": {
+              "object": [
+                "Task"
+              ]
+            },
+            "request": false
+          }
+        },
+        "create": {
+          "call": {
+            "returns": {
+              "promise": {
+                "object": [
+                  "Task"
+                ]
+              }
+            },
+            "request": true,
+            "hint": "write"
+          }
+        },
+        "search": {
+          "call": {
+            "returns": {
+              "stream": {
+                "object": [
+                  "Task"
+                ]
+              }
+            },
+            "request": true,
+            "hint": "read"
+          }
+        },
+        "list": {
+          "call": {
+            "returns": {
+              "list": {
+                "object": [
+                  "Task"
+                ]
+              }
+            },
+            "request": false
+          }
+        },
+        "pair": {
+          "call": {
+            "returns": {
+              "shape": "Pair"
+            },
+            "request": false
+          }
+        },
+        "tuple": {
+          "call": {
+            "returns": {
+              "tuple": [
+                {
+                  "object": [
+                    "Task"
+                  ]
+                },
+                "data"
+              ]
+            },
+            "request": false
+          }
+        },
+        "union": {
+          "call": {
+            "returns": {
+              "oneOf": [
+                {
+                  "object": [
+                    "Task"
+                  ]
+                },
+                {
+                  "object": [
+                    "Document"
+                  ]
+                }
+              ]
+            },
+            "request": false
+          }
+        },
+        "bytes": {
+          "call": {
+            "returns": "opaque",
+            "request": false
+          }
+        }
+      }
+    },
+    "Task": {
+      "members": {
+        "id": {
+          "prop": {
+            "kind": "data"
+          }
+        },
+        "name": {
+          "prop": {
+            "kind": "data",
+            "request": true,
+            "hint": "read"
+          }
+        },
+        "rename": {
+          "call": {
+            "returns": {
+              "promise": "data"
+            },
+            "request": true,
+            "hint": "write"
+          }
+        },
+        "_client": "hidden"
+      }
+    },
+    "Document": {
+      "members": {
+        "rename": {
+          "call": {
+            "returns": {
+              "promise": "data"
+            },
+            "request": true,
+            "hint": "write"
+          }
+        }
+      }
+    }
+  },
+  "types": {
+    "Pair": {
+      "record": {
+        "task": {
+          "object": [
+            "Task"
+          ]
+        }
+      }
+    }
+  },
+  "images": [],
+  "errorFields": [],
+  "sdk": "runtime-oracle-fixture"
+}

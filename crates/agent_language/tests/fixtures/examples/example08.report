@@ -1,0 +1,3 @@
+// calls: agentSessions.updates (read), CodeExecution.views.present (write)
+// `updates.items` is a list of records holding sessions; it may be passed back to the SDK,
+// and its `length` is data.

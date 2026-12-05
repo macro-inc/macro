@@ -1,0 +1,2 @@
+// calls: routines.create (write)
+// Writing a key named `at` is fine; only reading `x.at` bare is restricted (K-MEMBER).

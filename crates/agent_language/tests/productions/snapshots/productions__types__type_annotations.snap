@@ -1,0 +1,114 @@
+---
+source: crates/agent_language/tests/productions/types.rs
+expression: "reject_bodies(&[\"let t: | Task;\", \"let t: Task & Document;\",\n\"let t: (x: number) => number;\", \"let t: () => void;\", \"let t: typeof a;\",\n\"let t: keyof Task;\", \"let t: readonly string[];\", \"let t: Sdk.Task;\",\n\"let t: Task['id'];\", \"let t: `a${string}`;\", \"let t: <T>(x: T) => T;\",\n\"let t: this;\", \"let t: ;\", \"let t: Task\\n[];\",])"
+---
+=== let t: | Task;
+error[E-SYNTAX] 7:8
+    let t: | Task;
+           ^
+found: a leading `|` in a type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: Task & Document;
+error[E-SYNTAX] 7:13
+    let t: Task & Document;
+                ^
+found: an intersection type `&`
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: (x: number) => number;
+error[E-SYNTAX] 7:8
+    let t: (x: number) => number;
+           ^
+found: a function type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: () => void;
+error[E-SYNTAX] 7:8
+    let t: () => void;
+           ^
+found: a function type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: typeof a;
+error[E-SYNTAX] 7:8
+    let t: typeof a;
+           ^^^^^^
+found: `typeof` in a type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: keyof Task;
+error[E-SYNTAX] 7:8
+    let t: keyof Task;
+           ^^^^^
+found: `keyof` in a type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: readonly string[];
+error[E-SYNTAX] 7:8
+    let t: readonly string[];
+           ^^^^^^^^
+found: `readonly` in a type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: Sdk.Task;
+error[E-SYNTAX] 7:8
+    let t: Sdk.Task;
+           ^^^^
+found: a qualified type name `Sdk.…`
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: Task['id'];
+error[E-SYNTAX] 7:12
+    let t: Task['id'];
+               ^^
+found: an indexed access type `T[K]`
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: `a${string}`;
+error[E-SYNTAX] 7:8
+    let t: `a${string}`;
+           ^
+found: a template literal type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: <T>(x: T) => T;
+error[E-SYNTAX] 7:8
+    let t: <T>(x: T) => T;
+           ^
+found: a generic function type `<T>(…) => …`
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: this;
+error[E-SYNTAX] 7:8
+    let t: this;
+           ^^^^
+found: `this` in a type
+why:   types here say "this is a Task", "a list of Tasks" or "plain data"; other type forms are not part of this language
+write: use a class name, `T[]`, `Array<T>`, a union `A | B`, `{ field: T }`, a tuple `[A, B]`, a literal, or `string`, `number`, `boolean`, `unknown`
+
+=== let t: ;
+error[E-SYNTAX] 7:8
+    let t: ;
+           ^
+found: `;`
+why:   expected a type here
+
+=== let t: Task⏎[];
+error[E-SEMI] 7:12
+    let t: Task
+               ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement

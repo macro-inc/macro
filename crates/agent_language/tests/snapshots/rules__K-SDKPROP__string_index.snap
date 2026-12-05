@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-INDEX] 10:13
+      const x = macro['tasks'];
+                ^^^^^^^^^^^^^^
+found: `[…]` on an SDK object (`macro`)
+why:   SDK members are named with a dot so every call is visible
+write: macro.tasks

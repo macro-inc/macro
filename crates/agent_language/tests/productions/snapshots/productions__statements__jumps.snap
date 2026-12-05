@@ -1,0 +1,59 @@
+---
+source: crates/agent_language/tests/productions/statements.rs
+expression: "reject_bodies(&[\"while (a) { break outer; }\", \"while (a) { continue outer; }\",\n\"return\\n{ data: 1 };\", \"return 1\\n\", \"throw\\nnew Error('x');\",\n\"while (a) { break }\", \"throw new Error('x')\",])"
+---
+=== while (a) { break outer; }
+error[E-LABEL] 7:19
+    while (a) { break outer; }
+                      ^^^^^
+found: `break outer`, a jump to a label
+why:   it is not part of this language
+write: `if` and `break`
+
+=== while (a) { continue outer; }
+error[E-LABEL] 7:22
+    while (a) { continue outer; }
+                         ^^^^^
+found: `continue outer`, a jump to a label
+why:   it is not part of this language
+write: `if` and `break`
+
+=== return⏎{ data: 1 };
+error[E-SEMI] 7:7
+    return
+          ^
+found: a line break after `return`, where JavaScript ends the statement and returns nothing
+why:   a line break after `return` ends the statement, so the value on the next line is never returned
+write: put the value on the line of `return`: `return { … };`
+
+=== return 1
+error[E-SEMI] 7:9
+    return 1
+            ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== throw⏎new Error('x');
+error[E-LINEBREAK] 7:1
+    throw
+    ^^^^^
+found: a line break after `throw`
+why:   the thrown value must start on the line of `throw`
+write: throw new Error('…');
+
+=== while (a) { break }
+error[E-SEMI] 7:18
+    while (a) { break }
+                     ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement
+
+=== throw new Error('x')
+error[E-SEMI] 7:21
+    throw new Error('x')
+                        ^
+found: the statement ends without `;`
+why:   statements must end with `;` so that line breaks never change what the program means
+write: add `;` at the end of the statement

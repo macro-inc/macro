@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:19
+      const { owner = 'none' } = { owner: task };
+                      ^^^^^^
+found: a default of plain data for a Task
+why:   a value is an SDK object or plain data, never either
+write: use `null` as the default

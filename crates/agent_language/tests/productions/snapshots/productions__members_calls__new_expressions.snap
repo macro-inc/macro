@@ -1,0 +1,83 @@
+---
+source: crates/agent_language/tests/productions/members_calls.rs
+expression: "reject_bodies(&[\"const m = new Macro({ token: 'x' });\",\n\"const p = new Promise((resolve) => resolve(1));\",\n\"const f = new Function('return 1');\", \"const p = new Proxy({}, {});\",\n\"const t = new macro.tasks.Task();\", \"const d = new Date;\",\n\"const d = new (Date)();\", \"const d = new Date.UTC();\",\n\"const m = new Map(xs, xs);\", \"const e = new Error();\",])"
+---
+=== const m = new Macro({ token: 'x' });
+error[E-NEW] 7:11
+    const m = new Macro({ token: 'x' });
+              ^^^^^^^^^
+found: `new Macro`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: use the `macro` that main receives
+
+=== const p = new Promise((resolve) => resolve(1));
+error[E-NEW] 7:11
+    const p = new Promise((resolve) => resolve(1));
+              ^^^^^^^^^^^
+found: `new Promise`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: use an `async` function and `await`
+
+=== const f = new Function('return 1');
+error[E-NEW] 7:11
+    const f = new Function('return 1');
+              ^^^^^^^^^^^^
+found: `new Function`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: this is not available
+
+=== const p = new Proxy({}, {});
+error[E-NEW] 7:11
+    const p = new Proxy({}, {});
+              ^^^^^^^^^
+found: `new Proxy`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: this is not available
+
+=== const t = new macro.tasks.Task();
+error[E-NEW] 7:11
+    const t = new macro.tasks.Task();
+              ^^^^^^^^^
+found: `new macro`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: build a plain object, or use one of those four
+
+=== const d = new Date;
+error[E-SYNTAX] 7:11
+    const d = new Date;
+              ^^^^^^^^
+found: `new Date` without arguments
+why:   `new` is always followed by an argument list
+write: new Date()
+
+=== const d = new (Date)();
+error[E-NEW] 7:11
+    const d = new (Date)();
+              ^^^^^
+found: `new` followed by `(`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: build a plain object, or use one of those four
+
+=== const d = new Date.UTC();
+error[E-NEW] 7:11
+    const d = new Date.UTC();
+              ^^^^^^^^
+found: `new Date`
+why:   only `new Date(…)`, `new Map(…)`, `new Set(…)` and `new Error(…)` are available
+write: build a plain object, or use one of those four
+
+=== const m = new Map(xs, xs);
+error[E-NOTVALUE] 7:11
+    const m = new Map(xs, xs);
+              ^^^^^^^^^^^^^^^
+found: `new Map` with 2 arguments
+why:   a built-in name is not a value; `Map` is used only as `new Map()` or `new Map(values)`
+write: write one of those forms: `new Map()` or `new Map(values)`
+
+=== const e = new Error();
+error[E-NOTVALUE] 7:11
+    const e = new Error();
+              ^^^^^^^^^^^
+found: `new Error` with 0 arguments
+why:   a built-in name is not a value; `Error` is used only as `new Error(message)`, `e instanceof Error`
+write: write one of those forms: `new Error(message)`, `e instanceof Error`

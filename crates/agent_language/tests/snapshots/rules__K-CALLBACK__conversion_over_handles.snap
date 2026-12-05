@@ -1,0 +1,9 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOTVALUE] 10:23
+      const r = tasks.map(String);
+                          ^^^^^^
+found: `String` used as a value
+why:   built-in names are used only in their standard forms (`JSON.stringify(x)`, `new Map()`, …)

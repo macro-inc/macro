@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-UNKNOWN] 10:56
+      try { await task.delete(); } catch (e) { const x = e.response; }
+                                                           ^^^^^^^^
+found: `.response` on a caught value
+why:   what was thrown is not known; only `message`, `name`, `stack`, `column`, `data`, `op`, `reason`, `retryAfterSeconds`, `row`, `status` and `taken` can be read
+write: e instanceof Error ? e.message : String(e)

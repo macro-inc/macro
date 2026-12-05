@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-NOMEMBER] 10:19
+      const s = tasks.size;
+                      ^^^^
+found: `size` on a list of Tasks
+why:   an array of SDK objects has `length`, an index and its array methods, nothing else
+write: tasks[0].size, or `for (const item of tasks)`

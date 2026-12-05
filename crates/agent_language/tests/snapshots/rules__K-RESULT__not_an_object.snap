@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-RESULT] 10:10
+      return task;
+             ^^^^
+found: a Task returned from main
+why:   main returns `{ data, reviews?, images? }`
+write: return { data: { … } };

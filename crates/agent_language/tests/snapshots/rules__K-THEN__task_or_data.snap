@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-MIXED] 10:49
+      const n = await task.name().then((x) => task).catch(() => 'none');
+                                                    ^^^^^
+found: a promise of a Task on success and plain data on failure
+why:   a value is an SDK object or plain data, never either
+write: return `null` from the failure handler: `.catch(() => null)`

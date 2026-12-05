@@ -1,0 +1,33 @@
+---
+source: crates/agent_language/tests/productions/expressions.rs
+expression: "reject_bodies(&[\"const t = [1,, 2];\", \"const t = [,];\", \"const t = [1 2];\",\n\"const t = [1;\"])"
+---
+=== const t = [1,, 2];
+error[E-SYNTAX] 7:14
+    const t = [1,, 2];
+                 ^
+found: a hole in an array (`,` with no element)
+why:   a hole is not `undefined` to every array method
+write: write `undefined` or `null` in the gap
+
+=== const t = [,];
+error[E-SYNTAX] 7:12
+    const t = [,];
+               ^
+found: a hole in an array (`,` with no element)
+why:   a hole is not `undefined` to every array method
+write: write `undefined` or `null` in the gap
+
+=== const t = [1 2];
+error[E-SYNTAX] 7:14
+    const t = [1 2];
+                 ^
+found: `2`
+why:   expected `,` or `]` here
+
+=== const t = [1;
+error[E-SYNTAX] 7:13
+    const t = [1;
+                ^
+found: `;`
+why:   expected `,` or `]` here

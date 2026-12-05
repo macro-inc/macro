@@ -1,0 +1,51 @@
+---
+source: crates/agent_language/tests/productions/declarations.rs
+expression: "reject_bodies(&[\"const o = { constructor: 1 };\",\n\"const o = { 'constructor': 1 };\", \"const o = { '\\\\u0063onstructor': 1 };\",\n\"const o = { __proto__: null };\", \"const o = { __defineGetter__: 1 };\",\n\"const o = { __lookupSetter__: 1 };\",])"
+---
+=== const o = { constructor: 1 };
+error[E-BANNED] 7:13
+    const o = { constructor: 1 };
+                ^^^^^^^^^^^
+found: `constructor`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { 'constructor': 1 };
+error[E-BANNED] 7:13
+    const o = { 'constructor': 1 };
+                ^^^^^^^^^^^^^
+found: `'constructor'`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { '\u0063onstructor': 1 };
+error[E-BANNED] 7:13
+    const o = { '\u0063onstructor': 1 };
+                ^^^^^^^^^^^^^^^^^^
+found: `'\u0063onstructor'`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { __proto__: null };
+error[E-BANNED] 7:13
+    const o = { __proto__: null };
+                ^^^^^^^^^
+found: `__proto__`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { __defineGetter__: 1 };
+error[E-BANNED] 7:13
+    const o = { __defineGetter__: 1 };
+                ^^^^^^^^^^^^^^^^
+found: `__defineGetter__`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used
+
+=== const o = { __lookupSetter__: 1 };
+error[E-BANNED] 7:13
+    const o = { __lookupSetter__: 1 };
+                ^^^^^^^^^^^^^^^^
+found: `__lookupSetter__`, a property name that cannot be used
+why:   `constructor`, `prototype`, `__proto__` and the accessor helpers lead from a value to the Function constructor, a prototype object or an accessor
+write: this name cannot be used

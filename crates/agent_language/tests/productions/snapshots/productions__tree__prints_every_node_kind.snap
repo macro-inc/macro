@@ -1,0 +1,400 @@
+---
+source: crates/agent_language/tests/productions/tree.rs
+expression: "print_module(&module).replace(\" (\", \"\\n(\")"
+---
+(SourceFile
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier LIMIT)
+(NumericLiteral 4000000000000000))))
+(FunctionDeclaration
+(Identifier helper)
+(Parameter
+(Identifier x))
+(Parameter
+(Identifier y)
+(NumericLiteral 3ff0000000000000))
+(Parameter
+(ObjectBindingPattern
+(BindingElement
+(Identifier k))))
+(Parameter
+(ArrayBindingPattern
+(BindingElement
+(Identifier first))))
+(Parameter
+(Identifier z)
+(Identifier undefined))
+(Block
+(ReturnStatement
+(Identifier x))))
+(FunctionDeclaration
+(ExportKeyword)
+(AsyncKeyword)
+(Identifier main)
+(Parameter
+(ObjectBindingPattern
+(BindingElement
+(Identifier macro))))
+(Block
+(VariableStatement
+(VariableDeclarationList let
+(VariableDeclaration
+(Identifier a)
+(CallExpression
+(PropertyAccessExpression
+(PropertyAccessExpression
+(Identifier macro)
+(QuestionDotToken)
+(Identifier tasks))
+(Identifier byId))
+(StringLiteral "x")))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier xs)
+(ArrayLiteralExpression
+(NumericLiteral 3ff0000000000000)
+(SpreadElement
+(ArrayLiteralExpression
+(NumericLiteral 4000000000000000)))))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier o)
+(ObjectLiteralExpression
+(ShorthandPropertyAssignment
+(Identifier a))
+(PropertyAssignment
+(Identifier b)
+(NumericLiteral 3ff0000000000000))
+(PropertyAssignment
+(StringLiteral "c")
+(NumericLiteral 4000000000000000))
+(PropertyAssignment
+(NumericLiteral 4008000000000000)
+(NumericLiteral 4008000000000000))
+(PropertyAssignment
+(ComputedPropertyName
+(NoSubstitutionTemplateLiteral "d"))
+(NumericLiteral 4010000000000000))
+(SpreadAssignment
+(ObjectLiteralExpression))))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(ObjectBindingPattern
+(BindingElement
+(Identifier a)
+(Identifier renamed))
+(BindingElement
+(StringLiteral "q")
+(Identifier q)
+(NumericLiteral 3ff0000000000000))
+(BindingElement
+(DotDotDotToken)
+(Identifier rest)))
+(Identifier o))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(ArrayBindingPattern
+(OmittedExpression)
+(BindingElement
+(Identifier second)
+(NumericLiteral 4000000000000000))
+(BindingElement
+(DotDotDotToken)
+(Identifier others)))
+(Identifier xs))))
+(ForOfStatement
+(AwaitKeyword)
+(VariableDeclarationList const
+(VariableDeclaration
+(ArrayBindingPattern
+(BindingElement
+(Identifier i))
+(BindingElement
+(Identifier x)))))
+(CallExpression
+(PropertyAccessExpression
+(Identifier xs)
+(Identifier entries)))
+(Block
+(IfStatement
+(PrefixUnaryExpression !
+(Identifier x))
+(ContinueStatement)
+(BreakStatement))))
+(ForStatement
+(VariableDeclarationList let
+(VariableDeclaration
+(Identifier i)
+(NumericLiteral 0000000000000000)))
+(BinaryExpression
+(Identifier i)
+(LessThanToken)
+(NumericLiteral 4008000000000000))
+(PostfixUnaryExpression ++
+(Identifier i))
+(Block
+(ExpressionStatement
+(BinaryExpression
+(Identifier a)
+(EqualsToken)
+(Identifier i)))))
+(WhileStatement
+(FalseKeyword)
+(EmptyStatement))
+(TryStatement
+(Block
+(ThrowStatement
+(NewExpression
+(Identifier Error)
+(StringLiteral "x"))))
+(CatchClause
+(VariableDeclaration
+(Identifier e))
+(Block))
+(Block))
+(TryStatement
+(Block)
+(CatchClause
+(Block)))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier t)
+(BinaryExpression
+(TemplateExpression
+(TemplateHead "a")
+(TemplateSpan
+(NumericLiteral 3ff0000000000000)
+(TemplateMiddle "b"))
+(TemplateSpan
+(NumericLiteral 4000000000000000)
+(TemplateTail "c")))
+(PlusToken)
+(NoSubstitutionTemplateLiteral "plain")))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier r)
+(RegularExpressionLiteral "/a+\\//g"))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier f)
+(ArrowFunction
+(AsyncKeyword)
+(Parameter
+(Identifier p))
+(Parameter
+(Identifier q)
+(NumericLiteral 3ff0000000000000))
+(EqualsGreaterThanToken)
+(BinaryExpression
+(Identifier p)
+(QuestionQuestionToken)
+(Identifier q))))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier g)
+(ArrowFunction
+(Parameter
+(Identifier x))
+(EqualsGreaterThanToken)
+(Block
+(ReturnStatement
+(Identifier x)))))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier v)
+(ConditionalExpression
+(BinaryExpression
+(TypeOfExpression
+(Identifier a))
+(EqualsEqualsEqualsToken)
+(StringLiteral "y"))
+(QuestionToken)
+(PrefixUnaryExpression -
+(ParenthesizedExpression
+(BinaryExpression
+(NumericLiteral 4000000000000000)
+(AsteriskAsteriskToken)
+(NumericLiteral 4000000000000000))))
+(ColonToken)
+(BinaryExpression
+(ParenthesizedExpression
+(Identifier a))
+(InstanceOfKeyword)
+(Identifier Error))))))
+(VariableStatement
+(VariableDeclarationList let
+(VariableDeclaration
+(Identifier w)
+(NumericLiteral 0000000000000000))))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(PlusEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(MinusEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(AsteriskEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(SlashEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(PercentEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(AsteriskAsteriskEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(BarBarEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(AmpersandAmpersandEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(BinaryExpression
+(Identifier w)
+(QuestionQuestionEqualsToken)
+(NumericLiteral 3ff0000000000000)))
+(ExpressionStatement
+(PrefixUnaryExpression --
+(Identifier w)))
+(ExpressionStatement
+(PostfixUnaryExpression --
+(Identifier w)))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier z)
+(BinaryExpression
+(BinaryExpression
+(ElementAccessExpression
+(Identifier xs)
+(QuestionDotToken)
+(NumericLiteral 0000000000000000))
+(BarBarToken)
+(BinaryExpression
+(NullKeyword)
+(AmpersandAmpersandToken)
+(TrueKeyword)))
+(BarBarToken)
+(FalseKeyword)))
+(VariableDeclaration
+(Identifier m)
+(NewExpression
+(Identifier Map)))))
+(VariableStatement
+(VariableDeclarationList const
+(VariableDeclaration
+(Identifier cmp)
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(EqualsEqualsToken)
+(NumericLiteral 4000000000000000))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(ExclamationEqualsToken)
+(NumericLiteral 4000000000000000)))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(ExclamationEqualsEqualsToken)
+(NumericLiteral 4000000000000000)))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(LessThanEqualsToken)
+(NumericLiteral 4000000000000000)))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(GreaterThanEqualsToken)
+(NumericLiteral 4000000000000000)))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(GreaterThanToken)
+(NumericLiteral 4000000000000000)))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(LessThanToken)
+(NumericLiteral 4000000000000000)))
+(BarBarToken)
+(PrefixUnaryExpression +
+(NumericLiteral 3ff0000000000000)))
+(BarBarToken)
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(MinusToken)
+(BinaryExpression
+(BinaryExpression
+(BinaryExpression
+(NumericLiteral 3ff0000000000000)
+(AsteriskToken)
+(NumericLiteral 3ff0000000000000))
+(SlashToken)
+(NumericLiteral 3ff0000000000000))
+(PercentToken)
+(NumericLiteral 3ff0000000000000)))))))
+(ReturnStatement
+(ObjectLiteralExpression
+(PropertyAssignment
+(Identifier data)
+(ArrayLiteralExpression
+(CallExpression
+(Identifier helper)
+(NumericLiteral 3ff0000000000000))
+(Identifier LIMIT)
+(AwaitExpression
+(CallExpression
+(Identifier f)))
+(CallExpression
+(Identifier g)
+(NumericLiteral 3ff0000000000000))
+(Identifier v)
+(Identifier z)
+(Identifier cmp)
+(Identifier t)
+(Identifier r)
+(Identifier second)
+(Identifier others)
+(Identifier rest)
+(Identifier renamed)
+(Identifier q)
+(Identifier m))))))))

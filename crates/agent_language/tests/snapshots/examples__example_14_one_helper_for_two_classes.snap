@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& analysis)
+---
+3:14 call Document.comment write
+3:14 call Task.comment write <Document>
+4:15 free Document.webUrl
+4:15 free Task.webUrl
+8:28 free tasks.byId
+9:32 free documents.byId

@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/rules.rs
+expression: rendered
+---
+error[E-UNKNOWN] 10:50
+      try { await task.delete(); } catch (e) { await e; }
+                                                     ^
+found: `await` on a caught value (`e`)
+why:   what was thrown is not known, so awaiting it could run anything it holds
+write: e instanceof Error ? e.message : String(e)
