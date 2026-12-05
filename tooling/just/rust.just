@@ -187,3 +187,11 @@ initialize_dbs: setup_macrodb
 # too, so only run it against a Postgres dedicated to one checkout, such as CI's.
 setup_test_template:
     cd crates/macro_db_client && sqlx migrate run --database-url {{ replace(DATABASE_URL, "/macrodb", "/template1") }}
+
+# Dedicated Postgres for this checkout's DB tests: eval "$(just test_postgres)"
+test_postgres *ARGS:
+    @tooling/scripts/test-postgres.sh {{ ARGS }}
+
+# Remove this checkout's dedicated test server and its data.
+test_postgres_stop:
+    @tooling/scripts/test-postgres.sh stop

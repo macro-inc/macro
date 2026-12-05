@@ -32,6 +32,21 @@ just setup_macrodb
 The default local URL is defined in [database.just](../../tooling/just/database.just).
 These recipes target that default database, not a named local-stack instance.
 
+### Dedicated test server
+
+When several checkouts run database tests side by side, or nothing serves the
+default URL, give this checkout its own server:
+
+```bash
+eval "$(just test_postgres)"   # inside nix develop; then cargo test -p <crate>
+just test_postgres_stop        # when done: removes the container and its data
+```
+
+It starts a `pgvector/pgvector:pg18` container for this checkout on a free
+loopback port (reused on later runs), with CI's settings below, migrates
+`macrodb` and `template1`, and prints `DATABASE_URL` (and `unset SQLX_OFFLINE`)
+for the current shell. It never touches the shared `run_dbs` server.
+
 On **Cursor Cloud**, installation already prepares the database and test envs.
 Start the infrastructure with `bash .cursor/infra.sh`; see [Cursor Cloud](cursor-cloud.md).
 Apply any new migrations before testing.
