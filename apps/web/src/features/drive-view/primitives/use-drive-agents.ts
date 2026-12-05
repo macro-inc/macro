@@ -1,7 +1,4 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableAgentTeammates } from '@core/constant/featureFlags';
-import { useCurrentTeamQuery } from '@queries/team/teams';
-import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
+import { useCurrentTeamAgents } from '@queries/team-agents/current-team-agents';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { type Accessor, createMemo } from 'solid-js';
 
@@ -21,25 +18,15 @@ export function useDriveAgents(
   userId: Accessor<string | undefined>,
   redesignEnabled: Accessor<boolean> = () => true
 ): DriveAgentsInfo {
-  const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () =>
-    redesignEnabled() && Boolean(userId()) && !flag().loading && flag().enabled;
-  const team = useCurrentTeamQuery(enabled);
-  const agentsQuery = useTeamAgentsQuery(
-    () =>
-      team.isSuccess || team.isRefetchError ? (team.data?.team.id ?? '') : '',
-    enabled
+  // Kept through a failed refetch (FE-48), so an active "My agents" filter
+  // does not go empty on a transient error.
+  const { agents } = useCurrentTeamAgents(
+    () => redesignEnabled() && Boolean(userId())
   );
 
-  const teamAgents = createMemo<TeamAgent[]>(() => {
-    // Keep the last agents through a failed refetch (FE-48), so an active
-    // "My agents" filter does not go empty on a transient error.
-    const hasData = agentsQuery.isSuccess || agentsQuery.isRefetchError;
-    if (!enabled() || !hasData) return [];
-    return agentsQuery.data.agents.filter(
-      (agent) => agent.status !== 'released'
-    );
-  });
+  const teamAgents = createMemo<TeamAgent[]>(() =>
+    agents().filter((agent) => agent.status !== 'released')
+  );
 
   const myAgents = createMemo<TeamAgent[]>(() => {
     const viewer = userId();

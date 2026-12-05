@@ -19,6 +19,10 @@ import type { ComposerMetadataChanges } from '@app/features/calendar/core/compos
 import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import { useCalendarGuestInvitesFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
+import {
+  inTimeZoneKeepingMoments,
+  isValidComposerTimeZone,
+} from '@app/features/calendar/primitives/composer-time-zone';
 import { createAgentComposer } from '@app/features/calendar/primitives/create-agent-composer';
 import { DEFAULT_CALENDAR_SOURCE } from '@app/features/calendar/types';
 import {
@@ -28,6 +32,11 @@ import {
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { AgentComposer } from '@app/features/calendar/views/composer/AgentComposer';
 import { MobileAgentComposer } from '@app/features/calendar/views/composer/mobile/MobileAgentComposer';
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
+import {
+  deviceTimeZone,
+  isSameTimeZone,
+} from '@app/features/calendar-time-zone/core/time-zone';
 import { t } from '@app/lib/i18n';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { useUserId } from '@core/context/user';
@@ -112,6 +121,7 @@ function CalendarDraftComposerFallback() {
 
 function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const [preferences] = useCalendarPreferences();
+  const defaultTimeZone = useDefaultTimeZone();
   const resolveAppLink = useMacroMentionLinkResolver();
   const calendarsQuery = useVisibleCalendarsQuery();
   const { sourceById } = useCalendarSources();
@@ -120,7 +130,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   const startAddInbox = useAddInboxFlow();
   const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
-  const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
+  const links = () =>
+    linksQuery.isSuccess
+      ? linksQuery.data.links.filter((link) => link.provider !== 'IMAP')
+      : [];
   const loadingCalendars = () =>
     calendarsQuery.isPending || linksQuery.isPending;
   const calendarLoadFailed = () => calendarsQuery.isError || linksQuery.isError;
@@ -207,15 +220,41 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             calendar.emailLinkId === primaryInbox()?.id && calendar.isPrimary
         )?.id;
 
+  // The card edits the event in its own zone, the one the agent gave it, or
+  // else the person's, as the composer does a new event: its times arrive as
+  // moments and are rewritten there as the same moments. In the device's zone
+  // nothing changes, and a moment that zone cannot hold (a repeated
+  // daylight-saving hour) stays in the device's.
+  const toolTimeZone =
+    props.initialData.time.kind === 'timed'
+      ? (props.initialData.time.timeZone ?? undefined)
+      : undefined;
+  const eventZone =
+    toolTimeZone && isValidComposerTimeZone(toolTimeZone)
+      ? toolTimeZone
+      : defaultTimeZone();
+  const deviceValues = createCalendarEventToEditorInitialValues(
+    props.initialData
+  );
+  const time = props.initialData.time;
+  const zoneValues = isSameTimeZone(eventZone, deviceTimeZone() ?? '')
+    ? undefined
+    : inTimeZoneKeepingMoments(
+        deviceValues,
+        eventZone,
+        time.kind === 'timed'
+          ? { start: new Date(time.startsAt), end: new Date(time.endsAt) }
+          : undefined
+      );
   const formOptions: CreateCalendarEventFormControllerOptions = {
-    initialValue: createCalendarEventToEditorInitialValues(props.initialData),
+    initialValue: zoneValues ?? deviceValues,
     calendarOptions,
     defaultCalendarId,
     guestOptions,
-    recurrenceTimeZone:
-      props.initialData.time.kind === 'timed'
-        ? (props.initialData.time.timeZone ?? undefined)
-        : undefined,
+    // The rule, its end date included, is in the event's zone; clock times
+    // already there give its weekday as they are.
+    recurrenceTimeZone: zoneValues ? eventZone : toolTimeZone,
+    clockInRecurrenceTimeZone: zoneValues !== undefined,
     onChange: () => {
       if (interactionLocked()) return;
       const args = currentArgs();
@@ -250,6 +289,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     get timeFormat() {
       return preferences.timeFormat;
     },
+    timeZone: zoneValues ? eventZone : undefined,
     get guestPolicyEditable() {
       return guestInvitesEnabled();
     },
@@ -281,7 +321,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       return agent.model.timeZone();
     const original = props.initialData.time;
     return original.kind === 'timed'
-      ? (original.timeZone ?? undefined)
+      ? (original.timeZone ?? agent.model.timeZone())
       : undefined;
   };
   const previewValidationError = () => {

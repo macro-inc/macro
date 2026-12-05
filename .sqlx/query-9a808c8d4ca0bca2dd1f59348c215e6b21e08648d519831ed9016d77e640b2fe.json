@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE hosted_runtime\n                SET runtime_bundle = $2, runtime_digest = $3, runtime_version = $4\n                WHERE id = $1\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a808c8d4ca0bca2dd1f59348c215e6b21e08648d519831ed9016d77e640b2fe"
+}

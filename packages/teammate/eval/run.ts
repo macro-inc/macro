@@ -209,6 +209,7 @@ const systemPromptOf = (
       email: evalAgent.email,
       voice: 'aura-2-thalia-en',
       settings: defaultSettings,
+      spend: { todayUsd: 0, last30DaysUsd: undefined },
     }),
     fill(tasksText, {
       tasks:
@@ -349,6 +350,7 @@ export const runOnce = async (
       meter,
       runDirectory,
       models: options.models,
+      ownerTimeZone: fixture.seed.ownerTimeZone,
     });
     const state = { code: built.code };
     const started = Date.now();

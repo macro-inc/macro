@@ -293,6 +293,11 @@ use email_policy::EmailPolicySchemas;
         passwords::inbound::agent_router::pending,
         passwords::inbound::agent_router::resolve,
         passwords::inbound::agent_router::revoke,
+        passwords::inbound::agent_router::request_credential,
+        passwords::inbound::agent_router::credential_request_state,
+        passwords::inbound::agent_router::credential_request_view,
+        passwords::inbound::agent_router::answer_credential_request,
+        passwords::inbound::agent_router::decline_credential_request,
 
         dictation::inbound::axum_router::transcribe_handler,
         health::health_handler,
@@ -525,6 +530,7 @@ use email_policy::EmailPolicySchemas;
         call::inbound::axum_router::leave_or_end_call_handler,
         call::inbound::axum_router::decline_call_handler,
         call::inbound::axum_router::get_call_record_handler,
+        call::inbound::axum_router::share_permissions::get_call_share_permissions_handler,
         call::inbound::axum_router::get_call_recording_handler,
         call::inbound::axum_router::edit_call_record_handler,
         call::inbound::axum_router::edit_call_transcript_handler,
@@ -538,7 +544,9 @@ use email_policy::EmailPolicySchemas;
         webhook::inbound::axum_router::list_webhooks,
         webhook::inbound::axum_router::patch_webhook,
         webhook::inbound::axum_router::validate_webhook,
-        webhook::inbound::stream_router::stream_events,
+        event_stream::inbound::stream_router::stream_events,
+        event_stream::inbound::stream_router::stream_events_alias,
+        event_stream::inbound::stream_router::event_catalog,
         call::inbound::axum_router::ring_status_handler,
         call::inbound::axum_router::decline_ring_handler,
         call::inbound::axum_router::transcript_handler,
@@ -567,6 +575,7 @@ use email_policy::EmailPolicySchemas;
         projects_hex::inbound::axum_router::revert_delete_project::revert_delete_project_handler,
 
         entity::get_entity_permission::handler,
+        entity::get_outside_team_people::handler,
 
         // favorites
         favorites::inbound::axum_router::list_favorites_handler,
@@ -1351,6 +1360,9 @@ use email_policy::EmailPolicySchemas;
             webhook::domain::models::ValidateWebhookResponse,
             webhook::domain::models::Webhook,
             webhook::domain::models::WebhookFilter,
+            event_stream::inbound::stream_router::EventCatalog,
+            event_stream::domain::catalog::CatalogEntry,
+            event_stream::domain::catalog::AudienceClass,
             webhook::domain::models::WebhookStatus,
             webhook::domain::models::WebhookValidationTestEvent,
             dictation::inbound::axum_router::TranscribeResponse,
@@ -1367,6 +1379,7 @@ use email_policy::EmailPolicySchemas;
             models_permissions::share_permission::channel_share_permission::ChannelSharePermission,
             models_permissions::share_permission::channel_share_permission::UpdateChannelSharePermission, // Channel share permissions
             entity::get_entity_permission::EntityPermissionResponse,
+            entity::get_outside_team_people::OutsideTeamPeopleResponse,
             entity_access::domain::models::EntityPermission,
             entity_access::domain::models::ParticipantRole,
 

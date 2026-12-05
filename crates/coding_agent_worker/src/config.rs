@@ -80,6 +80,9 @@ pub struct HerdrSettings {
     pub focus: bool,
 }
 
+/// The header every call to Macro carries [`HarnessCredentials::token`] in.
+pub(crate) const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
+
 /// The credential pairing minted for this daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -80,6 +80,36 @@ export interface AgentVoiceOption {
   languages: string[];
 }
 
+/** An agent teammate's model spend over a run of UTC days ending today. */
+export interface AgentSpend {
+  /** The first UTC day counted, `YYYY-MM-DD`; the last is today. */
+  since: string;
+  /** Every model call it made, in US cents at provider cost. */
+  modelCostCents: number;
+  /** The part of `modelCostCents` counted against the AI allowance. */
+  countedCostCents: number;
+}
+
+/** An agent teammate's owner's time zone, as Macro resolves a person's. */
+export interface AgentOwnerTimeZone {
+  /** The IANA zone, such as `America/New_York`. */
+  timeZone: string;
+  /** The default the owner chose in calendar settings, or their primary calendar's. */
+  source: 'setting' | 'primaryCalendar';
+}
+
+/** What an agent teammate cost lately, as it reads it of itself. */
+export interface AgentUsage {
+  /** Today, UTC. */
+  today: AgentSpend;
+  /** The last 7 UTC days, today included. */
+  last7Days: AgentSpend;
+  /** The last 30 UTC days, today included. */
+  last30Days: AgentSpend;
+  /** Each of the last 30 UTC days, oldest first; a day without usage is zero. */
+  days: { date: string; modelCostCents: number }[];
+}
+
 /**
  * The authenticated user's own profile.
  *
@@ -217,6 +247,53 @@ export class MeNamespace {
       jobDescription: agent.jobDescription,
       ...(agent.portrait ? { portrait: agent.portrait } : {}),
     };
+  }
+
+  /**
+   * What an agent teammate cost lately: its model spend today, over the
+   * last 7 and the last 30 UTC days, and on each of those days, in US cents
+   * at provider cost, with the part counted against the AI allowance. Only
+   * for an agent teammate calling with its own key, and only its own
+   * record; anyone else is refused (`MacroNotFoundError`).
+   *
+   * @readonly
+   * @mcp-exclude Only an agent teammate's own runtime reads its own costs.
+   */
+  async agentUsage(): Promise<AgentUsage> {
+    const costs = unwrap(await this.client.auth.getOwnTeamAgentCosts());
+    const spend = (period: AgentSpend): AgentSpend => ({
+      since: period.since,
+      modelCostCents: period.modelCostCents,
+      countedCostCents: period.countedCostCents,
+    });
+    return {
+      today: spend(costs.today),
+      last7Days: spend(costs.last7Days),
+      last30Days: spend(costs.last30Days),
+      days: costs.days.map((day) => ({
+        date: day.date,
+        modelCostCents: day.modelCostCents,
+      })),
+    };
+  }
+
+  /**
+   * The time zone of an agent teammate's owner (who invited it while they
+   * are on its team, else the team's owner): the default they chose in
+   * calendar settings, else their primary calendar's; `undefined` while
+   * neither names one. Only the owner sets it, in Macro. Only for an agent
+   * teammate calling with its own key; anyone else is refused
+   * (`MacroNotFoundError`).
+   *
+   * @readonly
+   * @mcp-exclude Only an agent teammate's own runtime reads its owner's zone.
+   */
+  async ownerTimeZone(): Promise<AgentOwnerTimeZone | undefined> {
+    const { timeZone } = unwrap(
+      await this.client.auth.getTeamAgentOwnerTimeZone(),
+    );
+    if (timeZone === undefined || timeZone === null) return undefined;
+    return { timeZone: timeZone.timeZone, source: timeZone.source };
   }
 
   /**

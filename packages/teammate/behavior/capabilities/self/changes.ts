@@ -4,6 +4,7 @@
  * count from it, so it is committed with the rest of memory.
  */
 import { z } from 'zod';
+import { parseLines } from '../../context/disk.ts';
 
 export const owner = 'self';
 export const changesFile = 'changes.jsonl';
@@ -36,19 +37,11 @@ export type SelfChange = z.infer<typeof SelfChange>;
  * change recorded as applied just before it lands, then refused if landing
  * failed); a line that isn't one is skipped.
  */
-export const changesIn = (text: string | undefined): readonly SelfChange[] => {
-  const latest = new Map<string, SelfChange>();
-  for (const line of (text ?? '').split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      const change = SelfChange.safeParse(JSON.parse(line));
-      if (change.success) latest.set(change.data.id, change.data);
-    } catch {
-      // Not a change: skipped.
-    }
-  }
-  return [...latest.values()];
-};
+export const changesIn = (text: string | undefined): readonly SelfChange[] => [
+  ...new Map(
+    parseLines(SelfChange, text).map((change) => [change.id, change])
+  ).values(),
+];
 
 const day = 24 * 60 * 60_000;
 
@@ -65,7 +58,7 @@ const ago = (now: Temporal.Instant, at: string): number =>
 /** Why a change to `target` can't be made now, if a rate limit says so. */
 export const rateRefusal = (
   target: string,
-  changes: readonly SelfChange[],
+  changes: readonly Pick<SelfChange, 'at' | 'target' | 'outcome'>[],
   now: Temporal.Instant
 ): string | undefined => {
   const reverted = changes.find(

@@ -132,14 +132,17 @@ async fn main() -> Result<(), rootcause::Report> {
         device_secret: DeviceSecret::new("smoke-test-not-a-secret".to_owned()),
         name: computer.name.clone(),
         deployment: hosted_runtimes::domain::enrollment::Deployment {
+            environment: hosted_runtimes::domain::enrollment::DeploymentEnvironment::Develop,
             agent_harness_url: "https://dev-gateway.macro.com/agent-harness".parse()?,
             document_storage_url: "https://dev-gateway.macro.com/dss".parse()?,
             app_url: "https://dev.macro.com".parse()?,
             egress_url: "https://dev-gateway.macro.com/agent-harness-egress".parse()?,
             telemetry_url: None,
+            runtime_bucket_url: Some("https://macro-nix-cache.s3.us-east-1.amazonaws.com".parse()?),
         },
         traceparent: None,
         role: hosted_runtimes::domain::enrollment::ComputerRole::Person,
+        guest_secret: None,
     };
     println!("host {:?}", fleet.host().await?);
 
