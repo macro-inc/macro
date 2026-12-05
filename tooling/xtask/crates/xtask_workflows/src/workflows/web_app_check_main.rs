@@ -515,6 +515,7 @@ pub(crate) fn pptx_browser() -> Job {
         .add_step(main_web_sccache())
         .add_step(steps::start_sccache_server())
         .add_step(build_pptx_browser_test_packages())
+        .add_step(fetch_pptx_corpus_decks())
         .add_step(run_pptx_browser_tests())
         .add_step(upload_pptx_browser_results())
         .add_step(steps::show_sccache_stats())
@@ -885,10 +886,17 @@ fn build_pptx_browser_test_packages() -> Step<Run> {
     )
 }
 
+/// The real-world corpus decks the suite opens are in Git LFS, which the
+/// checkout leaves as pointer files.
+fn fetch_pptx_corpus_decks() -> Step<Run> {
+    Step::new("Fetch real-world pptx decks")
+        .run("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+}
+
 /// The presentation editor's rendering, editing and collaboration in Chromium.
 fn run_pptx_browser_tests() -> Step<Run> {
     Step::new("Presentation Browser Tests")
-        .run("just test-pptx-browser")
+        .run("bunx playwright install-deps chromium\njust test-pptx-browser")
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 

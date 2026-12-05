@@ -345,6 +345,14 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
         .expect("package build");
     let suite = job.find("just test-pptx-browser").expect("suite");
     assert!(build < suite, "{job}");
+    let decks = job
+        .find("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+        .expect("the real-world decks are fetched from LFS");
+    assert!(decks < suite, "{job}");
+    let deps = job
+        .find("bunx playwright install-deps chromium")
+        .expect("Chromium's system libraries are installed");
+    assert!(deps < suite, "{job}");
     let results = job
         .find("name: pptx-browser-test-results")
         .expect("failed tests' traces are kept");

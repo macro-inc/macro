@@ -543,8 +543,12 @@ jobs:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
         timeout-minutes: 20
         working-directory: apps/web
+      - name: Fetch real-world pptx decks
+        run: git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'
       - name: Presentation Browser Tests
-        run: just test-pptx-browser
+        run: |-
+          bunx playwright install-deps chromium
+          just test-pptx-browser
         working-directory: apps/web
       - name: Upload pptx-browser-test-results artifact
         if: failure()
