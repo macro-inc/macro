@@ -1,0 +1,162 @@
+packages/model-engine/src/viewer/create-viewer.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 2-5,8,19-26,53-54,57-58,82-88,93-95,99-108,138-141,143-188,190-200,208,212-229,231-242,244-245,247,255-260,263-269,272-274,276-284,288-293,297-302,313-319,324-325,327,343-349
+packages/model-engine/src/viewer/render/frame-loop.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 37-38,51-58,61-63,75-78,81-82,90-92,105,124
+packages/model-engine/src/core/controls/reducer.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1,559-564
+  s_8758fe4b5c0d3f::t_031e09d06c019f 565-566
+packages/model-engine/harness/e2e/load.pw.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-367
+apps/web/src/lib/core/model-engine/decoders.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-20
+packages/model-engine/AGENTS.md
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 41-46
+apps/web/src/features/block-model/browser-test/fixture.tsx
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 13,58
+packages/model-engine/src/viewer/load/apply-plan.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-587
+packages/model-engine/src/viewer/render/accumulate.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-219
+packages/model-engine/src/viewer/presentation.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-281
+packages/model-engine/harness/src/style.css
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 25-26,28,60-63
+  s_8758fe4b5c0d3f::t_9269ff97d5a2c7 64
+packages/model-engine/tests/controls.test.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 526
+packages/model-engine/src/core/overlay/gizmo.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-62
+packages/model-engine/tests/overlay.property.test.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-239
+packages/model-engine/harness/src/perf/scenarios.ts
+  s_8758fe4b5c0d3f::t_0a9c896b8d4153 182
+  s_8758fe4b5c0d3f::t_07b102db2bbf93 34
+packages/model-engine/src/viewer/load/worker-client.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-145
+packages/model-engine/src/worker/prepare.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-176
+packages/model-engine/src/viewer/input/attach-input.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-243
+packages/model-engine/src/viewer/input/dom-events.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-131
+packages/model-engine/src/worker/run.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-3,9,17,23-28,32-87
+packages/model-engine/src/viewer/animation/player.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-128
+apps/web/package.json
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 194
+packages/model-engine/harness/src/generated.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-146
+packages/model-engine/src/viewer/input/camera-driver.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-182
+packages/model-engine/src/core/controls/gestures.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 64
+packages/model-engine/src/core/overlay/heading.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-31
+packages/model-engine/src/worker/protocol.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 3,5-6,8-32,34-35,38-76
+packages/model-engine/src/viewer/pick/picker.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-309
+packages/model-engine/README.md
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 26-31,34,50-54,69-75,81-100,163,179-203
+packages/model-engine/src/viewer/types.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 30-35,45-49
+packages/model-engine/src/testing/index.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 14
+packages/model-engine/harness/src/display-controls.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-91
+packages/model-engine/harness/vite.config.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 42-55
+packages/model-engine/harness/e2e/cube.pw.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 9
+packages/model-engine/src/viewer/gizmo/gizmo-element.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-191
+packages/model-engine/harness/index.html
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 25-44
+packages/model-engine/src/core/gltf/index.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 9
+packages/model-engine/src/viewer/load/network.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-87
+packages/model-engine/harness/e2e/look.pw.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 21
+packages/model-engine/src/worker/bvh.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-71
+nix-support/node_modules-hashes.json
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 4
+apps/web/src/features/block-model/AGENTS.md
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 24-28
+packages/model-engine/harness/fetch-samples.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 83-90
+packages/model-engine/src/core/plan/scheduler.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 30-36,39-44,62-63,73-76,98-105,110-111,161,170,172,204-209,213,225-267,286-299,320-323
+packages/model-engine/harness/e2e/polish.pw.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-282
+packages/model-engine/tests/input-shell.test.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-205
+packages/model-engine/src/viewer/load/pipeline.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-378
+packages/model-engine/src/core/types.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 307-309,740,742,761-768,779-785,853,855-859,862-867,887-892,895-897,937-942,958-979,982-984,1001-1003,1006-1007,1020-1028,1030-1034,1039-1048
+packages/model-engine/harness/src/main.ts
+  s_8758fe4b5c0d3f::t_07b102db2bbf93 29-34,104
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 4-6,11,14-23,26-28,36,46-61,86-95,97-102,105-106,112-133,156-158,160-168,170,177,179-192,195-216,246-284,329
+  s_8758fe4b5c0d3f::t_754e45be859892 7-8,107-109
+packages/model-engine/harness/e2e/input.pw.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-519
+packages/model-engine/harness/src/samples.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-72
+packages/model-engine/src/core/index.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 5
+packages/model-engine/src/testing/controls.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 121-122
+packages/model-engine/src/worker/wire.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-163
+packages/model-engine/tests/load-build.test.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-303
+packages/model-engine/tests/worker-protocol.test.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 2-3,6,8,39-207
+packages/model-engine/src/core/overlay/index.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-3
+packages/model-engine/src/viewer/render/dispose.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 2,31-32,44-51
+packages/model-engine/src/core/plan/plan.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 157-158
+packages/model-engine/src/viewer/load/decoders.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-176
+packages/model-engine/src/worker/index.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 5,7-18,23-29
+packages/model-engine/src/viewer/load/feedback.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-58
+packages/model-engine/src/core/overlay/grid.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-91
+packages/model-engine/tests/scheduler.property.test.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 133,144,157-158,167-173,186-227,380-384,424-490
+packages/model-engine/src/core/gltf/load-error.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-58
+packages/model-engine/src/viewer/render/render-shell.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 13,16,19,31,40,58-63,69-81,91-98,112-115,142-149,157-158,197-220,222-224,230,233-234,239-240,311-312,322-326,331-346,355,374-381,419-426,428-429
+packages/model-engine/harness/e2e/viewer.pw.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 25-28,56-66,69-77,119,125-128,130,237
+packages/model-engine/src/viewer/render/grid.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-121
+packages/model-engine/harness/src/decoders.ts
+  s_8758fe4b5c0d3f::t_ca7c7e85518aa0 1-17
+bun.lock
+  s_8758fe4b5c0d3f::t_91a0efa332f48b 182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "be2f63b9c3570c224b78d53c9b25b9c2985824d4",
+  "prompts": {},
+  "sessions": {
+    "s_8758fe4b5c0d3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21e93db7-b2fb-456a-9a8f-e5458594d5de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
