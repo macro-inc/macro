@@ -30481,6 +30481,10 @@ export type CreateChannelErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The body is invalid, including a `channel_type` that can't be created such as `public`.
+     */
+    422: unknown;
     500: ErrorResponse;
 };
 

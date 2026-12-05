@@ -5990,6 +5990,9 @@
               }
             }
           },
+          "422": {
+            "description": "The body is invalid, including a `channel_type` that can't be created such as `public`."
+          },
           "500": {
             "description": "",
             "content": {
