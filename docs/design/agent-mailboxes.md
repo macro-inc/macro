@@ -262,8 +262,8 @@ agent_mailbox service (email_service), after an index write commits
   open. The subscription reads each id through the same admin-checked
   oversight read as `teamAgentMailMessage`; nothing in the hint is shown.
 - **For the web app only.** `mail.changed` reaches no agent webhook or SSE
-  stream, and the published webhook schema (`AgentMailWebhookEvent`) leaves
-  it out.
+  stream (its declared access is internal), and the published webhook schema
+  (`AgentMailPublicEvent`) leaves it out.
 - **No replay.** A client subscribes first, then reads the mailbox, and reads
   it again after every resubscribe. A subscriber who falls behind, or whose
   read fails, gets a retryable `UNAVAILABLE` and the stream ends; one who can

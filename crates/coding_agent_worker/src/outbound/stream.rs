@@ -23,15 +23,21 @@ use eventsource_stream::{Event, EventStreamError, Eventsource as _};
 use futures::{Stream, StreamExt as _};
 use harnesses::domain::models::{Harness, HarnessAgent, RUNTIME_CONNECTED_HEADER};
 use rootcause::prelude::ResultExt as _;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use webhook::domain::models::{
-    STREAM_HEARTBEAT_EVENT, STREAM_HEARTBEAT_HEADER, WebhookFilter, WebhookScope,
-};
 
 use crate::config::{HARNESS_TOKEN_HEADER, HarnessCredentials, MacroApi};
 
 #[cfg(test)]
 mod test;
+
+/// Response header a live event stream sets when it sends heartbeats: the
+/// interval in whole seconds. Mirrors `event_stream`'s constant (checked by a
+/// test), declared here so the daemon links no server crate.
+pub const STREAM_HEARTBEAT_HEADER: &str = "x-macro-stream-heartbeat";
+
+/// SSE `event` name of a heartbeat. Mirrors `event_stream`'s constant.
+pub const STREAM_HEARTBEAT_EVENT: &str = "heartbeat";
 
 /// How long the service has to answer a lookup (owner, bound agents, presence)
 /// or to start answering the event stream, so a stalled request fails and is
@@ -66,12 +72,35 @@ pub(crate) struct StreamStartTimeout;
 #[error("the event stream stalled: {STALL_AFTER_MISSED_HEARTBEATS} heartbeats in a row missed")]
 pub(crate) struct StreamStalled;
 
+/// One filter of the stream's `filters` query parameter, in the wire shape
+/// `event_stream::domain::filters::WebhookFilter` reads. Declared here so
+/// the daemon links no server crate: those reach Kafka (rdkafka), which the
+/// release builds cannot compile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StreamFilter {
+    /// Event names.
+    pub events: Vec<String>,
+    /// Entity ids; absent matches every id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ids: Option<Vec<String>>,
+}
+
+/// The workspace a stream reads, as the stream's `scope` query parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum StreamScope {
+    /// The harness owner's personal workspace.
+    User,
+    /// The owner's team workspace.
+    Team,
+}
+
 /// Map the harness's current team grants onto its webhook workspace scope.
-pub fn stream_scope(harness: &Harness) -> WebhookScope {
+pub fn stream_scope(harness: &Harness) -> StreamScope {
     if harness.shared_team_ids.is_empty() {
-        WebhookScope::User
+        StreamScope::User
     } else {
-        WebhookScope::Team
+        StreamScope::Team
     }
 }
 
@@ -152,7 +181,7 @@ impl EventStreamClient {
     /// The workspace scope of this harness's current team grants, read from the server on
     /// every connect so sharing changes on the web apply without
     /// re-pairing.
-    async fn scope(&self) -> rootcause::Result<WebhookScope> {
+    async fn scope(&self) -> rootcause::Result<StreamScope> {
         let harness: Harness = self
             .read(
                 "read this harness's owner",
@@ -202,7 +231,7 @@ impl EventStreamClient {
     #[tracing::instrument(skip(self, filters), err)]
     pub async fn connect<E: DeserializeOwned>(
         &self,
-        filters: &[WebhookFilter],
+        filters: &[StreamFilter],
         after: Option<&str>,
     ) -> rootcause::Result<EventStream<E>> {
         let filters =

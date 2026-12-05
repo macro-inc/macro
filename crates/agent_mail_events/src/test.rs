@@ -74,9 +74,12 @@ fn changed_mail_is_keyed_by_the_agent_and_names_only_message_ids() {
 fn the_published_schema_has_no_change_hint() {
     use utoipa::{PartialSchema, ToSchema};
 
-    let schema = serde_json::to_string(&AgentMailWebhookEvent::schema()).unwrap();
+    let schema = serde_json::to_string(&crate::events::AgentMailPublicEvent::schema()).unwrap();
 
-    assert_eq!(AgentMailWebhookEvent::name(), "AgentMailTopicEvent");
+    assert_eq!(
+        crate::events::AgentMailPublicEvent::name(),
+        "AgentMailTopicEvent"
+    );
     assert!(schema.contains("mail.received"));
     assert!(!schema.contains("mail.changed"));
 }
