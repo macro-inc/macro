@@ -59,7 +59,9 @@ pub trait SystemPropertiesRepository: Clone + Send + Sync + 'static {
 
     /// The live tasks `owner` made in the last `days` days whose Source
     /// names an email thread, newest first, at most `limit` of them, each
-    /// with its project.
+    /// with its project. Only the owner's 2,000 most recently updated
+    /// documents are looked at, so the cost stays bounded for an owner who
+    /// makes thousands of documents a month.
     fn email_source_tasks(
         &self,
         owner: &str,

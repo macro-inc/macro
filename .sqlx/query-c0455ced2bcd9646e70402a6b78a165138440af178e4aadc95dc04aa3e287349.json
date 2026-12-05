@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH recent AS MATERIALIZED (\n                SELECT d.id, d.\"createdAt\"\n                FROM \"Document\" d\n                WHERE d.owner = $1\n                  AND d.\"deletedAt\" IS NULL\n                  AND d.\"updatedAt\" >= now() - make_interval(days => $2)\n                ORDER BY d.\"updatedAt\" DESC, d.id DESC\n                LIMIT 2000\n            )\n            SELECT\n                recent.id AS \"task_id!\",\n                task.thread_id AS \"thread_id!\",\n                task.project_id\n            FROM recent\n            JOIN document_sub_type dst ON dst.document_id = recent.id AND dst.sub_type = 'task'\n            CROSS JOIN LATERAL (\n                SELECT\n                    max(p.values->'value'->0->>'entity_id') FILTER (\n                        WHERE p.property_definition_id = $3\n                          AND p.values->'value'->0->>'entity_type' = 'THREAD'\n                    ) AS thread_id,\n                    max(p.values->'value'->0->>'entity_id') FILTER (\n                        WHERE p.property_definition_id = $4\n                          AND p.values->'value'->0->>'entity_type' = 'INITIATIVE'\n                    ) AS project_id\n                FROM entity_properties p\n                WHERE p.entity_id = recent.id\n                  AND p.entity_type = 'TASK'\n            ) task\n            WHERE recent.\"createdAt\" >= now() - make_interval(days => $2)\n              AND task.thread_id IS NOT NULL\n            ORDER BY recent.\"createdAt\" DESC\n            LIMIT $5\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "task_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "thread_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "c0455ced2bcd9646e70402a6b78a165138440af178e4aadc95dc04aa3e287349"
+}

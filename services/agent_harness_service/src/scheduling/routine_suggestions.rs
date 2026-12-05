@@ -24,7 +24,7 @@ use connectors::{ConnectionManagementService, McpConnectionsService};
 const SNIPPET_CHARS: u16 = 500;
 
 /// The most tasks made from email one month of mail is matched with.
-const EMAIL_TASKS: u16 = 2000;
+const EMAIL_TASKS: u16 = 500;
 
 /// The newest mail through email_service, which reads it from Gmail and
 /// Outlook, the apps the person has connected, their team and its CRM
