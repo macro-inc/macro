@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_run SET stale_sweep = TRUE WHERE user_id = $1 AND source = 'google_drive'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0748e4bb2ecec03af749e368450f264614d7085bef93c7b16cfabb3eb8aab75"
+}

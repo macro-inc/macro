@@ -5,8 +5,9 @@
 //! matching mail out. `in:trash` and `in:spam` name folders the search index
 //! never holds, so they match nothing.
 //!
-//! The terms come from [`super::terms::split_search_terms`], so a quoted value
-//! (`subject:"team lunch"`) arrives as one term. A term that names no known
+//! The terms come from [`super::terms::split_operator_terms`], so a quoted value
+//! (`subject:"team lunch"`) arrives as one term, and a term typed in quotes
+//! from its start (`"is:unread"`) arrives in them, as text. A term that names no known
 //! operator, or a known one with an invalid value, stays a search term; with
 //! a minus in front it leaves out the mail containing that word instead.
 //! Every operator becomes an [`EmailFilters`] field, so the same typed text
@@ -181,6 +182,21 @@ fn calendar_span(value: &str) -> Option<CalendarSpan> {
     });
     let (_, (count, unit)) = all_consuming((number(4), unit)).parse(value).ok()?;
     Some(CalendarSpan { count, unit })
+}
+
+/// Whether Mail's reader takes `term`, with a minus or without, as an
+/// operator rather than a word: `-in:signal` and `-in:noise` stay words, as
+/// [`Conditions::apply`] can't leave them out.
+pub(in crate::api::search) fn reads_as_email_operator(term: &str) -> bool {
+    let (exclude, body) = match left_out(term) {
+        Some(body) => (true, body),
+        None => (false, term),
+    };
+    match operator(body) {
+        Some(Operator::In(MailView::Signal | MailView::Noise)) => !exclude,
+        Some(_) => true,
+        None => false,
+    }
 }
 
 /// The operator `term` names, if it is one with a valid value.

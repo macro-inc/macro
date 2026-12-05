@@ -19,6 +19,7 @@ pub mod cognition;
 pub mod product_analytics;
 
 mod agent_git;
+mod agent_removals;
 mod agent_runtime_directory;
 mod anthropic_gateway;
 mod api;
@@ -51,9 +52,11 @@ mod routine_code;
 mod routine_sessions;
 mod runtime_commands;
 mod runtime_gauges;
+mod runtime_operations;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod teammate_tasks;
 mod teammates;
 mod trigger;
 mod voice_gateway;
@@ -127,7 +130,7 @@ use agent_runtime_directory::PgAgentRuntimeDirectory;
 use agent_session::domain::model::{AgentMcpServers, ReplicaId};
 use agent_session::domain::ports::{NoOpRealtime, SessionOwnership as _};
 use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
-use agent_session::domain::work_registration::{SessionListRealtime, WorkRegistrationService};
+use agent_session::domain::session_list_realtime::SessionListRealtime;
 use agent_session::inbound::axum_router::{
     AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
 };
@@ -375,10 +378,10 @@ pub async fn run() -> anyhow::Result<()> {
         macro_event_broker::GlobalSpawner,
     );
     // A session's viewers hear its list-field changes as Soup patches, which the GraphQL process
-    // already streams to each of them: their Soup lists and registered work re-read the row.
-    // Signals run off the publishing task.
-    let work_registration_signal =
-        soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal(Arc::new(
+    // already streams to each of them: their Soup lists re-read the row. Signals run off the
+    // publishing task.
+    let session_list_signal =
+        soup_realtime::outbound::agent_sessions::SoupSessionListSignal(Arc::new(
             soup_realtime::domain::service::SoupRealtimeServiceImpl::new(
                 soup_realtime::outbound::entity_access::EntityAccessExpander::new(
                     (*entity_access).clone(),
@@ -388,7 +391,7 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
             ),
         ));
-    let work_registration_tasks = tokio_util::task::TaskTracker::new();
+    let session_list_tasks = tokio_util::task::TaskTracker::new();
     let notifications = Arc::new(notification::domain::service::SqsNotificationIngress {
         queue: notification::outbound::queue::SqsQueue::new(
             aws_sdk_sqs::Client::new(&aws_config),
@@ -442,6 +445,18 @@ pub async fn run() -> anyhow::Result<()> {
             admission.clone(),
         ),
     );
+    let reply_writer = Arc::new(email_reply_writer::domain::ReplyWriterService::new(
+        email_reply_writer::outbound::AgentReplyModel::new(recorder.clone()),
+        email_reply_writer::domain::ModelCatalog {
+            free: chat::domain::models::FREE_MODEL,
+            offered: chat::domain::models::model_access::CHAT_MODELS,
+            current: chat::domain::models::model_access::current_model,
+        },
+        Arc::new(scheduling::EntitlementPlans(
+            ai_billing::composition::pg_entitlement_source(pool.clone()),
+        )),
+        admission.clone(),
+    ));
     let lifecycle_publisher = Arc::new(BrokerLifecyclePublisher::new(broker.clone()));
     // Shared with every replica: runtime command forwarding, model probes,
     // and the agent session log stream.
@@ -461,8 +476,8 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 redis.clone(),
             ),
-            work_registration_signal.clone(),
-            work_registration_tasks.clone(),
+            session_list_signal.clone(),
+            session_list_tasks.clone(),
         ),
         // After each finished turn Jev decides whether a generated name has
         // stopped fitting; only then does Haiku propose a new one. Without a
@@ -862,6 +877,7 @@ pub async fn run() -> anyhow::Result<()> {
                     endpoints: code_mode::sdk_endpoints()?,
                     scopes: Arc::clone(&session_scopes),
                 }),
+                Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
             )),
         }),
         None => None,
@@ -998,8 +1014,8 @@ pub async fn run() -> anyhow::Result<()> {
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
+        session_list_signal.clone(),
+        session_list_tasks.clone(),
     );
     let auto_archive_settings = agent_session::domain::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
@@ -1749,6 +1765,46 @@ pub async fn run() -> anyhow::Result<()> {
         &computer_tasks,
         service_shutdown.clone(),
     );
+    // Agent computers' guest daemons: their credential claim, socket and
+    // commands, dark until something sends them commands.
+    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_commands = Arc::new(
+        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+            guest_store.clone(),
+            computers::guest::RedisGuestCommandBus::new(redis.clone()),
+        ),
+    );
+    let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
+        guest_store,
+    ));
+    let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
+        hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
+    ));
+    computers::guest::spawn_renewal(
+        Arc::clone(&guest_service),
+        Arc::clone(&guest_sockets),
+        &computer_tasks,
+        service_shutdown.clone(),
+    );
+    let forward_guest_command: runtime_commands::ForwardGuestCommandTo = {
+        let sockets = Arc::clone(&guest_sockets);
+        let commands = Arc::clone(&guest_commands);
+        Arc::new(move |request| {
+            let sockets = Arc::clone(&sockets);
+            let commands = Arc::clone(&commands);
+            Box::pin(async move {
+                computers::guest::forward_command(&sockets, &commands, request).await;
+            })
+        })
+    };
+    let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
+        guests: guest_service,
+        commands: guest_commands,
+        sockets: guest_sockets,
+        claims: Arc::default(),
+        dials: Arc::default(),
+        timings: computers::guest::GuestTimings::default(),
+    });
     // The pool's round on every replica, drained at shutdown.
     let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
     browser_proxies::spawn_rounds(
@@ -1826,13 +1882,13 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
+            computers::release_rollout(&config, &pool).await?,
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
             )
             .await,
-            config.environment,
             &computer_tasks,
             service_shutdown.clone(),
         );
@@ -1956,6 +2012,14 @@ pub async fn run() -> anyhow::Result<()> {
         .with_notifications(Arc::new(
             agent_session::outbound::notifications::PgNotificationStore(pool.clone()),
         ))
+        .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
+            Arc::new(agent_code_mode::outbound::reviews::PgReviewStore(
+                pool.clone(),
+                Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+                    pool.clone(),
+                )),
+            )),
+        )))
         .with_conversation_turns(conversation_turns)
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
@@ -2125,10 +2189,12 @@ pub async fn run() -> anyhow::Result<()> {
                     runtime_command_harness.clone(),
                     runtime_commands_ready.clone(),
                     runtime_command_models.clone(),
-                    {
+                    runtime_commands::ComputerBusHandlers {
+                        deliver_agent: {
                         let runtimes = Arc::clone(&runtime_command_runtimes);
                         let agents = runtime_command_agents.clone();
                         let issued = Arc::clone(&runtime_command_issued);
+                        let answers = runtime_command_redis.clone();
                         Arc::new(move |request| {
                             let Some(agents) = agents.clone() else {
                                 tracing::warn!(computer_id = %request.computer_id,
@@ -2150,14 +2216,31 @@ pub async fn run() -> anyhow::Result<()> {
                                     })
                                 })
                             };
-                            Box::pin(runtime_commands::deliver_agent_to_runtime(
+                            let redelivery = request.redelivery;
+                            let delivering = runtime_commands::deliver_agent_to_runtime(
                                 request,
                                 agents,
                                 Arc::clone(&issued),
                                 connection_of,
                                 send,
-                            ))
+                            );
+                            let answers = answers.clone();
+                            Box::pin(async move {
+                                let delivered = delivering.await;
+                                // Only the replica holding the socket answers
+                                // an operator's redelivery.
+                                if let (Some(id), Some(delivered)) = (redelivery, delivered) {
+                                    runtime_commands::answer_redelivery(&answers, id, delivered)
+                                        .await
+                                        .inspect_err(|error| {
+                                            tracing::warn!(error = ?error, "could not answer an agent redelivery");
+                                        })
+                                        .ok();
+                                }
+                            })
                         })
+                        },
+                        forward_guest_command: Arc::clone(&forward_guest_command),
                     },
                 )
             },
@@ -2238,8 +2321,8 @@ pub async fn run() -> anyhow::Result<()> {
                     connection_gateway.clone(),
                     session_audience.clone(),
                 ),
-                work_registration_signal.clone(),
-                work_registration_tasks.clone(),
+                session_list_signal.clone(),
+                session_list_tasks.clone(),
             ),
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),
@@ -2336,15 +2419,25 @@ pub async fn run() -> anyhow::Result<()> {
         voices: Arc::new(team_agents::domain::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
+            agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let proxy_admin = Arc::clone(&browser_proxies);
     let browser_network = browser_proxies::router(
         browser_proxies,
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
+    let runtime_operations = runtime_operations::router(
+        &config,
+        &pool,
+        computer_operator.clone(),
+        proxy_admin,
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    )
+    .await?;
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2431,21 +2524,6 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let work_registrations_service = WorkRegistrationService::new(
-        session_repo.clone(),
-        Arc::new(
-            agent_session::domain::audience::EntityAccessSessionView::new((*entity_access).clone()),
-        ),
-        work_registration_signal.clone(),
-    );
-    let work_registrations =
-        agent_session::inbound::axum_router::work_registration::work_registration_router(
-            AgentSessionRouterState::new(
-                work_registrations_service.clone(),
-                entity_access.clone(),
-                MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-            ),
-        );
     let code_executions = agent_code_mode::inbound::axum_router::code_execution_router(
         agent_code_mode::inbound::axum_router::CodeExecutionRouterState::new(
             code_mode,
@@ -2517,6 +2595,7 @@ pub async fn run() -> anyhow::Result<()> {
             activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+            ai_tools::build_properties_service(pool.clone(), entity_access.clone()),
         ),
     );
     let agent_git_tasks = tokio_util::task::TaskTracker::new();
@@ -2560,6 +2639,24 @@ pub async fn run() -> anyhow::Result<()> {
             )),
         })
     });
+    // Who an agent teammate knows, for its owner: read from its awake
+    // computer through the operator's exec, never stored.
+    let people_router = computer_operator.as_ref().map(|operator| {
+        teammates::people_router(
+            Arc::new(team_agents::domain::people::People::new(
+                team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+                teammate_teams.clone(),
+                teammates::TeammateComputers {
+                    teams: teammate_teams.clone(),
+                    computers: browser_proxies::agent_computers(&pool),
+                },
+                teammates::GuestPeople::new(Arc::clone(operator) as _, Arc::clone(operator) as _),
+                feature_flags.clone(),
+                agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
+            )),
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        )
+    });
     let operational_telemetry = operational_telemetry::router(
         config.macrod_telemetry_signing_key.value(),
         config.macrod_telemetry_signing_key_id.as_deref(),
@@ -2594,10 +2691,6 @@ pub async fn run() -> anyhow::Result<()> {
                             authorization_service.clone(),
                         )),
                     }))
-                    .merge(computers::moves::router(
-                        Arc::clone(operator),
-                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-                    ))
                     .merge(computers::agent_wake::router(
                         Arc::clone(agent_waker),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2606,7 +2699,8 @@ pub async fn run() -> anyhow::Result<()> {
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
-                    .merge(screen_router.unwrap_or_default()),
+                    .merge(screen_router.unwrap_or_default())
+                    .merge(people_router.unwrap_or_default()),
                 _ => computer_claude.merge(teammates::work_log_reads_router(
                     teammates::WorkLogReads {
                         work_log: Arc::clone(&teammate_work_log),
@@ -2619,12 +2713,13 @@ pub async fn run() -> anyhow::Result<()> {
             .with_capabilities(capabilities)
             .with_voices(voices)
             .with_browser_network(browser_network)
+            .with_runtime_operations(runtime_operations)
+            .with_guests(guest_routes)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
             .with_updates(updates)
             .with_auto_archive(auto_archive)
-            .with_work_registrations(work_registrations)
             .with_tool_approvals(tool_approval_answers)
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
@@ -2648,6 +2743,12 @@ pub async fn run() -> anyhow::Result<()> {
                     ),
                 ),
             )
+            .with_email_reply(email_reply_writer::inbound::reply_writer_router(
+                email_reply_writer::inbound::ReplyWriterRouterState::new(
+                    reply_writer,
+                    MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                ),
+            ))
             .with_scheduling(scheduling_router)
             .with_preview(preview_router)
             .with_agent_git(agent_git_router)
@@ -2800,8 +2901,8 @@ pub async fn run() -> anyhow::Result<()> {
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        work_registration_signal.clone(),
-        work_registration_tasks.clone(),
+        session_list_signal.clone(),
+        session_list_tasks.clone(),
     );
     let recovery = tokio::spawn(async move {
         let mut ticker =
@@ -2844,32 +2945,43 @@ pub async fn run() -> anyhow::Result<()> {
         },
     ));
 
-    let work_registration_sweep = work_registrations_service.clone();
-    let work_registration_sweep_shutdown = service_shutdown.clone();
-    tokio::spawn(async move {
-        agent_session::inbound::work_registration_sweep::run_work_registration_sweep(
-            &work_registration_sweep,
-            agent_session::inbound::work_registration_sweep::WORK_REGISTRATION_SWEEP_INITIAL_DELAY,
-            agent_session::inbound::work_registration_sweep::WORK_REGISTRATION_SWEEP_INTERVAL,
-            work_registration_sweep_shutdown.cancelled_owned(),
-        )
-        .await;
-    });
-
-    let pull_request_work_registrations = work_registrations_service;
     let pull_request_archive_shutdown = service_shutdown.clone();
     let pull_request_archive_brokers = config.kafka_brokers.as_ref().to_owned();
     tokio::spawn(async move {
         if let Err(error) = pull_request_archive::run(
             &pull_request_archive_brokers,
             &pull_request_archive,
-            &pull_request_work_registrations,
             pull_request_archive_shutdown.clone(),
         )
         .await
         {
             tracing::error!(error = ?error, "pull request auto-archive consumer stopped");
             pull_request_archive_shutdown.cancel();
+        }
+    });
+
+    // Agent teammates' Tasks panes: a changed task assigned to a teammate is
+    // pushed to the viewers of its 1:1 DMs, as its status line is.
+    let teammate_tasks_shutdown = service_shutdown.clone();
+    let teammate_tasks_brokers = config.kafka_brokers.as_ref().to_owned();
+    let teammate_tasks = team_agents::domain::tasks_changed::TasksChangedPushes::new(
+        teammate_tasks::PgTaskTeammates::new(pool.clone()),
+        brain_status::HarnessActivityAudience::new(
+            pool.clone(),
+            channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+            connection_gateway.clone(),
+        ),
+    );
+    tokio::spawn(async move {
+        if let Err(error) = teammate_tasks::run(
+            &teammate_tasks_brokers,
+            teammate_tasks,
+            teammate_tasks_shutdown.clone(),
+        )
+        .await
+        {
+            tracing::error!(error = ?error, "agent teammate tasks consumer stopped");
+            teammate_tasks_shutdown.cancel();
         }
     });
 
@@ -3181,8 +3293,8 @@ pub async fn run() -> anyhow::Result<()> {
     auto_archive_tasks.wait().await;
     activity_summary_tasks.close();
     activity_summary_tasks.wait().await;
-    work_registration_tasks.close();
-    work_registration_tasks.wait().await;
+    session_list_tasks.close();
+    session_list_tasks.wait().await;
     http.abort();
     if let Err(error) = agent_git::drain(&agent_git_tasks).await {
         tracing::warn!(error = ?error, "agent git processes outlived shutdown");

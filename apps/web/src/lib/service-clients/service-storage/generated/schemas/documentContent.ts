@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { DocumentContentFailureProperty } from './documentContentFailureProperty';
 import type { DocumentContentLocationProperty } from './documentContentLocationProperty';
 import type { DocumentContentState } from './documentContentState';
 
@@ -11,6 +12,7 @@ import type { DocumentContentState } from './documentContentState';
  * API-visible content lifecycle and location metadata.
  */
 export interface DocumentContent {
+  failure?: DocumentContentFailureProperty;
   location?: DocumentContentLocationProperty;
   /** The current lifecycle state of the content. */
   state: DocumentContentState;

@@ -10,6 +10,7 @@ import {
 } from '@app/features/calendar/utils/calendar-label';
 import { t } from '@app/lib/i18n';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
+import { cn } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -43,7 +44,7 @@ export function CalendarHeaderSkeleton(props: {
   const [controls, setControls] = createSignal<HTMLDivElement>();
   const collapsed = createLabelCollapse(
     controls,
-    () => ['search', 'views', 'new', 'title', 'year', 'today'],
+    () => ['search', 'views', 'new', 'title', 'gaps', 'year', 'today'],
     { watchContent: true }
   );
   const titleFormat = (): CalendarMonthLabelFormat => {
@@ -62,9 +63,17 @@ export function CalendarHeaderSkeleton(props: {
     <ViewShell.TopBar class="h-auto min-h-12 gap-2 py-2" navigation={false}>
       <div
         ref={setControls}
-        class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 @max-[420px]/split-header:gap-1"
+        class={cn(
+          'flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2',
+          collapsed('gaps') && 'gap-1'
+        )}
       >
-        <div class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1">
+        <div
+          class={cn(
+            'flex min-w-0 shrink-0 items-center gap-2',
+            collapsed('gaps') && 'gap-1'
+          )}
+        >
           <ViewNavigationControls size="icon-md" />
           <ViewSkeleton.Control control={2} />
           <Show
@@ -84,7 +93,12 @@ export function CalendarHeaderSkeleton(props: {
           </span>
         </h1>
         <div class="min-w-0 flex-1" />
-        <div class="ml-auto flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1">
+        <div
+          class={cn(
+            'ml-auto flex shrink-0 items-center gap-2',
+            collapsed('gaps') && 'gap-1'
+          )}
+        >
           <Show
             when={!collapsed('views')}
             fallback={

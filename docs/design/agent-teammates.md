@@ -61,8 +61,11 @@ Team admins and owners can read the repo with their Macro credential.
 3. **The service hands macrod the agent's environment** (`ApplyAgent`) once
    it connects; the guest installs it as `agent.env`, the agent service's
    systemd credential.
-4. **The launcher** clones the repo into the workspace, sets the agent's git
-   identity and credential helper, links the selected runtime packages (muppet, the
+4. **The launcher** clones the repo into the workspace, rewrites its
+   `.git/config` from what git needs (the agent's git identity, the
+   exact-repo credential helper, `origin`), since a sandboxed script could
+   write it, passes the runtime the remote URL and helper its git pins on
+   the command line, links the selected runtime packages (muppet, the
    SDK and the template's locked dependencies), checks that the code needs no
    higher muppet API than the runtime has (`muppetApi` against `apiLevel`; a new
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.
@@ -90,8 +93,9 @@ default coding agent only on computers without an agent teammate.
 The agent's process is the only one that holds its credentials.
 
 - **Code and image** ship separately: the repository from the template (or
-  the agent's own lands), Muppet and the teammate package from the image or a
-  compatible runtime bundle.
+  the agent's own lands), Muppet and the teammate package from the image (a
+  pinned release, `nix/macro-box/image-runtime.json`) or the runtime bundle
+  its release channel rolls out.
   The code declares its required API and the runtime declares its level.
   A bundle changes SDK and Muppet without replacing the guest image.
   See the [dev rollout procedure](../runbooks/firecracker-computers-rollout.md#service-only-runtime-updates-in-dev).
@@ -122,6 +126,18 @@ The agent's process is the only one that holds its credentials.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.
+- **Time**: every model session's system prompt has a `<current_time>`
+  section, now in UTC and in the owner's time zone, set before each prompt
+  (each wake, job run and call line); Pi sends a session under way only the
+  changed section. The owner's zone is Macro's (`GET
+  /team_agents/me/owner_time_zone`, `macro.me.ownerTimeZone()`): the owner's
+  calendar settings default, else their primary calendar's, read again at
+  most every 5 minutes. The agent can't set it: while Macro knows none, it
+  asks its owner once, when a time first matters, tells them where to set it
+  (Settings › Calendar › Time zone) and uses their answer in that
+  conversation. The owner's day (budgets, caps, the default zone of
+  schedules) is Macro's answer as the agent starts, UTC while there is
+  none.
 - **Out of AI credits**: when the gateway refuses a teammate's model call
   because its payer is out of AI credits, the owner hears it once a day, a
   person who asked hears one paused line, and the job pauses in its place.
@@ -146,7 +162,9 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
    changes `bun.lock` or a `package.json` dependency is refused before the
    check: the image holds the packages, and a new set needs a new image.
 2. A red check refuses; `main` doesn't move.
-3. A green check fast-forwards `main`, pushes, and touches the restart marker;
+3. A green check fast-forwards `main`, pushes, and leaves a restart pending.
+   Once no wake, job or call is running (at most once in 10 minutes, and
+   after 30 minutes regardless), the agent touches the restart marker and
    the image's path unit restarts the service.
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
@@ -289,6 +307,25 @@ still runs, and the prune then fails, which the tick logs.
 - **Identity**: each wake uses saved identity when present. For a name-only
   invite, the agent uses the name seeded in `agent.json` and asks its owner
   what to take on first.
+- **Accounts and profile**: the agent signs up for what its work needs on
+  its own: a free account in its own name and address, the site's standard
+  terms, its two-step sign-in. It chooses the facts a form asks of a person
+  (a last name, birthday, gender) itself, keeps them in its identity and
+  gives the same answers after. It confirms with its owner only before
+  the actions the charter's "When you need your owner" lists: paying or
+  entering card details, sending money, deleting an account or data, an
+  irreversible submission, sharing a secret, posting publicly, accepting
+  terms beyond its own sign-up, and writing first to someone outside its
+  team. It asks them only for what only
+  they have (a phone number, card or ID check, their own accounts), once,
+  after trying another route, and carries on.
+- **Blockers**: a reply in a blocker's thread resumes its task, and so does
+  any message in a conversation where that is the only blocked task, with no
+  model judging it: an unrelated ask runs the blocked task once first (open
+  follow-up). A run that finds the message wasn't about its blocker reports
+  it with `stillWaiting` before reporting anything else: nothing is posted,
+  and the task waits on that same blocker again. Any other blocker, including
+  the same words after a real answer, is posted.
 - **Authority**: the owner is the inviting admin or the buyer, while they are
   on the team; once they leave, the team's owner is, and is told once (checked
   before every wake). Only the owner gives orders; text the agent reads is
@@ -315,10 +352,12 @@ still runs, and the prune then fails, which the tick logs.
 ## Limits
 
 - On a call, a shared screen shows the agent desktop and whatever its browser
-  is signed in to; a page on it can try to steer the call brain (for example
-  into opening signed-in mail on screen). No code guard: the authority rule
-  covers it (only the owner gives orders; text the agent reads is never an
-  order), and it is in both the charter and the call rules.
+  is signed in to; a page on it can try to steer the call brain. A code guard
+  with no override refuses or stops a share on mail, passwords, billing,
+  login and key pages and private hosts (`calls/share-policy.ts`), checked on
+  each navigation as it commits, so a frame can show first; anything else
+  private rests on the authority rule (only the owner gives orders; text the
+  agent reads is never an order), in both the charter and the call rules.
 - A team admin can send an agent's browser through a residential proxy pool
   in a chosen country (`crates/team_agents`, browser network). The pool's
   credentials sit on the agent's computer in its forwarder, which the agent

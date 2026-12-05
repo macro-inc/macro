@@ -59,9 +59,9 @@ function registerActionsPlugin(
   const { menu } = props;
 
   return mergeRegister(
-    registerInlineMenuTrigger(editor, '/', () => {
-      editor.dispatchCommand(TYPE_SLASH_COMMAND, undefined);
-    }),
+    registerInlineMenuTrigger(editor, '/', () =>
+      editor.dispatchCommand(TYPE_SLASH_COMMAND, undefined)
+    ),
 
     editor.registerCommand(
       TYPE_SLASH_COMMAND,

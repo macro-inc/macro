@@ -10,10 +10,10 @@ export function HomepageFounderLetter() {
       <div class="homepage-founder-letter-body">
         <p>
           At our last company, context was scattered across Slack, email, docs,
-          and a dozen SaaS apps held together with MCP. It was a mess.
+          and a dozen SaaS apps. It was an expensive mess.
         </p>
         <p>
-          We built Macro to be one{' '}
+          We built Macro as one{' '}
           <a
             href="https://github.com/macro-inc/macro"
             target="_blank"
@@ -21,8 +21,8 @@ export function HomepageFounderLetter() {
           >
             open source
           </a>{' '}
-          system for the whole company, to save money and keep everything in one
-          place.
+          workspace to bring it all into one tab, keep us sane, and cut our SaaS
+          bill.
         </p>
       </div>
       <footer class="homepage-founder-letter-signature">

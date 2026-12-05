@@ -1,6 +1,8 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
+use crate::domain::models::MailboxAddress;
+use crate::domain::ports::MailboxAddresses;
 
 const ADA: &str = "macro|ada-1@agents.macro.invalid";
 const DAILY_TWO: SendLimits = SendLimits {
@@ -1048,4 +1050,52 @@ async fn a_ready_mailbox_is_walked_by_one_claim_at_a_time_until_it_is_recorded_w
     );
     assert_eq!(held, None, "a claimed walk is held from other walkers");
     assert_eq!(after_walk, None, "a walked mailbox is never walked again");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_ready_mailboxes_have_an_address_to_show(pool: PgPool) {
+    const BO: &str = "macro|bo-2@agents.macro.invalid";
+    const CY: &str = "macro|cy-3@agents.macro.invalid";
+    insert_user(&pool, ADA, true).await;
+    insert_user(&pool, BO, true).await;
+    insert_user(&pool, CY, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    let bo = MacroUserIdStr::parse_from_str(BO).unwrap().into_owned();
+    let cy = MacroUserIdStr::parse_from_str(CY).unwrap().into_owned();
+
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
+    repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    repository.reserve(&bo, Uuid::from_u128(2)).await.unwrap();
+    repository
+        .record_created(
+            &bo,
+            Uuid::from_u128(2),
+            &ProvisionedMailbox {
+                id: ProviderMailboxId("inbox-2".to_owned()),
+                address: "bo@example.net".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let addresses = repository.ready_addresses(&[ada(), bo, cy]).await.unwrap();
+
+    assert_eq!(
+        addresses,
+        vec![MailboxAddress {
+            agent: ada(),
+            address: "ada@example.net".to_owned(),
+        }],
+        "an unready mailbox and a missing one show no address"
+    );
 }

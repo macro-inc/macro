@@ -18,9 +18,8 @@ export function WhenDate(props: {
       data-composer-date={props.endpoint}
       aria-label={t(
         props.endpoint === 'start'
-          ? 'common.editStartDate'
-          : 'common.editEndDate',
-        { subject: t('calendar.eventKindEvent') }
+          ? 'calendar.composerEditStartDate'
+          : 'calendar.composerEditEndDate'
       )}
       aria-expanded={
         !model.fieldIsDisabled(props.endpoint) && when.state.active === key()

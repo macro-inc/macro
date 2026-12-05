@@ -1,5 +1,6 @@
 //! What suggestions need from outside, and the API they serve.
 
+use std::collections::HashSet;
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
@@ -345,6 +346,14 @@ pub trait SuggestionDrafts: Send + Sync + 'static {
         user: &MacroUserIdStr<'_>,
         draft: Uuid,
     ) -> impl Future<Output = Result<Option<FoundDraft>, Self::Err>> + Send;
+
+    /// Those of `drafts` that are unsent email drafts in the person's own
+    /// inboxes.
+    fn unsent_email_drafts(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        drafts: &[Uuid],
+    ) -> impl Future<Output = Result<HashSet<Uuid>, Self::Err>> + Send;
 }
 
 /// An email draft a reply suggestion may carry.

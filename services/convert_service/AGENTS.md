@@ -1,86 +1,43 @@
 # convert_service
 
-## What it is
+Converts uploaded Office documents (docx, xlsx, legacy formats) into Macro
+documents with LibreOfficeKit, synchronously over HTTP or from SQS
+(`src/process/runner.rs` receives only for free slots and drains up to the
+120 s `stopTimeout` on SIGTERM).
 
-Documents feature: converts uploaded Office documents (docx/xlsx/legacy
-Office formats) into Macro documents using LibreOfficeKit, triggered
-synchronously via HTTP or asynchronously via SQS.
+## Gotchas
 
-## Start here
-
-- `src/process/convert.rs` + `src/process/runner.rs`: the LibreOfficeKit
-  conversion pipeline and the SQS-driven worker loop.
-- `src/api/convert.rs`: the synchronous HTTP conversion endpoint.
-- `src/api/backfill.rs` + `helpers/backfill.ts`: backfilling existing documents
-  through conversion (bun script, hits the deployed gateway endpoint);
-  `src/docx_files.rs` reads the documents it converts.
-- `src/main.rs`: `smoke_test_lok` — forks a child process at startup to verify
-  LibreOfficeKit's shared libraries load before accepting traffic.
-
-## Scope
-
-- Owns: office-document-to-Macro conversion and its worker/backfill paths.
-
-## Recipes
-
-- Change conversion behavior: `src/process/convert.rs` → `src/process/test.rs`.
-- Backfill existing documents: `helpers/backfill.ts` (`bun backfill`, needs
-  `BASE_URL`/`INTERNAL_API_KEY`/`LIMIT`/`OFFSET` — see `helpers/README.md`).
-- Convert particular documents again: `POST /internal/backfill/docx` with
-  `{"document_ids": [...]}` (1 to 100); see `helpers/README.md`.
-- Load-test: `load-test/artillery.yml` (`artillery run artillery.yml`).
+- Startup fails fast if LibreOfficeKit can't load (`smoke_test_lok`); a "code
+  bug" may be a missing LOK shared library in the environment.
+- `disable_cleanup`, `disable_worker` and `local_queue` features are local-dev
+  only; deployed builds don't have them.
+- Removing the job folder is the only disk cleanup, so each child's `TMPDIR`
+  and LibreOffice profile live there. A full 20 GiB ephemeral disk looks like
+  LibreOffice failing (`loadComponentFromURL returned an empty reference`)
+  next to `No space left on device`; check
+  `ecs.fargate.ephemeral_storage.utilized` first.
+- Every concurrent conversion child needs its own LibreOffice profile; a
+  shared one crashes at startup (`DeploymentException`).
+- Loads use `Batch=true` (`LOK_LOAD_OPTIONS`) so damaged files fail at once
+  instead of waiting on a repair dialog until timeout. A timeout logs
+  `wait_sites` (the child's threads and kernel wait channels).
+- Any `tracing::error!` in `process_message` counts toward the span error
+  monitor; log expected outcomes below `error`.
+- The queue's visibility timeout (`infra/stacks/convert-service`) must stay
+  above `conversion_timeout`; messages go to the DLQ after their second
+  receive.
+- `/health` shares the worker's tokio runtime and the target group replaces a
+  task after two timeouts: never block a runtime thread for a conversion;
+  wait through `spawn_blocking`.
+- Failed attempts keep the oldest-message age near ten minutes; judge backlog
+  by visible messages, as the scaling policy does.
+- DOCX jobs report to the job update Lambda only when `notify_job` is set; a
+  producer that mints its own `job_id` must send `notify_job: false`.
+- The paged docx backfill orders by `"updatedAt"` with offsets, so pages shift
+  under edits: re-convert particular documents with
+  `POST /internal/backfill/docx` and `{"document_ids": [...]}` (1 to 100),
+  never `limit`/`offset`. Backfill env: [helpers/README.md](helpers/README.md).
 
 ## Checks
 
 - `cargo test -p convert_service` (`SQLX_OFFLINE` unset).
-
-## Gotchas
-
-- Startup fails fast if LibreOfficeKit can't load (`smoke_test_lok`); a
-  conversion regression that looks like a code bug may actually be a missing
-  LOK shared library in the environment.
-- The `disable_cleanup`/`disable_worker`/`local_queue` Cargo features gate
-  local-dev behavior — don't assume they're enabled in deployed builds.
-- Removing the job folder is the only disk cleanup; the conversion child's
-  `TMPDIR` and LibreOffice profile (`UserInstallation`) point there so
-  LibreOffice's scratch files and profile go with it. Anything written
-  elsewhere stays on the task's 20 GiB ephemeral disk until ECS replaces the
-  task. A full disk looks like LibreOffice failing
-  (`loadComponentFromURL returned an empty reference`, `Failed to save
-  document`) next to `No space left on device`; check
-  `ecs.fargate.ephemeral_storage.utilized` before debugging LibreOffice.
-- The worker converts up to `queue_max_messages` messages at once, so every
-  conversion child needs its own LibreOffice profile: children initializing
-  one shared profile together crash while starting (`DeploymentException`,
-  "Unspecified Application Error" on stderr).
-- Conversions load with `Batch=true` (`LOK_LOAD_OPTIONS`), which cancels
-  every dialog LibreOffice opens in the child; without it a damaged file (a
-  truncated package, or one missing `[Content_Types].xml` or `_rels/.rels`)
-  waits on "repair this file?" until the conversion times out. Such a file
-  now fails at once with `loadComponentFromURL returned an empty reference`,
-  the same message a full disk gives.
-- A conversion's steps are logged from the child (`lok initialized`,
-  `document loaded`, `document saved`, with durations); a timeout logs
-  `wait_sites`, the child's threads with their kernel wait channels and the
-  system calls they are blocked in, read from `/proc` just before it is
-  killed, so a hang shows which step it stopped in and what it waits on.
-- Any `tracing::error!` inside `process_message` errors its span and counts
-  toward the internal span error monitor; log expected outcomes (such as a
-  job folder that is already gone) below `error`, and let the returned error
-  mark real failures.
-- The convert queue's visibility timeout (`infra/stacks/convert-service`)
-  must stay above `conversion_timeout`; failed messages go to the DLQ after
-  their second receive.
-- DOCX conversions report `Completed`/`Failed` to the job update Lambda
-  (`WEB_SOCKET_RESPONSE_LAMBDA`) only when the message's `notify_job` is set
-  (`job_update` in `src/process/convert.rs`). The Lambda fails on job ids it
-  doesn't track, and async invocation retries each failure twice, so a
-  producer that mints its own `job_id` must send `notify_job: false`.
-- The paged docx backfill orders by `"updatedAt"` and pages by offset, so its
-  pages shift as documents are edited: never aim `limit`/`offset` at
-  particular documents, which converts other people's files too. Name them with
-  `document_ids`.
-
-## Related
-
-- Rules: `.agents/rules/config-and-service-urls.md`

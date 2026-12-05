@@ -94,6 +94,18 @@ impl<B> Expr<B> {
     }
 }
 
+impl<B: Clone> Expr<B> {
+    /// The same tree with each literal replaced by `f` of it.
+    pub fn map_literals<C>(&self, mut f: impl FnMut(B) -> C) -> Expr<C> {
+        recursion::CollapsibleExt::collapse_frames(self, |frame| match frame {
+            ExprFrame::And(a, b) => Expr::and(a, b),
+            ExprFrame::Or(a, b) => Expr::or(a, b),
+            ExprFrame::Not(a) => Expr::is_not(a),
+            ExprFrame::Literal(literal) => Expr::Literal(f(literal)),
+        })
+    }
+}
+
 pub trait ExpandFrame<T> {
     type Err;
     fn expand_ast(input: Self) -> Result<Option<Expr<T>>, Self::Err>;

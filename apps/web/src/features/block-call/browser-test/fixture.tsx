@@ -16,7 +16,9 @@ import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvid
 import { UserContextProvider } from '@core/context/user';
 import { useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { EntityProvider } from '@entity';
+import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import { MaybeTauriProvider } from '@macro/tauri';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
@@ -24,6 +26,7 @@ import { queryClient } from '@queries/client';
 import type { CallRecord } from '@service-call/client';
 import { Router } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { Button } from '@ui';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import sampleUrl from '../../block-video/browser-test/sample.webm?url';
@@ -31,6 +34,7 @@ import { CallRecordingParts } from '../component/CallRecording/CallRecordingPart
 import { CallRecordingVideo } from '../component/CallRecording/CallRecordingVideo';
 import { CallTranscript } from '../component/CallTranscript';
 import { recordingGaps } from '../core/recording-parts';
+import { createRecordingDownload } from '../primitives/recording-download';
 import { createRecordingPlayback } from '../primitives/recording-playback';
 import { createRecordingTimeline } from '../primitives/recording-timeline';
 
@@ -97,8 +101,17 @@ declare global {
 function Recording() {
   const [videoRef, setVideoRef] = createSignal<HTMLVideoElement>();
   const playback = createRecordingPlayback(videoRef);
-  const timeline = createRecordingTimeline(() => record, videoRef);
+  const timeline = createRecordingTimeline(
+    () => record,
+    videoRef,
+    createSignal(0)
+  );
   const gaps = createMemo(() => recordingGaps(record));
+  const download = createRecordingDownload(
+    () => record,
+    () => 'Weekly sync',
+    timeline.partPosition
+  );
   window.recordingFixture = {
     partPosition: timeline.partPosition,
     time: () => videoRef()?.currentTime ?? 0,
@@ -123,6 +136,18 @@ function Recording() {
               position={timeline.partPosition()}
               onSelect={timeline.selectPart}
             />
+            {/* The header's Download item, which follows the part that plays. */}
+            <Button
+              variant="secondary"
+              size="sm"
+              class="self-start"
+              onClick={() =>
+                fireAndForget(download.start(), 'call-recording-download')
+              }
+            >
+              <DownloadSimple class="size-4" />
+              {download.label()}
+            </Button>
           </section>
         )}
       </Show>

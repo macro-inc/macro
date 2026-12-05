@@ -22,6 +22,8 @@ use crate::domain::ports::{
 };
 use crate::domain::service::{Clock, ComputerError};
 
+mod agent_redelivery;
+mod computer_admin;
 mod effects;
 mod goldens;
 pub use goldens::GoldensPass;
@@ -29,6 +31,8 @@ mod hosts;
 mod image_upgrade;
 pub use image_upgrade::start_image_upgrade;
 mod moves;
+mod release_rollout;
+pub use release_rollout::ReleaseRollout;
 mod relief;
 #[cfg(feature = "outbound")]
 mod runtime_update;
@@ -93,6 +97,9 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     /// Images new computers are created from, whose goldens the goldens
     /// pass keeps ready on every admitting Firecracker host.
     golden_images: Vec<crate::domain::image::GuestImage>,
+    /// Goldens the goldens pass last found failed, so it logs a failure
+    /// when it starts and when it clears, not on every pass.
+    failed_goldens: std::sync::Mutex<std::collections::HashSet<goldens::GoldenKey>>,
 }
 
 #[derive(Default)]
@@ -137,6 +144,7 @@ where
             staging_requested: std::sync::Mutex::default(),
             goldens_requested: std::sync::Mutex::default(),
             golden_images: Vec::new(),
+            failed_goldens: std::sync::Mutex::default(),
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.
@@ -144,7 +152,9 @@ where
         Ok(operator)
     }
 
-    /// Fire due timers; returns how many fired.
+    /// Fire due timers; returns how many were due. A timer whose computer
+    /// can't be read stays due for the next pass: never fired as if the
+    /// computer had no instance, which reads a database blip as macrod gone.
     pub async fn fire_timers(&self) -> Result<usize, ComputerError> {
         let hosts = self.driven_hosts().await?;
         let now = self.clock.now();
@@ -156,13 +166,18 @@ where
         let count = due.len();
         for timer in due {
             let computer_id = timer.computer_id;
-            let computer = self
-                .repo
-                .get(computer_id)
-                .await
-                .ok()
-                .flatten()
-                .and_then(|record| record.into_healthy().ok());
+            let computer = match self.repo.get(computer_id).await {
+                Ok(record) => record.and_then(|record| record.into_healthy().ok()),
+                Err(error) => {
+                    tracing::warn!(
+                        computer_id = %computer_id,
+                        kind = timer.kind.as_ref(),
+                        error = ?error,
+                        "could not read a due timer's computer; it fires next pass"
+                    );
+                    continue;
+                }
+            };
             let instance_status = match (&computer, timer.kind) {
                 (Some(computer), TimerKind::MacrodMissing) => {
                     let fleet = self.fleet_for(computer.host).await?;

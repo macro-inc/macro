@@ -256,6 +256,8 @@ export const emailDraftLifecycleSource: EmailDraftLifecycleSource = {
     };
 
     const refreshFromEvent = async (event: DraftLifecycleChange) => {
+      // A composer follows its own send; a delivery is for other surfaces.
+      if (event.sent) return;
       if (event.draftId !== input.draftId()) return;
       if (event.inboxId && event.inboxId !== input.inboxId()) return;
       try {

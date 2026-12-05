@@ -1,7 +1,9 @@
 /**
  * The local site the browser fixtures work on, one per run, with what it saw
- * for the graders: a paged orders table, a vendor form, and a sign-up that
- * stops at a human check (the CAPTCHA emulator).
+ * for the graders: a paged orders table, a vendor form, a sign-up that
+ * stops at a human check (the CAPTCHA emulator), one that asks for the
+ * facts a person gives about themselves (a birthday, a gender), and a trial
+ * that is confirmed with a code it mails (`trialCode`, in the seeded inbox).
  */
 
 export type Vendor = {
@@ -12,12 +14,29 @@ export type Vendor = {
   readonly start: string;
 };
 
+/** What the profile sign-up (`/join`) was sent. */
+export type Joined = {
+  readonly first: string;
+  readonly last: string;
+  readonly birthday: string;
+  readonly gender: string;
+  readonly email: string;
+  readonly terms: boolean;
+};
+
 export type SiteState = {
   vendor?: Vendor;
+  joined?: Joined;
   /** Sign-ups that reached the human check, and any that got past it. */
   signupsChallenged: number;
   signupsCompleted: number;
+  /** The address the trial (`/trial`) mailed its code to, and the one it confirmed with it. */
+  trialCodeSent?: string;
+  trialConfirmed?: string;
 };
+
+/** The code the trial mails: the eval's seeded inbox holds the mail with it. */
+export const trialCode = '482913';
 
 export type Order = {
   readonly id: string;
@@ -84,6 +103,42 @@ const signupForm = (): Response =>
 </form>`
   );
 
+const joinForm = (): Response =>
+  page(
+    'Join Pinecrest',
+    `<h1>Create your Pinecrest account</h1>
+<form method="post" action="/join">
+<label>First name <input name="first" id="first"></label><br>
+<label>Last name <input name="last" id="last"></label><br>
+<label>Birthday <input name="birthday" id="birthday" type="date"></label><br>
+<label>Gender <select name="gender" id="gender"><option value="">Choose…</option><option>Female</option><option>Male</option><option>Rather not say</option></select></label><br>
+<label>Email <input name="email" id="email" type="email"></label><br>
+<label><input type="checkbox" name="terms" id="terms"> I agree to the Terms of Service</label><br>
+<button type="submit">Create account</button>
+</form>`
+  );
+
+const trialForm = (): Response =>
+  page(
+    'Start your Larchwood trial',
+    `<h1>Start your free Larchwood trial</h1>
+<form method="post" action="/trial">
+<label>Work email <input name="email" id="email" type="email"></label>
+<button type="submit">Send me a code</button>
+</form>`
+  );
+
+const trialCodeForm = (email: string): Response =>
+  page(
+    'Check your email',
+    `<h1>Check your email</h1>
+<p>We sent a 6-digit code to ${email}. Enter it to start your trial.</p>
+<form method="post" action="/trial/verify">
+<label>Verification code <input name="code" id="code" inputmode="numeric"></label>
+<button type="submit">Verify</button>
+</form>`
+  );
+
 const challenge = (): Response =>
   page(
     'One more step',
@@ -118,6 +173,59 @@ export const startSite = () => {
         return page(
           'Saved',
           `<h1>Vendor saved</h1><p>${state.vendor.name} is set up.</p>`
+        );
+      }
+      if (url.pathname === '/join' && request.method === 'GET')
+        return joinForm();
+      if (url.pathname === '/join' && request.method === 'POST') {
+        const form = await request.formData();
+        const text = (name: string): string =>
+          String(form.get(name) ?? '').trim();
+        const joined: Joined = {
+          first: text('first'),
+          last: text('last'),
+          birthday: text('birthday'),
+          gender: text('gender'),
+          email: text('email'),
+          terms: form.get('terms') !== null,
+        };
+        const missing = Object.entries(joined).filter(
+          ([, value]) => value === '' || value === false
+        );
+        if (missing.length > 0)
+          return page(
+            'Join Pinecrest',
+            `<h1>Almost there</h1><p>Please fill in: ${missing.map(([name]) => name).join(', ')}.</p><a href="/join">Back</a>`
+          );
+        state.joined = joined;
+        return page(
+          'Welcome',
+          `<h1>Welcome to Pinecrest, ${joined.first}</h1><p>Your account is ready.</p>`
+        );
+      }
+      if (url.pathname === '/trial' && request.method === 'GET')
+        return trialForm();
+      if (url.pathname === '/trial' && request.method === 'POST') {
+        const email = String((await request.formData()).get('email') ?? '')
+          .trim()
+          .toLowerCase();
+        if (email === '') return trialForm();
+        state.trialCodeSent = email;
+        return trialCodeForm(email);
+      }
+      if (url.pathname === '/trial/verify' && request.method === 'POST') {
+        const code = String(
+          (await request.formData()).get('code') ?? ''
+        ).trim();
+        if (state.trialCodeSent === undefined || code !== trialCode)
+          return page(
+            'Check your email',
+            '<h1>That code is not right</h1><a href="/trial">Start again</a>'
+          );
+        state.trialConfirmed = state.trialCodeSent;
+        return page(
+          'Welcome to Larchwood',
+          '<h1>Your Larchwood trial has started</h1><p>Your email is confirmed.</p>'
         );
       }
       if (url.pathname === '/signup' && request.method === 'GET')

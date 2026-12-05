@@ -18,6 +18,7 @@ use crate::domain::service::{CalendarService, GoogleCalendarBackfillFailureServi
 use crate::domain::team::{CalendarTeamRepository, TeamCalendarSharing};
 use crate::domain::time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate};
 use crate::outbound::pg_team::PgCalendarTeamRepository;
+use crate::test_spans::{attribute, recorded_span};
 use chrono::{Duration, SubsecRound, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -6037,6 +6038,54 @@ async fn team_out_of_office_shows_busy_only_status_without_its_title(pool: PgPoo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn team_out_of_office_carries_how_a_series_repeats(pool: PgPool) {
+    let viewer = "macro|repeat-viewer@example.com";
+    let teammate = "macro|repeat-teammate@example.com";
+    insert_team(&pool, viewer, &[viewer, teammate]).await;
+    let link = insert_link(&pool, teammate).await;
+    let repo = PgCalendarRepository::new(pool);
+    let provider = provider_ids(&repo, link).await;
+    let mut weekly = ooo_upsert(teammate, link, provider, "weekly-ooo@example.com", "Weekly");
+    weekly.event.recurrence_lines = vec!["RRULE:FREQ=WEEKLY;BYDAY=FR".to_string()];
+    repo.upsert_event_fixture(weekly).await.unwrap();
+    repo.upsert_event_fixture(ooo_upsert(
+        teammate,
+        link,
+        provider,
+        "one-off-ooo@example.com",
+        "One off",
+    ))
+    .await
+    .unwrap();
+    // Busy-only sharing withholds titles, not when the absence repeats,
+    // which every occurrence shows anyway.
+    mark_team_sources_verified(&repo, &[teammate]).await;
+
+    let rows = repo
+        .list_team_out_of_office(viewer, july_2026_range(), 100)
+        .await
+        .unwrap();
+
+    let lines_of = |uid: &str| -> Vec<Vec<String>> {
+        rows.iter()
+            .filter(|row| row.ical_uid == uid)
+            .map(|row| row.recurrence_lines.clone())
+            .collect()
+    };
+    let weekly_rows = lines_of("weekly-ooo@example.com");
+    assert!(!weekly_rows.is_empty());
+    assert!(
+        weekly_rows
+            .iter()
+            .all(|lines| lines == &["RRULE:FREQ=WEEKLY;BYDAY=FR"])
+    );
+    let one_off_rows = lines_of("one-off-ooo@example.com");
+    assert!(!one_off_rows.is_empty());
+    assert!(one_off_rows.iter().all(Vec::is_empty));
+    assert!(rows.iter().all(|row| row.title.is_none()));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn team_out_of_office_reads_each_sources_own_event_type(pool: PgPool) {
     let viewer = "macro|type-viewer@example.com";
     let teammate = "macro|type-teammate@example.com";
@@ -7381,6 +7430,81 @@ async fn echoes_landing_out_of_order_keep_the_newer_schedule(pool: PgPool) {
         timed(later_start),
         "the older echo does not roll the schedule back"
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_write_span_tells_an_echo_that_moved_the_event_from_one_held_back(pool: PgPool) {
+    let member = "macro|teo@example.com";
+    let link_id = insert_link(&pool, member).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let (account_id, primary_calendar_id) = provider_ids(&repo, link_id).await;
+    let shared_calendar_id = insert_shared_calendar(&repo, account_id, "writer", &[]).await;
+    let uid = "teo-move@example.com";
+    let starts_at = (Utc::now() + Duration::hours(3)).trunc_subsecs(0);
+    repo.upsert_event_fixture(member_primary_upsert(
+        member,
+        link_id,
+        (account_id, primary_calendar_id),
+        uid,
+        starts_at,
+    ))
+    .await
+    .unwrap();
+    repo.upsert_event_fixture(shared_copy_upsert(
+        member,
+        link_id,
+        (account_id, shared_calendar_id),
+        uid,
+        starts_at,
+    ))
+    .await
+    .unwrap();
+
+    let mut primary_echo = member_primary_upsert(
+        member,
+        link_id,
+        (account_id, primary_calendar_id),
+        uid,
+        starts_at + Duration::hours(3),
+    );
+    primary_echo.event.sequence = 1;
+    primary_echo.event.updated_at = starts_at + Duration::hours(2);
+    let moved = recorded_span("upsert_event", async {
+        repo.upsert_event(CalendarEventWrite::UserMutation(primary_echo.clone()))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(attribute(&moved, "schedule"), "written");
+
+    let mut shared_echo = shared_copy_upsert(
+        member,
+        link_id,
+        (account_id, shared_calendar_id),
+        uid,
+        starts_at + Duration::hours(2),
+    );
+    shared_echo.event.sequence = 1;
+    shared_echo.event.updated_at = starts_at + Duration::hours(1);
+    let held = recorded_span("upsert_event", async {
+        repo.upsert_event(CalendarEventWrite::UserMutation(shared_echo))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(
+        attribute(&held, "schedule"),
+        "older_than_schedule",
+        "an edit answered with the provider's copy still says it left the time"
+    );
+
+    let repeated = recorded_span("upsert_event", async {
+        repo.upsert_event(CalendarEventWrite::UserMutation(primary_echo))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(attribute(&repeated, "schedule"), "unchanged_copy");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

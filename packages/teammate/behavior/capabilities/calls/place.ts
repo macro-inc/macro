@@ -7,8 +7,10 @@
  * call is what rings: its first caller rings every other channel member.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { MacroUserId, userIdOf } from '../../context/user-id.ts';
+import { mention } from '../later/task-text.ts';
 import { finished, mayPlace, type Target } from './arbiter.ts';
-import { elapsed, placePrefix } from './config.ts';
+import { elapsed, placedLedgerId } from './config.ts';
 import type { IdList, Ledger } from './ledger.ts';
 import type { CallApi } from './macro.ts';
 import type {
@@ -32,8 +34,14 @@ export const lockWaitMs = 30_000;
 export const tellMs = 4000;
 
 const calling = /\b(call(s|ed|ing)?|ring|phone|dial)\b/i;
-const person = /^(macro\|)?[^@\s]+@[^@\s]+$/;
-const macroPrefix = 'macro|';
+const email = /^[^@\s]+@[^@\s]+$/;
+
+/** `who` as a person: their Macro user id, or the email it is `macro|<email>` of. Anything else is a channel id. */
+const userTarget = (who: string): MacroUserId | null => {
+  const id = MacroUserId.safeParse(who);
+  if (id.success) return id.data;
+  return email.test(who) ? userIdOf(who, 'target') : null;
+};
 
 /** Macro's message and channel ids are UUIDs; anything else, e.g. a `{id}` copied from a template, would only come back as a 400. */
 const macroUuid =
@@ -104,18 +112,16 @@ export const pendingPlaced = (rows: readonly PlaceRow[]): readonly Placed[] => {
 export const placedFor = (
   rows: readonly PlaceRow[],
   callId: string
-): Placed | null =>
-  pendingPlaced(rows).find(({ id }) => `${placePrefix}${id}` === callId) ??
-  null;
+): Placed | null => {
+  const ledgerId = placedLedgerId(callId);
+  return pendingPlaced(rows).find(({ id }) => id === ledgerId) ?? null;
+};
 
 /** Its first words when they answer: the reason is already written, so it isn't the brain's to say. */
 export const openingLine = (name: string, reason: string): string =>
   `Hi, it's ${name}. ${reason.trim()}`;
 export const noAnswerLine = (reason: string): string =>
   `Called, no answer. ${reason.trim()}`;
-
-const mention = (id: string): string =>
-  `<m-user-mention>${JSON.stringify({ userId: id, email: id.replace(/^macro\|/, '') })}</m-user-mention>`;
 
 export const askerLine = (
   target: string,
@@ -143,11 +149,15 @@ export type PlaceFacts = {
   readonly message: (channelId: string, id: string) => Promise<Order>;
 };
 
+/** When another agent last called this one, or undefined if never (or unreadable). */
+export type CalledByAgent = () => Promise<Temporal.Instant | undefined>;
+
 export type PlacePorts = PlaceFacts & {
   /** Only this id gives orders. */
   readonly owner: string;
   readonly rows: Ledger<PlaceRow, NewPlaceRow>;
   readonly noCall: Pick<IdList, 'read'>;
+  readonly calledByAgent: CalledByAgent;
   /** Taken for the whole decision. Null if it couldn't be had in time: the decision is made anyway. */
   readonly lock: () => Promise<Held | null>;
   readonly clock: Pick<Clock, 'now'>;
@@ -167,7 +177,7 @@ export const placeCall = async (
 ): Promise<PlaceOutcome> => {
   const now = ports.clock.now();
   const base = { reason: input.reason, target: input.target };
-  if (!person.test(input.target) && !macroUuid.test(input.target)) {
+  if (userTarget(input.target) === null && !macroUuid.test(input.target)) {
     await ports.rows.add({
       ...base,
       at: now,
@@ -229,8 +239,10 @@ export const placeCall = async (
         now,
         rows: await ports.rows.read(),
         noCall: await ports.noCall.read(),
+        calledByAgentAt: await ports.calledByAgent(),
       }
     );
+    const agent = target.kind === 'user' && target.agent === true;
     if (!verdict.ok) {
       await ports.rows.add({
         ...base,
@@ -255,6 +267,7 @@ export const placeCall = async (
       target: target.id,
       channelId,
       rule: verdict.rule,
+      ...(agent ? { agent } : {}),
     });
     return { ...verdict, id };
   } catch (error) {
@@ -278,22 +291,23 @@ export const placeCall = async (
 
 /** What placing needs to know, from Macro. */
 export const macroPlaceFacts = (
-  api: Pick<CallApi, 'me' | 'members' | 'channel' | 'dmChannel' | 'message'>
+  api: Pick<
+    CallApi,
+    'me' | 'members' | 'channel' | 'dmChannel' | 'message' | 'isAgent'
+  >
 ): PlaceFacts => ({
   me: api.me,
   target: async (who) => {
-    if (person.test(who))
-      return {
-        kind: 'user',
-        id: who.startsWith(macroPrefix) ? who : `${macroPrefix}${who}`,
-      };
+    const user = userTarget(who);
+    if (user !== null)
+      return { kind: 'user', id: user, agent: await api.isAgent(user) };
     const me = await api.me();
     const members = await api.members(who);
     const { dm, name } = await api.channel(who);
     if (!dm) return { kind: 'channel', id: who, name, members };
     const other = members.find((member) => member !== me);
     if (other === undefined) throw new Error(`nobody else is in DM ${who}`);
-    return { kind: 'user', id: other };
+    return { kind: 'user', id: other, agent: await api.isAgent(other) };
   },
   channelFor: async (target) =>
     target.kind === 'channel' ? target.id : api.dmChannel(target.id),

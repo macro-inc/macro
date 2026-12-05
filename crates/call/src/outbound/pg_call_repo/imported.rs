@@ -175,6 +175,7 @@ pub(super) async fn read_imported_call_record(
             provider,
             external_url: call.external_url,
         }),
+        imported: true,
     }))
 }
 

@@ -67,3 +67,20 @@ test('choosing a part or a line said in another part plays that part', async ({
     .poll(() => page.evaluate(() => window.recordingFixture.time()))
     .toBeGreaterThan(5);
 });
+
+test('Download saves the part that plays', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await expect(parts(page)).toBeVisible({ timeout: 60_000 });
+  const download = (number: number) =>
+    page.getByRole('button', { name: `Download part ${number}` });
+  await expect(download(1)).toBeVisible();
+
+  await parts(page).getByText('Part 2', { exact: true }).click();
+  await expect.poll(() => partPosition(page)).toBe(1);
+  await expect(download(2)).toBeVisible();
+  await shot(page, 'download-part', testInfo.project.name);
+
+  const saved = page.waitForEvent('download');
+  await download(2).click();
+  expect((await saved).suggestedFilename()).toBe('Weekly sync Part 2.webm');
+});

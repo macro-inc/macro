@@ -8,7 +8,11 @@ import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CrmContactResponse } from '../core/contact';
-import { ContactCompanyField, ContactEmailField } from './contact-properties';
+import {
+  ContactCompanyField,
+  ContactEmailField,
+  ContactLinkedinField,
+} from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 import { ContactHeadingActions } from './record-actions';
 import { useSetContactNameMutation } from './use-crm';
@@ -113,6 +117,7 @@ export function ContactHeader(props: {
                 surface="header"
                 onOpenCompany={props.onOpenCompany}
               />
+              <ContactLinkedinField contact={contact()} surface="header" />
               <ContactHeadingActions contact={contact()} />
               <AddToPipeline
                 record={{

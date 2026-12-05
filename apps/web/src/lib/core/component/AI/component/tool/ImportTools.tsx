@@ -101,7 +101,8 @@ function WorkspaceScanProgress(props: {
     | 'hubspot'
     | 'attio'
     | 'asana'
-    | 'clickup';
+    | 'clickup'
+    | 'google_drive';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
@@ -114,8 +115,15 @@ function WorkspaceScanProgress(props: {
             .with('linear', 'jira', 'clickup', () => 'issues')
             .with('asana', () => 'tasks')
             .with('hubspot', 'attio', () => 'records')
+            .with('google_drive', () => 'items')
             .exhaustive()}
-          <Show when={props.source !== 'hubspot' && props.source !== 'attio'}>
+          <Show
+            when={
+              props.source !== 'hubspot' &&
+              props.source !== 'attio' &&
+              props.source !== 'google_drive'
+            }
+          >
             , {scanned().dataSources}{' '}
             {props.source === 'notion' ? 'databases' : 'projects'}
           </Show>{' '}
@@ -135,6 +143,7 @@ function WorkspaceImportTool(
     | 'ImportFromHubspot'
     | 'ImportFromAttio'
     | 'ImportFromClickup'
+    | 'ImportFromGoogleDrive'
   > &
     RenderContext & {
       source:
@@ -144,7 +153,8 @@ function WorkspaceImportTool(
         | 'hubspot'
         | 'attio'
         | 'asana'
-        | 'clickup';
+        | 'clickup'
+        | 'google_drive';
     }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
@@ -159,6 +169,7 @@ function WorkspaceImportTool(
       .with('hubspot', () => 'HubSpot')
       .with('attio', () => 'Attio')
       .with('clickup', () => 'ClickUp')
+      .with('google_drive', () => 'Google Drive')
       .exhaustive();
   const label = () =>
     match(ctx.tool.data.action)
@@ -223,6 +234,11 @@ export const importFromHubspotHandler = createToolRenderer({
 export const importFromAttioHandler = createToolRenderer({
   name: 'ImportFromAttio',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="attio" />,
+});
+
+export const importFromGoogleDriveHandler = createToolRenderer({
+  name: 'ImportFromGoogleDrive',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="google_drive" />,
 });
 
 export const deleteImportEntityHandler = createToolRenderer({

@@ -3,7 +3,8 @@
  * `top` is its offset from the scroller's top edge when captured; `measure`
  * reads it again. Measuring from the scroller rather than the viewport keeps
  * the anchor valid when the scroller itself moves, as a split does when the
- * split above it closes.
+ * split above it closes. Every restore reads `top` again, so a hold can move
+ * its target, as a linked comment that grows past its view's bottom does.
  */
 export type ScrollAnchor = {
   top: number;
@@ -206,7 +207,7 @@ export function captureElementScrollAnchor(
   };
 }
 
-const SCROLL_HOLD_MS = 1000;
+export const SCROLL_HOLD_MS = 1000;
 const USER_SCROLL_EVENTS = [
   'wheel',
   'touchstart',
@@ -222,8 +223,13 @@ const activeHolds = new WeakMap<HTMLElement, () => void>();
  * one restore is not enough. Native scroll anchoring is off meanwhile so it
  * cannot shift the page towards a different anchor, and user scroll input
  * ends the hold. A new hold on the same scroller replaces the previous one.
+ * Returns a function that ends the hold early; it does nothing once the hold
+ * has ended.
  */
-export function holdScrollAnchor(scroller: HTMLElement, anchor: ScrollAnchor) {
+export function holdScrollAnchor(
+  scroller: HTMLElement,
+  anchor: ScrollAnchor
+): () => void {
   activeHolds.get(scroller)?.();
   const restore = () => restoreScrollAnchor(scroller, anchor);
   const overflowAnchor = scroller.style.overflowAnchor;
@@ -234,6 +240,7 @@ export function holdScrollAnchor(scroller: HTMLElement, anchor: ScrollAnchor) {
   for (const child of scroller.children) observer.observe(child);
 
   const release = () => {
+    if (activeHolds.get(scroller) !== release) return;
     activeHolds.delete(scroller);
     clearTimeout(timeout);
     observer.disconnect();
@@ -249,6 +256,7 @@ export function holdScrollAnchor(scroller: HTMLElement, anchor: ScrollAnchor) {
   activeHolds.set(scroller, release);
 
   restore();
+  return release;
 }
 
 /**

@@ -10,6 +10,9 @@ import type { ChannelReplyMetadataAllOfThreadParentSenderId } from './channelRep
 import type { ChannelReplyMetadataAllOfUserId } from './channelReplyMetadataAllOfUserId';
 
 export type ChannelReplyMetadataAllOf = {
+  /** Whether the message includes attachments. Stored with the notification
+so a message that is only an attachment still has a preview. */
+  hasAttachments?: boolean;
   /** The message content */
   messageContent: string;
   /** The id of the new message */

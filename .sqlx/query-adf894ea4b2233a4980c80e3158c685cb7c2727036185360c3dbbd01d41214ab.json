@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 1 AS \"one!\" FROM \"Pin\" WHERE \"pinnedItemId\" = $1 AND \"pinnedItemType\" = 'document' FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "one!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "adf894ea4b2233a4980c80e3158c685cb7c2727036185360c3dbbd01d41214ab"
+}

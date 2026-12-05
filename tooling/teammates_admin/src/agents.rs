@@ -1,0 +1,365 @@
+//! `teammates_admin agents`: list, show, remove on the owner's behalf, and
+//! restart agent teammates, as the control plane's `agents` commands
+//! (`POST /internal/admin`). Agents are shown by telemetry id and computer,
+//! never by user id, and named by the computer or the user id typed here.
+
+use std::time::Duration;
+
+use hosted_runtimes::domain::ids::ComputerId;
+use macro_user_id::user_id::MacroUserIdStr;
+use teammates_control::domain::areas::agents::{
+    AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, ExpectedAgent,
+    RemovalPlan, RemovalReason,
+};
+use teammates_control::domain::{AdminCommand, AdminOutcome};
+use uuid::Uuid;
+
+use crate::cli::{Context, Exit, Failure, Outcome};
+use crate::confirm;
+use crate::control_plane::ControlPlane;
+use crate::table;
+
+#[cfg(test)]
+mod test;
+
+/// A removal releases a computer, keys, a mailbox and a repository in turn.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(180);
+
+#[derive(Debug, clap::Subcommand)]
+pub enum AgentCommandLine {
+    /// A team's agents, or the ones a person invited.
+    List {
+        /// The team.
+        #[arg(long, conflicts_with = "owner", required_unless_present = "owner")]
+        team: Option<Uuid>,
+        /// The inviter: their email, or their user id (`macro|<email>`).
+        #[arg(long)]
+        owner: Option<String>,
+    },
+    /// One agent: status, computer, runtime, image, mailbox and network.
+    Show {
+        /// Its computer's id, or its user id.
+        agent: Agent,
+    },
+    /// Remove an agent on its owner's behalf, as removing it in Members
+    /// does. Reads it first, and is refused if it changed since.
+    Remove {
+        /// Its computer's id, or its user id.
+        agent: Agent,
+        /// Why, for the audit log: a closed set, never free text.
+        #[arg(long, value_enum)]
+        reason: Reason,
+        /// Show what would be released; change nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Restart an agent: wake its computer, or hand the running agent its
+    /// environment again.
+    Restart {
+        /// Its computer's id, or its user id.
+        agent: Agent,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+/// Why an agent is removed, as typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Reason {
+    /// Its owner's or team's use of it ended.
+    SeatEnded,
+    /// It misbehaves.
+    Misbehaving,
+    /// It is removed to be invited again.
+    Recreate,
+    /// None of these.
+    Other,
+}
+
+impl From<Reason> for RemovalReason {
+    fn from(reason: Reason) -> Self {
+        match reason {
+            Reason::SeatEnded => Self::SeatEnded,
+            Reason::Misbehaving => Self::Misbehaving,
+            Reason::Recreate => Self::Recreate,
+            Reason::Other => Self::Other,
+        }
+    }
+}
+
+/// An agent as typed: a computer id, or a user id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Agent(pub AgentRef);
+
+impl std::str::FromStr for Agent {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if let Ok(computer) = value.parse::<Uuid>() {
+            return Ok(Self(AgentRef::Computer {
+                computer: ComputerId::new_from_uuid(computer),
+            }));
+        }
+        if value.starts_with("macro|") {
+            return Ok(Self(AgentRef::Agent {
+                user_id: value.to_owned(),
+            }));
+        }
+        Err("neither a computer id nor a user id (macro|...)".to_owned())
+    }
+}
+
+/// The command for `list`.
+fn list(team: Option<Uuid>, owner: Option<String>) -> Result<AgentCommand, Failure> {
+    let of = match (team, owner) {
+        (Some(team), None) => AgentsOf::Team { team },
+        (None, Some(owner)) => AgentsOf::Owner {
+            user_id: owner_user_id(owner)?,
+        },
+        _ => {
+            return Err(Failure::new(
+                Exit::Usage,
+                rootcause::report!("give --team or --owner"),
+            ));
+        }
+    };
+    Ok(AgentCommand::List { of })
+}
+
+/// An inviter's user id from what the operator typed: a user id as is, an
+/// email as the user id it signs in as.
+fn owner_user_id(owner: String) -> Result<String, Failure> {
+    MacroUserIdStr::parse_from_str(&owner)
+        .or_else(|_| MacroUserIdStr::try_from_email(&owner))
+        .map(|user_id| user_id.as_ref().to_owned())
+        .map_err(|_| {
+            Failure::new(
+                Exit::Usage,
+                rootcause::report!("--owner takes an email or a user id (macro|<email>)"),
+            )
+        })
+}
+
+/// The command for `remove`, decided from `read`.
+fn remove(
+    agent: AgentRef,
+    read: &AgentSummary,
+    reason: Reason,
+    confirm: String,
+    dry_run: bool,
+) -> AgentCommand {
+    AgentCommand::Remove {
+        agent,
+        expected: ExpectedAgent::Read { read: read.read() },
+        reason: reason.into(),
+        confirm,
+        dry_run,
+    }
+}
+
+/// Run one `agents` subcommand.
+pub async fn run(command: AgentCommandLine, context: Context) -> Outcome {
+    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
+    let outcome = match command {
+        AgentCommandLine::List { team, owner } => {
+            agents(&control_plane, list(team, owner)?).await?
+        }
+        AgentCommandLine::Show { agent } => {
+            agents(&control_plane, AgentCommand::Show { agent: agent.0 }).await?
+        }
+        AgentCommandLine::Remove {
+            agent,
+            reason,
+            dry_run,
+            yes,
+        } => {
+            let read = show(&control_plane, agent.0.clone()).await?.agent;
+            let typed = agent.0.typed();
+            let confirm = if dry_run {
+                typed
+            } else {
+                confirm::confirmed(
+                    yes,
+                    &format!(
+                        "Remove agent {} ({:?}) and release its computer, keys, mailbox and repository",
+                        read.id, read.status
+                    ),
+                    &typed,
+                )?
+            };
+            agents(
+                &control_plane,
+                remove(agent.0, &read, reason, confirm, dry_run),
+            )
+            .await?
+        }
+        AgentCommandLine::Restart { agent, yes } => {
+            let confirm = confirm::confirmed(yes, "Restart this agent", &agent.0.typed())?;
+            agents(
+                &control_plane,
+                AgentCommand::Restart {
+                    agent: agent.0,
+                    confirm,
+                },
+            )
+            .await?
+        }
+    };
+    context.print(&outcome, human)?;
+    if let AgentOutcome::Restarted {
+        redelivered: Some(false),
+        ..
+    } = outcome
+    {
+        return Err(Failure::new(
+            Exit::Conflict,
+            rootcause::report!("the environment was not handed over"),
+        ));
+    }
+    Ok(())
+}
+
+async fn agents(
+    control_plane: &ControlPlane,
+    command: AgentCommand,
+) -> Result<AgentOutcome, Failure> {
+    match control_plane.run(&AdminCommand::Agents(command)).await? {
+        AdminOutcome::Agents(outcome) => Ok(outcome),
+        other => Err(Failure::failed(format!(
+            "the harness answered another area's outcome: {other:?}"
+        ))),
+    }
+}
+
+async fn show(control_plane: &ControlPlane, agent: AgentRef) -> Result<AgentDetail, Failure> {
+    match agents(control_plane, AgentCommand::Show { agent }).await? {
+        AgentOutcome::Agent { agent } => Ok(*agent),
+        other => Err(Failure::failed(format!(
+            "the harness answered another command's outcome: {other:?}"
+        ))),
+    }
+}
+
+/// An outcome as people read it.
+fn human(outcome: &AgentOutcome) -> String {
+    match outcome {
+        AgentOutcome::Agents { agents } => agents_table(agents),
+        AgentOutcome::Agent { agent } => detail(agent),
+        AgentOutcome::WouldRemove { plan } => {
+            format!(
+                "dry run: nothing changed; removing would release {}",
+                plan_line(plan)
+            )
+        }
+        AgentOutcome::Removed { plan } => format!("removed; released {}", plan_line(plan)),
+        AgentOutcome::Restarted {
+            found,
+            redelivered,
+            revocation,
+        } => format!(
+            "wake: {found:?}; environment {}{}",
+            match redelivered {
+                Some(true) => "handed over",
+                Some(false) => "not handed over",
+                None => "handed over once it is up",
+            },
+            revocation.map_or_else(String::new, |revocation| format!(
+                "; previous API key {}",
+                revocation.as_ref()
+            ))
+        ),
+    }
+}
+
+fn agents_table(agents: &[AgentSummary]) -> String {
+    table::render(
+        &[
+            "AGENT",
+            "TEAM",
+            "COMPUTER",
+            "STATUS",
+            "CREATED",
+            "FIRST_ONLINE",
+        ],
+        &agents
+            .iter()
+            .map(|agent| {
+                vec![
+                    agent.id.clone(),
+                    agent.team_id.to_string(),
+                    table::or_dash(agent.computer),
+                    format!("{:?}", agent.status),
+                    agent.created_at.to_string(),
+                    table::or_dash(agent.first_online_at),
+                ]
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn detail(detail: &AgentDetail) -> String {
+    let mut rows = vec![vec!["mailbox".to_owned(), format!("{:?}", detail.mailbox)]];
+    rows.push(vec![
+        "browser".to_owned(),
+        if detail.residential {
+            "residential"
+        } else {
+            "direct"
+        }
+        .to_owned(),
+    ]);
+    rows.push(vec![
+        "generation".to_owned(),
+        table::or_dash(detail.generation),
+    ]);
+    if let Some(computer) = &detail.computer {
+        rows.push(vec![
+            "computer status".to_owned(),
+            format!("{:?}", computer.status),
+        ]);
+        rows.push(vec!["host".to_owned(), table::or_dash(computer.host)]);
+        rows.push(vec![
+            "image".to_owned(),
+            table::or_dash(computer.image.as_deref()),
+        ]);
+        rows.push(vec![
+            "runtime".to_owned(),
+            computer
+                .runtime_version
+                .clone()
+                .unwrap_or_else(|| "the image's".to_owned()),
+        ]);
+        rows.push(vec![
+            "hibernated".to_owned(),
+            computer.hibernated.to_string(),
+        ]);
+    }
+    format!(
+        "{}\n\n{}",
+        agents_table(std::slice::from_ref(&detail.agent)),
+        table::render(&["FIELD", "VALUE"], &rows)
+    )
+}
+
+fn plan_line(plan: &RemovalPlan) -> String {
+    let mut parts = Vec::new();
+    if let Some(computer) = plan.computer {
+        parts.push(format!("computer {computer}"));
+    }
+    for (released, what) in [
+        (plan.keys, "keys"),
+        (plan.connections, "connections"),
+        (plan.mailbox, "mailbox"),
+        (plan.repository, "repository"),
+        (plan.seat, "membership and seat"),
+    ] {
+        if released {
+            parts.push(what.to_owned());
+        }
+    }
+    format!("agent {}: {}", plan.agent.id, parts.join(", "))
+}

@@ -6,8 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SuggestionDraftAllOfPreview } from './suggestionDraftAllOfPreview';
+import type { SuggestionDraftAllOfUnsent } from './suggestionDraftAllOfUnsent';
 
 export type SuggestionDraftAllOf = {
   /** The start of its plain text, as it was when attached. */
   preview?: SuggestionDraftAllOfPreview;
+  /** Whether it is still an unsent draft in the person's own inboxes, in the
+feed only: false once they deleted or sent it. Absent when it couldn't
+be read. */
+  unsent?: SuggestionDraftAllOfUnsent;
 };

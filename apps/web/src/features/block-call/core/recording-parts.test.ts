@@ -2,6 +2,7 @@ import type { CallRecordingPart } from '@service-call/client';
 import { describe, expect, it } from 'vitest';
 import {
   partAt,
+  partToDownload,
   playableParts,
   recordedSpanSeconds,
   recordingGaps,
@@ -86,6 +87,39 @@ describe('playableParts', () => {
       ],
     });
     expect(parts.map((each) => each.index)).toEqual([0]);
+  });
+
+  it('plays part 0 from the call’s own file while its row has none', () => {
+    // A server older than parts finished part 0's recorder: it wrote the
+    // file to the call's row alone.
+    const [first] = playableParts({
+      ...RESUMED,
+      recordingParts: [
+        part(0, '18:00:00', '18:10:00', { url: null }),
+        RESUMED.recordingParts[1],
+      ],
+    });
+    expect(first).toMatchObject({
+      index: 0,
+      url: 'https://files/part-0.mp4',
+      anchorMs: ms('18:00:02'),
+    });
+  });
+});
+
+describe('partToDownload', () => {
+  it('saves the part that plays, numbered as its tab is', () => {
+    expect(partToDownload(RESUMED, 1)).toMatchObject({
+      number: 2,
+      part: { index: 1, url: 'https://files/part-1.mp4' },
+    });
+    expect(partToDownload(RESUMED, 9)?.number).toBe(3);
+  });
+
+  it('saves the whole recording of a call never stopped', () => {
+    expect(
+      partToDownload({ ...RESUMED, recordingParts: [] }, 0)
+    ).toBeUndefined();
   });
 });
 

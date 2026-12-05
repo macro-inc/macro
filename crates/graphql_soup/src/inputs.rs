@@ -1,4 +1,5 @@
 use async_graphql::ID;
+use chrono_tz::Tz;
 use graphql_common::{GraphqlPropertyEntityType, parse_id};
 use graphql_soup_filter_input::{
     GraphqlEmailView, GraphqlEntityFilterAst, GraphqlSimpleSortMethod,
@@ -48,6 +49,12 @@ pub struct SoupInitialInput {
     sort_direction: Option<GraphqlSortDirection>,
     /// Where the page reads its channels. Defaults to REPLICA.
     channel_reads: Option<SoupChannelReads>,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant.
+    time_zone: Option<String>,
 }
 
 /// Input for continuing a Soup query.
@@ -67,6 +74,13 @@ pub struct SoupContinuationInput {
     /// Where the page reads its channels. Defaults to REPLICA. The cursor
     /// does not carry it, so re-send whatever the initial query used.
     channel_reads: Option<SoupChannelReads>,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant. The cursor does not
+    /// carry it, so re-send whatever the initial query used.
+    time_zone: Option<String>,
 }
 
 /// Where a Soup page reads its channels.
@@ -137,6 +151,12 @@ pub struct GroupedSoupInitialInput {
     sort_direction: Option<GraphqlSortDirection>,
     /// AST-shaped filters applied to each Soup entity type.
     filters: Option<GraphqlEntityFilterAst>,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant.
+    time_zone: Option<String>,
 }
 
 /// Input for continuing a single grouped Soup bin.
@@ -148,6 +168,13 @@ pub struct GroupedSoupContinuationInput {
     group_key: String,
     /// Opaque cursor returned for the bin by a previous grouped query.
     cursor: String,
+    /// IANA time zone the viewer reads dates in, such as
+    /// `America/Los_Angeles`. A DATE property value without a time, stored
+    /// at 00:00 UTC, is that calendar day: filters, a PROPERTY sort and
+    /// date-range bins compare it as the day's midnight in this zone.
+    /// Without it, every value compares by its instant. The cursor does not
+    /// carry it, so re-send whatever the initial query used.
+    time_zone: Option<String>,
 }
 
 impl GroupedSoupInput {
@@ -181,6 +208,7 @@ impl GroupedSoupInitialInput {
             self.sort_direction,
         )?;
         let limit = self.limit.unwrap_or(20).clamp(1, 500);
+        let zone = whole_days_in(self.time_zone)?;
         Ok(GroupedSortRequest::initial(
             macro_user_id,
             limit,
@@ -191,7 +219,8 @@ impl GroupedSoupInitialInput {
                 group_key: None,
                 per_group_limit: Some(u32::from(limit)),
             },
-        ))
+        )
+        .read_whole_days_in(zone))
     }
 }
 
@@ -201,6 +230,7 @@ impl GroupedSoupContinuationInput {
         self,
         macro_user_id: MacroUserIdStr<'static>,
     ) -> async_graphql::Result<GroupedSortRequest<'static>> {
+        let zone = whole_days_in(self.time_zone)?;
         Ok(GroupedSortRequest::continue_from(
             macro_user_id,
             self.cursor,
@@ -210,7 +240,8 @@ impl GroupedSoupContinuationInput {
                 per_group_limit: None,
             },
             None,
-        )?)
+        )?
+        .read_whole_days_in(zone))
     }
 }
 
@@ -359,7 +390,8 @@ impl SoupInitialInput {
                 ));
             }
             sort_query(method, filter)?
-        };
+        }
+        .read_whole_days_in(whole_days_in(self.time_zone)?);
 
         Ok(SoupRequest {
             soup_type: soup_type(self.expand),
@@ -399,6 +431,7 @@ impl SoupContinuationInput {
             }
         };
         let limit = u16::try_from(limit).unwrap_or(500).min(500);
+        let cursor = cursor.read_whole_days_in(whole_days_in(self.time_zone)?);
 
         Ok(SoupRequest {
             soup_type: soup_type(self.expand),
@@ -410,6 +443,16 @@ impl SoupContinuationInput {
             link_ids,
         })
     }
+}
+
+/// The viewer's zone, named as the tz database names it.
+fn whole_days_in(time_zone: Option<String>) -> async_graphql::Result<Option<Tz>> {
+    time_zone
+        .map(|name| {
+            name.parse::<Tz>()
+                .map_err(|_| async_graphql::Error::new("timeZone is not an IANA time zone"))
+        })
+        .transpose()
 }
 
 /// Decode an opaque timestamp-sort Soup cursor.
@@ -584,6 +627,7 @@ fn selected_sort(
             direction: direction
                 .map(GraphqlSortDirection::into_model)
                 .unwrap_or_default(),
+            whole_days_in: None,
         });
     }
     if property.is_some() {

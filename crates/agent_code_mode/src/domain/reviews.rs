@@ -129,6 +129,15 @@ pub struct ReviewRecord {
     pub acting_user: MacroUserIdStr<'static>,
     /// Originating code execution, absent for directly presented reviews.
     pub execution_id: Option<ExecutionId>,
+    /// The session's turn that was running (starting, running or blocked)
+    /// when the review was created, read from the session, never from the
+    /// caller. The harness reads it to tell a decision on a draft the owner's
+    /// own turn asked for from one anyone else asked for. Absent on reviews
+    /// created outside a turn, and on older ones. Not part of the API.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(skip)]
+    #[schema(ignore)]
+    pub turn_id: Option<Uuid>,
     /// Durable presentation acknowledgment, separate from user decisions.
     #[serde(default)]
     #[specta(type = Option<i32>)]
@@ -248,6 +257,8 @@ pub struct ReviewSession {
     pub archived: bool,
     /// Current invocation authority, used only for agent-initiated decisions.
     pub prompter: Option<TurnPrompter>,
+    /// The turn running now (starting, running or blocked), if any.
+    pub active_turn: Option<agent_runtime_protocol::domain::action::AgentActionId>,
 }
 
 /// Existing domain actions and session control composed by the harness.
@@ -431,11 +442,18 @@ impl ReviewService {
         {
             return Err(invalid());
         }
+        let turn_id = self
+            .actions
+            .session(session)
+            .await?
+            .active_turn
+            .map(|turn| turn.as_uuid());
         let record = ReviewRecord {
             id: ReviewId(macro_uuid::generate_uuid_v7()),
             session_id: session,
             acting_user: actor.clone(),
             execution_id: input.execution_id,
+            turn_id,
             presented_at: None,
             title: input.title,
             revision: 0,
@@ -544,9 +562,13 @@ impl ReviewService {
                     );
                 }
             }
-            let event = record.decision.as_ref().map(|_| {
-                NotificationEvent::ReviewSettled(ReviewSettlement::Actions(review_outcome(&record)))
-            });
+            let event = record
+                .decision
+                .as_ref()
+                .map(|_| NotificationEvent::ReviewSettled {
+                    review: record.id.0,
+                    settlement: ReviewSettlement::Actions(review_outcome(&record)),
+                });
             match self.save(&mut record, event).await {
                 Ok(()) => {}
                 Err(CodeModeError::Conflict) => {
@@ -587,10 +609,9 @@ impl ReviewService {
                 // An approved import only started: its write settles later, and
                 // that wakes the session instead.
                 let wake = !(record.kind() == ReviewKind::Import
-                    && matches!(&event, NotificationEvent::ReviewDecided(outcome) if outcome.outcome != DecisionOutcome::Dismissed));
+                    && matches!(&event, NotificationEvent::ReviewDecided { outcome, .. } if outcome.outcome != DecisionOutcome::Dismissed));
                 PendingNotification::new(ProduceNotification {
                     session_id: record.session_id,
-                    subject_id: record.id.0.to_string(),
                     dedupe_key: Some(format!(
                         "{}:{}:{}",
                         event.kind(),
@@ -773,7 +794,10 @@ impl ReviewService {
             revision,
             items: selected.iter().map(|(_, id)| *id).collect(),
         });
-        let event = NotificationEvent::ReviewDecided(review_outcome(&record));
+        let event = NotificationEvent::ReviewDecided {
+            review: record.id.0,
+            outcome: review_outcome(&record),
+        };
         self.save(&mut record, Some(event)).await?;
         if !submit {
             // A dismissed review lets go of what it held (an import's plan),
@@ -835,10 +859,9 @@ impl ReviewService {
                     // could not start settles here.
                     let event = (Some(index) == last
                         && !(record.kind() == ReviewKind::Import && completed))
-                        .then(|| {
-                            NotificationEvent::ReviewSettled(ReviewSettlement::Actions(
-                                review_outcome(&record),
-                            ))
+                        .then(|| NotificationEvent::ReviewSettled {
+                            review: record.id.0,
+                            settlement: ReviewSettlement::Actions(review_outcome(&record)),
                         });
                     if service.save(&mut record, event).await.is_err() {
                         return;

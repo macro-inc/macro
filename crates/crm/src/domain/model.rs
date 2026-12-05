@@ -179,6 +179,9 @@ pub struct CrmContact {
     pub email: Option<String>,
     /// Display name observed for the contact, if any
     pub name: Option<String>,
+    /// The person's LinkedIn profile, stored as
+    /// `https://www.linkedin.com/in/<slug>`; `None` when nobody set one
+    pub linkedin_url: Option<String>,
     /// Whether the contact is hidden from CRM listings for the owning
     /// team. Set via [`crate::domain::service::CrmService::set_contact_hidden`]
     /// (individual hide) or cascaded from a company-level hide.
@@ -410,11 +413,20 @@ impl CrmPermissionRole {
     }
 }
 
+/// One default stage.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TeamStage {
+    /// Stable id, kept through renames and moves.
+    pub id: uuid::Uuid,
+    /// Display label.
+    pub label: String,
+}
+
 /// Team-level CRM configuration stored on `team_crm_settings`
 /// (excluding the retired `crm_enabled` flag owned by the teams crate).
 #[derive(Debug, Clone)]
 pub struct CrmTeamSettings {
-    /// Who can change the deal stage set in CRM settings.
+    /// Who can change the default stages for new pipelines.
     pub edit_stages_role: CrmPermissionRole,
     /// Who can move deals out of a closed stage.
     pub move_closed_deals_role: CrmPermissionRole,
@@ -426,6 +438,8 @@ pub struct CrmTeamSettings {
     /// System stage option id to team stage option id for seeded stages.
     /// Entries may outlive their stage; readers check membership in the set.
     pub legacy_stage_ids: BTreeMap<uuid::Uuid, uuid::Uuid>,
+    /// The stages the team's new pipelines start with; `None` = Macro's.
+    pub default_stages: Option<Vec<TeamStage>>,
     /// Team saved views — an opaque JSON array owned by the frontend.
     pub team_views: Value,
     /// Team view applied by default when a member opens the CRM view.
@@ -444,6 +458,7 @@ impl Default for CrmTeamSettings {
             delete_records_role: CrmPermissionRole::Admin,
             closed_stage_ids: None,
             legacy_stage_ids: BTreeMap::new(),
+            default_stages: None,
             team_views: Value::Array(Vec::new()),
             default_team_view_id: None,
             exclude_personal_emails: true,
@@ -461,7 +476,7 @@ pub struct CrmBlockedDomain {
 }
 
 /// Field-wise partial update of [`CrmTeamSettings`]. Outer `None` =
-/// leave the column unchanged; for the two nullable columns the inner
+/// leave the column unchanged; for the nullable columns the inner
 /// `None` clears the value. `team_views` is replaced whole (last-wins).
 #[derive(Debug, Clone, Default)]
 pub struct CrmTeamSettingsPatch {
@@ -475,6 +490,8 @@ pub struct CrmTeamSettingsPatch {
     pub closed_stage_ids: Option<Option<Vec<uuid::Uuid>>>,
     /// Replacement `legacy_stage_ids` map.
     pub legacy_stage_ids: Option<BTreeMap<uuid::Uuid, uuid::Uuid>>,
+    /// New `default_stages`; `Some(None)` goes back to Macro's.
+    pub default_stages: Option<Option<Vec<TeamStage>>>,
     /// Replacement `team_views` array.
     pub team_views: Option<Value>,
     /// New `default_team_view_id`; `Some(None)` clears it.

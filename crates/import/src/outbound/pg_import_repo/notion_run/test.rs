@@ -49,13 +49,15 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         RunLease {
             owner,
             epoch: 0,
-            review: None
+            review: None,
+            attempt: held.attempt,
         }
     );
     let others = RunLease {
         owner: other,
         epoch: 0,
         review: None,
+        attempt: held.attempt,
     };
     assert!(
         repo.take_run(&alice, other, LEASE, &job)
@@ -95,6 +97,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
                 owner: other,
                 epoch: 1,
                 review: None,
+                attempt: adopted[0].lease.attempt,
             },
         }],
         "a released run is adopted at once, with its job"
@@ -858,7 +861,7 @@ async fn audit_a_recreated_generation_drops_old_task_notices_and_folder_reports(
     .await
     .unwrap();
     assert!(
-        repo.renew_deleted_copy(&owner, row.id, &target, None, || async { Ok(true) })
+        repo.renew_deleted_copy(&owner, row.id, &target, None, None, || async { Ok(true) })
             .await
             .unwrap()
     );

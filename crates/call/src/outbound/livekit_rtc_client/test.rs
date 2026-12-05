@@ -336,3 +336,15 @@ fn a_resumed_room_says_it_records_again_and_whether_to_ask_consent() {
         serde_json::json!({ "recordingStopped": false, "consentRequired": false })
     );
 }
+
+#[test]
+fn a_stopped_room_says_whether_a_failed_resume_stopped_it() {
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_stopped_room_metadata(false)).unwrap(),
+        serde_json::json!({ "recordingStopped": true, "resumeFailed": false })
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_stopped_room_metadata(true)).unwrap(),
+        serde_json::json!({ "recordingStopped": true, "resumeFailed": true })
+    );
+}

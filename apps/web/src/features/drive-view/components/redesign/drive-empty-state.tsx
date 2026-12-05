@@ -56,25 +56,6 @@ export function DriveContentSkeleton(props: {
             </For>
           </div>
         </Match>
-        <Match when={props.mode === 'columns'}>
-          <div class="flex h-full gap-0">
-            <For each={[1, 2, 3]}>
-              {() => (
-                <div class="flex w-64 shrink-0 flex-col gap-2 border-r border-edge-muted p-3">
-                  <div class="skeleton-shimmer mb-2 h-3.5 w-28 rounded-full bg-skeleton" />
-                  <For each={[1, 2, 3, 4, 5, 6]}>
-                    {() => (
-                      <div class="flex items-center gap-2 py-1">
-                        <div class="skeleton-shimmer size-4 rounded bg-skeleton" />
-                        <div class="skeleton-shimmer h-2.5 w-36 rounded-full bg-skeleton" />
-                      </div>
-                    )}
-                  </For>
-                </div>
-              )}
-            </For>
-          </div>
-        </Match>
       </Switch>
     </ListSkeleton.Root>
   );

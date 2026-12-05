@@ -278,6 +278,116 @@ async fn one_occurrence_of_a_series_is_changed_deleted_and_the_series_cut_short(
     assert_eq!(emulator.events(ADA, "primary").unwrap().len(), 1);
 }
 
+/// Google lists an instance by where it is now, so a lookup around the
+/// original start misses one moved further than a day.
+#[tokio::test]
+async fn an_occurrence_moved_days_away_is_still_changed_and_deleted() {
+    let emulator = emulator_with(vec![SeedMailbox::new(ADA)]).await;
+    let client = calendar_client(&emulator);
+    let token = emulator.access_token(ADA).unwrap();
+    let target = target(ADA);
+    client
+        .create_event(
+            &token,
+            &target,
+            &CalendarEventDraft {
+                recurrence_lines: vec!["RRULE:FREQ=WEEKLY;COUNT=4".to_string()],
+                ..draft(
+                    "Weekly review",
+                    timed("2026-11-06T18:00:00Z", "2026-11-06T19:00:00Z"),
+                )
+            },
+        )
+        .await
+        .unwrap();
+    let series_id = emulator.events(ADA, "primary").unwrap()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let friday = "2026-11-13T18:00:00+00:00";
+
+    let moved = client
+        .update_event_instance(
+            &token,
+            &target,
+            &series_id,
+            friday,
+            &CalendarEventPatch {
+                time: Some(timed("2026-11-16T14:00:00Z", "2026-11-16T16:00:00Z")),
+                ..CalendarEventPatch::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(moved, ProviderInstanceUpdateOutcome::Applied(_)));
+
+    let renamed = client
+        .update_event_instance(
+            &token,
+            &target,
+            &series_id,
+            friday,
+            &CalendarEventPatch {
+                title: Some("Weekly review (Monday)".to_string()),
+                ..CalendarEventPatch::default()
+            },
+        )
+        .await
+        .unwrap();
+    let ProviderInstanceUpdateOutcome::Applied(renamed) = renamed else {
+        panic!("the moved occurrence was taken for a removed one");
+    };
+    let exception = renamed
+        .overrides
+        .iter()
+        .find(|exception| exception.recurrence_id == friday)
+        .expect("the moved occurrence keeps its original start as its key");
+    assert_eq!(exception.title.as_deref(), Some("Weekly review (Monday)"));
+    assert_eq!(
+        exception.time,
+        timed("2026-11-16T14:00:00Z", "2026-11-16T16:00:00Z")
+    );
+
+    let deleted = client
+        .delete_event_instance(&token, &target, &series_id, friday)
+        .await
+        .unwrap();
+    let ProviderSeriesMutationOutcome::Applied(deleted) = deleted else {
+        panic!("the series did not survive losing an occurrence");
+    };
+    assert_eq!(
+        occurrence_keys(&deleted),
+        vec![
+            "2026-11-06T18:00:00+00:00",
+            "2026-11-20T18:00:00+00:00",
+            "2026-11-27T18:00:00+00:00",
+        ]
+    );
+    assert_eq!(
+        stored(&emulator, ADA, &format!("{series_id}_20261113T180000Z"))["status"],
+        "cancelled"
+    );
+
+    // Deleted, it is gone: a removed occurrence is still refused.
+    let absent = client
+        .update_event_instance(
+            &token,
+            &target,
+            &series_id,
+            friday,
+            &CalendarEventPatch {
+                title: Some("Weekly review (again)".to_string()),
+                ..CalendarEventPatch::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        absent,
+        ProviderInstanceUpdateOutcome::OccurrenceGone(_)
+    ));
+}
+
 #[tokio::test]
 async fn a_snapshot_is_imported_once_under_the_meeting_uid() {
     let emulator = emulator_with(vec![SeedMailbox::new(ADA)]).await;
