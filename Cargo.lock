@@ -7653,6 +7653,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "js-sys",
+ "loro",
  "pptx_engine",
  "serde",
  "serde_json",
