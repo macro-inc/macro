@@ -21,14 +21,16 @@ use tokio::time::Instant;
 
 /// Per-user PostHog flag that turns MCP Events on.
 pub const MCP_EVENTS_FLAG: &str = "enable-mcp-events";
+/// Per-user PostHog flag that also turns on ChatGPT's profile.
+pub const MCP_EVENTS_CHATGPT_FLAG: &str = "enable-mcp-events-chatgpt";
 
 /// How long one user's answer is used. Turning a user off stops their
 /// deliveries within this.
 pub const DECISION_LIFETIME: Duration = Duration::from_secs(30);
 
-/// [`McpEventsRollout`] from each user's PostHog flags. A missing flag is
-/// off, unless [`Self::with_on_without_flag`] says otherwise. Clones share
-/// the remembered answers.
+/// [`McpEventsRollout`] from each user's PostHog flags, both read in one
+/// load. A missing flag is off, unless [`Self::with_on_without_flag`] says
+/// otherwise. Clones share the remembered answers.
 pub struct FlaggedMcpEvents<F> {
     flags: Arc<F>,
     on_without_flag: bool,
@@ -126,6 +128,7 @@ impl<F: FeatureFlags + 'static> McpEventsRollout for FlaggedMcpEvents<F> {
             feature_flag.key = MCP_EVENTS_FLAG,
             cache_hit = tracing::field::Empty,
             enabled = tracing::field::Empty,
+            chatgpt_enabled = tracing::field::Empty,
         )
     )]
     async fn access_for(
@@ -141,6 +144,7 @@ impl<F: FeatureFlags + 'static> McpEventsRollout for FlaggedMcpEvents<F> {
             .await;
         if let Ok(access) = answer {
             span.record("enabled", access.events);
+            span.record("chatgpt_enabled", access.chatgpt);
         }
         answer
     }
@@ -153,12 +157,16 @@ async fn load<F: FeatureFlags>(
     user_id: &MacroUserIdStr<'_>,
 ) -> Result<McpEventsAccess, McpRolloutUnavailable> {
     match flags.load(user_id).await {
-        Ok(snapshot) => Ok(McpEventsAccess {
-            events: match snapshot.get(MCP_EVENTS_FLAG) {
-                Some(_) => snapshot.is_enabled(MCP_EVENTS_FLAG),
+        Ok(snapshot) => {
+            let flag = |key| match snapshot.get(key) {
+                Some(_) => snapshot.is_enabled(key),
                 None => on_without_flag,
-            },
-        }),
+            };
+            Ok(McpEventsAccess {
+                events: flag(MCP_EVENTS_FLAG),
+                chatgpt: flag(MCP_EVENTS_CHATGPT_FLAG),
+            })
+        }
         Err(error) if on_without_flag => {
             tracing::debug!(error = %error, "feature flags unavailable; mcp events on without their flag");
             Ok(McpEventsAccess::ON)

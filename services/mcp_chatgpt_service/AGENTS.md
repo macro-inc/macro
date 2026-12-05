@@ -27,6 +27,12 @@ is the MCP broker (`services/mcp_auth_proxy_service`).
 - Each deploy first checks the env has the secrets in
   `scripts/check-deploy-secrets.mjs`; a missing one fails the job and leaves
   the live version serving.
+- MCP Events (`events/list`, `events/subscribe`, `events/unsubscribe`; the
+  `events` capability) forwards each request with the bearer to the public MCP
+  server's `/mcp` under `com.macro/chatgpt/events/*`, which keeps the
+  subscription; person tokens in `arguments` are revealed first. A result must
+  name `_meta["com.macro/eventsProfile"]` (removed) or is refused; a 401 there
+  becomes this server's own 401. Span `mcp_chatgpt.events`.
 - The SDK is imported by relative path from `packages/sdk/src`; SDK changes
   reach this Worker on its next deploy.
 

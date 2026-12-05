@@ -37,5 +37,6 @@ webhook lifecycle event types and the live SSE stream live in
   table; never match by scanning subscription rows. They offer only
   `MCP_EVENT_NAMES` (stable catalog events), each with its sentence in
   `src/domain/mcp/catalog.rs` (a test fails without one). `enable-mcp-events` gates
-  subscribing and every delivery (README's "Rollout"); a new MCP Events path
+  subscribing and every delivery, plus `enable-mcp-events-chatgpt` under
+  ChatGPT's profile (README's "Rollout"); a new MCP Events path
   asks `McpEventsRollout` too, and treats unreadable as off.

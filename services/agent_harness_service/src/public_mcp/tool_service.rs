@@ -23,6 +23,7 @@ use rmcp::{
 };
 use std::{borrow::Cow, sync::Arc, time::Instant};
 use tracing::Instrument as _;
+use webhook::domain::mcp::models::McpDeliveryProfile;
 
 /// The newest MCP protocol revision this server answers. Raising it opts the
 /// server into that revision's lifecycle (2026-07-28 replaced `initialize` with
@@ -129,21 +130,52 @@ impl<Context> AuthenticatedToolService<Context> {
         self
     }
 
-    /// Offer MCP Events to every client but ChatGPT, for users it is on for.
+    /// Offer MCP Events to every client but ChatGPT's direct connection, for
+    /// users it is on for.
     pub fn with_events(mut self, events: Arc<McpEvents>) -> Self {
         self.events = Some(events);
         self
     }
 
-    /// Events for this request: none for ChatGPT, which is not offered them,
-    /// nor for a user MCP Events is off for, or whose rollout can't be read.
+    /// Events for this request: none for a client that may be ChatGPT
+    /// connecting directly, which cannot follow MCP's, nor for a user MCP
+    /// Events is off for, or whose rollout can't be read.
     async fn events_for(&self, extensions: &rmcp::model::Extensions) -> Option<&Arc<McpEvents>> {
-        let events = self.events.as_ref()?;
         if caller(extensions).is_ok_and(|caller| may_be_chatgpt(&caller)) {
             return None;
         }
+        self.events_allowing(McpDeliveryProfile::Mcp, extensions)
+            .await
+    }
+
+    /// The events, for a user whose rollout allows `profile`: MCP Events on,
+    /// and for ChatGPT's profile `enable-mcp-events-chatgpt` too.
+    async fn events_allowing(
+        &self,
+        profile: McpDeliveryProfile,
+        extensions: &rmcp::model::Extensions,
+    ) -> Option<&Arc<McpEvents>> {
+        let events = self.events.as_ref()?;
         let user = Self::authenticated_user_id(extensions).ok()?;
-        events.access_for(&user).await.events.then_some(events)
+        events
+            .access_for(&user)
+            .await
+            .allows(profile)
+            .then_some(events)
+    }
+
+    /// Events for a request under `profile`: the ChatGPT MCP Worker calls
+    /// under ChatGPT's, and gets them whatever credential ChatGPT's token
+    /// became, where the user's rollout allows ChatGPT's profile.
+    async fn events_under(
+        &self,
+        profile: McpDeliveryProfile,
+        extensions: &rmcp::model::Extensions,
+    ) -> Option<&Arc<McpEvents>> {
+        match profile {
+            McpDeliveryProfile::Chatgpt => self.events_allowing(profile, extensions).await,
+            McpDeliveryProfile::Mcp => self.events_for(extensions).await,
+        }
     }
 
     fn tool_definitions(&self) -> Vec<Tool> {
@@ -256,6 +288,7 @@ fn events_span(extensions: &rmcp::model::Extensions) -> tracing::Span {
     tracing::info_span!(
         "public_mcp.events",
         mcp.events.method = tracing::field::Empty,
+        mcp.events.profile = tracing::field::Empty,
         mcp.event.name = tracing::field::Empty,
         mcp.events.sources = tracing::field::Empty,
         mcp.caller = caller_kind,
@@ -473,8 +506,9 @@ where
         context: rmcp::service::RequestContext<rmcp::RoleServer>,
     ) -> Result<CustomResult, rmcp::ErrorData> {
         let CustomRequest { method, params, .. } = request;
-        let events = if method.starts_with(events::METHOD_PREFIX) {
-            self.events_for(&context.extensions).await
+        let (profile, events_method) = events::split_profile(&method);
+        let events = if events_method.starts_with(events::METHOD_PREFIX) {
+            self.events_under(profile, &context.extensions).await
         } else {
             None
         };

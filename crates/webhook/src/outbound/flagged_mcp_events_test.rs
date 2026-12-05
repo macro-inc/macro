@@ -34,10 +34,26 @@ fn with(flag: bool) -> FlagSnapshot {
     FlagSnapshot::new([(MCP_EVENTS_FLAG.to_owned(), FlagValue::Boolean(flag))])
 }
 
+fn with_both(events: bool, chatgpt: bool) -> FlagSnapshot {
+    FlagSnapshot::new([
+        (MCP_EVENTS_FLAG.to_owned(), FlagValue::Boolean(events)),
+        (
+            MCP_EVENTS_CHATGPT_FLAG.to_owned(),
+            FlagValue::Boolean(chatgpt),
+        ),
+    ])
+}
+
+/// MCP Events on, ChatGPT's profile off.
+const MCP_ONLY: McpEventsAccess = McpEventsAccess {
+    events: true,
+    chatgpt: false,
+};
+
 #[tokio::test]
 async fn the_flag_turns_mcp_events_on_and_off() {
     let on = FlaggedMcpEvents::new(CountingFlags::new(Ok(with(true))));
-    assert_eq!(on.access_for(&user()).await, Ok(McpEventsAccess::ON));
+    assert_eq!(on.access_for(&user()).await, Ok(MCP_ONLY));
     let off = FlaggedMcpEvents::new(CountingFlags::new(Ok(with(false))));
     assert_eq!(off.access_for(&user()).await, Ok(McpEventsAccess::OFF));
     let missing = FlaggedMcpEvents::new(CountingFlags::new(Ok(FlagSnapshot::default())));
@@ -89,6 +105,28 @@ async fn a_local_stack_is_on_without_the_flag_but_follows_it_when_set() {
         unreadable.access_for(&user()).await,
         Ok(McpEventsAccess::ON)
     );
-    let off = FlaggedMcpEvents::new(CountingFlags::new(Ok(with(false)))).with_on_without_flag(true);
+    let off = FlaggedMcpEvents::new(CountingFlags::new(Ok(with_both(false, false))))
+        .with_on_without_flag(true);
     assert_eq!(off.access_for(&user()).await, Ok(McpEventsAccess::OFF));
+}
+
+#[tokio::test]
+async fn chatgpts_profile_needs_its_own_flag_and_mcp_events() {
+    use crate::domain::mcp::models::McpDeliveryProfile::{Chatgpt, Mcp};
+    for (events, chatgpt, mcp_allowed, chatgpt_allowed) in [
+        (true, true, true, true),
+        (true, false, true, false),
+        (false, true, false, false),
+        (false, false, false, false),
+    ] {
+        let rollout = FlaggedMcpEvents::new(CountingFlags::new(Ok(with_both(events, chatgpt))));
+        let access = rollout.access_for(&user()).await.expect("answer");
+        assert_eq!(access, McpEventsAccess { events, chatgpt });
+        assert_eq!(access.allows(Mcp), mcp_allowed, "{events} {chatgpt}");
+        assert_eq!(
+            access.allows(Chatgpt),
+            chatgpt_allowed,
+            "{events} {chatgpt}"
+        );
+    }
 }
