@@ -244,6 +244,22 @@ pub enum InitialOffset {
     Latest,
 }
 
+/// A partition an ungrouped consumer was assigned from a point in time
+/// ([`KafkaEventConsumer::assign_topics_since`]) that has records to catch
+/// up on: those from `start` to before `end`, all published before the
+/// assignment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatchUp {
+    /// The partition's topic.
+    pub topic: String,
+    /// The partition.
+    pub partition: i32,
+    /// The first record published at or after the requested time.
+    pub start: i64,
+    /// The partition's end offset at assignment: the first record after it.
+    pub end: i64,
+}
+
 /// Shared Kafka consumer with environment-aware transport and type-safe group behavior.
 ///
 /// Consumers parameterized by a [`GroupName`] may subscribe and commit offsets.
@@ -427,6 +443,35 @@ where
     Ok(assignment)
 }
 
+/// The partitions whose start offset is before their end offset.
+fn catch_up(starts: &TopicPartitionList, ends: &TopicPartitionList) -> KafkaResult<Vec<CatchUp>> {
+    let mut catch_up = Vec::new();
+    for start in starts.elements() {
+        start.error()?;
+        // No record at or after the time: the partition starts at its end.
+        let Offset::Offset(first) = start.offset() else {
+            continue;
+        };
+        let end = ends
+            .find_partition(start.topic(), start.partition())
+            .ok_or_else(|| {
+                KafkaError::OffsetFetch(rdkafka::types::RDKafkaErrorCode::UnknownTopicOrPartition)
+            })?;
+        end.error()?;
+        if let Offset::Offset(end) = end.offset()
+            && first < end
+        {
+            catch_up.push(CatchUp {
+                topic: start.topic().to_owned(),
+                partition: start.partition(),
+                start: first,
+                end,
+            });
+        }
+    }
+    Ok(catch_up)
+}
+
 impl KafkaEventProducer {
     /// Creates a producer, selecting plaintext or MSK IAM transport from the runtime environment.
     ///
@@ -580,6 +625,35 @@ impl KafkaEventConsumer<Ungrouped> {
         let mut config = ungrouped_config(brokers);
         config.set("statistics.interval.ms", "10000");
         create_consumer_from_env(config, Some(observer))
+    }
+
+    /// Manually assigns every current partition of `topics` at its first
+    /// record published at or after `since_ms` (Unix milliseconds), or at its
+    /// end when it has none, and returns the partitions with records to catch
+    /// up on before the end offsets at assignment.
+    ///
+    /// Like [`Self::assign_topics`] it joins no group and persists nothing.
+    pub fn assign_topics_since(
+        &self,
+        topics: &[&str],
+        since_ms: i64,
+        metadata_timeout: Duration,
+    ) -> KafkaResult<Vec<CatchUp>> {
+        either::for_both!(&self.consumer.0, consumer => {
+            prime_oauth_token(consumer);
+            let at_time =
+                build_assignment(consumer, topics, Offset::Offset(since_ms), metadata_timeout)?;
+            // A timestamp of -1 (`Offset::End`) asks for each end offset.
+            let mut at_end = TopicPartitionList::new();
+            for element in at_time.elements() {
+                at_end.add_partition_offset(element.topic(), element.partition(), Offset::End)?;
+            }
+            let starts = consumer.offsets_for_times(at_time, metadata_timeout)?;
+            let ends = consumer.offsets_for_times(at_end, metadata_timeout)?;
+            let catch_up = catch_up(&starts, &ends)?;
+            consumer.assign(&starts)?;
+            Ok(catch_up)
+        })
     }
 
     /// Manually assigns every current partition of `topics` at `initial_offset`.

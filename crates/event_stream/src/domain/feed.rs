@@ -9,6 +9,12 @@
 //!
 //! Each kept event gets a sequence number in consumption order, which is how
 //! a stream's replay and its live deliveries meet without a gap or a repeat.
+//!
+//! A freshly started process fills its feed first: its consumer starts
+//! [`FEED_RETENTION`] back and keeps what was published before it started
+//! without delivering it live, so a client reconnecting to it after a deploy
+//! still replays its last two minutes. Resuming streams wait for the fill, at
+//! most [`FILL_WAIT`].
 
 #[cfg(test)]
 mod test;
@@ -16,8 +22,10 @@ mod test;
 use crate::domain::models::{NormalizedEvent, PublicStreamEvent};
 use event_access::{Audience, Stage};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 /// How long the feed keeps an event: covers a reconnect's backoff, and the
@@ -32,6 +40,10 @@ pub const FEED_CAPACITY: usize = 4_096;
 /// minted that close before it may be consumed after it, since a process
 /// reads the partitions in its own order.
 pub const RESUME_LOOKBACK: Duration = Duration::from_secs(5);
+
+/// Longest a resuming stream waits for a freshly started process to fill
+/// its feed before it replays what is there.
+pub const FILL_WAIT: Duration = Duration::from_secs(10);
 
 /// An event's position in this process' feed: consumption order.
 pub type FeedSeq = u64;
@@ -79,6 +91,11 @@ pub struct StreamFeed {
     inner: Mutex<FeedInner>,
     capacity: usize,
     retention: Duration,
+    /// Whether the feed holds what was published in the retention before the
+    /// process started (or gave up filling it).
+    filled: watch::Sender<bool>,
+    /// Whether a consumer has taken on filling it.
+    fill_claimed: AtomicBool,
 }
 
 struct FeedInner {
@@ -93,8 +110,18 @@ impl Default for StreamFeed {
 }
 
 impl StreamFeed {
-    /// A feed keeping at most `capacity` events for at most `retention`.
+    /// A feed keeping at most `capacity` events for at most `retention`,
+    /// with nothing to fill.
     pub fn new(capacity: usize, retention: Duration) -> Self {
+        let feed = Self::unfilled(capacity, retention);
+        feed.filled();
+        feed
+    }
+
+    /// A feed a consumer fills before resuming streams replay from it: it
+    /// claims the fill ([`Self::claim_fill`]) and says when it is done
+    /// ([`Self::filled`]).
+    pub fn unfilled(capacity: usize, retention: Duration) -> Self {
         Self {
             inner: Mutex::new(FeedInner {
                 last_seq: 0,
@@ -102,7 +129,29 @@ impl StreamFeed {
             }),
             capacity,
             retention,
+            filled: watch::Sender::new(false),
+            fill_claimed: AtomicBool::new(false),
         }
+    }
+
+    /// Whether the caller should fill the feed: `true` once, while it is not
+    /// filled. A consumer restarted after that starts from now.
+    pub fn claim_fill(&self) -> bool {
+        !*self.filled.borrow() && !self.fill_claimed.swap(true, Ordering::AcqRel)
+    }
+
+    /// The feed is filled, or its filler stopped: resuming streams replay.
+    pub fn filled(&self) {
+        self.filled.send_replace(true);
+    }
+
+    /// Wait until the feed is filled, at most `timeout`. Returns whether it
+    /// is.
+    pub async fn wait_filled(&self, timeout: Duration) -> bool {
+        let mut filled = self.filled.subscribe();
+        tokio::time::timeout(timeout, filled.wait_for(|filled| *filled))
+            .await
+            .is_ok_and(|filled| filled.is_ok())
     }
 
     fn lock(&self) -> MutexGuard<'_, FeedInner> {

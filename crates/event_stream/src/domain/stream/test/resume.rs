@@ -210,3 +210,63 @@ async fn an_old_id_replays_only_the_requested_window() {
 
     assert_eq!(ids(&mut stream).await, in_window);
 }
+
+/// A freshly started process fills its feed with what was published in the
+/// two minutes before it started, delivering none of it live: a client that
+/// reconnects to it after a deploy replays its gap once the fill is done,
+/// and a live-only stream sees only what was published after it started.
+#[tokio::test(start_paused = true)]
+async fn a_stream_resuming_on_a_fresh_process_replays_once_its_feed_is_filled() {
+    let harness = Harness::filling();
+    let reader = user("reader@example.com");
+    harness
+        .access
+        .grant(EntityType::Document, DOC, reader.as_ref());
+    let t0 = now_ms();
+    let seen = minted(t0 - 30_000);
+    let missed = minted(t0 - 20_000);
+    let mut resuming = resume(&harness, &reader, &seen.event_id).await;
+    let mut live_only = harness
+        .open(
+            person(&reader),
+            WebhookScope::User,
+            filter(&["document.updated"]),
+            None,
+        )
+        .await
+        .unwrap();
+
+    harness.backfill(record(seen.clone())).await;
+    // Published after the process started, read while it still fills.
+    let new = minted(t0 + 1_000);
+    harness.publish(record(new.clone())).await;
+    harness.backfill(record(missed.clone())).await;
+    harness.feed.filled();
+
+    assert_eq!(
+        ids(&mut resuming).await,
+        vec![new.event_id.clone(), missed.event_id]
+    );
+    assert_eq!(ids(&mut live_only).await, vec![new.event_id]);
+}
+
+/// A fill that never finishes holds a resuming stream back at most
+/// `FILL_WAIT`; then it replays what the feed holds.
+#[tokio::test(start_paused = true)]
+async fn a_resuming_stream_stops_waiting_for_a_fill_that_never_finishes() {
+    let harness = Harness::filling();
+    let reader = user("reader@example.com");
+    harness
+        .access
+        .grant(EntityType::Document, DOC, reader.as_ref());
+    let t0 = now_ms();
+    let seen = minted(t0 - 30_000);
+    let after = minted(t0 - 20_000);
+    harness.backfill(record(after.clone())).await;
+
+    let mut stream = resume(&harness, &reader, &seen.event_id).await;
+    assert_eq!(stream.next_now().await.map(|_| ()), None, "still waiting");
+    tokio::time::sleep(crate::domain::feed::FILL_WAIT).await;
+
+    assert_eq!(ids(&mut stream).await, vec![after.event_id]);
+}

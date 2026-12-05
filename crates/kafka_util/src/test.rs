@@ -384,3 +384,82 @@ fn a_record_hands_on_its_producers_trace_context_and_drops_a_malformed_one() {
     let _attached = ambient.attach();
     assert!(record_trace_context(&record(traceparent("not-a-trace"))).is_none());
 }
+
+#[test]
+fn catch_up_lists_the_partitions_with_records_before_their_end() {
+    let mut starts = TopicPartitionList::new();
+    let mut ends = TopicPartitionList::new();
+    for (partition, start, end) in [
+        (0, Offset::Offset(3), Offset::Offset(7)),
+        // Nothing published since the time: it starts at its end.
+        (1, Offset::End, Offset::Offset(5)),
+        (2, Offset::Offset(4), Offset::Offset(4)),
+    ] {
+        starts
+            .add_partition_offset("since-test", partition, start)
+            .expect("start");
+        ends.add_partition_offset("since-test", partition, end)
+            .expect("end");
+    }
+
+    assert_eq!(
+        catch_up(&starts, &ends).expect("catch up"),
+        vec![CatchUp {
+            topic: "since-test".to_owned(),
+            partition: 0,
+            start: 3,
+            end: 7,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn assigning_since_a_time_reads_on_from_where_the_broker_says() {
+    use rdkafka::producer::FutureProducer;
+
+    let cluster = MockCluster::new(1).expect("mock broker");
+    cluster.create_topic("since-test", 2, 1).expect("topic");
+    let producer: FutureProducer = ClientConfig::new()
+        .set("bootstrap.servers", cluster.bootstrap_servers())
+        .create()
+        .expect("producer");
+    let publish = |payload: &'static str| {
+        producer.send(
+            FutureRecord::to("since-test")
+                .partition(0)
+                .key("key")
+                .payload(payload),
+            Duration::from_secs(5),
+        )
+    };
+    publish("before").await.expect("publish");
+    let consumer = KafkaEventConsumer::<Ungrouped> {
+        consumer: ConsumerTransport(Either::Left(
+            ungrouped_config(&cluster.bootstrap_servers())
+                .create_with_context(StatisticsContext {
+                    inner: DefaultConsumerContext,
+                    observer: None,
+                    offset_resets: statistics::offset_resets_counter(),
+                })
+                .expect("consumer"),
+        )),
+        marker: PhantomData,
+    };
+
+    // The mock broker has no lookup by time and answers "nothing since" for
+    // every partition, so both start at their end with nothing to catch up.
+    let catch_up = consumer
+        .assign_topics_since(&["since-test"], 0, Duration::from_secs(5))
+        .expect("assignment");
+    assert!(catch_up.is_empty(), "{catch_up:?}");
+    let assignment = either::for_both!(&consumer.consumer.0, inner => inner.assignment())
+        .expect("assignment");
+    assert_eq!(assignment.count(), 2, "every partition is assigned");
+
+    publish("after").await.expect("publish");
+    let message = tokio::time::timeout(Duration::from_secs(10), consumer.recv())
+        .await
+        .expect("receive deadline")
+        .expect("message");
+    assert_eq!(message.payload(), Some(b"after".as_slice()));
+}

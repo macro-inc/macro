@@ -1,14 +1,15 @@
 # Event streams
 
 Public event streams: every `document_storage_service` process consumes the
-public Kafka topics with its own ungrouped consumer from `Latest`, keeps the
-last 2 minutes in memory for streams that resume, and fans events out to its
-SSE streams ([architecture](../architecture/event-streams.md)). Monitors:
+public Kafka topics with its own ungrouped consumer, keeps the last 2
+minutes in memory for streams that resume (a fresh process first fills them
+from the 2 minutes before it started), and fans events out to its SSE
+streams ([architecture](../architecture/event-streams.md)). Monitors:
 `infra/stacks/monitoring/monitors/event-streams.ts`. None pages.
 
-Live streams are best effort: events published while a process was not
-consuming (a deploy, a consumer restart) are missed there, and replay is at
-most 2 minutes. Webhooks are the durable delivery.
+Live streams are best effort: replay is at most 2 minutes, and events
+published while a running process' consumer was restarting are missed
+there. Webhooks are the durable delivery.
 
 ## Fan-out lag
 
@@ -30,3 +31,10 @@ consumer is not progressing by its librdkafka statistics (look for "live
 event stream consumer stopped progressing" and "live event stream consumer
 stopped" logs). A consumer that stops is restarted after a second, from
 `Latest`.
+
+## Slow resume after a deploy
+
+A fresh process fills its feed before resuming streams replay ("live event
+stream consumer filled the feed", with `elapsed_ms`); they wait at most
+10 s. "gave up filling the feed" means a partition never reached its end
+offset in that time: streams replayed what was there.

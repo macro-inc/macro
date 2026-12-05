@@ -11,7 +11,8 @@
 //! not, can ask to `resume=true` with a `Last-Event-ID` (the agent runtimes
 //! and the SDK do): it replays the kept events minted from
 //! [`RESUME_LOOKBACK`] before that id on, except that event itself, at most
-//! the last [`FEED_RETENTION`], before going live. It is never refused: an id
+//! the last [`FEED_RETENTION`], before going live (on a freshly started
+//! process, once its feed is filled). It is never refused: an id
 //! this service cannot read opens the stream live, and an older one replays
 //! what is kept. Such a stream closes as lagged when it falls behind, so its
 //! client resumes and replays what it missed. Longer catch-up is what
@@ -29,7 +30,7 @@ mod test;
 
 use crate::domain::access::{AudienceResolver, Candidate};
 use crate::domain::feed::{
-    FEED_RETENTION, FeedEntry, FeedSeq, RESUME_LOOKBACK, StreamFeed, uuid_v7_ms,
+    FEED_RETENTION, FILL_WAIT, FeedEntry, FeedSeq, RESUME_LOOKBACK, StreamFeed, uuid_v7_ms,
 };
 use crate::domain::filters::{
     self, FilterSubject, MAX_STREAM_FILTERS, MAX_WEBHOOK_FILTERS, WebhookFilters, WildcardSupport,
@@ -476,12 +477,25 @@ where
     }
 
     /// Replay the feed's events from `from`, resolving access at replay
-    /// time.
+    /// time, once a freshly started process has filled its feed.
     async fn replay(
         &mut self,
         from: ReplayFrom,
         closed: &mut oneshot::Receiver<CloseReason>,
     ) -> Result<(), Stop> {
+        // Live events consumed meanwhile wait in the stream's buffer and are
+        // skipped after the replay, which covers them.
+        tokio::select! {
+            biased;
+            reason = &mut *closed => {
+                return Err(Stop::Closed(reason.unwrap_or(CloseReason::Shutdown)));
+            }
+            filled = self.service.feed.wait_filled(FILL_WAIT) => {
+                if !filled {
+                    tracing::warn!(stream.id = self.id, "the feed is still filling; replaying what it holds");
+                }
+            }
+        }
         let replay = self
             .service
             .feed

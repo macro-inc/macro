@@ -427,11 +427,25 @@ pub struct Harness {
 
 impl Default for Harness {
     fn default() -> Self {
+        Self::with_feed(StreamFeed::default())
+    }
+}
+
+impl Harness {
+    /// A freshly started process whose consumer has yet to fill its feed.
+    pub fn filling() -> Self {
+        Self::with_feed(StreamFeed::unfilled(
+            crate::domain::feed::FEED_CAPACITY,
+            crate::domain::feed::FEED_RETENTION,
+        ))
+    }
+
+    fn with_feed(feed: StreamFeed) -> Self {
         let access = FakeAccess::default();
         let teams = FakeTeams::default();
         let contacts = FakeContacts::default();
         let github = FakeGithub::default();
-        let feed = Arc::new(StreamFeed::default());
+        let feed = Arc::new(feed);
         let preview = FakePreview::default();
         let limiter = FakeLimiter::default();
         let team_agents = FakeTeamAgents::default();
@@ -556,6 +570,21 @@ impl Harness {
         record: StreamRecord,
         trace: Option<opentelemetry::Context>,
     ) -> String {
+        self.consume(record, trace, false).await
+    }
+
+    /// Consume a record published before the process started, as the
+    /// consumer does while it fills the feed.
+    pub async fn backfill(&self, record: StreamRecord) -> String {
+        self.consume(record, None, true).await
+    }
+
+    async fn consume(
+        &self,
+        record: StreamRecord,
+        trace: Option<opentelemetry::Context>,
+        backfill: bool,
+    ) -> String {
         let id = record
             .event
             .as_ref()
@@ -566,6 +595,7 @@ impl Harness {
                 record,
                 trace,
                 published_ms: None,
+                backfill,
             })
             .await;
         id

@@ -28,7 +28,8 @@ ship `Preview`. Access-changing events return an `Invalidation`
 
 - The stream is a contract macrod, teammates and the SDK rely on: SSE ids are
   broker event ids; `resume=true` + `Last-Event-ID` replays the process' last
-  2 minutes (`src/domain/feed.rs`) and is never refused;
+  2 minutes (`src/domain/feed.rs`; a fresh process fills them from before
+  it started, delivering none live) and is never refused;
   `x-macro-stream-heartbeat` + `event: heartbeat`, an `: open` comment,
   lag-close for resuming streams, `traceparent` for agent teammates. Change
   none of it without the client side. Webhooks are the durable path.

@@ -108,3 +108,29 @@ fn only_uuid_v7_ids_have_a_mint_time() {
     assert_eq!(uuid_v7_ms(uuid_at(T0)), Some(T0));
     assert_eq!(uuid_v7_ms(Uuid::nil()), None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_feed_with_nothing_to_fill_is_filled_and_never_claimed() {
+    let feed = StreamFeed::default();
+
+    assert!(!feed.claim_fill());
+    assert!(feed.wait_filled(Duration::ZERO).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unfilled_feed_is_claimed_once_and_waited_for_until_filled_or_timeout() {
+    let feed = Arc::new(StreamFeed::unfilled(10, FEED_RETENTION));
+
+    assert!(feed.claim_fill());
+    assert!(!feed.claim_fill(), "a restarted consumer starts from now");
+    assert!(!feed.wait_filled(FILL_WAIT).await, "gives up after the wait");
+
+    let waiting = tokio::spawn({
+        let feed = feed.clone();
+        async move { feed.wait_filled(FILL_WAIT).await }
+    });
+    tokio::task::yield_now().await;
+    feed.filled();
+    assert!(waiting.await.expect("waiter"));
+    assert!(!feed.claim_fill());
+}

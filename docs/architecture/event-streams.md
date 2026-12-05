@@ -12,8 +12,12 @@ are relative to `crates/event_stream/src`.
 ## How the live stream works
 
 Each DSS process runs its own ungrouped Kafka consumer over the public topics
-from `Latest` (`inbound/stream_consumer.rs`), as main's webhook stream
-consumer did. Each record is normalized from its declared access
+(`inbound/stream_consumer.rs`), as main's webhook stream consumer did. A
+freshly started process seeks every partition to its first record of the
+last 2 minutes (`KafkaEventConsumer::assign_topics_since`, by broker
+timestamp) and fills the feed with what was published before it started,
+delivering none of it live; resuming streams wait for the fill (at most
+`FILL_WAIT`, 10 s). A restarted consumer starts from `Latest`. Each record is normalized from its declared access
 (`domain/invalidations.rs`, `domain/normalize.rs`) and handed to
 `domain/fan_out.rs`, which applies its access invalidations, keeps its public
 event in the in-memory feed (`domain/feed.rs`: 2 minutes, at most 4,096
@@ -23,8 +27,8 @@ all matching local streams (`domain/access.rs`) → per-stream buffer.
 `resume`, then goes live, and closes with a control event (`lagged`,
 `revoked`). SSE ids are broker event ids on every stream. The consumer hands
 every stream an `event: heartbeat` every 20 s while it progresses
-(`kafka_util::progress`). Nothing is shared between processes and nothing
-outlives one: replay is 2 minutes, and webhooks are the durable delivery.
+(`kafka_util::progress`). Nothing is shared between processes: replay is 2 minutes, and webhooks are
+the durable delivery.
 
 ## Making a family public
 
@@ -73,9 +77,10 @@ outlives one: replay is 2 minutes, and webhooks are the durable delivery.
   `Unauthorized`) is logged at error and admits nobody: the event is dropped
   and no stream closes, so a resume never loops on it.
   Upstream is at most once (no outbox); SSE is at least once within the
-  2-minute feed when the client resumes with its last event id and the same
-  process still holds it. Events published while a process was not consuming
-  (a deploy, a consumer restart) are missed there: webhooks are the durable
+  2-minute feed when the client resumes with its last event id (every process
+  keeps every public event, so whichever it reaches holds it); a process started by a deploy fills the 2 minutes
+  before it first. Events published while a running process' consumer
+  restarts are missed there: webhooks are the durable
   path.
 - `channel.participant_removed` is `Entity` only (unchanged behaviour of a
   stable event): the removed user no longer has access, so neither streams nor

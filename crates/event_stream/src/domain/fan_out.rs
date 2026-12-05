@@ -4,7 +4,8 @@
 //! Per consumed record: evict what it invalidates, keep its public event in
 //! the [`StreamFeed`] for resuming streams, find the streams whose filters
 //! accept it (one hash lookup when none do), resolve its audience once for
-//! all of them, and hand it to each admitted stream's buffer.
+//! all of them, and hand it to each admitted stream's buffer. A record read
+//! while a fresh process fills its feed is only kept.
 //!
 //! The consumer calls [`FanOut::heartbeat`] every heartbeat interval while it
 //! is making progress: a heartbeat in every stream's buffer, after the events
@@ -35,6 +36,9 @@ pub struct Consumed {
     pub trace: Option<opentelemetry::Context>,
     /// The record's broker timestamp, in Unix milliseconds.
     pub published_ms: Option<u64>,
+    /// Published before this process' consumer started: read while it fills
+    /// the feed, kept for resuming streams but delivered to no stream live.
+    pub backfill: bool,
 }
 
 /// Fans consumed events out to the registry's streams.
@@ -75,6 +79,11 @@ where
         }
     }
 
+    /// The feed resuming streams replay from.
+    pub fn feed(&self) -> &StreamFeed {
+        &self.feed
+    }
+
     /// Hand every stream a heartbeat: the consumer is making progress.
     pub fn heartbeat(&self) {
         self.registry.heartbeat();
@@ -91,6 +100,7 @@ where
             record,
             trace,
             published_ms,
+            backfill,
         } = consumed;
 
         for invalidation in &record.invalidations {
@@ -103,12 +113,17 @@ where
             return;
         };
         let now_ms = u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap_or_default();
+        let entry = self.feed.keep(public, trace, now_ms);
+        // Published before the process started: no open stream was waiting
+        // for it live, and a resuming one replays it from the feed.
+        if backfill {
+            return;
+        }
         if let Some(published_ms) = published_ms {
             crate::metrics::metrics()
                 .fan_out_lag_ms
                 .record(now_ms.saturating_sub(published_ms), &[]);
         }
-        let entry = self.feed.keep(public, trace, now_ms);
 
         // Most events reach no stream in this process: they cost one lookup
         // and no span.

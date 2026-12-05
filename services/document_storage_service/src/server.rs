@@ -1270,10 +1270,14 @@ async fn run_server() -> anyhow::Result<()> {
         contact_lists.clone(),
         contacts::domain::list_reads::ContactListReads::new(flags.clone()),
     ));
-    // Public event streams: this process consumes the public topics from now
-    // on, keeps the last two minutes for streams that resume, and fans each
-    // event out, resolving its audience once for all local streams.
-    let event_stream_feed = Arc::new(event_stream::domain::feed::StreamFeed::default());
+    // Public event streams: this process consumes the public topics, keeps
+    // the last two minutes for streams that resume (filled from the two
+    // minutes before it started), and fans each event out, resolving its
+    // audience once for all local streams.
+    let event_stream_feed = Arc::new(event_stream::domain::feed::StreamFeed::unfilled(
+        event_stream::domain::feed::FEED_CAPACITY,
+        event_stream::domain::feed::FEED_RETENTION,
+    ));
     let event_stream_registry = Arc::new(event_stream::domain::registry::Registry::default());
     let event_audience_resolver: Arc<crate::api::context::DssEventAudienceResolver> =
         Arc::new(event_stream::domain::access::AudienceResolver::new(
