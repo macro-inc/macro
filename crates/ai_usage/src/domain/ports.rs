@@ -87,6 +87,11 @@ pub enum AiFeature {
     /// An agent session its opener made non-billable: background work the
     /// user didn't ask for turn by turn. Recorded, never billed.
     NonBillableAgentSession,
+    /// Checking an event routine's trigger condition before it runs.
+    RoutineCondition,
+    /// Rewriting a routine's code for a newer SDK before it runs: upkeep
+    /// Macro owes the user, so it is recorded and never billed.
+    RoutineCodeUpgrade,
     /// A reply draft written by a model the person chose from their plan.
     EmailDraftReply,
     /// A reply draft written by the free model. Recorded, never billed.
