@@ -16,7 +16,7 @@ use macro_authorization::{
     InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
 };
 use teammates_control::domain::AdminError;
-use teammates_control::domain::areas::mail::{MAIL_ADMIN_PATH, MailCommand, MailOutcome};
+use teammates_control::domain::areas::mail::{MailCommand, MailOutcome};
 use teammates_control::inbound::admin_router::AdminErrorResponse;
 
 use crate::domain::admin::{AgentMailboxRecords, MailboxAdmin, MailboxAdminError};
@@ -59,7 +59,10 @@ where
     State2: Send + Sync + 'static,
 {
     Router::new()
-        .route(MAIL_ADMIN_PATH, post(run::<Records, Provider, Auth>))
+        // `teammates_control`'s `MAIL_ADMIN_PATH`, written out for the email
+        // coverage list, which reads only literal paths; the tests send to the
+        // const.
+        .route("/internal/admin/mail", post(run::<Records, Provider, Auth>))
         .with_state(state)
 }
 
