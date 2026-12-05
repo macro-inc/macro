@@ -952,6 +952,7 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
 /// The deployment fixtures enroll into.
 pub fn deployment() -> crate::domain::enrollment::Deployment {
     crate::domain::enrollment::Deployment {
+        environment: crate::domain::enrollment::DeploymentEnvironment::Local,
         agent_harness_url: "http://10.210.0.1:8080".parse().unwrap(),
         document_storage_url: "http://10.210.0.1:8081".parse().unwrap(),
         app_url: "http://10.210.0.1:3000".parse().unwrap(),

@@ -8,7 +8,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use computer_id::ComputerId;
-use computer_types::EnrollmentGeneration;
+use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{
     GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
@@ -46,6 +46,7 @@ fn enrollment_json(generation: u32, harness: &str) -> String {
         "device_secret": "mhds_device",
         "name": "Ada's computer",
         "deployment": {
+            "environment": "dev",
             "agent_harness_url": harness,
             "document_storage_url": "https://storage.example.com",
             "app_url": "https://app.example.com",
@@ -71,10 +72,41 @@ fn stored(generation: u32) -> Stored {
         credential: Credential::parse(CREDENTIAL).unwrap(),
         deployment: StoredDeployment {
             computer_id: computer(),
+            environment: DeploymentEnvironment::Develop,
             agent_harness_url: Url::parse("https://harness.example.com").unwrap(),
             telemetry_url: None,
         },
     }
+}
+
+#[test]
+fn the_daemons_spans_carry_its_deployment_environment() {
+    let resource = super::telemetry::resource(&enrollment(7).stored_deployment());
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str(
+            "deployment.environment"
+        )),
+        Some(opentelemetry::Value::from("dev"))
+    );
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str("service.name")),
+        Some(opentelemetry::Value::from("teammate-guest"))
+    );
+    assert_eq!(
+        resource.get(&opentelemetry::Key::from_static_str("computer_id")),
+        Some(opentelemetry::Value::from(COMPUTER))
+    );
+}
+
+#[test]
+fn an_enrollment_without_its_environment_is_refused() {
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&enrollment_json(7, "https://harness.example.com")).unwrap();
+    raw["deployment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("environment");
+    assert!(GuestEnrollment::parse(&raw.to_string()).is_err());
 }
 
 #[test]
