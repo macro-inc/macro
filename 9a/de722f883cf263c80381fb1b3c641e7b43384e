@@ -1,0 +1,19 @@
+connect/tooling/import-from-macro-connect.sh
+  s_0683c667a3ff37::t_2cea1792c9b5b5 135-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ade722f883cf263c80381fb1b3c641e7b43384e",
+  "prompts": {},
+  "sessions": {
+    "s_0683c667a3ff37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8586aa8-9f09-443d-af4c-3fc614ee8e8e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
