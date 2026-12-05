@@ -8,7 +8,9 @@ import { type JSX, Show } from 'solid-js';
 import type { EventEditorInitialValues } from './components/composer/event-form-model';
 import { ComposerRoot } from './components/composer/parts/ComposerRoot';
 import type { CreatedCalendarEvent } from './core/composer';
+import type { ComposerInitialMetadata } from './core/composer-metadata';
 import type { CalendarComposerPreview } from './core/composer-preview';
+import type { ComposerRecovery } from './core/composer-session';
 import type { CalendarEvent } from './types';
 import { CalendarDesktopPlacement } from './views/composer/CalendarDesktopPlacement';
 import type { PlanTaskSlot } from './views/composer/ComposerTaskTab';
@@ -22,6 +24,9 @@ import {
 export interface StandaloneComposerProps {
   event?: CalendarEvent;
   initialValues?: EventEditorInitialValues;
+  initialMetadata?: ComposerInitialMetadata;
+  initialError?: string;
+  onCreateFailed?: (recovery: ComposerRecovery) => void;
   useConferencePreference?: boolean;
   suggestedValues?: Promise<Partial<EventEditorInitialValues>>;
   initialDrawerHeight?: number;

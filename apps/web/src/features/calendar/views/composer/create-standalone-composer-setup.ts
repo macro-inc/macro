@@ -12,6 +12,7 @@ import { batch, createMemo, onCleanup } from 'solid-js';
 import type { StandaloneComposerProps } from '../../CalendarComposerEditor';
 import { useDayDraftRange } from '../../context/day-draft-range-context';
 import type { CalendarComposerPreview } from '../../core/composer-preview';
+import type { ComposerRecovery } from '../../core/composer-session';
 import {
   useCalendarGuestInvitesFlag,
   useCalendarInvitationForwardFlag,
@@ -55,6 +56,7 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     onDetailsLocked: () => model.resetDetails(),
     onCreated: (created) => props.onCreated?.(created),
     onSaved: saved,
+    initialError: props.initialError,
   });
   const isEdit = () => props.event !== undefined;
   const defaultTimeZone = useDefaultTimeZoneState();
@@ -64,7 +66,11 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
   // that zone cannot hold (a repeated daylight-saving hour) stays in the
   // device's.
   const personalZoneOf = (zone: string) =>
-    isEdit() || isSameTimeZone(zone, deviceTimeZone() ?? '') ? undefined : zone;
+    isEdit() ||
+    props.initialMetadata?.timeZone ||
+    isSameTimeZone(zone, deviceTimeZone() ?? '')
+      ? undefined
+      : zone;
   const personalZone = personalZoneOf(defaultTimeZone.timeZone());
   const newEventValues =
     props.initialValues ?? defaultComposerValues(new Date(), true);
@@ -109,9 +115,28 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
         visibility: props.event?.visibility,
         transparency: props.event?.transparency,
         timeZone: newEventTimeZone,
+        ...props.initialMetadata,
       },
       get disabledFields() {
         return editor.disabledFields();
+      },
+      get organizer() {
+        const event = props.event;
+        if (!event) {
+          const email = controller.selectedCalendarOption()?.accountLabel;
+          return email ? { email } : undefined;
+        }
+        const attendee = event.attendees.find((guest) => guest.isOrganizer);
+        const email = event.organizerEmail ?? attendee?.email;
+        return email
+          ? {
+              email,
+              name: event.organizerName ?? attendee?.displayName ?? undefined,
+            }
+          : undefined;
+      },
+      get attendees() {
+        return props.event?.attendees;
       },
       get addOnlyGuests() {
         return editor.addOnlyGuests();
@@ -131,11 +156,35 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
       get showRecurringEditNotice() {
         return editor.showRecurringEditNotice();
       },
-      onSubmit: (values, scope, metadata) =>
+      onSubmit: (values, scope, metadata) => {
+        const draft: Omit<ComposerRecovery, 'id' | 'error'> = {
+          initialValues: structuredClone({
+            ...controller.value(),
+            calendarId: controller.effectiveCalendarId(),
+          }),
+          initialMetadata: {
+            timeZone: model.timeZone(),
+            visibility: model.visibility(),
+            transparency: model.transparency(),
+          },
+        };
         fireAndForget(
-          editor.save(values, scope, metadata),
+          editor.save(
+            values,
+            scope,
+            metadata,
+            props.onCreateFailed
+              ? (error) =>
+                  props.onCreateFailed?.({
+                    ...draft,
+                    id: crypto.randomUUID(),
+                    error,
+                  })
+              : undefined
+          ),
           'calendar-composer-save'
-        ),
+        );
+      },
       onDirtyChange: (dirty) => props.onDirtyChange?.(dirty),
       onCalendarChange: (id, color) => props.onCalendarChange?.(id, color),
     })
@@ -152,7 +201,7 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
         start: time.kind === 'allDay' ? time.startDate : time.startsAt,
         end: time.kind === 'allDay' ? time.endDate : time.endsAt,
         allDay: time.kind === 'allDay',
-        title: model.state().title || t('calendar.newEvent'),
+        title: model.state().title || t('calendar.agendaUntitled'),
         calendarId,
         calendar: controller.selectedCalendarOption()?.source,
         color: model.calendarColor(),
@@ -180,7 +229,7 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
     },
   });
   fireAndForget(suggestions.completion, 'calendar-composer-suggestions');
-  if (!isEdit()) {
+  if (!isEdit() && !props.initialMetadata?.timeZone) {
     const lateTimeZone = createComposerLateTimeZone({
       known: defaultTimeZone.known,
       busy: () => model.when.state.active !== undefined || editor.pending(),

@@ -160,6 +160,9 @@ function callPlan(
 interface UseEventEditorProps {
   event: Accessor<CalendarEvent | undefined>;
   onSaved: () => void;
+  /** Restore a draft after its optimistic create was accepted locally, then refused. */
+  onCreateFailed?: (error: string) => void;
+  initialError?: string;
   /**
    * Called with a new event once it exists, under the id the server gave it.
    * A create saved locally first closes the editor before this runs.
@@ -311,7 +314,9 @@ export function useEventEditor(props: UseEventEditorProps) {
   const invite = useInviteCalendarEventGuestsMutation();
 
   const [pending, setPending] = createSignal(false);
-  const [saveError, setSaveError] = createSignal<string>();
+  const [saveError, setSaveError] = createSignal<string | undefined>(
+    props.initialError
+  );
   const meetingSchedule = (values: EventEditorSubmitValues) =>
     values.time.kind === 'timed'
       ? {
@@ -515,7 +520,8 @@ export function useEventEditor(props: UseEventEditorProps) {
   const save = async (
     values: EventEditorSubmitValues,
     scope?: CalendarUpdateScope,
-    metadata: ComposerMetadataChanges = {}
+    metadata: ComposerMetadataChanges = {},
+    onCreateFailed = props.onCreateFailed
   ) => {
     if (pending()) return;
     setPending(true);
@@ -555,8 +561,23 @@ export function useEventEditor(props: UseEventEditorProps) {
     const closeAccepted = () => {
       if (closed) return;
       closed = true;
+      setSaveError(undefined);
       setPending(false);
       props.onSaved();
+    };
+    let recoveryReported = false;
+    const reportCreateFailure = (error?: unknown) => {
+      if (recoveryReported) return;
+      recoveryReported = true;
+      const message =
+        error instanceof Error
+          ? error.message
+          : t('calendar.createEventFailed');
+      if (closed && onCreateFailed) onCreateFailed(message);
+      else {
+        setSaveError(message);
+        toast.failure(t('calendar.createEventFailed'), { subtext: message });
+      }
     };
     const createWithoutCall = async (request: CreateCalendarEventArgs) => {
       const {
@@ -584,9 +605,9 @@ export function useEventEditor(props: UseEventEditorProps) {
               localId = event.id;
               closeAccepted();
             },
-            onRefused: () => {
+            onRefused: (error) => {
               stop();
-              toast.failure(t('calendar.createEventFailed'));
+              reportCreateFailure(error);
             },
           })
         );
@@ -629,15 +650,11 @@ export function useEventEditor(props: UseEventEditorProps) {
               isCalendarCallCreationRejected(error)
             ) {
               fireAndForget(
-                createWithoutCall(createRequest).catch(() => {
-                  toast.failure(t('calendar.createEventFailed'));
-                }),
+                createWithoutCall(createRequest).catch(reportCreateFailure),
                 'calendar.call.save-without-link'
               );
             } else {
-              toast.failure(t('calendar.createEventFailed'), {
-                subtext: error.message,
-              });
+              reportCreateFailure(error);
             }
           },
         };
@@ -660,7 +677,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       );
       const updates = Object.keys(updateArgs.patch).length > 0;
       const invites = invitedEmails.length > 0;
-      const lastWrite = addsCall ? undefined : invites ? 'invite' : 'update';
+      // Keep edits mounted until every write succeeds so a refusal retains the draft.
       if (updates || addsCall) {
         await operation.run(() =>
           update.mutateAsync({
@@ -668,7 +685,6 @@ export function useEventEditor(props: UseEventEditorProps) {
             ...(addsCall
               ? { patch: { ...updateArgs.patch, macroCall: true } }
               : {}),
-            ...(lastWrite === 'update' ? { onAccepted: closeAccepted } : {}),
           })
         );
       }
@@ -681,7 +697,6 @@ export function useEventEditor(props: UseEventEditorProps) {
             scope: updateArgs.scope,
             recurrenceId: updateArgs.recurrenceId,
             occurrenceKey: updateArgs.occurrenceKey,
-            ...(lastWrite === 'invite' ? { onAccepted: closeAccepted } : {}),
           })
         );
       }
@@ -703,6 +718,10 @@ export function useEventEditor(props: UseEventEditorProps) {
       operation.span.error('Calendar call save failed');
       operation.span.setAttr('calendar.call.outcome', 'failed');
       const subtext = error instanceof Error ? error.message : undefined;
+      setSaveError(
+        subtext ??
+          t(event ? 'calendar.updateEventFailed' : 'calendar.createEventFailed')
+      );
       if (calendarSaved && event) {
         if (existingMeetingUrl)
           toast.alert(t('calendar.callDetailsNotUpdated'));
@@ -769,9 +788,11 @@ export function useEventEditor(props: UseEventEditorProps) {
       ) {
         try {
           await createWithoutCall(createRequest);
-        } catch {
-          toast.failure(t('calendar.createEventFailed'));
+        } catch (error) {
+          reportCreateFailure(error);
         }
+      } else if (!event && closed) {
+        reportCreateFailure(error);
       } else if (event && isGuestEditRefused(error)) {
         setDetailEditsRefused(true);
         toast.failure(guestEditsRestrictedMessage());

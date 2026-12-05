@@ -448,6 +448,17 @@ registerComponent('calendar-event-compose', (params) => {
       initialValues={
         params?.initialValues as EventEditorInitialValues | undefined
       }
+      initialMetadata={
+        params?.initialMetadata as StandaloneComposerProps['initialMetadata']
+      }
+      initialError={
+        typeof params?.initialError === 'string'
+          ? params.initialError
+          : undefined
+      }
+      onCreateFailed={
+        params?.onCreateFailed as StandaloneComposerProps['onCreateFailed']
+      }
       useConferencePreference={params?.useConferencePreference === true}
       onPreviewReady={
         params?.onPreviewReady as StandaloneComposerProps['onPreviewReady']

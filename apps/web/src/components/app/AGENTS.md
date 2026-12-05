@@ -25,8 +25,8 @@ Keep selection, permissions, and active-field state in the consuming view.
 - Touch sheets and dialogs must auto-close on navigation via
   `createCloseOnNavigation`.
 
-- Forward calendar composer preview callbacks and generated-default provenance through
-  the split registry; never persist these transient bindings.
+- Forward calendar composer preview, failure recovery, and generated-default provenance
+  through the split registry; never persist transient callbacks.
 
 ## Checks
 

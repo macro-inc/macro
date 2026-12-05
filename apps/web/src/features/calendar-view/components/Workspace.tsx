@@ -8,6 +8,7 @@ import { useCalendarView } from '@app/features/calendar/components/CalendarViewC
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
 import { createComposerPreviewNavigation } from '@app/features/calendar/core/composer-preview';
+import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
@@ -303,7 +304,10 @@ function WorkspaceContent(props: {
   );
 }
 
-export function Workspace(props: { headerLeading?: JSX.Element }) {
+export function Workspace(props: {
+  headerLeading?: JSX.Element;
+  recovery?: ComposerRecovery;
+}) {
   const calendarView = useCalendarView();
   const panel = useSplitPanelOrThrow();
   const stored = CalendarViewportSnapshotSchema.safeParse(
@@ -350,7 +354,7 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
 
   return (
     <CalendarViewportProvider value={viewport}>
-      <CalendarComposerHost>
+      <CalendarComposerHost recovery={props.recovery}>
         <Show
           when={gridView()}
           fallback={

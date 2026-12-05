@@ -1145,7 +1145,7 @@ describe('scheduling a Macro call', () => {
       expect(mocks.failure).toHaveBeenCalledWith('Failed to create event', {
         subtext: 'the Macro call for the event could not be created',
       });
-      expect(editor.saveError()).toBeUndefined();
+      expect(editor.saveError()).toBeDefined();
       expect(saved).not.toHaveBeenCalled();
       await editor.save(values);
       expect(mocks.createEvent).toHaveBeenCalledTimes(2);
@@ -1296,21 +1296,31 @@ describe('closing once a save is queued', () => {
   function queuedMutation(mock: typeof mocks.createEvent, local?: unknown) {
     let answer: (value: unknown) => void = () => {};
     let refuse: (error: Error) => void = () => {};
+    let signalStarted = () => {};
+    const started = new Promise<void>((resolve) => {
+      signalStarted = resolve;
+    });
     mock.mockImplementationOnce(
       (args: { onAccepted?: (event: unknown) => void }) =>
         new Promise((resolve, reject) => {
+          signalStarted();
           args.onAccepted?.(local);
           answer = resolve;
           refuse = reject;
         })
     );
     return {
+      started,
       answer: (value: unknown) => answer(value),
       refuse: (error: Error) => refuse(error),
     };
   }
 
-  function editor(event?: CalendarEvent, macroCalls = false) {
+  function editor(
+    event?: CalendarEvent,
+    macroCalls = false,
+    onCreateFailed?: (error: string) => void
+  ) {
     const saved = vi.fn();
     const created = vi.fn();
     const [hook, dispose] = createRoot(
@@ -1321,6 +1331,7 @@ describe('closing once a save is queued', () => {
             event: () => event,
             onCreated: created,
             onSaved: saved,
+            onCreateFailed,
           }),
           dispose,
         ] as const
@@ -1328,6 +1339,22 @@ describe('closing once a save is queued', () => {
     return { hook, dispose, saved, created };
   }
 
+  it('requests draft recovery when an optimistic create is refused after closing', async () => {
+    const server = queuedMutation(mocks.createEvent, { id: 'local-recovery' });
+    const recover = vi.fn();
+    const setup = editor(undefined, false, recover);
+    try {
+      const saving = setup.hook.save(values);
+      await server.started;
+      expect(setup.saved).toHaveBeenCalledOnce();
+      server.refuse(new Error('Calendar write refused'));
+      await saving;
+      expect(recover).toHaveBeenCalledExactlyOnceWith('Calendar write refused');
+      expect(mocks.failure).not.toHaveBeenCalled();
+    } finally {
+      setup.dispose();
+    }
+  });
   it('closes a new event before the server answers, and reports it under the server’s id', async () => {
     const server = queuedMutation(mocks.createEvent, { id: 'local-1' });
     const { hook, dispose, saved, created } = editor();
@@ -1420,7 +1447,7 @@ describe('closing once a save is queued', () => {
     }
   });
 
-  it('closes an edit before the server answers', async () => {
+  it('keeps an edit and its error available when the server refuses it', async () => {
     const server = queuedMutation(mocks.updateEvent);
     const { hook, dispose, saved } = editor({ ...savedEvent, location: '' });
     try {
@@ -1432,7 +1459,9 @@ describe('closing once a save is queued', () => {
         conferenceChoice: 'none',
         guestEmails: [],
       });
-      await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
+      await server.started;
+      expect(saved).not.toHaveBeenCalled();
+      expect(hook.pending()).toBe(true);
       expect(mocks.updateEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           patch: expect.objectContaining({ title: 'Planning review' }),
@@ -1445,7 +1474,9 @@ describe('closing once a save is queued', () => {
         'Failed to update event',
         { subtext: 'Event not found' }
       );
-      expect(saved).toHaveBeenCalledOnce();
+      expect(saved).not.toHaveBeenCalled();
+      expect(hook.saveError()).toBeDefined();
+      expect(hook.pending()).toBe(false);
     } finally {
       dispose();
     }
@@ -1570,7 +1601,6 @@ describe('guests of an event the viewer was invited to', () => {
         scope: 'all',
         recurrenceId: undefined,
         occurrenceKey: undefined,
-        onAccepted: expect.any(Function),
       });
       expect(mocks.updateEvent.mock.invocationCallOrder[0]).toBeLessThan(
         mocks.inviteGuests.mock.invocationCallOrder[0]

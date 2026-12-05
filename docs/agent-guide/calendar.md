@@ -238,12 +238,12 @@ or Apply to all events. Enter on Save or in a single-line form field opens the
 menu; arrow keys and Enter select and save.
 Following-event updates are not supported by the current API. Cancelling the menu does not save or change scope.
 Eligible invitation forwarding appears as a labelled icon button on the left.
-The full description scrolls with the composer body rather than clamping at rest.
-Guest summaries and selectors show neutral avatar stacks before
-selected names. The agent draft and preview share equal columns once their container
-reaches 48rem; below that width they stack. Invalid preview drafts show composer
-date/range/zone feedback, missing-title feedback, or the calendar/conference reason;
-other rendering failures show preview unavailable.
+Descriptions grow without an editor height cap and scroll with the composer body.
+At rest, description links and document mentions open their targets; other text opens
+the editor. Location remains plain text in the composer. Empty titles can be saved;
+the grid shows (No title). The agent draft and preview share equal columns once their
+container reaches 48rem; below that width they stack. Invalid preview drafts show
+date/range/zone or calendar/conference feedback; other rendering failures show preview unavailable.
 
 Date/time edits update one transient grid block for the current composer, without
 saving or mutating cached occurrences. Editing a date outside the displayed period
@@ -258,6 +258,11 @@ intact. Start changes preserve duration; end changes change duration and an end 
 the start shows the range error. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
+A single grid click creates a fifteen-minute timed selection; a drag keeps its chosen
+length. Desktop and phone clock fields accept typing or quarter-hour list selection.
+The date summary uses locale-formatted times and always names the time zone beneath
+its date while timed. Calendar-default reminders follow calendar changes until edited;
+Custom opens an inline number and minutes/hours/days control, and Enter adds the offset.
 
 The call row keeps its summary in place. With no chosen call, it shows a camera
 and Add meeting link on one line. A chosen Macro call, Google Meet, or Microsoft
@@ -282,6 +287,14 @@ provider rejections retain the original request and report failure; they do not
 trigger another create or remove the chosen call. Updating one occurrence never
 reschedules a Macro meeting shared by the recurring series.
 
+Edits currently use the safe waiting fallback: the composer stays open with a spinner
+until its writes finish; failures retain the draft and show an inline error. The current
+update API cannot suppress guest-update emails, so no misleading Don't send action
+is shown. A refused queued create reopens its captured draft while the originating
+calendar remains mounted. After leaving that view, the failure toast offers Reopen,
+which returns to Calendar with the draft and inline error in local navigation state;
+draft content never enters URL parameters.
+
 ## Phone composer
 
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
@@ -299,22 +312,25 @@ reveal that field; switching fields during keyboard opening targets the latest o
 
 Dates and short fixed menus expand inline. Longer/searchable menus use pages in
 the same sheet, never stacked drawers. Custom repeat stages edits: Done applies,
-Back discards. People stages contacts or literal-address invites until Done;
-Back or permission loss discards the selection. Availability marks only reported
-team conflicts; unsupported guests and failed reads remain unknown.
+Back discards. The guest picker toggles checked selections immediately and remains
+open until dismissal; Enter/comma adds a typed address and pasting adds multiple
+addresses. Selected people appear above suggestions, and the open group shows one
+row per guest below the selector. The organizer stays first and cannot be removed.
+Rows show an avatar, name, adjacent busy indicator, and an RSVP mark only on saved
+events. Desktop hover/focus swaps RSVP for remove; phone removal uses the picker.
+Availability marks only reported team conflicts; unsupported guests and failed reads remain unknown.
 Guest permissions appear as inline checkboxes once guests are present; desktop
 uses one multi-select field with checkmarked menu choices.
 The call field keeps its summary visible while neutral choices expand below it
 inside the same grouped card, without a chevron or hairline dividers. Provider logos
 replace the camera. Leading icons align with the first line; actions stay centered.
 
-Time pills open hour/minute wheels, with AM/PM when applicable. Settlement applies
-values; arrows step rows. Hours carry across noon/midnight; off-step minutes survive
-until changed. Start changes preserve duration and end changes require a positive
-range. Invalid end-wheel values stay visible with a range error and cannot be
-saved; they are not silently clamped. The shared All day switch hides clocks/Time zone and restores times when
-switched off. Only one picker remains open. Recurring phone edits use the same
-Save-button scope menu; eligible forwarding sits to its left in the fixed footer.
+Time fields accept typed values such as `3p`, `15:30`, and `3:15pm`, with quarter-hour
+suggestions; Enter or blur commits and invalid text reverts. Start changes preserve
+duration, and end changes require a positive range. The shared All day switch hides
+clocks/Time zone and restores times when switched off. Only one picker remains open.
+Recurring phone edits use the same Save-button scope menu; eligible forwarding sits
+to its left in the fixed footer.
 Agent drafts share the all-day control and field surfaces; they create events,
 so recurring edit scope and invitation forwarding do not apply to their flow.
 
