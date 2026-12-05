@@ -1515,18 +1515,20 @@ pub async fn run() -> anyhow::Result<()> {
         &config,
         computer_fleet,
         &pool,
-        Arc::new(computers::harness_service(&pool)),
-        Arc::new(computers::default_agent::BotDefaultAgents::new(
-            bots::domain::service::BotServiceImpl::new(
+        computers::HostedHarnesses::new(
+            Arc::new(computers::harness_service(&pool)),
+            Arc::new(computers::default_agent::BotDefaultAgents::new(
+                bots::domain::service::BotServiceImpl::new(
+                    PgBotsRepo::new(pool.clone()),
+                    broker.clone(),
+                    computers::harness_service(&pool),
+                ),
                 PgBotsRepo::new(pool.clone()),
-                broker.clone(),
-                computers::harness_service(&pool),
-            ),
-            PgBotsRepo::new(pool.clone()),
-            pool.clone(),
-        )),
+                pool.clone(),
+            )),
+            redis.clone(),
+        ),
         Arc::clone(&notifications),
-        redis.clone(),
         Arc::clone(&guest_commands) as hosted_runtimes::domain::guest::command::SharedGuestCommands,
     )
     .await?;

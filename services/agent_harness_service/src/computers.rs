@@ -307,10 +307,8 @@ pub(crate) async fn operator(
     config: &Config,
     fleet_config: Option<ComputerFleetConfig>,
     pool: &PgPool,
-    harnesses: Arc<dyn HostedHarnessService>,
-    default_agents: Arc<dyn DefaultAgents>,
+    harnesses: HostedHarnesses,
     notifications: Arc<SetupNotifications>,
-    runtime_bus: redis::Client,
     guest_commands: hosted_runtimes::domain::guest::command::SharedGuestCommands,
 ) -> anyhow::Result<Option<Arc<Operator>>> {
     let Some(fleet_config) = fleet_config else {
@@ -380,11 +378,7 @@ pub(crate) async fn operator(
     let operator = ComputerOperator::start(
         PgComputerRepo::new(operator_pool(pool)),
         fleet,
-        HostedHarnesses {
-            service: harnesses,
-            default_agents,
-            runtime_bus,
-        },
+        harnesses,
         team_agents::outbound::setup_notices::IngressSetupNotices::new(
             notifications,
             PgTeamAgentsRepo::new(pool.clone()),
@@ -786,6 +780,20 @@ pub struct HostedHarnesses {
     default_agents: Arc<dyn DefaultAgents>,
     /// Where agent hand-offs go to the replica holding the guest's socket.
     runtime_bus: redis::Client,
+}
+
+impl HostedHarnesses {
+    pub fn new(
+        service: Arc<dyn HostedHarnessService>,
+        default_agents: Arc<dyn DefaultAgents>,
+        runtime_bus: redis::Client,
+    ) -> Self {
+        Self {
+            service,
+            default_agents,
+            runtime_bus,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
