@@ -45,5 +45,5 @@ echo "::add-mask::$operator_key"
 
 env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u DOPPLER_TOKEN \
   TEAMMATES_OPERATOR_KEY="$operator_key" \
-  "$bin" --env dev runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
+  "$bin" --env "$ENVIRONMENT" runtime update --computer "$COMPUTER" --request "$secrets/request.json" --wait --yes \
   | tee -a "$GITHUB_STEP_SUMMARY"

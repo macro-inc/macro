@@ -5,8 +5,8 @@ default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`,
 (all via `src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
 `GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables by
 default, `--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
-guest daemon on an agent computer: it runs runtime updates in Rust (`guest/transaction`) and keeps
-outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
+guest daemon on an agent computer (no macrod): it installs and updates the runtime
+(`guest/transaction`) and delivers the agent, keeping outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
 the computer image builds `--no-default-features`, free of sqlx, axum and AWS (outside
 workspace-hack).
 
@@ -24,8 +24,8 @@ workspace-hack).
   ```
 
 - `mail release` refuses a seated agent; `delete-orphan` only a mailbox `list` marks `orphan`
-  (email_service checks the typed id). `computers redeliver` re-hands a running teammate its environment
-  ([runbook](../../docs/runbooks/firecracker-computers.md)).
+  (email_service checks the typed id). `agents create` is the owner's Members invite, sent as them;
+  `computers redeliver` re-hands a running teammate its environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
 - Commands that change what computers run ask for the typed channel name or computer id; the harness
   refuses an `edit` from stale settings. `runtime set-desired <version|newest>` sends the desired
   version it read (`--expected`) and is refused if it changed; `runtime update`'s `{version, digest,
@@ -36,8 +36,8 @@ workspace-hack).
 
 ## Checks
 
-`cargo test -p teammates_admin` (and `--no-default-features`, the guest's updater double being
-`src/guest/test-runtime-update`, and `--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
+`cargo test -p teammates_admin` (and `--no-default-features` for the guest daemon, and
+`--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
 `--all-features`) and `hosted_runtimes`.
 
 ## Gotchas

@@ -10,6 +10,7 @@ use hosted_runtimes::domain::guest::command::{
 use hosted_runtimes::domain::guest::{
     ClaimVerdict, GuestClaim, GuestCredentialId, GuestIdentity, GuestStore,
 };
+use hosted_runtimes::domain::runtime_update::RuntimeBundle;
 use teammate_guest_protocol::command::{
     Capability, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };
@@ -84,12 +85,13 @@ impl GuestStore for FakeGuests {
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), FakeError> {
+    ) -> Result<bool, FakeError> {
         let mut connections = self.connections.lock().unwrap();
-        if connections.get(&computer_id) == Some(&connection) {
+        let current = connections.get(&computer_id) == Some(&connection);
+        if current {
             connections.remove(&computer_id);
         }
-        Ok(())
+        Ok(current)
     }
 }
 
@@ -206,7 +208,31 @@ impl GuestCommandBus for FakeBus {
     }
 }
 
+/// What the computer lifecycle heard, in order.
+#[derive(Default)]
+struct RecordedPresence {
+    heard: Mutex<Vec<(&'static str, ComputerId)>>,
+    disconnected: tokio::sync::Notify,
+}
+
+impl GuestPresenceEvents for RecordedPresence {
+    fn connected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()> {
+        self.heard.lock().unwrap().push(("connected", computer_id));
+        Box::pin(async {})
+    }
+
+    fn disconnected(&self, computer_id: ComputerId) -> futures::future::BoxFuture<'_, ()> {
+        self.heard
+            .lock()
+            .unwrap()
+            .push(("disconnected", computer_id));
+        self.disconnected.notify_one();
+        Box::pin(async {})
+    }
+}
+
 struct Served {
+    presence: Arc<RecordedPresence>,
     base: String,
     credential: String,
     routes: GuestRoutes<FakeGuests, FakeCommands, FakeBus>,
@@ -223,6 +249,7 @@ async fn serve(verdict: ClaimVerdict) -> Served {
     let bus = FakeBus::default();
     let rows = Arc::clone(&commands.0);
     let published = Arc::clone(&bus.0);
+    let presence = Arc::new(RecordedPresence::default());
     let routes = GuestRoutes {
         commands: Arc::new(GuestCommandService::new(commands, bus)),
         guests: Arc::new(GuestService::new(FakeGuests {
@@ -249,12 +276,15 @@ async fn serve(verdict: ClaimVerdict) -> Served {
             heartbeat: Duration::from_millis(100),
             silence: Duration::from_secs(30),
         },
+        presence: Some(Arc::clone(&presence) as Arc<dyn GuestPresenceEvents>),
+        desired_runtime: None,
     };
     let app = router(routes.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await });
     Served {
+        presence,
         base: format!("127.0.0.1:{}", address.port()),
         credential: raw,
         routes,
@@ -384,6 +414,24 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     let live = served.routes.sockets.live();
     assert_eq!(live.len(), 1);
     assert_ne!(live[0].connection, recorded[0].connection);
+
+    // The replaced socket's close was no disconnection of the computer;
+    // the last socket's is.
+    second.close(None).await.unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        served.presence.disconnected.notified(),
+    )
+    .await
+    .expect("the computer's disconnection");
+    assert_eq!(
+        *served.presence.heard.lock().unwrap(),
+        [
+            ("connected", COMPUTER),
+            ("connected", COMPUTER),
+            ("disconnected", COMPUTER)
+        ]
+    );
 }
 
 #[tokio::test]
@@ -624,4 +672,127 @@ async fn claims_answer_by_verdict_within_the_computers_budget() {
     let limited = client.post(&url).json(&body).send().await.unwrap();
     assert_eq!(limited.status().as_u16(), 429);
     assert!(limited.headers().contains_key("retry-after"));
+}
+
+/// A guest that answers every command at once with `outcome`, as a store
+/// that already holds it.
+struct AnsweredCommands {
+    outcome: GuestOutcome,
+    sent: Arc<Mutex<Vec<Capability>>>,
+}
+
+impl GuestCommandStore for AnsweredCommands {
+    type Err = FakeError;
+
+    async fn presence(&self, _computer_id: ComputerId) -> Result<Option<GuestPresence>, FakeError> {
+        Ok(Some(GuestPresence {
+            replica: HarnessReplica::from_uuid(Uuid::from_u128(7)),
+            connection: GuestConnectionId::from_uuid(Uuid::from_u128(9)),
+            capabilities: vec![Capability::RuntimeInstall],
+        }))
+    }
+
+    async fn record_sent(&self, command: &SentCommand) -> Result<Sent, FakeError> {
+        self.sent.lock().unwrap().push(command.capability);
+        Ok(Sent::Finished(self.outcome.clone()))
+    }
+
+    async fn outcome(&self, _id: Uuid) -> Result<Option<GuestOutcome>, FakeError> {
+        Ok(Some(self.outcome.clone()))
+    }
+
+    async fn record_progress(
+        &self,
+        _computer_id: ComputerId,
+        _id: Uuid,
+    ) -> Result<Option<RecordedFrame>, FakeError> {
+        Ok(None)
+    }
+
+    async fn record_outcome(
+        &self,
+        _computer_id: ComputerId,
+        _id: Uuid,
+        _outcome: &GuestOutcome,
+    ) -> Result<Option<RecordedFrame>, FakeError> {
+        Ok(None)
+    }
+
+    async fn record_ack(&self, _computer_id: ComputerId, _id: Uuid) -> Result<(), FakeError> {
+        Ok(())
+    }
+
+    async fn unsettled(
+        &self,
+        _computer_id: ComputerId,
+        _capabilities: &[Capability],
+    ) -> Result<bool, FakeError> {
+        Ok(false)
+    }
+}
+
+/// The desired runtime 4.0.31, recording each install it hears of.
+fn desired_release(installs: Arc<Mutex<Vec<(ComputerId, semver::Version)>>>) -> DesiredRuntime {
+    DesiredRuntime {
+        bundle: Arc::new(|| {
+            Box::pin(async {
+                Ok(Some(DesiredBundle {
+                    release: semver::Version::new(4, 0, 31),
+                    bundle: RuntimeBundle {
+                        version: "4".repeat(40),
+                        digest: "0b".repeat(32),
+                        url: "https://teammate-runtime.s3.us-east-1.amazonaws.com/bundle"
+                            .to_owned(),
+                    },
+                }))
+            })
+        }),
+        installed: Arc::new(move |computer, release| {
+            installs.lock().unwrap().push((computer, release));
+            Box::pin(async { Ok(true) })
+        }),
+    }
+}
+
+/// A first install the guest applies is recorded as the computer's release,
+/// so the release rollout doesn't send the same release again; one it
+/// refuses is not, and the next hand-off tries again.
+#[tokio::test]
+async fn an_applied_first_install_is_recorded_as_the_computers_release() {
+    let installs = Arc::new(Mutex::new(Vec::new()));
+    let desired = desired_release(Arc::clone(&installs));
+    let finished = |result| GuestOutcome::Runtime(RuntimeOutcome::Finished { result, from: None });
+
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let refusing = GuestCommandService::new(
+        AnsweredCommands {
+            outcome: finished(GuestRuntimeOutcome::Refused),
+            sent: Arc::clone(&sent),
+        },
+        FakeBus::default(),
+    );
+    let installed = tokio::sync::Mutex::new(false);
+    assert!(!ensure_runtime(&refusing, COMPUTER, &installed, Some(&desired)).await);
+    assert!(installs.lock().unwrap().is_empty());
+
+    let applying = GuestCommandService::new(
+        AnsweredCommands {
+            outcome: finished(GuestRuntimeOutcome::Applied),
+            sent: Arc::clone(&sent),
+        },
+        FakeBus::default(),
+    );
+    assert!(ensure_runtime(&applying, COMPUTER, &installed, Some(&desired)).await);
+    assert_eq!(
+        *installs.lock().unwrap(),
+        vec![(COMPUTER, semver::Version::new(4, 0, 31))]
+    );
+
+    // Installed: no second install, nothing recorded again.
+    assert!(ensure_runtime(&applying, COMPUTER, &installed, Some(&desired)).await);
+    assert_eq!(installs.lock().unwrap().len(), 1);
+    assert_eq!(
+        *sent.lock().unwrap(),
+        vec![Capability::RuntimeInstall, Capability::RuntimeInstall]
+    );
 }

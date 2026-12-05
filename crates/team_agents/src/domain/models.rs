@@ -145,7 +145,7 @@ pub struct TeamAgents {
 }
 
 /// Input for inviting an agent teammate and buying its computer.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {

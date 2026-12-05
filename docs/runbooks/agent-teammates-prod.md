@@ -358,8 +358,8 @@ to production. That change must cover:
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
    with `environment=prod`, `image_version` and `source_sha` from step 1, the
-   computer ids to move (empty means every agent computer; a new fleet's
-   stage-only upgrade, naming none, needs that change too), `batch_size`,
+   computer ids to move (empty means every agent computer, and with none
+   it only stages the image), `batch_size`,
    `idle_wait_minutes` and `reconnect_timeout_minutes`. The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
    if it fails; it then publishes (or reuses) the files and records the
@@ -458,6 +458,50 @@ teammates_admin --env prod computers retry <computer id>
 with `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY` from `agent-harness-service` `prd`,
 loaded without printing them. It prints its status; a conflict means it has
 not given up.
+
+### 6.1 Remove a teammate on its owner's behalf — **Needs approval** on prod
+
+When a teammate's owner asks for it to be removed, or can't do it themselves,
+run the same removal as Members, recorded as done by whoever invited the
+teammate. It releases the computer, keys, connections, mailbox and repository,
+then the membership and the seat; the account stays deactivated. The control
+plane audits it with a reason. Load `TEAMMATES_OPERATOR_KEY` as for `computers
+retry` above; on dev, use `--env dev` and the `dev` config.
+
+```sh
+teammates_admin --env prod agents list --owner <their email>
+teammates_admin --env prod agents show <user id or computer id>
+teammates_admin --env prod agents remove <user id or computer id> \
+  --reason <seat-ended|misbehaving|recreate|other> --dry-run
+teammates_admin --env prod agents remove <user id or computer id> \
+  --reason <seat-ended|misbehaving|recreate|other>
+```
+
+`remove` asks for the id typed again (`--yes` skips that), and is refused when
+the teammate's status or computer changed since you read it: read it again.
+Running it again finishes a removal that stopped part way.
+
+### 6.2 Create a teammate on its owner's behalf — **Needs approval** on prod
+
+To recreate a removed teammate, send its owner's own invite: the harness posts
+`POST /team_agents` to authentication_service as the owner (its internal key
+plus the owner's user id), so the teammate joins their team as theirs and its
+computer is bought on their plan, exactly as inviting it in Members does. The
+owner must be an admin or owner of their team; the control plane audits it
+with a reason. Load the key as above.
+
+```sh
+teammates_admin --env prod agents create --owner <their email> --name <name> \
+  [--team <team id>] [--job <job description>] --reason <recreate|other> --dry-run
+teammates_admin --env prod agents create --owner <their email> --name <name> \
+  [--team <team id>] [--job <job description>] --reason <recreate|other>
+```
+
+The dry run checks the name, the owner's team and role, and `--team`; only the
+invite checks the rollout and the plan. `create` asks for the owner's user id
+typed again (`--yes` skips that) and prints the new teammate's computer and
+its purchase key: after a timeout, rerun with `--purchase-key <key>` to retry
+without a second teammate. A `no room` conflict created nothing.
 
 ## 7. Monitoring
 

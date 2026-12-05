@@ -8,7 +8,7 @@
 //! records each progress and outcome frame ([`GuestCommandService::progressed`],
 //! [`GuestCommandService::finished`]) and publishes it for the waiter. The
 //! caller retries with the same id, rebuilding the body; the guest runs an id
-//! once. Dark: nothing sends commands yet.
+//! once.
 
 use std::time::Duration;
 
@@ -233,6 +233,70 @@ pub trait GuestCommands: Send + Sync {
         computer_id: ComputerId,
         capabilities: &[Capability],
     ) -> impl Future<Output = Result<bool, GuestCommandError>> + Send;
+}
+
+/// [`GuestCommands`] as a trait object, for an adapter that can't name the
+/// service's store and bus: [`SharedGuestCommands`].
+pub trait ErasedGuestCommands: Send + Sync {
+    /// [`GuestCommands::send`].
+    fn send_erased(
+        &self,
+        computer_id: ComputerId,
+        envelope: Envelope,
+        progress: UnboundedSender<Progress>,
+    ) -> futures::future::BoxFuture<'_, Result<GuestOutcome, GuestCommandError>>;
+
+    /// [`GuestCommands::unsettled`].
+    fn unsettled_erased<'a>(
+        &'a self,
+        computer_id: ComputerId,
+        capabilities: &'a [Capability],
+    ) -> futures::future::BoxFuture<'a, Result<bool, GuestCommandError>>;
+}
+
+impl<Commands: GuestCommands> ErasedGuestCommands for Commands {
+    fn send_erased(
+        &self,
+        computer_id: ComputerId,
+        envelope: Envelope,
+        progress: UnboundedSender<Progress>,
+    ) -> futures::future::BoxFuture<'_, Result<GuestOutcome, GuestCommandError>> {
+        Box::pin(self.send(computer_id, envelope, progress))
+    }
+
+    fn unsettled_erased<'a>(
+        &'a self,
+        computer_id: ComputerId,
+        capabilities: &'a [Capability],
+    ) -> futures::future::BoxFuture<'a, Result<bool, GuestCommandError>> {
+        Box::pin(self.unsettled(computer_id, capabilities))
+    }
+}
+
+/// The guest command service, shared.
+pub type SharedGuestCommands = std::sync::Arc<dyn ErasedGuestCommands>;
+
+impl<'erased> GuestCommands for std::sync::Arc<dyn ErasedGuestCommands + 'erased> {
+    async fn send(
+        &self,
+        computer_id: ComputerId,
+        envelope: Envelope,
+        progress: UnboundedSender<Progress>,
+    ) -> Result<GuestOutcome, GuestCommandError> {
+        self.as_ref()
+            .send_erased(computer_id, envelope, progress)
+            .await
+    }
+
+    async fn unsettled(
+        &self,
+        computer_id: ComputerId,
+        capabilities: &[Capability],
+    ) -> Result<bool, GuestCommandError> {
+        self.as_ref()
+            .unsettled_erased(computer_id, capabilities)
+            .await
+    }
 }
 
 /// An outcome's kind for spans: area and outcome, never its fields.

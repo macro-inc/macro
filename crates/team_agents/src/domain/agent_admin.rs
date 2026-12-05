@@ -1,14 +1,16 @@
 //! The `agents` area of the teammates control plane (`POST /internal/admin`):
-//! list a team's or an owner's agent teammates, show one, remove one on its
-//! owner's behalf, and restart one. [`AgentCommand`] in, [`AgentOutcome`]
-//! out, run by [`AgentAdmin::run`].
+//! list a team's or an owner's agent teammates, show one, create or remove
+//! one on its owner's behalf, and restart one. [`AgentCommand`] in,
+//! [`AgentOutcome`] out, run by [`AgentAdmin::run`].
 //!
 //! An agent's user id carries its name, so nothing here answers or traces
 //! one: agents are shown by their telemetry id
 //! ([`agent_credentials::telemetry_id`]) and computer, and named by the
 //! computer or the user id the operator types.
 //!
-//! Removal is the operator path of the same removal an admin runs
+//! Creation is the invite a team admin sends from Members, sent as its
+//! owner through [`AgentInvites`] to the same route and service, never a
+//! copy. Removal is the operator path of the same removal an admin runs
 //! ([`TeamAgentService::finish_removal`](crate::domain::ports::TeamAgentService::finish_removal)),
 //! guarded by what the operator read ([`ExpectedAgent`]); until the
 //! provisioning reconciler gives teammates a generation, that is the
@@ -18,6 +20,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use entity_access::domain::models::{AdminTeamRole, EntityPermission, TeamRole};
 use hosted_runtimes::domain::agent_redelivery::{AgentRedeliveryError, Revocation};
 use hosted_runtimes::domain::computer_admin::{ComputerFacts, ComputerOperations, WakeFound};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -25,15 +28,49 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::browser_proxies::BrowserProxyService;
-use crate::domain::models::{ComputerId, TeamAgentError, TeamAgentRecord, TeamAgentStatus};
+use crate::domain::models::{
+    ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgentRecord, TeamAgentStatus,
+};
 use crate::domain::oversight::{AgentMailboxReader, TeamAgentMailboxSetup};
 use crate::domain::ports::{Computers, TeamAgentRepository};
+use crate::domain::service::validate;
 
 #[cfg(test)]
 mod test;
 
-/// The longest removal reason, in characters.
-pub const MAX_REASON_CHARS: usize = 500;
+/// Why an operator removes an agent: a closed set, never free text, since
+/// the audit log keeps it forever and free text can carry names.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr, strum::EnumIter,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum RemovalReason {
+    /// The owner's or the team's use of it ended.
+    SeatEnded,
+    /// It misbehaves.
+    Misbehaving,
+    /// It is removed to be invited again.
+    Recreate,
+    /// None of these.
+    Other,
+}
+
+/// Why an operator creates an agent on its owner's behalf: a closed set,
+/// like [`RemovalReason`], within the audit log's.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::IntoStaticStr, strum::EnumIter,
+)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum CreationReason {
+    /// It was removed and is invited again.
+    Recreate,
+    /// None of these.
+    Other,
+}
 
 /// An agent teammate, by its computer or its account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,11 +175,36 @@ pub enum AgentCommand {
         agent: AgentRef,
         /// What the operator read.
         expected: ExpectedAgent,
-        /// Why, for the audit trail.
-        reason: String,
+        /// Why, for the audit log.
+        reason: RemovalReason,
         /// The agent's computer or user id as the operator typed it.
         confirm: String,
         /// Plan only.
+        dry_run: bool,
+    },
+    /// Create an agent on its owner's behalf, as inviting it in Members
+    /// does: the owner's own invite, sent as them, so it joins their team,
+    /// counts as theirs and buys its computer on their plan. With
+    /// `dry_run`, answers the team it would join and changes nothing.
+    Create {
+        /// Its owner-to-be: their user id, `macro|<email>`.
+        owner: String,
+        /// The owner's team as the operator expects it; refused if they
+        /// are on another.
+        team: Option<Uuid>,
+        /// Its display name.
+        name: String,
+        /// What it is responsible for; empty, it asks its owner.
+        #[serde(default)]
+        job_description: String,
+        /// Why, for the audit log.
+        reason: CreationReason,
+        /// The invite's idempotency key: a retry with the same key creates
+        /// nothing new.
+        purchase_key: String,
+        /// The owner's user id as the operator typed it.
+        confirm: String,
+        /// Check only.
         dry_run: bool,
     },
     /// Restart an agent: wake its computer if it sleeps, else hand the
@@ -183,6 +245,15 @@ impl AgentCommand {
         AgentCommandKind::from(self)
     }
 
+    /// Why it runs, for the audit log; a creation and a removal say.
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Create { reason, .. } => Some((*reason).into()),
+            Self::Remove { reason, .. } => Some((*reason).into()),
+            Self::List { .. } | Self::Show { .. } | Self::Restart { .. } => None,
+        }
+    }
+
     /// What it acts on, for spans: a team or computer, never a user id.
     pub fn target(&self) -> Option<String> {
         let agent = match self {
@@ -191,7 +262,11 @@ impl AgentCommand {
             } => return Some(team.to_string()),
             Self::List {
                 of: AgentsOf::Owner { .. },
-            } => return None,
+            }
+            | Self::Create { team: None, .. } => return None,
+            Self::Create {
+                team: Some(team), ..
+            } => return Some(team.to_string()),
             Self::Show { agent } | Self::Remove { agent, .. } | Self::Restart { agent, .. } => {
                 agent
             }
@@ -296,6 +371,42 @@ pub struct RemovalPlan {
     pub seat: bool,
 }
 
+/// What creating an agent would do: the team it joins, as its owner's
+/// invite resolves it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct CreationPlan {
+    /// The owner's team, which it joins.
+    pub team_id: Uuid,
+    /// Its display name.
+    pub name: String,
+    /// The invite's idempotency key; rerun with it to retry.
+    pub purchase_key: String,
+}
+
+/// An agent just created: ids and state, never its user id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct CreatedAgent {
+    /// Its telemetry id: the SHA-256 of its user id.
+    pub id: String,
+    /// Its team.
+    pub team_id: Uuid,
+    /// Its computer, once bought.
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    pub computer: Option<ComputerId>,
+    /// Its status.
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    pub status: TeamAgentStatus,
+    /// When it was invited; earlier than now when the purchase key
+    /// repeated an invite.
+    pub created_at: DateTime<Utc>,
+    /// The invite's idempotency key; rerun with it to retry.
+    pub purchase_key: String,
+}
+
 /// What a [`AgentCommand`] did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -314,6 +425,16 @@ pub enum AgentOutcome {
     Agent {
         /// It.
         agent: Box<AgentDetail>,
+    },
+    /// The team it would join (`Create` with `dry_run`).
+    WouldCreate {
+        /// The plan.
+        plan: CreationPlan,
+    },
+    /// Created (`Create`).
+    Created {
+        /// It.
+        agent: CreatedAgent,
     },
     /// What removing it would release (`Remove` with `dry_run`).
     WouldRemove {
@@ -340,15 +461,25 @@ pub enum AgentOutcome {
 /// Why an agents command failed. Messages never quote a user id.
 #[derive(Debug, thiserror::Error)]
 pub enum AgentAdminError {
-    /// The command's `confirm` is not the agent it names.
+    /// The command's `confirm` is not the agent or owner it names.
     #[error("not confirmed: type the computer or user id you named exactly")]
     Unconfirmed,
+    /// The owner is on no team, or has no account.
+    #[error("the owner is on no team")]
+    OwnerWithoutTeam,
+    /// The owner may not invite agents: a member, not an admin or owner,
+    /// of their team.
+    #[error("the owner is not an admin or owner of their team")]
+    OwnerNotAdmin,
+    /// The owner is on another team than the one named.
+    #[error("the owner is on team {0}, not the one named")]
+    OtherTeam(Uuid),
+    /// The invite was refused or failed.
+    #[error(transparent)]
+    Invite(AgentInviteError),
     /// A user id is not a Macro user id.
     #[error("the user id is not a Macro user id")]
     UserId,
-    /// The reason is empty or too long.
-    #[error("give a reason of 1 to {MAX_REASON_CHARS} characters")]
-    Reason,
     /// No such agent.
     #[error("no such agent")]
     NotFound,
@@ -373,6 +504,53 @@ impl From<TeamAgentError> for AgentAdminError {
             error => Self::Agents(error),
         }
     }
+}
+
+/// Why an invite sent on an owner's behalf was not done: the invite route's
+/// answer by kind, with its message, which never quotes a user id.
+#[derive(Debug, thiserror::Error)]
+pub enum AgentInviteError {
+    /// Malformed: a name, key or profile text the invite refuses.
+    #[error("{0}")]
+    Invalid(String),
+    /// Not allowed for this owner: the rollout, their role or their plan.
+    #[error("{0}")]
+    Refused(String),
+    /// Not now: no room for a computer, or the same invite in flight.
+    #[error("{0}")]
+    Conflict(String),
+    /// The service failed or could not be reached.
+    #[error("{0}")]
+    Upstream(String),
+}
+
+/// Where a person stands for an invite: their team and role there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnerTeam {
+    /// The team.
+    pub team_id: Uuid,
+    /// Their role in it.
+    pub role: TeamRole,
+}
+
+/// An owner's invite, sent on their behalf to the service that owns
+/// agents' accounts.
+pub trait AgentInvites: Send + Sync + 'static {
+    /// `owner`'s team and role, resolved as the invite route resolves the
+    /// team it invites into; `None` when they are on none.
+    fn owner_team(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<OwnerTeam>, TeamAgentError>> + Send;
+
+    /// Invite an agent as `owner`, as they would in Members
+    /// ([`TeamAgentService::create`](crate::domain::ports::TeamAgentService::create)).
+    /// Repeating a `purchase_key` creates nothing new.
+    fn invite(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        request: CreateTeamAgent,
+    ) -> impl Future<Output = Result<TeamAgent, AgentInviteError>> + Send;
 }
 
 /// The agents a person invited.
@@ -400,13 +578,16 @@ pub trait AgentRemovals: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 }
 
-/// The agents commands over agent storage, computers, removal, mail, the
-/// proxy pool and, where this service runs one, the computer operator.
-pub struct AgentAdmin<Repository, Computer, Removals, Mail, Pool, Operations> {
+/// The agents commands over agent storage, computers, invites, removal,
+/// mail, the proxy pool and, where this service runs one, the computer
+/// operator.
+pub struct AgentAdmin<Repository, Computer, Invites, Removals, Mail, Pool, Operations> {
     /// Agent rows.
     pub repository: Repository,
     /// Their computers.
     pub computers: Computer,
+    /// Their invites.
+    pub invites: Invites,
     /// Their removal.
     pub removals: Removals,
     /// Their mailboxes.
@@ -417,11 +598,12 @@ pub struct AgentAdmin<Repository, Computer, Removals, Mail, Pool, Operations> {
     pub operations: Option<Arc<Operations>>,
 }
 
-impl<Repository, Computer, Removals, Mail, Pool, Operations>
-    AgentAdmin<Repository, Computer, Removals, Mail, Pool, Operations>
+impl<Repository, Computer, Invites, Removals, Mail, Pool, Operations>
+    AgentAdmin<Repository, Computer, Invites, Removals, Mail, Pool, Operations>
 where
     Repository: TeamAgentRepository + AgentDirectory,
     Computer: Computers,
+    Invites: AgentInvites,
     Removals: AgentRemovals,
     Mail: AgentMailboxReader,
     Pool: BrowserProxyService,
@@ -455,21 +637,82 @@ where
                     agent: Box::new(self.detail(&record, summary).await?),
                 })
             }
+            AgentCommand::Create {
+                owner,
+                team,
+                name,
+                job_description,
+                // The audit row records it.
+                reason: _,
+                purchase_key,
+                confirm,
+                dry_run,
+            } => {
+                if confirm != owner {
+                    return Err(AgentAdminError::Unconfirmed);
+                }
+                let owner = user(owner)?;
+                let request = CreateTeamAgent {
+                    purchase_key,
+                    name,
+                    job_description,
+                    personality: String::new(),
+                    avatar_url: None,
+                    portrait: None,
+                    voice: None,
+                };
+                let plan = self.creation_plan(&owner, team, &request).await?;
+                if dry_run {
+                    return Ok(AgentOutcome::WouldCreate { plan });
+                }
+                tracing::info!(
+                    team_id = %plan.team_id,
+                    "operator creates agent teammate for its owner"
+                );
+                // Check-then-act, like a removal: the invite resolves the
+                // owner's role again and refuses a lost admin role, but it
+                // takes the owner's team as it then is, so `--team` holds
+                // only as of the plan. A move in between is reported, not
+                // undone: the agent exists by then.
+                let agent = self
+                    .invites
+                    .invite(&owner, request)
+                    .await
+                    .map_err(AgentAdminError::Invite)?;
+                if agent.team_id != plan.team_id {
+                    tracing::warn!(
+                        planned_team_id = %plan.team_id,
+                        team_id = %agent.team_id,
+                        "the owner changed teams before the invite: created on their new team"
+                    );
+                }
+                Ok(AgentOutcome::Created {
+                    agent: CreatedAgent {
+                        id: agent_credentials::telemetry_id(agent.user_id.as_ref()),
+                        team_id: agent.team_id,
+                        computer: agent.computer_id,
+                        status: agent.status,
+                        created_at: agent.created_at,
+                        purchase_key: plan.purchase_key,
+                    },
+                })
+            }
             AgentCommand::Remove {
                 agent,
                 expected,
-                reason,
+                // The audit row records it.
+                reason: _,
                 confirm,
                 dry_run,
             } => {
                 if confirm != agent.typed() {
                     return Err(AgentAdminError::Unconfirmed);
                 }
-                let reason = reason.trim();
-                if reason.is_empty() || reason.chars().count() > MAX_REASON_CHARS {
-                    return Err(AgentAdminError::Reason);
-                }
                 let (record, summary) = self.find(&agent).await?;
+                // The guard catches a stale read, not a race: removal crosses
+                // services (its first write releases the computer through
+                // hosted_runtimes), so it can't share a transaction with this
+                // check, and removing again is safe.
                 let ExpectedAgent::Read { read } = expected;
                 if summary.read() != read {
                     return Err(AgentAdminError::Changed(summary.read()));
@@ -524,6 +767,38 @@ where
                 })
             }
         }
+    }
+
+    /// What the invite decides before it creates anything that can be
+    /// checked here: the request is well formed, and the owner is an admin
+    /// or owner of a team, the one named if any. The rollout and the plan
+    /// are the invite's alone to check.
+    async fn creation_plan(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        team: Option<Uuid>,
+        request: &CreateTeamAgent,
+    ) -> Result<CreationPlan, AgentAdminError> {
+        validate(request.clone()).map_err(|error| {
+            AgentAdminError::Invite(AgentInviteError::Invalid(error.to_string()))
+        })?;
+        let found = self
+            .invites
+            .owner_team(owner)
+            .await?
+            .ok_or(AgentAdminError::OwnerWithoutTeam)?;
+        let permission = EntityPermission::TeamRole { role: found.role };
+        if !permission.satisfies::<AdminTeamRole>() {
+            return Err(AgentAdminError::OwnerNotAdmin);
+        }
+        if team.is_some_and(|team| team != found.team_id) {
+            return Err(AgentAdminError::OtherTeam(found.team_id));
+        }
+        Ok(CreationPlan {
+            team_id: found.team_id,
+            name: request.name.clone(),
+            purchase_key: request.purchase_key.clone(),
+        })
     }
 
     /// The seated agent `agent` names, and its summary.

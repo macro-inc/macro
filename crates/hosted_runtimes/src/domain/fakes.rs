@@ -166,6 +166,9 @@ pub struct FakeRepo {
     /// Computers whose runtime release was forgotten, in order: what an
     /// earlier lease of an update left them running is unknown.
     pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
+    /// The release each computer's guest installed before its agent first
+    /// started.
+    pub first_runtimes: Mutex<HashMap<ComputerId, semver::Version>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -485,10 +488,7 @@ impl ComputerRepo for FakeRepo {
             .lock()
             .unwrap()
             .push((computer_id, event.clone()));
-        if matches!(
-            event,
-            Event::MacrodConnected | Event::MacrodConnectedWithoutAgentHandOff
-        ) {
+        if matches!(event, Event::MacrodConnected | Event::GuestConnected) {
             self.note_upgrade_reconnect(computer_id, now);
         }
         let mut computers = self.computers.lock().unwrap();
@@ -512,7 +512,7 @@ impl ComputerRepo for FakeRepo {
         // Latch setup milestones like the Postgres applier.
         let (phase, connected, waiting) = (
             state.phase.clone(),
-            state.macrod_connected,
+            state.daemon_connected,
             state.waiting_for_capacity(),
         );
         let agent = crate::domain::setup::AgentProgress {
@@ -632,6 +632,20 @@ impl ComputerRepo for FakeRepo {
             computer.image = Some(image.clone());
         }
         Ok(())
+    }
+
+    async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        release: &semver::Version,
+    ) -> Result<bool, FakeError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut first = self.first_runtimes.lock().unwrap();
+        if first.contains_key(&computer_id) {
+            return Ok(false);
+        }
+        first.insert(computer_id, release.clone());
+        Ok(true)
     }
 
     async fn set_default_agent(
@@ -830,7 +844,7 @@ impl ComputerRepo for FakeRepo {
         )
     }
 
-    async fn postpone_macrod_timers(
+    async fn postpone_daemon_timers(
         &self,
         _host: HostId,
         _deadline: DateTime<Utc>,
@@ -936,8 +950,8 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
         setup: None,
         phase,
         power: crate::domain::lifecycle::Power::On,
-        macrod_connected: false,
-        macrod_misses: 0,
+        daemon_connected: false,
+        daemon_misses: 0,
         recent_crashes: vec![],
         power_on_requested: false,
         capacity_wait: None,
