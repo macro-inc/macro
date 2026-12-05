@@ -1,0 +1,39 @@
+connect/tasks/dispatch.sh
+  s_ff57d7599db574::t_228a08cf6b9bce 3,5,48
+connect/tooling/import/records/edits.tsv
+  s_ff57d7599db574::t_3ce566a414a9c7 10-16
+connect/tooling/import/records/denylist.txt
+  s_ff57d7599db574::t_3ce566a414a9c7 13
+  s_ff57d7599db574::t_451fb1f225f482 3
+connect/docs/roadmap.md
+  s_ff57d7599db574::t_228a08cf6b9bce 330
+connect/submissions/highlevel.md
+  s_ff57d7599db574::t_228a08cf6b9bce 69,143
+connect/docs/building.md
+  s_ff57d7599db574::t_228a08cf6b9bce 35
+connect/tooling/import/records/redact.tsv
+  s_ff57d7599db574::t_3ce566a414a9c7 34
+  s_ff57d7599db574::t_451fb1f225f482 1-5
+connect/docs/autodesk/local-e2e.md
+  s_ff57d7599db574::t_228a08cf6b9bce 350
+connect/docs/testing.md
+  s_ff57d7599db574::t_228a08cf6b9bce 56
+connect/docs/runbooks/monorepo-cutover.md
+  s_ff57d7599db574::t_33c46fa2366ddd 41-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dea2a221362700363a9227e7ee885c8d0f082895",
+  "prompts": {},
+  "sessions": {
+    "s_ff57d7599db574": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f17ceb-8914-438d-b76b-0e9fbf427ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
