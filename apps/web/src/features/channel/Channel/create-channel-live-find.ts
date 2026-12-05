@@ -9,15 +9,15 @@ import {
   findTextPattern,
   textMatches,
 } from '@core/component/find-highlights';
+import type { Bucket } from '@core/context/quickAccess';
+import { useOptionalQuickAccess } from '@core/context/quickAccess/context';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isChannelMessageEntity } from '@entity';
 import { markdownToPlainText } from '@macro-inc/lexical-core';
+import { messageReference } from '@macro-inc/lexical-core/utils/message-references';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
-import type { Bucket } from '@core/context/quickAccess';
-import { useOptionalQuickAccess } from '@core/context/quickAccess/context';
-import { messageReference } from '@macro-inc/lexical-core/utils/message-references';
 import { useNamedPeople } from '@queries/contacts/named-people';
 import { messageKeys } from '@queries/messages/keys';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
@@ -34,6 +34,7 @@ import {
   onCleanup,
   untrack,
 } from 'solid-js';
+import { messageSenderName } from '../Message/SenderName';
 import {
   type ChannelFindCandidate,
   type ChannelFindHit,
@@ -43,7 +44,6 @@ import {
   matchLoadedChannelMessages,
   mergeChannelFindHits,
 } from './channel-find-matches';
-import { messageSenderName } from '../Message/SenderName';
 import {
   type ChannelFindPeople,
   type ChannelFindQuery,

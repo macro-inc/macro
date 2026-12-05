@@ -25,9 +25,7 @@ import {
 const PATH = '/src/features/channel/Channel/find-browser-test/find.html';
 const RUNS = Number(process.env.CHANNEL_FIND_RUNS ?? 20);
 // Beside the output folder, which Playwright empties at the start of a run.
-const METRICS = fileURLToPath(
-  new URL('./find-metrics.jsonl', import.meta.url)
-);
+const METRICS = fileURLToPath(new URL('./find-metrics.jsonl', import.meta.url));
 
 type Logged = {
   kind: 'search' | 'timeline' | 'thread';
@@ -50,7 +48,9 @@ function record(scenario: string, numbers: Record<string, unknown>) {
 const p95 = (samples: number[]) => {
   if (samples.length === 0) return 0;
   const sorted = [...samples].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)];
+  return sorted[
+    Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)
+  ];
 };
 const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -129,8 +129,10 @@ async function openChannel(page: Page, latency: Partial<Latency> = {}) {
       );
     } else if (url.pathname.includes(`${CHANNEL_ID}/threads/`)) {
       const id = decodeURIComponent(url.pathname.split('/threads/')[1] ?? '');
-      await answer({ kind: 'thread', startedAt: Date.now() }, delays.timeline, () =>
-        threadOf(id)
+      await answer(
+        { kind: 'thread', startedAt: Date.now() },
+        delays.timeline,
+        () => threadOf(id)
       );
     } else if (
       url.hostname === 'localhost' &&
@@ -240,7 +242,9 @@ async function openFind(page: Page) {
 
 async function typeTerm(page: Page, term: string, delay = 40) {
   await page.evaluate((t) => {
-    (window as unknown as { findProbe: { settledTerm: string } }).findProbe.settledTerm = t;
+    (
+      window as unknown as { findProbe: { settledTerm: string } }
+    ).findProbe.settledTerm = t;
   }, term);
   await page.keyboard.type(term, { delay });
 }
@@ -304,7 +308,9 @@ test('S1 open, S2 typing a common term, S3 typing fast and S5 no matches', async
     const before = log.length;
     await openFind(page);
     const opened = await page.evaluate(
-      () => (window as unknown as { findProbe: { opened: number } }).findProbe.opened
+      () =>
+        (window as unknown as { findProbe: { opened: number } }).findProbe
+          .opened
     );
     opens.push(opened);
     expect(log.length).toBe(before);

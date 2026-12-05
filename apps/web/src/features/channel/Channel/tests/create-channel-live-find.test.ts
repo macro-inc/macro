@@ -1,3 +1,7 @@
+import {
+  findTextPattern,
+  findTextRanges,
+} from '@core/component/find-highlights';
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { createEffect, createRoot, createSignal, on } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +14,6 @@ import {
   createChannelLiveFindWith,
   type FindableTimelineMessage,
 } from '../create-channel-live-find';
-import { findTextPattern, findTextRanges } from '@core/component/find-highlights';
 
 const CHANNEL = { type: 'channel', id: 'c1' } as const;
 const ALICE = 'macro|alice@example.com';
@@ -83,11 +86,7 @@ type ServerData = {
 
 type Leg = 'words' | 'senders' | 'mentions';
 const legOf = (request: ChannelFindSearchRequest): Leg =>
-  request.mentions?.length
-    ? 'mentions'
-    : request.words
-      ? 'words'
-      : 'senders';
+  request.mentions?.length ? 'mentions' : request.words ? 'words' : 'senders';
 
 const PAGE = 2;
 
@@ -105,7 +104,11 @@ function mount(
   const goToMessage = vi.fn();
   const focusMessageList = vi.fn();
   const cancelReveal = vi.fn();
-  const pageRequests: { leg: Leg; page: number; request: ChannelFindSearchRequest }[] = [];
+  const pageRequests: {
+    leg: Leg;
+    page: number;
+    request: ChannelFindSearchRequest;
+  }[] = [];
   const root = document.createElement('div');
   document.body.append(root);
   return createRoot((dispose) => {
@@ -201,7 +204,9 @@ function mount(
 }
 
 const hit = (n: number, thread?: number): ChannelFindHit =>
-  thread === undefined ? { messageId: id(n) } : { messageId: id(n), threadId: id(thread) };
+  thread === undefined
+    ? { messageId: id(n) }
+    : { messageId: id(n), threadId: id(thread) };
 
 describe('channel find as you type', () => {
   let client: QueryClient;
