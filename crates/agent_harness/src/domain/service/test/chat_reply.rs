@@ -52,9 +52,12 @@ async fn assignment_instructions_reach_system_and_prompt_only_runtimes() {
         assert!(instructions.contains("unless the user explicitly asks you to"));
         let calls = composer.calls();
         assert_eq!(calls.len(), 1);
+        // Prompt-only runtimes read the instructions, then the work status rule, in their
+        // first prompt; the in-process agent reads both in its system prompt.
+        let folded = format!("{instructions}\n\n{}", prompt::pull_requests::WORK_STATUS);
         assert_eq!(
             calls[0].1.as_deref(),
-            kind.folds_instructions().then_some(instructions.as_str())
+            kind.folds_instructions().then_some(folded.as_str())
         );
         assert_eq!(calls[0].2, None);
         assert!(!context.authorized().is_empty());

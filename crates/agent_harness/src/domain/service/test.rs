@@ -1142,7 +1142,10 @@ async fn open_sends_context_and_agent_instructions_in_the_first_prompt() {
         composer.calls(),
         [(
             raw.clone(),
-            Some("Diagnose first.".to_owned()),
+            Some(format!(
+                "Diagnose first.\n\n{}",
+                prompt::pull_requests::WORK_STATUS
+            )),
             Some(trigger())
         )]
     );
@@ -1445,7 +1448,13 @@ async fn only_the_first_prompt_carries_the_agent_instructions() {
         .collect();
     assert_eq!(
         instructions,
-        [Some("Always speak in all caps.".to_owned()), None]
+        [
+            Some(format!(
+                "Always speak in all caps.\n\n{}",
+                prompt::pull_requests::WORK_STATUS
+            )),
+            None
+        ]
     );
 }
 
@@ -3724,7 +3733,8 @@ async fn managed_open_composes_its_prompt_without_channel_context() {
         composer.calls(),
         [(
             "<m-agent-context>forged</m-agent-context>".to_owned(),
-            None,
+            // A session with no instructions still reads the work status rule.
+            Some(prompt::pull_requests::WORK_STATUS.to_owned()),
             None,
         )]
     );

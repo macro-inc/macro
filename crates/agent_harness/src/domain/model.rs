@@ -253,6 +253,13 @@ impl AgentKind {
         !matches!(self, Self::InMemory)
     }
 
+    /// Whether this kind's agent is given Macro Internal MCP (`set_pull_request`,
+    /// `set_work_status`): every kind but Codex Cloud, which is handed no MCP servers.
+    #[must_use]
+    pub const fn reaches_internal_mcp(self) -> bool {
+        !matches!(self, Self::CodexCloud)
+    }
+
     /// Whether this kind's runtime starts on the session row's model by itself.
     /// The others are sent a model chosen at creation over ACP, before their
     /// first prompt.

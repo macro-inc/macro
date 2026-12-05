@@ -73,6 +73,7 @@ const EAGER_INTERNAL_MCP_TOOLS: &[&str] = &[
     "mcp__macro_internal__ExecuteCode",
     "mcp__macro_internal__DescribeCodeTools",
     "mcp__macro_internal__ReadCodeDocs",
+    "mcp__macro_internal__set_work_status",
 ];
 
 /// [`TurnEngine`] backed by [`agent::AgentLoop`] and
@@ -1137,7 +1138,8 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// The turn's system prompt, ordered so the longest possible prefix is
 /// cached: the agent-session preamble (which notes that an opening line may
 /// already be out, see [`opener`]; a session whose replies never get one, see
-/// [`opens_replies`], is told otherwise in its own part) and the static Macro
+/// [`opens_replies`], is told otherwise in its own part), the rule for
+/// reporting work status, and the static Macro
 /// prompt (how to use the product: mentions, tools, terminology), which are
 /// the same for every session of every agent; then the agent's identity, the
 /// session's own instructions when there are any, which session this is, and
@@ -1194,6 +1196,15 @@ fn system_prompt(
         prompt.push_shared(
             PromptSection::Preamble,
             &prompt::agent_session::PROMPT.to_string(),
+        );
+        // A watched conversation reports where its work stands, like every other runtime; the
+        // MCP server's instructions that say so never reach this prompt.
+        prompt.push_shared(
+            PromptSection::WorkStatus,
+            &format!(
+                "\n## Work Status\n\n{}\n",
+                prompt::pull_requests::WORK_STATUS
+            ),
         );
         prompt.push_shared(PromptSection::MacroPrompt, &tools_prompt.to_string());
         if let Some(identity) = &identity {

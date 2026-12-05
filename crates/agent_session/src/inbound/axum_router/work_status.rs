@@ -65,7 +65,7 @@ pub struct SetWorkStatusRequest {
 /// Report where the work this session was asked to do stands. Only the session's own code
 /// execution may: its credential's validated invocation must belong to this session, so a
 /// person's token, or another session's, is refused.
-#[tracing::instrument(skip_all, fields(session_id = %session_id), err(Debug))]
+#[tracing::instrument(skip_all, fields(session_id = %session_id), err(level = "warn", Debug))]
 pub async fn set_agent_session_work_status<
     Access: EntityAccessService,
     Auth: MacroAuthorizationService,

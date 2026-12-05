@@ -46,7 +46,7 @@ import {
  *
  * ## Reporting your own work status
  *
- * Calls scoped to the running execution (execution.views, execution.reviews, execution.setWorkStatus) act on your own session. Keep its work status honest with execution.setWorkStatus: report 'working' when you start on a request, 'needs_you' when you stop to wait on the person (and ask in your reply), and 'done' only once everything asked is finished and verified. Ending your turn is not done: while work you started is still running (a build, CI, a helper agent), leave it at 'working'. When a new request arrives after 'done', report 'working' again. Read another session's reported status with session.workStatus(): a turn ending is not its work being done.
+ * Inside an agent session's own execution, calls scoped to it (execution.views, execution.reviews, execution.setWorkStatus) act on that session; anywhere else execution.setWorkStatus is refused. There, keep the session's work status honest with execution.setWorkStatus: report 'working' when you start on a request, 'needs_you' when you stop to wait on the person (and ask in your reply), and 'done' only once everything asked is finished and verified. Ending your turn is not done: while work you started is still running (a build, CI, a helper agent), leave it at 'working'. When a new request arrives after 'done', report 'working' again. Read another session's reported status with session.workStatus(): a turn ending is not its work being done.
  */
 export class AgentSessionNamespace {
   constructor(private readonly client: MacroClient) {}

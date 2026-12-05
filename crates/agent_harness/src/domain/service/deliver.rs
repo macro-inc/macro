@@ -695,14 +695,23 @@ where
             sender: actor.cloned(),
         });
         let raw_prompt = prompt.prompt.clone();
-        let instructions = Some(&session)
-            .filter(|session| {
-                first_turn
-                    && AgentKind::for_session(session.bot_id, &session.harness).folds_instructions()
-            })
-            .and_then(|session| session.instructions.as_deref())
-            .filter(|instructions| !instructions.trim().is_empty());
-        let instructions = instructions.into_iter().collect::<Vec<_>>().join("\n\n");
+        // A runtime with no system prompt of ours reads the session's instructions, and the
+        // rule for reporting its work status, in its first prompt. Runtimes that ignore Macro
+        // Internal MCP's server instructions see the rule only here.
+        let kind = AgentKind::for_session(session.bot_id, &session.harness);
+        let mut sections: Vec<&str> = Vec::new();
+        if first_turn && kind.folds_instructions() {
+            sections.extend(
+                session
+                    .instructions
+                    .as_deref()
+                    .filter(|instructions| !instructions.trim().is_empty()),
+            );
+            if kind.reaches_internal_mcp() {
+                sections.push(prompt::pull_requests::WORK_STATUS);
+            }
+        }
+        let instructions = sections.join("\n\n");
         if let Some(origin) = announce {
             self.authorize_prompt_origin(origin, actor).await?;
         }

@@ -17,6 +17,7 @@ use serde::Deserialize;
 use crate::domain::{
     ports::{AgentSessionLogRepo, AgentSessionRepo},
     read::{SessionConversation, SessionReader},
+    session_status::SessionWorkStatusRepo,
 };
 
 /// Session reads and the shared access boundary.
@@ -35,7 +36,7 @@ pub struct ReadAgentSessionContext<R, A> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(
     title = "ReadAgentSession",
-    description = "Read an agent session by its ID from an agent-session mention or search result. Returns the latest 20 messages in chronological order, including prompts, replies, tool activity and errors. Optionally select a turn number to inspect earlier history. Each message is capped at 4000 characters; truncated flags identify omitted history or text. Requires view access to the session."
+    description = "Read an agent session by its ID from an agent-session mention or search result. Returns the latest 20 messages in chronological order, including prompts, replies, tool activity and errors, and the work status its agent last reported (working, needs_you or done): a finished turn is not finished work. Optionally select a turn number to inspect earlier history. Each message is capped at 4000 characters; truncated flags identify omitted history or text. Requires view access to the session."
 )]
 pub struct ReadAgentSession {
     /// Session to read.
@@ -55,7 +56,7 @@ impl ToolAnnotated for ReadAgentSession {
 #[async_trait]
 impl<R, A> AsyncTool<ReadAgentSessionContext<R, A>> for ReadAgentSession
 where
-    R: AgentSessionRepo + AgentSessionLogRepo + Clone + 'static,
+    R: AgentSessionRepo + AgentSessionLogRepo + SessionWorkStatusRepo + Clone + 'static,
     A: EntityAccessService,
 {
     type Output = SessionConversation;
