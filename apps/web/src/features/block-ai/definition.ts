@@ -4,6 +4,7 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockEditorSkeleton } from '@core/component/BlockSkeletons';
 import { enableAiEditor, isFeatureEnabled } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
@@ -15,6 +16,7 @@ import { err, ok } from 'neverthrow';
 export const AI_MIME: string = FileTypeMap.ai.mime;
 
 export const definition = defineBlock({
+  loading: BlockEditorSkeleton,
   name: 'ai',
   description: 'edit Illustrator files',
   accepted: {

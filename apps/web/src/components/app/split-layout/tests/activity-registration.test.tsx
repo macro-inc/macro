@@ -65,8 +65,8 @@ vi.mock('../layoutUtils', () => ({
     },
   }),
 }));
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Authenticating</div>,
+vi.mock('@app/components/view-shell/RouteSkeleton', () => ({
+  RouteSkeleton: () => <div>Authenticating</div>,
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   fileTypeToBlockName: (type: string) => type,

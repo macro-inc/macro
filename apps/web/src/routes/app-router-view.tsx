@@ -1,3 +1,7 @@
+import {
+  RouteDetailSkeleton,
+  RouteSkeleton,
+} from '@app/components/view-shell/RouteSkeleton';
 import { ROUTER_BASE } from '@app/constants/routerBase';
 import { AgentsViewSkeleton } from '@app/features/agents-view/agents-view-skeleton';
 import { AgentSignup } from '@app/features/auth/auth';
@@ -330,21 +334,32 @@ export function appRouteElements(): JSX.Element {
             <Route
               definition={driveFolderDocumentRoute}
               component={DriveDetailView}
+              loading={RouteDetailSkeleton}
             />
           </Route>
           <Route definition={driveTabRoute}>
             <Route
               definition={driveTabDocumentRoute}
               component={DriveDetailView}
+              loading={RouteDetailSkeleton}
             />
           </Route>
-          <Route definition={driveCallRoute} component={DriveCallRouteView} />
+          <Route
+            definition={driveCallRoute}
+            component={DriveCallRouteView}
+            loading={RouteDetailSkeleton}
+          />
           <Route
             definition={driveRootDocumentRoute}
             component={DriveDetailView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
-        <Route definition={settingsRoute} component={SettingsRouteView} />
+        <Route
+          definition={settingsRoute}
+          component={SettingsRouteView}
+          loading={RouteSkeleton}
+        />
         <Route
           definition={routineCreateRoute}
           component={AgentsRouteView}
@@ -385,36 +400,62 @@ export function appRouteElements(): JSX.Element {
           component={AgentsRouteView}
           loading={AgentsViewSkeleton}
         />
-        <Route definition={homeSplitRoute} component={HomeRouteView}>
+        <Route
+          definition={homeSplitRoute}
+          component={HomeRouteView}
+          loading={RouteSkeleton}
+        >
           {/* The period path is matched before the block pattern can claim `calendar`. */}
           <Route
             definition={homeCalendarRoute}
             component={HomeCalendarRouteView}
+            loading={RouteDetailSkeleton}
           />
           <Route
             definition={homeChannelRoute}
             component={HomeEntityDetailRouteView}
+            loading={RouteDetailSkeleton}
           />
           <Route
             definition={homeDocumentRoute}
             component={HomeEntityDetailRouteView}
+            loading={RouteDetailSkeleton}
           />
           <Route
             definition={homePreviewRoute}
             component={HomeDetailRouteView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
-        <Route definition={recentRoute} component={RecentRouteView} />
-        <Route definition={forYouRoute} component={ForYouRouteView} />
-        <Route definition={activityRoute} component={ActivityRouteView} />
-        <Route definition={passwordsRoute} component={PasswordsRouteView} />
+        <Route
+          definition={recentRoute}
+          component={RecentRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={forYouRoute}
+          component={ForYouRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={activityRoute}
+          component={ActivityRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={passwordsRoute}
+          component={PasswordsRouteView}
+          loading={RouteSkeleton}
+        />
         <Route
           definition={notificationsRoute}
           component={NotificationsRouteView}
+          loading={RouteSkeleton}
         >
           <Route
             definition={notificationsCalendarRoute}
             component={NotificationsCalendarRouteView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
         <Route
@@ -430,10 +471,12 @@ export function appRouteElements(): JSX.Element {
           <Route
             definition={emailComposeRoute}
             component={EmailComposeRouteView}
+            loading={RouteDetailSkeleton}
           />
           <Route
             definition={emailThreadRoute}
             component={EmailDetailRouteView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
         <Route
@@ -444,10 +487,12 @@ export function appRouteElements(): JSX.Element {
           <Route
             definition={projectDetailRoute}
             component={ProjectDetailRouteView}
+            loading={RouteDetailSkeleton}
           >
             <Route
               definition={projectTaskRoute}
               component={ProjectTaskRouteView}
+              loading={RouteDetailSkeleton}
             />
           </Route>
           <Route definition={tasksProjectsRoute} />
@@ -455,11 +500,13 @@ export function appRouteElements(): JSX.Element {
             <Route
               definition={tasksTimeTaskRoute}
               component={TasksTimeTaskRouteView}
+              loading={RouteDetailSkeleton}
             />
           </Route>
           <Route
             definition={taskDetailRoute}
             component={TasksDetailRouteView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
         <Route
@@ -470,11 +517,13 @@ export function appRouteElements(): JSX.Element {
           <Route
             definition={reviewsPrRoute}
             component={ReviewsPrDetailRouteView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
         <Route
           definition={bookingLinksRoute}
           component={BookingLinksRouteView}
+          loading={RouteSkeleton}
         />
         <Route
           definition={externalRoute}
@@ -484,15 +533,18 @@ export function appRouteElements(): JSX.Element {
           <Route
             definition={externalChatRoute}
             component={ExternalChatRouteView}
+            loading={RouteDetailSkeleton}
           />
         </Route>
         <Route
           definition={calendarSearchRoute}
           component={CalendarSearchRouteView}
+          loading={RouteSkeleton}
         />
         <Route
           definition={calendarSettingsRoute}
           component={CalendarSettingsRouteView}
+          loading={RouteSkeleton}
         />
         <Route
           definition={calendarSplitRoute}
@@ -510,12 +562,32 @@ export function appRouteElements(): JSX.Element {
             loading={ChannelLoading}
           />
         </Route>
-        <Route definition={callsRoute} component={CallsRouteView}>
-          <Route definition={callsCallRoute} component={CallsCallDetail} />
+        <Route
+          definition={callsRoute}
+          component={CallsRouteView}
+          loading={RouteSkeleton}
+        >
+          <Route
+            definition={callsCallRoute}
+            component={CallsCallDetail}
+            loading={RouteDetailSkeleton}
+          />
         </Route>
-        <Route definition={callDetailRoute} component={CallDetailRouteView} />
-        <Route definition={agentScreenRoute} component={AgentScreenRouteView} />
-        <Route definition={companiesRoute} component={CompaniesRouteView}>
+        <Route
+          definition={callDetailRoute}
+          component={CallDetailRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={agentScreenRoute}
+          component={AgentScreenRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={companiesRoute}
+          component={CompaniesRouteView}
+          loading={RouteSkeleton}
+        >
           <Route definition={crmPipelineRoute}>
             <Route definition={crmPipelineItemRoute} />
             <Route definition={crmPipelineRecordRoute} />
@@ -531,9 +603,21 @@ export function appRouteElements(): JSX.Element {
           <Route definition={crmRetiredDatabaseRoute} />
           <Route definition={crmRetiredRecordDatabasesRoute} />
         </Route>
-        <Route definition={foldersRoute} component={FoldersRouteView} />
-        <Route definition={searchRoute} component={SearchRouteView} />
-        <Route definition={prDetailRoute} component={PrDetailRouteView} />
+        <Route
+          definition={foldersRoute}
+          component={FoldersRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={searchRoute}
+          component={SearchRouteView}
+          loading={RouteSkeleton}
+        />
+        <Route
+          definition={prDetailRoute}
+          component={PrDetailRouteView}
+          loading={RouteSkeleton}
+        />
         {debugRouteElements}
         {/* Renders the split's legacy mount, so it has no component. */}
         <Route definition={legacyContentRoute} />

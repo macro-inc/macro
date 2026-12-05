@@ -1,9 +1,11 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockPaneSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
 
 /** A task project (initiative); `project` is a folder block. */
 export const definition = defineBlock({
+  loading: BlockPaneSkeleton,
   name: 'initiative',
   description: 'View a task project',
   component: lazy(() => import('./component/InitiativeBlock')),

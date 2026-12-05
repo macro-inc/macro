@@ -1,9 +1,11 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockCalendarSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
 import { CALENDAR_BLOCK_ID } from './types';
 
 export const definition = defineBlock({
+  loading: BlockCalendarSkeleton,
   name: 'calendar',
   description: 'View calendar events',
   component: lazy(() => import('./CalendarBlockAdapter')),

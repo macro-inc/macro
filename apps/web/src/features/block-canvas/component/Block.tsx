@@ -1,4 +1,5 @@
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { t } from '@app/lib/i18n';
 import { FileSidePanelSections, SidePanel } from '@components/app/side-panel';
 import {
   blockDataSignalAs,
@@ -12,6 +13,7 @@ import { createMethodRegistration } from '@core/orchestrator';
 import { blockFileSignal, blockHandleSignal } from '@core/signal/load';
 import { useCanEdit } from '@core/signal/permissions';
 import { useSearchParams } from '@solidjs/router';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import type { CanvasView } from '../core/view';
 import type { CanvasData } from '../definition';
@@ -42,7 +44,14 @@ export default function BlockCanvas(props: BlockCanvasProps) {
   };
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={
+        <Skeleton.EditorFrame
+          label={t('common.loading')}
+          canvas={<Skeleton.Box class="size-full" radius="lg" />}
+        />
+      }
+    >
       <SidePanel.Root defaultOpen={false} floating>
         <CanvasDocument
           documentId={documentId}
