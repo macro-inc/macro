@@ -1,0 +1,42 @@
+query PullRequestReviewThreads($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    databaseId
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $after) {
+        nodes {
+          id
+          isResolved
+          isOutdated
+          resolvedBy { login fullDatabaseId: databaseId }
+          path
+          line
+          originalLine
+          comments(first: 100) {
+            nodes {
+              fullDatabaseId
+              body
+              author {
+                __typename
+                login
+                ... on User { fullDatabaseId: databaseId }
+                ... on Bot { fullDatabaseId: databaseId }
+                ... on Mannequin { fullDatabaseId: databaseId }
+              }
+              authorAssociation
+              url
+              createdAt
+              updatedAt
+              replyTo { fullDatabaseId }
+              pullRequestReview { fullDatabaseId }
+              path
+              line
+              originalLine
+            }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}

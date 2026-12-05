@@ -9,6 +9,7 @@ mod handle_pr;
 mod notify_pr;
 mod notify_pr_activity;
 mod notify_pr_checks;
+mod review_threads;
 
 use crate::domain::{
     models::{
@@ -277,6 +278,7 @@ impl<
                 .and_then(|value| value.as_str())
                 .map(str::to_string),
             comments: None,
+            review_threads: None,
             checks: None,
             participant_github_user_ids: Self::participant_ids_from_payload(pull_request),
             draft: pull_request
@@ -497,6 +499,7 @@ impl<
             author_id: details.author_id.or(fallback.author_id),
             description: details.description.or(fallback.description),
             comments: details.comments,
+            review_threads: details.review_threads,
             checks: details.checks,
             participant_github_user_ids: details
                 .participant_github_user_ids
@@ -597,6 +600,30 @@ impl<
             )
             .await;
         }
+        let mut first_queue_error = None;
+        let mut queued = HashSet::new();
+        let requests: Vec<_> = pull_requests
+            .iter()
+            .filter_map(|pull_request| {
+                let delay = crate::domain::models::REVIEW_THREAD_BACKFILL_STAGGER
+                    .saturating_mul(u32::try_from(queued.len()).unwrap_or(u32::MAX));
+                let request =
+                    Self::review_thread_refresh_request(pull_request, installation_id, delay)?;
+                queued
+                    .insert((request.repository_id, request.pull_number))
+                    .then_some(request)
+            })
+            .collect();
+        for batch in requests.chunks(100) {
+            if let Err(error) = self.repo.request_review_thread_refreshes(batch).await {
+                tracing::warn!(
+                    error_kind = "queue_admission",
+                    item_count = batch.len() as i64,
+                    "failed to enqueue review-thread backfill batch"
+                );
+                first_queue_error.get_or_insert(GithubError::Internal(error.into()));
+            }
+        }
         // Create all source records first so each published stack can resolve every available ID.
         let mut synced = HashSet::new();
         for pull_request in &pull_requests {
@@ -627,6 +654,9 @@ impl<
             }
         }
 
+        if let Some(error) = first_queue_error {
+            return Err(error);
+        }
         Ok(())
     }
 
@@ -1037,8 +1067,28 @@ impl<
         let action = webhook_event.action();
         tracing::info!(event_type=?event_type, action, "processing github webhook event");
 
-        // Routines subscribe to every delivery, so sync failing must not keep
-        // one from being published.
+        // Accept the durable invalidation before any PR effects or routine publication.
+        // If admission fails, redelivery cannot repeat already-published effects.
+        if webhook_event.is_associated_with_pull_request() {
+            match event_type {
+                GithubWebhookEventType::PullRequestReviewThread => {
+                    self.register_review_thread_event(webhook_event).await?
+                }
+                GithubWebhookEventType::PullRequest
+                | GithubWebhookEventType::PullRequestReview
+                | GithubWebhookEventType::PullRequestReviewComment => {
+                    if let (Some(pull_request), Some(installation_id)) = (
+                        Self::enriched_pull_request_from_event(webhook_event),
+                        webhook_event.installation_id(),
+                    ) {
+                        self.request_review_thread_refresh_for(&pull_request, installation_id)
+                            .await?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Once admission succeeds, sync failures still do not suppress routine delivery.
         let synced = match event_type {
             GithubWebhookEventType::Unknown(ref name) => {
                 tracing::debug!(event_type=%name, "skipping unknown event type");
@@ -1074,6 +1124,7 @@ impl<
                     }
                 }
             }
+            GithubWebhookEventType::PullRequestReviewThread => Ok(()),
             GithubWebhookEventType::IssueComment
             | GithubWebhookEventType::PullRequestReview
             | GithubWebhookEventType::PullRequestReviewComment => {
@@ -1134,6 +1185,10 @@ impl<
         tracing::Span::current()
             .record("outcome", if result.is_ok() { "success" } else { "error" });
         result
+    }
+
+    async fn process_due_review_thread_refreshes(&self) -> Result<usize, GithubError> {
+        self.process_due_review_threads().await
     }
 
     #[tracing::instrument(skip(self), fields(macro_user_id = %macro_user_id), err)]

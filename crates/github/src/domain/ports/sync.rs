@@ -5,11 +5,11 @@ use std::future::Future;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::domain::models::{
-    AppJwt, EnrichedGithubPullRequest, GithubAppInstallationSource, GithubAuthenticatedUser,
-    GithubError, GithubInstallationAccessToken, GithubKey, GithubPullRequestDetails,
-    GithubRepository, GithubSetupAccessToken, GithubUserInstallation, MacroTaskId,
-    PullRequestIndexPage, PullRequestIndexRequest, ResolvedTeamTaskReference, TeamTaskReference,
-    ValidatedGithubWebhookEvent,
+    AppJwt, ClaimedReviewThreadRefresh, EnrichedGithubPullRequest, GithubAppInstallationSource,
+    GithubAuthenticatedUser, GithubError, GithubInstallationAccessToken, GithubKey,
+    GithubPullRequestDetails, GithubRepository, GithubSetupAccessToken, GithubUserInstallation,
+    MacroTaskId, PullRequestIndexPage, PullRequestIndexRequest, ResolvedTeamTaskReference,
+    ReviewThreadRefreshRequest, TeamTaskReference, ValidatedGithubWebhookEvent,
 };
 
 /// Repository for accessing github sync data from the database.
@@ -20,6 +20,38 @@ use crate::domain::models::{
 pub trait GithubSyncRepo: Send + Sync + 'static {
     /// The error type returned by repository operations.
     type Err: Into<anyhow::Error> + Send + std::fmt::Debug;
+
+    /// Enqueue a verified event; reset the trailing edge and increment its generation and count.
+    fn request_review_thread_refresh(
+        &self,
+        request: &ReviewThreadRefreshRequest,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Enqueue at most 100 backfill requests in one transaction, preserving each initial delay.
+    fn request_review_thread_refreshes(
+        &self,
+        requests: &[ReviewThreadRefreshRequest],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Atomically claim no more than `limit` due, unleased jobs for 60 seconds.
+    fn claim_review_thread_refreshes(
+        &self,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<ClaimedReviewThreadRefresh>, Self::Err>> + Send;
+
+    /// Confirm the claim has not expired or been replaced before writing.
+    fn review_thread_refresh_lease_valid(
+        &self,
+        claim: &ClaimedReviewThreadRefresh,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Complete only the claimed generation, preserving newer invalidations.
+    /// A retry delay keeps the generation pending until its backoff expires.
+    fn finish_review_thread_refresh(
+        &self,
+        claim: &ClaimedReviewThreadRefresh,
+        retry_after: Option<crate::domain::models::ReviewThreadRetry>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Provides a list of all task ids for a given github key
     fn get_task_ids(
@@ -224,6 +256,17 @@ pub trait GithubSyncClient: Send + Sync + 'static {
         number: u64,
     ) -> impl Future<Output = Result<GithubPullRequestDetails, GithubError>> + Send;
 
+    /// Fetch complete review threads without unrelated REST metadata requests.
+    fn get_pull_request_review_threads(
+        &self,
+        access_token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> impl Future<
+        Output = Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError>,
+    > + Send;
+
     /// Read a complete native stack with the sync operation's installation token.
     /// A confirmed standalone pull request returns `None`; failures preserve stored data.
     fn get_pull_request_stack(
@@ -268,6 +311,12 @@ pub trait GithubSyncService: Send + Sync + 'static {
         &self,
         webhook_event: &ValidatedGithubWebhookEvent,
     ) -> impl Future<Output = Result<(), GithubError>> + Send;
+
+    /// Claim and process one due refresh in an independent worker slot.
+    /// A dedicated thread-lock pool protects the read; classified failures retain bounded retries.
+    fn process_due_review_thread_refreshes(
+        &self,
+    ) -> impl Future<Output = Result<usize, GithubError>> + Send;
 
     /// Begins an authenticated GitHub App installation setup flow.
     fn begin_installation_setup(

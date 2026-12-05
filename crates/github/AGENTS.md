@@ -44,3 +44,4 @@ live config); every verified delivery is published to `macro.github_webhooks`.
   another method.
 - `closedBy` comes only from the closing webhook's sender; clear closing
   details only on a confirmed reopen.
+- Read review threads only in durable workers; admit only actual PR events, cap coalescing at 15 s, share installation cooldowns, and bound transient retries. Preserve request trace IDs and pending publications without logging content.

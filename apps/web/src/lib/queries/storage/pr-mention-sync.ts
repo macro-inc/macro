@@ -10,7 +10,11 @@ import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { getForeignEntityResponse } from '@service-storage/generated/zod';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { z } from 'zod';
-import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
+import {
+  githubPullRequestDiscussionKeys,
+  pullRequestMentionKeys,
+  reviewsMergeabilityKeys,
+} from './keys';
 import {
   invalidateActivePrGithubQueries,
   invalidateActivePrQuery,
@@ -118,6 +122,11 @@ export async function handlePullRequestUpdated(
   }
   if (!published) return;
   await Promise.all([
+    invalidateActivePrQuery(
+      queryClient,
+      githubPullRequestDiscussionKeys.detail(entity.id).queryKey,
+      () => isCurrentQueryAccount(account)
+    ),
     invalidateActivePrGithubQueries(
       queryClient,
       entity.id,
@@ -140,6 +149,10 @@ export async function handlePullRequestUpdated(
 
 export function invalidatePullRequestMentions(): void {
   queryClient.invalidateQueries({ queryKey: pullRequestMentionKeys._def });
+  fireAndForget(
+    invalidateActivePrQuery(queryClient, githubPullRequestDiscussionKeys._def),
+    'pr-discussion-reconnect'
+  );
   fireAndForget(
     invalidateActivePrQuery(queryClient, changesKeys.pullRequestStats._def),
     'pr-stats-reconnect'

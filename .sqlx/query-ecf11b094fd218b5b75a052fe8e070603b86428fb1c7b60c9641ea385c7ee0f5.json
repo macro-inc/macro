@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO github_review_thread_schedule (installation_id, next_due_at)\n               SELECT installation_id, min(clock_timestamp() + (delay + $3) * interval '1 second')\n               FROM unnest($1::bigint[], $2::double precision[]) AS items(installation_id, delay)\n               GROUP BY installation_id ORDER BY installation_id\n               ON CONFLICT (installation_id) DO UPDATE\n               SET next_due_at = LEAST(github_review_thread_schedule.next_due_at, EXCLUDED.next_due_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Float8Array",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ecf11b094fd218b5b75a052fe8e070603b86428fb1c7b60c9641ea385c7ee0f5"
+}

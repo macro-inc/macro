@@ -17,6 +17,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
 - PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL,
   resolving optional Macro record IDs within the source; never call GitHub to
   populate a stack during a read.
+- Run four thread workers in `src/github_review_threads.rs`; cancel on shutdown and expose full discussion through stored PR detail, not Soup.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
   local stack turns time tracking and Passwords on without PostHog. The

@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::{GitRef, GithubMergeMethod};
+use super::{GitRef, GithubMergeMethod, GithubPullRequestReviewThread};
 
 /// Foreign entity source used for GitHub pull request records.
 pub const GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE: &str = "github_pull_request";
@@ -346,6 +346,9 @@ pub struct GithubPullRequestDetails {
         deserialize_with = "deserialize_optional_array"
     )]
     pub comments: Option<Vec<GithubPullRequestComment>>,
+    /// Complete review-thread state, or unknown when the GraphQL read failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
     /// Check runs collected from the pull request head commit, when enrichment includes them.
     #[serde(
         default,
@@ -470,6 +473,9 @@ pub struct EnrichedGithubPullRequest {
     /// Comments collected from the pull request, when enrichment includes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comments: Option<Vec<GithubPullRequestComment>>,
+    /// Complete review-thread state, or unknown before a successful sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_threads: Option<Vec<GithubPullRequestReviewThread>>,
     /// Check runs collected from the pull request head commit, when enrichment includes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Vec<GithubPullRequestCheckRun>>,
@@ -548,6 +554,7 @@ impl EnrichedGithubPullRequest {
             author_id: None,
             description: None,
             comments: None,
+            review_threads: None,
             checks: None,
             participant_github_user_ids: None,
             draft: None,
@@ -591,6 +598,7 @@ impl EnrichedGithubPullRequest {
             author_id: details.author_id,
             description: details.description,
             comments: details.comments,
+            review_threads: details.review_threads,
             checks: details.checks,
             participant_github_user_ids: details.participant_github_user_ids,
             draft: details.draft,
@@ -626,6 +634,10 @@ impl EnrichedGithubPullRequest {
         existing_metadata: Option<&serde_json::Value>,
     ) -> serde_json::Result<serde_json::Value> {
         let mut metadata = serde_json::to_value(self)?;
+        // Thread snapshots and their bodies belong exclusively to the fenced queue.
+        if let Some(object) = metadata.as_object_mut() {
+            object.remove("reviewThreads");
+        }
         // Reopening is authoritative: do not resurrect closing details from a
         // previous snapshot when a later sparse refresh omits those fields.
         if self.status == Some(GithubPullRequestStatus::Open)
@@ -640,7 +652,7 @@ impl EnrichedGithubPullRequest {
             }
         }
         let Some(existing_object) = existing_metadata.and_then(|value| value.as_object()) else {
-            return with_review_decision(metadata);
+            return finalize_metadata(metadata);
         };
         let Some(metadata_object) = metadata.as_object_mut() else {
             return Ok(metadata);
@@ -733,13 +745,22 @@ impl EnrichedGithubPullRequest {
             );
         }
 
-        with_review_decision(metadata)
+        finalize_metadata(metadata)
     }
 }
 
 // Realtime messages carry stored metadata rather than the listing's typed-row
 // overlay, so keep their aggregate decision consistent with the same domain rule.
-fn with_review_decision(mut metadata: serde_json::Value) -> serde_json::Result<serde_json::Value> {
+fn finalize_metadata(mut metadata: serde_json::Value) -> serde_json::Result<serde_json::Value> {
+    // Purge legacy copies on the next source write, while untouched source records remain frozen.
+    if let Some(comments) = metadata
+        .get_mut("comments")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        comments.retain(|comment| {
+            comment.get("source").and_then(serde_json::Value::as_str) != Some("review_comment")
+        });
+    }
     if metadata.get("reviews").is_none() && metadata.get("requestedReviewerGithubUserIds").is_none()
     {
         return Ok(metadata);

@@ -36,10 +36,12 @@ fn create_request_for_source(
     stored_for_id: impl Into<String>,
     stored_for_auth_entity: impl Into<String>,
 ) -> CreateForeignEntity {
+    let foreign_entity_source = foreign_entity_source.into();
+    let metadata = json!({ "origin": "test" });
     CreateForeignEntity {
         foreign_entity_id: foreign_entity_id.into(),
-        foreign_entity_source: foreign_entity_source.into(),
-        metadata: json!({ "origin": "test" }),
+        foreign_entity_source,
+        metadata,
         stored_for_id: stored_for_id.into(),
         stored_for_auth_entity: stored_for_auth_entity.into(),
     }

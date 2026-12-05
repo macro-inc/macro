@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE github_pull_request SET review_threads_publish_pending = false WHERE repository_id = $1 AND number = $2 AND review_threads_installation_id = $3 AND review_threads_observed_at = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "394b113ee47c480a8e9db625f1488273966d44b3b68548631f6a30b8795542e5"
+}

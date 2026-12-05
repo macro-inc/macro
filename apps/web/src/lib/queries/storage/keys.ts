@@ -89,6 +89,13 @@ export const reviewsMergeabilityKeys = createQueryKeys('reviews', {
     queryKey: [pullRequests],
   }),
 });
+/** Full discussion is loaded only for an explicitly opened PR. */
+export const githubPullRequestDiscussionKeys = createQueryKeys(
+  'githubPullRequestDiscussion',
+  {
+    detail: (id: string) => ({ queryKey: [id] }),
+  }
+);
 export const pullRequestMentionKeys = createQueryKeys('pullRequestMention', {
   foreignEntity: (id: string) => ({
     queryKey: [id],

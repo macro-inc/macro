@@ -26,9 +26,10 @@ pub use github_pull_requests::domain::models::{
     GithubPullRequestMergeability, GithubPullRequestMergeabilityEntry,
     GithubPullRequestMergeabilityRequest, GithubPullRequestMergeabilityResponse,
     GithubPullRequestNumber, GithubPullRequestRef, GithubPullRequestReview,
-    GithubPullRequestReviewState, GithubPullRequestState, GithubPullRequestStatus,
-    GithubPullRequestUpdateRejection, GithubPullRequestUser, GithubRepositoryMergeSettings,
-    GithubStateOutcome, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
+    GithubPullRequestReviewState, GithubPullRequestReviewThread, GithubPullRequestReviewThreads,
+    GithubPullRequestState, GithubPullRequestStatus, GithubPullRequestUpdateRejection,
+    GithubPullRequestUser, GithubRepositoryMergeSettings, GithubStateOutcome,
+    MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
     SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
     SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse, latest_reviews,
@@ -42,11 +43,14 @@ pub use link::{
 };
 pub use repository::{GithubRepository, PullRequestIndexPage, PullRequestIndexRequest};
 pub use sync::{
-    GithubAppInstallationSource, GithubAuthenticatedUser, GithubInstallationAccessToken,
-    GithubInstallationSetupAction, GithubSetupAccessToken, GithubUserInstallation,
-    GithubUserInstallationsPage, GithubWebhookEventType, MacroTaskId, ResolvedTeamTaskReference,
-    TeamTaskReference, ValidatedGithubWebhookEvent, extract_github_mentions,
-    pull_request_task_reference, strip_markdown_code,
+    ClaimedReviewThreadRefresh, GithubAppInstallationSource, GithubAuthenticatedUser,
+    GithubInstallationAccessToken, GithubInstallationSetupAction, GithubSetupAccessToken,
+    GithubUserInstallation, GithubUserInstallationsPage, GithubWebhookEventType, MacroTaskId,
+    REVIEW_THREAD_BACKFILL_STAGGER, REVIEW_THREAD_DEBOUNCE, REVIEW_THREAD_LEASE,
+    REVIEW_THREAD_MAX_ATTEMPTS, REVIEW_THREAD_MAX_DEBOUNCE, REVIEW_THREAD_TIMEOUT,
+    ResolvedTeamTaskReference, ReviewThreadRefreshRequest, ReviewThreadRetry, TeamTaskReference,
+    ValidatedGithubWebhookEvent, extract_github_mentions, pull_request_task_reference,
+    strip_markdown_code,
 };
 use upstream_error::UpstreamError;
 pub use webhook_delivery::{
@@ -123,6 +127,12 @@ pub enum GithubError {
     /// The request asked for more pull requests than one call may cover.
     #[error("too many pull requests requested")]
     TooManyPullRequests,
+    /// The provider snapshot exceeds the supported thread, comment, or byte limit.
+    #[error("review-thread snapshot exceeds supported bounds")]
+    ReviewThreadSnapshotTooLarge,
+    /// The PR or repository is gone or inaccessible to the installation.
+    #[error("review-thread target is unavailable")]
+    ReviewThreadUnavailable,
     /// GitHub, or the sign-in service holding the user's GitHub grant, was
     /// down, throttling, or answered with something unusable. Not the
     /// caller's fault and not ours; retrying later can help.

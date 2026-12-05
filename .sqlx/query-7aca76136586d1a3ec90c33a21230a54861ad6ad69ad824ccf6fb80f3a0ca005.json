@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE github_review_thread_refresh SET\n                applied_generation = CASE WHEN $4::double precision IS NULL THEN GREATEST(applied_generation, $5) ELSE applied_generation END,\n                event_count = CASE WHEN $4::double precision IS NULL THEN GREATEST(0, event_count - $6) ELSE event_count END,\n                retry_not_before = CASE WHEN $4::double precision IS NULL THEN '-infinity'::timestamptz ELSE clock_timestamp() + $4 * interval '1 second' END,\n                due_at = CASE WHEN $4::double precision IS NULL THEN due_at ELSE GREATEST(due_at, clock_timestamp() + $4 * interval '1 second') END,\n                attempts = CASE WHEN requested_generation > $5 THEN 0 ELSE attempts END,\n                lease_token = NULL, lease_until = NULL, claimed_generation = NULL\n                WHERE repository_id = $1 AND pull_number = $2 AND installation_id = $7\n                  AND lease_token = $3 AND lease_until > clock_timestamp()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Float8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7aca76136586d1a3ec90c33a21230a54861ad6ad69ad824ccf6fb80f3a0ca005"
+}

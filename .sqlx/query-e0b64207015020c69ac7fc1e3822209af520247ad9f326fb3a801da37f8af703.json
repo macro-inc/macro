@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO github_review_thread_refresh (\n                repository_id, pull_number, installation_id, owner, repo, trace_id,\n                due_at, first_requested_at, requested_generation, applied_generation, event_count)\n            SELECT repository_id, pull_number, installation_id, owner, repo, NULLIF(trace_id, ''),\n                clock_timestamp() + (delay + $8) * interval '1 second',\n                clock_timestamp() + delay * interval '1 second', 1, 0, 1\n            FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::double precision[])\n                AS requests(repository_id, pull_number, installation_id, owner, repo, trace_id, delay)\n            ORDER BY installation_id, repository_id, pull_number\n            ON CONFLICT (repository_id, pull_number) DO UPDATE SET\n                installation_id = EXCLUDED.installation_id,\n                owner = EXCLUDED.owner, repo = EXCLUDED.repo, trace_id = EXCLUDED.trace_id,\n                first_requested_at = CASE WHEN github_review_thread_refresh.requested_generation = github_review_thread_refresh.claimed_generation\n                    THEN clock_timestamp() ELSE LEAST(github_review_thread_refresh.first_requested_at, clock_timestamp()) END,\n                due_at = GREATEST(github_review_thread_refresh.retry_not_before,\n                    LEAST(clock_timestamp() + $8 * interval '1 second',\n                        (CASE WHEN github_review_thread_refresh.requested_generation = github_review_thread_refresh.claimed_generation\n                            THEN clock_timestamp() ELSE LEAST(github_review_thread_refresh.first_requested_at, clock_timestamp()) END)\n                        + $9 * interval '1 second')),\n                attempts = 0,\n                requested_generation = github_review_thread_refresh.requested_generation + 1,\n                event_count = github_review_thread_refresh.event_count + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Int8Array",
+        "Int8Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Float8Array",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0b64207015020c69ac7fc1e3822209af520247ad9f326fb3a801da37f8af703"
+}

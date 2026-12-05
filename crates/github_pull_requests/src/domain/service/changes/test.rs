@@ -226,6 +226,24 @@ struct StubPullRequests {
 }
 
 impl GithubPullRequestService for StubPullRequests {
+    async fn lock_review_thread_sync(
+        &self,
+        _: i64,
+        _: i64,
+    ) -> Result<Box<dyn Send>, GithubPullRequestError> {
+        unreachable!("changes never synchronize review threads")
+    }
+    async fn update_review_threads(
+        &self,
+        _: i64,
+        _: i64,
+        _: i64,
+        _: &[crate::domain::models::GithubPullRequestReviewThread],
+        _: &[crate::domain::models::GithubPullRequestComment],
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, GithubPullRequestError> {
+        unreachable!("changes never synchronize review threads")
+    }
     async fn upsert_pull_request(
         &self,
         _upsert: UpsertGithubPullRequest,
@@ -290,6 +308,7 @@ impl GithubPullRequestService for StubPullRequests {
 
 fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithubPullRequest {
     StoredGithubPullRequest {
+        review_threads: None,
         stack: None,
         id: Uuid::new_v4(),
         github_key: github_key.to_string(),

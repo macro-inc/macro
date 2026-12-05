@@ -25,6 +25,7 @@ import type { EnrichedGithubPullRequestParticipantGithubUserIds } from './enrich
 import type { EnrichedGithubPullRequestRequestedReviewerGithubUserIds } from './enrichedGithubPullRequestRequestedReviewerGithubUserIds';
 import type { EnrichedGithubPullRequestRequestedReviewers } from './enrichedGithubPullRequestRequestedReviewers';
 import type { EnrichedGithubPullRequestReviews } from './enrichedGithubPullRequestReviews';
+import type { EnrichedGithubPullRequestReviewThreads } from './enrichedGithubPullRequestReviewThreads';
 import type { EnrichedGithubPullRequestStatus } from './enrichedGithubPullRequestStatus';
 
 /**
@@ -93,6 +94,8 @@ union rather than replacing it (partial write paths must not drop known particip
   requestedReviewerGithubUserIds?: EnrichedGithubPullRequestRequestedReviewerGithubUserIds;
   /** The users asked to review, when known. */
   requestedReviewers?: EnrichedGithubPullRequestRequestedReviewers;
+  /** Complete review-thread state, or unknown before a successful sync. */
+  reviewThreads?: EnrichedGithubPullRequestReviewThreads;
   /** Each reviewer's latest submitted review, when known. Stored metadata merges this per
 reviewer, so a write that knows one review keeps the others. */
   reviews?: EnrichedGithubPullRequestReviews;

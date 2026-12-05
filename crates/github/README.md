@@ -171,6 +171,51 @@ The repository change does **not** claim that any live app is now subscribed.
 The exact permission increase and installations awaiting approval can only be
 established when the app owner compares and applies these settings.
 
+## Review-thread synchronization
+
+Review comments come only from durable workers using paginated GraphQL
+`reviewThreads`, including nested comment pages, rather than the REST
+review-comments endpoint or inline metadata reads. A normal page of 100 threads
+costs about one GraphQL point; extra comment pages require extra requests. Issue
+comments and submitted reviews keep their independent REST paths. Bot authors
+retain the `[bot]` suffix, and mannequin IDs remain available when GitHub supplies
+them. Failed or incomplete reads retain the previous snapshot; a complete empty
+read stores an empty array, and unknown thread state remains null.
+
+Only actual PR `pull_request`, `pull_request_review`,
+`pull_request_review_comment`, and `pull_request_review_thread` deliveries admit
+refreshes. Resolution payloads are invalidations, not state patches: GitHub has no
+trustworthy resolution timestamp. Queue admission precedes other webhook effects;
+failed admission requires delivery recovery because GitHub does not automatically
+redeliver failed webhooks.
+
+The per-PR trailing edge is three seconds, capped at fifteen seconds. Backfills
+admit batches of at most 100 jobs with staggered initial deadlines. Four independent
+worker slots use a separate thread-lock pool; slow reads never hold stack-lock or
+ordinary data connections. Leases and observation fences serialize complete
+snapshots. Missing or inaccessible PRs, missing typed rows, and oversized snapshots
+finish without creating placeholder records. Transient failures back off from five
+seconds to a five-minute cap and stop after six attempts. Rate limits honor
+`Retry-After` or `x-ratelimit-reset` and pause the whole installation through an
+indexed schedule, including already-claimed jobs before their next provider read.
+A new invalidation never shortens an active retry deadline.
+
+Changed snapshots atomically retain a publication-pending marker until publishing
+succeeds. No-op reads advance only observation fencing, without rewriting thread
+JSON or publishing. Soup list and keyed projections omit discussion collections;
+PR detail reads the complete stored discussion separately by record ID. Detail
+reads expose shared threads and bodies only to viewers who belong to a current
+source of the snapshot's installation.
+Legacy source-local review-comment copies disappear on the next source write;
+untouched excluded records remain frozen. Traces retain the admitting trace ID,
+coalesced count, attempt, and classified outcome without comment content or logins.
+
+Soup exposes the authoritative nullable array at `sourceMetadata.reviewThreads`.
+Each entry contains `id`, `isResolved`, `isOutdated`, `resolvedBy`, `path`, `line`,
+`originalLine`, and `commentIds`. `resolvedBy` contains only `githubUserId` and an
+optional `login`. The stored PR API and generated SDK expose the same array as
+`reviewThreads`. No frontend interaction or resolution mutation is added here.
+
 ## Event inventory
 
 The table covers the event names in the [GitHub webhook reference](https://docs.github.com/en/webhooks/webhook-events-and-payloads)
@@ -233,7 +278,7 @@ it is available on this App without checking GitHub's registration UI.
 | `pull_request` | Pull requests read (repository) | Subscribe — PR lifecycle and review requests |
 | `pull_request_review` | Pull requests read (repository) | Subscribe — Review decisions |
 | `pull_request_review_comment` | Pull requests read (repository) | Subscribe — Inline review discussion |
-| `pull_request_review_thread` | Pull requests read (repository) | Subscribe — Resolved/reopened threads |
+| `pull_request_review_thread` | Pull requests read (repository) | Subscribe — Resolved/unresolved thread invalidations |
 | `push` | Contents read (repository) | Subscribe — Commits and branch updates |
 | `registry_package` | Packages read (repository) | Defer — separate Packages/Pages grant when a routine needs it |
 | `release` | Contents read (repository) | Subscribe — Release announcements |

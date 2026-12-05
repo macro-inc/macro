@@ -10,9 +10,11 @@ use serde::de::DeserializeOwned;
 use crate::domain::models::{
     EnrichedGithubPullRequest, GitRef, GithubKey, GithubPullRequestCheckRun,
     GithubPullRequestComment, GithubPullRequestDetails, GithubPullRequestLabel,
-    GithubPullRequestReview, GithubPullRequestReviewState, GithubPullRequestStatus,
-    GithubPullRequestUser, GithubRepository, latest_reviews,
+    GithubPullRequestReview, GithubPullRequestReviewState, GithubPullRequestReviewThread,
+    GithubPullRequestStatus, GithubPullRequestUser, GithubRepository, latest_reviews,
 };
+
+pub(crate) mod review_threads;
 
 const GITHUB_API_BASE_URL: &str = "https://api.github.com";
 const METADATA_PAGE_SIZE: u16 = 100;
@@ -28,7 +30,15 @@ pub(crate) async fn fetch_pull_request_metadata(
     number: u64,
 ) -> Result<GithubPullRequestDetails, anyhow::Error> {
     let pull_request = fetch_pull_request(client, access_token, owner, repo, number).await?;
-    let discussion = fetch_comments(client, access_token, owner, repo, number).await;
+    let discussion = fetch_comments(
+        client,
+        GITHUB_API_BASE_URL,
+        access_token,
+        owner,
+        repo,
+        number,
+    )
+    .await;
     let checks = fetch_check_runs(
         client,
         access_token,
@@ -39,13 +49,9 @@ pub(crate) async fn fetch_pull_request_metadata(
     .await;
 
     let mut participant_ids = pull_request.participant_ids();
-    let (comments, reviews) = match discussion {
-        Some(discussion) => {
-            participant_ids.extend(discussion.participant_ids);
-            (Some(discussion.comments), Some(discussion.reviews))
-        }
-        None => (None, None),
-    };
+    participant_ids.extend(discussion.participant_ids);
+    let comments = discussion.comments;
+    let reviews = discussion.reviews;
     // A failed comments fetch still yields the partial author/reviewer/assignee set; stored
     // metadata merges participants as a union, so partial sets are safe.
     let participant_github_user_ids =
@@ -70,6 +76,7 @@ pub(crate) async fn fetch_pull_request_metadata(
         author_id,
         description: pull_request.body,
         comments,
+        review_threads: None,
         checks,
         participant_github_user_ids,
         draft: pull_request.draft,
@@ -443,8 +450,7 @@ async fn fetch_pull_request(
 
 /// The comments collected for a pull request plus every discussion author's stable numeric id.
 ///
-/// The ids are collected separately because comment conversion drops some authors (reviews with
-/// an empty body, such as a plain approval, never become comments).
+/// The ids remain available even when an independent discussion read fails.
 struct FetchedDiscussion {
     comments: Vec<GithubPullRequestComment>,
     participant_ids: BTreeSet<u64>,
@@ -452,31 +458,51 @@ struct FetchedDiscussion {
     reviews: Vec<GithubPullRequestReview>,
 }
 
-async fn fetch_comments(
+pub(super) struct FetchedPullRequestDiscussion {
+    pub(super) comments: Option<Vec<GithubPullRequestComment>>,
+    pub(super) reviews: Option<Vec<GithubPullRequestReview>>,
+    participant_ids: BTreeSet<u64>,
+}
+
+pub(super) async fn fetch_comments(
     client: &reqwest::Client,
+    base_url: &str,
     access_token: &str,
     owner: &str,
     repo: &str,
     number: u64,
-) -> Option<FetchedDiscussion> {
-    let mut discussion = fetch_issue_comments(client, access_token, owner, repo, number).await?;
-
-    let review_comments = fetch_review_comments(client, access_token, owner, repo, number).await?;
-    discussion.comments.extend(review_comments.comments);
-    discussion
-        .participant_ids
-        .extend(review_comments.participant_ids);
-
-    let reviews = fetch_reviews(client, access_token, owner, repo, number).await?;
-    discussion.comments.extend(reviews.comments);
-    discussion.participant_ids.extend(reviews.participant_ids);
-    discussion.reviews = reviews.reviews;
-
-    Some(discussion)
+) -> FetchedPullRequestDiscussion {
+    let issues = fetch_issue_comments(client, base_url, access_token, owner, repo, number).await;
+    // An issue-comment failure must not suppress independent review decisions.
+    let reviews = fetch_reviews(client, base_url, access_token, owner, repo, number).await;
+    let mut participant_ids = BTreeSet::new();
+    if let Some(issues) = &issues {
+        participant_ids.extend(&issues.participant_ids);
+    }
+    if let Some(reviews) = &reviews {
+        participant_ids.extend(&reviews.participant_ids);
+    }
+    let comments = match (&issues, &reviews) {
+        (Some(issues), Some(reviews)) => Some(
+            issues
+                .comments
+                .iter()
+                .chain(&reviews.comments)
+                .cloned()
+                .collect(),
+        ),
+        _ => None,
+    };
+    FetchedPullRequestDiscussion {
+        comments,
+        reviews: reviews.map(|reviews| reviews.reviews),
+        participant_ids,
+    }
 }
 
 async fn fetch_issue_comments(
     client: &reqwest::Client,
+    base_url: &str,
     access_token: &str,
     owner: &str,
     repo: &str,
@@ -487,7 +513,7 @@ async fn fetch_issue_comments(
         access_token,
         |page| {
             format!(
-                "{GITHUB_API_BASE_URL}/repos/{owner}/{repo}/issues/{number}/comments?per_page={METADATA_PAGE_SIZE}&page={page}"
+                "{base_url}/repos/{owner}/{repo}/issues/{number}/comments?per_page={METADATA_PAGE_SIZE}&page={page}"
             )
         },
         "pull request issue comments",
@@ -516,49 +542,9 @@ async fn fetch_issue_comments(
     }
 }
 
-async fn fetch_review_comments(
-    client: &reqwest::Client,
-    access_token: &str,
-    owner: &str,
-    repo: &str,
-    number: u64,
-) -> Option<FetchedDiscussion> {
-    match fetch_paginated_github_items(
-        client,
-        access_token,
-        |page| {
-            format!(
-                "{GITHUB_API_BASE_URL}/repos/{owner}/{repo}/pulls/{number}/comments?per_page={METADATA_PAGE_SIZE}&page={page}"
-            )
-        },
-        "pull request review comments",
-        |comments: Vec<GithubCommentResponse>| comments,
-    )
-    .await
-    {
-        Ok(comments) => Some(FetchedDiscussion {
-            participant_ids: author_ids(&comments, |comment| comment.user.as_ref()),
-            reviews: Vec::new(),
-            comments: comments
-                .into_iter()
-                .map(|comment| comment.into_pull_request_comment("review_comment"))
-                .collect(),
-        }),
-        Err(error) => {
-            tracing::warn!(
-                error=?error,
-                owner=%owner,
-                repo=%repo,
-                number=number,
-                "failed to fetch GitHub pull request review comments"
-            );
-            None
-        }
-    }
-}
-
 async fn fetch_reviews(
     client: &reqwest::Client,
+    base_url: &str,
     access_token: &str,
     owner: &str,
     repo: &str,
@@ -569,7 +555,7 @@ async fn fetch_reviews(
         access_token,
         |page| {
             format!(
-                "{GITHUB_API_BASE_URL}/repos/{owner}/{repo}/pulls/{number}/reviews?per_page={METADATA_PAGE_SIZE}&page={page}"
+                "{base_url}/repos/{owner}/{repo}/pulls/{number}/reviews?per_page={METADATA_PAGE_SIZE}&page={page}"
             )
         },
         "pull request reviews",
@@ -747,6 +733,7 @@ impl GithubOpenPullRequestResponse {
             author_id: self.user.as_ref().and_then(|user| user.id),
             description: self.body,
             comments: None,
+            review_threads: None,
             checks: None,
             participant_github_user_ids: (!participant_ids.is_empty())
                 .then(|| participant_ids.iter().map(u64::to_string).collect()),

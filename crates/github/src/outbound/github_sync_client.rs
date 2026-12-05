@@ -300,7 +300,8 @@ impl GithubSyncClient for GithubSyncClientImpl {
         let response = self
             .client
             .post(format!(
-                "https://api.github.com/app/installations/{installation_id}/access_tokens"
+                "{}/app/installations/{installation_id}/access_tokens",
+                self.api_base_url()
             ))
             .header("Authorization", format!("Bearer {}", jwt.as_str()))
             .header("Accept", "application/vnd.github+json")
@@ -308,23 +309,44 @@ impl GithubSyncClient for GithubSyncClientImpl {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .send()
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+            .map_err(|error| {
+                GithubError::Upstream(upstream_error::UpstreamError {
+                    service: "GitHub",
+                    failure: upstream_error::UpstreamFailure::from_transport(&error),
+                })
+            })?;
 
         let status = response.status();
         if !status.is_success() {
-            let error_body = response
-                .text()
-                .await
-                .unwrap_or_else(|_| "unknown error".to_string());
-            return Err(GithubError::Internal(anyhow::anyhow!(
-                "failed to create installation access token (status {status}): {error_body}"
-            )));
+            let headers = response.headers().clone();
+            let body = response.text().await.unwrap_or_default();
+            if let Some(failure) = super::github_http::throttling(status, &headers, &body) {
+                return Err(GithubError::Upstream(upstream_error::UpstreamError {
+                    service: "GitHub",
+                    failure,
+                }));
+            }
+            if matches!(
+                status,
+                reqwest::StatusCode::NOT_FOUND
+                    | reqwest::StatusCode::GONE
+                    | reqwest::StatusCode::FORBIDDEN
+                    | reqwest::StatusCode::UNAUTHORIZED
+            ) {
+                return Err(GithubError::RepositoryUnavailable);
+            }
+            return Err(GithubError::Upstream(upstream_error::UpstreamError {
+                service: "GitHub",
+                failure: upstream_error::UpstreamFailure::Unavailable,
+            }));
         }
 
-        let token: GithubInstallationAccessToken = response
-            .json()
-            .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+        let token: GithubInstallationAccessToken = response.json().await.map_err(|error| {
+            GithubError::Upstream(upstream_error::UpstreamError {
+                service: "GitHub",
+                failure: upstream_error::UpstreamFailure::from_transport(&error),
+            })
+        })?;
 
         Ok(token)
     }
@@ -449,6 +471,56 @@ impl GithubSyncClient for GithubSyncClientImpl {
         fetch_pull_request_metadata(&self.client, access_token, owner, repo, number)
             .await
             .map_err(GithubError::Internal)
+    }
+
+    #[tracing::instrument(name = "github.review_threads.fetch", skip_all, fields(number = number as i64), err)]
+    async fn get_pull_request_review_threads(
+        &self,
+        access_token: &str,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
+        let snapshot = super::pull_request_metadata::review_threads::fetch(
+            &self.client,
+            self.api_base_url(),
+            access_token,
+            owner,
+            repo,
+            number,
+        )
+        .await
+        .map_err(|error| {
+            if error.is::<super::pull_request_metadata::review_threads::SnapshotUnavailable>() {
+                return GithubError::ReviewThreadUnavailable;
+            }
+            if let Some(rate) = error
+                .downcast_ref::<super::pull_request_metadata::review_threads::SnapshotRateLimited>(
+            ) {
+                return GithubError::Upstream(upstream_error::UpstreamError {
+                    service: "GitHub",
+                    failure: upstream_error::UpstreamFailure::RateLimited {
+                        retry_after: rate.0,
+                    },
+                });
+            }
+            if error.is::<super::pull_request_metadata::review_threads::SnapshotLimitExceeded>() {
+                return GithubError::ReviewThreadSnapshotTooLarge;
+            }
+            let failure = error
+                .downcast_ref::<reqwest::Error>()
+                .map(upstream_error::UpstreamFailure::from_transport)
+                .unwrap_or(upstream_error::UpstreamFailure::InvalidResponse);
+            GithubError::Upstream(upstream_error::UpstreamError {
+                service: "GitHub",
+                failure,
+            })
+        })?;
+        Ok(crate::domain::models::GithubPullRequestReviewThreads {
+            repository_id: snapshot.repository_id,
+            threads: snapshot.threads,
+            comments: snapshot.comments,
+        })
     }
 
     #[tracing::instrument(skip(self, access_token), err)]
