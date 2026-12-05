@@ -3,15 +3,18 @@ import {
   type ListFindController,
   type ListFindReader,
 } from '@app/components/list/find/create-list-find-controller';
-import { textMatchesTerm } from '@app/components/list/find/list-find-matches';
+import {
+  type ListFindPager,
+  textMatchesTerm,
+} from '@app/components/list/find/list-find-matches';
 import { useListFindHotkeys } from '@app/components/list/find/use-list-find-hotkeys';
 import type {
   SoupRow,
   SoupState,
 } from '@app/features/next-soup/create-soup-state';
 import { entityFindText } from '@entity/extractors/entity-title';
-import type { SoupFindQuery, SoupFindSession } from '@queries/soup/find';
-import { readLiveSoupFindMatches } from '@queries/soup/find-live';
+import type { SoupFindQuery } from '@queries/soup/find';
+import { createLiveSoupFindPager } from '@queries/soup/find-live';
 import type { Accessor } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
 
@@ -19,32 +22,53 @@ import type { VirtualizerHandle } from 'virtua/solid';
 export const soupRowFindKey = (row: SoupRow): string | undefined =>
   row.getIsGrouped() || row.getIsLoadMore() ? undefined : row.id;
 
+/** Terms whose pages a list's find keeps, most recent last. */
+const KEPT_TERMS = 8;
+
 /**
- * The background read of a Soup list's own query, for a list find whose rows
- * show entities by `entityFindText`.
+ * The pages of a Soup list's own query, for a list find whose rows show
+ * entities by `entityFindText`. The pages of the last few terms are kept for
+ * the list's current query, so the same term again (the bar closed and
+ * opened, or the text typed back) reads nothing.
  */
 export function soupFindReader(
   findQuery: Accessor<SoupFindQuery | undefined>
 ): ListFindReader {
-  const session: SoupFindSession = { rows: new Map() };
+  const pagers = new Map<string, ListFindPager>();
+  let pagersKey: string | undefined;
+  const listKey = () => {
+    const query = findQuery();
+    return query ? JSON.stringify(query.input) : undefined;
+  };
   return {
-    listKey: () => {
+    listKey,
+    pager: (term) => {
       const query = findQuery();
-      return query ? JSON.stringify(query.input) : undefined;
-    },
-    read: async (term, signal) => {
-      const query = findQuery();
-      if (!query) return undefined;
-      return await readLiveSoupFindMatches({
+      const key = listKey();
+      if (!query || !key) return undefined;
+      if (key !== pagersKey) {
+        pagers.clear();
+        pagersKey = key;
+      }
+      const kept = pagers.get(term);
+      if (kept) {
+        pagers.delete(term);
+        pagers.set(term, kept);
+        return kept;
+      }
+      const pager = createLiveSoupFindPager({
         input: query.input,
         term,
-        signal,
-        session,
         matches: (entity) =>
           query.shows(entity) && textMatchesTerm(entityFindText(entity), term),
       });
+      pagers.set(term, pager);
+      const oldest = pagers.keys().next().value;
+      if (pagers.size > KEPT_TERMS && oldest !== undefined) {
+        pagers.delete(oldest);
+      }
+      return pager;
     },
-    reset: () => session.rows.clear(),
   };
 }
 

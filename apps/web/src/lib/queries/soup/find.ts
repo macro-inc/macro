@@ -1,6 +1,7 @@
 import type {
   ListFindHit,
-  ListFindHydration,
+  ListFindPager,
+  ListFindSnapshot,
 } from '@app/components/list/find/list-find-matches';
 import type { EntityData } from '@entity';
 import {
@@ -13,6 +14,7 @@ import {
   type SoupItemStampFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
+import { match } from 'ts-pattern';
 import {
   readRecordsByKeys,
   selectRecords,
@@ -23,34 +25,39 @@ import { isLocallySortable } from './graphql/reconciliation';
 import type { SoupItemsInput } from './items';
 
 /**
- * Cmd+F in a Soup list: every row of the list's own query whose shown text
- * contains the term, in list order, read without touching the list.
+ * Cmd+F in a Soup list: the rows of the list's own query whose shown text
+ * contains the term, in list order, read a page at a time without touching
+ * the list.
  *
  * The match set is the list's exact filters, sort and grouping, and "shown
  * text contains the term". The on-device cache evaluates it when it serves
- * the list: it lists the query's rows in order, and the shown text is
- * matched over its records. Otherwise Soup over GraphQL evaluates it, with
- * each kind's text predicate added to its filter. Never the search service,
- * which approximates the filters and orders by its own relevance.
+ * the list: it lists the query's rows in order, a window at a time, and the
+ * shown text is matched over their records. Otherwise Soup over GraphQL
+ * evaluates it, with each kind's text predicate added to its filter. Never
+ * the search service, which approximates the filters and orders by its own
+ * relevance.
  *
  * Reads use their own requests (never the list's query or its keys), so the
- * list is never refetched or invalidated.
+ * list is never refetched or invalidated. A pager reads its first page when
+ * asked and each later page only when asked again (a step near the end of
+ * the matches): nothing drains the pages on its own.
  */
 
-/** Rows the cache reads before handing a long list to the server. */
-const CACHE_ROW_CAP = 3000;
-/** Matches the server read collects before it stops (and says so). */
-const SERVER_MATCH_CAP = 2000;
+/** Matches a page of the server read asks for. */
+export const SOUP_FIND_PAGE_SIZE = 100;
+/** Rows the cache reads at a time. */
+const CACHE_WINDOW = 500;
+/**
+ * Windows one cache page reads at most while it looks for a page of
+ * matches; the next step reads on from where it stopped.
+ */
+const CACHE_WINDOWS_PER_PAGE = 4;
 /**
  * The shortest term the server reads: a substring predicate on a shorter one
  * has no trigram to use and scans every row the list's filters allow, so one
  * or two characters match the loaded or cached rows only.
  */
 const MIN_SERVER_TERM_LENGTH = 3;
-/** Pages the server read takes before it stops (and says so). */
-const SERVER_PAGE_CAP = 10;
-/** A Soup page's largest size. */
-const SERVER_PAGE_SIZE = 500;
 /** The longest subject an email subject predicate takes. */
 const MAX_SUBJECT_CHARS = 200;
 
@@ -245,7 +252,7 @@ export type SoupFindQuery = {
   shows: (entity: EntityData) => boolean;
 };
 
-export type ReadSoupFindOptions = {
+export type CreateSoupFindPagerOptions = {
   /** The list's own Soup input. */
   input: SoupItemsInput;
   /** The lower-cased term. */
@@ -255,34 +262,8 @@ export type ReadSoupFindOptions = {
    * contains the term.
    */
   matches: (entity: EntityData) => boolean;
-  signal: AbortSignal;
   ports: SoupFindPorts;
-  /** Rows the cache listed, kept while the find stays open. */
-  session?: SoupFindSession;
 };
-
-/**
- * What one open find keeps between terms: the cache's rows of the list's
- * query, so typing matches them in memory instead of reading them again.
- */
-export type SoupFindSession = {
-  rows: Map<string, Promise<EntityData[] | undefined>>;
-};
-
-/**
- * Reads every match of a Soup list: from the cache when it can evaluate the
- * list's whole query, otherwise from the server.
- */
-export async function readSoupFindMatches(
-  options: ReadSoupFindOptions
-): Promise<ListFindHydration | undefined> {
-  const { ports } = options;
-  const local = await readFromCache(options, ports);
-  if (local) return local;
-  if (options.signal.aborted) return undefined;
-  if (options.term.length < MIN_SERVER_TERM_LENGTH) return undefined;
-  return await readFromServer(options, ports);
-}
 
 const entityOf = (
   ports: SoupFindPorts,
@@ -295,190 +276,310 @@ const entityOf = (
     stamp,
   });
 
-/**
- * The cache's answer when it evaluates the list's query exactly: every row
- * in list order, matched by shown text over its records. A grouped list,
- * Mail's views, a sort the cache can't order by, or a list longer than the
- * cap go to the server.
- */
-async function readFromCache(
-  options: ReadSoupFindOptions,
-  ports: SoupFindPorts
-): Promise<ListFindHydration | undefined> {
-  const listKey = JSON.stringify(options.input);
-  const session = options.session;
-  let rows = session?.rows.get(listKey);
-  if (!rows) {
-    rows = readCachedRows(options.input, ports);
-    // One list's rows at a time: a list that changed its query starts over.
-    session?.rows.clear();
-    session?.rows.set(listKey, rows);
-  }
-  let listed: EntityData[] | undefined;
-  try {
-    listed = await rows;
-  } catch (error) {
-    // A failed read is not kept: the next term asks the cache again.
-    session?.rows.delete(listKey);
-    throw error;
-  }
-  if (!listed || options.signal.aborted) return undefined;
+/** The hits a page added, deduplicated against those read before. */
+type Collected = { hits: ListFindHit[]; seen: ReadonlySet<string> };
 
-  const hits = listed.flatMap((entity) =>
-    options.matches(entity) ? [{ key: entity.id }] : []
-  );
-  return { hits, source: 'local', loadedOnlyKinds: [], truncated: false };
+const collect = (
+  before: Collected,
+  entities: readonly (EntityData | undefined)[],
+  matches: (entity: EntityData) => boolean,
+  group?: string
+): Collected => {
+  const seen = new Set(before.seen);
+  const hits = [...before.hits];
+  for (const entity of entities) {
+    if (!entity || seen.has(entity.id) || !matches(entity)) continue;
+    seen.add(entity.id);
+    hits.push({ key: entity.id, group });
+  }
+  return { hits, seen };
+};
+
+const NOTHING: Collected = { hits: [], seen: new Set() };
+
+/** Where a pager has read to; replaced, never changed, as each page lands. */
+type PagerState =
+  | { readonly mode: 'start' }
+  /** The list can't be read beyond its loaded rows for this term. */
+  | { readonly mode: 'none' }
+  | {
+      readonly mode: 'cache';
+      readonly found: Collected;
+      /** Rows of the list read so far. */
+      readonly offset: number;
+      readonly done: boolean;
+    }
+  | {
+      readonly mode: 'flat';
+      readonly found: Collected;
+      readonly cursor: string | null;
+      readonly loadedOnlyKinds: readonly string[];
+    }
+  | {
+      readonly mode: 'grouped';
+      readonly bins: readonly {
+        readonly key: string;
+        readonly found: Collected;
+        readonly cursor: string | null;
+      }[];
+      readonly loadedOnlyKinds: readonly string[];
+    };
+
+const snapshotOf = (state: PagerState): ListFindSnapshot | undefined =>
+  match(state)
+    .with({ mode: 'start' }, { mode: 'none' }, () => undefined)
+    .with({ mode: 'cache' }, (cache) => ({
+      hits: cache.found.hits,
+      hasMore: !cache.done,
+      source: 'local' as const,
+      loadedOnlyKinds: [],
+    }))
+    .with({ mode: 'flat' }, (flat) => ({
+      hits: flat.found.hits,
+      hasMore: flat.cursor !== null,
+      source: 'server' as const,
+      loadedOnlyKinds: flat.loadedOnlyKinds,
+    }))
+    .with({ mode: 'grouped' }, (grouped) => ({
+      hits: grouped.bins.flatMap((bin) => bin.found.hits),
+      hasMore: grouped.bins.some((bin) => bin.cursor !== null),
+      source: 'server' as const,
+      loadedOnlyKinds: grouped.loadedOnlyKinds,
+    }))
+    .exhaustive();
+
+/**
+ * The pages of one term over a Soup list's own query: from the cache, a
+ * window of rows at a time, when it evaluates the whole query; otherwise from
+ * the server, one page of matches at a time. Each `next` reads one page; an
+ * aborted read leaves the pager where it was.
+ */
+export function createSoupFindPager(
+  options: CreateSoupFindPagerOptions
+): ListFindPager {
+  let state: PagerState = { mode: 'start' };
+
+  const next = async (signal: AbortSignal) => {
+    const read = await readPage(options, state, signal);
+    if (signal.aborted) return snapshotOf(state);
+    state = read;
+    return snapshotOf(state);
+  };
+
+  return { snapshot: () => snapshotOf(state), next };
 }
 
+async function readPage(
+  options: CreateSoupFindPagerOptions,
+  state: PagerState,
+  signal: AbortSignal
+): Promise<PagerState> {
+  return await match(state)
+    .with({ mode: 'start' }, async () => {
+      const cached = await readCacheWindows(options, NOTHING, 0, signal);
+      if (cached) return cached;
+      if (options.term.length < MIN_SERVER_TERM_LENGTH) {
+        return { mode: 'none' } as const;
+      }
+      return await readFirstServerPage(options, signal);
+    })
+    .with({ mode: 'none' }, async (none) => none)
+    .with({ mode: 'cache' }, async (cache) => {
+      if (cache.done) return cache;
+      const read = await readCacheWindows(
+        options,
+        cache.found,
+        cache.offset,
+        signal
+      );
+      // The cache stopped evaluating the list (it changed generation): keep
+      // what was read and read no further.
+      return read ?? { ...cache, done: true };
+    })
+    .with({ mode: 'flat' }, async (flat) => {
+      if (flat.cursor === null) return flat;
+      const { input } = options;
+      if (isGrouped(input)) return flat;
+      const page = await options.ports.fetchFlat(
+        {
+          continuation: {
+            cursor: flat.cursor,
+            emailView: input.emailView,
+            sortDirection: input.sortDirection,
+            timeZone: input.timeZone,
+            channelReads: input.channelReads,
+            expand: true,
+          },
+        },
+        signal
+      );
+      return {
+        ...flat,
+        found: collectFlatPage(options, flat.found, page),
+        cursor: page.nextCursor,
+      };
+    })
+    .with({ mode: 'grouped' }, async (grouped) => {
+      const { input } = options;
+      const index = grouped.bins.findIndex((bin) => bin.cursor !== null);
+      const bin = grouped.bins[index];
+      if (!bin?.cursor || !isGrouped(input)) return grouped;
+      const [page] = await options.ports.fetchGrouped(
+        {
+          continuation: {
+            cursor: bin.cursor,
+            groupKey: bin.key,
+            groupBy: input.groupBy,
+            timeZone: input.timeZone,
+          },
+        },
+        signal
+      );
+      const bins = [...grouped.bins];
+      bins[index] = {
+        key: bin.key,
+        found: collect(
+          bin.found,
+          (page?.items ?? []).map((item) =>
+            entityOf(options.ports, item, input)
+          ),
+          options.matches,
+          bin.key
+        ),
+        cursor: page?.nextCursor ?? null,
+      };
+      return { ...grouped, bins };
+    })
+    .exhaustive();
+}
+
+const collectFlatPage = (
+  options: CreateSoupFindPagerOptions,
+  before: Collected,
+  page: FlatPage
+): Collected => {
+  const stampByKey = new Map(
+    (page.stamps ?? []).map((stamp) => [
+      `${stamp.entityTypename}:${stamp.entityId}`,
+      stamp,
+    ])
+  );
+  const entities = page.items.map((item) =>
+    entityOf(
+      options.ports,
+      item,
+      options.input,
+      stampByKey.get(`${item.__typename}:${item.id}`)
+    )
+  );
+  return collect(before, entities, options.matches);
+};
+
 /**
- * Every row of the list in order, when the cache evaluates its whole query:
- * a grouped list, Mail's views, a sort the cache can't order by, or a list
- * longer than the cap go to the server. Read once per find session and list
- * query, then matched in memory as the term changes.
+ * The cache's next rows of the list, a window at a time from `offset`, until
+ * a page of matches is found, the list ends, or the page's windows run out.
+ * Undefined when the cache doesn't evaluate the list's whole query: a
+ * grouped list, Mail's views, or a sort the cache can't order by.
  */
-async function readCachedRows(
-  input: SoupItemsInput,
-  ports: SoupFindPorts
-): Promise<EntityData[] | undefined> {
+async function readCacheWindows(
+  options: CreateSoupFindPagerOptions,
+  found: Collected,
+  offset: number,
+  signal: AbortSignal
+): Promise<PagerState | undefined> {
+  const { input, ports } = options;
   const host = ports.cacheHost();
   if (!host || isGrouped(input) || input.emailView) return undefined;
   const sortMethod = input.sortMethod;
   if (!isLocallySortable(sortMethod)) return undefined;
 
-  const page = await host.entityFilter({
-    filters: input.filters ?? {},
-    sortMethod,
-    sortDirection: input.sortDirection ?? 'DESC',
-    limit: CACHE_ROW_CAP,
-  });
-  if (page.kind !== 'complete' || page.keys.length >= CACHE_ROW_CAP) {
-    return undefined;
-  }
-
-  const rows: EntityData[] = [];
-  for (let offset = 0; offset < page.keys.length; offset += 500) {
-    const keys = page.keys.slice(offset, offset + 500);
-    const chunk = await readRecordsByKeys(host, itemSelection, keys);
-    const byKey = new Map(chunk.records.map((row) => [row.recordKey, row]));
-    for (const key of keys) {
-      const record = byKey.get(key)?.record;
-      const entity = record && entityOf(ports, record, input);
-      if (entity) rows.push(entity);
+  let collected = found;
+  let read = offset;
+  const wanted = found.hits.length + SOUP_FIND_PAGE_SIZE;
+  for (let window = 0; window < CACHE_WINDOWS_PER_PAGE; window += 1) {
+    // The engine evaluates exactly from the top of the list; a window is the
+    // keys past the rows already read.
+    const page = await host.entityFilter({
+      filters: input.filters ?? {},
+      sortMethod,
+      sortDirection: input.sortDirection ?? 'DESC',
+      limit: read + CACHE_WINDOW,
+    });
+    if (page.kind !== 'complete') return undefined;
+    const keys = page.keys.slice(read, read + CACHE_WINDOW);
+    const done = page.keys.length < read + CACHE_WINDOW;
+    if (keys.length > 0) {
+      const chunk = await readRecordsByKeys(host, itemSelection, keys);
+      const byKey = new Map(chunk.records.map((row) => [row.recordKey, row]));
+      const entities = keys.map((key) => {
+        const record = byKey.get(key)?.record;
+        return record && entityOf(ports, record, input);
+      });
+      collected = collect(collected, entities, options.matches);
+    }
+    read += keys.length;
+    if (done || collected.hits.length >= wanted || signal.aborted) {
+      return { mode: 'cache', found: collected, offset: read, done };
     }
   }
-  return rows;
+  return { mode: 'cache', found: collected, offset: read, done: false };
 }
 
-/**
- * The server's answer: the list's query with each kind's text predicate,
- * read page by page (bin by bin for a grouped list) up to the cap.
- */
-async function readFromServer(
-  options: ReadSoupFindOptions,
-  ports: SoupFindPorts
-): Promise<ListFindHydration | undefined> {
-  const { input, signal } = options;
+/** The server's first page: the list's query with each kind's predicate. */
+async function readFirstServerPage(
+  options: CreateSoupFindPagerOptions,
+  signal: AbortSignal
+): Promise<PagerState> {
+  const { input, ports } = options;
   const find = soupFindFilters(
     input.filters ?? {},
     options.term,
     input.sortMethod
   );
-  if (!find) return undefined;
-  // A read with unfiltered kinds pages through their rows; it stops at a
-  // page cap and says it did.
-  let pages = 0;
-  const morePages = () => {
-    pages += 1;
-    return pages < SERVER_PAGE_CAP;
-  };
-
-  const hits: ListFindHit[] = [];
-  const seen = new Set<string>();
-  const collect = (
-    items: GraphqlSoupItem[],
-    group?: string,
-    stamps: readonly SoupItemStampFieldsFragment[] = []
-  ) => {
-    const stampByKey = new Map(
-      stamps.map((stamp) => [
-        `${stamp.entityTypename}:${stamp.entityId}`,
-        stamp,
-      ])
-    );
-    for (const item of items) {
-      const stamp = stampByKey.get(`${item.__typename}:${item.id}`);
-      const entity = entityOf(ports, item, input, stamp);
-      if (!entity || seen.has(entity.id) || !options.matches(entity)) continue;
-      seen.add(entity.id);
-      hits.push({ key: entity.id, group });
-    }
-  };
-  const full = () => hits.length >= SERVER_MATCH_CAP;
+  if (!find) return { mode: 'none' };
 
   if (isGrouped(input)) {
-    const initial = {
-      ...input,
-      filters: find.filters,
-      limit: SERVER_PAGE_SIZE,
-    };
-    const bins = await ports.fetchGrouped({ initial }, signal);
-    for (const bin of bins) {
-      collect(bin.items, bin.key);
-      let cursor = bin.nextCursor;
-      while (cursor && !full() && morePages() && !signal.aborted) {
-        const [next] = await ports.fetchGrouped(
-          {
-            continuation: {
-              cursor,
-              groupKey: bin.key,
-              groupBy: input.groupBy,
-              timeZone: input.timeZone,
-            },
-          },
-          signal
-        );
-        if (!next) break;
-        collect(next.items, bin.key);
-        cursor = next.nextCursor;
-      }
-    }
-    return {
-      hits,
-      source: 'server',
-      loadedOnlyKinds: find.loadedOnlyKinds,
-      truncated: full() || pages >= SERVER_PAGE_CAP,
-    };
-  }
-
-  const initial: SoupInitialInput = {
-    ...input,
-    filters: find.filters,
-    limit: SERVER_PAGE_SIZE,
-    expand: true,
-  };
-  let page = await ports.fetchFlat({ initial }, signal);
-  collect(page.items, undefined, page.stamps);
-  while (page.nextCursor && !full() && morePages() && !signal.aborted) {
-    page = await ports.fetchFlat(
+    const bins = await ports.fetchGrouped(
       {
-        continuation: {
-          cursor: page.nextCursor,
-          emailView: input.emailView,
-          sortDirection: input.sortDirection,
-          timeZone: input.timeZone,
-          channelReads: input.channelReads,
-          expand: true,
+        initial: {
+          ...input,
+          filters: find.filters,
+          limit: SOUP_FIND_PAGE_SIZE,
         },
       },
       signal
     );
-    collect(page.items, undefined, page.stamps);
+    return {
+      mode: 'grouped',
+      loadedOnlyKinds: find.loadedOnlyKinds,
+      bins: bins.map((bin) => ({
+        key: bin.key,
+        cursor: bin.nextCursor,
+        found: collect(
+          NOTHING,
+          bin.items.map((item) => entityOf(ports, item, input)),
+          options.matches,
+          bin.key
+        ),
+      })),
+    };
   }
 
+  const page = await ports.fetchFlat(
+    {
+      initial: {
+        ...input,
+        filters: find.filters,
+        limit: SOUP_FIND_PAGE_SIZE,
+        expand: true,
+      },
+    },
+    signal
+  );
   return {
-    hits,
-    source: 'server',
+    mode: 'flat',
     loadedOnlyKinds: find.loadedOnlyKinds,
-    truncated: full() || Boolean(page.nextCursor),
+    found: collectFlatPage(options, NOTHING, page),
+    cursor: page.nextCursor,
   };
 }

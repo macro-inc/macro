@@ -23,11 +23,13 @@ import {
   type FindJumpState,
   type FindReadEvent,
   type FindReadState,
+  MAX_JUMP_PAGES,
 } from './list-find-machine';
 import {
   findTerm,
   type ListFindHit,
-  type ListFindHydration,
+  type ListFindPager,
+  type ListFindSnapshot,
   type ListFindSource,
   mergeFindHits,
   textMatchesTerm,
@@ -36,8 +38,14 @@ import {
 /** The list's next page in its own order, for a jump past its loaded rows. */
 const NEXT_PAGE: ListFindHit = { key: '' };
 
-/** How long typing settles before the background read starts. */
+/** How long typing settles before the first page is read. */
 const READ_DELAY_MS = 120;
+
+/**
+ * How close to the end of the known matches a step asks for the next page,
+ * so the page has usually landed by the time the steps reach it.
+ */
+const PREFETCH_DISTANCE = 5;
 
 /**
  * The list's next page toward a match below its loaded rows. The list loads
@@ -50,21 +58,31 @@ export type ListFindPaging = {
    */
   hasMore: (hit: ListFindHit) => boolean;
   loadMore: (hit: ListFindHit) => Promise<void>;
+  /**
+   * Loads every page down to `hit` at once, by the cheapest pages the list
+   * has (id-only gap pages), reporting the rows loaded so far. Without it a
+   * jump loads the list's ordinary pages one at a time, up to a cap.
+   */
+  loadThrough?: (
+    hit: ListFindHit,
+    signal: AbortSignal,
+    onProgress: (rows: number) => void
+  ) => Promise<void>;
 };
 
-/** The background read of every match of the list's own query. */
+/** Reads of the list's own query, one pager per term. */
 export type ListFindReader = {
   /**
    * The list's query identity (filters, sort, grouping), or undefined when
    * the list can't be read beyond its loaded rows (a search's results).
    */
   listKey: Accessor<string | undefined>;
-  read: (
-    term: string,
-    signal: AbortSignal
-  ) => Promise<ListFindHydration | undefined>;
-  /** Drops what the reader kept between terms, as the bar closes. */
-  reset?: () => void;
+  /**
+   * The pages of `term` over the list's current query. The same term again
+   * (after Escape, say) gives back the pager with the pages it read, so they
+   * are not read again.
+   */
+  pager: (term: string) => ListFindPager | undefined;
 };
 
 export type CreateListFindControllerOptions<TRow> = {
@@ -93,27 +111,38 @@ export type CreateListFindControllerOptions<TRow> = {
   fallbackFocus?: () => void;
 };
 
+/** A jump that is loading list pages to reach its match. */
+export type ListFindProgress = { rows?: number; pages: number };
+
 export type ListFindController = FindBarController & {
   /** Every match known so far. */
   matchCount: Accessor<number>;
-  /** Whether the background read is still running. */
+  /** More matches follow the known ones ("3 of 50+"). */
+  hasMoreMatches: Accessor<boolean>;
+  /** The exact number of matches, when the source gave it. */
+  totalMatches: Accessor<number | undefined>;
+  /** Whether the first page of the term is still being read. */
   isReading: Accessor<boolean>;
-  /** Where the full count came from, or undefined for the loaded rows only. */
+  /** Where the read matches came from, or undefined for the loaded rows only. */
   source: Accessor<ListFindSource | undefined>;
   /**
    * The count covers the loaded rows only for some rows (kinds the read can't
-   * match, a list with no read, a failed read), or the read stopped at its cap.
+   * match, a list with no read, a failed read).
    */
   inLoadedRowsOnly: Accessor<boolean>;
+  /** A jump loading the list toward its match, shown in the bar. */
+  progress: Accessor<ListFindProgress | undefined>;
   canSearchInList: () => boolean;
   searchInList: () => void;
 };
 
 /**
  * Cmd+F inside a list: finds within exactly the list on screen and never
- * changes it. Typing highlights the matches on screen at once, then reads the
- * full match set of the list's own query in the background; Enter scrolls to
- * the next match, loading pages below the loaded rows when it has to.
+ * changes it. Typing highlights the matches on screen at once and reads the
+ * first page of the list's own query with the term; each later page is read
+ * only because a step came near the end of the matches known so far. Enter
+ * scrolls to the next match, loading list pages when it is below the loaded
+ * rows.
  *
  * Satisfies `FindBarController`, so `FindBar` renders it. Nothing here
  * refetches, filters, sorts or scrolls the list while typing.
@@ -125,6 +154,7 @@ export function createListFindController<TRow>(
   const [query, setQueryValue] = createSignal('');
   const [activeKey, setActiveKey] = createSignal<string>();
   const [inputEl, setInputEl] = createSignal<FindBarField>();
+  const [throughRows, setThroughRows] = createSignal<number>();
   const focus = createFindBarFocus({
     isOpen,
     inputEl,
@@ -132,66 +162,24 @@ export function createListFindController<TRow>(
   });
   const term = createMemo(() => findTerm(query()));
 
-  const readMachine = createSolidMachine<FindReadState, FindReadEvent>({
-    initial: { t: 'closed' },
-    def: FIND_READ_MACHINE,
-    scopes: {
-      reading: (state, dispatch) => {
-        const reader = options.reader;
-        if (!reader) {
-          dispatch({
-            t: 'read',
-            term: state.term,
-            listKey: state.listKey,
-            result: undefined,
-          });
-          return;
-        }
-        const abort = new AbortController();
-        const timer = setTimeout(() => {
-          fireAndForget(
-            runRead(reader, state, abort.signal, dispatch),
-            'list-find.read'
-          );
-        }, READ_DELAY_MS);
-        return () => {
-          clearTimeout(timer);
-          abort.abort();
-        };
-      },
-    },
-  });
-
-  // One read per term and list query. A list without a reader, or one whose
-  // rows can't be read beyond the loaded ones, still runs through the machine
-  // with a fixed key, which settles at once with no result.
-  createEffect(() => {
-    if (!isOpen()) return;
-    const listKey = options.reader?.listKey() ?? '';
-    readMachine.dispatch({ t: 'query', term: term(), listKey });
-  });
-
-  const runRead = async (
-    reader: ListFindReader,
-    state: { term: string; listKey: string },
+  // Reads one page of the current term's pager and reports it to the read
+  // machine; an aborted read reports nothing.
+  const readPage = async (
+    pager: ListFindPager,
+    read: { term: string; listKey: string },
     signal: AbortSignal,
     dispatch: (event: FindReadEvent) => void
   ) => {
-    const read = { term: state.term, listKey: state.listKey };
-    if (!state.listKey) {
-      dispatch({ t: 'read', ...read, result: undefined });
-      return;
-    }
     const span = Telemetry.span('find.query', {
       attributes: { 'view.kind': options.viewKind },
     });
     const started = performance.now();
     try {
-      const result = await span.run(() => reader.read(state.term, signal));
+      const snapshot = await span.run(() => pager.next(signal));
       if (signal.aborted) return;
-      span.setAttr('match.count', result?.hits.length ?? 0);
-      if (result) span.setAttr('match.source', result.source);
-      dispatch({ t: 'read', ...read, result });
+      span.setAttr('match.count', snapshot?.hits.length ?? 0);
+      if (snapshot) span.setAttr('match.source', snapshot.source);
+      dispatch({ t: 'read', ...read, snapshot });
     } catch (error) {
       if (signal.aborted) return;
       span.error(error);
@@ -200,6 +188,69 @@ export function createListFindController<TRow>(
       span.setAttr('duration_ms', Math.round(performance.now() - started));
       span.end();
     }
+  };
+
+  const pagerFor = (state: { term: string; listKey: string }) =>
+    state.listKey ? options.reader?.pager(state.term) : undefined;
+
+  const readMachine = createSolidMachine<FindReadState, FindReadEvent>({
+    initial: { t: 'closed' },
+    def: FIND_READ_MACHINE,
+    scopes: {
+      // The first page, once typing settles. A term read before (the bar
+      // closed and opened again) keeps its pages and reads nothing.
+      reading: (state, dispatch) => {
+        const read = { term: state.term, listKey: state.listKey };
+        const pager = pagerFor(state);
+        const known = pager?.snapshot();
+        if (!pager || known) {
+          dispatch({ t: 'read', ...read, snapshot: known });
+          return;
+        }
+        const abort = new AbortController();
+        const timer = setTimeout(() => {
+          fireAndForget(
+            readPage(pager, read, abort.signal, dispatch),
+            'list-find.read'
+          );
+        }, READ_DELAY_MS);
+        return () => {
+          clearTimeout(timer);
+          abort.abort();
+        };
+      },
+      // One later page, asked for by a step.
+      paging: (state, dispatch) => {
+        const read = { term: state.term, listKey: state.listKey };
+        const pager = pagerFor(state);
+        if (!pager) {
+          dispatch({ t: 'read', ...read, snapshot: state.snapshot });
+          return;
+        }
+        const abort = new AbortController();
+        fireAndForget(
+          readPage(pager, read, abort.signal, dispatch),
+          'list-find.page'
+        );
+        return () => abort.abort();
+      },
+    },
+  });
+
+  // One read per term and list query. A list without a reader, or one whose
+  // rows can't be read beyond the loaded ones, still runs through the machine
+  // with a fixed key, which settles at once with no snapshot.
+  createEffect(() => {
+    if (!isOpen()) return;
+    const listKey = options.reader?.listKey() ?? '';
+    readMachine.dispatch({ t: 'query', term: term(), listKey });
+  });
+
+  const snapshot = (): ListFindSnapshot | undefined => {
+    const state = readMachine.state();
+    return state.t === 'ready' || state.t === 'paging'
+      ? state.snapshot
+      : undefined;
   };
 
   const rowIndexByKey = createMemo(() => {
@@ -226,16 +277,10 @@ export function createListFindController<TRow>(
     return hits;
   });
 
-  const readResult = () => {
-    const state = readMachine.state();
-    return state.t === 'ready' ? state.result : undefined;
-  };
-
   const matches = createMemo(() => {
-    const result = readResult();
     const shown = options.isHitShown;
-    const hydrated = result?.hits.filter((hit) => !shown || shown(hit));
-    return mergeFindHits(loadedHits(), hydrated);
+    const read = snapshot()?.hits.filter((hit) => !shown || shown(hit));
+    return mergeFindHits(loadedHits(), read);
   });
   const matchKeys = createMemo(() => new Set(matches().map((hit) => hit.key)));
 
@@ -253,6 +298,34 @@ export function createListFindController<TRow>(
     activeKey,
   });
 
+  const inLoadedRowsOnly = () => {
+    if (!term()) return false;
+    const state = readMachine.state();
+    if (state.t === 'failed') return true;
+    if (state.t !== 'ready' && state.t !== 'paging') return false;
+    return !state.snapshot || state.snapshot.loadedOnlyKinds.length > 0;
+  };
+
+  // A find over the loaded rows only can still reach matches in the list's
+  // pages below them, as scrolling would load them.
+  const listHasMore = () =>
+    inLoadedRowsOnly() && (options.paging?.hasMore(NEXT_PAGE) ?? false);
+
+  const hasMoreMatches = () => {
+    const state = readMachine.state();
+    if (state.t === 'reading') return false;
+    return (snapshot()?.hasMore ?? false) || listHasMore();
+  };
+
+  // Asks for the next page of matches when the step lands near the end of the
+  // known ones and nothing is in flight.
+  const prefetchFrom = (index: number) => {
+    const state = readMachine.state();
+    if (state.t !== 'ready' || !state.snapshot?.hasMore) return;
+    if (matches().length - index > PREFETCH_DISTANCE) return;
+    readMachine.dispatch({ t: 'more' });
+  };
+
   const jumpMachine = createSolidMachine<FindJumpState, FindJumpEvent>({
     initial: { t: 'idle' },
     def: FIND_JUMP_MACHINE,
@@ -264,20 +337,30 @@ export function createListFindController<TRow>(
             'find.pages': state.pages,
           },
         });
+        const abort = new AbortController();
         let live = true;
-        let paging = false;
+        let loading = false;
         onCleanup(() => {
           live = false;
+          abort.abort();
+          setThroughRows(undefined);
           span.end();
         });
 
         const loadPage = async () => {
-          await options.paging?.loadMore(state.hit);
+          const paging = options.paging;
+          if (paging?.loadThrough) {
+            await paging.loadThrough(state.hit, abort.signal, (rows) => {
+              if (live) setThroughRows(rows);
+            });
+          } else {
+            await paging?.loadMore(state.hit);
+          }
           if (live) dispatch({ t: 'paged' });
         };
 
-        // Reveal the row once it is loaded; until then load one page at a
-        // time, as scrolling to the end of the list would.
+        // Reveal the row once it is loaded; until then load the list down
+        // to it, through its gap pages or one ordinary page at a time.
         createEffect(() => {
           const index = rowIndexByKey().get(state.hit.key);
           if (index !== undefined) {
@@ -286,22 +369,24 @@ export function createListFindController<TRow>(
             dispatch({ t: 'done' });
             return;
           }
-          if (paging) return;
+          if (loading) return;
           if (!untrack(() => options.paging?.hasMore(state.hit))) {
             span.setAttr('find.revealed', false);
             dispatch({ t: 'done' });
             return;
           }
-          paging = true;
+          loading = true;
           fireAndForget(loadPage(), 'list-find.page');
         });
       }),
-      // Past the last loaded match of a find over the loaded rows only: load
-      // the list's next page until a new match shows, or wrap to the first
-      // match once the list has no more.
+      // Past the last known match: wait for the page of matches in flight,
+      // ask for the next one, or for a find over the loaded rows only load
+      // the list's next page, until a new match shows; wrap to the first
+      // match once nothing more can come.
       extending: solidScope((state, dispatch) => {
         let live = true;
-        let paging = false;
+        let loading = false;
+        let reads = 0;
         onCleanup(() => {
           live = false;
         });
@@ -317,13 +402,24 @@ export function createListFindController<TRow>(
             untrack(() => jumpTo(state.from));
             return;
           }
-          if (paging) return;
-          if (!untrack(() => options.paging?.hasMore(NEXT_PAGE))) {
+          const read = readMachine.state();
+          if (read.t === 'reading' || read.t === 'paging') return;
+          if (read.t === 'ready' && read.snapshot?.hasMore) {
+            reads += 1;
+            if (reads > MAX_JUMP_PAGES) {
+              dispatch({ t: 'done' });
+              return;
+            }
+            untrack(() => readMachine.dispatch({ t: 'more' }));
+            return;
+          }
+          if (loading) return;
+          if (!untrack(listHasMore)) {
             dispatch({ t: 'done' });
             if (found.length > 0) untrack(() => jumpTo(0));
             return;
           }
-          paging = true;
+          loading = true;
           fireAndForget(loadPage(), 'list-find.page');
         });
       }),
@@ -347,25 +443,29 @@ export function createListFindController<TRow>(
     if (!hit) return;
     setActiveKey(hit.key);
     jumpMachine.dispatch({ t: 'jump', hit });
+    prefetchFrom(index);
   };
-
-  // A find over the loaded rows only can still reach matches in the pages
-  // below them, as scrolling would load them.
-  const canExtend = () =>
-    inLoadedRowsOnly() && (options.paging?.hasMore(NEXT_PAGE) ?? false);
 
   const next = () => {
     const count = matches().length;
     const current = activeIndex();
-    if ((count === 0 || current === count) && canExtend()) {
+    const target = current === 0 ? firstJumpIndex() : current;
+    if (target < count) {
+      jumpTo(target);
+      return;
+    }
+    // Past the last known match: more may come from the read or the list.
+    const read = readMachine.state();
+    const pending = read.t === 'reading' || read.t === 'paging';
+    if (pending || hasMoreMatches()) {
       jumpMachine.dispatch({ t: 'extend', from: count });
       return;
     }
-    if (count === 0) return;
-    if (current === 0) jumpTo(firstJumpIndex());
-    else jumpTo(current % count);
+    if (count > 0) jumpTo(0);
   };
 
+  // The list's matches start at its top, so stepping back pages nothing: it
+  // wraps to the last match known.
   const previous = () => {
     const count = matches().length;
     if (count === 0) return;
@@ -398,6 +498,8 @@ export function createListFindController<TRow>(
     el?.select();
   };
 
+  // Escape aborts every read and jump in flight; the pages already read stay
+  // with the reader for the same term.
   const close = () => {
     batch(() => {
       setIsOpen(false);
@@ -406,19 +508,15 @@ export function createListFindController<TRow>(
     });
     readMachine.dispatch({ t: 'close' });
     jumpMachine.dispatch({ t: 'cancel' });
-    options.reader?.reset?.();
     focus.giveBack();
   };
 
-  const inLoadedRowsOnly = () => {
-    if (!term()) return false;
-    const state = readMachine.state();
-    if (state.t === 'failed') return true;
-    if (state.t !== 'ready') return false;
-    const result = state.result;
-    return (
-      !result || result.loadedOnlyKinds.length > 0 || result.truncated === true
-    );
+  const progress = (): ListFindProgress | undefined => {
+    const state = jumpMachine.state();
+    if (state.t !== 'seeking') return undefined;
+    const rows = throughRows();
+    if (rows === undefined && state.pages === 0) return undefined;
+    return { rows, pages: state.pages };
   };
 
   const searchInList = () => {
@@ -439,7 +537,7 @@ export function createListFindController<TRow>(
     hasUnsubmittedChanges: () => false,
     isPending: () => readMachine.state().t === 'reading',
     resultsCount: () => matches().length,
-    canNext: () => matches().length > 0 || canExtend(),
+    canNext: () => matches().length > 0 || hasMoreMatches(),
     canPrevious: () => matches().length > 0,
     open,
     close,
@@ -448,9 +546,12 @@ export function createListFindController<TRow>(
     previous,
     setInputEl: (el) => setInputEl(el),
     matchCount: () => matches().length,
+    hasMoreMatches,
+    totalMatches: () => snapshot()?.total,
     isReading: () => readMachine.state().t === 'reading',
-    source: () => readResult()?.source,
+    source: () => snapshot()?.source,
     inLoadedRowsOnly,
+    progress,
     canSearchInList: () => options.searchInList !== undefined,
     searchInList,
   };

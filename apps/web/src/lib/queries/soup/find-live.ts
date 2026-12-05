@@ -1,4 +1,4 @@
-import type { ListFindHydration } from '@app/components/list/find/list-find-matches';
+import type { ListFindPager } from '@app/components/list/find/list-find-matches';
 import {
   GroupSoupDocument,
   SoupDocument,
@@ -9,8 +9,8 @@ import {
 } from '@service-storage/graphql-soup';
 import { graphqlSoupProjectionSupported } from '@service-storage/graphql-soup-transport';
 import {
-  type ReadSoupFindOptions,
-  readSoupFindMatches,
+  type CreateSoupFindPagerOptions,
+  createSoupFindPager,
   type SoupFindPorts,
 } from './find';
 import { graphqlSoupEntity } from './graphql/soup-entity';
@@ -68,9 +68,9 @@ const LIVE_PORTS: SoupFindPorts = {
     }),
 };
 
-/** `readSoupFindMatches` over the app's cache and GraphQL client. */
-export function readLiveSoupFindMatches(
-  options: Omit<ReadSoupFindOptions, 'ports'>
-): Promise<ListFindHydration | undefined> {
-  return readSoupFindMatches({ ...options, ports: LIVE_PORTS });
+/** `createSoupFindPager` over the app's cache and GraphQL client. */
+export function createLiveSoupFindPager(
+  options: Omit<CreateSoupFindPagerOptions, 'ports'>
+): ListFindPager {
+  return createSoupFindPager({ ...options, ports: LIVE_PORTS });
 }

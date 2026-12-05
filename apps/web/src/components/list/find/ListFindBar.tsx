@@ -102,15 +102,28 @@ function ListFindCount(props: { controller: ListFindController }) {
   const label = () => {
     const controller = props.controller;
     if (!controller.submittedQuery()) return '';
-    const count = controller.matchCount();
+    const progress = controller.progress();
+    if (progress?.rows !== undefined) {
+      return t('listFind.loadingRows', { count: progress.rows });
+    }
+    if (progress) return t('listFind.loadingPages');
+    const total = controller.totalMatches();
+    const known = controller.matchCount();
+    const more = total === undefined && controller.hasMoreMatches();
+    const count = total ?? known;
     if (count === 0) {
-      return controller.isReading()
-        ? t('listFind.reading')
-        : t('listFind.noMatches');
+      if (controller.isReading()) return t('listFind.reading');
+      return more ? t('listFind.noMatchesYet') : t('listFind.noMatches');
     }
     const index = controller.activeIndex();
-    if (index === 0) return t('listFind.matches', { count });
-    return t('listFind.position', { index, count });
+    if (index === 0) {
+      return more
+        ? t('listFind.matchesMore', { count })
+        : t('listFind.matches', { count });
+    }
+    return more
+      ? t('listFind.positionMore', { index, count })
+      : t('listFind.position', { index, count });
   };
 
   return (
@@ -118,7 +131,10 @@ function ListFindCount(props: { controller: ListFindController }) {
       role="status"
       class="flex shrink-0 items-center gap-1 px-1 text-xs text-ink-muted tabular-nums whitespace-nowrap"
     >
-      <span classList={{ 'opacity-60': props.controller.isReading() }}>
+      <span
+        data-testid="list-find-count"
+        classList={{ 'opacity-60': props.controller.isReading() }}
+      >
         {label()}
       </span>
       <Show when={props.controller.inLoadedRowsOnly()}>

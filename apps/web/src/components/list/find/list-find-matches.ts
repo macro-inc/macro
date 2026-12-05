@@ -11,19 +11,38 @@ export type ListFindHit = {
 export type ListFindSource = 'local' | 'server';
 
 /**
- * The full match set a list read in the background: every match of the
- * list's own query and shown text, in list order.
+ * What a find has read of the list's own query so far: its matches in list
+ * order, page by page as the person steps toward the end of them.
  */
-export type ListFindHydration = {
+export type ListFindSnapshot = {
+  /** Every match read so far, in list order. */
   hits: readonly ListFindHit[];
+  /** More pages of matches follow; the next step near the end reads one. */
+  hasMore: boolean;
+  /** The exact number of matches, where the source gives it cheaply. */
+  total?: number;
   source: ListFindSource;
   /**
    * Kinds of row the read could not match beyond the loaded rows (no text
    * predicate), whose matches come from the loaded rows only.
    */
   loadedOnlyKinds: readonly string[];
-  /** The read stopped at its cap, so more matches may follow. */
-  truncated: boolean;
+};
+
+/**
+ * The pages of one term over one list query. A find reads its first page as
+ * the typing settles and each later page only because the person stepped
+ * near the end of the matches it has; nothing reads ahead on its own.
+ */
+export type ListFindPager = {
+  /** What the pager has read so far, without a request. */
+  snapshot: () => ListFindSnapshot | undefined;
+  /**
+   * Reads the next page (the first when none has been read yet). Undefined
+   * when the list can't be read beyond its loaded rows for this term. An
+   * aborted read changes nothing, so the page can be asked for again.
+   */
+  next: (signal: AbortSignal) => Promise<ListFindSnapshot | undefined>;
 };
 
 /** The text a find looks for, or undefined for none. */

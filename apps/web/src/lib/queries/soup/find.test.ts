@@ -9,7 +9,7 @@ import {
   parseCacheRevision,
 } from '../../graphql-cache/protocol';
 import {
-  readSoupFindMatches,
+  createSoupFindPager,
   type SoupFindPorts,
   soupFindFilters,
 } from './find';
@@ -121,170 +121,192 @@ describe('soupFindFilters', () => {
   });
 });
 
-describe('readSoupFindMatches', () => {
-  it('reads the list from the cache when it evaluates the whole query', async () => {
-    const requests: unknown[] = [];
-    const ports: SoupFindPorts = {
-      cacheHost: () => ({
-        entityFilter: async (args): Promise<EntityFilterCacheResult> => {
-          requests.push(args);
-          return {
-            kind: 'complete',
-            revision: REVISION,
-            keys: [
-              'GraphqlSoupDocument:d1',
-              'GraphqlSoupDocument:d2',
-              'GraphqlSoupDocument:d3',
-            ],
-            optimistic: false,
-          };
-        },
-        readRecordsByKeys: async ({ keys }) => ({
+/** Fake reads that fail the test if they are used. */
+const UNUSED: Omit<SoupFindPorts, 'entityOf'> = {
+  cacheHost: () => undefined,
+  fetchFlat: async () => {
+    throw new Error('the server is not read');
+  },
+  fetchGrouped: async () => {
+    throw new Error('not grouped');
+  },
+};
+
+/**
+ * A cache that evaluates the list as `size` documents, every `every`th of
+ * them titled with the term, counting its evaluations and record reads.
+ */
+function fakeCache(size: number, every: number) {
+  const reads = { filters: [] as number[], recordKeys: [] as number[] };
+  const keys = Array.from(
+    { length: size },
+    (_, i) => `GraphqlSoupDocument:n${i}`
+  );
+  const ports: SoupFindPorts = {
+    ...UNUSED,
+    cacheHost: () => ({
+      entityFilter: async (args): Promise<EntityFilterCacheResult> => {
+        reads.filters.push(args.limit);
+        return {
+          kind: 'complete',
           revision: REVISION,
-          records: keys.map((recordKey) => {
-            const id = recordKey.split(':')[1] ?? '';
-            return { recordKey, record: groupedDocument(id) };
-          }),
-        }),
-      }),
-      fetchFlat: async () => {
-        throw new Error('the cache answered; the server is not read');
+          keys: keys.slice(0, args.limit),
+          optimistic: false,
+        };
       },
-      fetchGrouped: async () => {
-        throw new Error('not grouped');
+      readRecordsByKeys: async (args) => {
+        reads.recordKeys.push(args.keys.length);
+        return {
+          revision: REVISION,
+          records: args.keys.map((recordKey) => ({
+            recordKey,
+            record: groupedDocument(recordKey.split(':')[1] ?? ''),
+          })),
+        };
       },
-      entityOf,
-    };
+    }),
+    entityOf: (record) => ({
+      type: 'document',
+      id: record.id,
+      name: Number(record.id.slice(1)) % every === 0 ? 'Plan' : 'Other',
+      ownerId: OWNER,
+    }),
+  };
+  return { ports, reads };
+}
 
-    const result = await readSoupFindMatches({
-      input: LIST_INPUT,
-      term: 'plan',
-      matches: titleContains('plan'),
-      signal: new AbortController().signal,
-      ports,
-    });
+const signal = () => new AbortController().signal;
 
-    expect(result?.source).toBe('local');
-    expect(result?.hits.map((hit) => hit.key)).toEqual(['d1', 'd3']);
-    // The cache evaluates the list's own filters and sort, not a text query.
-    expect(requests).toEqual([
-      expect.objectContaining({
-        filters: LIST_FILTERS,
-        sortMethod: 'UPDATED_AT',
-        sortDirection: 'DESC',
-      }),
-    ]);
+describe('createSoupFindPager', () => {
+  it('pages the cache a window of at most 500 rows at a time, never the whole list', async () => {
+    // At N and 2N rows the first page reads the same windows: it stops at a
+    // page of matches, however long the list is.
+    for (const size of [20_000, 40_000]) {
+      const cache = fakeCache(size, 10);
+      const pager = createSoupFindPager({
+        input: LIST_INPUT,
+        term: 'plan',
+        matches: titleContains('plan'),
+        ports: cache.ports,
+      });
+
+      const first = await pager.next(signal());
+      expect(first?.hits.length).toBe(100);
+      expect(first?.hasMore).toBe(true);
+      expect(first?.source).toBe('local');
+      expect(cache.reads.recordKeys).toEqual([500, 500]);
+      expect(cache.reads.filters).toEqual([500, 1000]);
+
+      const second = await pager.next(signal());
+      expect(second?.hits.length).toBe(200);
+      expect(cache.reads.recordKeys).toEqual([500, 500, 500, 500]);
+    }
   });
 
-  it('pages the server read of the list query plus the predicate, in list order', async () => {
-    const inputs: unknown[] = [];
-    const ports: SoupFindPorts = {
-      cacheHost: () => undefined,
-      fetchFlat: async (input) => {
-        inputs.push(input);
-        if ('initial' in input) {
-          return {
-            items: [groupedDocument('d1')],
-            nextCursor: 'page-2',
-          };
-        }
-        return { items: [groupedDocument('d9')], nextCursor: null };
-      },
-      fetchGrouped: async () => {
-        throw new Error('not grouped');
-      },
-      entityOf,
-    };
-
-    const result = await readSoupFindMatches({
+  it('reads a few windows per page when matches are rare, and says when the list ends', async () => {
+    const cache = fakeCache(1200, 1000);
+    const pager = createSoupFindPager({
       input: LIST_INPUT,
       term: 'plan',
       matches: titleContains('plan'),
-      signal: new AbortController().signal,
-      ports,
+      ports: cache.ports,
     });
 
-    expect(result).toEqual({
-      hits: [{ key: 'd1' }, { key: 'd9' }],
+    const first = await pager.next(signal());
+
+    expect(first?.hits.map((hit) => hit.key)).toEqual(['n0', 'n1000']);
+    expect(first?.hasMore).toBe(false);
+    expect(cache.reads.recordKeys).toEqual([500, 500, 200]);
+  });
+
+  it('pages the server read of the list query plus the predicate, a page per step', async () => {
+    const inputs: unknown[] = [];
+    const pager = createSoupFindPager({
+      input: LIST_INPUT,
+      term: 'plan',
+      matches: titleContains('plan'),
+      ports: {
+        ...UNUSED,
+        entityOf,
+        fetchFlat: async (input) => {
+          inputs.push(input);
+          if ('initial' in input) {
+            return { items: [groupedDocument('d1')], nextCursor: 'page-2' };
+          }
+          return { items: [groupedDocument('d9')], nextCursor: null };
+        },
+      },
+    });
+
+    const first = await pager.next(signal());
+    expect(first).toEqual({
+      hits: [{ key: 'd1' }],
+      hasMore: true,
       source: 'server',
       loadedOnlyKinds: ['chat'],
-      truncated: false,
     });
-    expect(inputs[0]).toEqual({
-      initial: expect.objectContaining({
-        sortMethod: 'UPDATED_AT',
-        limit: 500,
-        filters: expect.objectContaining({
-          documentFilter: {
-            and: {
-              left: { literal: { owner: OWNER } },
-              right: { literal: { nameContains: 'plan' } },
+    expect(inputs).toEqual([
+      {
+        initial: expect.objectContaining({
+          sortMethod: 'UPDATED_AT',
+          limit: 100,
+          filters: expect.objectContaining({
+            documentFilter: {
+              and: {
+                left: { literal: { owner: OWNER } },
+                right: { literal: { nameContains: 'plan' } },
+              },
             },
-          },
+          }),
         }),
-      }),
-    });
+      },
+    ]);
+
+    const second = await pager.next(signal());
+    expect(second?.hits).toEqual([{ key: 'd1' }, { key: 'd9' }]);
+    expect(second?.hasMore).toBe(false);
     expect(inputs[1]).toEqual({
       continuation: expect.objectContaining({ cursor: 'page-2' }),
     });
   });
 
-  it('leaves a term shorter than three characters to the loaded rows', async () => {
-    const ports: SoupFindPorts = {
-      cacheHost: () => undefined,
-      fetchFlat: async () => {
-        throw new Error('a short term never reaches the server');
+  it('keeps its place when a read is aborted', async () => {
+    const abort = new AbortController();
+    let reads = 0;
+    const pager = createSoupFindPager({
+      input: LIST_INPUT,
+      term: 'plan',
+      matches: titleContains('plan'),
+      ports: {
+        ...UNUSED,
+        entityOf,
+        fetchFlat: async () => {
+          reads += 1;
+          abort.abort();
+          return { items: [groupedDocument('d1')], nextCursor: null };
+        },
       },
-      fetchGrouped: async () => {
-        throw new Error('a short term never reaches the server');
-      },
-      entityOf,
-    };
+    });
 
-    const result = await readSoupFindMatches({
+    expect(await pager.next(abort.signal)).toBeUndefined();
+    expect(pager.snapshot()).toBeUndefined();
+    expect((await pager.next(signal()))?.hits).toEqual([{ key: 'd1' }]);
+    expect(reads).toBe(2);
+  });
+
+  it('leaves a term shorter than three characters to the loaded rows', async () => {
+    const pager = createSoupFindPager({
       input: LIST_INPUT,
       term: 'pl',
       matches: titleContains('pl'),
-      signal: new AbortController().signal,
-      ports,
+      ports: { ...UNUSED, entityOf },
     });
 
-    expect(result).toBeUndefined();
+    expect(await pager.next(signal())).toBeUndefined();
   });
 
   it('reads a grouped list bin by bin, each hit naming its group', async () => {
-    const ports: SoupFindPorts = {
-      cacheHost: () => undefined,
-      fetchFlat: async () => {
-        throw new Error('grouped');
-      },
-      fetchGrouped: async (input) => {
-        if ('initial' in input) {
-          return [
-            {
-              key: 'todo',
-              items: [groupedDocument('t1')],
-              nextCursor: 'todo-2',
-            },
-            {
-              key: 'done',
-              items: [groupedDocument('t3')],
-              nextCursor: null,
-            },
-          ];
-        }
-        return [
-          {
-            key: input.continuation.groupKey,
-            items: [groupedDocument('t2')],
-            nextCursor: null,
-          },
-        ];
-      },
-      entityOf,
-    };
-
-    const result = await readSoupFindMatches({
+    const pager = createSoupFindPager({
       input: {
         filters: LIST_FILTERS,
         groupBy: { field: 'ENTITY_TYPE' },
@@ -292,81 +314,40 @@ describe('readSoupFindMatches', () => {
       },
       term: 'plan',
       matches: titleContains('plan'),
-      signal: new AbortController().signal,
-      ports,
+      ports: {
+        ...UNUSED,
+        entityOf,
+        fetchGrouped: async (input) => {
+          if ('initial' in input) {
+            return [
+              {
+                key: 'todo',
+                items: [groupedDocument('t1')],
+                nextCursor: 'todo-2',
+              },
+              { key: 'done', items: [groupedDocument('t3')], nextCursor: null },
+            ];
+          }
+          return [
+            {
+              key: input.continuation.groupKey,
+              items: [groupedDocument('t2')],
+              nextCursor: null,
+            },
+          ];
+        },
+      },
     });
 
-    expect(result?.hits).toEqual([
+    const first = await pager.next(signal());
+    expect(first?.hasMore).toBe(true);
+    const second = await pager.next(signal());
+
+    expect(second?.hits).toEqual([
       { key: 't1', group: 'todo' },
       { key: 't2', group: 'todo' },
       { key: 't3', group: 'done' },
     ]);
-  });
-
-  it('reads the cache once per open find and list, and matches later terms in memory', async () => {
-    // At N and 2N rows: one evaluation and one read per 500 keys, then none.
-    for (const size of [400, 800]) {
-      const reads = { filters: 0, recordKeys: 0, batches: 0 };
-      const keys = Array.from(
-        { length: size },
-        (_, i) => `GraphqlSoupDocument:n${i}`
-      );
-      const ports: SoupFindPorts = {
-        cacheHost: () => ({
-          entityFilter: async (): Promise<EntityFilterCacheResult> => {
-            reads.filters += 1;
-            return {
-              kind: 'complete',
-              revision: REVISION,
-              keys,
-              optimistic: false,
-            };
-          },
-          readRecordsByKeys: async (args) => {
-            reads.batches += 1;
-            reads.recordKeys += args.keys.length;
-            return {
-              revision: REVISION,
-              records: args.keys.map((recordKey) => ({
-                recordKey,
-                record: groupedDocument(recordKey.split(':')[1] ?? ''),
-              })),
-            };
-          },
-        }),
-        fetchFlat: async () => {
-          throw new Error('the cache answered; the server is not read');
-        },
-        fetchGrouped: async () => {
-          throw new Error('not grouped');
-        },
-        entityOf: (record) => ({
-          type: 'document',
-          id: record.id,
-          name: `Note ${record.id}`,
-          ownerId: OWNER,
-        }),
-      };
-      const session = { rows: new Map() };
-      const find = (term: string) =>
-        readSoupFindMatches({
-          input: LIST_INPUT,
-          term,
-          matches: titleContains(term),
-          signal: new AbortController().signal,
-          ports,
-          session,
-        });
-
-      const first = await find('n1');
-      const second = await find('n12');
-
-      expect(first?.hits.length).toBeGreaterThan(second?.hits.length ?? 0);
-      expect(reads).toEqual({
-        filters: 1,
-        recordKeys: size,
-        batches: Math.ceil(size / 500),
-      });
-    }
+    expect(second?.hasMore).toBe(false);
   });
 });

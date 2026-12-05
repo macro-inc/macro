@@ -1,17 +1,20 @@
 import type { MachineDef } from '@macro-inc/machine';
-import type { ListFindHit, ListFindHydration } from './list-find-matches';
+import type { ListFindHit, ListFindSnapshot } from './list-find-matches';
 
 /**
- * A list find's background read, as a state machine.
+ * A list find's reads of the list's own query, as a state machine.
  *
- * Pure: no Solid, timers or queries. The controller's scopes run the read.
+ * Pure: no Solid, timers or queries. The controller's scopes run the reads.
  *
- * Lifecycle: closed → idle (open, nothing typed) → reading → ready | failed.
+ * Lifecycle: closed → idle (open, nothing typed) → reading (first page) →
+ * ready ⇄ paging (one later page, asked for by a step) | failed.
  *
- * A read is for one term over one list query (`listKey`: the list's filters,
+ * Reads are for one term over one list query (`listKey`: the list's filters,
  * sort and grouping). Typing another term, or the list changing its query
- * while the bar is open, starts a new read and abandons the old one; the same
- * term over the same query leaves a running or finished read alone.
+ * while the bar is open, starts over and abandons the read in flight; the
+ * same term over the same query leaves it alone. At most one page is in
+ * flight, and only `more` (a step near the end of the matches) asks for one
+ * after the first.
  */
 export type FindReadState =
   | { readonly t: 'closed' }
@@ -25,8 +28,14 @@ export type FindReadState =
       readonly t: 'ready';
       readonly term: string;
       readonly listKey: string;
-      /** Undefined when the list has no background read. */
-      readonly result: ListFindHydration | undefined;
+      /** Undefined when the list can't be read beyond its loaded rows. */
+      readonly snapshot: ListFindSnapshot | undefined;
+    }
+  | {
+      readonly t: 'paging';
+      readonly term: string;
+      readonly listKey: string;
+      readonly snapshot: ListFindSnapshot;
     }
   | { readonly t: 'failed'; readonly term: string; readonly listKey: string };
 
@@ -39,17 +48,20 @@ export type FindReadEvent =
       readonly term: string | undefined;
       readonly listKey: string;
     }
+  /** A page landed (the first, or one `more` asked for). */
   | {
       readonly t: 'read';
       readonly term: string;
       readonly listKey: string;
-      readonly result: ListFindHydration | undefined;
+      readonly snapshot: ListFindSnapshot | undefined;
     }
   | {
       readonly t: 'read-failed';
       readonly term: string;
       readonly listKey: string;
-    };
+    }
+  /** A step came near the end of the known matches: read the next page. */
+  | { readonly t: 'more' };
 
 const sameRead = (
   state: { term: string; listKey: string },
@@ -65,7 +77,10 @@ const onQuery = (
     return state.t === 'idle' ? undefined : { state: { t: 'idle' } };
   }
   if (
-    (state.t === 'reading' || state.t === 'ready' || state.t === 'failed') &&
+    (state.t === 'reading' ||
+      state.t === 'ready' ||
+      state.t === 'paging' ||
+      state.t === 'failed') &&
     sameRead(state, { term: event.term, listKey: event.listKey })
   ) {
     return undefined;
@@ -94,7 +109,7 @@ export const FIND_READ_MACHINE: MachineDef<FindReadState, FindReadEvent> = {
             t: 'ready',
             term: state.term,
             listKey: state.listKey,
-            result: event.result,
+            snapshot: event.snapshot,
           },
         };
       }
@@ -107,7 +122,47 @@ export const FIND_READ_MACHINE: MachineDef<FindReadState, FindReadEvent> = {
     },
   },
   ready: {
-    on: (state, event) => onClose(event) ?? onQuery(state, event),
+    on: (state, event) => {
+      if (event.t === 'more') {
+        if (!state.snapshot?.hasMore) return undefined;
+        return {
+          state: {
+            t: 'paging',
+            term: state.term,
+            listKey: state.listKey,
+            snapshot: state.snapshot,
+          },
+        };
+      }
+      return onClose(event) ?? onQuery(state, event);
+    },
+  },
+  paging: {
+    on: (state, event) => {
+      if (event.t === 'read' && sameRead(state, event)) {
+        return {
+          state: {
+            t: 'ready',
+            term: state.term,
+            listKey: state.listKey,
+            snapshot: event.snapshot ?? state.snapshot,
+          },
+        };
+      }
+      // A later page that fails keeps the matches read so far and stops
+      // asking for more.
+      if (event.t === 'read-failed' && sameRead(state, event)) {
+        return {
+          state: {
+            t: 'ready',
+            term: state.term,
+            listKey: state.listKey,
+            snapshot: { ...state.snapshot, hasMore: false },
+          },
+        };
+      }
+      return onClose(event) ?? onQuery(state, event);
+    },
   },
   failed: {
     on: (state, event) => onClose(event) ?? onQuery(state, event),

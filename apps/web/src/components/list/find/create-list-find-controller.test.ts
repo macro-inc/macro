@@ -1,10 +1,48 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createListFindController } from './create-list-find-controller';
-import type { ListFindHit, ListFindHydration } from './list-find-matches';
+import type {
+  ListFindHit,
+  ListFindPager,
+  ListFindSnapshot,
+} from './list-find-matches';
 import { mergeFindHits } from './list-find-matches';
 
 type Row = { id: string; title: string; header?: boolean };
+
+/**
+ * A pager over fixed pages of hits that counts its reads. `hold` keeps each
+ * read in flight until the test releases it.
+ */
+function createFakePager(pages: string[][], options: { hold?: boolean } = {}) {
+  let read = 0;
+  const signals: AbortSignal[] = [];
+  const releases: Array<() => void> = [];
+  const snapshotAt = (count: number): ListFindSnapshot => ({
+    hits: pages.slice(0, count).flatMap((page) => page.map((key) => ({ key }))),
+    hasMore: count < pages.length,
+    source: 'server',
+    loadedOnlyKinds: [],
+  });
+  const pager: ListFindPager = {
+    snapshot: () => (read === 0 ? undefined : snapshotAt(read)),
+    next: async (signal) => {
+      signals.push(signal);
+      if (options.hold) {
+        await new Promise<void>((resolve) => releases.push(resolve));
+      }
+      if (signal.aborted) return pager.snapshot();
+      read += 1;
+      return snapshotAt(read);
+    },
+  };
+  return {
+    pager,
+    signals,
+    reads: () => signals.length,
+    release: () => releases.shift()?.(),
+  };
+}
 
 /**
  * A list as the find sees it, with the operations a list query has that a
@@ -13,8 +51,7 @@ type Row = { id: string; title: string; header?: boolean };
 function createHarness(options: {
   rows: Row[];
   hasMore?: () => boolean;
-  /** Undefined reads nothing beyond the loaded rows. */
-  read?: (term: string, signal: AbortSignal) => Promise<ListFindHydration>;
+  pagers?: Record<string, ListFindPager>;
   noReader?: boolean;
 }) {
   return createRoot((dispose) => {
@@ -26,15 +63,6 @@ function createHarness(options: {
       scrollToIndex: vi.fn<(index: number) => void>(),
       loadMore: vi.fn<(hit: ListFindHit) => Promise<void>>(async () => {}),
     };
-    const read = vi.fn(
-      options.read ??
-        (async () => ({
-          hits: [],
-          source: 'local' as const,
-          loadedOnlyKinds: [],
-          truncated: false,
-        }))
-    );
     const find = createListFindController<Row>({
       viewKind: 'test',
       rows,
@@ -48,9 +76,12 @@ function createHarness(options: {
       },
       reader: options.noReader
         ? undefined
-        : { listKey: () => 'list-query', read },
+        : {
+            listKey: () => 'list-query',
+            pager: (term) => options.pagers?.[term],
+          },
     });
-    return { find, list, read, dispose };
+    return { find, list, dispose };
   });
 }
 
@@ -98,8 +129,13 @@ describe('createListFindController', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('typing finds without refreshing, paging or scrolling the list', async () => {
-    const harness = createHarness({ rows: ROWS, hasMore: () => true });
+  it('typing reads one page and never refreshes, pages or scrolls the list', async () => {
+    const plan = createFakePager([['b', 'c'], ['d']]);
+    const harness = createHarness({
+      rows: ROWS,
+      hasMore: () => true,
+      pagers: { plan: plan.pager },
+    });
     harness.find.open();
 
     for (const value of ['p', 'pl', 'pla', 'plan']) {
@@ -108,8 +144,8 @@ describe('createListFindController', () => {
     expect(harness.find.matchCount()).toBe(2);
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(harness.read).toHaveBeenCalledTimes(1);
-    expect(harness.read.mock.calls[0]?.[0]).toBe('plan');
+    expect(plan.reads()).toBe(1);
+    expect(harness.find.hasMoreMatches()).toBe(true);
     expect(harness.list.scrollToIndex).not.toHaveBeenCalled();
     expect(harness.list.loadMore).not.toHaveBeenCalled();
     expect(harness.list.refresh).not.toHaveBeenCalled();
@@ -118,13 +154,11 @@ describe('createListFindController', () => {
   });
 
   it('abandons the read of a term typed over', async () => {
-    const signals: AbortSignal[] = [];
+    const plan = createFakePager([['b']], { hold: true });
+    const budget = createFakePager([['a']]);
     const harness = createHarness({
       rows: ROWS,
-      read: (_term, signal) => {
-        signals.push(signal);
-        return new Promise(() => {});
-      },
+      pagers: { plan: plan.pager, budget: budget.pager },
     });
     harness.find.open();
     harness.find.setQuery('plan');
@@ -132,71 +166,94 @@ describe('createListFindController', () => {
     harness.find.setQuery('budget');
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    expect(plan.signals.map((signal) => signal.aborted)).toEqual([true]);
+    expect(budget.reads()).toBe(1);
     harness.dispose();
   });
 
-  it('counts matches below the loaded rows and pages forward to reach them', async () => {
+  it('reads the next page only as a step nears the end, one page at a time', async () => {
+    const pages = [
+      Array.from({ length: 10 }, (_, i) => `p1-${i}`),
+      Array.from({ length: 10 }, (_, i) => `p2-${i}`),
+    ];
+    const plan = createFakePager(pages, { hold: true });
+    const harness = createHarness({ rows: ROWS, pagers: { plan: plan.pager } });
+    harness.find.open();
+    harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+    // The loaded matches b and c, then the page's ten.
+    expect(harness.find.matchCount()).toBe(12);
+
+    for (let step = 0; step < 6; step += 1) harness.find.next();
+    expect(plan.reads()).toBe(1);
+
+    // The seventh match is within five of the twelfth: the next page.
+    harness.find.next();
+    harness.find.next();
+    expect(plan.reads()).toBe(2);
+    harness.find.next();
+    expect(plan.reads()).toBe(2);
+
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.matchCount()).toBe(22);
+    expect(harness.find.hasMoreMatches()).toBe(false);
+    harness.dispose();
+  });
+
+  it('waits at the end of the known matches for the page in flight, then wraps once paging ends', async () => {
+    const plan = createFakePager([['b', 'c'], ['d']], { hold: true });
+    const harness = createHarness({ rows: ROWS, pagers: { plan: plan.pager } });
+    harness.find.open();
+    harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+
+    harness.find.next();
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(2);
+    expect(plan.reads()).toBe(2);
+    // Past the last known match while the next page is in flight.
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(2);
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.activeIndex()).toBe(3);
+
+    // Exhausted: Enter wraps and reads nothing more.
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(1);
+    expect(plan.reads()).toBe(2);
+    harness.dispose();
+  });
+
+  it('jumps to a match below the loaded rows by paging the list down to it', async () => {
+    const plan = createFakePager([['b', 'c', 'd']]);
     const harness = createHarness({
       rows: ROWS,
       hasMore: () => true,
-      read: async () => ({
-        hits: [{ key: 'b' }, { key: 'c' }, { key: 'd' }],
-        source: 'server',
-        loadedOnlyKinds: [],
-        truncated: false,
-      }),
+      pagers: { plan: plan.pager },
     });
     harness.find.open();
     harness.find.setQuery('plan');
     await vi.advanceTimersByTimeAsync(500);
-    expect(harness.find.matchCount()).toBe(3);
-    expect(harness.find.source()).toBe('server');
 
     harness.find.next();
-    expect(harness.find.activeIndex()).toBe(1);
     expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(2);
-
     harness.find.next();
     harness.find.next();
-    expect(harness.find.activeIndex()).toBe(3);
     expect(harness.list.loadMore).toHaveBeenCalledWith({ key: 'd' });
-
-    // The page lands, appended below the loaded rows.
     harness.list.setRows([...ROWS, { id: 'd', title: 'Plan B' }]);
     await vi.advanceTimersByTimeAsync(0);
     expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(4);
-
-    // Shift+Enter steps back, and wraps from the first match.
-    harness.find.previous();
-    expect(harness.find.activeIndex()).toBe(2);
-    harness.find.previous();
-    harness.find.previous();
-    expect(harness.find.activeIndex()).toBe(3);
     expect(harness.list.refresh).not.toHaveBeenCalled();
     harness.dispose();
   });
 
-  it('says the count covers loaded rows only for kinds it could not read', async () => {
-    const harness = createHarness({
-      rows: ROWS,
-      read: async () => ({
-        hits: [{ key: 'b' }],
-        source: 'server',
-        loadedOnlyKinds: ['chat'],
-        truncated: false,
-      }),
-    });
-    harness.find.open();
-    harness.find.setQuery('plan');
-    await vi.advanceTimersByTimeAsync(500);
-
-    expect(harness.find.matchCount()).toBe(2);
-    expect(harness.find.inLoadedRowsOnly()).toBe(true);
-    harness.dispose();
-  });
-
-  it('pages past the last loaded match of a find with no full read', async () => {
+  it('pages past the last loaded match of a find with no read', async () => {
     let more = true;
     const harness = createHarness({
       rows: ROWS,
@@ -227,8 +284,26 @@ describe('createListFindController', () => {
     harness.dispose();
   });
 
-  it('Escape gives the focus back to what had it when the bar opened', () => {
-    const harness = createHarness({ rows: ROWS });
+  it('opening again on the same term reuses its pages', async () => {
+    const plan = createFakePager([['b', 'c'], ['d']]);
+    const harness = createHarness({ rows: ROWS, pagers: { plan: plan.pager } });
+    harness.find.open();
+    harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
+    harness.find.close();
+
+    harness.find.open();
+    harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(plan.reads()).toBe(1);
+    expect(harness.find.matchCount()).toBe(2);
+    harness.dispose();
+  });
+
+  it('Escape aborts the page in flight and gives the focus back', async () => {
+    const plan = createFakePager([['b']], { hold: true });
+    const harness = createHarness({ rows: ROWS, pagers: { plan: plan.pager } });
     const origin = document.createElement('button');
     const input = document.createElement('input');
     document.body.append(origin, input);
@@ -238,11 +313,12 @@ describe('createListFindController', () => {
     harness.find.setInputEl(input);
     input.focus();
     harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
     harness.find.close();
 
+    expect(plan.signals.map((signal) => signal.aborted)).toEqual([true]);
     expect(document.activeElement).toBe(origin);
     expect(harness.find.isOpen()).toBe(false);
-    expect(harness.find.query()).toBe('');
     origin.remove();
     input.remove();
     harness.dispose();
