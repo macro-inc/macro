@@ -52,19 +52,27 @@ export function FileDetailBreadcrumbItem(props: {
     props.fallbackName ??
     'Untitled';
   useSplitDisplayName(documentName);
+  const appearance = () =>
+    accessible()?.appearance === undefined
+      ? props.documentMetadata.appearance
+      : accessible()?.appearance;
+  // Built from the metadata, so the menu and the commands know the folder the
+  // file is in even when Quick Access hasn't loaded it.
+  const entity = () =>
+    buildEntityData({
+      id: documentId(),
+      name: documentName(),
+      blockName: props.blockType,
+      ownerId: props.documentMetadata.owner,
+      projectId: props.documentMetadata.projectId ?? undefined,
+      appearance: appearance(),
+    });
 
   useBlockEntityCommands({
     id: documentId(),
     scopeId: panel.splitHotkeyScope,
     onDeleted: props.onClose,
-    resolveEntity: () =>
-      buildEntityData({
-        id: documentId(),
-        name: documentName(),
-        blockName: props.blockType,
-        ownerId: props.documentMetadata.owner,
-        projectId: props.documentMetadata.projectId ?? undefined,
-      }),
+    resolveEntity: entity,
   });
 
   return (
@@ -99,11 +107,7 @@ export function FileDetailBreadcrumbItem(props: {
                       : props.blockType
                   }
                   size="xs"
-                  appearance={
-                    accessible()?.appearance === undefined
-                      ? props.documentMetadata.appearance
-                      : accessible()?.appearance
-                  }
+                  appearance={appearance()}
                   class="shrink-0"
                 />
                 <span class="truncate">{documentName()}</span>
@@ -116,6 +120,7 @@ export function FileDetailBreadcrumbItem(props: {
                 name={documentName()}
                 ops={fileOperations()}
                 entityKind={props.blockType}
+                entity={entity()}
                 permissions={getPermissions(props.userAccessLevel)}
                 onDuplicate={(id) => props.onDuplicate(id, documentName())}
                 onDelete={props.onClose}
