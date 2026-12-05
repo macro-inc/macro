@@ -5552,9 +5552,9 @@ export type CreateChannelRequest = {
      */
     auto_join_team?: boolean;
     /**
-     * Channel type.
+     * Channel type. Public channels can't be created.
      */
-    channel_type: ChannelType;
+    channel_type: CreateChannelType;
     /**
      * Optional channel name.
      */
@@ -5634,6 +5634,12 @@ export type CreateChannelScopedBotResponse = {
      */
     token: BotToken;
 };
+
+/**
+ * Type of channel to create: private, direct message or team. Public
+ * channels can't be created.
+ */
+export type CreateChannelType = 'private' | 'direct_message' | 'team';
 
 /**
  * Request body for `POST /crm/companies`.
@@ -30502,6 +30508,10 @@ export type CreateChannelErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The body is invalid, including a `channel_type` that can't be created such as `public`.
+     */
+    422: unknown;
     500: ErrorResponse;
 };
 
