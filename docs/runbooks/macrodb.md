@@ -142,7 +142,9 @@ slow-acquire warnings on the same dashboard.
 
 ## Storage
 
-Free storage space, now or forecast to run low within a week.
+Free storage space now, or used storage forecast to reach 90% of the
+10,000 GiB autoscaling cap within two weeks. Below the cap RDS adds storage by
+itself when free space runs low; at the cap it stops, and the disk fills.
 
 - Compare `aws.rds.free_storage_space` with
   `aws.rds.transaction_logs_disk_usage` and
@@ -151,7 +153,9 @@ Free storage space, now or forecast to run low within a week.
 - Otherwise find the tables that grew (`pg_total_relation_size` on the largest
   relations) and what started writing to them.
 - Levers: drop an abandoned replication slot; stop the writer; increase
-  allocated storage (online, but only once every six hours).
+  allocated storage (online, but only once every six hours); raise
+  `MaxAllocatedStorage` in `infra/stacks/macrodb` (and `MAX_ALLOCATED_BYTES`
+  in `infra/stacks/monitoring/monitors/macrodb.ts`).
 
 ## Locks
 

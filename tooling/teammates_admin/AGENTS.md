@@ -1,32 +1,30 @@
 # teammates_admin
 
 The operator CLI for agent teammates: `teammates_admin --env <local|dev|prod> <area> <verb>` (no
-default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`, `runtime` (all via
-`src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's `GITHUB_RUN_ID` as
-actor), `mail` and `channels`. Tables by default, `--json` for scripts; exit codes are `cli::Exit`.
-`guest serve` (no `--env`) is the root guest daemon on an agent computer: it runs runtime updates in
-Rust (`guest/transaction`) and keeps outcomes until acked. Features: `operator` (all but `guest`)
-and `mail` (Kafka's C library). The rollout workflow builds `--no-default-features --features
-operator` musl-static; the computer image `--no-default-features`, free of sqlx, axum and AWS (so
-this crate is outside workspace-hack).
+default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`, `runtime`, `mail`
+(all via `src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
+`GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables by
+default, `--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
+guest daemon on an agent computer: it runs runtime updates in Rust (`guest/transaction`) and keeps
+outcomes until acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
+the computer image builds `--no-default-features`, free of sqlx, axum and AWS (outside
+workspace-hack).
 
 ## Recipes
 
 - A new subcommand's use case lives in the owning domain crate behind its ports, tested there (like
   `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
   `src/<area>.rs` and a `main.rs` variant.
-- `mail` runs under `email-service`; every other area under `agent-harness-service` through the
-  harness, which holds the grants, catalog and bucket:
+- Every area runs under `agent-harness-service`, through the harness, which holds the grants,
+  catalog and bucket:
 
   ```bash
-  doppler run --project email-service --config dev -- \
-    cargo run -p teammates_admin -- --env dev mail list
   doppler run --project agent-harness-service --config dev -- \
-    cargo run -p teammates_admin -- --env dev channels list
+    cargo run -p teammates_admin -- --env dev mail list
   ```
 
-- `mail release` refuses a seated agent; `delete-orphan` deletes only a mailbox `list` marks
-  `orphan`. `computers redeliver` re-hands a running teammate its environment
+- `mail release` refuses a seated agent; `delete-orphan` only a mailbox `list` marks `orphan`
+  (email_service checks the typed id). `computers redeliver` re-hands a running teammate its environment
   ([runbook](../../docs/runbooks/firecracker-computers.md)).
 - Commands that change what computers run ask for the typed channel name or computer id; the harness
   refuses an `edit` from stale settings. `runtime set-desired <version|newest>` sends the desired
