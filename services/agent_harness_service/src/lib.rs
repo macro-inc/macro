@@ -1585,8 +1585,7 @@ pub async fn run() -> anyhow::Result<()> {
     // brain waiting while a person drives its computer.
     let guest_screen = computers::screen::guest_screen::GuestScreen::new(
         computer_operator.as_ref().map(|_| {
-            Arc::clone(&guest_commands)
-                as hosted_runtimes_core::guest::command::SharedGuestCommands
+            Arc::clone(&guest_commands) as hosted_runtimes_core::guest::command::SharedGuestCommands
         }),
         &computer_tasks,
         service_shutdown.clone(),
