@@ -6,6 +6,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import type { MessageThread as ThreadData } from '@service-storage/messages';
 import { useQuery } from '@tanstack/solid-query';
+import { Skeleton } from '@ui';
 import { type JSX, Show, Suspense } from 'solid-js';
 import type { CallDiscussion } from '../discussion/call-discussion';
 import { buildCallMessageLink } from './build-call-message-link';
@@ -119,7 +120,15 @@ export function CallDiscussionHistory(
   return (
     <Show when={channelThread()} fallback={<CallChatHistory {...props} />}>
       {(thread) => (
-        <Suspense>
+        <Suspense
+          fallback={
+            <Skeleton.List
+              label="Loading discussion"
+              variant="message"
+              count={3}
+            />
+          }
+        >
           <ChannelThreadHistory
             channelId={thread().channel_id}
             rootId={thread().root_id}

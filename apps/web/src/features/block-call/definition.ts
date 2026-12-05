@@ -4,16 +4,16 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
-import { BlockPaneSkeleton } from '@core/component/BlockSkeletons';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { callKeys } from '@queries/call/keys';
 import { queryClient } from '@queries/client';
 import { callServiceClient } from '@service-call/client';
 import { err, ok } from 'neverthrow';
+import { CallDetailBlockSkeleton } from './component/call-detail-skeleton';
 
 export const definition = defineBlock({
-  loading: BlockPaneSkeleton,
+  loading: CallDetailBlockSkeleton,
   name: 'call',
   description: '',
   defaultFilename: 'Call',

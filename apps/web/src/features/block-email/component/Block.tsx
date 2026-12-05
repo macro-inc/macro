@@ -1,9 +1,7 @@
 import { displaySubject } from '@app/features/email-compose/core/subject-text';
 import { createEmailThreadSource } from '@app/features/email-thread/queries/thread-source';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
-import { ContentLoading } from '@components/app/ContentLoading';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -13,10 +11,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { buildEntityData } from '@entity';
 import { useThreadQuery } from '@queries/email/thread';
 import { representativeThreadMessage } from '@queries/email/thread-subject';
-import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { EmailBlockAdapter } from '../EmailBlockAdapter';
 import { EmailThreadLoadGate } from './EmailThreadLoadGate';
+import { EmailThreadSkeleton } from './email-thread-skeleton';
 
 export default function BlockEmail() {
   const blockId = useBlockId();
@@ -88,15 +86,9 @@ export default function BlockEmail() {
   };
 
   return (
-    <Suspense fallback={<ContentLoading />}>
+    <Suspense fallback={<EmailThreadSkeleton />}>
       <DocumentBlockContainer
-        loadingFallback={
-          <Skeleton.List
-            label={t('common.loading')}
-            variant="message"
-            count={4}
-          />
-        }
+        loadingFallback={<EmailThreadSkeleton />}
         title={title() ?? 'Email'}
       >
         <div class="size-full" tabIndex={-1}>
@@ -109,7 +101,7 @@ export default function BlockEmail() {
           >
             <Show when={threadId()}>
               {(id) => (
-                <Suspense fallback={<ContentLoading />}>
+                <Suspense fallback={<EmailThreadSkeleton />}>
                   <EmailBlockAdapter
                     title={title()}
                     threadId={id}

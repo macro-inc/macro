@@ -1,9 +1,9 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
 import { formatLocale, t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
 import { taskDueLabel } from '../../core/calendar-task';
@@ -102,14 +102,14 @@ export function TaskSidebarList(props: {
     >
       <Switch>
         <Match when={props.source.loading()}>
-          <ListSkeleton.Root label={t('calendar.loadingTasks')}>
-            <ListSkeleton.Row>
-              <ListSkeleton.Bar class="h-4 w-36" />
-            </ListSkeleton.Row>
-            <ListSkeleton.Row>
-              <ListSkeleton.Bar class="h-4 w-28" />
-            </ListSkeleton.Row>
-          </ListSkeleton.Root>
+          <Skeleton.Root label={t('calendar.loadingTasks')}>
+            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+              <Skeleton.Line width={144} />
+            </div>
+            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+              <Skeleton.Line width={112} />
+            </div>
+          </Skeleton.Root>
         </Match>
         <Match when={props.source.error() && tasks().length === 0}>
           <Button

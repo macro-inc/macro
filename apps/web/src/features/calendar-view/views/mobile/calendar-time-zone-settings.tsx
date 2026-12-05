@@ -1,9 +1,9 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { useCalendarTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { TimeZonePickerButton } from '@app/features/calendar-time-zone/components/time-zone-picker-sheet';
 import { deviceTimeZone } from '@app/features/calendar-time-zone/core/time-zone';
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Match, Show, Switch } from 'solid-js';
 import {
   CalendarSettingsGroup,
@@ -51,7 +51,9 @@ export function CalendarTimeZoneSettingsGroup() {
           </Match>
           <Match when={timeZone.pending}>
             <CalendarSettingsRow label={t('calendar.yourTimeZone')}>
-              <ListSkeleton.Bar class="h-8 w-32 rounded-full" />
+              <Skeleton.Root label="Loading time zone" class="inline-flex">
+                <Skeleton.Box radius="full" class="h-8 w-32" />
+              </Skeleton.Root>
             </CalendarSettingsRow>
           </Match>
         </Switch>
