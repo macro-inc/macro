@@ -395,6 +395,13 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   can't talk to it.
   - Its state and credential are under paths the agent sandbox masks.
   - The agent's own channel to Macro stays its key from `agent.env`.
+- **As built (step 3, dark).**
+  - The claim logic and storage live in `hosted_runtimes::domain::guest`. Both routes are
+    served by `agent_harness_service` (`computers/guest.rs`).
+  - The socket itself closes after 45 s of silence (4408). `GUEST_GRACE` remains the
+    lifecycle's miss, for when the lifecycle reacts to the socket.
+  - A revoked credential's socket closes (4401) at the holding replica's next presence
+    renewal, within 10 s. A socket another replica took over closes 4409 the same way.
 
 ### Privileges
 
