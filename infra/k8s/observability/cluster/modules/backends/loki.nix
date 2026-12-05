@@ -54,7 +54,7 @@ in
             split_queries_by_interval = null;
             # Subqueries of one query in flight. On a TSDB index this applies,
             # not max_query_parallelism, and its default of 128 let one search
-            # fill every querier; 4 of the 6 leaves room for alert rules.
+            # take every querier; now one search leaves 2 of the 6 free.
             tsdb_max_query_parallelism = 4;
           };
           # The host's, without its directory: the chart puts everything under
@@ -66,10 +66,10 @@ in
           structuredConfig = {
             ingester_client.grpc_client_config.grpc_compression = "snappy";
             pattern_ingester.client_config.grpc_client_config.grpc_compression = "snappy";
-            # Chunks a subquery reads from S3 at a time. It holds two batches
-            # (one prefetched), each chunk decoded with its structured-metadata
-            # symbols, several MB for prod: Loki's 50 held about 0.5 GB for an
-            # hour of prod.
+            # Chunks a subquery takes from S3 per batch, plus any overlapping
+            # them. It holds two batches (one prefetched), each chunk decoded
+            # with its structured-metadata symbols, about 3.5 MB for prod:
+            # Loki's 50 held about 0.5 GB for an hour of prod.
             storage_config.max_chunk_batch_size = 10;
           };
         };
