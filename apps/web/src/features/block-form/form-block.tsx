@@ -1,4 +1,6 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
+import { Skeleton } from '@ui/components/Skeleton';
 /**
  * App-facing entry for the `form` block. It reads the legacy block state once
  * (id, params, split) and hands identity, capabilities and host actions to
@@ -236,7 +238,9 @@ export default function FormBlock(props: { view?: unknown }) {
   const nested = useIsNestedBlock();
   return (
     <Show when={!nested} fallback={<FormCardContent />}>
-      <DocumentBlockContainer>
+      <DocumentBlockContainer
+        loadingFallback={<Skeleton.DocPage label={t('common.loading')} />}
+      >
         <div class="size-full">
           <FormBlockContent
             respondOnly={props.view === 'respond'}

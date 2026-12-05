@@ -4,6 +4,7 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockEditorSkeleton } from '@core/component/BlockSkeletons';
 import { enablePsdEditor, isFeatureEnabled } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
@@ -14,6 +15,7 @@ import { err, ok } from 'neverthrow';
 export const PSD_MIME = 'image/vnd.adobe.photoshop';
 
 export const definition = defineBlock({
+  loading: BlockEditorSkeleton,
   name: 'psd',
   description: 'edit Photoshop documents',
   accepted: {

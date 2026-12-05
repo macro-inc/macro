@@ -4,6 +4,7 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockEditorSkeleton } from '@core/component/BlockSkeletons';
 import { blockAcceptedFileExtensionToMimeType } from '@core/constant/allBlocks';
 import { lazy } from '@core/util/lazy';
 import { catchToResult } from '@core/util/result';
@@ -14,6 +15,7 @@ import type { CanvasFile } from './core/document-format';
 import { loadCanvasDocument } from './queries/document';
 
 export const definition = defineBlock({
+  loading: BlockEditorSkeleton,
   name: 'canvas',
   description: 'edit canvas',
   component: lazy(() => import('./component/Block')),

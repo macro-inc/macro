@@ -19,6 +19,7 @@ import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { useMessageRootsQuery } from '@queries/messages/document-messages';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   Match,
@@ -116,7 +117,11 @@ export default function DocxBlock(props: { share?: string }) {
   });
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer
+      loadingFallback={
+        <Skeleton.DocPage label={t('common.loading')} variant="paged" />
+      }
+    >
       {/* On touch the header floats over the pane, so every state starts below it. */}
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-(--mobile-content-inset-top)">
         <Show

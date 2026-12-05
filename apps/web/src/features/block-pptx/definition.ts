@@ -4,6 +4,7 @@ import {
   LoadErrors,
   loadResult,
 } from '@core/block';
+import { BlockPaneSkeleton } from '@core/component/BlockSkeletons';
 import {
   enablePptxEditor,
   isFeatureEnabled,
@@ -14,6 +15,7 @@ import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
 
 export const definition = defineBlock({
+  loading: BlockPaneSkeleton,
   name: 'pptx',
   description: 'view and edit PowerPoint presentations',
   accepted: {

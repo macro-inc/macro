@@ -1,8 +1,10 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockMessagesSkeleton } from '@core/component/BlockSkeletons';
 import { ok } from 'neverthrow';
 import Block from './component/Block';
 
 export const definition = defineBlock({
+  loading: BlockMessagesSkeleton,
   name: 'agent',
   description: 'View an agent session',
   component: Block,

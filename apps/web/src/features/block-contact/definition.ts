@@ -1,8 +1,10 @@
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
+import { BlockPaneSkeleton } from '@core/component/BlockSkeletons';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
 
 export const definition = defineBlock({
+  loading: BlockPaneSkeleton,
   name: 'contact',
   description: 'View a CRM contact',
   component: lazy(async () => ({

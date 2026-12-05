@@ -5,6 +5,7 @@ import {
   loadResult,
   type MimeType,
 } from '@core/block';
+import { BlockMediaSkeleton } from '@core/component/BlockSkeletons';
 import { ENABLE_VIDEO_BLOCK } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
 import { storageServiceClient } from '@service-storage/client';
@@ -17,6 +18,7 @@ const VIDEO_MIMES: Record<string, MimeType> = ENABLE_VIDEO_BLOCK
   : {};
 
 export const definition = defineBlock({
+  loading: BlockMediaSkeleton,
   name: 'video',
   description: 'block for video file types',
   component: lazy(() => import('./video-block')),
