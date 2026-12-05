@@ -54,3 +54,51 @@ fn built_in_formats_cover_accounting() {
     );
     assert_eq!(builtin_format(100), None);
 }
+
+/// A workbook whose Sheet1 holds `sheet_data` (inner `sheetData` XML).
+fn workbook(sheet_data: &str) -> Vec<u8> {
+    let bytes = super::super::chart_workbook::create(&super::super::chart_workbook::SheetData {
+        categories: &["A".to_owned()],
+        numeric_categories: false,
+        series: &[],
+    })
+    .unwrap();
+    let mut pkg = Package::open(bytes).unwrap();
+    pkg.write(
+        "/xl/worksheets/sheet1.xml",
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>{sheet_data}</sheetData></worksheet>"
+        )
+        .into_bytes(),
+        None,
+    );
+    pkg.save().unwrap()
+}
+
+fn sheet_xml(bytes: Vec<u8>) -> String {
+    let pkg = Package::open(bytes).unwrap();
+    String::from_utf8(pkg.read("/xl/worksheets/sheet1.xml").unwrap().into_owned()).unwrap()
+}
+
+#[test]
+fn clearing_a_cell_keeps_the_addresses_after_it() {
+    // C2 and D2 have no `r`: their addresses follow from their positions.
+    let bytes =
+        workbook("<row r=\"2\"><c r=\"B2\"><v>1</v></c><c><v>2</v></c><c><v>3</v></c></row>");
+    let mut sheet = Sheet::open(&bytes, "Sheet1").unwrap();
+    assert_eq!(sheet.value(at(3, 2)), CellValue::Number(3.0));
+    sheet.set_number(at(2, 2), None).unwrap();
+    let xml = sheet_xml(sheet.save().unwrap());
+    assert!(xml.contains("<c r=\"D2\"><v>3</v></c>"), "{xml}");
+    assert!(!xml.contains("<v>2</v>"), "{xml}");
+}
+
+#[test]
+fn a_formula_without_a_result_is_not_free() {
+    let bytes = workbook("<row r=\"5\"><c r=\"A5\"><f>1+1</f></c><c r=\"B5\" s=\"1\"/></row>");
+    let sheet = Sheet::open(&bytes, "Sheet1").unwrap();
+    assert_eq!(sheet.value(at(0, 5)), CellValue::Empty, "no cached result");
+    assert!(sheet.occupied(at(0, 5)), "but a formula");
+    assert!(!sheet.occupied(at(1, 5)), "a styled blank is free");
+    assert!(!sheet.occupied(at(2, 5)), "an absent cell is free");
+}

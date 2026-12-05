@@ -288,6 +288,8 @@ fn axis_of(bound: &[Bound], categories_formula: Option<SheetRange>) -> Axis {
 
 /// `cells` cut or grown (along `axis`) to `count`.
 fn resize(cells: &[CellRef], count: usize, axis: Axis) -> Result<Vec<CellRef>> {
+    // A line keeps its own direction; only a single cell takes the chart's.
+    let axis = Axis::of_line(cells).unwrap_or(axis);
     let mut out: Vec<CellRef> = cells.iter().copied().take(count).collect();
     while out.len() < count {
         let last = *out
@@ -301,9 +303,11 @@ fn resize(cells: &[CellRef], count: usize, axis: Axis) -> Result<Vec<CellRef>> {
     Ok(out)
 }
 
-/// Fails when growing into `cell` would overwrite something outside the chart.
+/// Fails when growing into `cell` would overwrite something: another
+/// series' or the categories' cell, or any content (a formula without a
+/// cached result included). Styled blank cells are free.
 fn ensure_free(sheet: &Sheet, cell: CellRef, ours: &[CellRef]) -> Result<()> {
-    if ours.contains(&cell) || sheet.value(cell) == CellValue::Empty {
+    if !ours.contains(&cell) && !sheet.occupied(cell) {
         return Ok(());
     }
     Err(Error::InvalidEdit(format!(
@@ -431,7 +435,7 @@ fn free_lane(sheet: &Sheet, axis: Axis, after: u32, template: &[CellRef]) -> Res
         let cells: Option<Vec<CellRef>> = template.iter().map(|&c| axis.to_lane(c, lane)).collect();
         let cells = cells
             .ok_or_else(|| Error::InvalidEdit("the chart's data runs off the sheet".into()))?;
-        if cells.iter().all(|&c| sheet.value(c) == CellValue::Empty) {
+        if cells.iter().all(|&c| !sheet.occupied(c)) {
             return Ok(lane);
         }
         lane = lane.saturating_add(1);
@@ -452,6 +456,8 @@ struct Binding {
     /// The category formula as written (a block for multi-level ones).
     cat_range: Option<SheetRange>,
     numeric_categories: bool,
+    /// The chart holds its categories itself (`c:strLit`), not in cells.
+    literal_categories: bool,
 }
 
 impl Binding {
@@ -505,6 +511,14 @@ fn bind(doc: &XmlDoc, area: NodeId, sheet_name: &str) -> Result<Binding> {
         doc.child(s, Ns::C, "cat")
             .is_some_and(|c| doc.children(c).any(|r| doc.local(r) == "numRef"))
     });
+    // Categories the chart holds itself (`c:strLit`) rather than in cells.
+    let literal_categories = cats.is_none()
+        && existing.iter().any(|&s| {
+            doc.child(s, Ns::C, "cat").is_some_and(|c| {
+                doc.children(c)
+                    .any(|r| matches!(doc.local(r), "strLit" | "numLit"))
+            })
+        });
     Ok(Binding {
         existing,
         bound,
@@ -513,6 +527,7 @@ fn bind(doc: &XmlDoc, area: NodeId, sheet_name: &str) -> Result<Binding> {
         cats,
         cat_range,
         numeric_categories,
+        literal_categories,
     })
 }
 
@@ -571,6 +586,7 @@ fn write_caches(
     b: &Binding,
     targets: &[Target],
     cat_cells: Option<&[CellRef]>,
+    literal_labels: Option<&[String]>,
 ) -> Result<()> {
     let count = cat_cells
         .map(<[CellRef]>::len)
@@ -601,7 +617,12 @@ fn write_caches(
             && !b.multi_level()
         {
             let f = formula(&b.sheet_written, cells).unwrap_or_default();
-            if b.numeric_categories {
+            // Numbers stay a number reference; a text label among them makes
+            // the categories text.
+            let numbers = cells
+                .iter()
+                .all(|&c| matches!(sheet.value(c), CellValue::Number(_) | CellValue::Empty));
+            if b.numeric_categories && numbers {
                 let code = doc
                     .child(t.node, Ns::C, "cat")
                     .and_then(|v| format_code(doc, v))
@@ -610,6 +631,26 @@ fn write_caches(
                 set_reference(doc, t.node, "cat", "numRef", &f, &cache)?;
             } else {
                 set_reference(doc, t.node, "cat", "strRef", &f, &str_cache(sheet, cells))?;
+            }
+        } else if let Some(labels) = literal_labels.filter(|_| b.literal_categories) {
+            let points: String = labels
+                .iter()
+                .enumerate()
+                .map(|(i, label)| point(i, label, None))
+                .collect();
+            let cat = import_chart_fragment(
+                doc,
+                &format!(
+                    "<c:cat><c:strLit><c:ptCount val=\"{}\"/>{points}</c:strLit></c:cat>",
+                    labels.len()
+                ),
+            )?;
+            match doc.child(t.node, Ns::C, "cat") {
+                Some(old) => {
+                    doc.insert_before(old, cat);
+                    doc.detach(old);
+                }
+                None => doc.insert_in_order(t.node, cat, SER_ORDER),
             }
         }
         write_numbers(doc, sheet, b, t.node, t.values_tag, &t.values)?;
@@ -834,7 +875,14 @@ pub(crate) fn rewrite(
     }
     let kept = target_cells(&targets, cat_cells.as_deref());
     release_cells(sheet, &ours, &kept)?;
-    write_caches(doc, sheet, &b, &targets, cat_cells.as_deref())
+    write_caches(
+        doc,
+        sheet,
+        &b,
+        &targets,
+        cat_cells.as_deref(),
+        Some(categories),
+    )
 }
 
 /// A one-row or one-column range of the data sheet (`B2:L2`).
@@ -1027,5 +1075,5 @@ pub(crate) fn set_cells(
             sheet.fit_tables(old, new)?;
         }
     }
-    write_caches(doc, sheet, &b, &targets, cat_cells.as_deref())
+    write_caches(doc, sheet, &b, &targets, cat_cells.as_deref(), None)
 }

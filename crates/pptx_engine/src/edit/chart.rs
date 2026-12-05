@@ -473,21 +473,26 @@ pub(crate) fn set_data(
     // place, and its caches follow them.
     if let (Some(book), Some(name)) = (workbook_part(pres, &part)?, sheet_name.as_deref()) {
         let bytes = pres.pkg.read(&book)?.into_owned();
-        if let Ok(mut sheet) = Sheet::open(&bytes, name) {
-            let doc = pres.xml_mut(&part)?;
-            let plot = editable_plot(doc)?;
-            chart_cells::rewrite(doc, plot, &mut sheet, name, categories, series)?;
-            pres.pkg.write(&book, sheet.save()?, None);
-            return Ok(());
-        }
+        // A workbook whose named sheet can't be read is refused: rewriting
+        // only the chart would point it at cells nobody updated.
+        let mut sheet = Sheet::open(&bytes, name).map_err(|e| {
+            Error::InvalidEdit(format!(
+                "the chart's workbook sheet `{name}` can't be read ({e}), so its data can't be edited"
+            ))
+        })?;
+        let doc = pres.xml_mut(&part)?;
+        let plot = editable_plot(doc)?;
+        chart_cells::rewrite(doc, plot, &mut sheet, name, categories, series)?;
+        pres.pkg.write(&book, sheet.save()?, None);
+        return Ok(());
     }
     let layout = {
         let doc = pres.xml_mut(&part)?;
         let plot = editable_plot(doc)?;
         chart_data::rewrite(doc, plot, categories, series)?
     };
-    // A workbook whose named sheet can't be read keeps its bytes rather
-    // than losing its cells to a fresh layout.
+    // Formulas naming a sheet of a workbook the deck doesn't hold (a linked
+    // file): the caches change, no workbook to update.
     let Some(book) = workbook_part(pres, &part)?.filter(|_| sheet_name.is_none()) else {
         return Ok(());
     };
