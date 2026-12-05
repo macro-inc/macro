@@ -13,6 +13,7 @@ use activity_core::events::{ActivityPublicEvent, ActivityTopicEvent};
 use agent_mail_events::AgentMailTopicEvent;
 use agent_mail_events::events::AgentMailPublicEvent;
 use agent_session_core::events::AgentSessionLifecycleEvent;
+use ai_chat_core::events::{ChatPublicEvent, ChatTopicEvent};
 use bots_core::events::{BotPublicEvent, BotTopicEvent};
 use calendar_events_core::events::{CalendarPublicEvent, CalendarTopicEvent};
 use call_core::events::{CallRecordPublicEvent, CallTopicEvent};
@@ -20,23 +21,22 @@ use call_core::notification_events::CallNotificationEvent;
 use channels_core::broker_events::ChannelTopicEvent;
 use channels_core::events::MentionPublicEvent;
 use channels_core::mention_events::MentionTopicEvent;
-use ai_chat_core::events::{ChatPublicEvent, ChatTopicEvent};
 use databases_core::events::{DatabasePublicEvent, DatabaseTopicEvent};
 use documents_core::events::{DocumentPublicEvent, DocumentTopicEvent};
 use email_core::events::{EmailPublicEvent, EmailTopicEvent};
 use event_access::Stage;
+use folder_core::events::{ProjectPublicEvent, ProjectTopicEvent};
 use forms_core::events::{FormPublicEvent, FormTopicEvent};
 use github_core::broker::GithubWebhookTopicEvent;
 use github_core::events::GithubWebhookPublicEvent;
 use github_pull_requests_core::broker::GithubPullRequestTopicEvent;
 use github_pull_requests_core::events::GithubPullRequestPublicEvent;
-use project_core::events::{InitiativePublicEvent, InitiativeTopicEvent};
 use messages_core::events::MessageTopicEvent;
 use notification_core::events::NotificationPublicEvent;
 use notification_core::models::websocket_notification_event::NotificationTopicEvent;
 use password_events::PasswordTopicEvent;
 use password_events::events::PasswordPublicEvent;
-use folder_core::events::{ProjectPublicEvent, ProjectTopicEvent};
+use project_core::events::{InitiativePublicEvent, InitiativeTopicEvent};
 use properties_core::events::{PropertyPublicEvent, PropertyTopicEvent};
 use serde::Serialize;
 use teams_core::events::{TeamPublicEvent, TeamTopicEvent};
@@ -44,8 +44,7 @@ use time_tracking_core::events::{TimeEntryPublicEvent, TimeEntryTopicEvent};
 use user_events::UserTopicEvent;
 
 /// The class of rule that decides who receives an event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AudienceClass {
     /// Explicit accessors of the entity.
@@ -83,8 +82,7 @@ impl AudienceClass {
 }
 
 /// One registered public event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct CatalogEntry {
     /// The public event name.
     pub name: &'static str,
@@ -93,7 +91,7 @@ pub struct CatalogEntry {
     /// The rule classes that can admit a subscriber.
     pub audience: &'static [AudienceClass],
     /// Rollout stage: `preview` events need the `public-event-stream` flag.
-    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub stage: Stage,
 }
 
@@ -144,7 +142,6 @@ macro_rules! public_event_registry {
         /// envelope. Endpoint validation additionally sends a
         /// `WebhookValidationTestEvent`, which is not part of this union, and
         /// `webhook.*` and `agent_trigger.*` are delivered outside it.
-        #[cfg(feature = "schema")]
         #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
         #[serde(untagged)]
         pub enum WebhookEvent {

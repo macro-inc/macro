@@ -5,11 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::*;
-<<<<<<<< HEAD:crates/integrations/webhook/core/src/events/test.rs
-use crate::models::WebhookFilter;
-========
 use crate::filters::WebhookFilter;
->>>>>>>> origin/main:crates/event_stream/src/domain/webhook_lifecycle/test.rs
 
 const WEBHOOK_ID: &str = "wh_01998a2f-aaaa-7bbb-8ccc-dddddddddddd";
 const WORKSPACE_ID: &str = "team_0123";

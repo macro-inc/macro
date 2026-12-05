@@ -1199,7 +1199,7 @@ impl AccessRepository for PgAccessRepository {
         &self,
         entity_id: &Uuid,
         entity_type: EntityType,
-        min_level: AccessLevel,
+        min_level: entity_access_core::models::AccessLevel,
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
         Ok(queries::entity_accessor::entity_users_at_least(
             &self.pool,
@@ -1207,7 +1207,8 @@ impl AccessRepository for PgAccessRepository {
             entity_type,
             min_level,
         )
-        .await?)
+        .await
+        .map_err(access_error)?)
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -1215,17 +1216,20 @@ impl AccessRepository for PgAccessRepository {
         &self,
         entity_id: &Uuid,
         entity_type: EntityType,
-        min_level: Option<AccessLevel>,
+        min_level: Option<entity_access_core::models::AccessLevel>,
     ) -> Result<Vec<Uuid>, AccessError> {
         Ok(
             queries::entity_teams::granted_teams(&self.pool, entity_id, entity_type, min_level)
-                .await?,
+                .await
+                .map_err(access_error)?,
         )
     }
 
     #[tracing::instrument(err, skip(self))]
     async fn get_channel_team(&self, channel_id: &Uuid) -> Result<Option<Uuid>, AccessError> {
-        Ok(queries::entity_teams::channel_team(&self.pool, channel_id).await?)
+        Ok(queries::entity_teams::channel_team(&self.pool, channel_id)
+            .await
+            .map_err(access_error)?)
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -1234,7 +1238,11 @@ impl AccessRepository for PgAccessRepository {
         entity_id: &Uuid,
         entity_type: EntityType,
     ) -> Result<Option<Uuid>, AccessError> {
-        Ok(queries::entity_teams::crm_team(&self.pool, entity_id, entity_type).await?)
+        Ok(
+            queries::entity_teams::crm_team(&self.pool, entity_id, entity_type)
+                .await
+                .map_err(access_error)?,
+        )
     }
 
     #[tracing::instrument(err, skip(self, users), fields(user_count = users.len()))]
@@ -1253,7 +1261,8 @@ impl AccessRepository for PgAccessRepository {
             team_id,
             &users,
         )
-        .await?;
+        .await
+        .map_err(access_error)?;
         Ok(viewers
             .into_iter()
             .filter_map(|user| {
@@ -1277,7 +1286,8 @@ impl AccessRepository for PgAccessRepository {
             entity_type,
             principal_id,
         )
-        .await?)
+        .await
+        .map_err(access_error)?)
     }
 
     #[tracing::instrument(err, skip(self, principal_id))]
@@ -1293,7 +1303,8 @@ impl AccessRepository for PgAccessRepository {
             entity_type,
             principal_id,
         )
-        .await?)
+        .await
+        .map_err(access_error)?)
     }
 
     #[tracing::instrument(err, skip(self, principal_id))]
@@ -1302,7 +1313,11 @@ impl AccessRepository for PgAccessRepository {
         channel_id: &Uuid,
         principal_id: &str,
     ) -> Result<bool, AccessError> {
-        Ok(queries::entity_accessor::is_channel_user(&self.pool, channel_id, principal_id).await?)
+        Ok(
+            queries::entity_accessor::is_channel_user(&self.pool, channel_id, principal_id)
+                .await
+                .map_err(access_error)?,
+        )
     }
 
     #[tracing::instrument(err, skip(self))]

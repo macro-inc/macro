@@ -20,8 +20,7 @@ use super::{
 };
 
 /// A public `macro.email` event, delivered only to the mailbox owner.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum EmailPublicEvent {
     /// An inbox was connected.
@@ -72,8 +71,7 @@ pub enum EmailPublicEvent {
 }
 
 /// Public body of `email.link_connected`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailLinkConnected {
     /// The connected inbox.
     pub link_id: Uuid,
@@ -97,8 +95,7 @@ impl From<&LinkConnectedMetadata> for EmailLinkConnected {
 }
 
 /// Public body of `email.link_disconnected`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailLinkDisconnected {
     /// The disconnected inbox.
     pub link_id: Uuid,
@@ -116,8 +113,7 @@ impl From<&LinkDisconnectedMetadata> for EmailLinkDisconnected {
 }
 
 /// Public body of `email.link_reauth_required`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailLinkReauthRequired {
     /// The inbox needing re-authentication.
     pub link_id: Uuid,
@@ -135,8 +131,7 @@ impl From<&LinkReauthRequiredMetadata> for EmailLinkReauthRequired {
 }
 
 /// Public body of `email.message_received`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailMessageReceived {
     /// The inbox that received the message.
     pub link_id: Uuid,
@@ -174,8 +169,7 @@ impl From<&MessageReceivedMetadata> for EmailMessageReceived {
 }
 
 /// Public body of `email.message_sent`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailMessageSent {
     /// The inbox the message was sent from.
     pub link_id: Uuid,
@@ -205,8 +199,7 @@ impl From<&MessageSentMetadata> for EmailMessageSent {
 }
 
 /// Public body of `email.message_deleted`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailMessageDeleted {
     /// The inbox the message belonged to.
     pub link_id: Uuid,
@@ -227,8 +220,7 @@ impl From<&MessageDeletedMetadata> for EmailMessageDeleted {
 }
 
 /// Public body of `email.message_send_queued`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailMessageSendQueued {
     /// The inbox the message will be sent from.
     pub link_id: Uuid,
@@ -258,8 +250,7 @@ impl From<&MessageSendQueuedMetadata> for EmailMessageSendQueued {
 }
 
 /// Public body of `email.message_send_cancelled`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailMessageSendCancelled {
     /// The inbox the message would have been sent from.
     pub link_id: Uuid,
@@ -286,8 +277,7 @@ impl From<&MessageSendCancelledMetadata> for EmailMessageSendCancelled {
 }
 
 /// Public body of `email.thread_archived`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadArchived {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -314,8 +304,7 @@ impl From<&ThreadArchivedMetadata> for EmailThreadArchived {
 }
 
 /// Public body of `email.thread_trashed`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadTrashed {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -342,8 +331,7 @@ impl From<&ThreadTrashedMetadata> for EmailThreadTrashed {
 }
 
 /// Public body of `email.thread_read`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadRead {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -370,8 +358,7 @@ impl From<&ThreadReadMetadata> for EmailThreadRead {
 }
 
 /// Public body of `email.thread_starred`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadStarred {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -398,8 +385,7 @@ impl From<&ThreadStarredMetadata> for EmailThreadStarred {
 }
 
 /// Public body of `email.thread_spam_changed`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadSpamChanged {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -426,8 +412,7 @@ impl From<&ThreadSpamChangedMetadata> for EmailThreadSpamChanged {
 }
 
 /// Public body of `email.thread_project_changed`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadProjectChanged {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -454,8 +439,7 @@ impl From<&ThreadProjectChangedMetadata> for EmailThreadProjectChanged {
 }
 
 /// Public body of `email.thread_labels_updated`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailThreadLabelsUpdated {
     /// The inbox holding the thread.
     pub link_id: Uuid,
@@ -500,8 +484,7 @@ impl From<&ThreadLabelsUpdatedMetadata> for EmailThreadLabelsUpdated {
 }
 
 /// A user label in a public email event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct EmailLabel {
     /// Macro's label id, when the label is known locally.
     pub label_id: Option<Uuid>,

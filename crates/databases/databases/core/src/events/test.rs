@@ -66,7 +66,7 @@ fn database_events_reach_the_database_audience_in_preview() {
         DatabaseTopicEvent::AppearanceChanged {
             database_id: database_id(),
             attribution: None,
-            change: activity::AppearanceChange {
+            change: activity_core::AppearanceChange {
                 from: None,
                 to: None,
             },

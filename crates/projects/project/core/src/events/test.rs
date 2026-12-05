@@ -87,7 +87,7 @@ mod access {
             InitiativeTopicEvent::Updated(change()),
             InitiativeTopicEvent::AppearanceChanged {
                 change: change(),
-                appearance: activity::AppearanceChange {
+                appearance: activity_core::AppearanceChange {
                     from: None,
                     to: None,
                 },
@@ -114,7 +114,7 @@ mod access {
     fn appearance_change_payload_is_attribution_only() {
         let event = InitiativeTopicEvent::AppearanceChanged {
             change: change(),
-            appearance: activity::AppearanceChange {
+            appearance: activity_core::AppearanceChange {
                 from: None,
                 to: None,
             },
@@ -171,7 +171,7 @@ mod access {
         assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
     }
 
-    #[cfg(feature = "inbound")]
+    #[cfg(feature = "schema")]
     #[test]
     fn public_payload_has_a_schema() {
         use utoipa::ToSchema as _;

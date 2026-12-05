@@ -16,8 +16,7 @@ use uuid::Uuid;
 use super::{PropertyPublicEvent, PropertyTopicEvent};
 
 /// Public payload of `property.created`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct PublicPropertyCreated {
     /// The property definition.
     pub property_definition_id: Uuid,
@@ -30,15 +29,14 @@ pub struct PublicPropertyCreated {
     /// Whether it accepts several values.
     pub is_multi_select: bool,
     /// Who created it, absent for a system operation.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<MacroUserIdStr<'static>>,
     /// When it was created.
     pub created_at: DateTime<Utc>,
 }
 
 /// Public payload of `property.deleted`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct PublicPropertyDeleted {
     /// The deleted property definition.
     pub property_definition_id: Uuid,
@@ -49,21 +47,20 @@ pub struct PublicPropertyDeleted {
     /// Data type at deletion.
     pub data_type: DataType,
     /// Who deleted it, absent for a system operation.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<MacroUserIdStr<'static>>,
 }
 
 /// Public payload of `property_option.created` and `property_option.updated`:
 /// the option as it now is.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct PublicPropertyOption {
     /// The option.
     pub option_id: Uuid,
     /// Its property definition.
     pub property_definition_id: Uuid,
     /// Who changed it, absent for a system operation.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<MacroUserIdStr<'static>>,
     /// The selectable value.
     pub value: PropertyOptionValue,
@@ -74,15 +71,14 @@ pub struct PublicPropertyOption {
 }
 
 /// Public payload of `property_option.deleted`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct PublicPropertyOptionDeleted {
     /// The deleted option.
     pub option_id: Uuid,
     /// Its property definition.
     pub property_definition_id: Uuid,
     /// Who deleted it, absent for a system operation.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<MacroUserIdStr<'static>>,
 }
 

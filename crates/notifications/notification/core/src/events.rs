@@ -24,7 +24,9 @@ impl<'a, T: Clone + Serialize + DeserializeOwned + Send + Sync> EventAccess
         macro_event_broker_core::access::Access<'_, Self::PublicPayload>,
         macro_event_broker_core::access::AccessError,
     > {
-        use macro_event_broker_core::access::{Access, EntityRef, PublicEntityType, PublicEvent, Stage};
+        use macro_event_broker_core::access::{
+            Access, EntityRef, PublicEntityType, PublicEvent, Stage,
+        };
 
         let (name, notification_id, recipients, payload) = match self {
             Self::WebSocketDeliveryRequested(WebSocketNotificationMetadata { notifications }) => {

@@ -34,6 +34,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 unicode-segmentation = { workspace = true }
 uuid = { workspace = true }
+utoipa = { workspace = true }
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

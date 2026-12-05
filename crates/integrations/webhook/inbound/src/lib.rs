@@ -11,6 +11,6 @@ pub mod kafka_consumer;
 #[cfg(feature = "worker")]
 pub mod worker;
 
-#[cfg(any(feature = "consumer", feature = "stream"))]
-/// Broker topics shared by every webhook consumption path.
+#[cfg(feature = "consumer")]
+/// Broker topics carrying public events.
 pub mod topics;

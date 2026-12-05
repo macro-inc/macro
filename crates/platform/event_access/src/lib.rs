@@ -30,8 +30,8 @@
 #[cfg(test)]
 mod test;
 
-use macro_user_id::user_id::MacroUserIdStr;
 pub use entity_kind::EntityType;
+use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fmt;

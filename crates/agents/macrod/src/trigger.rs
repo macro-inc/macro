@@ -16,6 +16,12 @@ use trigger_context::{TriggerContext, TriggerOrigin};
 use crate::outbound::stream::StreamFilter;
 
 use crate::telemetry::operational::{self, OperationalLogs, Record, TriggerDetails};
+use agent_trigger_core::broker_events::AgentSessionRequestedEvent;
+use agent_trigger_core::broker_events::AgentTriggerEventName;
+use agent_trigger_core::broker_events::AgentTriggerTopicEvent;
+use agent_trigger_core::broker_events::NewAgentSessionEvent;
+use agent_trigger_core::broker_events::OpeningMention;
+use agent_trigger_core::broker_events::SessionMessage;
 
 #[cfg(test)]
 pub(crate) mod test;

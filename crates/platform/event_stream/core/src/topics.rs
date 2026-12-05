@@ -10,24 +10,24 @@
 mod test;
 
 use crate::webhook_lifecycle::WebhookMacroEvent;
-use activity::ActivityMacroEvent;
+use activity_core::ActivityMacroEvent;
 use agent_mail_events::AgentMailMacroEvent;
 use agent_session_core::events::AgentSessionLifecycleMacroEvent;
 use agent_trigger_core::broker_events::AgentSessionMacroEvent;
+use ai_chat_core::events::ChatMacroEvent;
 use bots_core::events::BotMacroEvent;
 use calendar_events_core::events::CalendarMacroEvent;
 use call_core::events::CallMacroEvent;
 use call_core::notification_events::CallNotificationMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
 use channels_core::mention_events::MentionMacroEvent;
-use ai_chat_core::events::ChatMacroEvent;
 use databases_core::events::DatabaseMacroEvent;
 use documents_core::events::DocumentMacroEvent;
 use email_core::events::EmailMacroEvent;
+use folder_core::events::ProjectMacroEvent;
 use forms_core::events::FormMacroEvent;
 use github_core::broker::GithubWebhookMacroEvent;
 use github_pull_requests_core::broker::GithubPullRequestMacroEvent;
-use project_core::events::InitiativeMacroEvent;
 use macro_event_topics::{
     MacroAgentSessionLogTopic, MacroChannelTimelineTopic, MacroExampleTopic,
     MacroPasswordVaultTopic, MacroSoupRealtimeTopic, Topic,
@@ -35,7 +35,7 @@ use macro_event_topics::{
 use messages_core::events::MessageMacroEvent;
 use notification_core::models::websocket_notification_event::JsonNotificationMacroEvent;
 use password_events::PasswordMacroEvent;
-use folder_core::events::ProjectMacroEvent;
+use project_core::events::InitiativeMacroEvent;
 use properties_core::events::PropertyMacroEvent;
 use teams_core::events::TeamMacroEvent;
 use time_tracking_core::events::TimeEntryMacroEvent;

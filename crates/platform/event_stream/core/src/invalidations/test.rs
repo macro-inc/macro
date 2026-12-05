@@ -5,12 +5,10 @@ use super::*;
 use crate::models::WebhookScope;
 use crate::test_support::*;
 use ai_chat_core::events::ChatUpdatedMetadata;
-use documents_core::events::{
-    DocumentInteractionMetadata, DocumentMacroEvent, InteractionReason,
-};
+use documents_core::events::{DocumentInteractionMetadata, DocumentMacroEvent, InteractionReason};
+use folder_core::events::ProjectUpdatedMetadata;
 use macro_event_broker_core::{Event, MacroEvent};
 use model_owner::Owner;
-use folder_core::events::ProjectUpdatedMetadata;
 use serde_json::json;
 
 const PROJECT: &str = "0193b3a0-0000-7000-8000-0000000000a1";

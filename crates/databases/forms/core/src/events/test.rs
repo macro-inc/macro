@@ -62,7 +62,7 @@ fn form_events_reach_the_form_audience_in_preview() {
         FormTopicEvent::AppearanceChanged {
             form_id: form_id(),
             attribution: None,
-            change: activity::AppearanceChange {
+            change: activity_core::AppearanceChange {
                 from: None,
                 to: None,
             },
@@ -145,7 +145,6 @@ fn purge_stays_internal() {
     assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
 }
 
-#[cfg(feature = "inbound")]
 #[test]
 fn public_payload_has_a_schema() {
     use utoipa::ToSchema as _;

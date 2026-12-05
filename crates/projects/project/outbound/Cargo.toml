@@ -38,6 +38,7 @@ system_properties_core = {workspace = true, default-features = false, optional =
 system_properties_outbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
+model_owner = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true }

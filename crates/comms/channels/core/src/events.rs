@@ -13,12 +13,9 @@ use uuid::Uuid;
 
 use crate::broker_events::ChannelTopicEvent;
 use crate::mention_events::MentionTopicEvent;
-#[cfg(feature = "kafka_consumer")]
 use macro_event_broker_core::TopicEvent;
 use macro_event_broker_core::access::EventAccess;
-#[cfg(feature = "kafka_consumer")]
 use macro_event_topics::MacroTeamsTopic;
-#[cfg(feature = "kafka_consumer")]
 use serde::Deserialize;
 use serde::Serialize;
 
@@ -342,10 +339,9 @@ pub struct PublicMention {
     pub mentioned_id: String,
 }
 
-#[cfg(feature = "kafka_consumer")]
 /// Channels-owned view of `team.member_joined` for ensuring teammate DMs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct TeammateDmsJoinedMetadata {
+pub struct TeammateDmsJoinedMetadata {
     /// User who joined the team.
     pub member_id: MacroUserIdStr<'static>,
     /// Other current teammates the joining member should have a DM with.
@@ -353,42 +349,38 @@ pub(crate) struct TeammateDmsJoinedMetadata {
     pub teammate_ids: Vec<MacroUserIdStr<'static>>,
 }
 
-#[cfg(feature = "kafka_consumer")]
 /// Tagged envelope around a `team.member_joined` payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event_type", content = "metadata")]
-pub(crate) enum MemberJoinedEnvelope {
+pub enum MemberJoinedEnvelope {
     /// Join payload used to ensure teammate DMs.
     #[serde(rename = "team.member_joined")]
     Payload(TeammateDmsJoinedMetadata),
 }
 
-#[cfg(feature = "kafka_consumer")]
 /// Placeholder for team events this consumer ignores.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct IgnoredTeamEvent {
-    pub(crate) event_type: String,
+pub struct IgnoredTeamEvent {
+    /// The ignored event's type tag.
+    pub event_type: String,
 }
 
-#[cfg(feature = "kafka_consumer")]
 /// Wire view of `macro.teams` records this consumer acts on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub(crate) enum TeamsTopicForDms {
+pub enum TeamsTopicForDms {
     /// A member joined; create teammate DMs from the payload roster.
     MemberJoined(MemberJoinedEnvelope),
     /// Any other team event; ignored and committed.
     Other(IgnoredTeamEvent),
 }
 
-#[cfg(feature = "kafka_consumer")]
 impl TopicEvent for TeamsTopicForDms {
     type Topic = MacroTeamsTopic;
 
     const SCHEMA_VERSION: u8 = 1;
 }
 
-#[cfg(feature = "kafka_consumer")]
 impl EventAccess for TeamsTopicForDms {
     type PublicPayload = macro_event_broker_core::access::Unexposed;
 

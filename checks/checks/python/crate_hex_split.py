@@ -215,6 +215,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/platform/decode_jwt": "platform",
     "crates/platform/egress_guard": "platform",
     "crates/platform/ensure_exists": "platform",
+    "crates/platform/event_access": "types",
     "crates/platform/feature_flags": "no_inbound",
     "crates/platform/genai_telemetry": "platform",
     "crates/platform/ip_extractor": "platform",

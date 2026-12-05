@@ -86,16 +86,16 @@ pub enum InitiativeTopicEvent {
 /// `initiative.appearance_changed`: which initiative changed, who did it and
 /// when. Read the initiative for its new state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct PublicInitiativeChange {
     /// Initiative that changed.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub initiative_id: InitiativeId,
     /// Principal that made the change, when attributable.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
     pub actor: Option<Actor<'static>>,
     /// User the actor acted for, when any.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
     pub on_behalf_of: Option<MacroUserIdStr<'static>>,
     /// Time of the committed change.
     pub occurred_at: DateTime<Utc>,
@@ -117,17 +117,17 @@ impl From<&InitiativeChange> for PublicInitiativeChange {
 
 /// Public payload of `initiative.purged`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct PublicInitiativePurged {
     /// The permanently deleted initiative.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub initiative_id: InitiativeId,
 }
 
 /// The public projection of [`InitiativeTopicEvent`], delivered under the
 /// same event names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum InitiativePublicEvent {
     /// An initiative was created.

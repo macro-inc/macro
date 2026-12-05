@@ -436,7 +436,6 @@ mod access {
         assert!(matches!(event.access().unwrap(), Access::Internal { .. }));
     }
 
-    #[cfg(feature = "inbound")]
     #[test]
     fn public_payload_has_a_schema() {
         use utoipa::ToSchema as _;

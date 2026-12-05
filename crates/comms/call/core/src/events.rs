@@ -179,8 +179,7 @@ pub enum CallTopicEvent {
 }
 
 /// What a [`CallTopicEvent::RecordUpdated`] changed, without the new values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CallRecordChange {
     /// The record's display name changed.
@@ -190,36 +189,33 @@ pub enum CallRecordChange {
 }
 
 /// Public payload of `call.record_updated`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicCallRecordUpdated {
     /// The call record.
     pub call_id: Uuid,
     /// The channel containing it, if any.
     pub channel_id: Option<Uuid>,
     /// The user who updated it, if any.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor_user_id: Option<MacroUserIdStr<'static>>,
     /// What changed; read the record for the new values.
     pub changes: Vec<CallRecordChange>,
 }
 
 /// Public payload of `call.record_deleted`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicCallRecordDeleted {
     /// The deleted call record.
     pub call_id: Uuid,
     /// The channel that contained it.
     pub channel_id: Uuid,
     /// The user who deleted it, if any.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor_user_id: Option<MacroUserIdStr<'static>>,
 }
 
 /// Public payload of `call.record_imported`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicCallRecordImported {
     /// The created or refreshed call record.
     pub call_id: Uuid,
@@ -227,8 +223,7 @@ pub struct PublicCallRecordImported {
 
 /// The public projection of the call-record events on [`MacroCallsTopic`].
 /// Live call facts are public through `macro.call_notifications` instead.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum CallRecordPublicEvent {
     /// A call record's name or team sharing changed.

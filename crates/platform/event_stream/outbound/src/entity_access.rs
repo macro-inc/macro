@@ -1,11 +1,11 @@
 //! [`AccessDirectory`] over the entity access service, reading current
 //! access with no process cache (the domain caches and evicts).
 
-use event_stream_core::ports::{AccessDirectory, AccessLookupError};
 use entity_access_core::models::AccessError;
 use entity_access_core::models::AccessLevel;
 use entity_access_core::ports::EntityAccessService;
 use event_access::{EntityType, MinAccessLevel};
+use event_stream_core::ports::{AccessDirectory, AccessLookupError};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 

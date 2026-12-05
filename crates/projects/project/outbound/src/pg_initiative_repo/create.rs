@@ -2,8 +2,8 @@ use entity_access_db_utils::{
     AccessLevel, EntityAccessSourceType, EntityType, delete_entity_access_rows, entity_users,
     insert_entity_access_row,
 };
-use macro_user_id::user_id::MacroUserIdStr;
 use entity_kind::Entity;
+use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::SharePermissionV2;
 use permissions_types::share_permission::team_share::{
     AuthorizedTeamShareCommand, TeamShareCreation,

@@ -35,8 +35,7 @@ use properties_types::service::property_option::{PropertyOption, PropertyOptionV
 use properties_types::service::property_value::PropertyValue;
 use properties_types::{DataType, PropertyOwner};
 use properties_types::{EntityReference, EntityType};
-use system_properties::StatusOption;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::error::{InvalidStoredPropertyValue, PropertiesErr};

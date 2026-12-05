@@ -10,7 +10,7 @@ mod test;
 
 pub use public::PropertyPublicEvent;
 
-use activity::Actor;
+use activity_core::Actor;
 use chrono::{DateTime, Utc};
 use macro_event_broker_core::access::EventAccess;
 use macro_event_broker_core::{Event, MacroEvent, TopicEvent};

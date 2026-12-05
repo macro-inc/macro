@@ -745,8 +745,8 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_management_outbound::PgRepository::new(db.clone()),
         );
 
-    let chat_mutation_service =
-        Arc::new(ai_chat_core::service::ChatServiceImpl::new_without_tools(
+    let chat_mutation_service = Arc::new(
+        ai_chat_core::service::ChatServiceImpl::new_without_tools(
             ai_chat_outbound::postgres::PgChatRepo::new(db.clone(), owned_entity_registrar.clone()),
             entity_access_management_service.clone(),
         )
@@ -1355,7 +1355,7 @@ async fn run_server() -> anyhow::Result<()> {
         Arc::new(event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone())),
         Arc::new(
             event_stream_outbound::stream_limiter::LeaseStreamLimiter::new(
-                rate_limit::RedisConcurrencyLimitAdapter {
+                rate_limit_outbound::redis_concurrency::RedisConcurrencyLimitAdapter {
                     redis: redis_client.clone(),
                 },
             ),
@@ -1427,29 +1427,26 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
-    let webhook_ingestion_service =
-        webhook_core::ingestion::WebhookEventIngestionServiceImpl::new(
-            entity_access_service.clone(),
-            webhook_repository.clone(),
-            webhook_event_queue.clone(),
-        )
-        .with_interest(Arc::new(webhook_core::interest::CachedInterest::new(
-            webhook_repository,
-        )))
-        .with_preview_flag(Arc::new(
-            event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
-        ))
-        .with_audience_directories(
-            Arc::new(event_stream_outbound::pg_teams::PgTeamDirectory::new(
-                db.clone(),
-            )),
-            Arc::new(crate::outbound::event_stream::InstallationClaims::new(
-                github_outbound::pg_installation_claims::PgGithubInstallationClaims::new(
-                    db.clone(),
-                ),
-                PgGithubSyncRepo::new(db.clone()),
-            )),
-        );
+    let webhook_ingestion_service = webhook_core::ingestion::WebhookEventIngestionServiceImpl::new(
+        entity_access_service.clone(),
+        webhook_repository.clone(),
+        webhook_event_queue.clone(),
+    )
+    .with_interest(Arc::new(webhook_core::interest::CachedInterest::new(
+        webhook_repository,
+    )))
+    .with_preview_flag(Arc::new(
+        event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
+    ))
+    .with_audience_directories(
+        Arc::new(event_stream_outbound::pg_teams::PgTeamDirectory::new(
+            db.clone(),
+        )),
+        Arc::new(crate::outbound::event_stream::InstallationClaims::new(
+            github_outbound::pg_installation_claims::PgGithubInstallationClaims::new(db.clone()),
+            PgGithubSyncRepo::new(db.clone()),
+        )),
+    );
     let webhook_delivery_repository =
         webhook_outbound::PgWebhookDeliveryRepository::new(db.clone());
     let webhook_delivery_service = webhook_core::delivery::WebhookEventDeliveryServiceImpl::new(

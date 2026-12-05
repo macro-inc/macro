@@ -249,23 +249,13 @@ impl event_stream_core::ports::TeamDirectory for Members {
     async fn members(
         &self,
         team_id: Uuid,
-    ) -> Result<
-        Vec<(
-            MacroUserIdStr<'static>,
-            event_stream_core::ports::TeamRole,
-        )>,
-        rootcause::Report,
-    > {
+    ) -> Result<Vec<(MacroUserIdStr<'static>, event_stream_core::ports::TeamRole)>, rootcause::Report>
+    {
         Ok(lock(&self.teams)
             .get(&team_id)
             .into_iter()
             .flatten()
-            .map(|member| {
-                (
-                    member.clone(),
-                    event_stream_core::ports::TeamRole::Member,
-                )
-            })
+            .map(|member| (member.clone(), event_stream_core::ports::TeamRole::Member))
             .collect())
     }
 

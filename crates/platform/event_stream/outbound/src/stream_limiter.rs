@@ -2,10 +2,10 @@
 
 use event_stream_core::ports::{LimitKey, StreamLimiter};
 use event_stream_core::stream::REVALIDATE_INTERVAL;
-use rate_limit::ConcurrencyLease;
-use rate_limit::ConcurrencyLimitConfig;
-use rate_limit::ConcurrencyLimitPort;
-use rate_limit::RateLimitKey;
+use rate_limit_core::ConcurrencyLease;
+use rate_limit_core::ConcurrencyLimitConfig;
+use rate_limit_core::ConcurrencyLimitPort;
+use rate_limit_core::RateLimitKey;
 use rootcause::Report;
 
 /// Leases live three renewal intervals, so one slow renewal does not drop a

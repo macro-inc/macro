@@ -110,8 +110,7 @@ impl EventAccess for TimeEntryTopicEvent {
 
 /// The public projection of [`TimeEntryTopicEvent`]: the entry's change
 /// and its task's Time logged, never a note.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum TimeEntryPublicEvent {
     /// An entry was logged, typed or by a stopped timer.
@@ -126,15 +125,14 @@ pub enum TimeEntryPublicEvent {
 }
 
 /// Public body of a time entry event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicTimeEntryChange {
     /// The entry.
     pub entry_id: Uuid,
     /// The task (a document) the entry is on.
     pub task_id: String,
     /// Who logged the entry.
-    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub user_id: MacroUserIdStr<'static>,
     /// The entry's length in minutes; for a deletion, the length it had.
     pub minutes: u16,

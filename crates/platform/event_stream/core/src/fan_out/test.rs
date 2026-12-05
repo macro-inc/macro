@@ -1,9 +1,7 @@
 //! Fan-out per audience class: who receives an event, who stops receiving
 //! when access changes, and how much access work one event costs.
 
-use crate::models::{
-    Invalidation, PrincipalKind, StreamPrincipal, StreamRecord, WebhookScope,
-};
+use crate::models::{Invalidation, PrincipalKind, StreamPrincipal, StreamRecord, WebhookScope};
 use crate::ports::TeamRole;
 use crate::test_support::*;
 use event_access::{Audience, EntityType, MinTeamRole};

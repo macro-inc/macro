@@ -5815,6 +5815,7 @@ dependencies = [
  "futures",
  "macro_event_broker_core",
  "macro_event_topics",
+ "macro_user_id",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -9764,6 +9765,9 @@ dependencies = [
  "entity_registry_db_utils",
  "entity_registry_inbound",
  "entity_templates",
+ "event_stream_core",
+ "event_stream_inbound",
+ "event_stream_outbound",
  "external_chat_core",
  "external_chat_inbound",
  "external_chat_outbound",
@@ -11613,6 +11617,7 @@ dependencies = [
  "clap",
  "datastore_env_vars",
  "entity_access_core",
+ "entity_access_db_utils",
  "entity_access_management_types",
  "entity_kind",
  "futures",
@@ -11864,6 +11869,125 @@ checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
 dependencies = [
  "event-listener 5.4.2",
  "pin-project-lite",
+]
+
+[[package]]
+name = "event_access"
+version = "0.1.0"
+dependencies = [
+ "entity_kind",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "event_stream_core"
+version = "0.1.0"
+dependencies = [
+ "activity_core",
+ "agent_mail_events",
+ "agent_session_core",
+ "agent_trigger_core",
+ "ai_chat_core",
+ "bot_id",
+ "bots_core",
+ "calendar_events_core",
+ "call_core",
+ "channels_core",
+ "chrono",
+ "databases_core",
+ "documents_core",
+ "email_core",
+ "event_access",
+ "feature_flags_core",
+ "folder_core",
+ "forms_core",
+ "futures",
+ "github_core",
+ "github_pull_requests_core",
+ "macro_event_broker_core",
+ "macro_event_topics",
+ "macro_user_id",
+ "messages_core",
+ "model_owner",
+ "notification_core",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "password_events",
+ "project_core",
+ "properties_core",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "teams_core",
+ "thiserror 2.0.18",
+ "time_tracking_core",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "trigger_context",
+ "user_events",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "event_stream_inbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bot_id",
+ "chrono",
+ "event_stream_core",
+ "futures",
+ "harness_id",
+ "hex",
+ "http-body-util",
+ "kafka_util",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_event_broker_core",
+ "macro_event_broker_inbound",
+ "macro_user_id",
+ "model_error_response",
+ "model_user",
+ "rdkafka",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "event_stream_outbound"
+version = "0.1.0"
+dependencies = [
+ "entity_access_core",
+ "event_access",
+ "event_stream_core",
+ "feature_flags_core",
+ "macro_user_id",
+ "rate_limit_core",
+ "rootcause",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -12395,6 +12519,7 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-segmentation",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -12644,6 +12769,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -13275,6 +13401,7 @@ dependencies = [
  "tracing",
  "upstream_error",
  "url",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -17786,6 +17913,7 @@ name = "macro_event_broker_core"
 version = "0.1.0"
 dependencies = [
  "agent_attribution",
+ "event_access",
  "macro_event_topics",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -17963,6 +18091,7 @@ dependencies = [
  "claude_fold",
  "codex_fold",
  "crossterm 0.28.1",
+ "event_stream_core",
  "eventsource-stream",
  "firecracker_host_api",
  "flate2",
@@ -18013,7 +18142,6 @@ dependencies = [
  "tui-input",
  "uuid",
  "webbrowser",
- "webhook_core",
  "windows-sys 0.61.2",
  "wiremock",
  "workspace-hack",
@@ -21610,6 +21738,7 @@ dependencies = [
  "macro_event_broker_core",
  "macro_user_id",
  "messages_core",
+ "model_owner",
  "permissions_types",
  "project_core",
  "project_inbound",
@@ -21691,6 +21820,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -22347,10 +22477,12 @@ dependencies = [
 name = "rate_limit_outbound"
 version = "0.1.0"
 dependencies = [
+ "macro_env_var",
  "rate_limit_core",
  "redis",
  "rootcause",
  "tokio",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -29913,13 +30045,13 @@ dependencies = [
  "documents_core",
  "egress_guard",
  "entity_access_core",
+ "event_stream_core",
  "futures",
  "macro_event_broker_core",
  "macro_event_topics",
  "macro_user_id",
  "messages_core",
  "model_owner",
- "opentelemetry",
  "opentelemetry_sdk",
  "password_events",
  "rootcause",
@@ -29929,7 +30061,6 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
- "tracing-opentelemetry",
  "tracing-subscriber",
  "trigger_context",
  "url",
@@ -29955,6 +30086,7 @@ dependencies = [
  "channels_core",
  "chrono",
  "documents_core",
+ "event_stream_core",
  "futures",
  "kafka_util",
  "macro_authorization_core",

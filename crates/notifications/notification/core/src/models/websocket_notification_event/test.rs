@@ -1,18 +1,16 @@
 use std::borrow::Cow;
 
 use chrono::{DateTime, Utc};
+use entity_kind::EntityType;
 use macro_event_broker_core::access::EventAccess;
 use macro_event_broker_core::access::{Access, Audience, EntityRef, PublicEntityType, Stage};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
-use entity_kind::EntityType;
 use serde_json::json;
 use uuid::Uuid;
 
 use super::{NotificationTopicEvent, WebSocketNotificationMetadata};
-use crate::models::{
-    NotificationDelete, NotificationState, PatchDelete, UserNotificationRow,
-};
+use crate::models::{NotificationDelete, NotificationState, PatchDelete, UserNotificationRow};
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(id.to_owned()).expect("valid user id")

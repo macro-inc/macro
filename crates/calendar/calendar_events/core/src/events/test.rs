@@ -1,5 +1,7 @@
 use macro_event_broker_core::access::EventAccess;
-use macro_event_broker_core::access::{Access, AccessError, Audience, EntityRef, EntityType, Stage};
+use macro_event_broker_core::access::{
+    Access, AccessError, Audience, EntityRef, EntityType, Stage,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 use uuid::Uuid;

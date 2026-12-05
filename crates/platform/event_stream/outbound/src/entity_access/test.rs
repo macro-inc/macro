@@ -2,13 +2,13 @@
 //! explicit accessor over the floor.
 
 use super::EntityAccessDirectory;
-use event_stream_core::ports::AccessDirectory;
 use entity_access_core::models::{
     AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
     EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
 };
 use entity_access_core::ports::EntityAccessService;
 use event_access::{EntityType, MinAccessLevel};
+use event_stream_core::ports::AccessDirectory;
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use std::collections::HashMap;

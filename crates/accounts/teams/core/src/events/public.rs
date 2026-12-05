@@ -18,8 +18,7 @@ use super::{
 use crate::model::TeamRole;
 
 /// A public `macro.teams` event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum TeamPublicEvent {
     /// A team was created.
@@ -55,8 +54,7 @@ pub enum TeamPublicEvent {
 }
 
 /// Public body of `team.created`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamCreated {
     /// The team.
     pub team_id: Uuid,
@@ -80,8 +78,7 @@ impl From<&TeamCreatedMetadata> for TeamCreated {
 }
 
 /// Public body of `team.updated`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamUpdated {
     /// The team.
     pub team_id: Uuid,
@@ -105,8 +102,7 @@ impl From<&TeamUpdatedMetadata> for TeamUpdated {
 }
 
 /// Public body of `team.deleted`: the team id only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamDeleted {
     /// The deleted team.
     pub team_id: Uuid,
@@ -121,8 +117,7 @@ impl From<&TeamDeletedMetadata> for TeamDeleted {
 }
 
 /// Public body of `team.invite_created`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamInviteCreated {
     /// The team.
     pub team_id: Uuid,
@@ -146,8 +141,7 @@ impl From<&TeamInviteCreatedMetadata> for TeamInviteCreated {
 }
 
 /// Public body of `team.invite_rejected` and `team.invite_revoked`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamInviteResolved {
     /// The team.
     pub team_id: Uuid,
@@ -182,8 +176,7 @@ impl From<&TeamInviteRevokedMetadata> for TeamInviteResolved {
 }
 
 /// How a member joined, without who invited them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TeamJoinKind {
     /// They accepted an invitation.
@@ -208,8 +201,7 @@ impl From<&TeamJoinMethod> for TeamJoinKind {
 }
 
 /// Public body of `team.member_joined`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamMemberJoined {
     /// The team.
     pub team_id: Uuid,
@@ -233,8 +225,7 @@ impl From<&TeamMemberJoinedMetadata> for TeamMemberJoined {
 }
 
 /// Public body of `team.member_removed`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamMemberRemoved {
     /// The team.
     pub team_id: Uuid,
@@ -258,8 +249,7 @@ impl From<&TeamMemberRemovedMetadata> for TeamMemberRemoved {
 }
 
 /// Public body of `team.member_role_changed`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamMemberRoleChanged {
     /// The team.
     pub team_id: Uuid,
@@ -286,8 +276,7 @@ impl From<&TeamMemberRoleChangedMetadata> for TeamMemberRoleChanged {
 }
 
 /// Public body of `team.auto_join_domain_toggled`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TeamAutoJoinDomainToggled {
     /// The team.
     pub team_id: Uuid,

@@ -1,6 +1,5 @@
 use macro_event_broker_core::access::EventAccess as _;
 use macro_event_broker_core::{Event, MacroEvent as _, TopicEvent};
-use model::document::FileType;
 use model_owner::Owner;
 use serde_json::{Value, json};
 use shared_types::document::FileType;
@@ -330,10 +329,8 @@ fn sync_extract_drops_invalid_attribution_strings() {
 
 mod access {
     use super::*;
-    use crate::events::{
-        DocumentChangePublicEvent, DocumentPublicEvent, DocumentSyncEditor,
-    };
-    use activity::Actor;
+    use crate::events::{DocumentChangePublicEvent, DocumentPublicEvent, DocumentSyncEditor};
+    use activity_core::Actor;
     use macro_event_broker_core::access::{Access, Audience, EntityType, PublicEvent, Stage};
     use macro_user_id::user_id::MacroUserIdStr;
 

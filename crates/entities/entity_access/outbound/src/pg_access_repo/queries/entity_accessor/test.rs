@@ -1,12 +1,12 @@
 //! `is_accessor` and `get_users_by_entity_uncached` against real Postgres:
 //! the check must agree with the listing, and both must see changes at once.
 
+use crate::pg_access_repo::PgAccessRepository;
 use entity_access_core::{
     models::{AccessError, AccessLevel, EntityType},
     ports::EntityAccessService,
     service::EntityAccessServiceImpl,
 };
-use crate::pg_access_repo::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;

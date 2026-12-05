@@ -1192,7 +1192,7 @@ async fn patch_repo_conflict_does_not_publish_event() {
 
 #[tokio::test]
 async fn unified_entity_mutations_publish_one_lifecycle_event_each() {
-    use entity_mutation::{DeleteEntityPermanently, RestoreEntity, TrashEntity};
+    use entity_mutation_core::{DeleteEntityPermanently, RestoreEntity, TrashEntity};
 
     let broker = RecordingEventBroker::default();
     let service = build_service(StubChatRepo::with_project(), broker.clone());

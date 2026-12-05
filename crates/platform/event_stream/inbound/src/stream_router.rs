@@ -31,6 +31,12 @@
 #[cfg(test)]
 mod test;
 
+use axum::extract::{FromRef, FromRequestParts, Query, State};
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
 use event_stream_core::catalog::{self, CatalogEntry};
 use event_stream_core::filters::WebhookFilters;
 use event_stream_core::models::{
@@ -39,18 +45,12 @@ use event_stream_core::models::{
 };
 use event_stream_core::ports::CredentialCheck;
 use event_stream_core::stream::{EventStreamService, OpenStream, StreamError};
-use axum::extract::{FromRef, FromRequestParts, Query, State};
-use axum::http::{HeaderMap, StatusCode, Uri};
-use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
 use futures::{Stream, StreamExt as _};
-use macro_authorization_inbound::ActingUser;
 use macro_authorization_core::models::CredentialOrigin;
 use macro_authorization_core::models::MacroAuthorization;
-use macro_authorization_inbound::MacroAuthorizationExtractor;
 use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::ActingUser;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
 use macro_authorization_inbound::MacroAuthorizationState;
 use macro_authorization_inbound::USER_API_KEY_HEADER;
 use model_error_response::ErrorResponse;
@@ -173,7 +173,7 @@ fn requested_resume(headers: &HeaderMap, resume: &ResumeQuery) -> Option<String>
 /// The stream principal for an authenticated caller.
 async fn principal<B: BotOwners>(
     authorization: &MacroAuthorization,
-    acting_user: &macro_authorization::MacroUserAuthentication,
+    acting_user: &macro_authorization_core::models::MacroUserAuthentication,
     headers: &HeaderMap,
     bot_owners: &B,
 ) -> Result<StreamPrincipal, StreamHandlerError> {

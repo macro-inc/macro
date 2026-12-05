@@ -5,8 +5,9 @@ use std::future::Future;
 use rootcause::Report;
 
 use crate::models::{
-    ConcurrencyLease, ConcurrencyLimitConfig, RateLimitConfig, RateLimitExceeded, RateLimitKey,
-    RateLimitOk, RateLimitResult, TokenBucketConfig, TokenBucketResult,
+    ConcurrencyLease, ConcurrencyLimitConfig, RateLimitCheckResult, RateLimitConfig,
+    RateLimitExceeded, RateLimitKey, RateLimitOk, RateLimitResult, TokenBucketConfig,
+    TokenBucketResult,
 };
 
 /// Port for rate limiting operations.

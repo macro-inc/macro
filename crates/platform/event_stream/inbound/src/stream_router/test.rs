@@ -160,13 +160,23 @@ mod principals {
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
     use futures::stream::BoxStream;
-    use macro_authorization::{
-        AccountManagerCredential, AuthorizedUserApiKey, BOT_FOR_MACRO_USER_ID_HEADER,
-        BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotActingUserClaims, BotAuthentication, BotScope,
-        HARNESS_TOKEN_HEADER, HarnessAuthentication, HarnessAuthorizationOwner,
-        INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalIdentityClaims,
-        MacroAuthorizationError, MacroUserAuthentication, ValidatedCredential,
-    };
+    use macro_authorization_core::models::AccountManagerCredential;
+    use macro_authorization_core::models::AuthorizedUserApiKey;
+    use macro_authorization_core::models::BotActingUserClaims;
+    use macro_authorization_core::models::BotAuthentication;
+    use macro_authorization_core::models::BotScope;
+    use macro_authorization_core::models::HarnessAuthentication;
+    use macro_authorization_core::models::HarnessAuthorizationOwner;
+    use macro_authorization_core::models::InternalIdentityClaims;
+    use macro_authorization_core::models::MacroAuthorizationError;
+    use macro_authorization_core::models::MacroUserAuthentication;
+    use macro_authorization_core::models::ValidatedCredential;
+    use macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER;
+    use macro_authorization_inbound::BOT_SCOPE_HEADER;
+    use macro_authorization_inbound::BOT_TOKEN_HEADER;
+    use macro_authorization_inbound::HARNESS_TOKEN_HEADER;
+    use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
+    use macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER;
     use macro_user_id::cowlike::CowLike as _;
     use model_user::UserContext;
     use rootcause::Report;

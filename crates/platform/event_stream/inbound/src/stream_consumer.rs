@@ -36,9 +36,8 @@ use event_stream_core::switches::StreamSwitches;
 use event_stream_core::topics::StreamMacroEvent;
 use kafka_util::progress::{Progress, ProgressSample, assess};
 use kafka_util::{ConsumerStatistics, KafkaEventConsumer, PartitionRange, Ungrouped};
-use macro_event_broker_core::{
-    KafkaConsumerAdapter, MacroEventCollection as _, MacroEventConsumerService,
-};
+use macro_event_broker_core::{MacroEventCollection as _, MacroEventConsumerService};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::message::Message as _;
 use std::collections::HashMap;
 use std::future::Future;
@@ -167,7 +166,7 @@ where
             }
             message = consumer.recv() => message?,
         };
-        let kafka_message = message.inner();
+        let kafka_message = &**message.inner();
         let (topic, partition, offset) = (
             kafka_message.topic(),
             kafka_message.partition(),

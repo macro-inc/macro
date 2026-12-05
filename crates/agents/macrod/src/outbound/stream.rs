@@ -26,6 +26,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::config::{HARNESS_TOKEN_HEADER, HarnessCredentials, MacroApi};
+use harnesses_core::models::Harness;
+use harnesses_core::models::HarnessAgent;
+use harnesses_core::models::RUNTIME_CONNECTED_HEADER;
 
 #[cfg(test)]
 mod test;

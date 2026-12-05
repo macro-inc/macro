@@ -36,4 +36,5 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+macro_user_id = { workspace = true }
 tokio = { workspace = true }

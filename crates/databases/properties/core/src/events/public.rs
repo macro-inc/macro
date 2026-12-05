@@ -2,7 +2,7 @@
 //! name what changed; entity property values travel because whoever can see
 //! the entity can read them.
 
-use activity::Actor;
+use activity_core::Actor;
 use chrono::{DateTime, Utc};
 use macro_event_broker_core::access::EntityType as MacroEntityType;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -45,8 +45,7 @@ pub(crate) fn acting(
 /// Public payload of `entity_property.updated`: which property of which
 /// entity changed, by whom, from what to what. Property values are small
 /// structured data that whoever can see the entity can read.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct PublicEntityPropertyUpdated {
     /// The entity-property row.
     pub entity_property_id: Uuid,
@@ -57,10 +56,10 @@ pub struct PublicEntityPropertyUpdated {
     /// The property definition whose value changed.
     pub property_definition_id: Uuid,
     /// Who changed it, when attributable.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<Actor<'static>>,
     /// The user the actor acted for, when different from the actor.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub on_behalf_of: Option<MacroUserIdStr<'static>>,
     /// The value after the change; `None` when cleared without removing the
     /// row.
@@ -73,26 +72,24 @@ pub struct PublicEntityPropertyUpdated {
 }
 
 /// Public payload of `entity_properties.cleared`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicEntityPropertiesCleared {
     /// Type of the entity whose properties were cleared.
     pub entity_type: MacroEntityType,
     /// The entity whose properties were cleared.
     pub entity_id: String,
     /// Who cleared them, when attributable.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<Actor<'static>>,
     /// The user the actor acted for, when different from the actor.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub on_behalf_of: Option<MacroUserIdStr<'static>>,
 }
 
 /// The public projection of
 /// [`PropertyTopicEvent`](super::PropertyTopicEvent), delivered under the
 /// same event names.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum PropertyPublicEvent {
     /// A property value on an entity was set or changed.

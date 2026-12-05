@@ -12,11 +12,11 @@ pub mod ports;
 /// Service orchestration for producing and consuming typed events.
 pub mod service;
 
+pub use agent_attribution::AgentVerb;
 /// The access contract every [`TopicEvent`] implements
 /// ([`EventAccess`](event_access::EventAccess)) and its vocabulary,
 /// re-exported so producers need no extra dependency.
 pub use event_access as access;
-pub use agent_attribution::AgentVerb;
 pub use macro_event_topics::{
     MacroChannelsTopic, MacroDocumentsTopic, MacroEmailTopic, MacroExampleTopic,
     MacroProjectsTopic, Topic,

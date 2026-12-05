@@ -12,6 +12,7 @@
 mod test;
 
 use chrono::{DateTime, Utc};
+use entity_kind::EntityType;
 use macro_event_broker_core::access::EventAccess;
 use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroActivityTopic;

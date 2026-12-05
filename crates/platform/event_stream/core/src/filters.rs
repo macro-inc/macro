@@ -65,8 +65,7 @@ impl WildcardSupport {
 
 /// Event and optional entity constraints that select deliveries. Every
 /// present constraint must accept an event for the filter to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WebhookFilter {
     /// Event names matched by this filter: exact names, a family wildcard

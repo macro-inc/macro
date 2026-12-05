@@ -149,17 +149,16 @@ pub enum FormTopicEvent {
 
 /// Public payload of most `form.*` events: which form changed and who did
 /// it. Read the form for its new state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicFormChange {
     /// The form.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub form_id: FormId,
     /// Who acted, when attributable.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor: Option<Actor<'static>>,
     /// The user the actor acted for, when different from the actor.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub on_behalf_of: Option<MacroUserIdStr<'static>>,
 }
 
@@ -174,14 +173,13 @@ impl PublicFormChange {
 }
 
 /// Public payload of `form.created`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicFormCreated {
     /// The created form, with who created it.
     #[serde(flatten)]
     pub change: PublicFormChange,
     /// The database holding its responses.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub database_id: DatabaseId,
     /// When it was created.
     pub created_at: DateTime<Utc>,
@@ -189,17 +187,16 @@ pub struct PublicFormCreated {
 
 /// Public payload of `form.response_submitted`: where the response is, not
 /// what it says or who gave it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicFormResponseSubmitted {
     /// The form.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub form_id: FormId,
     /// The ledger entry.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub response_id: FormResponseId,
     /// The row holding the answers, when one was written.
-    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub row_id: Option<RowId>,
     /// When it was submitted.
     pub submitted_at: DateTime<Utc>,
@@ -207,8 +204,7 @@ pub struct PublicFormResponseSubmitted {
 
 /// The public projection of [`FormTopicEvent`], delivered under the same
 /// event names.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum FormPublicEvent {
     /// A form was created.

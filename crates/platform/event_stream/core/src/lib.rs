@@ -24,6 +24,8 @@ pub mod feed;
 pub mod filters;
 /// Access facts an event changes.
 pub mod invalidations;
+/// Stream metrics.
+pub mod metrics;
 /// Domain models.
 pub mod models;
 /// A broker event's public form.
@@ -38,9 +40,7 @@ pub mod stream;
 pub mod switches;
 #[cfg(test)]
 pub(crate) mod test_support;
-/// Webhook lifecycle events (`macro.webhooks`).
-pub mod webhook_lifecycle;
-/// Stream metrics.
-pub mod metrics;
 /// The topics the stream consumes.
 pub mod topics;
+/// Webhook lifecycle events (`macro.webhooks`).
+pub mod webhook_lifecycle;

@@ -14,9 +14,9 @@
 //! Nothing here goes through a process cache: callers see changes at once.
 
 use entity_access_core::models::AccessLevel;
+use entity_kind::EntityType;
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
-use entity_kind::EntityType;
 use sqlx::PgPool;
 use uuid::Uuid;
 

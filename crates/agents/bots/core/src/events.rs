@@ -152,8 +152,7 @@ impl EventAccess for BotTopicEvent {
 /// The public projection of [`BotTopicEvent`], delivered to the bot's owning
 /// user or team. Thin: ids, kind, owner, names and who acted; never the
 /// description, avatar or tokens.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum BotPublicEvent {
     /// A bot was created.
@@ -168,8 +167,7 @@ pub enum BotPublicEvent {
 }
 
 /// Public body of `bot.created`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct BotCreated {
     /// The bot.
     pub bot_id: BotId,
@@ -202,8 +200,7 @@ impl From<&BotCreatedMetadata> for BotCreated {
 }
 
 /// A bot field an update changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BotField {
     /// The display name.
@@ -217,8 +214,7 @@ pub enum BotField {
 }
 
 /// Public body of `bot.updated`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct BotUpdated {
     /// The bot.
     pub bot_id: BotId,
@@ -260,8 +256,7 @@ impl From<&BotUpdatedMetadata> for BotUpdated {
 }
 
 /// Public body of `bot.deleted`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct BotDeleted {
     /// The bot.
     pub bot_id: BotId,

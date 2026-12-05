@@ -43,8 +43,7 @@ use uuid::Uuid;
 
 /// Whether a change was initiated by a Macro user action or first observed
 /// syncing from the email provider. Lets automation ignore its own echoes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EmailEventOrigin {
     /// The change was initiated by a user action in Macro.
@@ -65,8 +64,7 @@ pub struct LabelRef {
 }
 
 /// Why an email link (connected inbox) was disconnected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LinkDisconnectReason {
     /// The link was never meaningfully used and was reaped.
@@ -82,8 +80,7 @@ pub enum LinkDisconnectReason {
 }
 
 /// Why a queued send was cancelled before reaching the provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SendCancelReason {
     /// The user undid the send (or unscheduled a scheduled send).

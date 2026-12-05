@@ -12,6 +12,7 @@
 #[cfg(test)]
 mod test;
 
+use anyhow::Context as _;
 use channels_core::{
     events::{MemberJoinedEnvelope, TeamsTopicForDms},
     ports::ChannelService,
@@ -19,8 +20,9 @@ use channels_core::{
 };
 use kafka_util::{GroupName, KafkaEventConsumer};
 use macro_event_broker_core::{
-    Event, KafkaConsumerAdapter, MacroEvent, MacroEventCollection as _, MacroEventConsumerService,
+    Event, MacroEvent, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use std::future::Future;

@@ -248,7 +248,6 @@ mod access {
         }
     }
 
-    #[cfg(feature = "axum")]
     #[test]
     fn public_payload_has_a_schema() {
         use utoipa::ToSchema as _;

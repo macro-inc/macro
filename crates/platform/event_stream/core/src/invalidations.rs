@@ -9,17 +9,17 @@ mod test;
 use crate::models::{Invalidation, StreamRecord};
 use crate::normalize::{NormalizeError, normalize};
 use crate::topics::StreamMacroEvent;
+use ai_chat_core::events::ChatTopicEvent;
 use bots_core::events::BotTopicEvent;
 use call_core::events::CallTopicEvent;
 use channels_core::broker_events::ChannelTopicEvent;
-use ai_chat_core::events::ChatTopicEvent;
 use databases_core::events::DatabaseTopicEvent;
 use documents_core::events::DocumentTopicEvent;
 use event_access::EntityType;
-use forms_core::events::FormTopicEvent;
-use project_core::events::InitiativeTopicEvent;
-use macro_event_broker_core::MacroEvent as _;
 use folder_core::events::ProjectTopicEvent;
+use forms_core::events::FormTopicEvent;
+use macro_event_broker_core::MacroEvent as _;
+use project_core::events::InitiativeTopicEvent;
 use teams_core::events::TeamTopicEvent;
 
 /// The access facts `event` changes.

@@ -138,8 +138,7 @@ pub enum ProjectTopicEvent {
 }
 
 /// What a [`ProjectTopicEvent::Updated`] changed, without the new values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectChange {
     /// The project was renamed.
@@ -151,8 +150,7 @@ pub enum ProjectChange {
 }
 
 /// Public payload of `project.created`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicProjectCreated {
     /// The created project.
     pub project_id: String,
@@ -163,13 +161,12 @@ pub struct PublicProjectCreated {
 }
 
 /// Public payload of `project.updated`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicProjectUpdated {
     /// The updated project.
     pub project_id: String,
     /// The authenticated user who updated it, if any.
-    #[cfg_attr(feature = "axum", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor_user_id: Option<MacroUserIdStr<'static>>,
     /// What changed; read the project for the new values.
     pub changes: Vec<ProjectChange>,
@@ -178,22 +175,20 @@ pub struct PublicProjectUpdated {
 /// Public payload of `project.deleted`, `project.restored`,
 /// `project.permanently_deleted` and `project.uploaded`: the root project of
 /// the tree. Child ids are left out; each child is read, or emits, on its own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublicProjectTree {
     /// The root project of the affected tree.
     pub project_id: String,
     /// The root project's parent, when it has one.
     pub parent_project_id: Option<String>,
     /// The authenticated user who acted, if any.
-    #[cfg_attr(feature = "axum", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub actor_user_id: Option<MacroUserIdStr<'static>>,
 }
 
 /// The public projection of [`ProjectTopicEvent`], delivered under the same
 /// event names.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "event_type", content = "metadata")]
 pub enum ProjectPublicEvent {
     /// A project was created.

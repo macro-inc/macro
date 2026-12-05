@@ -146,7 +146,7 @@ async fn a_personal_installation_follows_the_linked_account(pool: Pool<Postgres>
 /// every candidate and installation.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("github_installation_test_data"))
+    fixtures(path = "../../fixtures", scripts("github_installation_test_data"))
 )]
 async fn claimants_agree_with_has_claim(pool: Pool<Postgres>) {
     install(&pool, "100", SOLO, "user").await;
