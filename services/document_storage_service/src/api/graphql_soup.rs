@@ -1,5 +1,7 @@
 mod telemetry;
 
+use std::sync::Arc;
+
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::folders_query::DssFoldersQueryReader;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
@@ -409,13 +411,18 @@ fn insert_graphql_context_data(
     ));
     data.insert(property_writer);
     data.insert(complete_graph::entity_notifications_loader(
-        macro_user_id,
+        macro_user_id.clone(),
         state.graphql_notification_reader.clone(),
     ));
     // The feed resolver reads the reader directly; the edge goes through
     // the request's DataLoader.
     data.insert(state.activity_reader.clone());
+    let activity_properties: Arc<
+        dyn activity::domain::property_visibility::ActivityPropertyVisibility,
+    > = state.properties_service.clone();
+    data.insert(activity_properties);
     data.insert(complete_graph::entity_activity_loader(
+        macro_user_id,
         state.activity_reader.clone(),
     ));
 }

@@ -285,6 +285,7 @@ deny = [
     "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
     "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
+    "teammates_admin",           # The teammate guest daemon on a computer: OTLP to the intake and stderr logs, like macrod
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber
     "tracing-tree",

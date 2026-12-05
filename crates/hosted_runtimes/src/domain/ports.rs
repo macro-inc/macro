@@ -84,6 +84,11 @@ pub trait FleetError: std::error::Error + Send + Sync + 'static {
     /// True when retrying the same request cannot succeed, such as a
     /// request the fleet rejected as invalid.
     fn is_permanent(&self) -> bool;
+    /// True when the instance exists but does not run now (hibernated,
+    /// paused or stopped), so a program can't be run in it.
+    fn is_not_running(&self) -> bool {
+        false
+    }
 }
 
 /// An effect waiting in the outbox.
@@ -174,6 +179,23 @@ pub trait ComputerRepo: Send + Sync + 'static {
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<Self::EnrollmentGuard, Self::Err>> + Send;
+
+    /// Store the hash of generation `generation`'s guest claim secret,
+    /// replacing an unclaimed earlier issue of it. Called under the
+    /// enrollment guard.
+    fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Revoke every guest credential of the computer and drop its unclaimed
+    /// secrets, so nothing of a destroyed computer can dial or claim again.
+    fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Under the host lock: return what `reservation.purchase_key` already
     /// led to, or hold the purchase's units on the host, among those whose
