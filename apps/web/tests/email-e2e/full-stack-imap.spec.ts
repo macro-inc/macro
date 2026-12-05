@@ -41,19 +41,22 @@ async function fillLabCredentials(
     await server.getByLabel('Server name').fill('maillab.example.net');
     await expect(server.getByLabel('Username')).toHaveValue(email);
   }
-  const trust = dialog.getByRole('checkbox', { name: /I trust/ });
-  await expect(trust).not.toBeChecked();
-  await dialog.getByText(/^I trust/).click();
-  await expect(trust).toBeChecked();
+  // Connecting with the servers named confirms them.
+  await expect(
+    dialog.getByText('Macro will sign in to maillab.example.net', {
+      exact: false,
+    })
+  ).toBeVisible();
   await dialog.getByLabel('Password or app password').fill('pass');
 }
 
-async function chooseSetting(dialog: Locator, label: RegExp, value: string) {
-  const trigger = dialog.getByRole('button', { name: label });
-  await trigger.press('ArrowDown');
-  await dialog.getByRole('option', { name: value, exact: true }).click();
-  await expect(dialog.page().getByRole('listbox')).toHaveCount(0);
-  await expect(trigger).toHaveText(value);
+async function chooseRole(dialog: Locator, folder: string, role: string) {
+  await dialog.getByRole('button', { name: `Role for ${folder}` }).click();
+  await dialog
+    .page()
+    .getByRole('menuitemradio', { name: role, exact: true })
+    .click();
+  await expect(dialog.page().getByRole('menu')).toHaveCount(0);
 }
 
 async function submitConnection(
@@ -218,12 +221,12 @@ for (const mobile of [false, true]) {
 
           await page.goto(`${front.origin}/app/mail/~/settings/email`);
           const openSettings = page.getByRole('button', {
-            name: 'Server settings',
+            name: `Mailbox settings for ${email}`,
             exact: true,
           });
           await openSettings.click();
           const configured = page.getByRole('dialog', {
-            name: 'Mail server settings',
+            name: 'Mailbox settings',
           });
           await expect(
             configured.getByText('maillab.example.net:993', { exact: false })
@@ -231,8 +234,7 @@ for (const mobile of [false, true]) {
           await expect(
             configured.getByText('maillab.example.net:465', { exact: false })
           ).toBeVisible();
-          await expect(configured.getByText(/IDLE.*UIDPLUS/)).toBeVisible();
-          await chooseSetting(configured, /^Role for Archive\b/, 'Other');
+          await chooseRole(configured, 'Archive', 'Other');
           await expect(configured).toBeVisible();
           const syncJunk = configured.getByRole('checkbox', {
             name: 'Sync Junk',
@@ -246,17 +248,13 @@ for (const mobile of [false, true]) {
             .click();
           await expect(configured).toHaveCount(0);
           await openSettings.click();
-          await expect(
-            configured.getByRole('button', {
-              name: /^Role for Archive\b/,
-            })
-          ).toHaveText('Other');
+          await expect(configured.getByText('Role: Other')).toBeVisible();
           await expect(
             configured.getByRole('checkbox', { name: 'Sync Junk', exact: true })
           ).not.toBeChecked();
 
           await configured
-            .getByRole('button', { name: 'Change login details' })
+            .getByRole('button', { name: 'Reconnect', exact: true })
             .click();
           await expect(configured).toHaveCount(0);
           const reconnect = page.getByRole('dialog', {
