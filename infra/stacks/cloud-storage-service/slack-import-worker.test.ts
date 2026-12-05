@@ -109,7 +109,7 @@ describe('Slack import Fargate worker', () => {
       'crates/comms/slack_integration/**',
       'crates/comms/channels/**',
       'crates/comms/messages/**',
-      'crates/integrations/import/**',
+      'crates/importers/import/**',
       'crates/platform/macro_queues/**',
       'crates/service_urls/**',
     ]) {

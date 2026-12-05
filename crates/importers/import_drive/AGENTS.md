@@ -36,4 +36,4 @@ belong to `import`; credentials to `connectors`. Layers: [`core`](core/AGENTS.md
   id). Unreadable items are skipped with a warning that names nothing.
 - A binary copy's bytes go under the document's ordinary versioned key, so the
   shared upload finalizer handles it (and may make it Ready before the import
-  publishes it; see `crates/integrations/import/AGENTS.md`).
+  publishes it; see `crates/importers/import/AGENTS.md`).

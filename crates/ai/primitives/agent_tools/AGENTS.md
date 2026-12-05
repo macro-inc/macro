@@ -34,4 +34,4 @@ live in `crates/import`.
 
 ## Related
 
-- Skill: `create-ai-tool`; `crates/integrations/import/AGENTS.md`
+- Skill: `create-ai-tool`; `crates/importers/import/AGENTS.md`

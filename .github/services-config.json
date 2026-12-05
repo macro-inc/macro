@@ -114,7 +114,7 @@
         "crates/comms/channels/inbound/**",
         "crates/comms/channels/outbound/**",
         "crates/comms/messages/**",
-        "crates/integrations/import/**",
+        "crates/importers/import/**",
         "crates/platform/macro_queues/**",
         "crates/service_urls/**",
         "crates/accounts/teams/**",
