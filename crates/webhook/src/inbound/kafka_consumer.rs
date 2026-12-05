@@ -190,6 +190,9 @@ async fn ingest_with_retry<S: WebhookEventIngestionService>(
                     DeclaredMacroEvent::TimeEntryMacroEvent(event) => {
                         service.ingest_public_event(event.event().clone()).await
                     }
+                    DeclaredMacroEvent::AgentApprovalMacroEvent(event) => {
+                        service.ingest_public_event(event.event().clone()).await
+                    }
                 };
 
                 match &result {

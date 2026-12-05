@@ -188,6 +188,8 @@ pub(crate) struct ApiContext {
     pub imap_connections: Arc<ImapConnectionSvc>,
     pub gmail_push: Arc<GmailPushSvc>,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
+    /// Snapshots of agent mail for channel cards.
+    pub agent_mail_snapshots: Arc<crate::composition::agent_mailboxes::MailSnapshotsSvc>,
     /// The operator's `mail` commands.
     pub agent_mail_admin: Arc<crate::composition::agent_mailboxes::MailAdminSvc>,
     /// Mail arriving in agent mailboxes, from the provider's webhook.
@@ -275,6 +277,19 @@ impl ApiContext {
     > {
         agent_mailbox::inbound::axum_router::AgentMailboxRouterState {
             service: self.agent_mailboxes.clone(),
+            authorization_state: self.authorization_state.clone(),
+        }
+    }
+
+    /// The agent mail snapshot routes' state.
+    pub(crate) fn agent_mail_snapshot_router_state(
+        &self,
+    ) -> agent_mailbox::inbound::axum_router::MailSnapshotRouterState<
+        crate::composition::agent_mailboxes::MailSnapshotsSvc,
+        AuthorizationService,
+    > {
+        agent_mailbox::inbound::axum_router::MailSnapshotRouterState {
+            snapshots: self.agent_mail_snapshots.clone(),
             authorization_state: self.authorization_state.clone(),
         }
     }

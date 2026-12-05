@@ -19,7 +19,9 @@ a typed retryable admission error.
 ## Boundaries
 
 - Depends on: Tokio synchronization/time and tracing only.
-- Used by: message persistence and transaction owners that write message parents.
+- Used by: message persistence and transaction owners that write message parents,
+  including DSS's `PgChannelActivityRepo`, which commits channel timeline facts
+  with their channel changes.
 - Admission is shared within one process, never across separate processes.
 - A permit covers one write transaction. Work that spans several writes, such
   as an agent reply under its journal lease, limits itself under a key of its

@@ -390,9 +390,9 @@ pub struct ComputerOffer {
     pub sold_out: bool,
 }
 
-/// Why a purchase was refused, as a stable code the buy and add-agent dialogs
-/// show their own way. One vocabulary for `/team/computers` and
-/// `/team_agents`.
+/// Why a computer's purchase or release was refused, as a stable code the
+/// buy, add-agent and remove-agent paths handle their own way. One
+/// vocabulary for `/team/computers` and `/team_agents`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, strum::Display, strum::AsRefStr)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
@@ -405,6 +405,8 @@ pub enum PurchaseRefusalCode {
     /// An earlier request with the same purchase key is still under way;
     /// retry with that key.
     InviteInProgress,
+    /// A runtime update or its recovery holds the computer; retry shortly.
+    ComputerBusy,
 }
 
 /// An agent teammate's computer as the team roster sees it.
