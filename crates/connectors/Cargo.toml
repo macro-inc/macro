@@ -29,6 +29,7 @@ macro_authorization = { path = "../macro_authorization", default-features = fals
   "axum",
 ] }
 macro_env = { path = "../macro_env" }
+public_address = { path = "../public_address" }
 macro_env_var = { path = "../macro_env_var", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 mcp_toolset = { path = "../mcp_toolset" }

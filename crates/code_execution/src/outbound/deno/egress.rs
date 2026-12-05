@@ -38,8 +38,6 @@ impl RunEgress {
         hosts: &BTreeMap<String, String>,
         trace_headers: &BTreeMap<String, String>,
     ) -> std::io::Result<Self> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let port = listener.local_addr()?.port();
         let upstreams = hosts
             .iter()
             .map(|(service, base)| (service.clone(), base.trim_end_matches('/').to_owned()))
@@ -56,13 +54,7 @@ impl RunEgress {
             run,
         });
         let app = axum::Router::new().fallback(forward).with_state(routes);
-        // Owned by the run, not a tracker: it is aborted when the run ends
-        // or this is dropped, so it can't outlive the run.
-        let task = tokio::spawn(async move {
-            if let Err(error) = axum::serve(listener, app).await {
-                tracing::warn!(?error, "a run's egress listener failed");
-            }
-        });
+        let (port, task) = listen(app).await?;
         let hosts = hosts
             .keys()
             .map(|service| {
@@ -97,6 +89,20 @@ impl Drop for RunEgress {
     }
 }
 
+/// Serve `app` on a fresh loopback port: the port, and the task serving
+/// it. The task is owned by the run, not a tracker: the run aborts it when
+/// it ends or drops it, so it can't outlive the run.
+pub(super) async fn listen(app: axum::Router) -> std::io::Result<(u16, JoinHandle<()>)> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    let port = listener.local_addr()?.port();
+    let task = tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, app).await {
+            tracing::warn!(?error, "a run's egress listener failed");
+        }
+    });
+    Ok((port, task))
+}
+
 struct Routes {
     client: reqwest::Client,
     /// Each service's base URL, without a trailing slash.
@@ -108,7 +114,7 @@ struct Routes {
 /// The headers of `headers` that cross the forwarder: not the ones that
 /// describe one connection (the fixed hop-by-hop set and any `Connection`
 /// names), nor the ones the forwarder sets itself.
-fn end_to_end(headers: &HeaderMap) -> HeaderMap {
+pub(super) fn end_to_end(headers: &HeaderMap) -> HeaderMap {
     let nominated: Vec<String> = headers
         .get_all("connection")
         .iter()

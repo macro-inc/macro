@@ -41,6 +41,11 @@ fn deep_nesting_is_refused_not_overflowed() {
                 ")".repeat(deep)
             ),
             format!("let t: {}T{};", "(".repeat(deep), ")".repeat(deep)),
+            format!(
+                "n = {}1{};",
+                "({ ...xs.length, k: ".repeat(deep),
+                " })".repeat(deep)
+            ),
         ];
         for case in &cases {
             assert_eq!(codes(&program(case)), ["E-DEPTH"], "{}", &case[..40]);
@@ -79,6 +84,14 @@ fn nested_parentheses_are_read_once() {
             "n = {}1{};",
             "((x) => ".repeat(40),
             ")".repeat(40)
+        ));
+        assert_eq!(codes(&src), Vec::<&str>::new());
+        // Parentheses that fail as parameters are read once more as an
+        // expression, and only once.
+        let src = program(&format!(
+            "n = {}1{}.k;",
+            "({ ...xs.length, k: ".repeat(40),
+            " }).k".repeat(40)
         ));
         assert_eq!(codes(&src), Vec::<&str>::new());
         assert!(started.elapsed().as_secs() < 5);

@@ -959,6 +959,7 @@ async fn suggestions_brief_programs_type_check() {
                 ExecuteRequest {
                     source: source.clone(),
                     timeout_ms: 30_000,
+                    module: None,
                 },
                 RunEnvironment {
                     session_id: Some(uuid::Uuid::now_v7()),

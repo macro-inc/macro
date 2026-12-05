@@ -477,6 +477,12 @@ macro_rules! service_url {
                     })
                 }
 
+                #[doc = "Every URL in the collection, in field order."]
+                #[allow(dead_code)]
+                $v fn urls(&self) -> Vec<&str> {
+                    vec![$( self.[<$field_name:snake>].as_ref(), )*]
+                }
+
                 #[doc = "Create a new instance of [`Self`] with all service URLs set to environment defaults without checking overrides."]
                 #[allow(dead_code)]
                 $v const fn default_for_environment(environment: $crate::macro_env::Environment) -> Self {

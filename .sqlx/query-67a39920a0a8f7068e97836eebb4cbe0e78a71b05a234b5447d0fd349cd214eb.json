@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_permission_session_entry\n                (session_id, user_id, method, state, set_by)\n            SELECT $1, $2, m.method, $4, $5\n            FROM unnest($3::text[]) AS m(method)\n            ON CONFLICT (session_id, user_id, method) DO UPDATE\n            SET state = excluded.state, set_by = excluded.set_by, updated_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67a39920a0a8f7068e97836eebb4cbe0e78a71b05a234b5447d0fd349cd214eb"
+}

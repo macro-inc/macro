@@ -473,6 +473,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
    *
    * @readonly
    * @mcp-exclude Returns a new SDK client, which an MCP result cannot carry.
+   * @agent-exclude Acting for another user is bot plumbing, not something an agent's program does.
    */
   requestedAs(user: User): Macro<T> {
     return new Macro({ ...this.opts, requestedAs: user.id });
