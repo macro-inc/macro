@@ -235,7 +235,7 @@ impl Fleet for FakeFleet {
     async fn restart_daemon(
         &self,
         id: ComputerId,
-        role: crate::domain::enrollment::ComputerRole,
+        role: crate::enrollment::ComputerRole,
     ) -> Result<(), FakeFleetError> {
         self.calls
             .lock()

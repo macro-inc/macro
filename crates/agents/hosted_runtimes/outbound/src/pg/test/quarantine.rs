@@ -219,7 +219,7 @@ async fn writes_under_macrods_names_land_under_the_daemons(pool: PgPool) {
     .fetch_all(&pool)
     .await
     .unwrap();
-    let restarts: Vec<crate::domain::lifecycle::Effect> = queued
+    let restarts: Vec<hosted_runtimes_core::lifecycle::Effect> = queued
         .into_iter()
         .filter(|effect| {
             effect["effect"] == "restart_daemon" || effect["effect"] == "restart_macrod"
@@ -228,6 +228,6 @@ async fn writes_under_macrods_names_land_under_the_daemons(pool: PgPool) {
         .collect();
     assert!(matches!(
         restarts.as_slice(),
-        [crate::domain::lifecycle::Effect::RestartDaemon { .. }]
+        [hosted_runtimes_core::lifecycle::Effect::RestartDaemon { .. }]
     ));
 }

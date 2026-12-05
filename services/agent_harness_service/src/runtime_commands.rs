@@ -233,8 +233,8 @@ pub(crate) type SendAgent = Arc<
 /// The guest socket this replica holds for a computer, if any.
 pub(crate) type GuestConnectionOf = Arc<
     dyn Fn(
-            hosted_runtimes::domain::ids::ComputerId,
-        ) -> Option<hosted_runtimes::domain::guest::GuestConnectionId>
+            hosted_runtimes_core::ids::ComputerId,
+        ) -> Option<hosted_runtimes_core::guest::GuestConnectionId>
         + Send
         + Sync,
 >;

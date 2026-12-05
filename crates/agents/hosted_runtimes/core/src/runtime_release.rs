@@ -180,8 +180,8 @@ impl RuntimeRelease {
     }
 
     /// Its bundle, downloaded from `url`.
-    pub fn bundle(&self, url: String) -> crate::domain::runtime_update::RuntimeBundle {
-        crate::domain::runtime_update::RuntimeBundle {
+    pub fn bundle(&self, url: String) -> crate::runtime_update::RuntimeBundle {
+        crate::runtime_update::RuntimeBundle {
             version: self.source_sha.clone(),
             digest: self.digest.clone(),
             url,

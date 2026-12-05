@@ -1,6 +1,6 @@
 # hosted_runtimes
 
-Macro computers: hosted VMs (macrod, or an agent's `guest` daemon); no billing.
+Macro computers: hosted VMs (macrod, or an agent's `guest` daemon); unbilled.
 `lifecycle::transition` is pure; `ComputerRepo::apply` locks the row and
 stores state, outbox effects and timers in one transaction. Read [Macro
 computers](../../../docs/architecture/macro-computers.md) first, and the [rollout

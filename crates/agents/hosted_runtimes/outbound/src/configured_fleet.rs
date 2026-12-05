@@ -85,7 +85,7 @@ impl Fleet for ConfiguredFleet {
     async fn restart_daemon(
         &self,
         computer_id: ComputerId,
-        role: crate::domain::enrollment::ComputerRole,
+        role: hosted_runtimes_core::enrollment::ComputerRole,
     ) -> Result<(), Self::Err> {
         each_backend!(self, fleet => Ok(fleet.restart_daemon(computer_id, role).await?))
     }

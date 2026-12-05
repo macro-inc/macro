@@ -464,7 +464,7 @@ pub trait Fleet: Send + Sync + 'static {
     fn restart_daemon(
         &self,
         computer_id: ComputerId,
-        role: crate::domain::enrollment::ComputerRole,
+        role: crate::enrollment::ComputerRole,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
     /// Delete the instance, then its data disk. Missing ones are not an error.
     fn destroy(

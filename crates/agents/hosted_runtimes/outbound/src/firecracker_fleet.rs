@@ -545,7 +545,7 @@ impl Fleet for FirecrackerFleet {
     async fn restart_daemon(
         &self,
         computer_id: ComputerId,
-        role: crate::domain::enrollment::ComputerRole,
+        role: hosted_runtimes_core::enrollment::ComputerRole,
     ) -> Result<(), FirecrackerFleetError> {
         let process = self
             .exec_as_root(computer_id, &super::daemon_restart(role))

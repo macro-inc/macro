@@ -1544,9 +1544,9 @@ pub async fn run() -> anyhow::Result<()> {
     let (live_sessions, mut live_session_reports) = tokio::sync::mpsc::unbounded_channel();
     // The commands agent computers' guest daemons are sent, and the outcomes
     // they answer, whichever replica holds their socket.
-    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_store = hosted_runtimes_outbound::pg::PgGuests::new(pool.clone());
     let guest_commands = Arc::new(
-        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+        hosted_runtimes_core::guest::command::GuestCommandService::new(
             guest_store.clone(),
             computers::guest::RedisGuestCommandBus::new(redis.clone()),
         ),
@@ -1571,7 +1571,7 @@ pub async fn run() -> anyhow::Result<()> {
             redis.clone(),
         ),
         Arc::clone(&notifications),
-        Arc::clone(&guest_commands) as hosted_runtimes::domain::guest::command::SharedGuestCommands,
+        Arc::clone(&guest_commands) as hosted_runtimes_core::guest::command::SharedGuestCommands,
     )
     .await?;
     // Agent teammates' computers, woken for messages, mentions and mail.

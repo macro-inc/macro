@@ -894,7 +894,7 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
 pub(crate) async fn deliver_agent<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
     commands: &GuestCommandService<CommandStore, Bus>,
     computer_id: ComputerId,
-    enrollment: &hosted_runtimes::domain::agent::AgentEnrollment,
+    enrollment: &hosted_runtimes_core::agent::AgentEnrollment,
 ) -> bool {
     let envelope = Envelope {
         id: uuid::Uuid::now_v7(),

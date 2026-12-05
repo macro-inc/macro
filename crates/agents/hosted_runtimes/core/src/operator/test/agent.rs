@@ -87,7 +87,7 @@ async fn macrod_on_an_agent_computer_changes_nothing() {
         let computer = computers.get_mut(&id).unwrap();
         computer.harness_id = Some(HARNESS);
         computer.state.awaiting_agent = true;
-        computer.state.phase = crate::domain::lifecycle::Phase::Booting;
+        computer.state.phase = crate::lifecycle::Phase::Booting;
     }
 
     operator.macrod_connected(HARNESS).await.unwrap();

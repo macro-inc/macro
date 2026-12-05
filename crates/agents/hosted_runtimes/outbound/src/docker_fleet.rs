@@ -349,7 +349,7 @@ impl Fleet for DockerFleet {
     async fn restart_daemon(
         &self,
         computer_id: ComputerId,
-        role: crate::domain::enrollment::ComputerRole,
+        role: hosted_runtimes_core::enrollment::ComputerRole,
     ) -> Result<(), DockerFleetError> {
         let mut args = vec!["exec".to_owned(), container_name(computer_id)];
         args.extend(super::daemon_restart(role).map(str::to_owned));

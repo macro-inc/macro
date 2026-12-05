@@ -170,7 +170,7 @@ pub(crate) async fn desired_runtime(config: &Config, pool: &PgPool) -> guest::De
         let catalog = Arc::clone(&catalog);
         let channels = Arc::clone(&channels);
         Box::pin(async move {
-            hosted_runtimes::domain::runtime_admin::desired_bundle(&*channels, &*catalog)
+            hosted_runtimes_core::runtime_admin::desired_bundle(&*channels, &*catalog)
                 .await
                 .map_err(|error| rootcause::Report::new(error).into_dynamic())
         })
@@ -328,7 +328,7 @@ pub(crate) async fn operator(
     pool: &PgPool,
     harnesses: HostedHarnesses,
     notifications: Arc<SetupNotifications>,
-    guest_commands: hosted_runtimes::domain::guest::command::SharedGuestCommands,
+    guest_commands: hosted_runtimes_core::guest::command::SharedGuestCommands,
 ) -> anyhow::Result<Option<Arc<Operator>>> {
     let Some(fleet_config) = fleet_config else {
         tracing::warn!("no computer fleet attached; computer routes are unavailable");

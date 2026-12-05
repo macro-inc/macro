@@ -304,7 +304,7 @@ where
 }
 
 /// The desired release's bundle, downloadable for
-/// [`BUNDLE_URL_LIFETIME`](crate::domain::release_rollout::BUNDLE_URL_LIFETIME):
+/// [`BUNDLE_URL_LIFETIME`](crate::release_rollout::BUNDLE_URL_LIFETIME):
 /// what a computer's guest installs (`runtime.install`) when it has no
 /// runtime, before its agent first starts. `None` before a desired runtime
 /// is set.
@@ -322,7 +322,7 @@ where
     let url = catalog
         .bundle_url(
             &release,
-            crate::domain::release_rollout::BUNDLE_URL_LIFETIME,
+            crate::release_rollout::BUNDLE_URL_LIFETIME,
         )
         .await
         .map_err(RuntimeAdminError::Catalog)?;

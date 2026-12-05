@@ -367,8 +367,8 @@ where
                     return Ok(None);
                 }
                 let role = match self.repo.agent_of(computer_id).await.map_err(internal)? {
-                    Some(_) => crate::domain::enrollment::ComputerRole::Agent,
-                    None => crate::domain::enrollment::ComputerRole::Person,
+                    Some(_) => crate::enrollment::ComputerRole::Agent,
+                    None => crate::enrollment::ComputerRole::Person,
                 };
                 fleet_completion(
                     fleet()?.restart_daemon(computer_id, role).await,

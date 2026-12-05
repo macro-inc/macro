@@ -176,7 +176,7 @@ impl Fleet for SimHost {
     async fn restart_daemon(
         &self,
         _computer_id: ComputerId,
-        _role: crate::domain::enrollment::ComputerRole,
+        _role: hosted_runtimes_core::enrollment::ComputerRole,
     ) -> Result<(), SimError> {
         Err(SimError)
     }

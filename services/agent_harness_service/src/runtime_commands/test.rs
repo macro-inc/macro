@@ -317,7 +317,7 @@ impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
 type Sent = Arc<
     std::sync::Mutex<
         Vec<(
-            hosted_runtimes::domain::ids::ComputerId,
+            hosted_runtimes_core::ids::ComputerId,
             teammate_guest_protocol::command::AgentCommand,
         )>,
     >,
@@ -419,7 +419,7 @@ async fn the_agent_is_handed_the_setup_trace_its_hand_off_carried() {
             traceparents
                 .lock()
                 .unwrap()
-                .push(hosted_runtimes::domain::telemetry::traceparent());
+                .push(hosted_runtimes_core::telemetry::traceparent());
             Box::pin(async { true })
         })
     };
