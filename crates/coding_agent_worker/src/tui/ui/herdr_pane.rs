@@ -7,6 +7,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
 use super::theme::{self, ACCENT, DIM, ERR, OK, SPINNER, THEME, WARN};
+use agent_client_protocol::schema::v1::PermissionOptionKind;
+
 use crate::herdr::wire::AgentState;
 use crate::tui::herdr_pane::{Entry, PaneView, PendingPermission};
 
@@ -239,10 +241,10 @@ fn render_permission(frame: &mut Frame, pending: &PendingPermission, area: Rect)
         .border_style(Style::new().fg(ERR));
     let mut lines = vec![Line::from(Span::styled(title, Style::new().bold()))];
     for option in &pending.options {
-        let color = if option.kind.starts_with("allow") {
-            OK
-        } else {
-            ERR
+        let color = match option.kind {
+            PermissionOptionKind::AllowOnce | PermissionOptionKind::AllowAlways => OK,
+            PermissionOptionKind::RejectOnce | PermissionOptionKind::RejectAlways => ERR,
+            _ => DIM,
         };
         lines.push(Line::from(vec![
             Span::raw("  · "),
