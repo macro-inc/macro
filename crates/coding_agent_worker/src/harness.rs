@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::acp_line::Line;
 use crate::computer::Computer;
 use crate::config::Harness;
 use crate::outbound::acp_probe::{ProbeError, ProbeSubprocess, probe_subprocess};
@@ -48,8 +49,8 @@ pub enum BridgeError {
     Harness(String),
 }
 
-/// Observes every line crossing the harness's stdio.
-pub type LineTap = Arc<dyn Fn(&str, LineDirection) + Send + Sync>;
+/// Observes every ACP message crossing the harness's stdio.
+pub(crate) type LineTap = Arc<dyn Fn(&Line) + Send + Sync>;
 
 /// A request to stop relaying and hand the running agent back, answered
 /// once the agent is detached (or with `None` when there is none).
@@ -108,9 +109,10 @@ pub async fn bridge(
     // Observe protocol traffic without logging credentials in session-start env.
     let debug = Arc::new(move |line: &str, direction: LineDirection| {
         tracing::trace!(?direction, bytes = line.len() as i64, "acp line");
-        line_turns.observe(line, direction);
+        let line = Line::read(line, direction);
+        line_turns.observe(&line);
         if let Some(tap) = &tap {
-            tap(line, direction);
+            tap(&line);
         }
     });
 
@@ -414,21 +416,21 @@ fn forward_to_service(
 ) -> Result<(), ()> {
     match serde_json::from_str::<RawJsonRpcMessage>(line) {
         Ok(mut frame) => {
-            if let Ok(mut message) = serde_json::to_value(&frame) {
-                self_knowledge.inbound(&message);
-                if let Some(denial) = crate::codex_policy::explain_denial(&mut message) {
-                    // Only the typed modes: Codex's own text names a local path.
-                    tracing::warn!(
-                        requested = denial.requested.policy_name(),
-                        restriction = ?denial.restriction,
-                        "Codex's sandbox policy refused the session's mode"
-                    );
-                    match serde_json::from_value(message) {
-                        Ok(explained) => frame = explained,
-                        // Forward Codex's error as it came, as before.
-                        Err(error) => {
-                            tracing::warn!(error = %error, "could not rewrite a sandbox refusal");
-                        }
+            self_knowledge.inbound(&frame);
+            if let Ok(mut message) = serde_json::to_value(&frame)
+                && let Some(denial) = crate::codex_policy::explain_denial(&mut message)
+            {
+                // Only the typed modes: Codex's own text names a local path.
+                tracing::warn!(
+                    requested = denial.requested.policy_name(),
+                    restriction = ?denial.restriction,
+                    "Codex's sandbox policy refused the session's mode"
+                );
+                match serde_json::from_value(message) {
+                    Ok(explained) => frame = explained,
+                    // Forward Codex's error as it came, as before.
+                    Err(error) => {
+                        tracing::warn!(error = %error, "could not rewrite a sandbox refusal");
                     }
                 }
             }
@@ -453,18 +455,19 @@ fn encode(frame: &RawJsonRpcMessage) -> Option<String> {
 /// on a Macro computer give each Claude Code session its account or gateway.
 fn teach(
     self_knowledge: &mut SelfKnowledge,
-    message: RawJsonRpcMessage,
+    mut message: RawJsonRpcMessage,
     computer: Option<&Arc<Computer>>,
 ) -> Result<RawJsonRpcMessage, BridgeError> {
+    self_knowledge.outbound(&mut message);
+    let Some(computer) = computer else {
+        return Ok(message);
+    };
     let Ok(mut value) = serde_json::to_value(&message) else {
         return Ok(message);
     };
-    self_knowledge.outbound(&mut value);
-    if let Some(computer) = computer {
-        computer
-            .prepare_session(&mut value)
-            .map_err(|error| BridgeError::Harness(format!("{error}")))?;
-    }
+    computer
+        .prepare_session(&mut value)
+        .map_err(|error| BridgeError::Harness(format!("{error}")))?;
     serde_json::from_value(value).map_err(|error| BridgeError::Harness(error.to_string()))
 }
 

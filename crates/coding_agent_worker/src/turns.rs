@@ -6,7 +6,9 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use agent_client_protocol::LineDirection;
+use agent_client_protocol::schema::v1::RequestId;
+
+use crate::acp_line::{FromAgent, Line, ToAgent};
 
 #[cfg(test)]
 mod test;
@@ -14,51 +16,25 @@ mod test;
 /// The ids of prompt requests sent to the ACP agent and not yet answered.
 #[derive(Clone, Default)]
 pub struct ActiveTurns {
-    prompt_ids: Arc<Mutex<HashSet<String>>>,
-}
-
-/// The JSON-RPC fields that say whether a line starts or ends a turn.
-#[derive(serde::Deserialize)]
-struct RpcLine {
-    id: Option<serde_json::Value>,
-    method: Option<String>,
+    prompt_ids: Arc<Mutex<HashSet<RequestId>>>,
 }
 
 impl ActiveTurns {
     /// Record a line crossing the agent's stdio: a prompt request starts a
     /// turn, the response with the same id ends it.
-    pub fn observe(&self, line: &str, direction: LineDirection) {
+    pub(crate) fn observe(&self, line: &Line) {
         let mut prompt_ids = self
             .prompt_ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        match direction {
-            LineDirection::Stdin => {
-                if !line.contains("session/prompt") {
-                    return;
-                }
-                if let Ok(RpcLine {
-                    id: Some(id),
-                    method: Some(method),
-                }) = serde_json::from_str(line)
-                    && method == "session/prompt"
-                {
-                    prompt_ids.insert(id.to_string());
-                }
+        match line {
+            Line::ToAgent(ToAgent::Prompt { id, .. }) => {
+                prompt_ids.insert(id.clone());
             }
-            LineDirection::Stdout => {
-                if prompt_ids.is_empty() {
-                    return;
-                }
-                if let Ok(RpcLine {
-                    id: Some(id),
-                    method: None,
-                }) = serde_json::from_str(line)
-                {
-                    prompt_ids.remove(&id.to_string());
-                }
+            Line::FromAgent(FromAgent::Answer { id, .. }) => {
+                prompt_ids.remove(id);
             }
-            LineDirection::Stderr => {}
+            _ => {}
         }
     }
 
@@ -70,22 +46,29 @@ impl ActiveTurns {
             .clear();
     }
 
-    /// The prompt ids still running, to hand to the next process image.
+    /// The prompt ids still running, to hand to the next process image,
+    /// each as its JSON text (`7`, `"a"`).
     pub fn snapshot(&self) -> Vec<String> {
         self.prompt_ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
-            .cloned()
+            .map(|id| serde_json::to_string(id).expect("a request id is JSON"))
             .collect()
     }
 
-    /// Continue tracking turns an earlier process image saw start.
+    /// Continue tracking turns an earlier process image saw start. An id
+    /// that is not a JSON-RPC id cannot match any answer, so it is dropped.
     pub fn restore(&self, prompt_ids: impl IntoIterator<Item = String>) {
+        let ids = prompt_ids.into_iter().filter_map(|id| {
+            serde_json::from_str(&id)
+                .inspect_err(|_| tracing::warn!("dropping a handed-over turn id that is not JSON"))
+                .ok()
+        });
         self.prompt_ids
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .extend(prompt_ids);
+            .extend(ids);
     }
 
     /// Whether no turn is running.
