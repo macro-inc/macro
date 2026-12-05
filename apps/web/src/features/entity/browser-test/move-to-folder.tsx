@@ -2,6 +2,7 @@ import '@fontsource-variable/inter';
 import '@app/index.css';
 import { TagSetsProvider } from '@app/features/property/tags/tag-sets-context';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { ChannelDirectoryProvider } from '@core/context/channels';
@@ -38,8 +39,8 @@ const Q4_LAUNCH = '01a23e68-0000-7000-8000-00000000f003';
 const PROJECTS = '01a23e68-0000-7000-8000-00000000f001';
 
 const params = new URLSearchParams(location.search);
-document.documentElement.dataset.themeLight = String(params.has('light'));
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+applyTheme(params.has('light') ? 'Macro Light' : 'Macro Dark');
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: VIEWER,
   authenticated: true,
