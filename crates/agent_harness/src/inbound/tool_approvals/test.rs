@@ -7,6 +7,10 @@ fn refusals_answer_with_the_status_the_buttons_branch_on() {
     assert_eq!(status(ToolApprovalError::NotPending), StatusCode::CONFLICT);
     assert_eq!(status(ToolApprovalError::NotOwner), StatusCode::FORBIDDEN);
     assert_eq!(
+        status(ToolApprovalError::NeedsPerson),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
         status(ToolApprovalError::NobodyToRemember),
         StatusCode::UNPROCESSABLE_ENTITY
     );

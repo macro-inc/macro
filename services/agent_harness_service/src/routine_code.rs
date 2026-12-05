@@ -343,6 +343,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 dry_run: run.dry_run,
             }),
             egress: self.egress.egress(owner).await,
+            sdk_language: false,
         };
         let (progress, mut updates) = tokio::sync::mpsc::channel(512);
         let started = Instant::now();

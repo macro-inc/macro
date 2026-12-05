@@ -48,6 +48,7 @@ export {
   NewAgentPermissionsSection,
 } from './views/new-agent-permissions';
 export {
+  currentAppPath,
   type OpenAgentPermissionsOptions,
   useOpenAgentPermissions,
 } from './views/open-agent-permissions';

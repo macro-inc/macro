@@ -81,6 +81,11 @@ pub struct RunEnvironment {
     /// sees only the hosts it may reach.
     #[serde(skip)]
     pub egress: Egress,
+    /// The program is in Macro's SDK language (an agent permissions
+    /// program): it is type-checked with the language's `CodeContext` and
+    /// every SDK type name declared ambient. Host-only.
+    #[serde(skip)]
+    pub sdk_language: bool,
 }
 
 /// The handles an attended program's `main` receives besides the SDK, which
@@ -91,6 +96,11 @@ pub struct ContextShape {
     pub session: bool,
     /// `execution`: the run is one of the session's code executions.
     pub execution: bool,
+    /// The program is in Macro's SDK language: `main` may name only
+    /// `macro`, `session`, `execution` and `module`, and every SDK type the
+    /// kind table lists is declared ambient, since the language imports
+    /// nothing.
+    pub sdk_language: bool,
 }
 
 impl RunEnvironment {
@@ -100,6 +110,7 @@ impl RunEnvironment {
         ContextShape {
             session: self.session_id.is_some(),
             execution: self.session_id.is_some() && self.execution_id.is_some(),
+            sdk_language: self.sdk_language,
         }
     }
 }

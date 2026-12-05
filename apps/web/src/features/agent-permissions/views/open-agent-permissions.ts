@@ -19,6 +19,11 @@ export type OpenAgentPermissionsOptions = {
  * settings sheet on phones. Call the hook in a component body and the
  * returned `openAgentPermissions(agentId, { returnTo })` from handlers.
  */
+/** Where the person is now, for the settings page's way back. */
+export function currentAppPath(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
 export function useOpenAgentPermissions() {
   const settings = useSettingsState();
   return function openAgentPermissions(

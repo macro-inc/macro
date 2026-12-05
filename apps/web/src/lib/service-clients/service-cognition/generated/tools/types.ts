@@ -5033,6 +5033,53 @@ export type ModelMediaType = 'image';
  * The media type of a model image; only PNG.
  */
 export type ModelImageMediaType = 'image/png';
+/**
+ * What a policy entry applies to. JSON: `{ "kind" }`, `{ "entity", "kind" }`
+ * or `{ "method" }`, nothing else.
+ */
+export type Target =
+  | {
+      kind: Kind;
+    }
+  | {
+      /**
+       * The SDK entity, e.g. `tasks` or `crm`.
+       */
+      entity: string;
+      kind: Kind;
+    }
+  | {
+      method: MethodKey;
+    };
+/**
+ * What a method does, from its SDK tag: `@readonly`, `@write`, `@send` or
+ * `@destructive`.
+ */
+export type Kind = 'read' | 'write' | 'send' | 'delete';
+/**
+ * A method as called on its receiver: the namespace path for namespace
+ * calls (`tasks.create`), the class name for object calls (`Task.rename`).
+ */
+export type MethodKey = string;
+/**
+ * What happens when an agent calls a method. Ordered by strictness:
+ * `Allow < Ask < Deny`.
+ */
+export type PermissionState = 'allow' | 'ask' | 'deny';
+/**
+ * The id of a policy, shared by every agent that uses it.
+ */
+export type PolicyId = string;
+/**
+ * Where a resolved state came from, most specific first.
+ */
+export type Level =
+  | 'session'
+  | 'method'
+  | 'entity_kind'
+  | 'kind'
+  | 'default'
+  | 'unknown';
 export type ContentType =
   | 'channel'
   | 'channel-message'
@@ -17556,6 +17603,147 @@ export interface SymbolReference {
    * Its TypeDoc reference; symbols it names in backticks can be read too.
    */
   reference: string;
+}
+/**
+ * Change what you may do in Macro. Call it when the person asks you to change your permissions, or after a program was blocked or declined and the person wants it allowed. A setting stricter than now (allow, then ask, then deny) applies at once. A looser one is only a proposal: the person sees it on a card and it takes effect only if they press Apply, so tell them and stop until they do. Never try blocked or declined work another way.
+ */
+export interface ChangePermissions {
+  /**
+   * 1 to 50 settings, each { target, state }. target is { kind } (read, write, send or delete), { entity, kind } for one SDK entity's methods of that kind, or { method } for one method key as called, e.g. Task.rename. state is allow, ask or deny.
+   */
+  set: PermissionChange[];
+  /**
+   * One plain sentence for the person on why, shown on the card.
+   */
+  reason: string;
+}
+/**
+ * One requested setting.
+ */
+export interface PermissionChange {
+  target: Target;
+  state: PermissionState;
+}
+/**
+ * `ChangePermissions`' result.
+ */
+export interface PermissionsChanged {
+  /**
+   * The agent.
+   */
+  agentId: string;
+  policyId: PolicyId;
+  /**
+   * The session the current states are for.
+   */
+  sessionId: string;
+  /**
+   * Why, as the agent told the person.
+   */
+  reason: string;
+  /**
+   * Stricter settings, already in effect.
+   */
+  applied: AppliedChange[];
+  /**
+   * Looser settings, in effect only once the person applies them.
+   */
+  proposed: ProposedChange[];
+  /**
+   * What the agent reads.
+   */
+  message: string;
+}
+/**
+ * A setting applied at once.
+ */
+export interface AppliedChange {
+  target: Target;
+  from: PermissionState;
+  to: PermissionState;
+}
+/**
+ * A looser setting, waiting for the person to apply it.
+ */
+export interface ProposedChange {
+  target: Target;
+  current: PermissionState;
+  proposed: PermissionState;
+  /**
+   * How many methods the target covers.
+   */
+  methodCount: number;
+}
+/**
+ * Show the person, as a card in the chat, what you may do in Macro: each permission's state (allow runs, ask waits for the person's approval, deny never runs) and where it is set. Call it when the person asks what you can do, or after a program was blocked or declined, so they can see why and change it. Read only: it changes nothing. To change a permission, use ChangePermissions. Never try blocked or declined work another way.
+ */
+export interface ShowPermissions {
+  /**
+   * Optional; omit to show each kind and every setting on your policy. Each is { kind } (read, write, send or delete), { entity, kind } for one SDK entity's methods of that kind, or { method } for one method key as called, e.g. Task.rename. At most 50.
+   */
+  targets?: Target[] | null;
+  /**
+   * Optional; one plain sentence for the person on why you are showing these.
+   */
+  reason?: string | null;
+}
+/**
+ * `ShowPermissions`' result: the agent's current permissions as a card.
+ */
+export interface PermissionsShown {
+  /**
+   * The agent.
+   */
+  agentId: string;
+  policyId: PolicyId;
+  /**
+   * The session the states are for.
+   */
+  sessionId: string;
+  /**
+   * Why the agent showed them, as it told the person.
+   */
+  reason?: string | null;
+  /**
+   * One row per target.
+   */
+  rows: PermissionRow[];
+  /**
+   * What the agent reads.
+   */
+  message: string;
+}
+/**
+ * One target's current permission.
+ */
+export interface PermissionRow {
+  target: Target;
+  state: PermissionState;
+  level: Level;
+  /**
+   * The methods it covers, for entity × kind and method targets; a kind
+   * covers too many to list.
+   */
+  methods?: MethodInfo[] | null;
+}
+/**
+ * One SDK method as the catalog describes it.
+ */
+export interface MethodInfo {
+  method: MethodKey;
+  /**
+   * Its SDK entity, e.g. `tasks`.
+   */
+  entity: string;
+  /**
+   * The entity's display name, e.g. `Tasks`.
+   */
+  entityLabel: string;
+  kind: Kind;
+  /**
+   * One line on what it does.
+   */
+  summary: string;
 }
 /**
  * Retrieve a chat thread's message history by its ID. Returns the conversation title and messages with their roles, content, and attachment references.

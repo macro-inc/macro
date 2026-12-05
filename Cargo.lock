@@ -339,6 +339,7 @@ dependencies = [
 name = "agent_code_mode"
 version = "0.1.0"
 dependencies = [
+ "agent_language",
  "agent_runtime_protocol",
  "agent_session",
  "ai_toolset",
@@ -365,6 +366,7 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "model-error-response",
+ "model_owner",
  "nom 8.0.0",
  "nutype",
  "rootcause",
@@ -382,6 +384,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "trigger_context",
  "urlencoding",
  "utoipa",
  "uuid",
@@ -670,6 +673,8 @@ dependencies = [
  "agent_git",
  "agent_harness",
  "agent_inmem",
+ "agent_language",
+ "agent_permissions",
  "agent_preview",
  "agent_runtime_protocol",
  "agent_session",
@@ -820,6 +825,7 @@ dependencies = [
  "routine_program",
  "scheduled_action",
  "schemars 1.2.1",
+ "sdk_catalog",
  "search_service_client",
  "secretsmanager_client",
  "serde",
@@ -5045,6 +5051,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "rustix 1.1.6",
+ "sdk_catalog",
  "secret_masking",
  "serde",
  "serde_json",

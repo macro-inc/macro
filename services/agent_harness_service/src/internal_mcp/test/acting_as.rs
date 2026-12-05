@@ -15,6 +15,17 @@ struct RecordingCodeMode {
 }
 
 #[async_trait]
+impl agent_code_mode::domain::CodeModeKinds for RecordingCodeMode {
+    async fn code_mode_kind(
+        &self,
+        _: agent_session::domain::model::AgentSessionId,
+        _: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> agent_code_mode::domain::CodeModeKind {
+        agent_code_mode::domain::CodeModeKind::TypeScript
+    }
+}
+
+#[async_trait]
 impl SessionCodeMode for RecordingCodeMode {
     async fn execute(
         &self,
@@ -68,6 +79,7 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
             reviews: Arc::new(OnceLock::new()),
             gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
+            permissions: None,
         },
     );
 

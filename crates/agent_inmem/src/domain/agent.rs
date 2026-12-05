@@ -189,6 +189,10 @@ pub struct AgentState {
     /// Whether the host enables manual development commands such as `/ask`.
     /// When disabled, their text is passed to the model as an ordinary prompt.
     pub enable_dev_commands: bool,
+    /// Each conversation turn's code-mode kind, read once when the turn
+    /// starts; `None` for sessions agent permissions don't apply to
+    /// (routine runs, unseen sessions), whose turns are TypeScript.
+    pub code_mode_kinds: Option<Arc<dyn agent_code_mode::domain::CodeModeKinds>>,
 }
 
 impl AgentState {
@@ -841,6 +845,7 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         agent.turn.code_executions = tracing::field::Empty,
                         agent.turn.code_failures = tracing::field::Empty,
                         agent.turn.compaction_wait_ms = tracing::field::Empty,
+                        agent.turn.code_mode_kind = tracing::field::Empty,
                     );
                     genai_telemetry::propagation::set_parent(&span, request.meta.as_ref());
                     // A prompt may ask that its turn record no content on traces.
@@ -1167,6 +1172,15 @@ async fn run_turn(
         .filter(|name| *name != model.as_str())
         .map(str::to_owned);
     let on_macro_key = funding.agent_key().is_none();
+    let code_mode_kind = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Ok(StopReason::Cancelled),
+        kind = turn_code_mode_kind(state) => kind,
+    };
+    span.record(
+        "agent.turn.code_mode_kind",
+        tracing::field::debug(code_mode_kind),
+    );
     let awaiting = Arc::new(AwaitingUser::default());
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
     let mut parts = state.engine.run_turn(TurnRequest {
@@ -1190,6 +1204,7 @@ async fn run_turn(
             .map(|requester| requester as SharedUserInputRequester),
         reviewer: requester.map(|requester| requester as Arc<dyn UserToolReviewer>),
         funding,
+        code_mode_kind,
     });
 
     let mut accumulator = StreamAccumulator::new();
@@ -1779,4 +1794,14 @@ pub(crate) fn close_dangling_tool_calls(
         });
     }
     dangling
+}
+
+/// The code-mode kind of the conversation turn the session is starting:
+/// TypeScript for a session agent permissions don't apply to, or one no
+/// person owns.
+async fn turn_code_mode_kind(state: &AgentState) -> agent_code_mode::domain::CodeModeKind {
+    match (&state.code_mode_kinds, &state.owner) {
+        (Some(kinds), Owner::User(owner)) => kinds.code_mode_kind(state.session_id, owner).await,
+        _ => agent_code_mode::domain::CodeModeKind::TypeScript,
+    }
 }

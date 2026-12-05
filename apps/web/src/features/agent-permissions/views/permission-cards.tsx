@@ -26,7 +26,10 @@ import {
   useApplyPolicyEntriesMutation,
 } from '../queries/policy';
 import { useAgentPermissionsFlag } from '../use-agent-permissions-flag';
-import { useOpenAgentPermissions } from './open-agent-permissions';
+import {
+  currentAppPath,
+  useOpenAgentPermissions,
+} from './open-agent-permissions';
 
 /** Opens the agent's settings, or nothing while the flag is off. */
 function useEditPermissions(agentId: () => string | undefined) {
@@ -35,7 +38,7 @@ function useEditPermissions(agentId: () => string | undefined) {
   return () => {
     const id = agentId();
     if (!flag() || !id) return undefined;
-    return () => open(id);
+    return () => open(id, { returnTo: currentAppPath() });
   };
 }
 

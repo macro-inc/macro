@@ -36,6 +36,9 @@ socket.
   Spans record sizes and outcomes, never MCP arguments or results.
 - An event-stream `GET` answered 2xx without `text/event-stream` is returned
   as 405, or MCP clients reconnect in a loop.
+- `macro-sdk` holds (agent permissions programs): only the owner approves or
+  denies, from a person's own session (`NeedsPerson`); approve-for-good
+  leaves no standing approval, since the gate writes the session allow.
 
 ## Checks
 

@@ -21,6 +21,18 @@ export const readCodeDocsHandler = createToolRenderer({
   render: () => null,
 });
 
+// The permission tools' cards live in agent sessions (ToolCallPart renders
+// them from block-agent's PermissionToolParts); other hosts show nothing.
+export const showPermissionsHandler = createToolRenderer({
+  name: 'ShowPermissions',
+  render: () => null,
+});
+
+export const changePermissionsHandler = createToolRenderer({
+  name: 'ChangePermissions',
+  render: () => null,
+});
+
 /**
  * Nothing names what a code run does, so it says only how far it got. A
  * failed or stopped call has no receipt but has still ended; a program that

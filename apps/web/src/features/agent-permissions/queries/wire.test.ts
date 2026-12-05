@@ -97,6 +97,20 @@ describe('parseExecutionPermission', () => {
     ).toEqual({ status: 'allowed', asked: [SEND], scope: 'session' });
   });
 
+  it('leaves out denied methods the SDK does not know, as the gate sends them', () => {
+    const unknown = { method: 'Ghost.haunt', state: 'deny', level: 'unknown' };
+    const denied = { ...SEND, state: 'deny', level: 'kind' };
+    expect(
+      parseExecutionPermission({
+        status: 'blocked',
+        methods: [unknown, denied],
+      })
+    ).toEqual({ status: 'blocked', methods: [denied] });
+    expect(
+      parseExecutionPermission({ status: 'blocked', methods: [unknown] })
+    ).toBeUndefined();
+  });
+
   it('is undefined when absent or unknown', () => {
     expect(parseExecutionPermission(undefined)).toBeUndefined();
     expect(parseExecutionPermission({ status: 'later' })).toBeUndefined();
