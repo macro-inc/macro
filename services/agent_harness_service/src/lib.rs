@@ -489,12 +489,15 @@ pub async fn run() -> anyhow::Result<()> {
     let reply_writer = Arc::new(email_reply_writer_core::ReplyWriterService::new(
         email_reply_writer_outbound::AgentReplyModel::new(recorder.clone()),
         email_reply_writer_core::ModelCatalog {
-            free: chat::domain::models::FREE_MODEL,
-            offered: chat::domain::models::model_access::CHAT_MODELS,
-            current: chat::domain::models::model_access::current_model,
+            free: ai_chat_core::models::FREE_MODEL,
+            offered: ai_chat_core::models::model_access::CHAT_MODELS,
+            current: ai_chat_core::models::model_access::current_model,
         },
         Arc::new(scheduling::EntitlementPlans(
-            ai_billing::composition::pg_entitlement_source(pool.clone()),
+            ai_billing_outbound::composition::pg_entitlement_source(
+                pool.clone(),
+                teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+            ),
         )),
         admission.clone(),
     ));

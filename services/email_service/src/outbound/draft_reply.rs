@@ -4,8 +4,9 @@ use crate::config::Environment;
 use email_core::draft_reply::{
     DraftReplyRollout, ReplyRequest, ReplyWriteError, ReplyWriter, WrittenReply,
 };
-use feature_flags::{FeatureFlags, outbound::posthog::PostHogFeatureFlags};
-use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use feature_flags_core::FeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use macro_authorization_inbound::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, StatusCode, Url, header::HeaderValue};
 use std::time::Duration;
