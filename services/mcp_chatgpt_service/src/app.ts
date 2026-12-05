@@ -50,6 +50,10 @@ const SERVER_INFO = { name: 'macro', title: 'Macro', version: '1.0.0' };
  */
 const CAPABILITIES = { tools: {} };
 const CAPABILITIES_WITH_EVENTS = { ...CAPABILITIES, events: {} };
+/** Most of a request body read to see whether it is an `initialize`. */
+const INITIALIZE_PEEK_BYTES = 64 * 1024;
+/** How long `initialize` waits for the public MCP server's `events/list`. */
+const EVENTS_PROBE_TIMEOUT_MS = 5_000;
 
 /** The tool that turns person tokens back into names and emails. */
 export const PEOPLE_TOOL = 'people_read';
@@ -430,7 +434,8 @@ export function createHandler(config: Config) {
     method: EventsMethod,
     params: Record<string, unknown> | undefined,
     token: string,
-    upstream: Upstream
+    upstream: Upstream,
+    signal?: AbortSignal
   ): Promise<Record<string, unknown>> {
     return Telemetry.span('mcp_chatgpt.events', async (span) => {
       span.setAttr('mcp.method', method);
@@ -480,6 +485,7 @@ export function createHandler(config: Config) {
       span.injectTraceHeaders(headers);
       const response = await fetch(eventsUrl, {
         method: 'POST',
+        signal,
         headers,
         body: JSON.stringify({
           jsonrpc: '2.0',
@@ -557,15 +563,35 @@ export function createHandler(config: Config) {
 
   /**
    * Whether `request` is an `initialize`, the one answer that carries the
-   * capabilities. A body that isn't one JSON-RPC request is left to the
-   * transport.
+   * capabilities. Reads at most `INITIALIZE_PEEK_BYTES` of a copy; a body
+   * that is larger or isn't one JSON-RPC request is left to the transport,
+   * which bounds and checks it.
    */
   async function isInitialize(request: Request): Promise<boolean> {
     if (request.method !== 'POST') return false;
-    const body: unknown = await request
-      .clone()
-      .json()
-      .catch(() => undefined);
+    const reader = request.clone().body?.getReader();
+    if (!reader) return false;
+    const decoder = new TextDecoder();
+    let text = '';
+    let size = 0;
+    let body: unknown;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > INITIALIZE_PEEK_BYTES) {
+          // Not awaited: a tee branch's cancel settles only once the
+          // transport is done with the other branch too.
+          reader.cancel().catch(() => undefined);
+          return false;
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      body = JSON.parse(text + decoder.decode());
+    } catch {
+      return false;
+    }
     return (
       typeof body === 'object' &&
       body !== null &&
@@ -576,15 +602,21 @@ export function createHandler(config: Config) {
   /**
    * Whether MCP Events is on for the bearer's user: the public MCP server
    * answers ChatGPT's `events/list` only then, so anything else (a refusal,
-   * an outage) leaves the capability out. A refused bearer still marks
-   * `upstream`.
+   * an outage, no answer within `EVENTS_PROBE_TIMEOUT_MS`) leaves the
+   * capability out. A refused bearer still marks `upstream`.
    */
   async function eventsOffered(
     token: string,
     upstream: Upstream
   ): Promise<boolean> {
     try {
-      await forwardEvents('events/list', undefined, token, upstream);
+      await forwardEvents(
+        'events/list',
+        undefined,
+        token,
+        upstream,
+        AbortSignal.timeout(EVENTS_PROBE_TIMEOUT_MS)
+      );
       return true;
     } catch {
       return false;

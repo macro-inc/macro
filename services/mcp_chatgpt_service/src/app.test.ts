@@ -511,6 +511,58 @@ describe('MCP Events', () => {
     }
   );
 
+  test('initialize leaves the events capability out when the public MCP server does not answer in time', async () => {
+    // The probe's deadline, already passed.
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation(() => AbortSignal.abort());
+    vi.stubGlobal(
+      'fetch',
+      (_input: Request | string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal?.aborted) reject(signal.reason);
+          signal?.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const handle = createHandler(parseConfig(BINDINGS));
+
+    const response = await handle(rpc('initialize', INITIALIZE, 'user-token'));
+
+    expect(timeout).toHaveBeenCalledWith(5_000);
+    expect((await response.json()).result.capabilities).toEqual({
+      tools: {},
+    });
+    timeout.mockRestore();
+  });
+
+  test('an initialize too large to peek at makes no probe and offers tools only', async () => {
+    const forwarded = stubPublicMcp(() =>
+      Response.json({
+        jsonrpc: '2.0',
+        id: 1,
+        result: { ...LISTED, ...PROFILE_META },
+      })
+    );
+    const handle = createHandler(parseConfig(BINDINGS));
+
+    const response = await handle(
+      rpc(
+        'initialize',
+        {
+          ...INITIALIZE,
+          clientInfo: { name: 'x'.repeat(70 * 1024), version: '1.0.0' },
+        },
+        'user-token'
+      )
+    );
+
+    expect(forwarded).toHaveLength(0);
+    expect((await response.json()).result.capabilities).toEqual({
+      tools: {},
+    });
+  });
+
   test('initialize with a bearer the public MCP server refuses asks to sign in again', async () => {
     stubPublicMcp(() => new Response('', { status: 401 }));
     const handle = createHandler(parseConfig(BINDINGS));
