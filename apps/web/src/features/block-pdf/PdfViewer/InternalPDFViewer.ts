@@ -32,6 +32,13 @@ import { FindController } from './FindController';
 import { LinkService } from './LinkService';
 import { MdOpenInNewIcon } from './MdOpenInNew';
 import {
+  canvasPixelBudget,
+  PAGE_NOT_DRAWN,
+  type PdfRenderBudget,
+  pagesToRelease,
+  platformCapReached,
+} from './render-budget';
+import {
   accumulateTouchTicks,
   getTouches,
   setTouches,
@@ -134,7 +141,10 @@ export class InternalPDFViewer {
 
   private _pageViewsMarkedForOverlay = new Set<PDFPageView>();
 
-  constructor(popupViewer?: InternalPDFViewer) {
+  #renderBudget: PdfRenderBudget;
+
+  constructor(popupViewer?: InternalPDFViewer, renderBudget?: PdfRenderBudget) {
+    this.#renderBudget = renderBudget ?? {};
     this._interceptLinks = popupViewer != null;
     this._popupViewer = popupViewer;
     const container = document.createElement('div');
@@ -694,6 +704,7 @@ export class InternalPDFViewer {
   }
 
   protected _handlePagesInit() {
+    this.#capOutputScale();
     // immediate free of old containers
     if (this._pageOverlayContainersByPage.length !== 0) {
       for (const el of this._pageOverlayContainersByPage) {
@@ -784,7 +795,66 @@ export class InternalPDFViewer {
     }
   }
 
+  /**
+   * Caps each new page's canvas density, before pdf.js draws it. pdf.js reads
+   * `maxCanvasPixels` when it draws a page and when a zoom decides between
+   * drawing again and stretching the canvas, so the cap follows the zoom.
+   * Only the platform's cap marks a page restricted (see `platformCapReached`).
+   */
+  #capOutputScale() {
+    const { maxOutputScale } = this.#renderBudget;
+    if (maxOutputScale == null || window.devicePixelRatio <= maxOutputScale)
+      return;
+    for (const pageView of this._viewer._pages ?? []) {
+      const platformMaxPixels = Number(pageView.maxCanvasPixels) || 0;
+      Object.defineProperty(pageView, 'maxCanvasPixels', {
+        configurable: true,
+        get: () =>
+          canvasPixelBudget(
+            pageView.viewport,
+            maxOutputScale,
+            platformMaxPixels
+          ),
+      });
+      let restricted = false;
+      Object.defineProperty(pageView, 'hasRestrictedScaling', {
+        configurable: true,
+        get: () => restricted,
+        set: (value: boolean) => {
+          restricted =
+            value &&
+            platformCapReached(
+              pageView.viewport,
+              maxOutputScale,
+              platformMaxPixels
+            );
+        },
+      });
+    }
+  }
+
+  /**
+   * Releases drawn pages beyond the budget, farthest from the screen first,
+   * as pdf.js's own buffer does when it fills.
+   */
+  #releaseDistantPages(visible: Set<number>) {
+    const { maxRenderedPages } = this.#renderBudget;
+    const pages = this._viewer._pages;
+    if (maxRenderedPages == null || !pages) return;
+    const drawn = pages
+      .filter(
+        (pageView) =>
+          pageView.renderingState !== PAGE_NOT_DRAWN ||
+          pageView.canvas != null ||
+          pageView.zoomLayer != null
+      )
+      .map((pageView) => pageView.id);
+    for (const pageNumber of pagesToRelease(drawn, visible, maxRenderedPages))
+      pages[pageNumber - 1]?.destroy();
+  }
+
   protected _handleViewAreaChanged(event: IUpdateViewArea) {
+    this.#releaseDistantPages(event.visiblePages.ids);
     if (
       this._callout == null ||
       !event.visiblePages.ids.has(this._callout.pageNumber)

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   clearDocumentLifecycle,
   recordDocumentNavigation,
+  recordDocumentPdfOpen,
   startDocumentLifecycle,
 } from './document-lifecycle';
 import { frontendInstanceId } from './frontend-instance';
@@ -168,6 +169,24 @@ it('recovers navigation counts without saving route or result content', () => {
     previous_document_pane_count: 1,
     previous_document_history_entry_count: 2,
     previous_document_saved_entry_state_count: 1,
+  });
+});
+
+it('reports the size of the last PDF the replaced document opened', () => {
+  const first = startDocumentLifecycle();
+  recordDocumentPdfOpen({ bytes: 4_300_000, pages: 164 });
+  vi.setSystemTime(102_000);
+  recordDocumentPdfOpen({ bytes: undefined, pages: 3 });
+  const saved = JSON.parse(sessionStorage.getItem(key)!);
+  first.dispose();
+  sessionStorage.setItem(
+    key,
+    JSON.stringify({ ...saved, frontendInstanceId: previousId })
+  );
+  expect(startDocumentLifecycle().attributes).toMatchObject({
+    previous_document_last_pdf_opened_at_ms: 102_000,
+    previous_document_last_pdf_bytes: undefined,
+    previous_document_last_pdf_pages: 3,
   });
 });
 

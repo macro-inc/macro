@@ -1,6 +1,9 @@
+import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createContext, type ParentComponent, useContext } from 'solid-js';
 import { usePdfViewer } from '../context/pdf-viewer-context';
 import { PDFViewer } from '../PdfViewer';
+import { pdfRenderBudget } from '../PdfViewer/render-budget';
 
 type PageViewportWithScale = {
   width: number;
@@ -25,8 +28,12 @@ const PAGE_VIEWPORT_DEFAULT: PageViewportWithScale = {
   pageWidth: 0,
 };
 
+/** The device is read once, when the viewer is made: a rotation keeps its budget. */
 export const initializePdfViewer = (popupViewer?: PDFViewer) => {
-  return new PDFViewer(popupViewer);
+  return new PDFViewer(
+    popupViewer,
+    pdfRenderBudget({ touch: isTouchDevice(), phone: isMobile() })
+  );
 };
 
 export const useGetRootViewer = () => {
