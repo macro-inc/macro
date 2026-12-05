@@ -6,8 +6,8 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use crate::command::{
-    AgentCommand, AgentOutcome, Capability, Environment, GuestCommand, GuestOutcome, HomeCommand,
-    HomeOutcome, RuntimeCommand, RuntimeOutcome,
+    AgentCommand, AgentOutcome, AgentRefusal, Capability, Environment, GuestCommand, GuestOutcome,
+    HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
 };
 use crate::frame::{
     Build, Envelope, GuestEvent, GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
@@ -61,6 +61,7 @@ fn outcomes() -> Vec<GuestOutcome> {
     let mut outcomes = vec![
         GuestOutcome::Agent(AgentOutcome::Delivered {}),
         GuestOutcome::Agent(AgentOutcome::Removed {}),
+        GuestOutcome::Agent(AgentOutcome::Failed {}),
         GuestOutcome::Runtime(RuntimeOutcome::Selected { version: None }),
         GuestOutcome::Runtime(RuntimeOutcome::Busy {}),
         GuestOutcome::Home(HomeOutcome::Rebuilt {}),
@@ -68,6 +69,9 @@ fn outcomes() -> Vec<GuestOutcome> {
         GuestOutcome::Home(HomeOutcome::NoConfiguration {}),
         GuestOutcome::Home(HomeOutcome::Busy {}),
     ];
+    outcomes.extend(
+        AgentRefusal::iter().map(|reason| GuestOutcome::Agent(AgentOutcome::Refused { reason })),
+    );
     outcomes.extend(GuestRuntimeOutcome::iter().map(|result| {
         GuestOutcome::Runtime(RuntimeOutcome::Finished {
             result,
@@ -191,4 +195,25 @@ fn only_installs_updates_and_rebuilds_are_long() {
             Capability::HomeRebuild
         ]
     );
+}
+
+#[test]
+fn an_environment_is_well_formed_only_with_variable_names_and_single_line_values() {
+    assert!(environment("MACRO_API_KEY").well_formed());
+    assert!(environment("A1_B").well_formed());
+    assert!(Environment::default().well_formed());
+    for name in [
+        "",
+        "lower",
+        "1DIGIT",
+        "_UNDERSCORE",
+        "WITH-DASH",
+        "WITH SPACE",
+    ] {
+        assert!(!environment(name).well_formed(), "{name:?}");
+    }
+    for value in ["two\nlines", "carriage\rreturn", "nul\0byte"] {
+        let environment = Environment(BTreeMap::from([("NAME".to_owned(), value.to_owned())]));
+        assert!(!environment.well_formed(), "{value:?}");
+    }
 }
