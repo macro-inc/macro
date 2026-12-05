@@ -1085,6 +1085,56 @@ async fn a_gateway_back_from_a_pause_exits_without_recording_a_heartbeat() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_lease_found_expired_never_holds_again() {
+    let lease = Lease::default();
+    assert!(lease.holds(), "an unregistered instance holds no sockets");
+    lease.renew(Renewal::now());
+    tokio::time::advance(GATEWAY_EVICT_SELF_AFTER - SECOND).await;
+    assert!(lease.holds());
+    tokio::time::advance(SECOND).await;
+    assert!(!lease.holds());
+
+    // A renewal that lands after the check, like a wall clock set back,
+    // makes the lapse read short again.
+    lease.renew(Renewal::now());
+    assert!(!lease.holds());
+    assert!(lease.expired() >= Some(GATEWAY_EVICT_SELF_AFTER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lease_a_socket_found_expired_ends_in_an_exit_whatever_the_clock_does_next() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    let held = hold_connection(&manager, "held");
+
+    // The wall clock jumps ahead: a socket closing now leaves its row to
+    // the lapse, and upgrades are refused.
+    manager.lease().renew(Renewal {
+        at: Instant::now(),
+        unix_millis: unix_millis() - millis(GATEWAY_EVICT_SELF_AFTER),
+    });
+    assert!(!manager.is_accepting());
+    // It steps back before the next round.
+    manager.lease().renew(Renewal::now());
+    assert!(!manager.is_accepting());
+
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break()
+    );
+    assert!(!manager.has_connection("held"));
+    assert!(held.await.unwrap_err().is_cancelled());
+    assert_eq!(
+        registry.heartbeats.lock().unwrap().len(),
+        1,
+        "only the registration's"
+    );
+    manager.lapsed().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_heartbeat_acknowledged_too_late_still_ends_in_an_exit() {
     let registry = FakeRegistry::default();
     let manager = ConnectionManager::new(UnusedRepo);

@@ -31,7 +31,10 @@ use futures::future::join_all;
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
     ops::ControlFlow,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 use tokio::time::{Instant, MissedTickBehavior};
@@ -377,15 +380,21 @@ impl Renewal {
     }
 }
 
-/// This instance's hold on the sockets it serves: it holds while its latest
-/// recorded heartbeat started less than [GATEWAY_EVICT_SELF_AFTER] ago.
-/// Shared by the heartbeat, which renews it, and the socket handlers, which
-/// take a socket only while it holds.
+/// This instance's hold on the sockets it serves: it holds until a check
+/// finds its latest recorded heartbeat started [GATEWAY_EVICT_SELF_AFTER]
+/// ago, and never again after that. Shared by the heartbeat, which renews it
+/// and exits once it has expired, and the socket handlers, which take a
+/// socket only while it holds.
 #[derive(Debug, Default)]
 pub struct Lease {
     /// The latest recorded heartbeat. `None` until the instance registers:
     /// a manager that never does holds no sockets of its own to judge.
     renewed: Mutex<Option<Renewal>>,
+    /// The lapse, in milliseconds, the first check to find it expired saw;
+    /// zero while it holds. Kept so a wall clock set back, or a renewal
+    /// racing the check, cannot make it hold again: whatever check saw it
+    /// first, the instance exits.
+    expired_ms: AtomicU64,
     /// Cancelled once the lease has lapsed, for the instance to exit.
     lapsed: CancellationToken,
 }
@@ -393,10 +402,25 @@ pub struct Lease {
 impl Lease {
     /// Whether this instance may take and keep sockets.
     pub fn holds(&self) -> bool {
-        !self.lapsed.is_cancelled()
-            && self
-                .lapse()
-                .is_none_or(|lapse| lapse < GATEWAY_EVICT_SELF_AFTER)
+        !self.lapsed.is_cancelled() && self.expired().is_none()
+    }
+
+    /// The lapse that expired the lease, if it has: from the first check
+    /// that found the latest recorded heartbeat started
+    /// [GATEWAY_EVICT_SELF_AFTER] ago or more.
+    fn expired(&self) -> Option<Duration> {
+        let expired = self.expired_ms.load(Ordering::SeqCst);
+        if expired != 0 {
+            return Some(Duration::from_millis(expired));
+        }
+        let lapse = self
+            .lapse()
+            .filter(|lapse| *lapse >= GATEWAY_EVICT_SELF_AFTER)?;
+        let first = self
+            .expired_ms
+            .compare_exchange(0, millis(lapse).max(1), Ordering::SeqCst, Ordering::SeqCst)
+            .map_or_else(Duration::from_millis, |_| lapse);
+        Some(first)
     }
 
     /// Resolves once the lease has lapsed and this instance has let its
@@ -520,7 +544,7 @@ pub(crate) async fn heartbeat_round(
     registration: &mut Registration,
     connections: &ConnectionManager,
 ) -> ControlFlow<()> {
-    if let Some(lapse) = overdue(connections.lease()) {
+    if let Some(lapse) = connections.lease().expired() {
         // Paused, or a round that overran: no heartbeat landed in time,
         // and one recorded now would not undo what peers may have judged.
         exit_lapsed(connections, lapse).await;
@@ -541,14 +565,6 @@ pub(crate) async fn heartbeat_round(
     };
     forget_long_dead(registry, &snapshot).await;
     ControlFlow::Continue(())
-}
-
-/// How long ago the latest recorded heartbeat started, once that is
-/// [GATEWAY_EVICT_SELF_AFTER] or more.
-fn overdue(lease: &Lease) -> Option<Duration> {
-    lease
-        .lapse()
-        .filter(|lapse| *lapse >= GATEWAY_EVICT_SELF_AFTER)
 }
 
 /// Records a heartbeat, later than the last one written. Fails with the
@@ -579,9 +595,8 @@ async fn renew(
             })
             .is_ok();
     span.record("recorded", recorded);
-    let lapse = lease.lapse().unwrap_or_default();
-    span.record("lapse_ms", millis(lapse));
-    if lapse >= GATEWAY_EVICT_SELF_AFTER {
+    span.record("lapse_ms", millis(lease.lapse().unwrap_or_default()));
+    if let Some(lapse) = lease.expired() {
         return Err(lapse);
     }
     if recorded {
