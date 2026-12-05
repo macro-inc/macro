@@ -2476,6 +2476,7 @@
 "me.agentVoices call promise(data) request read",
 "me.agentVoiceSample call promise(opaque) request read",
 "me.client hidden",
+"me.ownerTimeZone call promise(data) request read",
 "me.profilePicture call promise(object(CanvasRenderImage|ExternalProfilePicture|GeneratedImage|StaticImage)) request read",
 "me.setNextScheduledWake call promise(data) request write",
 "me.update call promise(data) request write",
