@@ -690,10 +690,12 @@ native Project (`initiative`) owns a 1:1 backing Drive folder (`"Project".initia
   deleting a project explicitly moves direct files and subfolders up to the
   project's parent folder and preserves its tasks.
 - **Per-item inheritance restriction**: Any item filed inside a folder or
-  project shows its parent-access inheritance banner in the Share modal. Owners
-  can click **Restrict access** (`setEntityAccessInheritance`) to exclude a
-  document or subfolder from inheriting parent grants (removing inherited
-  grants while preserving direct shares) or **Restore inherited access** later.
+  project shows a **Parent access** card in the Share modal: **Inheriting
+  access from [parent]** or **Custom access**. The item's owner can click
+  **Stop inheriting** (`setEntityAccessInheritance`) to exclude a document or
+  subfolder from inheriting parent grants (removing inherited grants while
+  preserving direct shares) or **Restore inheritance** later; others see that
+  only the owner can change it.
 - **Flag-off isolation**: With `enable-project-folders` off, backing folders
   are filtered out of Drive's sidebar, folder listings, and Move-to picker so
   legacy behavior is unchanged.

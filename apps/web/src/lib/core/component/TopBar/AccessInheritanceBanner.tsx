@@ -1,10 +1,10 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { EntityIcon } from '@core/component/EntityIcon';
 import { toast } from '@core/component/Toast/Toast';
 import { enableProjectFolders } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import LockSimpleIcon from '@icon/system/regular/lock-simple.svg';
+import TreeStructureIcon from '@icon/system/regular/tree-structure.svg';
 import {
   type AccessInheritanceState,
   accessInheritanceQueryKey,
@@ -19,82 +19,107 @@ import { Button, cn } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import type { ShareItemType } from './linkShare';
 
+/**
+ * Whether the Share modal shows the card: for a filed item, or for one with
+ * custom access whose parent is gone or hidden from the viewer.
+ */
+export function showsAccessInheritanceCard(
+  state: AccessInheritanceState | undefined
+): boolean {
+  if (!state) return false;
+  return Boolean(state.parentContainerId) || !state.inheritsParentAccess;
+}
+
 export type AccessInheritanceBannerViewProps = {
   state: AccessInheritanceState;
-  isOwner: boolean;
+  /** Whether to offer Stop inheriting / Restore inheritance. */
+  canChange: boolean;
   pending: boolean;
   onToggle: (nextInherit: boolean) => void;
   class?: string;
 };
 
-/** Pure view for the Share modal's parent-access inheritance banner. */
+/**
+ * The Share modal's parent-access card: what access applies now, and what
+ * stopping or restoring inheritance would change.
+ */
 export function AccessInheritanceBannerView(
   props: AccessInheritanceBannerViewProps
 ) {
   const inheriting = () => props.state.inheritsParentAccess;
-  const parentName = () => props.state.parentContainerName ?? undefined;
-  const heading = () => {
-    const parent = parentName();
-    if (inheriting()) {
-      return parent
-        ? t('drive.accessInheritingFrom', { parent })
-        : t('drive.accessInheritingGeneric');
-    }
-    return parent
-      ? t('drive.accessRestrictedFrom', { parent })
-      : t('drive.accessRestrictedGeneric');
+  const parent = () => props.state.parentContainerName ?? undefined;
+
+  const title = () => {
+    if (!inheriting()) return t('drive.accessCustomTitle');
+    const name = parent();
+    return name
+      ? t('drive.accessInheritingFrom', { parent: name })
+      : t('drive.accessInheritingGeneric');
   };
-  const description = () =>
-    inheriting()
-      ? t('drive.accessInheritingDescription')
-      : t('drive.accessRestrictedDescription');
+  const effect = () => {
+    const name = parent();
+    if (inheriting()) {
+      return name
+        ? t('drive.accessInheritingEffectFrom', { parent: name })
+        : t('drive.accessInheritingEffectGeneric');
+    }
+    return name
+      ? t('drive.accessCustomEffectFrom', { parent: name })
+      : t('drive.accessCustomEffect');
+  };
+  const consequence = () => {
+    if (!props.canChange) return t('drive.accessOwnerOnly');
+    const name = parent();
+    if (inheriting()) {
+      return name
+        ? t('drive.accessStopHintFrom', { parent: name })
+        : t('drive.accessStopHintGeneric');
+    }
+    return name
+      ? t('drive.accessRestoreHintFrom', { parent: name })
+      : t('drive.accessRestoreHintGeneric');
+  };
 
   return (
     <div
+      role="group"
+      aria-label={t('drive.accessInheritanceTitle')}
       data-access-inheritance-banner=""
       data-inheriting={inheriting() ? 'true' : 'false'}
-      class={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-sm',
-        inheriting()
-          ? 'border-edge-muted bg-inset/40 text-ink'
-          : 'border-warning/35 bg-warning/8 text-ink',
-        props.class
-      )}
+      class={cn('flex flex-col gap-3 text-sm text-ink', props.class)}
     >
-      <div class="flex min-w-0 flex-1 items-start gap-2.5">
-        <span class="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+      <div class="flex items-start gap-3" aria-live="polite">
+        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-muted">
           <Show
             when={inheriting()}
-            fallback={
-              <LockSimpleIcon class="size-4 text-warning" aria-hidden="true" />
-            }
+            fallback={<LockSimpleIcon class="size-4" aria-hidden="true" />}
           >
-            <EntityIcon
-              targetType={
-                props.state.parentInitiativeId ? 'initiative' : 'project'
-              }
-              size="sm"
-            />
+            <TreeStructureIcon class="size-4" aria-hidden="true" />
           </Show>
         </span>
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <span class="font-medium leading-snug">{heading()}</span>
-          <p class="text-xs leading-snug text-ink-muted">{description()}</p>
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span class="font-medium leading-snug">{title()}</span>
+          <p class="text-xs leading-snug text-ink-muted">{effect()}</p>
         </div>
       </div>
-      <Show when={props.isOwner}>
-        <Button
-          type="button"
-          variant="secondary"
-          size="xs"
-          disabled={props.pending}
-          onClick={() => props.onToggle(!inheriting())}
-        >
-          {inheriting()
-            ? t('drive.accessRestrictButton')
-            : t('drive.accessRestoreButton')}
-        </Button>
-      </Show>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-edge-muted pt-3">
+        <p class="min-w-0 flex-1 text-xs leading-snug text-ink-muted">
+          {consequence()}
+        </p>
+        <Show when={props.canChange}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            loading={props.pending}
+            onClick={() => props.onToggle(!inheriting())}
+          >
+            {inheriting()
+              ? t('drive.accessStopButton')
+              : t('drive.accessRestoreButton')}
+          </Button>
+        </Show>
+      </div>
     </div>
   );
 }
@@ -108,7 +133,8 @@ export function AccessInheritanceBanner(props: {
   itemType: ShareItemType;
   id: string;
   open: boolean;
-  isOwner: boolean;
+  /** Whether to offer the toggle; the Share modal offers it to the item's owner. */
+  canChange: boolean;
   onChanged?: () => void;
   class?: string;
 }) {
@@ -126,11 +152,6 @@ export function AccessInheritanceBanner(props: {
   );
 
   const state = () => query.data;
-  const shouldShow = () => {
-    const current = state();
-    if (!current) return false;
-    return Boolean(current.parentContainerId) || !current.inheritsParentAccess;
-  };
 
   const handleToggle = async (nextInherit: boolean) => {
     const ref = entityRef();
@@ -139,11 +160,10 @@ export function AccessInheritanceBanner(props: {
     try {
       const updated = await updateEntityAccessInheritance(ref, nextInherit);
       queryClient.setQueryData(accessInheritanceQueryKey(ref), updated);
-      toast.success(
-        nextInherit
-          ? t('drive.toastAccessRestored')
-          : t('drive.toastAccessRestricted')
-      );
+      // The card shows the new state. Restoring with no visible parent hides
+      // the card, so only then say it worked.
+      if (!showsAccessInheritanceCard(updated))
+        toast.success(t('drive.accessRestoredToast'));
       props.onChanged?.();
       fireAndForget(
         Promise.allSettled([
@@ -160,11 +180,15 @@ export function AccessInheritanceBanner(props: {
   };
 
   return (
-    <Show when={enabled() && shouldShow() ? state() : undefined}>
+    <Show
+      when={
+        enabled() && showsAccessInheritanceCard(state()) ? state() : undefined
+      }
+    >
       {(current) => (
         <AccessInheritanceBannerView
           state={current()}
-          isOwner={props.isOwner}
+          canChange={props.canChange}
           pending={pending()}
           onToggle={(next) =>
             fireAndForget(handleToggle(next), 'access-inheritance')

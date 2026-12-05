@@ -230,18 +230,28 @@ export default {
     'Create a document or subfolder, or drop files here to add them to this project.',
   projectFilesLoading: 'Loading project files…',
   accessInheritanceTitle: 'Parent access',
-  accessInheritingFrom: 'Inherits access from {{parent}}',
-  accessInheritingGeneric: 'Inherits access from parent folder',
-  accessInheritingDescription:
-    'People with access to the parent folder or project can also view this item.',
-  accessRestrictedFrom: 'Restricted — does not inherit from {{parent}}',
-  accessRestrictedGeneric: 'Restricted — parent access disabled',
-  accessRestrictedDescription:
-    'Only people and channels shared directly with this item have access.',
-  accessRestrictButton: 'Restrict access',
-  accessRestoreButton: 'Restore inherited access',
-  toastAccessRestricted: 'Access restricted to direct shares',
-  toastAccessRestored: 'Restored inherited parent access',
+  accessInheritingFrom: 'Inheriting access from {{parent}}',
+  accessInheritingGeneric: 'Inheriting access from its folder',
+  accessInheritingEffectFrom:
+    'Access to {{parent}} carries over here, on top of this item’s own sharing.',
+  accessInheritingEffectGeneric:
+    'Access to its folder carries over here, on top of this item’s own sharing.',
+  accessCustomTitle: 'Custom access',
+  accessCustomEffectFrom:
+    'Only this item’s own sharing applies. Access to {{parent}} doesn’t carry over.',
+  accessCustomEffect: 'Only this item’s own sharing applies.',
+  accessStopHintFrom:
+    'Stopping removes access that comes from {{parent}}. This item’s own sharing stays.',
+  accessStopHintGeneric:
+    'Stopping removes access that comes from its folder. This item’s own sharing stays.',
+  accessRestoreHintFrom:
+    'Restoring gives everyone with access to {{parent}} access here again.',
+  accessRestoreHintGeneric:
+    'Restoring lets access to any folder it’s in carry over here.',
+  accessOwnerOnly: 'Only the owner can change this.',
+  accessStopButton: 'Stop inheriting',
+  accessRestoreButton: 'Restore inheritance',
+  accessRestoredToast: 'Inheritance restored',
   toastAccessInheritanceFailed: 'Could not update access inheritance',
   moreActions: 'More actions',
   moreActionsFor: 'More actions for {{name}}',

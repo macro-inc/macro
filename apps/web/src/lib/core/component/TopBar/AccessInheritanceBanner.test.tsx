@@ -1,7 +1,10 @@
 import { shareItemTypeToAccessInheritanceRef } from '@queries/share/access-inheritance';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import { AccessInheritanceBannerView } from './AccessInheritanceBanner';
+import {
+  AccessInheritanceBannerView,
+  showsAccessInheritanceCard,
+} from './AccessInheritanceBanner';
 
 describe('shareItemTypeToAccessInheritanceRef', () => {
   it('maps supported container-filed item types to GraphQL entity refs', () => {
@@ -44,56 +47,48 @@ describe('shareItemTypeToAccessInheritanceRef', () => {
   });
 });
 
+const FILED_IN_PROJECT = {
+  parentContainerId: 'folder-1',
+  parentContainerName: 'Website Redesign',
+  parentInitiativeId: 'init-1',
+};
+
 describe('AccessInheritanceBannerView', () => {
-  it('shows parent inheritance and lets owners restrict access', () => {
+  it('lets the owner stop inheriting from the parent', () => {
     const onToggle = vi.fn();
-    const { getByText, getByRole } = render(() => (
+    const { getByRole } = render(() => (
       <AccessInheritanceBannerView
-        state={{
-          inheritsParentAccess: true,
-          parentContainerId: 'folder-1',
-          parentContainerName: 'Website Redesign',
-          parentInitiativeId: 'init-1',
-        }}
-        isOwner
+        state={{ inheritsParentAccess: true, ...FILED_IN_PROJECT }}
+        canChange
         pending={false}
         onToggle={onToggle}
       />
     ));
 
-    expect(getByText('Inherits access from Website Redesign')).toBeTruthy();
-    const button = getByRole('button', { name: 'Restrict access' });
-    fireEvent.click(button);
+    expect(getByRole('group', { name: 'Parent access' }).textContent).toContain(
+      FILED_IN_PROJECT.parentContainerName
+    );
+    fireEvent.click(getByRole('button', { name: 'Stop inheriting' }));
     expect(onToggle).toHaveBeenCalledWith(false);
   });
 
-  it('shows restricted state and lets owners restore inherited access', () => {
+  it('lets the owner restore inheritance on custom access', () => {
     const onToggle = vi.fn();
-    const { getByText, getByRole } = render(() => (
+    const { getByRole } = render(() => (
       <AccessInheritanceBannerView
-        state={{
-          inheritsParentAccess: false,
-          parentContainerId: 'folder-1',
-          parentContainerName: 'Website Redesign',
-          parentInitiativeId: 'init-1',
-        }}
-        isOwner
+        state={{ inheritsParentAccess: false, ...FILED_IN_PROJECT }}
+        canChange
         pending={false}
         onToggle={onToggle}
       />
     ));
 
-    expect(
-      getByText('Restricted — does not inherit from Website Redesign')
-    ).toBeTruthy();
-    const button = getByRole('button', { name: 'Restore inherited access' });
-    fireEvent.click(button);
+    fireEvent.click(getByRole('button', { name: 'Restore inheritance' }));
     expect(onToggle).toHaveBeenCalledWith(true);
   });
 
-  it('redacts unavailable parent names and hides the toggle for non-owners', () => {
-    const onToggle = vi.fn();
-    const { getByText, queryByRole } = render(() => (
+  it('shows the state without a toggle to people who cannot change it', () => {
+    const { getByRole, queryByRole } = render(() => (
       <AccessInheritanceBannerView
         state={{
           inheritsParentAccess: false,
@@ -101,13 +96,45 @@ describe('AccessInheritanceBannerView', () => {
           parentContainerName: null,
           parentInitiativeId: null,
         }}
-        isOwner={false}
+        canChange={false}
         pending={false}
-        onToggle={onToggle}
+        onToggle={vi.fn()}
       />
     ));
 
-    expect(getByText('Restricted — parent access disabled')).toBeTruthy();
+    expect(getByRole('group', { name: 'Parent access' })).toBeTruthy();
     expect(queryByRole('button')).toBeNull();
+  });
+});
+
+describe('showsAccessInheritanceCard', () => {
+  const UNFILED = {
+    parentContainerId: null,
+    parentContainerName: null,
+    parentInitiativeId: null,
+  };
+
+  it('shows the card for a filed item either way', () => {
+    expect(
+      showsAccessInheritanceCard({
+        inheritsParentAccess: true,
+        ...FILED_IN_PROJECT,
+      })
+    ).toBe(true);
+    expect(
+      showsAccessInheritanceCard({
+        inheritsParentAccess: false,
+        ...FILED_IN_PROJECT,
+      })
+    ).toBe(true);
+  });
+
+  it('hides it once an item with no visible parent inherits again', () => {
+    expect(
+      showsAccessInheritanceCard({ inheritsParentAccess: false, ...UNFILED })
+    ).toBe(true);
+    expect(
+      showsAccessInheritanceCard({ inheritsParentAccess: true, ...UNFILED })
+    ).toBe(false);
   });
 });
