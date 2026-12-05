@@ -62,8 +62,8 @@ window, then verify the group has aged out.
 1. Scope the incident by `host` and `env`. Compare
    `computer.firecracker.reachable` from the control plane with host readiness.
    A host that runs guests may still have a dead agent or collector. Ask the
-   fleet operator to set the host's `admitting` field false using the approved
-   host administration path; verify new purchases stop selecting it. Do not
+   fleet operator to turn the host's admitting off
+   (`teammates_admin hosts edit <host> --admitting false`); verify new purchases stop selecting it. Do not
    change backend identity or delete its registration.
 2. On the affected host, inspect service state and bounded logs:
 

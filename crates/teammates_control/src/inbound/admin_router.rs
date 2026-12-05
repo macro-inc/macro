@@ -13,9 +13,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use zeroize::Zeroizing;
 
-use crate::domain::{
-    Actor, AdminAudit, AdminCommand, AdminError, AdminOutcome, ControlPlane, RuntimeArea,
-};
+use crate::domain::{Actor, AdminCommand, AdminCommands, AdminError, AdminOutcome};
 use crate::wire::{GITHUB_RUN_HEADER, OPERATOR_KEY_HEADER};
 
 #[cfg(test)]
@@ -57,14 +55,15 @@ impl std::fmt::Debug for OperatorKey {
 }
 
 /// Router state.
-pub struct AdminRouterState<Audit, Runtime> {
-    /// The audit log and every area's handler.
-    pub control_plane: Arc<ControlPlane<Audit, Runtime>>,
+pub struct AdminRouterState<Plane> {
+    /// The control plane ([`crate::domain::ControlPlane`]): the audit log
+    /// and every area's handler.
+    pub control_plane: Arc<Plane>,
     /// The key callers must present.
     pub operator_key: OperatorKey,
 }
 
-impl<Audit, Runtime> Clone for AdminRouterState<Audit, Runtime> {
+impl<Plane> Clone for AdminRouterState<Plane> {
     fn clone(&self) -> Self {
         Self {
             control_plane: Arc::clone(&self.control_plane),
@@ -74,11 +73,9 @@ impl<Audit, Runtime> Clone for AdminRouterState<Audit, Runtime> {
 }
 
 /// `POST /internal/admin`.
-pub fn router<Audit: AdminAudit, Runtime: RuntimeArea>(
-    state: AdminRouterState<Audit, Runtime>,
-) -> Router {
+pub fn router<Plane: AdminCommands>(state: AdminRouterState<Plane>) -> Router {
     Router::new()
-        .route(ADMIN_PATH, post(run::<Audit, Runtime>))
+        .route(ADMIN_PATH, post(run::<Plane>))
         .with_state(state)
 }
 
@@ -122,8 +119,8 @@ fn actor(key: &OperatorKey, headers: &HeaderMap) -> Result<Actor, AdminError> {
         (status = 503, body = AdminError),
     )
 )]
-async fn run<Audit: AdminAudit, Runtime: RuntimeArea>(
-    State(state): State<AdminRouterState<Audit, Runtime>>,
+async fn run<Plane: AdminCommands>(
+    State(state): State<AdminRouterState<Plane>>,
     headers: HeaderMap,
     command: Result<Json<AdminCommand>, JsonRejection>,
 ) -> Result<Json<AdminOutcome>, AdminErrorResponse> {

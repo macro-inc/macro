@@ -27,31 +27,27 @@ channels, the release rollout and runtime updates.
 - An open move, image upgrade or runtime-update lease holds a computer against
   reconcile and the others. The operator leases effects only for hosts it
   drives; a rollout pass starts updates only on those hosts too.
-- `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`.
-  Purchases land only on `admitting` hosts. The agents worker runs only with
-  `COMPUTERS_AGENT_EFFECTS=true`.
-- Both fleets run the runtime updater as root (`exec_as_root`,
-  `docker exec -u 0`), and only it.
-- `Effect::DeliverAgent` first installs the desired runtime
-  (`desired_release` via `DesiredFirstRuntime`, `Fleet::install_first_runtime`, the updater's
-  `submit-install`; span `computer.agent.first_runtime`), so a new agent's
-  first wake runs it, and records it as `runtime_version`
-  (`record_first_runtime`) so the rollout leaves it alone. It never fails the
-  hand-off.
+- `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`; purchases
+  land on `admitting` hosts; agents worker needs `COMPUTERS_AGENT_EFFECTS=true`.
+- Both fleets run only the runtime updater as root (`exec_as_root`, `-u 0`).
+- `Effect::DeliverAgent` first installs the desired runtime (`desired_release`,
+  the updater's `submit-install`; span `computer.agent.first_runtime`) and
+  records it (`record_first_runtime`); it never fails the hand-off.
 - `runtime_version` is written only with the outcome that applied it
   (`finish_runtime_update`, same transaction, computer row first, or a new
   computer's first install, `record_first_runtime`, only while unset) and cleared
   by `record_image`, `rollback_failed` and `forget_runtime_version`. Every
   terminal update outcome stamps `finished_at`.
-- The desired runtime (`runtime_admin`) is the default channel's target.
-- Channel storage never checks catalog versions (`ChannelAdmin` does). Passes write
-  (`promote_candidate`/`halt`) only while unpaused and unchanged. `follow_newest`
-  picks the major's newest release (`followed` span); `max_unavailable` is stored only.
+- The desired runtime (`runtime_admin`) is the default channel's target;
+  `host_admin` lists, registers and edits hosts.
+- Only `runtime_publish` (feature `release-bucket`) writes releases, with CI's
+  key; never delete or edit a release or contract (newest = read keys).
+- Only `ChannelAdmin` checks catalog versions. Passes write only while unpaused
+  and unchanged; `follow_newest` picks the major's newest (`followed` span).
 - A pass holds the transaction advisory lock `release-rollout:<channel>`, and
   the update claim tries the same key; S3 calls never run under it.
-- A pause pages once: `mark_pause_notified` first; only the marking replica
-  logs. Halting evidence older than `resumed_at` is ignored.
-- A bundle runs only if `valid` against the deployment's
-  `TeammateRuntimeBucketUrl` origin, the one enrollment and the updater accept.
+- A pause pages once (`mark_pause_notified` first, marking replica logs);
+  halting evidence older than `resumed_at` is ignored.
+- A bundle runs only if `valid` against `TeammateRuntimeBucketUrl`'s origin.
 - Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`. Guest claims take the
   enrollment guard; `RevokeHarness` revokes `mgc_`.

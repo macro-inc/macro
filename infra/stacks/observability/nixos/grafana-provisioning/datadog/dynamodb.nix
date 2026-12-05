@@ -34,6 +34,8 @@ let
       metricName,
       critical,
       warning,
+      # Tables Datadog's query leaves out (`tablename NOT IN (…)`).
+      excluded ? [ ],
     }:
     let
       common = {
@@ -53,7 +55,13 @@ let
       # Each listed table with `count` indexes: its own series, and its
       # indexes' summed, both labelled with the table.
       withIndexes =
-        count: tables:
+        count: listed:
+        let
+          tables = builtins.filter (table: !builtins.elem table excluded) listed;
+          notExcluded =
+            lib.optionalString (excluded != [ ])
+              " WHERE ${lib.concatMapStringsSep " AND " (table: "TableName != '${table}'") excluded}";
+        in
         common
         // {
           part = "tables with ${if count == "1" then "an index" else "${count} indexes"}";
@@ -72,13 +80,17 @@ let
               id = "indexes";
               reducer = "sum";
               query = q.metricsInsights {
-                sql = ''SELECT SUM(${metricName}) FROM SCHEMA("AWS/DynamoDB", TableName, GlobalSecondaryIndexName) GROUP BY TableName'';
+                sql = ''SELECT SUM(${metricName}) FROM SCHEMA("AWS/DynamoDB", TableName, GlobalSecondaryIndexName)${notExcluded} GROUP BY TableName'';
               };
             }
           ];
           value = "($tables + $indexes) / ${toString (lib.toInt count + 1)} / 3600";
           translation = "${what} per second over the hour, per table listed in dynamodb.nix with ${
             if count == "1" then "an index" else "${count} indexes"
+          }${
+            lib.optionalString (
+              excluded != [ ]
+            ) " except ${lib.concatStringsSep " and " excluded}, which Datadog's query leaves out"
           }: Datadog averages a table's series with its indexes', so these read (table + indexes) / ${toString (lib.toInt count + 1)}. CloudWatch's minute sums over the hour / 3600 give Datadog's per-second units. A listed table that loses its index has no `indexes` series and drops out of both parts until the list is updated (an index reports every minute, zeros included, while it exists); one that gains another is still divided by ${toString (lib.toInt count + 1)}, above Datadog's value, until its count is updated.";
         };
     in
@@ -124,5 +136,11 @@ in
       metricName = "ConsumedReadCapacityUnits";
       critical = 60;
       warning = 40;
+      # On-demand tables: consumed reads have no provisioned limit to
+      # approach, and the gateway's ordinary traffic crossed 40/60 unthrottled.
+      excluded = [
+        "connection-gateway-table-prod-b7d67f7"
+        "connection-gateway-table-dev-f2b369a"
+      ];
     };
 }
