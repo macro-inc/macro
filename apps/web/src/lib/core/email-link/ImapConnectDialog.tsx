@@ -678,7 +678,7 @@ function ConnectForm(props: ImapConnectProps) {
                       as={Button}
                       type="button"
                       variant="ghost"
-                      class="group self-start"
+                      class="group -ml-2 self-start"
                     >
                       {t('imap.serverSettings')}
                       <CaretDownIcon class="size-3 group-data-expanded:rotate-180" />
