@@ -44,14 +44,13 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
-pub(crate) mod agent_redelivery;
 pub(crate) mod agent_wake;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
+pub(crate) mod guest;
 pub mod harnessd;
 mod in_use;
-pub(crate) mod moves;
 pub mod next_wake;
 mod presence;
 pub mod screen;
@@ -243,7 +242,8 @@ impl screen::tunnel::GuestExec for Operator {
                 tracing::Span::current().record("computer.guest.image", image.as_str());
             }
             let process = fleet.exec(computer, argv).await.map_err(|error| {
-                if error.is_missing() {
+                // Gone, or hibernated or paused since the caller looked.
+                if error.is_missing() || error.is_not_running() {
                     TunnelError::ComputerOff
                 } else {
                     TunnelError::Unreachable(error.to_string())
@@ -423,13 +423,6 @@ fn computer_reachable(url: macro_service_urls::Url) -> Option<macro_service_urls
     (!loopback).then_some(url)
 }
 
-/// Whether image upgrades run in `environment`: development only, until a
-/// production rollout is approved. Runtime updates and release rollouts run
-/// everywhere: release channel rows decide what rolls where.
-fn image_upgrades_allowed(environment: macro_env::Environment) -> bool {
-    matches!(environment, macro_env::Environment::Develop)
-}
-
 /// The operator's periodic passes.
 #[derive(Debug, Clone, Copy, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
@@ -485,27 +478,24 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
     release_rollout: Rollout,
     effect_signals: PgEffectSignals,
-    environment: macro_env::Environment,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
     let release_rollout = Arc::new(release_rollout);
-    let mut passes = vec![
+    let passes = [
         Pass::Effects,
         Pass::Timers,
         Pass::Reconcile,
         Pass::Overcommit,
         Pass::Moves,
+        Pass::ImageUpgrade,
         Pass::Goldens,
         Pass::RuntimeUpdate,
         Pass::ReleaseRollout,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
     ];
-    if image_upgrades_allowed(environment) {
-        passes.push(Pass::ImageUpgrade);
-    }
     for pass in passes {
         tracker.spawn(run_pass(
             pass,

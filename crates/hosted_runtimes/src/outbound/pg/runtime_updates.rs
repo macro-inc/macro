@@ -491,7 +491,7 @@ impl RuntimeUpdates for PgComputerRepo {
         // The first reported source version stays: a retry after a finished
         // swap reads the target as the current selection.
         let updated = match progress {
-            RuntimeUpdateProgress::Replacing(version) => sqlx::query!(
+            RuntimeUpdateProgress::Replacing { from: version } => sqlx::query!(
                 r#"
                 UPDATE agent_runtime_update SET from_version = COALESCE(from_version, $3)
                 WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
@@ -503,7 +503,7 @@ impl RuntimeUpdates for PgComputerRepo {
             .execute(&self.pool)
             .await?
             .rows_affected(),
-            RuntimeUpdateProgress::Fenced => sqlx::query!(
+            RuntimeUpdateProgress::Fenced {} => sqlx::query!(
                 r#"
                 UPDATE agent_runtime_update
                 SET fenced_at = $3, restarted_at = NULL, back_online_at = NULL
@@ -516,7 +516,7 @@ impl RuntimeUpdates for PgComputerRepo {
             .execute(&self.pool)
             .await?
             .rows_affected(),
-            RuntimeUpdateProgress::Restarted => sqlx::query!(
+            RuntimeUpdateProgress::Restarted {} => sqlx::query!(
                 r#"
                 UPDATE agent_runtime_update SET restarted_at = $3, back_online_at = NULL
                 WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
@@ -716,5 +716,27 @@ impl AttemptRow {
             deferred: self.deferred,
             superseded: self.superseded,
         })
+    }
+}
+
+impl crate::domain::computer_admin::ComputerRuntimeVersions for PgComputerRepo {
+    type Err = PgComputerError;
+
+    async fn runtime_version(
+        &self,
+        computer: ComputerId,
+    ) -> Result<Option<semver::Version>, PgComputerError> {
+        let stored = sqlx::query_scalar!(
+            "SELECT runtime_version FROM hosted_runtime WHERE id = $1",
+            computer.as_uuid(),
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        stored
+            .map(|text| {
+                parse_version(&text).map_err(|error| PgComputerError::Corrupt(error.to_string()))
+            })
+            .transpose()
     }
 }

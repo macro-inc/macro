@@ -3,7 +3,6 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired } from '@macro-inc/muppet/utilities/schedules';
 import { instant } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import { budgetNotice, budgetRefused } from '../../agent/budget.ts';
 import { longestWakeMs } from '../../agent/profile.ts';
 import type { Wakes } from '../../agent/wakes.ts';
 import type { Chat } from '../../capabilities/chat/macro.ts';
@@ -382,17 +381,5 @@ export const heartbeatHandlers = (
           },
           check.traceparent
         );
-      }
-    )
-    .on(
-      (sources) => sources.hooks.failed,
-      async (failure, context) => {
-        if (failure.kind !== 'wake') return;
-        // A wake the budget refused never ran: the owner is told the first
-        // time each day.
-        if (!budgetRefused(failure.error)) return;
-        const notice = budgetNotice(failure.error);
-        if (notice !== undefined)
-          await context.chat.dm(context.config.owner, notice);
       }
     );

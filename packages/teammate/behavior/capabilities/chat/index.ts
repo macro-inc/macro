@@ -4,6 +4,7 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { parseUserId } from '../../context/user-id.ts';
 import { type Viewed, viewed } from './attachment.ts';
 import type { ChatContext } from './context.ts';
 import type { Line, Picture, Posted } from './macro.ts';
@@ -252,9 +253,12 @@ export const dmPerson = async (
     readonly screenshots?: readonly Screenshot[];
   }
 ): Promise<Posted> => {
-  if (!userId.startsWith('macro|'))
-    throw new Error('userId: must start with "macro|"');
-  return dmOnce(context, userId, message(text), screenshots);
+  return dmOnce(
+    context,
+    parseUserId(userId, 'userId'),
+    message(text),
+    screenshots
+  );
 };
 
 /**

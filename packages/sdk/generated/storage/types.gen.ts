@@ -16214,6 +16214,75 @@ export type MessagePostedMetadata = {
 };
 
 /**
+ * A reaction added to a message. Re-adding a reaction the user already has
+ * changes nothing and publishes nothing.
+ */
+export type MessageReactionAddedMetadata = {
+    /**
+     * User or bot that reacted.
+     */
+    actor: ChannelSender;
+    /**
+     * When the reaction was published, just after it committed.
+     */
+    added_at: string;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was added to.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
+ * A reaction removed from a message by the user who added it.
+ */
+export type MessageReactionRemovedMetadata = {
+    /**
+     * User or bot whose reaction was removed.
+     */
+    actor: ChannelSender;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was removed from.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * When the removal was published, just after it committed.
+     */
+    removed_at: string;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
  * A discussion with its root and ordered replies, including root tombstones.
  */
 export type MessageThread = {
@@ -16330,7 +16399,7 @@ export type MessageTimelineQuery = {
 
 /**
  * Lifecycle events for the common message service, one per committed fact.
- * Reactions and typing never reach the topic.
+ * Typing never reaches the topic.
  */
 export type MessageTopicEvent = {
     event_type: 'message.posted';
@@ -16368,6 +16437,18 @@ export type MessageTopicEvent = {
      * Attachments were removed from a message.
      */
     metadata: MessageAttachmentRemovedMetadata;
+} | {
+    event_type: 'message.reaction_added';
+    /**
+     * A user or bot added a reaction to a message.
+     */
+    metadata: MessageReactionAddedMetadata;
+} | {
+    event_type: 'message.reaction_removed';
+    /**
+     * A user or bot removed their reaction from a message.
+     */
+    metadata: MessageReactionRemovedMetadata;
 };
 
 /**
@@ -17056,6 +17137,16 @@ export type OtherCompanyPerson = {
      * Contact name, when it has one.
      */
     name?: string | null;
+};
+
+/**
+ * The people outside the caller's team who can open an entity.
+ */
+export type OutsideTeamPeopleResponse = {
+    /**
+     * Their user ids, the people it is shared with by name first.
+     */
+    user_ids: Array<MacroUserIdStr>;
 };
 
 /**
@@ -21327,9 +21418,9 @@ export type SetCompanyHiddenRequest = {
      * soft-hides every contact under it (`crm_contacts.hidden = true`).
      * Contact rows and `crm_contact_sources` are preserved across the
      * cycle, so un-hide is a true reverse. Setting to `false`
-     * un-hides the company and soft-restores its contacts;
-     * `email_sync` is left untouched and the team must re-enable it
-     * explicitly.
+     * un-hides the company and soft-restores its contacts. Email sync resumes
+     * unless a company domain is team-blocked, and consent-aware history
+     * backfill is queued in the same transaction.
      */
     hidden: boolean;
 };
@@ -29562,6 +29653,33 @@ export type GetCallParticipantsResponses = {
 
 export type GetCallParticipantsResponse = GetCallParticipantsResponses[keyof GetCallParticipantsResponses];
 
+export type GetCallSharePermissionsData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/permissions';
+};
+
+export type GetCallSharePermissionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallSharePermissionsError = GetCallSharePermissionsErrors[keyof GetCallSharePermissionsErrors];
+
+export type GetCallSharePermissionsResponses = {
+    200: SharePermissionV2;
+};
+
+export type GetCallSharePermissionsResponse = GetCallSharePermissionsResponses[keyof GetCallSharePermissionsResponses];
+
 export type GetCallRecordingData = {
     body?: never;
     path: {
@@ -36463,6 +36581,43 @@ export type AccessRequestsSetDirectErrors = {
 export type AccessRequestsSetDirectResponses = {
     200: unknown;
 };
+
+export type GetOutsideTeamPeopleData = {
+    body?: never;
+    path: {
+        /**
+         * Entity type (document or initiative)
+         */
+        entity_type: string;
+        /**
+         * Entity ID
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/entity/{entity_type}/{entity_id}/outside_team_people';
+};
+
+export type GetOutsideTeamPeopleErrors = {
+    /**
+     * Not a document or project
+     */
+    400: unknown;
+    /**
+     * The caller cannot edit the entity
+     */
+    401: unknown;
+    /**
+     * Entity not found
+     */
+    404: unknown;
+};
+
+export type GetOutsideTeamPeopleResponses = {
+    200: OutsideTeamPeopleResponse;
+};
+
+export type GetOutsideTeamPeopleResponse = GetOutsideTeamPeopleResponses[keyof GetOutsideTeamPeopleResponses];
 
 export type GetEntityPermissionData = {
     body?: never;
