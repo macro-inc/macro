@@ -1,3 +1,4 @@
+import { propertiesKeys } from '@queries/properties/keys';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
@@ -12,6 +13,8 @@ export type CrmVisibilityChange = {
   kind: 'company' | 'contact';
   id: string;
   hidden: boolean;
+  /** A company restore can create a pipeline in this team. */
+  teamId?: string;
 };
 
 /** Recently viewed, search and paginated suggestions are separate from the normalized cache. */
@@ -147,6 +150,29 @@ export async function updateVisibilityDetails(
         : company;
     }
   );
+  if (change.kind === 'company' && !change.hidden) {
+    const keys: (readonly unknown[])[] = [
+      propertiesKeys.entity({ entityType: 'COMPANY', entityId: change.id })
+        .queryKey,
+    ];
+    if (change.teamId) keys.push(crmKeys.pipelines(change.teamId).queryKey);
+    // Restore may have copied previously private legacy values into a deal.
+    // Cancel pre-restore reads before making the visible panels read again.
+    await Promise.all(
+      keys.map((queryKey) => client.cancelQueries({ queryKey }))
+    );
+    if (!isCurrent()) return;
+    const results = await Promise.allSettled(
+      keys.map((queryKey) =>
+        client.invalidateQueries({ queryKey }, { throwOnError: true })
+      )
+    );
+    const errors = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    );
+    if (errors.length)
+      throw new AggregateError(errors, 'Deal properties refresh failed');
+  }
 }
 
 /** Preserve page/cursor structure while patching CRM records in legacy query snapshots. */

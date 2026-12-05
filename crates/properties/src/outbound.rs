@@ -1,3 +1,4 @@
+mod company_deal_copies;
 #[cfg(test)]
 mod conflicts_test;
 #[cfg(test)]

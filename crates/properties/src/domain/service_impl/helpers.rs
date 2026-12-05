@@ -1,6 +1,5 @@
 //! Helper functions for property service implementation.
 
-use models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use models_properties::service::property_definition::PropertyDefinition;
 use models_properties::service::property_value::PropertyValue;
 use models_properties::{DataType, EntityType, PropertyOwner};
@@ -51,9 +50,8 @@ pub fn is_team_deal_stage(
 
 /// Whether a definition is one companies held their own deal on: the system
 /// Stage, Owner or Revenue, or the team "Deal Stage" ([`is_team_deal_stage`]).
-/// Deals live on the companies' pipeline entries: these are neither listed,
-/// read nor written, and the values companies still hold stay unchanged until
-/// their copy into pipelines is verified, and are deleted only then.
+/// Used to freeze legacy writes. Read retirement is separate: it requires
+/// a matching copy ledger value on a company, not this name/type predicate.
 pub fn is_company_deal_definition(
     id: Uuid,
     owner: &PropertyOwner,
@@ -74,11 +72,6 @@ pub fn is_company_deal_property(definition: &PropertyDefinition) -> bool {
         definition.data_type,
         definition.is_multi_select,
     )
-}
-
-/// Drop the values of [`is_company_deal_definition`] definitions from a read.
-pub fn retain_non_deal_properties(properties: &mut Vec<EntityPropertyWithDefinition>) {
-    properties.retain(|property| !is_company_deal_property(&property.definition));
 }
 
 /// Refuse a value write of an [`is_company_deal_definition`] definition.

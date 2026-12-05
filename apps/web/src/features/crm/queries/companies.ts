@@ -503,8 +503,9 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     kind: 'company' as const,
                     id: companyId,
                     hidden,
+                    teamId: company.teamId,
                   };
-                  await Promise.all([
+                  const writes = await Promise.allSettled([
                     cacheWrite.commit({
                       companyId,
                       // Both ways the server sets every contact of the company,
@@ -519,7 +520,9 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     ),
                   ]);
                   if (!cacheWrite.isCurrent()) return;
-                  await Promise.all([
+                  const reads = await Promise.allSettled([
+                    !hidden &&
+                      cacheWrite.refreshCompanyDeals(companyId, refresh),
                     // A restore re-reads maintained lists too: restored
                     // records may be missing from the cache.
                     refreshActiveGraphqlSoupQueries({
@@ -552,6 +555,14 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                           (!hidden && !isCompanyContactsQuery(query.queryKey))),
                     }),
                   ]);
+                  const errors = [...writes, ...reads].flatMap((result) =>
+                    result.status === 'rejected' ? [result.reason] : []
+                  );
+                  if (errors.length)
+                    throw new AggregateError(
+                      errors,
+                      'Company visibility refresh failed'
+                    );
                 } catch (error) {
                   refresh.error('Company visibility refresh failed');
                   Telemetry.error(error);

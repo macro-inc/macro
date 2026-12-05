@@ -1,11 +1,15 @@
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
 import { stringifyDocument } from '@urql/core';
 import {
+  CrmRecordPipelineEntriesDocument,
   CrmVisibilityCacheWriteDocument,
   type CrmVisibilityCacheWriteSubscription,
+  EntityPropertiesDocument,
 } from './graphql/generated/graphql';
 import { getGraphqlSoupCacheHost, getGraphqlSoupClient } from './graphql-soup';
 
@@ -21,6 +25,43 @@ export function prepareCrmVisibilityWrite() {
     host === getGraphqlSoupCacheHost();
   return {
     isCurrent,
+    /** The record panels are separate readers from the active Soup list registry. */
+    async refreshCompanyDeals(companyId: string, trace?: TraceContext) {
+      if (!isCurrent()) return;
+      const input = buildGraphqlEntitySoupInput('COMPANY', companyId);
+      if (!input) return;
+      const context = {
+        requestPolicy: 'network-only' as const,
+        allowOfflineFallback: false,
+        externalCacheWriteTypes: ['GraphqlSoupCrmCompany'],
+        [TRACE_PARENT_CONTEXT_KEY]: trace,
+      };
+      const read = () =>
+        Promise.all([
+          client
+            .query(
+              EntityPropertiesDocument,
+              {
+                input: { entityType: 'CRM_COMPANY', entityId: companyId },
+              },
+              context
+            )
+            .toPromise(),
+          client
+            .query(CrmRecordPipelineEntriesDocument, { input }, context)
+            .toPromise(),
+        ]);
+      // urql can join a pre-write request even with network-only. Drain it,
+      // then send again after settlement, without tearing down mounted readers.
+      await read();
+      if (!isCurrent()) return;
+      const results = await read();
+      for (const result of results) {
+        if (result.error) throw result.error;
+        if (!result.data)
+          throw new Error('Restored company query returned no data');
+      }
+    },
     async commit(change: {
       companyId?: string;
       contactIds: string[];

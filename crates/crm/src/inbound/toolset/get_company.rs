@@ -115,7 +115,7 @@ pub struct GetCompanyResponse {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[schemars(
     title = "GetCompany",
-    description = "Fetch one of the team's CRM companies by id, with its domains, contacts and custom property values (with select options). Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries."
+    description = "Fetch one of the team's CRM companies by id, with its domains, contacts and property values (with select options). Uncopied legacy deal values are read-only and remain private on archived companies until restore. Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries."
 )]
 pub struct GetCompany {
     /// The CRM company id to fetch.
