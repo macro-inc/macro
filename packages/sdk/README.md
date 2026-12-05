@@ -1075,29 +1075,29 @@ const stop = await macro.events.listen({
   each drop); `onDrop` once per drop, however many reconnect attempts fail
   before it is back. Resync from history after a reopen, not at the drop: an
   event published between a resync and the reopen would reach neither.
-- `resume` asks the server (`resume=true` with `Last-Event-ID`) to replay the
-  events after the last one seen: `lastEventId` on the first connection (one
-  `onEventId` stored before a restart), then the last id the stream saw on
-  every reconnect. It works with or without the `public-event-stream` flag:
-  an event id replays by when it was minted, a flagged stream's cursor after
-  it. The server replays at most the last two minutes and doesn't say when a
-  gap was longer, so resync as well and drop repeats by id.
-- `onEventId` is told each event's SSE id once its handlers are done, whether
-  or not they succeeded, so an event that always fails is not replayed forever.
-  With the flag the id is a log cursor (`<ms>-<seq>`), which a server resumes
-  from only while the account has the flag; without it the stream opens live.
+- Every reconnect asks the server (`resume=true` with `Last-Event-ID`) to
+  replay the events after the last one the stream saw; `resume.lastEventId`
+  (one `onEventId` stored before a restart) does the same on the first
+  connection. The server replays the events it still holds from shortly
+  before that id was minted, at most the last two minutes, and doesn't say
+  when a gap was longer, so resync as well. The stream drops the repeats a
+  replay brings; after a restart, drop repeats by id yourself. Persisted
+  webhooks are the durable path.
+- `onEventId` is told each event's SSE id (its broker event id) once its
+  handlers are done, whether or not they succeeded, so an event that always
+  fails is not replayed forever.
 - A handler that throws goes to `onHandlerError` (logged otherwise) and the
   stream goes on. `onError` is told once if the listener stops on its own.
   Callbacks must not throw; one that does is ignored.
 - Streams open with an `: open` comment and hear `event: heartbeat` (data
-  `{}`, no id) about every 20 seconds while the service's event log is healthy;
-  the SDK skips both, and neither moves the cursor.
+  `{}`, no id) about every 20 seconds; the SDK skips both, and neither moves
+  the cursor.
 
 ### Subscribe (beta)
 
 `macro.events.subscribe()` is the primitive `on()`/`listen()` are built on: an
-async iterator of hydrated events, with a `cursor` you save to resume after a
-restart.
+async iterator of hydrated events, with a `cursor` (the last event's id) you
+save to resume after a restart.
 
 ```ts
 const stream = macro.events.subscribe({
@@ -1115,14 +1115,15 @@ for await (const event of stream) {
 
 - `event.event_type` narrows `event.metadata` and the hydrated handles. A
   family the SDK has no hydrator for still arrives, with its raw `metadata`.
-- The stream reconnects with backoff, resuming from its cursor
-  (`Last-Event-ID`), and never yields the same `event_id` twice within one
-  stream (after a restart from a saved cursor, dedupe by `event_id` yourself). When the
-  server reports the stream fell behind (`lagged`) it reconnects at once from
-  the cursor.
-- A cursor older than the replay window (about an hour) throws
-  `EventStreamResetError`: resync through the list APIs, then subscribe again
-  without a cursor.
+- The stream reconnects with backoff and resumes after its cursor
+  (`resume=true` with `Last-Event-ID`), and never yields the same `event_id`
+  twice within one stream (after a restart from a saved cursor, dedupe by
+  `event_id` yourself). When the server reports the stream fell behind
+  (`lagged`, with the last event it delivered) it reconnects at once from
+  there.
+- Replay covers at most the last two minutes, and a longer gap is not
+  reported: resync through the list APIs, or use persisted webhooks for
+  durable delivery.
 - The loop ends without an error when `signal` aborts, you `break`, you call
   `stream.close()`, or the server revokes the credential
   (`stream.closeReason === 'revoked'`; reconnect with a fresh credential).
@@ -1136,21 +1137,20 @@ for await (const event of stream) {
 - `macro.events.catalog()` lists the events your credential can receive, with
   their entity types, who receives them and their stage.
 
-`subscribe()` and `catalog()` are beta. Cursors and replay, family wildcards, the
-catalog and the `preview` families need the `public-event-stream` feature
-flag. Without it the stream is live only (unless `listen({ resume })` asks for a
-replay): no replay from the cursor, `'*'` matches every
-stable event but family wildcards match nothing,
-preview events are not delivered, and `catalog()` answers 404. A bot listens as
-the user it acts for.
+`subscribe()` and `catalog()` are beta. Family wildcards, the catalog and the
+`preview` families need the `public-event-stream` feature flag. Without it
+`'*'` matches every stable event but family wildcards match nothing, preview
+events are not delivered, and `catalog()` answers 404; resuming works either
+way. A bot listens as the user it acts for.
 
 ### Delivery guarantees
 
 - Order: events of one item arrive in order. There is no order across items
   or families.
-- Streams: at least once inside the replay window when you resume with your
-  cursor (or `listen({ resume })`); best effort beyond it, and without either.
-  Persisted webhooks: at least once.
+- Streams: at least once across a gap of up to two minutes when you resume
+  with your cursor (reconnects always do; `listen({ resume })` after a
+  restart); best effort beyond it, and without either. Persisted webhooks: at
+  least once.
 - Upstream, Macro publishes an event after the change commits, at most once:
   a committed change can have no event. If you need certainty, reconcile with
   the list APIs.
