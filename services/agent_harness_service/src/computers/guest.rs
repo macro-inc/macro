@@ -26,7 +26,11 @@
 //!   `GuestConnected`; `GuestDisconnected` once its computer's socket closes
 //!   unreplaced). A guest whose hello names no runtime installs the desired one
 //!   ([`ensure_runtime`]) before the agent's hand-off ([`deliver_agent`]),
-//!   which waits for it on the socket's lock.
+//!   which waits for it on the socket's lock. A guest whose hello says its
+//!   last Home Manager switch failed is sent `home.rebuild` once per image
+//!   on this replica ([`rebuild_home`]).
+//! - A hello's capabilities this build doesn't know are recorded on the
+//!   connect span and never sent a command.
 
 mod bus;
 #[cfg(test)]
@@ -34,7 +38,7 @@ mod test;
 
 pub(crate) use bus::{ForwardGuestCommand, RedisGuestCommandBus};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use agent_harness::inbound::runtime_gateway::{DialAdmission, DialBudget, whole_seconds_after};
@@ -61,9 +65,9 @@ use hosted_runtimes::domain::runtime_update::{
     BundleIdentity, RunningRuntime, RuntimeUpdateResult,
 };
 use teammate_guest_protocol::command::{
-    AgentOutcome, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
+    AgentOutcome, GuestCommand, GuestOutcome, HomeCommand, RuntimeCommand, RuntimeOutcome,
 };
-use teammate_guest_protocol::frame::{Envelope, GuestFrame, HarnessFrame, Hello};
+use teammate_guest_protocol::frame::{Envelope, GuestFrame, HarnessFrame, Hello, HomeStatus};
 use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -75,6 +79,10 @@ use tracing::Instrument as _;
 pub(crate) struct GuestSockets {
     replica: HarnessReplica,
     held: Mutex<HashMap<ComputerId, HeldSocket>>,
+    /// The computers (and the image each was on) this replica has sent
+    /// `home.rebuild` after a failed switch, so a broken configuration is
+    /// not rebuilt again on every wake.
+    home_rebuilds: Mutex<HashSet<(ComputerId, Option<String>)>>,
 }
 
 struct HeldSocket {
@@ -100,7 +108,17 @@ impl GuestSockets {
         Self {
             replica,
             held: Mutex::new(HashMap::new()),
+            home_rebuilds: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Whether `computer_id` on `image` is yet to be sent a rebuild: true
+    /// once.
+    fn first_home_rebuild(&self, computer_id: ComputerId, image: Option<String>) -> bool {
+        self.home_rebuilds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((computer_id, image))
     }
 
     /// Hold `guest` as its computer's socket, closing the one it replaces.
@@ -393,6 +411,8 @@ enum ConnectOutcome {
         build.version = tracing::field::Empty,
         build.commit = tracing::field::Empty,
         capability_count = tracing::field::Empty,
+        unknown_capability_count = tracing::field::Empty,
+        unknown_capabilities = tracing::field::Empty,
         outcome = tracing::field::Empty,
     )
 )]
@@ -499,7 +519,15 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
         span.record("protocol", hello.protocol);
         span.record("build.version", hello.build.version.as_str());
         span.record("build.commit", hello.build.commit.as_str());
-        span.record("capability_count", hello.capabilities.len());
+        span.record("capability_count", hello.capabilities.known.len());
+        if !hello.capabilities.unknown.is_empty() {
+            // A newer daemon's: never sent a command. Names are not secrets.
+            span.record("unknown_capability_count", hello.capabilities.unknown.len());
+            span.record(
+                "unknown_capabilities",
+                unknown_names(&hello.capabilities.unknown).as_str(),
+            );
+        }
         if let Err(reason) = admit_hello(&hello, &identity) {
             outcome(match reason {
                 GuestClose::Revoked => ConnectOutcome::GenerationMismatch,
@@ -513,6 +541,10 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
 
         let connection = GuestConnectionId::generate();
         let runtime = Arc::new(tokio::sync::Mutex::new(hello.runtime.is_some()));
+        let rebuild = hello.home == HomeStatus::SwitchFailed
+            && routes
+                .sockets
+                .first_home_rebuild(identity.computer_id, hello.image.clone());
         let control = routes.sockets.hold(
             LiveGuest {
                 connection,
@@ -556,6 +588,13 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
                     ensure_runtime(&commands, computer_id, &runtime, desired.as_ref()).await;
                 }
                 .in_current_span(),
+            );
+        }
+        if rebuild {
+            let commands = Arc::clone(&routes.commands);
+            let computer_id = identity.computer_id;
+            tokio::spawn(
+                async move { rebuild_home(&commands, computer_id).await }.in_current_span(),
             );
         }
         if let Some(presence) = &routes.presence {
@@ -827,6 +866,67 @@ async fn renew<Store: GuestStore>(guests: &GuestService<Store>, sockets: &GuestS
 /// How long a guest's first `runtime.install` may take: a download, an
 /// extraction and a check, inside the 15 minutes a runtime update gets.
 const RUNTIME_INSTALL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// How long `home.rebuild` may take: the image's rebuild unit's own
+/// timeout (30 minutes, mostly downloads), and a little more.
+const HOME_REBUILD_DEADLINE: std::time::Duration = std::time::Duration::from_secs(31 * 60);
+
+/// The most unknown capability names a connect span records.
+const MAX_UNKNOWN_NAMES: usize = 16;
+/// The longest unknown capability name a connect span records.
+const MAX_UNKNOWN_NAME_CHARS: usize = 64;
+
+/// A hello's unknown capability names for a span: a bounded, comma-separated
+/// list.
+fn unknown_names(unknown: &[String]) -> String {
+    unknown
+        .iter()
+        .take(MAX_UNKNOWN_NAMES)
+        .map(|name| {
+            name.chars()
+                .take(MAX_UNKNOWN_NAME_CHARS)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Switch the Home Manager configuration of `computer_id`'s teammate again
+/// (`home.rebuild`), after its hello said the last switch failed (the boot's
+/// rebuild after an image update, often for want of the network). The
+/// outcome is the span's; nothing waits for it.
+pub(crate) async fn rebuild_home<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    commands: &GuestCommandService<CommandStore, Bus>,
+    computer_id: ComputerId,
+) -> Option<GuestOutcome> {
+    let span = tracing::info_span!(
+        "teammates.guest.home_rebuild",
+        computer_id = %computer_id,
+        outcome = tracing::field::Empty,
+    );
+    async {
+        let envelope = Envelope {
+            id: uuid::Uuid::now_v7(),
+            traceparent: None,
+            deadline_ms: u64::try_from(HOME_REBUILD_DEADLINE.as_millis()).unwrap_or(u64::MAX),
+            command: GuestCommand::Home(HomeCommand::Rebuild {}),
+        };
+        let (progress, _) = mpsc::unbounded_channel();
+        match commands.send(computer_id, envelope, progress).await {
+            Ok(outcome) => {
+                tracing::Span::current().record("outcome", outcome_kind(&outcome));
+                Some(outcome)
+            }
+            Err(error) => {
+                tracing::Span::current().record("outcome", "not_sent");
+                tracing::warn!(%computer_id, error = ?error, "could not send a guest its Home Manager rebuild");
+                None
+            }
+        }
+    }
+    .instrument(span)
+    .await
+}
 
 /// How long `agent.deliver` may take: two small file writes.
 const AGENT_DELIVER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);

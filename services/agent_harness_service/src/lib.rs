@@ -1541,17 +1541,18 @@ pub async fn run() -> anyhow::Result<()> {
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
-    let guest_files = computers::screen::guest_files::GuestFiles::new(
-        computer_operator
-            .clone()
-            .map(|operator| computers::screen::guest_files::Guest { exec: operator }),
+    let guest_screen = computers::screen::guest_screen::GuestScreen::new(
+        computer_operator.as_ref().map(|_| {
+            Arc::clone(&guest_commands)
+                as hosted_runtimes::domain::guest::command::SharedGuestCommands
+        }),
         &computer_tasks,
         service_shutdown.clone(),
     );
     let screens: Arc<computers::screen::Screens> =
         Arc::new(computer_screen::domain::service::ScreenService::new(
             computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
-            guest_files,
+            guest_screen,
             computer_screen::outbound::lease_changes::PgLeaseChanges::listen(
                 pool.clone(),
                 &computer_tasks,
@@ -2669,7 +2670,7 @@ pub async fn run() -> anyhow::Result<()> {
                 vnc: Arc::new(computers::screen::media::VncMedia {
                     clipboard: Arc::new(
                         computers::screen::clipboard_secrets::GuestClipboardSecrets::new(
-                            Arc::clone(operator) as _,
+                            Arc::clone(&guest_commands) as _,
                         ),
                     ),
                 }),

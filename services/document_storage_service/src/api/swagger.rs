@@ -1242,6 +1242,7 @@ use email_policy::EmailPolicySchemas;
             channels::domain::models::GetOrCreateAction,
             messages::domain::models::SimpleMention,
             channels::domain::models::CreateChannelRequest,
+            channels::domain::models::CreateChannelType,
             channels::domain::models::CreateChannelResponse,
             channels::domain::models::GetOrCreateDmRequest,
             channels::domain::models::GetOrCreatePrivateRequest,
