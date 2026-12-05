@@ -64,6 +64,7 @@ in
       panels = [
         (l.prodAlert a.macrodb-load { })
         (l.prodAlert a.macrodb-cpu { })
+        (l.prodAlert a.macrodb-primary-cpu-saturated { })
         (l.prodAlert a.macrodb-read-latency { })
       ];
     }
