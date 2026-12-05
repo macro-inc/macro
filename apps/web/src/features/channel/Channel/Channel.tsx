@@ -68,6 +68,7 @@ import {
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
+import { findRow } from '@core/find/rendered-text-index';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { DateValue } from '@core/util/date';
@@ -808,6 +809,7 @@ export function Channel(props: ChannelProps) {
     focusMessageList: () => focusMessageList(),
     // Back to the window on screen, which the step had not left yet.
     cancelReveal: () => targetMessageController.reset(),
+    readsRenderedText: findInViewEnabled,
   });
   const find = () => (findInViewEnabled() ? liveFind : findBar);
   // Once opened, the bar stays mounted while closed, so opening it again
@@ -1281,6 +1283,9 @@ export function Channel(props: ChannelProps) {
                                                   ? 'relative min-h-[100cqh]'
                                                   : 'contents'
                                               }
+                                              // The thread's row, dividers
+                                              // and all, is its root's text.
+                                              {...findRow(item.id)}
                                             >
                                               <ChannelThread
                                                 repliesAsRoots={isPanelRoot()}

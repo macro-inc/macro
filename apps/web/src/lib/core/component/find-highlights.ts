@@ -79,7 +79,15 @@ const BLOCK_TAGS = new Set([
 
 type Segment = { node: Text; start: number };
 
-function rootText(root: Node): { text: string; segments: Segment[] } {
+/** Elements whose text is never shown, or belongs to another row. */
+export type SkipElement = (element: Element) => boolean;
+
+const NEVER_SHOWN = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT']);
+
+function rootText(
+  root: Node,
+  skip?: SkipElement
+): { text: string; segments: Segment[] } {
   let text = '';
   const segments: Segment[] = [];
   const walk = (node: Node) => {
@@ -88,6 +96,12 @@ function rootText(root: Node): { text: string; segments: Segment[] } {
         segments.push({ node: child, start: text.length });
         text += child.data;
       } else if (child instanceof Element) {
+        if (
+          NEVER_SHOWN.has(child.tagName) ||
+          child.hasAttribute('hidden') ||
+          skip?.(child)
+        )
+          continue;
         const block = BLOCK_TAGS.has(child.tagName);
         if (block) text += '\u0000';
         walk(child);
@@ -109,9 +123,22 @@ function position(segments: Segment[], offset: number, atEnd: boolean) {
   return undefined;
 }
 
+/**
+ * The text an element renders, as find reads it: its text nodes in order,
+ * with a break between blocks so text on either side never reads as one,
+ * leaving out what `skip` names.
+ */
+export function renderedText(root: Node, skip?: SkipElement): string {
+  return rootText(root, skip).text;
+}
+
 /** The ranges of `pattern`'s matches in the text under `root`. */
-export function findTextRanges(root: Node, pattern: RegExp): Range[] {
-  const { text, segments } = rootText(root);
+export function findTextRanges(
+  root: Node,
+  pattern: RegExp,
+  skip?: SkipElement
+): Range[] {
+  const { text, segments } = rootText(root, skip);
   const ranges: Range[] = [];
   for (const match of text.matchAll(pattern)) {
     if (match[0].length === 0) continue;
@@ -127,7 +154,12 @@ export function findTextRanges(root: Node, pattern: RegExp): Range[] {
 }
 
 /** A rendered piece of text find may highlight, with the match it belongs to. */
-export type FindHighlightTarget = { key: string; element: Element };
+export type FindHighlightTarget = {
+  key: string;
+  element: Element;
+  /** Elements inside it whose text is not its own. */
+  skip?: SkipElement;
+};
 
 type FindHighlightOptions = {
   /** Where the rendered matches are; watched for rows that come and go. */
@@ -162,7 +194,7 @@ export function createFindHighlights(options: FindHighlightOptions): void {
     const active: Range[] = [];
     for (const target of options.targets(root)) {
       if (options.includes && !options.includes(target.key)) continue;
-      const ranges = findTextRanges(target.element, pattern);
+      const ranges = findTextRanges(target.element, pattern, target.skip);
       if (target.key === activeKey) active.push(...ranges);
       else matches.push(...ranges);
     }

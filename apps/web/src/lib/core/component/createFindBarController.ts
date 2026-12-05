@@ -35,6 +35,12 @@ export type FindBarField = Pick<
   'focus' | 'select' | 'contains'
 >;
 
+/** How a step was asked for: a held key's repeats, for one. */
+export type FindBarStep = {
+  /** A key held down repeating, which a view may drop while it catches up. */
+  repeat?: boolean;
+};
+
 export type FindBarController = {
   isOpen: Accessor<boolean>;
   query: Accessor<string>;
@@ -49,8 +55,8 @@ export type FindBarController = {
   open: () => void;
   close: () => void;
   submit: () => void;
-  next: () => void;
-  previous: () => void;
+  next: (step?: FindBarStep) => void;
+  previous: (step?: FindBarStep) => void;
   setInputEl: (el: FindBarField | undefined) => void;
   /**
    * Whether `resultsCount` is every match, or only those found so far while

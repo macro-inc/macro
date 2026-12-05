@@ -90,8 +90,8 @@ export function FindBarStepKeys(props: { children: JSX.Element }) {
     hotkey: 'cmd+g',
     description: () => t('findBar.nextMatch'),
     runWithInputFocused: true,
-    keyDownHandler: () => {
-      controller.next();
+    keyDownHandler: (event) => {
+      controller.next({ repeat: event?.repeat });
       return true;
     },
   });
@@ -100,8 +100,8 @@ export function FindBarStepKeys(props: { children: JSX.Element }) {
     hotkey: 'shift+cmd+g',
     description: () => t('findBar.previousMatch'),
     runWithInputFocused: true,
-    keyDownHandler: () => {
-      controller.previous();
+    keyDownHandler: (event) => {
+      controller.previous({ repeat: event?.repeat });
       return true;
     },
   });

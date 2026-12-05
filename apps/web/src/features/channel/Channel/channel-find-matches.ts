@@ -24,6 +24,11 @@ export type ChannelFindCandidate = ChannelFindHit & {
   mentionIds: readonly string[];
   /** The items attached to it, by id. */
   attachmentIds: readonly string[];
+  /**
+   * Everything its row last rendered (dates, times, labels and the rest),
+   * when the row has mounted and not changed since.
+   */
+  rendered?: string;
 };
 
 /** What find looks for in a channel's loaded messages. */
@@ -101,6 +106,9 @@ function matchOf(
   if (mentions) return 'loaded';
   const attached = lowered(candidate.attachmentIds);
   if (entityIds.some((id) => attached.includes(id))) return 'loaded';
+  // Whatever else the row shows, the search can't find.
+  if (candidate.rendered && textMatches(candidate.rendered, pattern))
+    return 'loaded';
   return 'none';
 }
 

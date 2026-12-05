@@ -134,6 +134,19 @@ describe('matchLoadedChannelMessages', () => {
     ]);
   });
 
+  it('matches anything else the row rendered, found in loaded messages only', () => {
+    const rendered = [
+      message(13, 'shipped', ALICE, {}),
+      message(14, 'later', ALICE, {}),
+    ];
+    rendered[0] = {
+      ...rendered[0],
+      rendered: 'Alice Moss 6:42 AM shipped Today',
+    };
+    expect(match(rendered, '6:42')).toEqual([`${id(13)}*`]);
+    expect(match(rendered, 'shipped')).toEqual([id(13)]);
+  });
+
   it('matches items by the names their chips and attachments show', () => {
     const items = [
       message(9, 'see this', ALICE, { mentionIds: [DOC] }),

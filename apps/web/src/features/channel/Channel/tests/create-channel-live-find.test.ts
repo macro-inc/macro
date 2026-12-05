@@ -1,7 +1,3 @@
-import {
-  findTextPattern,
-  findTextRanges,
-} from '@core/component/find-highlights';
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { createEffect, createRoot, createSignal, on } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +6,6 @@ import {
   type ChannelFindEntity,
   type ChannelFindSearchRequest,
   type ChannelLiveFind,
-  channelFindTextTargets,
   createChannelLiveFindWith,
   type FindableTimelineMessage,
 } from '../create-channel-live-find';
@@ -111,6 +106,12 @@ function mount(
   }[] = [];
   const root = document.createElement('div');
   document.body.append(root);
+  // The loaded messages render; a step to one shows it at once.
+  if (windows.loaded !== false)
+    root.innerHTML = Array.from(
+      { length: 20 },
+      (_, n) => `<div data-message-id="${id(n)}"></div>`
+    ).join('');
   return createRoot((dispose) => {
     const find = createChannelLiveFindWith(
       {
@@ -391,11 +392,37 @@ describe('channel find as you type', () => {
     harness.dispose();
   });
 
+  it('drops a held key’s repeats while it waits at the end, and the page moves one match', async () => {
+    const older = Array.from({ length: 4 }, (_, i) => hit(9 - i));
+    const harness = mount(client, timelineKey, {
+      words: { budget: [hit(12, 11), hit(10), ...older] },
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    await harness.settle();
+    // Two matches listed: walk to the end, then hold the key there.
+    find.next();
+    find.next();
+    expect(find.activeIndex()).toBe(2);
+    for (let i = 0; i < 6; i++) find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(2);
+    const pagesAsked = harness.pageRequests.length;
+    await harness.settle();
+    // The page landed: the held key moved exactly one match.
+    expect(find.activeIndex()).toBe(3);
+    expect(harness.pageRequests.length).toBe(pagesAsked);
+    await harness.settle();
+    expect(find.activeIndex()).toBe(3);
+    harness.dispose();
+  });
+
   it('closes with Escape, stopping a step’s load and returning the focus to the message list', () => {
     const harness = mount(client, timelineKey);
     const { find } = harness;
     find.open();
     find.setQuery('budget');
+    harness.root.innerHTML = '';
     find.next();
     // The match isn't rendered: the step is still loading it.
     expect(find.isRevealing?.()).toBe(true);
@@ -450,6 +477,42 @@ describe('a step to a match outside the loaded window', () => {
     harness.dispose();
   });
 
+  it('loads only the latest step’s window: a held key waits for it, and a new press drops the old one', async () => {
+    const finishes: (() => void)[] = [];
+    const prefetchAround = vi.fn(
+      (_aroundId: string) =>
+        new Promise<void>((resolve) => finishes.push(resolve))
+    );
+    const cancelAround = vi.fn();
+    const harness = mount(client, timelineKey, {}, [], {
+      loaded: false,
+      prefetchAround,
+      cancelAround,
+    });
+    const { find } = harness;
+    find.open();
+    find.setQuery('budget');
+    find.next();
+    // Repeats while its window loads go nowhere.
+    find.next({ repeat: true });
+    find.next({ repeat: true });
+    expect(find.activeIndex()).toBe(1);
+    // Its own window once (the next match's warms one window ahead).
+    expect(
+      prefetchAround.mock.calls.filter(([aroundId]) => aroundId === id(11))
+    ).toHaveLength(1);
+    // A new press moves on, and the window it moved past stops loading.
+    find.next();
+    expect(find.activeIndex()).toBe(2);
+    expect(cancelAround).toHaveBeenCalledWith(id(11));
+    for (const finish of finishes) finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(harness.goToMessage).toHaveBeenCalledTimes(1);
+    expect(harness.goToMessage).toHaveBeenLastCalledWith(id(10));
+    harness.dispose();
+  });
+
   it('moves once its window has loaded', async () => {
     const harness = mount(client, timelineKey, {}, [], { loaded: false });
     const { find } = harness;
@@ -460,33 +523,5 @@ describe('a step to a match outside the loaded window', () => {
     await Promise.resolve();
     expect(harness.goToMessage).toHaveBeenCalledWith(id(11), id(12));
     harness.dispose();
-  });
-});
-
-describe('channelFindTextTargets', () => {
-  it('reaches the sender’s name in the row header and the names on mention chips', () => {
-    const root = document.createElement('div');
-    root.innerHTML = `
-      <div data-message-id="m1">
-        <span data-find-text>Grace Hopper</span>
-        <div data-message-content><p>thanks <span contenteditable="false" data-mention>@Grace Hopper</span></p></div>
-        <div data-message-attachments><span>Grace notes.pdf</span></div>
-      </div>`;
-    const pattern = findTextPattern('grace');
-    if (!pattern) throw new Error('no pattern');
-    const found = [...channelFindTextTargets(root)].flatMap((target) =>
-      findTextRanges(target.element, pattern).map((range) => ({
-        key: target.key,
-        in: range.startContainer.parentElement?.closest(
-          '[data-find-text], [data-mention], [data-message-attachments]'
-        )?.tagName,
-        text: range.toString(),
-      }))
-    );
-    expect(found).toEqual([
-      { key: 'm1', in: 'SPAN', text: 'Grace' },
-      { key: 'm1', in: 'SPAN', text: 'Grace' },
-      { key: 'm1', in: 'DIV', text: 'Grace' },
-    ]);
   });
 });

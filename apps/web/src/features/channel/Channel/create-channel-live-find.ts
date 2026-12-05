@@ -1,16 +1,17 @@
 import { beginInteraction } from '@app/observability/flow';
 import {
   createLiveFindBarController,
+  type FindBarStep,
   type LiveFindBarController,
 } from '@core/component/createFindBarController';
 import {
   createFindHighlights,
-  type FindHighlightTarget,
   findTextPattern,
   textMatches,
 } from '@core/component/find-highlights';
 import type { Bucket } from '@core/context/quickAccess';
 import { useOptionalQuickAccess } from '@core/context/quickAccess/context';
+import { createRenderedTextIndex } from '@core/find/rendered-text-index';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isChannelMessageEntity } from '@entity';
@@ -75,7 +76,12 @@ export type FindableMessage = Pick<
   Partial<
     Pick<
       Message,
-      'mentions' | 'attachments' | 'guest_name' | 'imported_author' | 'sender'
+      | 'mentions'
+      | 'attachments'
+      | 'guest_name'
+      | 'imported_author'
+      | 'sender'
+      | 'updated_at'
     >
   >;
 
@@ -161,6 +167,11 @@ export type ChannelLiveFindOptions = {
   focusMessageList: () => void;
   /** Stops loading the window a step was moving to, as the bar closes. */
   cancelReveal?: () => void;
+  /**
+   * Whether to read the text rows render as they mount, which find matches
+   * as rows show it; on when omitted.
+   */
+  readsRenderedText?: Accessor<boolean>;
 };
 
 export type ChannelLiveFind = LiveFindBarController<ChannelFindHit> & {
@@ -194,24 +205,6 @@ function mentionIdsOf(message: FindableMessage): string[] {
 }
 
 /**
- * The text a message row shows (its sender's name, its body with the names
- * on its mention chips, its attachments) under `root`, by its message's id.
- */
-const ROW_TEXT_SELECTOR =
-  '[data-message-content], [data-message-attachments], [data-find-text]';
-
-export function* channelFindTextTargets(
-  root: HTMLElement
-): Iterable<FindHighlightTarget> {
-  for (const element of root.querySelectorAll(ROW_TEXT_SELECTOR)) {
-    const key = element
-      .closest('[data-message-id]')
-      ?.getAttribute('data-message-id');
-    if (key) yield { key, element };
-  }
-}
-
-/**
  * Find in a channel as the person types: the loaded messages and cached
  * thread replies match at once, the channel search adds the full count and
  * older matches, and every match on screen is highlighted. Typing never
@@ -222,6 +215,12 @@ export function createChannelLiveFindWith(
   capabilities: ChannelLiveFindCapabilities,
   options: ChannelLiveFindOptions
 ): ChannelLiveFind {
+  // What each row rendered, read from the DOM as rows mount: find matches
+  // everything a row shows, whatever the row renders.
+  const rendered = createRenderedTextIndex({
+    root: options.root,
+    enabled: () => options.readsRenderedText?.() ?? true,
+  });
   // A message's text is read once per content.
   const plainText = new Map<string, { content: string; text: string }>();
   const candidateOf = (
@@ -237,6 +236,7 @@ export function createChannelLiveFindWith(
     attachmentIds: (message.attachments ?? []).map(
       (attachment) => attachment.entity_id
     ),
+    rendered: rendered.textOf(message.id, message.updated_at),
   });
   const textOf = (message: FindableMessage) => {
     const cached = plainText.get(message.id);
@@ -424,6 +424,7 @@ export function createChannelLiveFindWith(
       const candidates = createMemo<ChannelFindCandidate[]>(() => {
         if (!typedRequest()) return [];
         capabilities.repliesVersion();
+        rendered.version();
         const list: ChannelFindCandidate[] = [];
         for (const message of options.loadedMessages()) {
           if (message.deleted_at) continue;
@@ -650,6 +651,9 @@ export function createChannelLiveFindWith(
           });
           const reveal = ++revealToken;
           stopWaiting?.();
+          // Only the latest step's window loads: one a step moved past stops.
+          if (loadingAround && loadingAround !== aroundId)
+            capabilities.cancelAround(loadingAround);
           if (loaded) {
             loadingAround = undefined;
             try {
@@ -689,7 +693,7 @@ export function createChannelLiveFindWith(
   createFindHighlights({
     root: options.root,
     pattern: () => (controller.isOpen() ? pattern() : undefined),
-    targets: channelFindTextTargets,
+    targets: rendered.targets,
     // A sender filter keeps text matches by others unhighlighted.
     includes: (key) => !senderFiltered() || hitIds().includes(key),
     activeKey: () => controller.activeResult()?.messageId,
@@ -701,9 +705,15 @@ export function createChannelLiveFindWith(
     if (controller.activeIndex() === 0) retryFailedNames();
     step();
   };
-  // Older matches page in on the steps toward them (the bar's next).
-  function stepOlder() {
+  // Older matches page in on the steps toward them (the bar's next). A held
+  // key repeats faster than pages and windows load: its repeats are dropped
+  // while the match it moved to is still loading or a step waits for the
+  // next page, so it never runs ahead of what is shown, and the step a page
+  // brings moves one match.
+  function stepOlder(step?: FindBarStep) {
+    if (step?.repeat && (revealing() || pendingStep)) return;
     if (atKnownEnd()) {
+      if (pendingStep) return;
       pendingStep = true;
       afterStep();
       return;
@@ -740,7 +750,8 @@ export function createChannelLiveFindWith(
     },
     open,
     next: stepOlder,
-    previous: () => {
+    previous: (step?: FindBarStep) => {
+      if (step?.repeat && revealing()) return;
       pendingStep = false;
       stepFromStart(controller.previous)();
     },
