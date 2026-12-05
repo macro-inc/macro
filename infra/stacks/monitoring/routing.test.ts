@@ -183,6 +183,8 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'computer-fleet-capacity',
     'computer-host-capacity',
     'error-logs-anomaly',
+    'event-stream-fan-out-lag',
+    'event-stream-feed-evicted-early',
     'firecracker-create-failures',
     'firecracker-golden-failures',
     'firecracker-golden-secret-refused',

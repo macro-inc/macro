@@ -9,8 +9,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use teammate_guest_protocol::command::{
-    AgentCommand, AgentOutcome, Capability, GuestArea, GuestCommand, GuestOutcome, RuntimeCommand,
-    RuntimeOutcome,
+    AgentCommand, AgentOutcome, Capability, ClipboardCommand, ClipboardOutcome, GuestArea,
+    GuestCommand, GuestOutcome, HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
+    ScreenCommand, ScreenOutcome,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
 use teammate_guest_protocol::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeRefusal};
@@ -21,6 +22,7 @@ use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::agent::AgentEnvironment;
+use super::agent_home::AgentHome;
 use super::runtime::RuntimeTransaction;
 use super::state::StateDirectory;
 use super::telemetry::adopt_remote_parent;
@@ -29,12 +31,16 @@ use super::telemetry::adopt_remote_parent;
 pub(super) mod test;
 
 /// The commands this guest serves, as its hello lists them.
-pub(crate) const CAPABILITIES: [Capability; 5] = [
+pub(crate) const CAPABILITIES: [Capability; 9] = [
     Capability::AgentDeliver,
     Capability::AgentRemove,
     Capability::RuntimeInstall,
     Capability::RuntimeUpdate,
     Capability::RuntimeStatus,
+    Capability::HomeRebuild,
+    Capability::ScreenTake,
+    Capability::ScreenRelease,
+    Capability::ClipboardCheck,
 ];
 
 /// A connection's handle on [`Commands`], from [`Commands::attach`].
@@ -44,6 +50,7 @@ pub(crate) struct Attachment(u64);
 pub(crate) struct Commands<Transaction> {
     transaction: Transaction,
     agent: Arc<AgentEnvironment>,
+    home: Arc<AgentHome>,
     state: StateDirectory,
     inner: Mutex<Inner>,
     tracker: TaskTracker,
@@ -79,7 +86,12 @@ impl Inner {
 
 impl<Transaction: RuntimeTransaction> Commands<Transaction> {
     /// Commands over `state`, with the outcomes an earlier run left unacked.
-    pub fn new(transaction: Transaction, agent: AgentEnvironment, state: StateDirectory) -> Self {
+    pub fn new(
+        transaction: Transaction,
+        agent: AgentEnvironment,
+        home: AgentHome,
+        state: StateDirectory,
+    ) -> Self {
         let commands = state
             .load_outcomes()
             .inspect_err(|error| tracing::error!(error = %error, "stored outcomes are unreadable"))
@@ -90,6 +102,7 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         Self {
             transaction,
             agent: Arc::new(agent),
+            home: Arc::new(home),
             state,
             inner: Mutex::new(Inner {
                 commands,
@@ -346,8 +359,73 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 };
                 self.tracker.spawn(run.instrument(span));
             }
-            GuestCommand::Home(_) => {
-                // Not in CAPABILITIES: answered nothing above.
+            GuestCommand::Home(HomeCommand::Rebuild {}) => {
+                let span = tracing::info_span!(
+                    "teammates.guest.home.rebuild",
+                    command_id = %id,
+                    deadline_ms = envelope.deadline_ms,
+                    status_before = tracing::field::Empty,
+                    status_after = tracing::field::Empty,
+                    outcome = tracing::field::Empty,
+                    deadline_passed = tracing::field::Empty,
+                );
+                adopt_remote_parent(&span, traceparent);
+                let home = Arc::clone(&self.home);
+                let run = async move {
+                    let outcome = if busy {
+                        HomeOutcome::Busy {}
+                    } else {
+                        blocking(move || home.rebuild(), HomeOutcome::Failed {}).await
+                    };
+                    commands.finish(id, GuestOutcome::Home(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
+            }
+            GuestCommand::Screen(command) => {
+                let span = match &command {
+                    ScreenCommand::Take { .. } => tracing::info_span!(
+                        "teammates.guest.screen.take",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        drive_id = tracing::field::Empty,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                    ScreenCommand::Release { .. } => tracing::info_span!(
+                        "teammates.guest.screen.release",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        drive_id = tracing::field::Empty,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                };
+                adopt_remote_parent(&span, traceparent);
+                let home = Arc::clone(&self.home);
+                let run = async move {
+                    let outcome =
+                        blocking(move || home.screen(&command), ScreenOutcome::Failed {}).await;
+                    commands.finish(id, GuestOutcome::Screen(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
+            }
+            GuestCommand::Clipboard(ClipboardCommand::Check {}) => {
+                let span = tracing::info_span!(
+                    "teammates.guest.clipboard.check",
+                    command_id = %id,
+                    deadline_ms = envelope.deadline_ms,
+                    marks = tracing::field::Empty,
+                    outcome = tracing::field::Empty,
+                    deadline_passed = tracing::field::Empty,
+                );
+                adopt_remote_parent(&span, traceparent);
+                let home = Arc::clone(&self.home);
+                let run = async move {
+                    let outcome =
+                        blocking(move || home.clipboard(), ClipboardOutcome::Failed {}).await;
+                    commands.finish(id, GuestOutcome::Clipboard(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
             }
         }
     }
@@ -401,6 +479,20 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         inner.commands.insert(id, Entry::Finished(outcome.clone()));
         inner.send(GuestFrame::Outcome { id, outcome });
     }
+}
+
+/// Run `work` off the runtime, in the current span; `panicked` if it panics.
+async fn blocking<Outcome: Send + 'static>(
+    work: impl FnOnce() -> Outcome + Send + 'static,
+    panicked: Outcome,
+) -> Outcome {
+    let span = tracing::Span::current();
+    tokio::task::spawn_blocking(move || span.in_scope(work))
+        .await
+        .unwrap_or_else(|error| {
+            tracing::error!(error = %error, "a command panicked");
+            panicked
+        })
 }
 
 /// A well-formed bundle request, recorded on the command's span, or the

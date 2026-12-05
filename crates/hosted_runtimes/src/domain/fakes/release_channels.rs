@@ -14,12 +14,14 @@ use crate::domain::release_channel::{
     ReleaseChannelError, RuntimeMajor, check_release_version,
 };
 use crate::domain::release_rollout::ChannelComputer;
+use crate::domain::runtime_update::{BundleIdentity, RunningRuntime};
 
 /// A computer's channel and last applied runtime release.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ComputerRuntime {
     pub channel: Option<ChannelName>,
-    pub version: Option<Version>,
+    /// What it runs, when known.
+    pub running: Option<RunningRuntime>,
     /// Running and awake.
     pub ready: bool,
     /// Its host, when not one every pass drives.
@@ -28,6 +30,8 @@ pub struct ComputerRuntime {
     pub held_since: Option<DateTime<Utc>>,
     /// Its guest is running a runtime command.
     pub guest_busy: bool,
+    /// Its daemon is disconnected.
+    pub daemon_disconnected: bool,
 }
 
 /// Channels by name, and the computers that exist.
@@ -330,11 +334,12 @@ impl ReleaseChannels for FakeReleaseChannels {
             })
             .map(|(id, runtime)| ChannelComputer {
                 id: *id,
-                runtime_version: runtime.version.clone(),
+                running: runtime.running.clone(),
                 ready: runtime.ready,
                 driven: runtime.host.is_none_or(|host| hosts.contains(&host)),
                 held_since: runtime.held_since,
                 guest_busy: runtime.guest_busy,
+                daemon_connected: !runtime.daemon_disconnected,
             })
             .collect();
         computers.sort_by_key(|computer| computer.id.as_uuid());
@@ -348,6 +353,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         _name: &ChannelName,
         _is_default: bool,
         _version: &Version,
+        _bundle: &BundleIdentity,
         _resumed_at: Option<DateTime<Utc>>,
         _hosts: &[HostId],
     ) -> FakeResult<bool> {

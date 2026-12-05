@@ -10,7 +10,9 @@ import type { PasswordTopicEventOneOfSeven } from './passwordTopicEventOneOfSeve
 import type { PasswordTopicEventOneOfThree } from './passwordTopicEventOneOfThree';
 
 /**
- * Events that can be published to [`MacroPasswordsTopic`].
+ * The public projection of [`PasswordTopicEvent`], delivered under the same
+event names: the metadata without its routing recipient. Published under
+the topic's schema names, which the public API already uses.
  */
 export type PasswordTopicEvent =
   | PasswordTopicEventOneOf

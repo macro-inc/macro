@@ -14,6 +14,7 @@ use semver::Version;
 use crate::domain::release_rollout::{
     BUNDLE_URL_LIFETIME, MAX_IN_FLIGHT, RolloutPlan, RolloutScope, RolloutStart, plan_rollout,
 };
+use crate::domain::runtime_release::RuntimeRelease;
 use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::service::{Clock, ComputerError};
 
@@ -79,6 +80,7 @@ where
                 deferred = Empty,
                 unstarted = Empty,
                 guest_busy = Empty,
+                daemon_disconnected = Empty,
                 idle = Empty,
                 locked_elsewhere = Empty,
                 changed = Empty,
@@ -123,6 +125,7 @@ where
                     &listed.name,
                     listed.settings.is_default,
                     &version,
+                    &release.identity(),
                     listed.resumed_at,
                     hosts,
                 )
@@ -163,7 +166,7 @@ where
             return Ok(());
         }
 
-        let plan = self.plan(&channel, &version, hosts).await?;
+        let plan = self.plan(&channel, &release, hosts).await?;
         record_counts(&plan);
         if self.settle(&channel, &plan).await? {
             return Ok(());
@@ -249,7 +252,7 @@ where
     async fn plan(
         &self,
         channel: &ReleaseChannel,
-        version: &Version,
+        release: &RuntimeRelease,
         hosts: &[HostId],
     ) -> Result<RolloutPlan, ComputerError> {
         let computers = self
@@ -259,12 +262,12 @@ where
             .map_err(internal)?;
         let attempts = self
             .updates
-            .rollout_attempts(&channel.name, version)
+            .rollout_attempts(&channel.name, release.version())
             .await
             .map_err(internal)?;
         Ok(plan_rollout(
             channel,
-            version,
+            release,
             &computers,
             &attempts,
             self.clock.now(),
@@ -366,6 +369,7 @@ fn record_counts(plan: &RolloutPlan) {
     span.record("deferred", plan.counts.deferred);
     span.record("unstarted", plan.counts.unstarted);
     span.record("guest_busy", plan.counts.guest_busy);
+    span.record("daemon_disconnected", plan.counts.daemon_disconnected);
 }
 
 /// Record the channel's target and candidate on its span.

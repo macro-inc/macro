@@ -28,7 +28,10 @@ use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
 use crate::domain::release_channel::{ChannelName, ReleaseChannel};
-use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome};
+use crate::domain::runtime_release::RuntimeRelease;
+use crate::domain::runtime_update::{
+    BundleIdentity, RunningRuntime, RuntimeBundle, RuntimeUpdateOutcome,
+};
 
 /// The first wait before a busy or refused computer is tried again.
 pub const RETRY_FIRST: Duration = Duration::minutes(5);
@@ -64,10 +67,10 @@ pub struct RolloutBatch {
 pub struct ChannelComputer {
     /// The computer.
     pub id: ComputerId,
-    /// The runtime release it runs, recorded with the outcome of the update
-    /// that applied it; `None` for one its guest installed on connecting, or a bundle that is
-    /// no release (the CLI's). A new image clears it.
-    pub runtime_version: Option<Version>,
+    /// What it runs, recorded with the applied install or update that put
+    /// it there; `None` when unknown (a new image, a failed rollback, or an
+    /// update whose outcome got lost).
+    pub running: Option<RunningRuntime>,
     /// Running and awake. Otherwise it is deferred: it blocks no batch and
     /// no promotion until it runs again.
     pub ready: bool,
@@ -86,6 +89,10 @@ pub struct ChannelComputer {
     /// rollout skips it this pass and counts nothing for it: what it runs is
     /// about to change.
     pub guest_busy: bool,
+    /// Its daemon is connected. One running and awake without it cannot take
+    /// an update: unless the rollout's own update is in flight on it, the
+    /// rollout skips it this pass and counts nothing for it.
+    pub daemon_connected: bool,
 }
 
 /// A channel's rollout of one release, as storage serializes its starts.
@@ -159,9 +166,10 @@ pub enum Disposition {
     /// try again after a backoff, and skip the computer
     /// after [`MAX_GUEST_REFUSALS`] in a row.
     GuestRefused,
-    /// The control plane refused it because the computer was not running:
-    /// not a try toward skipping it; it is deferred until it runs, then
-    /// retried after a backoff.
+    /// The control plane refused it because the computer was not running,
+    /// or an operator abandoned it before its guest started it: not a try
+    /// toward skipping it; it is deferred until it runs, then retried after
+    /// a backoff.
     Deferred,
     /// Something went wrong after the swap: try again after a backoff, and
     /// halt the channel when it pauses on rollback.
@@ -181,6 +189,7 @@ impl Disposition {
             RuntimeUpdateOutcome::Applied => Self::Applied,
             RuntimeUpdateOutcome::Busy | RuntimeUpdateOutcome::Expired => Self::Retry,
             RuntimeUpdateOutcome::Refused if attempt.deferred => Self::Deferred,
+            RuntimeUpdateOutcome::Abandoned => Self::Deferred,
             RuntimeUpdateOutcome::Refused => Self::GuestRefused,
             RuntimeUpdateOutcome::RolledBack | RuntimeUpdateOutcome::RollbackFailed => Self::Failed,
             RuntimeUpdateOutcome::NeedsOperator => Self::Held,
@@ -255,6 +264,9 @@ pub struct RolloutCounts {
     pub unstarted: usize,
     /// Left out this pass: their guest is running another runtime command.
     pub guest_busy: usize,
+    /// Left out this pass: running and awake, but their daemon is not
+    /// connected.
+    pub daemon_disconnected: usize,
 }
 
 /// One pass's decisions for a channel.
@@ -421,15 +433,26 @@ impl Member<'_> {
     }
 }
 
-/// Plan one pass of rolling `version` out on `channel`. `computers` are the
+/// Whether `computer` runs `bundle`: by what it runs, never by a release
+/// name, so an operator's bundle that is the release counts too.
+fn runs(computer: &ChannelComputer, bundle: &BundleIdentity) -> bool {
+    computer
+        .running
+        .as_ref()
+        .is_some_and(|running| running.bundle == *bundle)
+}
+
+/// Plan one pass of rolling `release` out on `channel`. `computers` are the
 /// channel's agent computers and `attempts` this rollout's updates.
 pub fn plan_rollout(
     channel: &ReleaseChannel,
-    version: &Version,
+    release: &RuntimeRelease,
     computers: &[ChannelComputer],
     attempts: &[RolloutAttempt],
     now: DateTime<Utc>,
 ) -> RolloutPlan {
+    let version = release.version();
+    let bundle = release.identity();
     let mut plan = RolloutPlan::default();
     let resumed_at = channel.resumed_at;
 
@@ -445,7 +468,7 @@ pub fn plan_rollout(
                 .copied()
                 .filter(|attempt| attempt.computer == computer.id)
                 .collect();
-            let runs_release = computer.runtime_version.as_ref() == Some(version);
+            let runs_release = runs(computer, &bundle);
             // A computer held since before the channel resumed was what it
             // paused for: the operator resumed without it, so skip it.
             let standing = if computer.held_since.is_some() && !newly_held(computer, resumed_at) {
@@ -462,7 +485,7 @@ pub fn plan_rollout(
         .filter(|member| {
             // A computer already on the release with no attempt of this
             // rollout is not part of it.
-            member.computer.runtime_version.as_ref() != Some(version) || !member.attempts.is_empty()
+            !runs(member.computer, &bundle) || !member.attempts.is_empty()
         })
         .collect();
     // One whose guest is mid-install or mid-update (not this rollout's) sits
@@ -470,6 +493,15 @@ pub fn plan_rollout(
     let before = members.len();
     members.retain(|member| !member.computer.guest_busy || member.standing == Standing::InFlight);
     plan.counts.guest_busy = before - members.len();
+    // One awake whose daemon is gone could not take an update: it would sit
+    // unsettled to its deadline. It sits the pass out the same way.
+    let before = members.len();
+    members.retain(|member| {
+        !member.computer.ready
+            || member.computer.daemon_connected
+            || member.standing == Standing::InFlight
+    });
+    plan.counts.daemon_disconnected = before - members.len();
     members.sort_by_key(|member| member.computer.id.as_uuid());
 
     for member in &members {
