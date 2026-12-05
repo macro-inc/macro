@@ -32,10 +32,9 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 - `ViewShell.Content` is a block box: give it `class="flex flex-col"` when its
   children are `min-h-0 flex-1` scrollers, or they grow, never scroll, and the
   frame clips them.
-- Desktop filters sit on the second row as one button per group, never behind
-  a single Filter menu. Each menu reuses the shared filter menu's parts
-  (`FilterOptionList`, `SearchableMultiSelectInline`): don't hand-build menus
-  in `drive-filter-bar.tsx`.
+- Desktop filters are one second-row button per group, never one Filter menu;
+  each menu reuses `FilterOptionList` or `SearchableMultiSelectInline`. Don't
+  hand-build menus in `drive-filter-bar.tsx`.
 - The browser fixture stubs `GlobalAppStateProvider` and `MutationUndoProvider`,
   which `SoupEntityActionsMenu` needs.
 
