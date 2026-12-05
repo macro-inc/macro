@@ -1,0 +1,21 @@
+crates/agent_language/fuzz/fuzz_targets/parse_bytes.rs
+  s_4e6abbeb42ee3a::t_4d58aa8a4538a8 11-15,18
+crates/agent_language/fuzz/fuzz_targets/roundtrip.rs
+  s_4e6abbeb42ee3a::t_4eb4242aa1f3ff 33-35,39-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4fdbb9b3986909944a93ac1411ef1de50d41e049",
+  "prompts": {},
+  "sessions": {
+    "s_4e6abbeb42ee3a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adf86f06-c594-4750-9115-49be82b46450",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
