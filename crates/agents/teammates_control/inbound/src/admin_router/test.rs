@@ -24,7 +24,9 @@ use teammates_control_core::areas::agents::{
 use teammates_control_core::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
 };
-use teammates_control_core::areas::hosts::{HostCommand, HostCommandKind, HostOutcome, HostSettings};
+use teammates_control_core::areas::hosts::{
+    HostCommand, HostCommandKind, HostOutcome, HostSettings,
+};
 use teammates_control_core::areas::images::{ImagesCommand, ImagesCommandKind};
 use teammates_control_core::areas::mail::{MailCommand, MailCommandKind, MailOutcome};
 use teammates_control_core::areas::proxies::{

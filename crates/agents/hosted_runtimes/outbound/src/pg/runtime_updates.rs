@@ -721,7 +721,7 @@ impl AttemptRow {
     }
 }
 
-impl crate::domain::computer_admin::ComputerRuntimeVersions for PgComputerRepo {
+impl hosted_runtimes_core::computer_admin::ComputerRuntimeVersions for PgComputerRepo {
     type Err = PgComputerError;
 
     async fn runtime_version(

@@ -8,8 +8,8 @@ use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use reqwest::header::HeaderValue;
-use team_agents::domain::agent_admin::AgentRemovals;
-use team_agents::domain::models::TeamAgentError;
+use team_agents_core::agent_admin::AgentRemovals;
+use team_agents_core::models::TeamAgentError;
 use uuid::Uuid;
 
 /// A removal releases a computer, keys, connections, a mailbox and a
@@ -20,7 +20,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 /// id is in the path, never logged.
 pub(crate) struct AuthAgentRemovals {
     http: reqwest::Client,
-    base: macro_service_urls::AuthServiceUrl,
+    base: service_urls::AuthServiceUrl,
     key: HeaderValue,
 }
 
@@ -36,7 +36,7 @@ impl AuthAgentRemovals {
             http: reqwest::Client::builder()
                 .timeout(REQUEST_TIMEOUT)
                 .build()?,
-            base: macro_service_urls::AuthServiceUrl::new()?,
+            base: service_urls::AuthServiceUrl::new()?,
             key,
         })
     }

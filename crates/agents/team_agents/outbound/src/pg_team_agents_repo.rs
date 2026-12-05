@@ -562,7 +562,7 @@ impl PgTeamAgentsRepo {
     }
 }
 
-impl crate::domain::agent_admin::AgentDirectory for PgTeamAgentsRepo {
+impl team_agents_core::agent_admin::AgentDirectory for PgTeamAgentsRepo {
     type Err = PgTeamAgentsError;
 
     #[tracing::instrument(skip_all, err)]

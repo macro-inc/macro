@@ -167,7 +167,7 @@ pub struct ComputerFacts {
     /// Its guest's enrollment generation; `None` for a computer that needs
     /// attention, whose row records none.
     #[cfg_attr(feature = "schema", schema(value_type = Option<u32>))]
-    pub enrollment_generation: Option<crate::domain::enrollment::EnrollmentGeneration>,
+    pub enrollment_generation: Option<crate::enrollment::EnrollmentGeneration>,
     /// Whether relief hibernated it.
     pub hibernated: bool,
     /// When macrod first connected.

@@ -5,12 +5,12 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use teammates_control::domain::areas::agents::{
+use hosted_runtimes_core::ids::ComputerId;
+use teammates_control_core::areas::agents::{
     AgentCommand, AgentDetail, AgentOutcome, AgentRef, AgentSummary, AgentsOf, ExpectedAgent,
     RemovalPlan,
 };
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 
 use crate::confirm;

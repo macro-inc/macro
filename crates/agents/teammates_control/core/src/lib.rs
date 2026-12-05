@@ -6,16 +6,16 @@
 //! that owns the area; this crate holds the root type, the dispatch, its
 //! span, and the `runtime` area over `hosted_runtimes`' admin service.
 
+mod agents_area;
 pub mod areas;
 mod audit;
 mod command;
-mod agents_area;
 mod computers_area;
 mod control_plane;
 mod error;
 mod hosts_area;
-mod proxies_area;
 mod ports;
+mod proxies_area;
 mod runtime_area;
 pub mod wire;
 

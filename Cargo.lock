@@ -27567,6 +27567,7 @@ dependencies = [
  "hosted_runtimes_core",
  "serde",
  "strum 0.27.2",
+ "team_agents_core",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
