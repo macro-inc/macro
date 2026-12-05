@@ -76,18 +76,14 @@ pub(crate) const GATEWAY_FORGET_LIMIT_PER_ROUND: usize = 16;
 /// sends report for the next registry read to watch.
 pub(crate) const GATEWAY_HEARD_OF_CAPACITY: usize = 1024;
 
-/// Rows written before instances recorded themselves carry no gateway id.
-/// They are orphans once the oldest live registered instance has been up
-/// this long, by its own clock, if they were last written (opened or
-/// pinged) before it booted: an ECS rollout replaces every older instance
-/// well within it, and a socket an older instance still holds in a visible
-/// tab is pinged every 20 seconds.
-pub(crate) const UNREGISTERED_ROW_GRACE: Duration = Duration::from_secs(60 * 60);
+/// The most gateway instances one instance watches, registry entries and
+/// ones only heard of together, for at most [GATEWAY_FORGET_AFTER] each.
+/// Past it, it hears of no more, and their rows are relayed to.
+pub(crate) const GATEWAY_OBSERVED_CAPACITY: usize = 8 * 1024;
 
 /// Clock skew allowed between instances where a row's times are compared
 /// with another instance's: a row is judged only if it was last written at
-/// least this long before the registry read, or before the oldest live
-/// instance booted.
+/// least this long before the registry read.
 pub(crate) const GATEWAY_CLOCK_SKEW_MARGIN: Duration = Duration::from_secs(60);
 
 /// Concurrent deletes when the pruner deletes orphaned rows or an instance

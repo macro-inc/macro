@@ -18,8 +18,8 @@ use crate::{
     constants::{
         BACKGROUND_CALL_TIMEOUT, GATEWAY_CLOCK_SKEW_MARGIN, GATEWAY_DEAD_AFTER,
         GATEWAY_EVICT_SELF_AFTER, GATEWAY_FORGET_AFTER, GATEWAY_FORGET_LIMIT_PER_ROUND,
-        GATEWAY_HEARD_OF_CAPACITY, GATEWAY_HEARTBEAT_INTERVAL, GATEWAY_SNAPSHOT_MAX_AGE,
-        UNREGISTERED_ROW_GRACE,
+        GATEWAY_HEARD_OF_CAPACITY, GATEWAY_HEARTBEAT_INTERVAL, GATEWAY_OBSERVED_CAPACITY,
+        GATEWAY_SNAPSHOT_MAX_AGE,
     },
     model::connection::StoredConnectionEntity,
     service::connection::ConnectionManager,
@@ -46,7 +46,8 @@ mod test;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GatewayRecord {
     pub gateway_id: GatewayId,
-    /// Unix milliseconds the instance booted, by its clock.
+    /// Unix milliseconds the instance booted, by its clock: for whoever
+    /// reads the table, not for any verdict.
     pub booted_at: Option<u64>,
     /// Unix milliseconds of the instance's latest heartbeat, by its clock.
     /// Each heartbeat writes a later one than the last.
@@ -83,10 +84,6 @@ pub struct RegistrySnapshot {
     /// [GATEWAY_DEAD_AFTER] when the read started, whether the registry
     /// still holds them or not.
     dead: HashSet<GatewayId>,
-    /// The boot time of the oldest live instance, once it has been up
-    /// [UNREGISTERED_ROW_GRACE]. A row without a gateway last written before
-    /// it was last written before any instance now alive booted.
-    settled_since: Option<u64>,
 }
 
 impl RegistrySnapshot {
@@ -100,13 +97,11 @@ impl RegistrySnapshot {
             .into_iter()
             .map(|record| (record.gateway_id.clone(), record))
             .collect();
-        let settled_since = settled_since(&gateways, &dead);
         Self {
             read_at: Some(read_at),
             taken_at,
             gateways,
             dead,
-            settled_since,
         }
     }
 
@@ -149,29 +144,6 @@ impl RegistrySnapshot {
     }
 }
 
-/// The boot time of the oldest live instance, if every live instance says
-/// when it booted and that one has been up [UNREGISTERED_ROW_GRACE] by its
-/// own clock. An instance whose heartbeat cannot be read may be live and
-/// new, so it leaves nothing settled.
-fn settled_since(
-    gateways: &HashMap<GatewayId, GatewayRecord>,
-    dead: &HashSet<GatewayId>,
-) -> Option<u64> {
-    let mut oldest: Option<(u64, u64)> = None;
-    for record in gateways
-        .values()
-        .filter(|record| !dead.contains(&record.gateway_id))
-    {
-        let booted_at = record.booted_at?;
-        let heartbeat_at = record.heartbeat_at?;
-        if oldest.is_none_or(|(oldest_boot, _)| booted_at < oldest_boot) {
-            oldest = Some((booted_at, heartbeat_at));
-        }
-    }
-    let (booted_at, heartbeat_at) = oldest?;
-    (heartbeat_at.saturating_sub(booted_at) >= millis(UNREGISTERED_ROW_GRACE)).then_some(booted_at)
-}
-
 /// Judges rows against a [RegistrySnapshot].
 pub struct Liveness<'s> {
     snapshot: &'s RegistrySnapshot,
@@ -193,28 +165,28 @@ impl Liveness<'_> {
         if !self.fresh {
             return false;
         }
-        let snapshot = self.snapshot;
+        // A row naming no instance is from before instances registered, or
+        // from one rolled back to before that. Nothing says whether the
+        // instance that wrote it still runs, so it is never judged.
+        let Some(gateway) = &entry.gateway_id else {
+            return false;
+        };
+        // A dead instance writes nothing, so a row written or pinged around
+        // the read is never judged by it.
         let last_written = entry.created_at.max(entry.last_ping.unwrap_or(0));
-        let written_before =
-            |at: u64| last_written.saturating_add(millis(GATEWAY_CLOCK_SKEW_MARGIN)) < at;
-        match &entry.gateway_id {
-            // A dead instance writes nothing, so a row written after the
-            // read is never judged by it.
-            Some(gateway) => snapshot.dead.contains(gateway) && written_before(snapshot.taken_at),
-            // From before instances registered, or from an instance rolled
-            // back to before that: orphaned only if last written before
-            // every live registered instance booted, once those have been up
-            // long enough to have replaced every instance that wrote such
-            // rows.
-            None => snapshot.settled_since.is_some_and(written_before),
-        }
+        self.snapshot.dead.contains(gateway)
+            && last_written.saturating_add(millis(GATEWAY_CLOCK_SKEW_MARGIN))
+                < self.snapshot.taken_at
     }
 }
 
 /// What this instance has seen of each gateway instance across its registry
 /// reads. It calls one dead once it has gone [GATEWAY_DEAD_AFTER] of its own
 /// monotonic time without seeing a new heartbeat from it, so no instance's
-/// wall clock, its own included, can make a live one read as dead.
+/// wall clock, its own included, can make a live one read as dead. An entry
+/// that goes missing takes with it any heartbeat written since the read
+/// before, so the count starts again from the read that found it missing,
+/// unless the instance is dead already.
 #[derive(Debug, Default)]
 pub(crate) struct RegistryObserver {
     seen: HashMap<GatewayId, Observation>,
@@ -227,11 +199,15 @@ pub(crate) struct RegistryObserver {
 struct Observation {
     /// The newest heartbeat seen from it, if any.
     heartbeat: Option<u64>,
-    /// When the read that first showed `heartbeat` ended, or for an instance
-    /// only heard of, the first read that found it missing.
+    /// When this instance began waiting for a heartbeat newer than
+    /// `heartbeat`: the end of the read that first showed it or, for an
+    /// instance missing before it was judged dead, of the first read that
+    /// found it missing.
     since: Instant,
     /// What the latest read held for it.
     entry: Held,
+    /// Judged dead by a read; it stays dead until a new heartbeat.
+    dead: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,8 +216,8 @@ enum Held {
     Readable,
     /// An entry whose heartbeat could not be read: never judged dead.
     Unreadable,
-    /// No entry, since the read that ended then. Losing an entry is no new
-    /// heartbeat: a live instance writes it back within a heartbeat.
+    /// No entry, since the read that ended then. A live instance writes it
+    /// back with its next heartbeat.
     Missing(Instant),
 }
 
@@ -249,9 +225,13 @@ impl RegistryObserver {
     /// Notes instances that rows name but the registry did not hold. Call it
     /// before a read starts: only reads that started after an instance was
     /// heard of count as finding it missing.
+    /// At most [GATEWAY_HEARD_OF_CAPACITY] a read, and none once it watches
+    /// [GATEWAY_OBSERVED_CAPACITY]: one it does not hear of is relayed to.
     pub(crate) fn hear(&mut self, gateways: impl IntoIterator<Item = GatewayId>) {
         for gateway in gateways {
-            if self.heard_of.len() >= GATEWAY_HEARD_OF_CAPACITY {
+            if self.heard_of.len() >= GATEWAY_HEARD_OF_CAPACITY
+                || self.seen.len() + self.heard_of.len() >= GATEWAY_OBSERVED_CAPACITY
+            {
                 break;
             }
             if !self.seen.contains_key(&gateway) {
@@ -282,6 +262,7 @@ impl RegistryObserver {
                     {
                         observation.heartbeat = record.heartbeat_at;
                         observation.since = read_ended;
+                        observation.dead = false;
                     }
                     observation.entry = entry;
                 }
@@ -290,6 +271,7 @@ impl RegistryObserver {
                         heartbeat: record.heartbeat_at,
                         since: read_ended,
                         entry,
+                        dead: false,
                     });
                 }
             }
@@ -297,6 +279,11 @@ impl RegistryObserver {
         for (gateway, observation) in &mut self.seen {
             if !held.contains(gateway) && !matches!(observation.entry, Held::Missing(_)) {
                 observation.entry = Held::Missing(read_ended);
+                // Any heartbeat written since the last read that held it is
+                // gone with the entry, and reads may have failed meanwhile.
+                if !observation.dead {
+                    observation.since = read_ended;
+                }
             }
         }
         for gateway in self.heard_of.drain() {
@@ -305,6 +292,7 @@ impl RegistryObserver {
                     heartbeat: None,
                     since: read_ended,
                     entry: Held::Missing(read_ended),
+                    dead: false,
                 });
             }
         }
@@ -314,13 +302,15 @@ impl RegistryObserver {
                 if read_at.saturating_duration_since(missing_since) >= GATEWAY_FORGET_AFTER)
         });
 
+        for observation in self.seen.values_mut() {
+            observation.dead = observation.entry != Held::Unreadable
+                && (observation.dead
+                    || read_at.saturating_duration_since(observation.since) >= GATEWAY_DEAD_AFTER);
+        }
         let dead = self
             .seen
             .iter()
-            .filter(|(_, observation)| {
-                observation.entry != Held::Unreadable
-                    && read_at.saturating_duration_since(observation.since) >= GATEWAY_DEAD_AFTER
-            })
+            .filter(|(_, observation)| observation.dead)
             .map(|(gateway, _)| gateway.clone())
             .collect();
         RegistrySnapshot::new(read_at, taken_at, records, dead)
@@ -622,7 +612,6 @@ async fn read_registry(
         gateway_count = tracing::field::Empty,
         dead_gateway_count = tracing::field::Empty,
         heard_of_count = tracing::field::Empty,
-        settled = tracing::field::Empty,
     );
     observer.hear(connections.take_heard_of());
     span.record("heard_of_count", observer.heard_of.len());
@@ -634,7 +623,6 @@ async fn read_registry(
     let snapshot = observer.observe(read_at, Instant::now(), taken_at, records);
     span.record("gateway_count", snapshot.gateways.len());
     span.record("dead_gateway_count", snapshot.dead.len());
-    span.record("settled", snapshot.settled_since.is_some());
     connections.publish_registry_snapshot(snapshot.clone());
     Ok(snapshot)
 }

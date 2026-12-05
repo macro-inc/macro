@@ -116,69 +116,19 @@ async fn a_stale_snapshot_or_none_judges_nothing() {
 }
 
 #[test]
-fn a_row_naming_no_gateway_is_orphaned_once_last_written_before_every_settled_live_gateway_booted()
-{
+fn a_row_naming_no_gateway_is_never_orphaned() {
+    // Every live instance up for days and every other one dead: nothing says
+    // an instance of the version before registration no longer runs.
     let registry = snapshot(
         vec![
-            record("old", 2 * HOUR, SECOND),
-            record("new", 10 * MINUTE, SECOND),
-            record("dead", 5 * HOUR, HOUR),
+            record("old", 3 * 24 * HOUR, SECOND),
+            record("dead", 5 * 24 * HOUR, 4 * 24 * HOUR),
         ],
         &["dead"],
     );
 
-    assert!(orphaned_in(&registry, &row(None, 2 * HOUR + 2 * MINUTE)));
-    assert!(
-        !orphaned_in(&registry, &row(None, 2 * HOUR - MINUTE)),
-        "written after the oldest live gateway booted, so a live one may hold it"
-    );
-    assert!(
-        !orphaned_in(&registry, &pinged(row(None, 3 * HOUR), HOUR)),
-        "pinged since then"
-    );
-}
-
-#[test]
-fn rows_naming_no_gateway_wait_for_an_hour_of_uptime_and_every_live_boot_time() {
-    let legacy = row(None, 9 * 24 * HOUR);
-
-    let young = snapshot(vec![record("young", 30 * MINUTE, SECOND)], &[]);
-    assert!(!orphaned_in(&young, &legacy));
-
-    let unknown_boot = snapshot(
-        vec![
-            record("old", 2 * HOUR, SECOND),
-            GatewayRecord {
-                booted_at: None,
-                ..record("unknown-boot", HOUR, SECOND)
-            },
-        ],
-        &[],
-    );
-    assert!(!orphaned_in(&unknown_boot, &legacy));
-
-    let unreadable = snapshot(
-        vec![
-            record("old", 2 * HOUR, SECOND),
-            GatewayRecord {
-                heartbeat_at: None,
-                ..record("unreadable", HOUR, SECOND)
-            },
-        ],
-        &[],
-    );
-    assert!(!orphaned_in(&unreadable, &legacy));
-
-    // Up two hours by the reader's clock, half an hour by its own.
-    let skewed = snapshot(
-        vec![GatewayRecord {
-            gateway_id: GatewayId::from("skewed"),
-            booted_at: Some(NOW - millis(2 * HOUR)),
-            heartbeat_at: Some(NOW - millis(90 * MINUTE)),
-        }],
-        &[],
-    );
-    assert!(!orphaned_in(&skewed, &legacy));
+    assert!(!orphaned_in(&registry, &row(None, 9 * 24 * HOUR)));
+    assert!(orphaned_in(&registry, &row(Some("dead"), 9 * 24 * HOUR)));
 }
 
 #[test]
@@ -278,32 +228,102 @@ fn a_new_heartbeat_restarts_the_count_whatever_the_clocks_say() {
 }
 
 #[test]
-fn losing_its_entry_does_not_restart_the_count_and_a_dead_gateway_stays_dead() {
+fn losing_its_entry_restarts_the_count_from_the_read_that_found_it_missing() {
     let mut observer = RegistryObserver::default();
     let start = Instant::now();
     let seen = record("deleted", HOUR, MINUTE);
 
     observe_at(&mut observer, start, vec![seen.clone()]);
-    let missing = observe_at(&mut observer, start + MINUTE, vec![]);
-    assert!(dead_in(&missing).is_empty());
+    let missing_since = start + MINUTE;
+    observe_at(&mut observer, missing_since, vec![]);
 
-    let dead = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER, vec![]);
+    let deadline = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER, vec![]);
+    assert!(
+        dead_in(&deadline).is_empty(),
+        "a heartbeat written before the entry went missing is gone with it"
+    );
+    let dead = observe_at(&mut observer, missing_since + GATEWAY_DEAD_AFTER, vec![]);
     assert_eq!(dead_in(&dead), vec!["deleted"]);
 
     // Written back with the heartbeat it had: still no new heartbeat.
     let back = observe_at(
         &mut observer,
-        start + GATEWAY_DEAD_AFTER + MINUTE,
+        missing_since + GATEWAY_DEAD_AFTER + MINUTE,
         vec![seen],
     );
     assert_eq!(dead_in(&back), vec!["deleted"]);
 
     let renewed = observe_at(
         &mut observer,
-        start + GATEWAY_DEAD_AFTER + 2 * MINUTE,
+        missing_since + GATEWAY_DEAD_AFTER + 2 * MINUTE,
         vec![record("deleted", HOUR, SECOND)],
     );
     assert!(dead_in(&renewed).is_empty());
+}
+
+#[test]
+fn a_gateway_judged_dead_stays_dead_once_its_entry_is_deleted() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+
+    observe_at(&mut observer, start, vec![record("forgotten", HOUR, HOUR)]);
+    let dead = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER,
+        vec![record("forgotten", HOUR, HOUR)],
+    );
+    assert_eq!(dead_in(&dead), vec!["forgotten"]);
+
+    let deleted = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER + MINUTE, vec![]);
+    assert_eq!(dead_in(&deleted), vec!["forgotten"]);
+}
+
+#[test]
+fn a_gateway_found_missing_by_the_first_read_after_failed_ones_is_watched_from_that_read() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    observe_at(&mut observer, start, vec![record("live", HOUR, SECOND)]);
+
+    // Six minutes of failed reads, and the first to succeed finds the entry
+    // deleted: whatever heartbeats the instance wrote meanwhile went with it.
+    let recovered = start + 6 * MINUTE;
+    let missing = observe_at(&mut observer, recovered, vec![]);
+    assert!(dead_in(&missing).is_empty());
+
+    let before_deadline = observe_at(
+        &mut observer,
+        recovered + GATEWAY_DEAD_AFTER - SECOND,
+        vec![],
+    );
+    assert!(dead_in(&before_deadline).is_empty());
+
+    // Its next heartbeat writes the entry back.
+    let back = observe_at(
+        &mut observer,
+        recovered + GATEWAY_HEARTBEAT_INTERVAL,
+        vec![record("live", HOUR, Duration::ZERO)],
+    );
+    assert!(dead_in(&back).is_empty());
+}
+
+#[test]
+fn an_entry_unreadable_and_then_missing_is_watched_from_the_read_that_found_it_missing() {
+    let mut observer = RegistryObserver::default();
+    let start = Instant::now();
+    observe_at(
+        &mut observer,
+        start,
+        vec![GatewayRecord {
+            heartbeat_at: None,
+            ..record("unreadable", HOUR, HOUR)
+        }],
+    );
+
+    let missing_since = start + HOUR;
+    let missing = observe_at(&mut observer, missing_since, vec![]);
+    assert!(dead_in(&missing).is_empty());
+    let dead = observe_at(&mut observer, missing_since + GATEWAY_DEAD_AFTER, vec![]);
+    assert_eq!(dead_in(&dead), vec!["unreadable"]);
 }
 
 #[test]
@@ -351,8 +371,23 @@ fn an_unreadable_heartbeat_is_never_judged_dead() {
 
     observe_at(&mut observer, start, unreadable());
     let later = observe_at(&mut observer, start + GATEWAY_FORGET_AFTER, unreadable());
-
     assert!(dead_in(&later).is_empty());
+
+    // Nor one judged dead before its heartbeat stopped reading.
+    let mut observer = RegistryObserver::default();
+    let stale = || vec![record("stale", HOUR, HOUR)];
+    observe_at(&mut observer, start, stale());
+    let dead = observe_at(&mut observer, start + GATEWAY_DEAD_AFTER, stale());
+    assert_eq!(dead_in(&dead), vec!["stale"]);
+    let unread = observe_at(
+        &mut observer,
+        start + GATEWAY_DEAD_AFTER + MINUTE,
+        vec![GatewayRecord {
+            heartbeat_at: None,
+            ..record("stale", HOUR, HOUR)
+        }],
+    );
+    assert!(dead_in(&unread).is_empty());
 }
 
 #[test]
@@ -375,8 +410,33 @@ fn hearing_of_gateways_is_bounded() {
     let mut observer = RegistryObserver::default();
 
     observer.hear((0..2 * GATEWAY_HEARD_OF_CAPACITY).map(|n| GatewayId(format!("gateway-{n}"))));
-
     assert_eq!(observer.heard_of.len(), GATEWAY_HEARD_OF_CAPACITY);
+
+    // Each read takes in a bounded number, up to a bound on all it watches.
+    let start = Instant::now();
+    let mut reads = 0;
+    loop {
+        observe_at(
+            &mut observer,
+            start + reads * GATEWAY_HEARTBEAT_INTERVAL,
+            vec![],
+        );
+        reads += 1;
+        let before = observer.seen.len();
+        observer
+            .hear((0..GATEWAY_HEARD_OF_CAPACITY).map(|n| GatewayId(format!("read-{reads}-{n}"))));
+        if observer.heard_of.is_empty() {
+            assert_eq!(before, GATEWAY_OBSERVED_CAPACITY);
+            break;
+        }
+        assert!(reads < 64, "never reached the bound");
+    }
+    observe_at(
+        &mut observer,
+        start + reads * GATEWAY_HEARTBEAT_INTERVAL,
+        vec![],
+    );
+    assert_eq!(observer.seen.len(), GATEWAY_OBSERVED_CAPACITY);
 }
 
 /// What a registry call does instead of succeeding at once.
