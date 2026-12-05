@@ -63,7 +63,6 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   `macroIdToEmail`/`idToEmail` (agent teammates use `.invalid`). Open external
   links only via `openExternalUrl`/`isAllowedLinkUrl`. Task projects are
   `initiative`/`INITIATIVE`; `project`/`PROJECT` is legacy Drive folders.
-- **Loading:** content shows `Skeleton` from `@ui` (FE-68); spinners are for actions.
 - **Imperative dialogs & verification:** Wrap imperative dialogs in their own
   `<Suspense>`. Exercise UI changes in a real browser — typecheck, Biome, and
   Vitest miss interaction bugs ([`docs/playwright-debugging.md`](docs/playwright-debugging.md)).
