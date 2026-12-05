@@ -15,7 +15,7 @@ fn check(json: serde_json::Value, after: &[u8]) -> CheckResult {
     let check: Check = serde_json::from_value(json).unwrap();
     let before = Deck::open(DECK).unwrap();
     let mut after = Deck::open(after).unwrap();
-    evaluate(&[check], &before, &mut after, None).remove(0)
+    evaluate(&[check], &before, &mut after).remove(0)
 }
 
 /// Slide 1's id and the id of its title.
@@ -180,25 +180,14 @@ fn slides_preserved_catches_deletions_but_allows_edits() {
 }
 
 #[test]
-fn reply_checks_read_the_reply() {
-    let check: Check =
-        serde_json::from_value(serde_json::json!({"kind": "reply", "contains_any": ["only 8"]}))
-            .unwrap();
+fn reply_says_is_left_to_the_model_run() {
+    let check: Check = serde_json::from_value(
+        serde_json::json!({"kind": "reply_says", "claim": "the deck has no slide 12"}),
+    )
+    .unwrap();
     let before = Deck::open(DECK).unwrap();
     let mut after = Deck::open(DECK).unwrap();
-    let said = evaluate(
-        std::slice::from_ref(&check),
-        &before,
-        &mut after,
-        Some("The deck has Only 8 slides."),
-    );
-    assert!(said[0].passed);
-    let silent = evaluate(&[check], &before, &mut after, None);
-    assert!(
-        silent[0].detail.contains("no reply"),
-        "{}",
-        silent[0].detail
-    );
+    assert!(evaluate(&[check], &before, &mut after).is_empty());
 }
 
 #[test]
@@ -251,7 +240,7 @@ fn header_footer_wants_the_placeholders_and_no_drawn_copies() {
         let after = pres.save().unwrap();
         let check: Check = serde_json::from_value(json).unwrap();
         let before = Deck::open(&blank).unwrap();
-        evaluate(&[check], &before, &mut Deck::open(&after).unwrap(), None).remove(0)
+        evaluate(&[check], &before, &mut Deck::open(&after).unwrap()).remove(0)
     };
     let wanted =
         serde_json::json!({"kind": "header_footer", "slide_number": true, "footer": "internal"});
@@ -325,7 +314,7 @@ fn no_overlap_allows_a_badge_on_a_card_clear_of_its_text() {
         let check: Check =
             serde_json::from_value(serde_json::json!({"kind": "no_overlap"})).unwrap();
         let before = Deck::open(&blank).unwrap();
-        evaluate(&[check], &before, &mut Deck::open(&after).unwrap(), None).remove(0)
+        evaluate(&[check], &before, &mut Deck::open(&after).unwrap()).remove(0)
     };
     let clear = check(165.0);
     assert!(clear.passed, "{}", clear.detail);

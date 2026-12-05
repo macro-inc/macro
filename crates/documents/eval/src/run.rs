@@ -186,6 +186,9 @@ pub struct CaseRun {
     /// The render judge's verdict, with `--judge` on a passing run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub judge: Option<Judgement>,
+    /// What judging the reply (`reply_says` checks) cost, in dollars.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_judge_cost_usd: Option<f64>,
 }
 
 /// A whole run.
@@ -325,9 +328,7 @@ async fn run_case(
     }
     let after = host.files.latest(DECK_ID).unwrap_or_else(|| deck.clone());
     let checks = match (Deck::open(&deck), Deck::open(&after)) {
-        (Ok(before), Ok(mut after)) => {
-            evaluate(&case.checks, &before, &mut after, Some(reply.trim()))
-        }
+        (Ok(before), Ok(mut after)) => evaluate(&case.checks, &before, &mut after),
         (_, Err(e)) | (Err(e), _) => {
             error.get_or_insert(e);
             Vec::new()
@@ -369,6 +370,7 @@ async fn run_case(
         seconds: started.elapsed().as_secs_f64(),
         reply: reply.trim().to_owned(),
         judge: None,
+        reply_judge_cost_usd: None,
     };
     let golden = Golden {
         model: model.to_owned(),
@@ -380,7 +382,7 @@ async fn run_case(
         reply: case
             .checks
             .iter()
-            .any(|c| matches!(c, crate::checks::Check::Reply { .. }))
+            .any(|c| matches!(c, crate::checks::Check::ReplySays { .. }))
             .then(|| run.reply.clone()),
     };
     Ok((run, after, golden))
@@ -455,6 +457,8 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
                 break 'cases;
             }
             let (mut run, after, golden) = run_case(case, deck.clone(), &model).await?;
+            judge_replies(case, &mut run, &options.judge_model).await;
+            report.cost_usd += run.reply_judge_cost_usd.unwrap_or(0.0);
             if let Some(summary) = report.judged.as_mut().filter(|_| run.passed) {
                 let judgement = judge(&summary.model, &case.instruction, &deck, &after).await;
                 match (judgement.verdict(), judgement.skipped) {
@@ -549,4 +553,29 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
         std::fs::write(path, serde_json::to_string_pretty(&report)? + "\n")?;
     }
     Ok(report.passed == report.runs)
+}
+
+/// Judges the case's `reply_says` checks on the run's reply, in any
+/// language, and adds them to its checks.
+async fn judge_replies(case: &Case, run: &mut CaseRun, model: &str) {
+    for check in &case.checks {
+        let crate::checks::Check::ReplySays { claim } = check else {
+            continue;
+        };
+        let judged = crate::judge::judge_reply(model, &case.instruction, &run.reply, claim).await;
+        *run.reply_judge_cost_usd.get_or_insert(0.0) += judged.cost_usd.unwrap_or(0.0);
+        run.passed &= judged.says;
+        run.checks.push(CheckResult {
+            kind: "reply_says".to_owned(),
+            passed: judged.says,
+            detail: if judged.says {
+                String::new()
+            } else {
+                format!(
+                    "the reply doesn't say {claim:?}: {} ({:?})",
+                    judged.why, run.reply
+                )
+            },
+        });
+    }
 }

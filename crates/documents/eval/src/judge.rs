@@ -285,6 +285,17 @@ async fn ask(
     tally: Arc<Tally>,
 ) -> anyhow::Result<String> {
     let message = message(instruction, before, after, changed)?;
+    complete(model, JUDGE_PROMPT, message, after, tally).await
+}
+
+/// One model turn with no tools: `message` under `prompt`, the reply's text.
+async fn complete(
+    model: &str,
+    prompt: &str,
+    message: Message,
+    deck: &[u8],
+    tally: Arc<Tally>,
+) -> anyhow::Result<String> {
     let mut agent_loop = AgentLoop::new(tally)
         .with_model(model)
         .with_max_turns(1)
@@ -295,9 +306,9 @@ async fn ask(
     let tools: Arc<dyn ToolSet<EvalHost> + Send + Sync> =
         Arc::new(AsyncToolCollection::<EvalHost>::new());
     let usage = UsageContext::new(AiFeature::Chat, EvalHost::user());
-    let host = EvalHost::with_deck(after.to_vec());
+    let host = EvalHost::with_deck(deck.to_vec());
     let mut session = agent_loop
-        .session(tools, Arc::new(host), JUDGE_PROMPT, usage)
+        .session(tools, Arc::new(host), prompt, usage)
         .await;
     let mut stream = session.send_message(vec![message]).await?;
     let mut reply = String::new();
@@ -307,4 +318,70 @@ async fn ask(
         }
     }
     Ok(reply)
+}
+
+const REPLY_PROMPT: &str = include_str!("judge/reply_prompt.md");
+
+/// Whether a reply says what a case wants, judged in any language.
+#[derive(Clone, Debug, Serialize)]
+pub struct ReplyJudgement {
+    /// The reply says the claim. False when the judge gave no answer.
+    pub says: bool,
+    /// The judge's reason, or why there is no answer.
+    pub why: String,
+    /// Dollars, when the model's price is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct ReplyAnswer {
+    says: bool,
+    #[serde(default)]
+    why: String,
+}
+
+/// Has `model` read the assistant's `reply` to `instruction` and say whether
+/// it says `claim`, whatever language it is in. Never fails: a broken call
+/// or answer is a judgement that the reply does not say it.
+pub async fn judge_reply(
+    model: &str,
+    instruction: &str,
+    reply: &str,
+    claim: &str,
+) -> ReplyJudgement {
+    let tally = Arc::new(Tally::default());
+    let message = Message::User {
+        content: OneOrMany::one(UserContent::text(format!(
+            "The user asked: {instruction}\n\nThe assistant replied:\n<reply>\n{reply}\n</reply>\n\n\
+             Does the reply say this: {claim}"
+        ))),
+    };
+    let answer = complete(model, REPLY_PROMPT, message, &[], tally.clone())
+        .await
+        .and_then(|text| {
+            let start = text
+                .find('{')
+                .ok_or_else(|| anyhow::anyhow!("no JSON object in {text:?}"))?;
+            let end = text
+                .rfind('}')
+                .ok_or_else(|| anyhow::anyhow!("no JSON object in {text:?}"))?;
+            let object = text
+                .get(start..=end)
+                .ok_or_else(|| anyhow::anyhow!("no JSON object in {text:?}"))?;
+            Ok(serde_json::from_str::<ReplyAnswer>(object)?)
+        });
+    let cost_usd = cost(model, &tally.calls());
+    match answer {
+        Ok(a) => ReplyJudgement {
+            says: a.says,
+            why: a.why,
+            cost_usd,
+        },
+        Err(e) => ReplyJudgement {
+            says: false,
+            why: format!("no answer: {e:#}"),
+            cost_usd,
+        },
+    }
 }

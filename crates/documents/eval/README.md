@@ -79,8 +79,10 @@ replace it. `chart_series` takes `*` for a chart's only series, and with
 `categories` it matches each value to its category in any order.
 - `slides_preserved`: no original slide deleted or emptied.
 - `charts`: a slide still has at least N charts.
-- `reply`: the model's final reply says one of some phrases (goldens record
-  the reply for these).
+- `reply_says`: the model's final reply says a claim, in whatever language it
+  replied, judged by a text model (`--judge-model`) in model runs. Golden
+  replays and `check` leave it out, so pair it with a behaviour check such as
+  `unchanged`.
 
 A case on the deck `blank` starts from the one empty Title Slide
 CreateDocument stores for a new presentation, and its prompt says the deck

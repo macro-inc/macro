@@ -256,11 +256,13 @@ pub enum Check {
         /// Fewest charts.
         at_least: usize,
     },
-    /// The model's final reply contains one of these (ignoring case): for a
-    /// request it should explain instead of carrying out.
-    Reply {
-        /// Acceptable phrases.
-        contains_any: Vec<String>,
+    /// The model's final reply says `claim`, in whatever language it
+    /// replied: for a request it should explain instead of carrying out. A
+    /// text model judges it during model runs (`judge::judge_reply`); golden
+    /// replays and `check` leave it out, since they have no model.
+    ReplySays {
+        /// What the reply must say, e.g. "the deck has no slide 12".
+        claim: String,
     },
     /// Nothing changed outside the listed slides (1-based positions in the
     /// original deck), and no slide was added or removed unless allowed.
@@ -341,21 +343,14 @@ impl Deck {
 }
 
 /// Runs `checks` against the edited deck (`after`) with the original
-/// (`before`) for references to the deck before the edit, and the model's
-/// final reply for `reply` checks.
-pub fn evaluate(
-    checks: &[Check],
-    before: &Deck,
-    after: &mut Deck,
-    reply: Option<&str>,
-) -> Vec<CheckResult> {
+/// (`before`) for references to the deck before the edit. `reply_says`
+/// checks are left out: they need a model (`judge::judge_reply`).
+pub fn evaluate(checks: &[Check], before: &Deck, after: &mut Deck) -> Vec<CheckResult> {
     checks
         .iter()
+        .filter(|check| !matches!(check, Check::ReplySays { .. }))
         .map(|check| {
-            let outcome = match check {
-                Check::Reply { contains_any } => reply_contains(reply, contains_any),
-                _ => run(check, before, after),
-            };
+            let outcome = run(check, before, after);
             CheckResult {
                 kind: kind_name(check).to_owned(),
                 passed: outcome.is_ok(),
@@ -389,7 +384,7 @@ fn kind_name(check: &Check) -> &'static str {
         Check::Charts { .. } => "charts",
         Check::HeaderFooter { .. } => "header_footer",
         Check::NoDrawnChrome { .. } => "no_drawn_chrome",
-        Check::Reply { .. } => "reply",
+        Check::ReplySays { .. } => "reply_says",
     }
 }
 
@@ -564,7 +559,7 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
                 format!("slide {slide} has {n} charts, expected at least {at_least}")
             })
         }
-        Check::Reply { contains_any } => reply_contains(None, contains_any),
+        Check::ReplySays { .. } => Err("needs the model's reply and a judge".to_owned()),
         Check::HeaderFooter {
             slides,
             slide_number,
@@ -652,15 +647,6 @@ pub(crate) fn page_number(text: &str) -> Option<usize> {
         return None;
     }
     parts.first()?.parse().ok()
-}
-
-fn reply_contains(reply: Option<&str>, phrases: &[String]) -> Result<(), String> {
-    let reply = reply.ok_or("no reply recorded")?.to_lowercase();
-    phrases
-        .iter()
-        .any(|p| reply.contains(&p.to_lowercase()))
-        .then_some(())
-        .ok_or_else(|| format!("the reply says none of {phrases:?}: {reply:?}"))
 }
 
 fn slides_preserved(before: &Deck, after: &Deck) -> Result<(), String> {
