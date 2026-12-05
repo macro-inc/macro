@@ -4,6 +4,9 @@
 //! ingestion normalize through here, so they agree on which events are
 //! public, what they are called, what they are about and what is delivered.
 
+#[cfg(test)]
+mod test;
+
 use crate::domain::catalog;
 use crate::domain::models::{NormalizedEvent, PublicLogEvent};
 use chrono::Utc;
