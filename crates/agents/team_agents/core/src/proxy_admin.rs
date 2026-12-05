@@ -79,7 +79,7 @@ impl std::fmt::Debug for ProxyLines {
     derive(strum::EnumIter, strum::IntoStaticStr),
     strum(serialize_all = "camelCase")
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum ProxyCommand {
     /// Add or update proxies from a provider's list. A proxy already in the
     /// pool (by host, lowercased, and port) gets the list's sign-in, country
@@ -88,15 +88,15 @@ pub enum ProxyCommand {
     /// is refused. Waiting agents are served afterwards.
     Import {
         /// Where the list's exit IPs are (ISO 3166-1 alpha-2, e.g. `US`).
-        #[cfg_attr(feature = "schema", schema(value_type = String))]
+        #[schema(value_type = String)]
         country: ProxyCountry,
         /// How to talk to the proxies.
-        #[cfg_attr(feature = "schema", schema(value_type = String))]
+        #[schema(value_type = String)]
         scheme: ProxyScheme,
         /// The last day (UTC) the provider serves them; they lapse after.
         expires: Option<NaiveDate>,
         /// The list.
-        #[cfg_attr(feature = "schema", schema(value_type = Vec<String>))]
+        #[schema(value_type = Vec<String>)]
         lines: ProxyLines,
     },
     /// The pool's counts.
@@ -121,7 +121,7 @@ impl ProxyCommand {
 /// The pool's counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct ProxyCounts {
     /// Healthy, unlapsed proxies.
     pub usable: u32,
@@ -160,7 +160,7 @@ impl From<PoolCounts> for ProxyCounts {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum ProxyOutcome {
     /// What an import did (`Import`).
     Imported {

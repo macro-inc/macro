@@ -15,14 +15,6 @@ use team_agents_core::browser_network::{ProxyCountry, ProxyScheme};
 use team_agents_core::proxy_admin::{ProxyCommand, ProxyCounts, ProxyLines, ProxyOutcome};
 use teammates_control_core::{AdminCommand, AdminOutcome};
 use zeroize::Zeroizing;
-use {
-    team_agents_core::browser_network::ProxyCountry, team_agents_core::browser_network::ProxyScheme,
-};
-use {
-    team_agents_inbound::browser_proxies_router::DrainView,
-    team_agents_inbound::browser_proxies_router::ImportView,
-    team_agents_inbound::browser_proxies_router::StatusView,
-};
 
 use crate::control_plane::ControlPlane;
 

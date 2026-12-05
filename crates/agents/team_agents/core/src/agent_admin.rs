@@ -43,12 +43,12 @@ pub const MAX_REASON_CHARS: usize = 500;
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum AgentRef {
     /// Its computer.
     Computer {
         /// The computer's id.
-        #[cfg_attr(feature = "schema", schema(value_type = String))]
+        #[schema(value_type = String)]
         computer: ComputerId,
     },
     /// Its account.
@@ -71,13 +71,13 @@ impl AgentRef {
 /// An agent as the operator read it, for a guarded write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct AgentRead {
     /// Its status.
-    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub status: TeamAgentStatus,
     /// Its computer.
-    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub computer: Option<ComputerId>,
 }
 
@@ -94,7 +94,7 @@ pub struct AgentRead {
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum ExpectedAgent {
     /// The agent's status and computer, as [`AgentCommand::Show`] answered.
     Read {
@@ -117,7 +117,7 @@ pub enum ExpectedAgent {
     derive(strum::EnumIter, strum::IntoStaticStr),
     strum(serialize_all = "camelCase")
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum AgentCommand {
     /// A team's agents, or the agents an owner invited, oldest first.
     List {
@@ -163,7 +163,7 @@ pub enum AgentCommand {
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum AgentsOf {
     /// A team's.
     Team {
@@ -206,17 +206,17 @@ impl AgentCommand {
 /// An agent as a list shows it: ids, states and times.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct AgentSummary {
     /// Its telemetry id: the SHA-256 of its user id.
     pub id: String,
     /// Its team.
     pub team_id: Uuid,
     /// Its computer, once bought.
-    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub computer: Option<ComputerId>,
     /// Its status.
-    #[cfg_attr(feature = "schema", schema(value_type = String))]
+    #[schema(value_type = String)]
     pub status: TeamAgentStatus,
     /// When it was invited.
     pub created_at: DateTime<Utc>,
@@ -241,7 +241,7 @@ impl AgentSummary {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum MailboxState {
     /// It exists.
     Ready,
@@ -259,7 +259,7 @@ pub enum MailboxState {
 /// One agent in full: ids, versions and states.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct AgentDetail {
     /// As a list shows it.
     pub agent: AgentSummary,
@@ -276,12 +276,12 @@ pub struct AgentDetail {
 /// What removing an agent releases, in order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub struct RemovalPlan {
     /// The agent.
     pub agent: AgentSummary,
     /// Its computer, released first; `None` without one.
-    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub computer: Option<ComputerId>,
     /// Its API keys, repository token and browser network key: revoked.
     pub keys: bool,
@@ -303,7 +303,7 @@ pub struct RemovalPlan {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[derive(utoipa::ToSchema)]
 pub enum AgentOutcome {
     /// The agents (`List`).
     Agents {
@@ -332,7 +332,7 @@ pub enum AgentOutcome {
         /// When it was awake: whether the agent took its environment again.
         redelivered: Option<bool>,
         /// When it took it: what becomes of the agent's previous API key.
-        #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+        #[schema(value_type = Option<String>)]
         revocation: Option<Revocation>,
     },
 }
