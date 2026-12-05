@@ -84,7 +84,7 @@ pub enum Kind {
 
 /// A member read without a call: `task.id`, `macro.tasks`, `doc.access`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Prop {
     /// What reading it gives.
     pub kind: Kind,
@@ -101,7 +101,7 @@ pub struct Prop {
 
 /// A member called: a method, or a property holding a function.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Call {
     /// What calling it gives.
     pub returns: Kind,
@@ -169,7 +169,7 @@ impl Member {
 /// Something SDK members hang off: the root, a namespace, a class, or a
 /// sub-object of one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Receiver {
     /// For a class receiver, the SDK class.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -185,7 +185,7 @@ pub struct Receiver {
 
 /// One permission entity, as settings screens list it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Entity {
     /// Its name, e.g. `account_managers`.
     pub entity: String,
@@ -197,7 +197,7 @@ pub struct Entity {
 
 /// The generated table, as `kinds.json` spells it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KindTableData {
     /// The format's version.
     pub version: u32,
@@ -294,7 +294,45 @@ pub enum KindTableError {
         /// The missing entity.
         entity: String,
     },
+    /// A format version this loader does not read.
+    #[error("the kind table has version {0}; this loader reads version {VERSION}")]
+    Version(u32),
+    /// `context` names something `main` cannot receive.
+    #[error("`context` names {name}; only macro, session and execution are allowed")]
+    UnknownContext {
+        /// The name.
+        name: String,
+    },
+    /// An `object` kind with no receivers (a receiver set is never empty).
+    #[error("{at} is an object kind with no receivers")]
+    EmptyReceivers {
+        /// Where the kind is.
+        at: String,
+    },
+    /// A shape that refers to itself, directly or through other shapes.
+    #[error("the shape {shape} refers to itself")]
+    RecursiveShape {
+        /// The shape.
+        shape: String,
+    },
 }
+
+/// Something the loader accepted but the analyzer reads differently than
+/// written: a `oneOf` with no join, which it reads as `opaque`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KindTableWarning {
+    /// Where the kind is, e.g. `search.all`.
+    pub at: String,
+    /// What happens to it.
+    pub message: String,
+}
+
+/// The format version this loader reads.
+pub const VERSION: u32 = 1;
+
+/// The names `main`'s parameter may receive from the table (`module` is the
+/// host's, not the SDK's).
+const CONTEXT_NAMES: [&str; 3] = ["macro", "session", "execution"];
 
 /// Names no usable member may have: `then` (an SDK object is never a
 /// thenable), `Object.prototype`'s, and the grammar's banned names (G7).
@@ -324,6 +362,8 @@ pub struct KindTable {
     data: KindTableData,
     /// Each member key's receiver and member name.
     keys: HashMap<String, (String, String)>,
+    /// Every `oneOf` that has no join.
+    warnings: Vec<KindTableWarning>,
 }
 
 static EMBEDDED: LazyLock<Result<KindTable, KindTableError>> =
@@ -346,9 +386,16 @@ impl KindTable {
 
     /// Check an already parsed table, as [`KindTable::from_json`] does.
     pub fn new(data: KindTableData) -> Result<Self, KindTableError> {
+        if data.version != VERSION {
+            return Err(KindTableError::Version(data.version));
+        }
         for (name, kind) in &data.context {
+            if !CONTEXT_NAMES.contains(&name.as_str()) {
+                return Err(KindTableError::UnknownContext { name: name.clone() });
+            }
             check_kind(&data, kind, &format!("context.{name}"))?;
         }
+        check_shapes_acyclic(&data)?;
         for (name, kind) in &data.types {
             check_kind(&data, kind, &format!("types.{name}"))?;
         }
@@ -398,7 +445,162 @@ impl KindTable {
                 });
             }
         }
-        Ok(Self { data, keys })
+        let mut table = Self {
+            data,
+            keys,
+            warnings: Vec::new(),
+        };
+        table.warnings = table.one_of_warnings();
+        Ok(table)
+    }
+
+    /// Every `oneOf` in the table that has no join; the analyzer reads each
+    /// as `opaque`.
+    pub fn warnings(&self) -> &[KindTableWarning] {
+        &self.warnings
+    }
+
+    /// The join of a `oneOf`'s variants (5.1): field by field and element by
+    /// element, which is sound for a value the SDK has just produced (no
+    /// program holds it yet), so containers join covariantly here, unlike
+    /// the analyzer's own join. A field missing from a variant is nullish
+    /// there. `None` when there is no join; the analyzer then reads the
+    /// value as `opaque`.
+    pub fn join_one_of(&self, variants: &[Kind]) -> Option<Kind> {
+        let (first, rest) = variants.split_first()?;
+        rest.iter().try_fold(first.clone(), |joined, variant| {
+            self.join_kinds(&joined, variant)
+        })
+    }
+
+    /// The join of two kinds, as [`KindTable::join_one_of`] joins variants.
+    fn join_kinds(&self, left: &Kind, right: &Kind) -> Option<Kind> {
+        let left = self.resolve_shape(left)?;
+        let right = self.resolve_shape(right)?;
+
+        if self.is_data(left) && self.is_data(right) {
+            return Some(Kind::Data);
+        }
+
+        match (left, right) {
+            (Kind::Opaque, Kind::Opaque) => Some(Kind::Opaque),
+            (Kind::Object(left), Kind::Object(right)) => {
+                let mut receivers: Vec<String> = left.iter().chain(right).cloned().collect();
+                receivers.sort();
+                receivers.dedup();
+                Some(Kind::Object(receivers))
+            }
+            (Kind::List(left), Kind::List(right)) => {
+                Some(Kind::List(Box::new(self.join_kinds(left, right)?)))
+            }
+            (Kind::Promise(left), Kind::Promise(right)) => {
+                Some(Kind::Promise(Box::new(self.join_kinds(left, right)?)))
+            }
+            (Kind::Stream(left), Kind::Stream(right)) => {
+                Some(Kind::Stream(Box::new(self.join_kinds(left, right)?)))
+            }
+            (Kind::Tuple(left), Kind::Tuple(right)) if left.len() == right.len() => left
+                .iter()
+                .zip(right)
+                .map(|(left, right)| self.join_kinds(left, right))
+                .collect::<Option<Vec<_>>>()
+                .map(Kind::Tuple),
+            (Kind::Record(left), Kind::Record(right)) => {
+                let mut fields = left.clone();
+                for (name, kind) in right {
+                    let joined = match fields.get(name) {
+                        Some(existing) => self.join_kinds(existing, kind)?,
+                        None => kind.clone(),
+                    };
+                    fields.insert(name.clone(), joined);
+                }
+                Some(Kind::Record(fields))
+            }
+            (Kind::OneOf(variants), other) | (other, Kind::OneOf(variants)) => {
+                let joined = self.join_one_of(variants)?;
+                self.join_kinds(&joined, other)
+            }
+            _ => None,
+        }
+    }
+
+    /// A kind with any `shape` reference at its top followed (the loader
+    /// refuses recursive shapes, so this ends).
+    fn resolve_shape<'a>(&'a self, kind: &'a Kind) -> Option<&'a Kind> {
+        let mut current = kind;
+        for _ in 0..=self.data.types.len() {
+            match current {
+                Kind::Shape(name) => current = self.data.types.get(name)?,
+                other => return Some(other),
+            }
+        }
+        None
+    }
+
+    /// Whether a kind holds only data: the analyzer reads a list, tuple or
+    /// record of data as data.
+    fn is_data(&self, kind: &Kind) -> bool {
+        match self.resolve_shape(kind) {
+            Some(Kind::Data) => true,
+            Some(Kind::List(item)) => self.is_data(item),
+            Some(Kind::Tuple(items)) => items.iter().all(|item| self.is_data(item)),
+            Some(Kind::Record(fields)) => fields.values().all(|item| self.is_data(item)),
+            Some(Kind::OneOf(variants)) => variants.iter().all(|item| self.is_data(item)),
+            _ => false,
+        }
+    }
+
+    fn one_of_warnings(&self) -> Vec<KindTableWarning> {
+        let mut warnings = Vec::new();
+        let mut visit =
+            |kind: &Kind, at: String| self.collect_one_of_warnings(kind, &at, &mut warnings);
+
+        for (name, kind) in &self.data.context {
+            visit(kind, format!("context.{name}"));
+        }
+        for (name, kind) in &self.data.types {
+            visit(kind, format!("types.{name}"));
+        }
+        for (receiver_name, receiver) in &self.data.receivers {
+            for (name, member) in &receiver.members {
+                match member {
+                    Member::Hidden => {}
+                    Member::Prop(prop) => visit(&prop.kind, format!("{receiver_name}.{name}")),
+                    Member::Call(call) => visit(&call.returns, format!("{receiver_name}.{name}")),
+                }
+            }
+        }
+        warnings
+    }
+
+    fn collect_one_of_warnings(&self, kind: &Kind, at: &str, warnings: &mut Vec<KindTableWarning>) {
+        match kind {
+            Kind::Data | Kind::Opaque | Kind::Object(_) | Kind::Shape(_) => {}
+            Kind::List(item) | Kind::Promise(item) | Kind::Stream(item) => {
+                self.collect_one_of_warnings(item, at, warnings);
+            }
+            Kind::Tuple(items) => {
+                for item in items {
+                    self.collect_one_of_warnings(item, at, warnings);
+                }
+            }
+            Kind::Record(fields) => {
+                for item in fields.values() {
+                    self.collect_one_of_warnings(item, at, warnings);
+                }
+            }
+            Kind::OneOf(variants) => {
+                for item in variants {
+                    self.collect_one_of_warnings(item, at, warnings);
+                }
+                if self.join_one_of(variants).is_none() {
+                    warnings.push(KindTableWarning {
+                        at: at.to_owned(),
+                        message: "a `oneOf` whose variants have no join; read as opaque".to_owned(),
+                    });
+                }
+            }
+        }
     }
 
     /// The table as generated.
@@ -526,10 +728,63 @@ impl KindTable {
     }
 }
 
+/// Refuses a shape that refers to itself, directly or through others.
+fn check_shapes_acyclic(data: &KindTableData) -> Result<(), KindTableError> {
+    /// Shapes being visited, and shapes known to end.
+    fn visit<'a>(
+        data: &'a KindTableData,
+        kind: &'a Kind,
+        open: &mut Vec<&'a str>,
+        done: &mut std::collections::HashSet<&'a str>,
+    ) -> Result<(), KindTableError> {
+        match kind {
+            Kind::Data | Kind::Opaque | Kind::Object(_) => Ok(()),
+            Kind::Shape(name) => {
+                if done.contains(name.as_str()) {
+                    return Ok(());
+                }
+                if open.contains(&name.as_str()) {
+                    return Err(KindTableError::RecursiveShape {
+                        shape: name.clone(),
+                    });
+                }
+                let Some(definition) = data.types.get(name) else {
+                    return Ok(());
+                };
+                open.push(name);
+                visit(data, definition, open, done)?;
+                open.pop();
+                done.insert(name);
+                Ok(())
+            }
+            Kind::List(item) | Kind::Promise(item) | Kind::Stream(item) => {
+                visit(data, item, open, done)
+            }
+            Kind::Tuple(items) | Kind::OneOf(items) => items
+                .iter()
+                .try_for_each(|item| visit(data, item, open, done)),
+            Kind::Record(fields) => fields
+                .values()
+                .try_for_each(|item| visit(data, item, open, done)),
+        }
+    }
+
+    let mut done = std::collections::HashSet::new();
+    for (name, definition) in &data.types {
+        let mut open = vec![name.as_str()];
+        visit(data, definition, &mut open, &mut done)?;
+        done.insert(name.as_str());
+    }
+    Ok(())
+}
+
 fn check_kind(data: &KindTableData, kind: &Kind, at: &str) -> Result<(), KindTableError> {
     match kind {
         Kind::Data | Kind::Opaque => Ok(()),
         Kind::Object(receivers) => {
+            if receivers.is_empty() {
+                return Err(KindTableError::EmptyReceivers { at: at.to_owned() });
+            }
             for receiver in receivers {
                 if !data.receivers.contains_key(receiver) {
                     return Err(KindTableError::UnknownReceiver {
