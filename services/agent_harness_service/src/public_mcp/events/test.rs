@@ -1833,3 +1833,39 @@ async fn a_cancelled_stream_ends_while_a_send_is_pending() {
         assert_eq!(sends, 2, "cancelled during a pending send");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_stuck_on_a_send_ends_once_mcp_events_is_turned_off() {
+    let fixture = fixture();
+    let extensions = no_extensions();
+    let sink = StuckSink::default();
+    let cancel = CancellationToken::new();
+    let started = tokio::time::Instant::now();
+    let handler = handle(
+        &fixture.events,
+        "events/stream",
+        // The active notice goes through; the 5 s heartbeat then stays pending.
+        Some(json!({"name": "message.posted", "heartbeatMs": 5_000})),
+        RequestScope {
+            user: me(),
+            request_id: json!(7),
+            extensions: &extensions,
+            sink: &sink,
+            cancel,
+            span: tracing::Span::none(),
+        },
+    );
+    let turn_off = async {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        fixture.rollout.set(McpEventsAccess::OFF);
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(handler, turn_off)
+    })
+    .await
+    .expect("the stream ended at the next check");
+    result.unwrap();
+    assert_eq!(started.elapsed(), Duration::from_secs(30));
+    let sends = sink.0.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(sends, 2, "ended during a pending send");
+}
