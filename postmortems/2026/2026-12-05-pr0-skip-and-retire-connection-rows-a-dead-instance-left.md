@@ -62,22 +62,24 @@ heartbeat into the same table under PK `gateway_registry`
 its own reads and calls a peer dead once it has gone five minutes of its own
 monotonic time without seeing a new heartbeat from it, so no wall clock, a
 fast one included, can make a live peer read as dead. A missing entry is
-weaker evidence, since a heartbeat written back and deleted between two reads
-leaves no trace: absence counts only across reads at most 50 seconds apart,
-from the read that finds the entry missing and again from the first read
-after a gap. A send skips rows of a dead instance and hands them to one background pruner
-(`service/orphan_pruner.rs`) that re-judges each when its turn comes and
-deletes it only if its owner, `created_at` and `last_ping` are unchanged.
-Nothing is judged from a read over two minutes old or for a row written or
-pinged around the read. A row naming no instance, from before this change,
-is never judged: nothing says its writer stopped, so the rows already left
-need a one-off delete once no task of the old version runs, selecting only
-rows with no `gateway_id` and deleting each on that condition. The first
-check to find an instance's own heartbeat unrecorded for half the dead
-threshold expires its lease for good: it refuses new sockets, and its next
-heartbeat round, normally well within the other half of the threshold, drops
-its open ones and exits. Every background
-call has a timeout. Relay failures log once per send.
+weaker evidence, since a heartbeat written back and deleted between two
+reads leaves no trace: absence counts only across reads at most 50 seconds
+apart with none failing between them, from the read that finds the entry
+missing and again from the first read after a gap or a failed read. An
+instance watches at most 8,192 peers, and at the bound registry entries take
+the places of dead peers gone from it. A send skips rows of a dead instance
+and hands them to one background pruner (`service/orphan_pruner.rs`) that
+re-judges each when its turn comes and deletes it only if its owner,
+`created_at` and `last_ping` are unchanged. Nothing is judged from a read
+over two minutes old or for a row written or pinged around the read. A row
+naming no instance, from before this change, is never judged: nothing says
+its writer stopped, so the rows already left need a one-off delete once no
+task of the old version runs, selecting only rows with no `gateway_id` and
+deleting each on that condition. The first check to find an instance's own
+heartbeat unrecorded for half the dead threshold expires its lease for good:
+it refuses new sockets, and its next heartbeat round, normally well within
+the other half of the threshold, drops its open ones and exits. Every
+background call has a timeout. Relay failures log once per send.
 
 ## How it was found
 
@@ -89,19 +91,20 @@ showing rows per entity far above any number of open tabs.
 `service/gateway_registry/test.rs` covers the verdict (dead only after
 watching a peer's heartbeat stop, whatever the clocks say; deleted, unknown
 and unreadable registry items, including after failed reads and read gaps;
-the observation bound; stale reads; rows written or pinged around a read;
-rows naming no instance) and the heartbeat against a fake registry and
-manager (startup, forgetting, the lease latch, exit on a lapse, a pause, a
-late acknowledgement or a clock step, hung calls, cadence).
-`service/orphan_pruner/test.rs` covers re-judging mid-batch, shutdown,
-dedupe, the rotating scan, superseded, failed and hung deletes and the
-queue. `service/connection/test.rs` covers partitioning a send's rows (not
-a whole send through Redis) and dropping every socket.
-`service/dynamodb/tests.rs` builds the delete request and checks its
-condition (a row read without a ping matches one stored with a null ping),
-the stored `gateway_id` and registry items, without executing it against
-DynamoDB; a local run against LocalStack did execute it. A table TTL would
-bound rows independently and is left to an infra change.
+the observation bound and what takes a place at it; stale reads; rows
+written or pinged around a read; rows naming no instance) and the heartbeat
+against a fake registry and manager (startup, forgetting, the lease latch,
+exit on a lapse, a pause, a late acknowledgement or a clock step, hung
+calls, cadence). `service/orphan_pruner/test.rs` covers re-judging
+mid-batch, shutdown, dedupe, a scan whose start is drawn per send,
+superseded, failed and hung deletes and the queue.
+`service/connection/test.rs` covers partitioning a send's rows (not a whole
+send through Redis) and dropping every socket. `service/dynamodb/tests.rs`
+builds the delete request and checks its condition (a row read without a
+ping matches one stored with a null ping), the stored `gateway_id` and
+registry items, without executing it against DynamoDB; a local run against
+LocalStack did execute it. A table TTL would bound rows independently and is
+left to an infra change.
 
 ## Prior art
 
