@@ -1,0 +1,32 @@
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_c8cd1a478013ea::t_26bf873a1a0ae6 373-382
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_d43e6d5b2dc682 141,143-144,256-264,277-280,595-596,602,605-613,615-632,666-669,671,871-874
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_c8cd1a478013ea::t_bc65eadbcafdcf 443,534,536-537
+  s_c8cd1a478013ea::t_fbb77a216cdb6b 59-63,65,478
+  s_c8cd1a478013ea::t_78030ca2d11395 333,422-432,452-453,503,514-516,550
+apps/web/src/features/channel/Channel/find-browser-test/synthetic-channel.ts
+  s_c8cd1a478013ea::t_78030ca2d11395 13,66-71,77
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_c8cd1a478013ea::t_870fd13bc73015 98-103,170-171,181,407-458
+  s_c8cd1a478013ea::t_3f73469f7b1bcb 459-460
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_c8cd1a478013ea::t_26bf873a1a0ae6 816-821,1091,1093-1096
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "56d663279a28d0e48b7c19682bc8db756624f7b9",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
