@@ -121,9 +121,11 @@ async fn main() -> Result<(), Report> {
             let manifest: Manifest = serde_json::from_slice(&std::fs::read(&manifest)?)?;
             let repo = repo(&target).await?;
             let computers = if every_agent_computer {
+                // None is a stage-only upgrade: the image and its goldens on
+                // every admitting host, so new computers can be created from it.
                 let every = repo.agent_computers().await?;
                 if every.is_empty() {
-                    return Err(rootcause::report!("there is no agent computer to upgrade"));
+                    eprintln!("no agent computer to move: staging the image only");
                 }
                 every
             } else {
