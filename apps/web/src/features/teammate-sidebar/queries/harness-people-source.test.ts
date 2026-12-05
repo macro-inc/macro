@@ -1,25 +1,30 @@
 import type {
-  TeammatePeopleAnswer,
-  TeammatePeopleClient,
-  TeammatePersonAnswer,
-  TeammatePersonView,
-} from '@service-agent-harness/teammate-people';
+  PeopleAnswer,
+  PersonAnswer,
+  PersonView,
+  UnavailableReason,
+} from '@service-agent-harness/generated/schemas';
 import { err, ok } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
-import { createHarnessPeopleSource } from './harness-people-source';
+import {
+  createHarnessPeopleSource,
+  type HarnessPeopleClient,
+} from './harness-people-source';
 
 const AGENT = 'macro|atlas-agent@example.test';
 
-const PERSON: TeammatePersonView = {
+const PERSON: PersonView = {
   key: 'd47e361c094cd4cf',
   userId: 'macro|fake.two@example.com',
   name: 'Invented Person Two',
   feeling: { like: -2, trust: -15, respect: -5 },
+  stance: 'neutral',
   known: true,
   lastContact: '2026-12-04T10:00:00Z',
   forgotten: false,
   firstMet: '2026-11-30T08:00:00Z',
   interactionCount: null,
+  byChannel: null,
   forgottenAt: null,
   reflection: null,
   interactions: [
@@ -29,6 +34,7 @@ const PERSON: TeammatePersonView = {
       channel: 'call',
       summary: 'Invented: missed the agreed call.',
       act: 'broke_word',
+      importance: 2,
       private: false,
       moved: { like: -3, trust: -18, respect: -6 },
     },
@@ -40,6 +46,7 @@ const PERSON: TeammatePersonView = {
       // Private: the owner never gets the note.
       summary: '',
       act: 'shared_credit',
+      importance: 1,
       private: true,
       moved: { like: 4, trust: 2, respect: 4 },
     },
@@ -49,10 +56,10 @@ const PERSON: TeammatePersonView = {
 
 /** A harness client that answers each read with what the test gives it. */
 function fakeClient(answers: {
-  list?: TeammatePeopleAnswer;
-  card?: TeammatePersonAnswer;
+  list?: PeopleAnswer;
+  card?: PersonAnswer;
   failed?: 'NOT_FOUND' | 'SERVER_ERROR';
-}): TeammatePeopleClient {
+}): HarnessPeopleClient {
   const failed = [
     { code: answers.failed ?? 'SERVER_ERROR', message: 'refused' },
   ];
@@ -155,7 +162,7 @@ describe('teammate people: the harness source', () => {
   });
 
   it('tells an asleep computer from an outdated one and one that can’t answer', async () => {
-    const readOf = async (list: TeammatePeopleAnswer) =>
+    const readOf = async (list: PeopleAnswer) =>
       (
         await createHarnessPeopleSource(fakeClient({ list }), AGENT).list()
       )._unsafeUnwrap();
@@ -163,11 +170,12 @@ describe('teammate people: the harness source', () => {
     expect(await readOf({ state: 'unavailable', reason: 'outdated' })).toEqual({
       state: 'outdated',
     });
-    for (const reason of ['noComputer', 'agentStopped'])
+    for (const reason of ['noComputer', 'agentStopped'] as const)
       expect(await readOf({ state: 'unavailable', reason })).toEqual({
         state: 'notYet',
       });
-    for (const reason of ['unreachable', 'new'])
+    // `new` stands for a reason a newer harness sends that this build doesn't know.
+    for (const reason of ['unreachable', 'new'] as UnavailableReason[])
       expect(await readOf({ state: 'unavailable', reason })).toEqual({
         state: 'unavailable',
       });
