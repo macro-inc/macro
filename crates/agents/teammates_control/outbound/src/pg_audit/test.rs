@@ -94,6 +94,42 @@ async fn a_destructive_command_keeps_its_reason_kind(pool: PgPool) {
     assert_eq!(reason.as_deref(), Some("seatEnded"));
 }
 
+/// Every reason a command can give is one the audit table takes, so no
+/// command is refused for want of an audit row.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn every_command_reason_is_in_the_closed_set(pool: PgPool) {
+    use strum::IntoEnumIterator;
+    use team_agents::domain::agent_admin::{CreationReason, RemovalReason};
+
+    let audit = PgAdminAudit::new(pool.clone());
+    let reasons = RemovalReason::iter()
+        .map(<&'static str>::from)
+        .chain(CreationReason::iter().map(<&'static str>::from));
+    for given in reasons {
+        let command_id = Uuid::now_v7();
+        audit
+            .record(AuditRecord::Requested {
+                command_id,
+                actor: Actor::Operator,
+                area: "agents",
+                command: "create",
+                target: None,
+                reason: Some(given),
+            })
+            .await
+            .unwrap();
+
+        let reason = sqlx::query_scalar!(
+            "SELECT reason FROM teammates_admin_audit WHERE command_id = $1",
+            command_id,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(reason.as_deref(), Some(given));
+    }
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_reason_outside_the_closed_set_is_refused(pool: PgPool) {
     let refused = PgAdminAudit::new(pool)

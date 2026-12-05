@@ -1330,6 +1330,7 @@ dependencies = [
  "search_service_client",
  "search_types",
  "secretsmanager_client",
+ "semver",
  "serde",
  "serde_json",
  "service_urls",

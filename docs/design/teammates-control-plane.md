@@ -631,9 +631,10 @@ sign-ins and restarting the daemon.
   (`runtime_admin::desired_bundle`, the default channel's target) under a lock on
   that socket, and the agent's hand-off waits for it. `runtime.install` answers
   `applied` for the version already selected, and restarts the agent once it
-  selects one (`agent.env`'s condition keeps it down until delivered). The
-  release rollout then records the version when the guest answers an update to
-  the runtime it runs.
+  selects one (`agent.env`'s condition keeps it down until delivered). An
+  applied install records its release as the computer's `runtime_version`
+  (`record_first_runtime`, only while it records none), so the release rollout
+  sends no update to the release it already runs.
 - **Presence.** An admitted socket applies `GuestConnected`; its close applies
   `GuestDisconnected` only when the socket was still its computer's (`disconnected`
   says so), so a replaced socket is no miss. They share macrod's transitions:

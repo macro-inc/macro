@@ -19,6 +19,7 @@ pub mod cognition;
 pub mod product_analytics;
 
 mod agent_git;
+mod agent_invites;
 mod agent_removals;
 mod agent_runtime_directory;
 mod anthropic_gateway;
@@ -1844,7 +1845,9 @@ pub async fn run() -> anyhow::Result<()> {
     };
     // The runtime a guest with none installs, where this service drives a fleet.
     let guest_desired_runtime = match &computer_operator {
-        Some(_) => Some(computers::desired_runtime(&config, &pool).await),
+        Some(operator) => {
+            Some(computers::desired_runtime(&config, &pool, Arc::clone(operator)).await)
+        }
         None => None,
     };
     let guest_routes = computers::guest::router(computers::guest::GuestRoutes {
@@ -2511,6 +2514,7 @@ pub async fn run() -> anyhow::Result<()> {
         &pool,
         computer_operator.clone(),
         proxy_admin,
+        entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
     .await?;

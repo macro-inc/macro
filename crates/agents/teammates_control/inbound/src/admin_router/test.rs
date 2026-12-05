@@ -19,8 +19,8 @@ use uuid::Uuid;
 
 use super::*;
 use teammates_control_core::areas::agents::{
-    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, ExpectedAgent,
-    RemovalReason,
+    AgentCommand, AgentCommandKind, AgentOutcome, AgentRead, AgentRef, AgentsOf, CreationReason,
+    ExpectedAgent, RemovalReason,
 };
 use teammates_control_core::areas::computers::{
     ComputerCommand, ComputerCommandKind, ComputerOutcome, Teammate, WakeFound,
@@ -356,6 +356,16 @@ fn agents_example(kind: AgentCommandKind) -> AgentCommand {
                 },
             },
             reason: RemovalReason::SeatEnded,
+            dry_run: true,
+        },
+        AgentCommandKind::Create => AgentCommand::Create {
+            owner: "macro|owner@example.com".to_owned(),
+            team: Some(Uuid::from_u128(5)),
+            name: "Ada".to_owned(),
+            job_description: String::new(),
+            reason: CreationReason::Recreate,
+            purchase_key: "operator-1".to_owned(),
+            confirm: "macro|owner@example.com".to_owned(),
             dry_run: true,
         },
         AgentCommandKind::Restart => AgentCommand::Restart {
