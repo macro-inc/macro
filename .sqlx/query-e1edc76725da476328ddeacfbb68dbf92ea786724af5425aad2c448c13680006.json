@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO \"SharePermission\" (\n            \"linkShare\",\n            \"linkShareAccessLevel\",\n            team_share_access_level,\n            team_share_team_id,\n            team_share_revision,\n            \"createdAt\",\n            \"updatedAt\"\n        )\n        SELECT\n            \"linkShare\",\n            \"linkShareAccessLevel\",\n            team_share_access_level,\n            team_share_team_id,\n            team_share_revision,\n            NOW(),\n            NOW()\n        FROM \"SharePermission\"\n        WHERE id = $1\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e1edc76725da476328ddeacfbb68dbf92ea786724af5425aad2c448c13680006"
+}

@@ -90,4 +90,13 @@ pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
         &self,
         receipts: Vec<EntityAccessReceipt<ViewAccessLevel>>,
     ) -> ResourceFuture<'_, HashMap<String, InitiativePropertySnapshot>>;
+    /// Verify the caller has edit access to a Drive folder before creating or moving an
+    /// initiative inside it. Fails closed by default.
+    fn edit_folder(
+        &self,
+        _auth: EntityAccessAuth,
+        _folder_id: uuid::Uuid,
+    ) -> ResourceFuture<'_, EntityAccessReceipt<EditAccessLevel>> {
+        Box::pin(async { Err(InitiativeError::Unauthorized) })
+    }
 }

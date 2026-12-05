@@ -267,6 +267,11 @@ where
                 "cannot duplicate a deleted project".to_string()
             )));
         }
+        if source.initiative_id.is_some() {
+            return Err(EntityMutationErrorCode::invalid(rootcause::report!(
+                "project backing folders cannot be duplicated directly".to_string()
+            )));
+        }
         let tree = self
             .projects
             .get_project_tree(receipt, MAX_PROJECT_DUPLICATE_ENTRIES + 1)

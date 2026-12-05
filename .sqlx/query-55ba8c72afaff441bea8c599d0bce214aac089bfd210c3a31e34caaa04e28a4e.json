@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"Project\"\n            SET \"parentId\" = NULL, \"updatedAt\" = NOW()\n            WHERE id = ANY($1)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55ba8c72afaff441bea8c599d0bce214aac089bfd210c3a31e34caaa04e28a4e"
+}

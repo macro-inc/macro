@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO entity_access_inheritance_override (entity_id, entity_type)\n            VALUES ($1, 'project')\n            ON CONFLICT (entity_id, entity_type) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa9b10cbe83a9decb723c37e1272f66b0bb449dca9a4537823dcae898e47643d"
+}

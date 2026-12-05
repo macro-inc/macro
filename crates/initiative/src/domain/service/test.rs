@@ -65,6 +65,8 @@ fn detail(member_ids: Vec<MacroUserIdStr<'static>>) -> InitiativeDetail {
         user_access_level: ShareAccessLevel::Edit,
         created_at: now(),
         updated_at: now(),
+        folder_id: None,
+        parent_folder_id: None,
     }
 }
 
@@ -544,6 +546,8 @@ async fn get_and_list_call_the_repo() {
                 id: initiative_id(),
                 name: "Launch".into(),
                 owner_id: user(OWNER),
+                folder_id: None,
+                parent_folder_id: None,
             }))
         })
     });
@@ -663,6 +667,7 @@ async fn replayed_import_reuses_only_the_same_owners_project() {
         member_ids: None,
         share_with_team: Some(false),
         property_values: Vec::new(),
+        parent_folder_id: None,
     };
     let attribution = || activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER)));
     let reused = service

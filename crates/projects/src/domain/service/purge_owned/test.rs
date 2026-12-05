@@ -45,6 +45,7 @@ fn expect_trash(repo: &mut MockProjectRepo, project_id: Uuid, steps: &Steps) {
                     project_ids: vec![project_id.to_string()],
                     document_ids: Vec::new(),
                     chat_ids: Vec::new(),
+                    detached_initiative_folders: Vec::new(),
                 })
             })
         });

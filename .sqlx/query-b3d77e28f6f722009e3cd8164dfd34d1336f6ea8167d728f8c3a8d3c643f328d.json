@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE parent_projects AS (\n                SELECT id, \"parentId\"\n                FROM \"Project\"\n                WHERE id = $1\n\n                UNION ALL\n\n                SELECT p.id, p.\"parentId\"\n                FROM \"Project\" p\n                INNER JOIN parent_projects pp ON p.id = pp.\"parentId\"\n            )\n            SELECT id as \"id!\"\n            FROM parent_projects\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b3d77e28f6f722009e3cd8164dfd34d1336f6ea8167d728f8c3a8d3c643f328d"
+}
