@@ -59,7 +59,8 @@ impl EmailServiceClient {
     /// (500) of them, read straight from Gmail and Outlook. Only the newest
     /// `window.texts` carry a snippet, of up to `window.snippet_chars`.
     /// `RecentMailFolder::All` includes archived and sent mail and excludes
-    /// drafts, spam and trash.
+    /// drafts, spam and trash, and mail received into an Outlook folder the
+    /// person made.
     #[tracing::instrument(
         skip_all,
         fields(

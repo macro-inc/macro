@@ -326,6 +326,12 @@ impl MailboxContentReader for OutlookApiClientRepository {
         let drafts = folders
             .iter()
             .find(|folder| folder.role == FolderRole::Drafts);
+        // A received message in a folder the person made reads, without its
+        // folder, as archived; it is left out instead.
+        let own_folder = |id: Option<&ProviderId>| {
+            id.and_then(|id| folders.iter().find(|folder| &folder.id == id))
+                .is_some_and(|folder| folder.role == FolderRole::Other)
+        };
         url.query_pairs_mut()
             .append_pair("$select", RECENT_MESSAGE_FIELDS)
             .append_pair("$orderby", &format!("{dated_by} desc"))
@@ -392,6 +398,8 @@ impl MailboxContentReader for OutlookApiClientRepository {
                                     || drafts.is_some_and(|drafts| {
                                         message.folder_id.as_ref() == Some(&drafts.id)
                                     })
+                                    || (!message.content.message.is_sent
+                                        && own_folder(message.folder_id.as_ref()))
                                 {
                                     continue;
                                 }

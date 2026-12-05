@@ -805,7 +805,8 @@ async fn recent_inbox_messages_retry_a_rejected_token_and_read_one_newest_first_
 }
 
 #[tokio::test]
-async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_limit() {
+async fn recent_all_mail_skips_deleted_subfolders_junk_drafts_and_received_mail_in_own_folders_before_the_limit()
+ {
     let (server, api, token) = setup().await;
     let folders = [
         "inbox",
@@ -827,6 +828,7 @@ async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_lim
             .await;
         catalog.push(row);
     }
+    catalog.push(json!({"id": "own-folder", "displayName": "Clients", "childFolderCount": 0}));
     Mock::given(method("GET"))
         .and(path("/v1.0/me/mailFolders"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": catalog})))
@@ -844,7 +846,7 @@ async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_lim
 
     Mock::given(method("GET"))
         .and(path("/v1.0/me/messages"))
-        .and(query_param("$top", "3"))
+        .and(query_param("$top", "4"))
         .and(query_param("$orderby", "receivedDateTime desc"))
         .and(query_param("$filter", "receivedDateTime ge 2026-11-01T00:00:00Z"))
         .and(query_param("$expand", "singleValueExtendedProperties($filter=id eq 'Integer 0x0E07')"))
@@ -852,7 +854,9 @@ async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_lim
             "value": [
                 {"id": "deleted", "conversationId": "deleted-c", "parentFolderId": "trashed-folder"},
                 {"id": "junk", "conversationId": "junk-c", "parentFolderId": "id-junkemail"},
-                {"id": "draft", "conversationId": "draft-c", "parentFolderId": "id-archive", "isDraft": true}
+                {"id": "draft", "conversationId": "draft-c", "parentFolderId": "id-archive", "isDraft": true},
+                {"id": "filed", "conversationId": "filed-c", "parentFolderId": "own-folder",
+                 "receivedDateTime": "2026-11-22T00:00:00Z"}
             ],
             "@odata.nextLink": format!("{}/v1.0/me/messages?$skip=3", server.uri())
         })))
@@ -869,7 +873,10 @@ async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_lim
              "receivedDateTime": "2026-11-20T00:00:00Z", "isRead": true,
              "singleValueExtendedProperties": [{"id": "Integer 0x0E07", "value": "32"}]},
             {"id": "inbox", "conversationId": "another", "parentFolderId": "id-inbox",
-             "receivedDateTime": "2026-11-19T00:00:00Z", "isRead": true}
+             "receivedDateTime": "2026-11-19T00:00:00Z", "isRead": true},
+            {"id": "sent-filed", "conversationId": "filed-c", "parentFolderId": "own-folder",
+             "receivedDateTime": "2026-11-18T00:00:00Z", "isRead": true,
+             "singleValueExtendedProperties": [{"id": "Integer 0x0E07", "value": "32"}]}
         ]})))
         .expect(1)
         .mount(&server)
@@ -880,14 +887,14 @@ async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_lim
             &token,
             Uuid::now_v7(),
             RecentMailFolder::All,
-            3,
+            4,
             "2026-11-01T00:00:00Z".parse().ok(),
             &[],
         )
         .await
         .unwrap();
 
-    assert_eq!(messages.len(), 3);
+    assert_eq!(messages.len(), 4);
     let received = &messages[0];
     assert_eq!(
         received.content.message.provider_thread_id.as_deref(),
@@ -899,6 +906,8 @@ async fn recent_all_mail_skips_deleted_subfolders_junk_and_drafts_before_the_lim
     assert!(!received.content.message.is_sent);
     assert!(messages[1].content.message.is_sent);
     assert!(messages[2].state.in_inbox);
+    // Sent mail in the person's own folder is kept; received mail there isn't.
+    assert!(messages[3].content.message.is_sent);
 }
 
 #[tokio::test]
