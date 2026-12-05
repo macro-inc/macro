@@ -461,7 +461,11 @@ export function useAddInboxFlow() {
         const pending = openImapConnection(
           owner,
           options?.emailAddress,
-          linkId
+          linkId,
+          () =>
+            queryReadyGate(query)
+              ? query.data.links.map((link) => link.email_address)
+              : undefined
         );
         chooser?.close();
         return pending;

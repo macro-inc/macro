@@ -40,7 +40,8 @@ any address. Credentials for hosts the user picked prove access to that
 account, not ownership of the address, so an IMAP link is its owner's private,
 non-exclusive claim: connect checks conflicts only against links the owner
 holds or can access, another user's link at the same address is invisible to
-it, and that link never blocks anyone's Gmail or Outlook connect. A reconnect
+it, and that link never blocks anyone else's Gmail or Outlook connect unless
+its owner's sign-in is that address, where a Gmail or Outlook link would land. A reconnect
 reads its link by id and keeps the stored address. Verification produces an
 expiring owner-bound token; promotion binds it to exactly one link. Concurrent
 or retried public connections use durable reservations and provider conflicts

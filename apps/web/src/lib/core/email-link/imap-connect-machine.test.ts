@@ -1,6 +1,10 @@
 import { simulate, step } from '@macro-inc/machine';
 import { expect, it } from 'vitest';
-import { type ImapSubmission, imapConnectDef } from './imap-connect-machine';
+import {
+  defaultImapAddress,
+  type ImapSubmission,
+  imapConnectDef,
+} from './imap-connect-machine';
 
 const def = imapConnectDef<string>({ reconnect: false });
 const reconnectDef = imapConnectDef<string>({ reconnect: true });
@@ -266,4 +270,20 @@ it('keeps a reconnect on its link address', () => {
       { t: 'discover', email: 'other@example.org' }
     )
   ).toBeUndefined();
+});
+
+it('offers the sign-in address only once the connected inboxes are known not to include it', () => {
+  const login = 'Owner@Example.com';
+  expect(defaultImapAddress({ login })).toBe('');
+  expect(defaultImapAddress({ login, connected: [] })).toBe(login);
+  expect(defaultImapAddress({ login, connected: ['owner@example.com'] })).toBe(
+    ''
+  );
+  expect(defaultImapAddress({ login, connected: ['other@example.org'] })).toBe(
+    login
+  );
+  expect(
+    defaultImapAddress({ given: 'stored@example.org', login, connected: [] })
+  ).toBe('stored@example.org');
+  expect(defaultImapAddress({ connected: [] })).toBe('');
 });

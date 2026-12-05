@@ -21,7 +21,6 @@ const mail = vi.hoisted(() => ({
   connect: vi.fn(),
   accountCurrent: vi.fn(),
   providers: vi.fn(),
-  links: vi.fn(),
 }));
 vi.mock('@core/context/user', () => ({
   useEmail: () => () => 'owner@example.com',
@@ -30,19 +29,6 @@ vi.mock('@queries/auth/account-scope', () => ({
   currentQueryAccount: () => ({ userId: 'owner', session: 1 }),
   isCurrentQueryAccount: mail.accountCurrent,
   queryAccountSession: () => 1,
-}));
-vi.mock('@queries/email/link', () => ({
-  // `mail.links` answers undefined while the inboxes are loading.
-  useEmailLinksQuery: () => ({
-    get isPending() {
-      return mail.links() === undefined;
-    },
-    isLoadingError: false,
-    get data() {
-      const links = mail.links();
-      return links && { links };
-    },
-  }),
 }));
 vi.mock('@queries/auth/outlook-link', () => ({
   fetchEmailConnectionProviders: mail.providers,
@@ -66,7 +52,6 @@ beforeEach(() => {
     }
   );
   mail.accountCurrent.mockReturnValue(true);
-  mail.links.mockReturnValue([]);
   mail.providers.mockResolvedValue({ gmail: true, outlook: true, imap: true });
   const endpoints = {
     imap: {
@@ -333,7 +318,12 @@ it.each([
       err([{ code, message: 'IMAP connection refused' }])
     );
     render(() => (
-      <ImapConnectDialog open onOpenChange={() => {}} onResult={() => {}} />
+      <ImapConnectDialog
+        open
+        onOpenChange={() => {}}
+        onResult={() => {}}
+        connectedAddresses={() => []}
+      />
     ));
     continueToDiscovery();
     expect(await screen.findByRole('alert')).toHaveProperty(
@@ -476,7 +466,12 @@ it.each([
     mail.discover.mockResolvedValue(ok({ steer, provider: name }));
     const result = vi.fn();
     render(() => (
-      <ImapConnectDialog open onOpenChange={() => {}} onResult={result} />
+      <ImapConnectDialog
+        open
+        onOpenChange={() => {}}
+        onResult={result}
+        connectedAddresses={() => []}
+      />
     ));
     continueToDiscovery();
 
@@ -800,7 +795,12 @@ it('connects a typed address and discovers again when it changes', async () => {
   mail.connect.mockResolvedValue(ok({ linkId: 'second-inbox' }));
   const result = vi.fn();
   render(() => (
-    <ImapConnectDialog open onOpenChange={() => {}} onResult={result} />
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={result}
+      connectedAddresses={() => []}
+    />
   ));
   const address = screen.getByLabelText('Email address');
   expect(address).toHaveProperty('value', 'owner@example.com');
@@ -833,33 +833,25 @@ it('connects a typed address and discovers again when it changes', async () => {
   });
 });
 
-it('waits for the connected inboxes before offering the sign-in address, until edited', () => {
-  const [links, setLinks] = createSignal<
-    { id: string; email_address: string }[] | undefined
-  >();
-  mail.links.mockImplementation(() => links());
+it('follows the connected inboxes for its starting address until edited', () => {
+  const [connected, setConnected] = createSignal<string[]>();
   render(() => (
-    <ImapConnectDialog open onOpenChange={() => {}} onResult={() => {}} />
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={() => {}}
+      connectedAddresses={connected}
+    />
   ));
   const address = screen.getByLabelText('Email address');
   expect(address).toHaveProperty('value', '');
-  setLinks([{ id: 'login', email_address: 'owner@example.com' }]);
+  setConnected(['Owner@Example.com']);
   expect(address).toHaveProperty('value', '');
-  setLinks([]);
+  setConnected([]);
   expect(address).toHaveProperty('value', 'owner@example.com');
   fireEvent.input(address, { target: { value: 'typed@example.org' } });
-  setLinks([{ id: 'other', email_address: 'other@example.org' }]);
+  setConnected(['other@example.org']);
   expect(address).toHaveProperty('value', 'typed@example.org');
-});
-
-it('starts blank once the sign-in address is connected', () => {
-  mail.links.mockReturnValue([
-    { id: 'login', email_address: 'Owner@Example.com' },
-  ]);
-  render(() => (
-    <ImapConnectDialog open onOpenChange={() => {}} onResult={() => {}} />
-  ));
-  expect(screen.getByLabelText('Email address')).toHaveProperty('value', '');
   expect(mail.discover).not.toHaveBeenCalled();
 });
 
@@ -867,7 +859,12 @@ it('steers a typed Google address to OAuth for that address', async () => {
   mail.discover.mockResolvedValue(ok({ steer: 'gmail', provider: 'Google' }));
   const result = vi.fn();
   render(() => (
-    <ImapConnectDialog open onOpenChange={() => {}} onResult={result} />
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={result}
+      connectedAddresses={() => []}
+    />
   ));
   fireEvent.input(screen.getByLabelText('Email address'), {
     target: { value: 'second@example.org' },

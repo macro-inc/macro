@@ -23,8 +23,6 @@ import {
   imapDiscover,
   imapRefusalCode,
 } from '@queries/email/imap';
-import { useEmailLinksQuery } from '@queries/email/link';
-import { queryReadyGate } from '@queries/gate';
 import type { Discovery, Endpoint } from '@service-email/generated/schemas';
 import { ImapConnectionErrorCode } from '@service-email/generated/schemas/imapConnectionErrorCode';
 import { UserProvider } from '@service-email/generated/schemas/userProvider';
@@ -41,6 +39,7 @@ import {
   Spinner,
 } from '@ui';
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
@@ -60,6 +59,7 @@ import {
   type ImapConnectCommand,
   type ImapConnectEvent,
   type ImapConnectState,
+  defaultImapAddress,
   imapConnectDef,
 } from './imap-connect-machine';
 
@@ -279,6 +279,8 @@ const INACCESSIBLE_SETTINGS: readonly string[] = [
 type ImapConnectProps = ManagedDialogProps & {
   /** A reconnect's link address, fixed; else the editable starting address. */
   emailAddress?: string;
+  /** Addresses of the connected inboxes, undefined while they load. */
+  connectedAddresses?: Accessor<readonly string[] | undefined>;
   linkId?: string;
   onSetupFlow?: (span: Span) => void;
   onResult: (value: ConnectOutcome) => void;
@@ -299,18 +301,13 @@ function ConnectForm(props: ImapConnectProps) {
   const flow = useFlow();
   const viewer = currentQueryAccount();
   const viewerEmail = useEmail();
-  const links = useEmailLinksQuery();
-  // A new connection starts at the sign-in address once the connected
-  // inboxes show it is not one of them, and follows them until edited.
-  const startAddress = () => {
-    if (props.emailAddress !== undefined) return props.emailAddress;
-    if (!queryReadyGate(links)) return '';
-    const login = viewerEmail() ?? '';
-    const connected = links.data.links.some(
-      (link) => link.email_address.toLowerCase() === login.toLowerCase()
-    );
-    return connected ? '' : login;
-  };
+  // The default follows the connected inboxes until the address is edited.
+  const startAddress = () =>
+    defaultImapAddress({
+      given: props.emailAddress,
+      login: viewerEmail(),
+      connected: props.connectedAddresses?.(),
+    });
   const [typed, setTyped] = createSignal<string>();
   const address = () => typed() ?? startAddress();
   const [passwordSelected, setPasswordSelected] = createSignal(false);
@@ -811,7 +808,8 @@ function ConnectForm(props: ImapConnectProps) {
 export async function openImapConnection(
   owner: Owner | null,
   emailAddress?: string,
-  linkId?: string
+  linkId?: string,
+  connectedAddresses?: Accessor<readonly string[] | undefined>
 ) {
   let flowSpan: Span | undefined;
   let outcome: ConnectOutcome | undefined;
@@ -820,6 +818,7 @@ export async function openImapConnection(
     {
       emailAddress,
       linkId,
+      connectedAddresses,
       onSetupFlow(span) {
         flowSpan = span;
       },

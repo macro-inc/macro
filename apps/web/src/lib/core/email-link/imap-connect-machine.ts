@@ -13,6 +13,25 @@ export type ConnectOutcome =
       emailAddress: string;
     };
 
+/**
+ * A new connection's starting address: the sign-in address once the connected
+ * inboxes are known not to include it, else blank. A reconnect's or caller's
+ * address wins.
+ */
+export function defaultImapAddress(options: {
+  given?: string;
+  login?: string;
+  /** Undefined while the connected inboxes are loading. */
+  connected?: readonly string[];
+}): string {
+  if (options.given !== undefined) return options.given;
+  if (!options.connected || !options.login) return '';
+  const login = options.login.toLowerCase();
+  return options.connected.some((address) => address.toLowerCase() === login)
+    ? ''
+    : options.login;
+}
+
 /** One verification attempt. Its passwords leave with the attempt. */
 export type ImapSubmission = {
   imap: { endpoint: Endpoint; password: string };
