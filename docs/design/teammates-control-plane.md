@@ -718,8 +718,9 @@ sign-ins and restarting the daemon.
   while the advisory is gone or names its drive (else `superseded`). The
   agent can write its home, so the unit binds the whole home (which the
   agent can't replace) rather than a directory in it, and the daemon opens
-  everything below it through no symlink (`openat2` `RESOLVE_NO_SYMLINKS |
-  RESOLVE_BENEATH`), reads only regular files, and replaces files by a staged
+  everything below it through no symlink (one `openat` `O_NOFOLLOW` per
+  component; never `openat2`, which the unit's `RestrictSUIDSGID` seccomp
+  filter refuses with `ENOSYS`), reads only regular files, and replaces files by a staged
   file created anew. `home.rebuild` restarts `macro-home-rebuild.service`
   (the teammate's own rebuild, in its sandbox, under its lock), which now
   also switches after `switch-failed`; the outcome is read from the status
