@@ -5,6 +5,7 @@ import {
 import { ROUTER_BASE } from '@app/constants/routerBase';
 import { AgentsViewSkeleton } from '@app/features/agents-view/agents-view-skeleton';
 import { AgentSignup } from '@app/features/auth/auth';
+import { PrViewSkeleton } from '@app/features/block-pr/pr-view-skeleton';
 import { CalendarViewSkeleton } from '@app/features/calendar-view/calendar-view-skeleton';
 import { ChannelInviteAcceptance } from '@app/features/channel-invitations/ChannelInviteAcceptance';
 import { ChannelsViewSkeleton } from '@app/features/channels-view/channels-view-skeleton';
@@ -20,6 +21,7 @@ import {
 } from '@app/features/home/home-view';
 import { HomeRouteView } from '@app/features/home/route-views';
 import { ReviewsViewSkeleton } from '@app/features/reviews-view/reviews-view-skeleton';
+import { SettingsViewSkeleton } from '@app/features/settings/settings-view-skeleton';
 import { TasksViewSkeleton } from '@app/features/tasks-view/tasks-view-skeleton';
 import { TeamInviteAcceptance } from '@app/features/team-invitations/TeamInviteAcceptance';
 import {
@@ -358,7 +360,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={settingsRoute}
           component={SettingsRouteView}
-          loading={RouteSkeleton}
+          loading={SettingsViewSkeleton}
         />
         <Route
           definition={routineCreateRoute}
@@ -616,7 +618,7 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={prDetailRoute}
           component={PrDetailRouteView}
-          loading={RouteSkeleton}
+          loading={PrViewSkeleton}
         />
         {debugRouteElements}
         {/* Renders the split's legacy mount, so it has no component. */}
