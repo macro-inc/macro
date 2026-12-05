@@ -52,9 +52,8 @@ const BYTES_PER_MIB: u64 = 1024 * 1024;
 const MIB_PER_GIB: u32 = 1024;
 /// How much each exec pipe buffers before its writer waits.
 const PIPE_BYTES: usize = 64 * 1024;
-/// The guest's root account, which restarts macrod.
+/// The guest's root account, which restarts the computer's daemon.
 const ROOT: u32 = 0;
-const MACROD_RESTART: [&str; 3] = ["systemctl", "restart", "macrod"];
 
 /// One Firecracker host and what computers are created from.
 #[derive(Debug, Clone)]
@@ -542,9 +541,15 @@ impl Fleet for FirecrackerFleet {
         self.act(computer_id, Action::Restart).await
     }
 
-    #[tracing::instrument(name = "firecracker_fleet.restart_macrod", skip_all, fields(%computer_id, host = %self.config.host_name), err)]
-    async fn restart_macrod(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        let process = self.exec_as_root(computer_id, &MACROD_RESTART).await?;
+    #[tracing::instrument(name = "firecracker_fleet.restart_daemon", skip_all, fields(%computer_id, host = %self.config.host_name), err)]
+    async fn restart_daemon(
+        &self,
+        computer_id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), FirecrackerFleetError> {
+        let process = self
+            .exec_as_root(computer_id, &super::daemon_restart(role))
+            .await?;
         drop(process.stdin);
         match process.exit.await? {
             0 => Ok(()),

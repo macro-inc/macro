@@ -11,8 +11,19 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use hosted_runtimes_core::guest::command::SharedGuestCommands;
+use hosted_runtimes_core::ids::{ComputerId, HostId};
+use hosted_runtimes_core::image::{GuestImage, GuestImages};
+use hosted_runtimes_core::models::{ControlPlaneId, HostRecord};
+use hosted_runtimes_core::ports::{FleetHandle, Fleets};
+use hosted_runtimes_core::runtime_update::{
+    GuestRuntimeUpdate, GuestRuntimeUpdateReport, RuntimeBundle, RuntimeUpdateProgress,
+};
 use crate::configured_fleet::ConfiguredFleet;
-use crate::firecracker_fleet::{FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError};
+use crate::firecracker_fleet::{
+    FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError,
+};
+use crate::guest_runtime_update::{GuestSocketRuntimeUpdate, GuestSocketUpdateError};
 use firecracker_host_api::client::HostEndpoint;
 use hosted_runtimes_core::ids::HostId;
 use hosted_runtimes_core::image::{GuestImage, GuestImages};
@@ -71,11 +82,13 @@ pub enum HostFleetsError {
     Firecracker(#[from] FirecrackerFleetError),
 }
 
-/// Every host's fleet.
+/// Every host's fleet, and the agent computers' runtime updates over their
+/// guest daemons' sockets, whichever host holds them.
 pub struct HostFleets {
     home: Option<ConfiguredFleet>,
     firecracker: Option<FirecrackerSettings>,
     built: Mutex<HashMap<HostId, (HostRecord, Arc<ConfiguredFleet>)>>,
+    guest_runtime: Option<GuestSocketRuntimeUpdate<SharedGuestCommands>>,
 }
 
 impl HostFleets {
@@ -86,9 +99,47 @@ impl HostFleets {
             home,
             firecracker,
             built: Mutex::new(HashMap::new()),
+            guest_runtime: None,
         }
     }
 
+    /// Update agent computers' runtimes through `commands`; without it every
+    /// update fails, its result unknown.
+    pub fn with_guest_commands(mut self, commands: SharedGuestCommands) -> Self {
+        self.guest_runtime = Some(GuestSocketRuntimeUpdate::new(commands));
+        self
+    }
+
+    fn guest_runtime(
+        &self,
+    ) -> Result<&GuestSocketRuntimeUpdate<SharedGuestCommands>, GuestSocketUpdateError> {
+        self.guest_runtime
+            .as_ref()
+            .ok_or(GuestSocketUpdateError::NoGuestCommands)
+    }
+}
+
+impl GuestRuntimeUpdate for HostFleets {
+    type Err = GuestSocketUpdateError;
+
+    async fn update_guest_runtime(
+        &self,
+        computer: ComputerId,
+        update: uuid::Uuid,
+        bundle: &RuntimeBundle,
+        progress: tokio::sync::mpsc::UnboundedSender<RuntimeUpdateProgress>,
+    ) -> Result<GuestRuntimeUpdateReport, Self::Err> {
+        self.guest_runtime()?
+            .update_guest_runtime(computer, update, bundle, progress)
+            .await
+    }
+
+    async fn runtime_update_settled(&self, computer: ComputerId) -> Result<(), Self::Err> {
+        self.guest_runtime()?.runtime_update_settled(computer).await
+    }
+}
+
+impl HostFleets {
     fn build(&self, host: &HostRecord) -> Result<ConfiguredFleet, HostFleetsError> {
         let settings = self
             .firecracker

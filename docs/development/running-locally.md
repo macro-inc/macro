@@ -824,8 +824,8 @@ release bucket's layout (`agent-runtime-bundles/<source>/runtime.tar.zst`,
 `manifest.json`, `contracts/<major>.json`, `releases/<version>.json`) and,
 when the stack has no default release channel, creates one (`local`) that
 follows the newest release of the teammate package's major. The harness's
-30-second rollout pass then updates running teammates; a new computer boots
-its image's runtime first.
+30-second rollout pass then updates running teammates; a new computer
+installs the default channel's target before its agent first starts.
 
 - A local release's `sourceSha` is the first 40 hex digits of the bundle's
   SHA-256, not a commit, so a dirty worktree has one and identical bytes get

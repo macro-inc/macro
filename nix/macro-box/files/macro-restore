@@ -3,11 +3,13 @@
 # (or starts a computer from its own disk). Without the document, as in the
 # golden boot the snapshot is taken from, it changes nothing. Safe to repeat.
 #
-# The host waits for this script, so it does only what macrod needs before it
-# can start, and leaves the rest to units it starts without waiting:
-# macro-home.target (macro-home-setup, then macrod-enroll, macrod, harnessd and
-# macro's session) and macro-restore-settle (networkd, journald, the random
-# seed and timesyncd catch up). Each step's time goes to the journal and to
+# The host waits for this script, so it does only what the computer's daemon
+# needs before it can start, and leaves the rest to units it starts without
+# waiting: macro-home.target (macro-home-setup and macro's session), then the
+# role's target (macro-person.target: macrod-enroll, macrod, harnessd;
+# macro-agent.target: the teammate guest daemon and the agent), and
+# macro-restore-settle (networkd, journald, the random seed and timesyncd
+# catch up). Each step's time goes to the journal and to
 # /run/macro-restore/timings.json.
 set -euo pipefail
 trap 'echo "macro-restore: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
@@ -162,7 +164,6 @@ if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
       ;;
     agent)
       rm -f /run/sudoers.d/macro
-      install -d -m 0700 -o macro -g macro /run/macro-agent-inbox
       ;;
     *)
       echo "macro-restore: identity.role is '$role', not person or agent" >&2
@@ -205,11 +206,8 @@ if ! mountpoint --quiet /home; then
 fi
 
 # macro-home.target requires home.mount, so systemd mounts /home on the way
-# to macrod; nothing here waits for it.
-units=(macro-home.target macro-restore-settle.service)
-if [ "$role" = agent ]; then
-  units+=(macro-agent.target)
-fi
+# to the role's daemon; nothing here waits for it.
+units=(macro-home.target macro-restore-settle.service "macro-$role.target")
 systemctl --no-block start "${units[@]}"
 step start-units
 finish restore restored

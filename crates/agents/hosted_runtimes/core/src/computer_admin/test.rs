@@ -74,7 +74,7 @@ impl AgentRedeliveries for RecordingOperations {
             .unwrap()
             .push(format!("redeliver {}", agent.as_ref()));
         Err(AgentRedeliveryError::NotRedeliverable(
-            NotRedeliverable::MacrodDisconnected,
+            NotRedeliverable::GuestDisconnected,
         ))
     }
 }
@@ -230,7 +230,7 @@ async fn a_refused_redelivery_says_why() {
 
     assert!(matches!(
         error,
-        ComputerAdminError::NotRedeliverable(NotRedeliverable::MacrodDisconnected)
+        ComputerAdminError::NotRedeliverable(NotRedeliverable::GuestDisconnected)
     ));
 }
 

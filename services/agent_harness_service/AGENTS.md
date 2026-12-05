@@ -35,9 +35,9 @@ tables here.
   `TeammateRuntimeBucketUrl`, which enrollments carry, naming one bucket.
 - `src/runtime_operations.rs`: `POST /internal/admin` (`TEAMMATES_OPERATOR_KEY`,
   audited) beside the internal-key runtime routes; never answer a presigned URL.
-  The guest helper runs as root (Firecracker mTLS, or `docker exec -u 0`).
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
-- `computers/guest.rs`: claim, `/computers/guest/ws`, commands via the runtime bus; dark.
+- `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
+  first runtime, `agent.deliver`, commands via the runtime bus.
 
 ## Checks
 

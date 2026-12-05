@@ -240,9 +240,6 @@ fn no_delivery() -> ComputerBusHandlers {
     }
 }
 
-const AGENT_HARNESS: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(
-    0x0193_0000_0000_7000_8000_0000_0000_00a1,
-));
 const AGENT_COMPUTER: hosted_runtimes_core::ids::ComputerId =
     hosted_runtimes_core::ids::ComputerId::new_from_uuid(uuid::Uuid::from_u128(
         0x0193_0000_0000_7000_8000_0000_0000_00c1,
@@ -317,25 +314,52 @@ impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
     }
 }
 
-type Sent = Arc<std::sync::Mutex<Vec<(HarnessId, std::collections::BTreeMap<String, String>)>>>;
+type Sent = Arc<
+    std::sync::Mutex<
+        Vec<(
+            hosted_runtimes::domain::ids::ComputerId,
+            teammate_guest_protocol::command::AgentCommand,
+        )>,
+    >,
+>;
 
 fn recording_send(sent: Sent) -> SendAgent {
-    Arc::new(move |harness, environment, _traceparent| {
-        sent.lock().unwrap().push((harness, environment.0.clone()));
+    Arc::new(move |computer, enrollment| {
+        sent.lock()
+            .unwrap()
+            .push((computer, enrollment.deliver_command()));
         Box::pin(async { true })
     })
 }
 
-/// The dial macrod holds open on this replica throughout a test.
-fn dial() -> agent_harness_core::ports::RuntimeConnectionId {
-    static DIAL: std::sync::LazyLock<agent_harness_core::ports::RuntimeConnectionId> =
-        std::sync::LazyLock::new(agent_harness_core::ports::RuntimeConnectionId::generate);
+/// The agent's environment `send` handed the guest.
+fn environment_of(
+    command: &teammate_guest_protocol::command::AgentCommand,
+) -> std::collections::BTreeMap<String, String> {
+    match command {
+        teammate_guest_protocol::command::AgentCommand::Deliver { environment, .. } => {
+            environment.0.clone()
+        }
+        teammate_guest_protocol::command::AgentCommand::Remove {} => {
+            panic!("not a delivery")
+        }
+    }
+}
+
+/// The socket the guest holds open on this replica throughout a test.
+fn dial() -> hosted_runtimes_core::guest::GuestConnectionId {
+    static DIAL: std::sync::LazyLock<hosted_runtimes_core::guest::GuestConnectionId> =
+        std::sync::LazyLock::new(hosted_runtimes_core::guest::GuestConnectionId::generate);
     *DIAL
+}
+
+/// This replica holds the agent computer's socket.
+fn holding() -> GuestConnectionOf {
+    Arc::new(|computer| (computer == AGENT_COMPUTER).then_some(dial()))
 }
 
 fn hand_off() -> DeliverAgent {
     DeliverAgent::new(
-        AGENT_HARNESS,
         AGENT_COMPUTER,
         hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2),
     )
@@ -346,11 +370,11 @@ async fn the_replica_holding_the_socket_issues_the_agent_and_sends_it_down() {
     let agents = Arc::new(AdaAgent::default());
     let sent = Sent::default();
 
-    deliver_agent_to_runtime(
+    deliver_agent_to_guest(
         hand_off(),
         agents.clone(),
         Arc::default(),
-        Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+        holding(),
         recording_send(Arc::clone(&sent)),
     )
     .await;
@@ -362,19 +386,17 @@ async fn the_replica_holding_the_socket_issues_the_agent_and_sends_it_down() {
             hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2)
         )]
     );
+    // The browser network key goes to the browser network, never the agent.
+    let sent = sent.lock().unwrap();
+    let [(computer, command)] = sent.as_slice() else {
+        panic!("expected one hand-off, got {sent:?}");
+    };
+    assert_eq!(*computer, AGENT_COMPUTER);
     assert_eq!(
-        *sent.lock().unwrap(),
-        // The enrollment's browser network key joins the environment for the
-        // registry, which withholds it from a runtime that didn't ask.
-        vec![(
-            AGENT_HARNESS,
-            [
-                ("MACRO_API_KEY".to_owned(), "mak_ada".to_owned()),
-                ("MACRO_BROWSER_NETWORK_KEY".to_owned(), "mbn_ada".to_owned()),
-            ]
+        environment_of(command),
+        [("MACRO_API_KEY".to_owned(), "mak_ada".to_owned())]
             .into_iter()
             .collect()
-        )]
     );
 }
 
@@ -392,8 +414,12 @@ async fn the_agent_is_handed_the_setup_trace_its_hand_off_carried() {
     let traceparents = Arc::new(std::sync::Mutex::new(Vec::new()));
     let send: SendAgent = {
         let traceparents = Arc::clone(&traceparents);
-        Arc::new(move |_harness, _environment, traceparent| {
-            traceparents.lock().unwrap().push(traceparent);
+        Arc::new(move |_computer, _enrollment| {
+            // The guest command takes the span it is sent from.
+            traceparents
+                .lock()
+                .unwrap()
+                .push(hosted_runtimes::domain::telemetry::traceparent());
             Box::pin(async { true })
         })
     };
@@ -406,11 +432,11 @@ async fn the_agent_is_handed_the_setup_trace_its_hand_off_carried() {
     .collect();
 
     let _guard = tracing::subscriber::set_default(subscriber);
-    deliver_agent_to_runtime(
+    deliver_agent_to_guest(
         request,
         Arc::new(AdaAgent::default()),
         Arc::default(),
-        Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+        holding(),
         send,
     )
     .await;
@@ -432,7 +458,7 @@ async fn a_replica_without_the_socket_issues_nothing() {
     let agents = Arc::new(AdaAgent::default());
     let sent = Sent::default();
 
-    deliver_agent_to_runtime(
+    deliver_agent_to_guest(
         hand_off(),
         agents.clone(),
         Arc::default(),
@@ -459,12 +485,7 @@ fn a_hand_off_on_the_bus_carries_no_credential_and_reads_back_as_one() {
     keys.sort_unstable();
     assert_eq!(
         keys,
-        [
-            "computer_id",
-            "deliver_agent_harness",
-            "generation",
-            "trace_context"
-        ]
+        ["deliver_agent_computer", "generation", "trace_context"]
     );
 
     let read: RuntimeBusEvent = serde_json::from_value(wire).unwrap();
@@ -506,11 +527,11 @@ async fn a_repeated_hand_off_sends_the_same_environment_without_issuing_again() 
     let sent = Sent::default();
 
     for _ in 0..2 {
-        deliver_agent_to_runtime(
+        deliver_agent_to_guest(
             hand_off(),
             agents.clone(),
             Arc::clone(&issued),
-            Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+            holding(),
             recording_send(Arc::clone(&sent)),
         )
         .await;
@@ -533,11 +554,11 @@ async fn hand_offs_racing_for_one_enrollment_issue_it_once() {
     let issued = Arc::new(IssuedAgents::default());
     let sent = Sent::default();
     let deliver = || {
-        deliver_agent_to_runtime(
+        deliver_agent_to_guest(
             hand_off(),
             agents.clone(),
             Arc::clone(&issued),
-            Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+            holding(),
             recording_send(Arc::clone(&sent)),
         )
     };
@@ -550,21 +571,21 @@ async fn hand_offs_racing_for_one_enrollment_issue_it_once() {
     assert_eq!(sent[0], sent[1]);
 }
 
-/// macrod redialing while its agent starts may have met another replica,
+/// A guest redialing while its agent starts may have met another replica,
 /// which issued and so revoked the key kept here: a new dial issues again.
 #[tokio::test]
 async fn a_hand_off_on_a_new_dial_issues_again() {
     let agents = Arc::new(AdaAgent::default());
     let issued = Arc::new(IssuedAgents::default());
     let sent = Sent::default();
-    let redial = agent_harness_core::ports::RuntimeConnectionId::generate();
+    let redial = hosted_runtimes_core::guest::GuestConnectionId::generate();
 
     for connection in [dial(), redial] {
-        deliver_agent_to_runtime(
+        deliver_agent_to_guest(
             hand_off(),
             agents.clone(),
             Arc::clone(&issued),
-            Arc::new(move |harness| (harness == AGENT_HARNESS).then_some(connection)),
+            Arc::new(move |computer| (computer == AGENT_COMPUTER).then_some(connection)),
             recording_send(Arc::clone(&sent)),
         )
         .await;
@@ -576,8 +597,7 @@ async fn a_hand_off_on_a_new_dial_issues_again() {
 
 fn redelivery_on_the_bus() -> RedeliverAgent {
     RedeliverAgent {
-        redeliver_agent_harness: AGENT_HARNESS,
-        computer_id: AGENT_COMPUTER,
+        redeliver_agent_computer: AGENT_COMPUTER,
         generation: hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2),
         trace_context: std::collections::HashMap::new(),
         redelivery: uuid::Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00d1),
@@ -597,11 +617,11 @@ async fn a_redelivery_issues_afresh_and_replaces_what_this_replica_kept() {
     let issued = Arc::new(IssuedAgents::default());
     let sent = Sent::default();
     let deliver = |request| {
-        deliver_agent_to_runtime(
+        deliver_agent_to_guest(
             request,
             agents.clone(),
             Arc::clone(&issued),
-            Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
+            holding(),
             recording_send(Arc::clone(&sent)),
         )
     };
@@ -622,7 +642,7 @@ async fn a_redelivery_issues_afresh_and_replaces_what_this_replica_kept() {
         .lock()
         .unwrap()
         .iter()
-        .map(|(_, environment)| environment["MACRO_API_KEY"].clone())
+        .map(|(_, command)| environment_of(command)["MACRO_API_KEY"].clone())
         .collect();
     assert_eq!(
         keys,
@@ -630,12 +650,12 @@ async fn a_redelivery_issues_afresh_and_replaces_what_this_replica_kept() {
     );
 }
 
-/// Only the replica holding macrod's socket issues and answers.
+/// Only the replica holding the guest's socket issues and answers.
 #[tokio::test]
 async fn a_redelivery_on_a_replica_without_the_socket_issues_nothing_and_answers_nothing() {
     let agents = Arc::new(AdaAgent::default());
 
-    let delivered = deliver_agent_to_runtime(
+    let delivered = deliver_agent_to_guest(
         redelivery(),
         agents.clone(),
         Arc::default(),
@@ -648,15 +668,15 @@ async fn a_redelivery_on_a_replica_without_the_socket_issues_nothing_and_answers
     assert!(agents.redelivered.lock().unwrap().is_empty());
 }
 
-/// macrod's socket refused it: the holder answers that it was not sent.
+/// The guest did not install it: the holder answers that it was not delivered.
 #[tokio::test]
 async fn a_redelivery_the_socket_refuses_is_answered_as_not_delivered() {
-    let delivered = deliver_agent_to_runtime(
+    let delivered = deliver_agent_to_guest(
         redelivery(),
         Arc::new(AdaAgent::default()),
         Arc::default(),
-        Arc::new(|harness| (harness == AGENT_HARNESS).then_some(dial())),
-        Arc::new(|_, _, _| Box::pin(async { false })),
+        holding(),
+        Arc::new(|_, _| Box::pin(async { false })),
     )
     .await;
 

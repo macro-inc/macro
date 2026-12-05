@@ -2,11 +2,6 @@
 //! Docker host its control plane's environment configures. There is no
 //! fallback between them.
 
-mod runtime_update;
-pub use runtime_update::RuntimeUpdateTransportError;
-
-use crate::docker_fleet::{DockerFleet, DockerFleetError};
-use crate::firecracker_fleet::{FirecrackerFleet, FirecrackerFleetError};
 use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::GuestImage;
@@ -87,8 +82,12 @@ impl Fleet for ConfiguredFleet {
         each_backend!(self, fleet => Ok(fleet.restart(computer_id).await?))
     }
 
-    async fn restart_macrod(&self, computer_id: ComputerId) -> Result<(), Self::Err> {
-        each_backend!(self, fleet => Ok(fleet.restart_macrod(computer_id).await?))
+    async fn restart_daemon(
+        &self,
+        computer_id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), Self::Err> {
+        each_backend!(self, fleet => Ok(fleet.restart_daemon(computer_id, role).await?))
     }
 
     async fn destroy(&self, computer_id: ComputerId) -> Result<(), Self::Err> {

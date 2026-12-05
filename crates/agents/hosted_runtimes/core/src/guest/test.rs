@@ -131,12 +131,13 @@ impl GuestStore for FakeGuests {
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), FakeError> {
+    ) -> Result<bool, FakeError> {
         let mut connections = self.connections.lock().unwrap();
-        if connections.get(&computer_id) == Some(&connection) {
+        let current = connections.get(&computer_id) == Some(&connection);
+        if current {
             connections.remove(&computer_id);
         }
-        Ok(())
+        Ok(current)
     }
 }
 

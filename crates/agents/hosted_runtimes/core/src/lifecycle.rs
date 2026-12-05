@@ -25,21 +25,22 @@ pub use event::{Effect, EffectWorker, Event, InstanceStatus, Rejected, SetupOutc
 #[cfg(test)]
 mod test;
 
-/// Grace between fleet-backed checks of a missing macrod.
-pub const MACROD_GRACE: Duration = Duration::minutes(3);
-/// Consecutive missing connections on a running guest before restarting macrod.
-pub const MAX_MACROD_MISSES: u8 = 3;
+/// Grace between fleet-backed checks of a missing daemon: macrod on a
+/// person's computer, the teammate guest daemon on an agent's.
+pub const DAEMON_GRACE: Duration = Duration::minutes(3);
+/// Consecutive missing connections on a running guest before restarting its daemon.
+pub const MAX_DAEMON_MISSES: u8 = 3;
 /// Crashes inside this window count toward [`MAX_CRASHES`].
 pub const CRASH_WINDOW: Duration = Duration::minutes(15);
 /// This many crashes inside [`CRASH_WINDOW`] stop automatic restarts.
 pub const MAX_CRASHES: usize = 3;
 
 /// How long an agent teammate has to report itself online after its
-/// computer's macrod connects, before its start counts as failed.
+/// computer's guest daemon connects, before its start counts as failed.
 pub const AGENT_START_DEADLINE: Duration = Duration::minutes(3);
 /// How often an agent's hand-off is sent again while it hasn't reported
-/// online: the runtime bus carries no acknowledgement, so a lost hand-off
-/// must not cost the agent its start.
+/// online: the hand-off is published on the runtime bus without an
+/// acknowledgement, so a lost one must not cost the agent its start.
 pub const AGENT_REDELIVERY: Duration = Duration::seconds(20);
 /// Failed first starts after which a computer is released and the agent
 /// teammate it was bought for taken back: one failure leaves it for the
@@ -57,7 +58,7 @@ pub enum Phase {
         /// Whether creation should also start the guest.
         start: bool,
     },
-    /// The VM is starting (first boot, power on or restart); macrod not yet connected.
+    /// The VM is starting (first boot, power on or restart); its daemon not yet connected.
     Booting,
     /// Guest is running.
     Running,
@@ -103,10 +104,11 @@ pub struct ComputerState {
     pub phase: Phase,
     /// Requested power state.
     pub power: Power,
-    /// Whether macrod is currently connected.
-    pub macrod_connected: bool,
+    /// Whether the computer's daemon is currently connected: macrod on a
+    /// person's computer, the guest daemon on an agent's.
+    pub daemon_connected: bool,
     /// Consecutive grace expirations while the guest remains running.
-    pub macrod_misses: u8,
+    pub daemon_misses: u8,
     /// Crash times inside the current [`CRASH_WINDOW`].
     pub recent_crashes: Vec<DateTime<Utc>>,
     /// A power-on is waiting for the computer to start.
@@ -131,7 +133,7 @@ pub struct ComputerState {
     /// computer is released.
     #[serde(default)]
     pub first_start_failures: u8,
-    /// The agent was handed to macrod during its first start. False in the
+    /// The agent was handed to the guest daemon during its first start. False in the
     /// rows of computers made before the field, none of which awaits an agent.
     #[serde(default)]
     pub agent_handed_over: bool,
@@ -154,11 +156,8 @@ pub enum Failure {
     /// No enrollment generation is left to recreate the guest with.
     SetupExhausted,
     /// The agent teammate didn't report itself online within
-    /// [`AGENT_START_DEADLINE`] of macrod connecting.
+    /// [`AGENT_START_DEADLINE`] of the guest daemon connecting.
     AgentNotStarted,
-    /// The computer's macrod can't take an agent teammate: its image
-    /// predates agent hand-off.
-    AgentUnsupported,
 }
 
 impl Failure {
@@ -171,20 +170,19 @@ impl Failure {
             Self::HostLost => "The computer's host stopped responding.",
             Self::SetupExhausted => "The computer couldn't be set up again.",
             Self::AgentNotStarted => "The agent teammate didn't start on its computer.",
-            Self::AgentUnsupported => "The computer's software can't run an agent teammate.",
         }
     }
 
     /// Whether `sign` shows this give-up's cause has passed. A guest that
-    /// kept crashing or that the host couldn't power is running if macrod
-    /// connects; an agent that missed its deadline is running only once it
-    /// reports online, since macrod was already connected when it missed.
-    /// The rest can't pass by themselves and wait for a retry.
+    /// kept crashing or that the host couldn't power is running if its
+    /// daemon connects; an agent that missed its deadline is running only
+    /// once it reports online, since the daemon was already connected when
+    /// it missed. The rest can't pass by themselves and wait for a retry.
     fn ended_by(self, sign: SignOfLife) -> bool {
         match self {
             Self::Power | Self::KeptCrashing => true,
             Self::AgentNotStarted => sign == SignOfLife::AgentOnline,
-            Self::Create | Self::HostLost | Self::SetupExhausted | Self::AgentUnsupported => false,
+            Self::Create | Self::HostLost | Self::SetupExhausted => false,
         }
     }
 }
@@ -192,7 +190,7 @@ impl Failure {
 /// Evidence that a computer which gave up is running after all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SignOfLife {
-    MacrodConnected,
+    DaemonConnected,
     AgentOnline,
 }
 
@@ -265,8 +263,8 @@ pub fn provision(
         setup: Some(setup),
         phase: Phase::Provisioning { start },
         power: Power::On,
-        macrod_connected: false,
-        macrod_misses: 0,
+        daemon_connected: false,
+        daemon_misses: 0,
         recent_crashes: Vec::new(),
         power_on_requested: !start,
         capacity_wait: None,
@@ -313,7 +311,7 @@ pub fn transition(
 
     match event {
         Event::InstanceLost => {
-            next.macrod_connected = false;
+            next.daemon_connected = false;
             let start = state.power == Power::On && context.host_has_room;
             next.phase = Phase::Provisioning { start };
             next.power_on_requested = state.power == Power::On && !start;
@@ -329,7 +327,7 @@ pub fn transition(
         Event::InstanceStarted => {
             if let Phase::Provisioning { start: true } = state.phase {
                 if state.power == Power::On {
-                    if state.macrod_connected {
+                    if state.daemon_connected {
                         next.phase = Phase::Running;
                         next.power_on_requested = false;
                     } else {
@@ -344,7 +342,7 @@ pub fn transition(
         Event::InstanceStopped => {
             if matches!(state.phase, Phase::Provisioning { .. } | Phase::Stopping) {
                 next.phase = Phase::Stopped;
-                next.macrod_connected = false;
+                next.daemon_connected = false;
                 if state.power == Power::On && state.power_on_requested {
                     effects.push(Effect::ScheduleTimer {
                         kind: TimerKind::PowerOnRetry,
@@ -354,14 +352,16 @@ pub fn transition(
             }
         }
 
-        Event::MacrodConnected => {
-            next.macrod_connected = true;
-            next.macrod_misses = 0;
-            let recovered = recover(state, &mut next, SignOfLife::MacrodConnected);
-            // An agent's credentials are handed over as soon as macrod is
-            // there. One that gave up waits for a retry or a recovery.
+        // A person's computer has macrod and an agent's the guest daemon:
+        // either is the computer's presence.
+        Event::MacrodConnected | Event::GuestConnected => {
+            next.daemon_connected = true;
+            next.daemon_misses = 0;
+            let recovered = recover(state, &mut next, SignOfLife::DaemonConnected);
+            // An agent's credentials are handed over as soon as its daemon
+            // is there. One that gave up waits for a retry or a recovery.
             if state.awaiting_agent
-                && (recovered || !state.macrod_connected)
+                && (recovered || !state.daemon_connected)
                 && !gave_up(&next.phase)
             {
                 next.agent_handed_over = true;
@@ -378,53 +378,33 @@ pub fn transition(
             }
         }
 
-        Event::MacrodConnectedWithoutAgentHandOff => {
-            // A give-up this connection would end still can't hand the agent
-            // over: it fails for the macrod instead of recovering.
-            let would_recover = gave_up(&state.phase)
-                && state
-                    .failure
-                    .is_some_and(|failure| failure.ended_by(SignOfLife::MacrodConnected));
-            if !state.awaiting_agent || (gave_up(&state.phase) && !would_recover) {
-                return transition(state, &Event::MacrodConnected, context);
-            }
-            give_up(
-                &mut next,
-                &mut effects,
-                Failure::AgentUnsupported,
-                "macrod on this computer declared no apply-agent capability: its image \
-                 predates agent hand-off"
-                    .to_owned(),
-            );
-        }
-
-        Event::MacrodDisconnected => {
-            next.macrod_connected = false;
+        Event::MacrodDisconnected | Event::GuestDisconnected => {
+            next.daemon_connected = false;
             if let Phase::Running = state.phase {
                 effects.push(Effect::ScheduleTimer {
-                    kind: TimerKind::MacrodMissing,
-                    at: now + MACROD_GRACE,
+                    kind: TimerKind::DaemonMissing,
+                    at: now + DAEMON_GRACE,
                 });
             }
         }
 
-        Event::MacrodMissing { instance_status } => {
+        Event::DaemonMissing { instance_status } => {
             let gone =
-                !state.macrod_connected && matches!(state.phase, Phase::Booting | Phase::Running);
+                !state.daemon_connected && matches!(state.phase, Phase::Booting | Phase::Running);
             if gone {
                 if *instance_status == Some(InstanceStatus::Running) {
-                    next.macrod_misses =
-                        state.macrod_misses.saturating_add(1).min(MAX_MACROD_MISSES);
+                    next.daemon_misses =
+                        state.daemon_misses.saturating_add(1).min(MAX_DAEMON_MISSES);
                     effects.push(Effect::ScheduleTimer {
-                        kind: TimerKind::MacrodMissing,
-                        at: now + MACROD_GRACE,
+                        kind: TimerKind::DaemonMissing,
+                        at: now + DAEMON_GRACE,
                     });
-                    if state.macrod_misses < MAX_MACROD_MISSES
-                        && next.macrod_misses == MAX_MACROD_MISSES
+                    if state.daemon_misses < MAX_DAEMON_MISSES
+                        && next.daemon_misses == MAX_DAEMON_MISSES
                     {
-                        effects.push(Effect::RestartMacrod { host });
+                        effects.push(Effect::RestartDaemon { host });
                         effects.push(Effect::PageOperator {
-                            reason: "macrod missing repeatedly while the guest is running"
+                            reason: "the computer's daemon missing repeatedly while the guest is running"
                                 .to_owned(),
                         });
                     }
@@ -438,7 +418,7 @@ pub fn transition(
             Phase::Booting | Phase::Running => crash(&mut next, &mut effects, now),
             Phase::Stopping => {
                 next.phase = Phase::Stopped;
-                next.macrod_connected = false;
+                next.daemon_connected = false;
             }
             Phase::Provisioning { .. }
             | Phase::Crashed { .. }
@@ -491,17 +471,17 @@ pub fn transition(
             next.failure = None;
             next.retried_by_team = matches!(event, Event::TeamRetry);
             if state.power == Power::On
-                && state.macrod_connected
+                && state.daemon_connected
                 && state.failure == Some(Failure::AgentNotStarted)
             {
-                // Only the agent failed: the guest is up with macrod
+                // Only the agent failed: the guest is up with its daemon
                 // connected. Starting it is a no-op on a running guest, and
-                // booting would wait for a reconnection the live macrod never
+                // booting would wait for a reconnection the live daemon never
                 // makes, so retry the hand-off on this connection. Other
-                // give-ups keep `macrod_connected` as last observed, which
+                // give-ups keep `daemon_connected` as last observed, which
                 // says nothing about the guest now: they boot.
                 next.phase = Phase::Running;
-                next.macrod_misses = 0;
+                next.daemon_misses = 0;
                 if state.awaiting_agent {
                     next.agent_handed_over = true;
                     deliver_agent(&mut effects, now);
@@ -524,11 +504,11 @@ pub fn transition(
 
         Event::AgentOnline => {
             next.awaiting_agent = false;
-            if recover(state, &mut next, SignOfLife::AgentOnline) && !next.macrod_connected {
+            if recover(state, &mut next, SignOfLife::AgentOnline) && !next.daemon_connected {
                 // Watch for the connection the agent's report implies.
                 effects.push(Effect::ScheduleTimer {
-                    kind: TimerKind::MacrodMissing,
-                    at: now + MACROD_GRACE,
+                    kind: TimerKind::DaemonMissing,
+                    at: now + DAEMON_GRACE,
                 });
             }
         }
@@ -537,7 +517,7 @@ pub fn transition(
         Event::AgentDelivered => {}
 
         Event::AgentRedeliver => {
-            if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
+            if state.awaiting_agent && state.daemon_connected && !gave_up(&state.phase) {
                 next.agent_handed_over = true;
                 effects.push(Effect::DeliverAgent);
                 effects.push(Effect::ScheduleTimer {
@@ -548,7 +528,7 @@ pub fn transition(
         }
 
         Event::AgentStartDue => {
-            if state.awaiting_agent && state.macrod_connected && !gave_up(&state.phase) {
+            if state.awaiting_agent && state.daemon_connected && !gave_up(&state.phase) {
                 give_up(
                     &mut next,
                     &mut effects,
@@ -578,13 +558,13 @@ pub fn transition(
             }
             // A stop in flight completes on the new host.
             Phase::Stopping => {
-                next.macrod_connected = false;
-                next.macrod_misses = 0;
+                next.daemon_connected = false;
+                next.daemon_misses = 0;
                 effects.push(Effect::Stop { host });
             }
             Phase::Stopped | Phase::Crashed { .. } => {
-                next.macrod_connected = false;
-                next.macrod_misses = 0;
+                next.daemon_connected = false;
+                next.daemon_misses = 0;
             }
             Phase::Provisioning { .. } | Phase::Destroying => return Err(Rejected::NotMovable),
         },
@@ -657,7 +637,7 @@ fn setup_outcome(
         return None;
     }
     let setting_up = state.setup.as_ref().is_some_and(|setup| !setup.complete());
-    if setting_up && !state.macrod_connected && next.macrod_connected {
+    if setting_up && !state.daemon_connected && next.daemon_connected {
         return Some(SetupOutcome::Ready);
     }
     if !gave_up(&state.phase) && gave_up(&next.phase) {
@@ -669,7 +649,7 @@ fn setup_outcome(
     None
 }
 
-/// Hand the agent teammate to the connected macrod and give it
+/// Hand the agent teammate to the connected guest daemon and give it
 /// [`AGENT_START_DEADLINE`] to report online.
 fn deliver_agent(effects: &mut Vec<Effect>, now: DateTime<Utc>) {
     effects.push(Effect::DeliverAgent);
@@ -684,7 +664,7 @@ fn deliver_agent(effects: &mut Vec<Effect>, now: DateTime<Utc>) {
 }
 
 /// Enter Booting, optionally with the effect that starts the VM, and arm the
-/// timer that treats a macrod that never connects as a crash.
+/// timer that treats a daemon that never connects as a crash.
 fn boot(
     next: &mut ComputerState,
     effects: &mut Vec<Effect>,
@@ -693,13 +673,13 @@ fn boot(
 ) {
     next.phase = Phase::Booting;
     next.capacity_wait = None;
-    next.macrod_misses = 0;
+    next.daemon_misses = 0;
     next.power_on_requested = false;
-    next.macrod_connected = false;
+    next.daemon_connected = false;
     effects.extend(start);
     effects.push(Effect::ScheduleTimer {
-        kind: TimerKind::MacrodMissing,
-        at: now + MACROD_GRACE,
+        kind: TimerKind::DaemonMissing,
+        at: now + DAEMON_GRACE,
     });
 }
 
@@ -707,7 +687,7 @@ fn boot(
 fn crash(next: &mut ComputerState, effects: &mut Vec<Effect>, now: DateTime<Utc>) {
     next.recent_crashes.retain(|at| now - *at < CRASH_WINDOW);
     next.recent_crashes.push(now);
-    next.macrod_connected = false;
+    next.daemon_connected = false;
 
     let crashes = next.recent_crashes.len();
     if crashes >= MAX_CRASHES {
@@ -752,15 +732,15 @@ fn recover(state: &ComputerState, next: &mut ComputerState, sign: SignOfLife) ->
     next.phase = Phase::Running;
     next.failure = None;
     next.recent_crashes.clear();
-    next.macrod_misses = 0;
+    next.daemon_misses = 0;
     next.power_on_requested = false;
     next.retried_by_team = false;
     true
 }
 
 /// Stop restarting and page an operator; a retry resumes, and so does a
-/// sign of life when the cause can pass ([`Failure::ended_by`]). Whether
-/// macrod is connected is presence, not lifecycle, and stays as observed.
+/// sign of life when the cause can pass ([`Failure::ended_by`]).
+/// Whether the daemon is connected is presence, not lifecycle, and stays as observed.
 fn give_up(next: &mut ComputerState, effects: &mut Vec<Effect>, failure: Failure, reason: String) {
     next.failure = Some(failure);
     next.phase = Phase::Crashed {
@@ -799,7 +779,7 @@ fn power_down(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId)
 fn destroy(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId) {
     next.phase = Phase::Destroying;
     next.power_on_requested = false;
-    next.macrod_connected = false;
+    next.daemon_connected = false;
     effects.push(Effect::Destroy { host });
     effects.push(Effect::RevokeHarness);
 }

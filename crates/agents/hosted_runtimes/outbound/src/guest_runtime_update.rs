@@ -1,7 +1,7 @@
 //! [`GuestRuntimeUpdate`] over the teammate guest daemon's socket:
 //! `runtime.update` with the update's id as the envelope id, so a retry of
-//! the update is the same command. Dark: the rollout still uses the fleet's
-//! root exec (`configured_fleet/runtime_update.rs`).
+//! the update is the same command. The operator's runtime updates (the CLI's
+//! and the release rollout's) run through it (`host_fleets`).
 
 use std::time::Duration;
 
@@ -43,6 +43,9 @@ pub enum GuestSocketUpdateError {
     /// A runtime command sent to the guest still has no outcome.
     #[error("a runtime command on the guest has no outcome yet")]
     RecoveryPending,
+    /// This control plane was built without its guest command service.
+    #[error("no guest command service to send runtime updates through")]
+    NoGuestCommands,
 }
 
 /// [`GuestRuntimeUpdate`] by `runtime.update` on the guest's socket.

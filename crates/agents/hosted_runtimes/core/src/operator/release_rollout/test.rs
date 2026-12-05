@@ -18,6 +18,7 @@ use crate::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, RuntimeMajor,
 };
 use crate::release_rollout::RolloutBatch;
+use crate::runtime_release::RuntimeRelease;
 use crate::runtime_release::{RuntimeCatalogError, release_key};
 use crate::runtime_update::RuntimeUpdateOutcome;
 

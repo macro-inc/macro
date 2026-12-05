@@ -179,6 +179,15 @@ impl RuntimeRelease {
         &self.digest
     }
 
+    /// Its bundle, downloaded from `url`.
+    pub fn bundle(&self, url: String) -> crate::domain::runtime_update::RuntimeBundle {
+        crate::domain::runtime_update::RuntimeBundle {
+            version: self.source_sha.clone(),
+            digest: self.digest.clone(),
+            url,
+        }
+    }
+
     /// The muppet API level the runtime ships.
     pub fn muppet_api(&self) -> u64 {
         self.muppet_api
