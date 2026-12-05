@@ -1065,16 +1065,17 @@ pub trait RoutineCode: Send + Sync + 'static {
     }
 
     /// Rewrite `step`'s source so the problems [`Self::check_program`]
-    /// found go away, keeping what it does, billed to `owner`. `steps` is
-    /// the TypeScript type of the outputs it reads. The model sees the code
-    /// and the problems, never the routine's data. Why it couldn't, for the
-    /// owner.
+    /// found go away, keeping what it does, recorded for `owner` and the
+    /// run it is done for, never billed. `steps` is the TypeScript type of
+    /// the outputs it reads. The model sees the code and the problems, never
+    /// the routine's data. Why it couldn't, for the owner.
     fn rewrite(
         &self,
         owner: &MacroUserIdStr<'static>,
         step: &routine_program::CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage::RoutineUsage>,
     ) -> impl Future<Output = Result<String, String>> + Send;
 }
 
@@ -1113,6 +1114,9 @@ pub struct CodeRun<'a> {
     /// The routine it belongs to, stamped on its credential so its writes
     /// never trigger routines.
     pub routine_id: macro_uuid::Uuid,
+    /// The run and step it is part of, stamped on its credential so the AI
+    /// it spends is the run's. `None` for a dry run, which is no run.
+    pub run: Option<ai_usage::RoutineUsage>,
 }
 
 /// What one code step did.
@@ -1176,6 +1180,7 @@ impl RoutineCode for NoRoutineCode {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage::RoutineUsage>,
     ) -> Result<String, String> {
         Err(NO_CODE.to_owned())
     }
@@ -1250,10 +1255,15 @@ impl<Code: RoutineCode> RoutineCode for Option<Code> {
         step: &routine_program::CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage::RoutineUsage>,
     ) -> Result<String, String> {
         match self {
-            Some(code) => code.rewrite(owner, step, steps, problems).await,
-            None => NoRoutineCode.rewrite(owner, step, steps, problems).await,
+            Some(code) => code.rewrite(owner, step, steps, problems, run).await,
+            None => {
+                NoRoutineCode
+                    .rewrite(owner, step, steps, problems, run)
+                    .await
+            }
         }
     }
 }
