@@ -497,7 +497,6 @@ export const storageExcluded = [
   'meetingGuestParticipants',
   'meetingLeave',
   'meetingParticipants',
-  'mentionPreviews',
   // The v1 vault, and the human review of agent access requests, require a
   // normal human session and item access. Agent SDK credentials cannot access it.
   'passwordsActivity',

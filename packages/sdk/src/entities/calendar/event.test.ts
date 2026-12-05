@@ -145,3 +145,91 @@ describe('naming the copy of a meeting held by several inboxes', () => {
     ]);
   });
 });
+
+describe('reading an event by id', () => {
+  test('preview reads a bare handle through the mention preview route', async () => {
+    const requests: unknown[] = [];
+    const previewing = {
+      storage: {
+        mentionPreviews: async (options: unknown) => {
+          requests.push(options);
+          return {
+            data: {
+              items: [
+                {
+                  eventId: 'event-2',
+                  type: 'access',
+                  event: {
+                    title: 'Partner sync',
+                    description: 'Agenda',
+                    location: 'Room 2',
+                    time: {
+                      kind: 'timed',
+                      startsAt: '2026-12-08T15:00:00Z',
+                      endsAt: '2026-12-08T15:30:00Z',
+                    },
+                    isRecurring: false,
+                    attendeeCount: 3,
+                    organizerName: 'Organizer',
+                    organizerEmail: 'organizer@example.com',
+                    occurrenceKey: 'occurrence-1',
+                    updatedAt: '2026-12-01T00:00:00Z',
+                    viewerCopy: 'invitation',
+                    viewerEventId: 'event-3',
+                    viewerCalendarIds: ['calendar-1'],
+                    canRequestToJoin: false,
+                    joinRequestStatus: null,
+                  },
+                },
+              ],
+            },
+          };
+        },
+      },
+    } as unknown as MacroClient;
+
+    const preview = await CalendarEvent.byId(previewing, 'event-2').preview({
+      occurrenceKey: 'occurrence-1',
+    });
+
+    expect(requests).toEqual([
+      expect.objectContaining({
+        body: {
+          items: [{ eventId: 'event-2', occurrenceKey: 'occurrence-1' }],
+        },
+      }),
+    ]);
+    expect(preview.title).toBe('Partner sync');
+    expect(preview.description).toBe('Agenda');
+    expect(preview.attendeeCount).toBe(3);
+    expect(preview.copy).toBe('invitation');
+    expect(preview.ownCopy?.id).toBe('event-3');
+    expect(preview.calendars.map((calendar) => calendar.id)).toEqual([
+      'calendar-1',
+    ]);
+  });
+
+  test('preview says when the event is missing or hidden', async () => {
+    const answering = (type: string) =>
+      ({
+        storage: {
+          mentionPreviews: async () => ({
+            data: { items: [{ eventId: 'event-2', type }] },
+          }),
+        },
+      }) as unknown as MacroClient;
+
+    await expect(
+      CalendarEvent.byId(answering('does_not_exist'), 'event-2').preview(),
+    ).rejects.toThrow(/does not exist/);
+    await expect(
+      CalendarEvent.byId(answering('no_access'), 'event-2').preview(),
+    ).rejects.toThrow(/cannot see/);
+  });
+
+  test('reading a field on a bare handle points at preview', async () => {
+    await expect(CalendarEvent.byId(client, 'event-2').title()).rejects.toThrow(
+      /preview\(\)/,
+    );
+  });
+});

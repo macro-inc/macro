@@ -405,7 +405,8 @@ export class CalendarNamespace {
   }
 
   /**
-   * A handle to a calendar event by id, for driving mutations.
+   * A handle to a calendar event by id, such as a mentioned one: read it with
+   * `preview()`, or drive mutations.
    *
    * @readonly
    */

@@ -15,7 +15,11 @@ import type {
   OutOfOfficeProperties,
   UpdateCalendarEventRequest,
 } from '../../../generated/calendar/types.gen';
-import { MacroError, unwrap } from '../../utils';
+import type {
+  CalendarMentionEvent,
+  CalendarMentionViewerCopy,
+} from '../../../generated/storage/types.gen';
+import { MacroError, MacroNotFoundError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
@@ -126,27 +130,54 @@ export interface RsvpEventOptions {
   calendar?: Calendar;
 }
 
+/** Which occurrence of a recurring event to read. */
+export interface PreviewEventOptions {
+  /** Occurrence key of the instance to read; omit for the next upcoming one,
+   * else the latest past one. */
+  occurrenceKey?: string;
+}
+
+/** An event read by id, with the fields its mention card shows. */
+export interface CalendarEventPreview
+  extends Omit<
+    CalendarMentionEvent,
+    'viewerCopy' | 'viewerEventId' | 'viewerCalendarIds'
+  > {
+  /** How the user holds the meeting: their own `event`, an `invitation` they
+   * are a guest on, or a `snapshot` copy; absent when the meeting is only
+   * shared with one of their channels. */
+  copy?: CalendarMentionViewerCopy;
+  /** The user's own copy of the meeting, for {@link CalendarEvent.update},
+   * {@link CalendarEvent.rsvp} and {@link CalendarEvent.delete}. It can differ
+   * from the event that was read, and is absent for one only shared with them. */
+  ownCopy?: CalendarEvent;
+  /** The calendars holding {@link ownCopy}, the canonical copy's first. */
+  calendars: Calendar[];
+}
+
 /**
  * A Macro calendar event: a handle exposing the event's synced fields and the
  * mutations that act on it ({@link CalendarEvent.update},
  * {@link CalendarEvent.delete}, {@link CalendarEvent.rsvp}).
  *
- * The calendar service has no fetch-by-id endpoint, so a handle reads its
- * fields only when seeded with a record — as returned by
+ * A handle reads its fields only when seeded with a record, as returned by
  * {@link CalendarEvent.update}, {@link CalendarEvent.rsvp}, or
- * `calendar.createEvent`. A bare {@link CalendarEvent.byId} handle can drive
- * mutations, but reading a field on it throws.
+ * `calendar.createEvent`. A bare {@link CalendarEvent.byId} handle, such as
+ * one for a mentioned event, can drive mutations and
+ * {@link CalendarEvent.preview}, but reading a field on it throws.
  */
 export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
   protected async fetch(): Promise<CalendarEventRecord> {
     throw new MacroError(
-      `calendar event ${this.id} has no fetch-by-id endpoint; read the record ` +
-        `returned by calendar.createEvent / event.update / event.rsvp instead`,
+      `calendar event ${this.id} has no full record to read by id; call ` +
+        `event.preview() to read its title, time, description and attendee count, ` +
+        `or read the record returned by calendar.createEvent / event.update / ` +
+        `event.rsvp`,
     );
   }
 
-  /** A handle to a calendar event by id, for driving mutations. Reading a
-   * field on it throws (there is no fetch-by-id endpoint). */
+  /** A handle to a calendar event by id, for {@link CalendarEvent.preview}
+   * and mutations. Reading a field on it throws. */
   static byId(client: MacroClient, id: string): CalendarEvent {
     return new CalendarEvent(client, id);
   }
@@ -198,12 +229,62 @@ export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
   );
 
   /** The full synced event record. Available on a seeded handle (from create /
-   * update / rsvp); a bare `byId` handle throws (no fetch-by-id endpoint).
+   * update / rsvp); a bare `byId` handle throws, so read it with
+   * {@link CalendarEvent.preview}.
    *
    * @readonly
    */
   record(): Promise<CalendarEventRecord> {
     return this.detail.get();
+  }
+
+  /** Read an event by id, such as a mentioned one: its title, time,
+   * description, location, organizer and attendee count, as its mention card
+   * shows them.
+   *
+   * Works for events on the user's calendars and ones shared with a channel
+   * they belong to. A recurring event shows `occurrenceKey`'s instance, else
+   * the next upcoming one, else the latest past one. `description` is
+   * truncated and may be HTML. Throws {@link MacroNotFoundError} when the event
+   * does not exist or the user cannot see it.
+   *
+   * @readonly
+   */
+  async preview(options?: PreviewEventOptions): Promise<CalendarEventPreview> {
+    const { items } = unwrap(
+      await this.client.storage.mentionPreviews({
+        body: {
+          items: [
+            {
+              eventId: this.id,
+              ...(options?.occurrenceKey !== undefined && {
+                occurrenceKey: options.occurrenceKey,
+              }),
+            },
+          ],
+        },
+      }),
+    );
+    const item = items[0];
+    if (item === undefined || item.type === 'does_not_exist')
+      throw new MacroNotFoundError(`calendar event ${this.id} does not exist`);
+    if (item.type === 'no_access' || !item.event)
+      throw new MacroNotFoundError(
+        `the user cannot see calendar event ${this.id}: it is on none of ` +
+          `their calendars and not shared with a channel they belong to`,
+      );
+    const { viewerCopy, viewerEventId, viewerCalendarIds, ...fields } =
+      item.event;
+    return {
+      ...fields,
+      ...(viewerCopy && { copy: viewerCopy }),
+      ...(viewerEventId && {
+        ownCopy: CalendarEvent.byId(this.client, viewerEventId),
+      }),
+      calendars: (viewerCalendarIds ?? []).map((id) =>
+        Calendar.byId(this.client, id),
+      ),
+    };
   }
 
   /** Update the event and return a handle to its synced record.
