@@ -218,7 +218,7 @@ pub fn mutate(program: &Program, u: &mut Unstructured<'_>) -> (String, Mutation)
         _ => replace_expression(&mut tokens, u),
     };
 
-    let layout = if byte(u) % 4 == 0 { Layout::Pretty } else { Layout::Compact };
+    let layout = if byte(u).is_multiple_of(4) { Layout::Pretty } else { Layout::Compact };
     (token::render(&tokens, layout), mutation)
 }
 
@@ -428,7 +428,7 @@ fn deep_nesting(tokens: &mut [Token], u: &mut Unstructured<'_>) -> Mutation {
     };
     // Shallow, or far past any nesting limit: in between, where parsers'
     // limits are counted differently, both readings are allowed to differ.
-    let depth = if byte(u) % 2 == 0 {
+    let depth = if byte(u).is_multiple_of(2) {
         1 + index(u, 20)
     } else {
         1000 + index(u, 2000)

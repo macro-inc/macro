@@ -18,6 +18,8 @@
 //! tracking kinds so that most are accepted by the analyzer.
 
 mod expression;
+mod generator;
+mod literal;
 mod mutate;
 mod sdk;
 mod statement;
@@ -113,7 +115,7 @@ impl Program {
 
 /// Generates a program in the language.
 pub fn program(u: &mut Unstructured<'_>, config: &Config) -> Program {
-    let mut tokens = statement::Generator::new(u, config).module();
+    let mut tokens = generator::Generator::new(u, config).module();
     token::enforce_angle_rule(&mut tokens);
     Program { tokens }
 }
