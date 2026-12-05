@@ -4,8 +4,9 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { SlideNumber } from './slideNumber';
 
 /**
  * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
  */
-export type PresentationRenderRequestSlides = number[] | null;
+export type PresentationRenderRequestSlides = SlideNumber[] | null;

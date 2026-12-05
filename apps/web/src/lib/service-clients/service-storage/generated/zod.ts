@@ -39573,12 +39573,10 @@ export const renderPresentationParams = zod.object({
   document_id: zod.string().describe('Document identity'),
 });
 
-export const renderPresentationBodySlidesItemMin = 0;
-
 export const renderPresentationBody = zod
   .object({
     slides: zod
-      .array(zod.number().min(renderPresentationBodySlidesItemMin))
+      .array(zod.number().min(1).describe('A 1-based slide number.'))
       .nullish()
       .describe(
         '1-based slide numbers to render, at most 8 shown; omit for the first 8.'

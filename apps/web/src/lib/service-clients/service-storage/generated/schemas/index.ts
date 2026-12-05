@@ -3082,6 +3082,7 @@ export * from './slackCreateRequest';
 export * from './slackRegisterRequest';
 export * from './slackTimestamp';
 export * from './slackUserId';
+export * from './slideNumber';
 export * from './slideScale';
 export * from './smartArtEdit';
 export * from './smartArtEditOneOf';

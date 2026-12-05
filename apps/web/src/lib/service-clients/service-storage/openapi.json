@@ -65978,9 +65978,7 @@
           "slides": {
             "type": ["array", "null"],
             "items": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
+              "$ref": "#/components/schemas/SlideNumber"
             },
             "description": "1-based slide numbers to render, at most 8 shown; omit for the first 8."
           }
@@ -69538,6 +69536,12 @@
       "SlackUserId": {
         "type": "string",
         "description": "Slack member identity (U or W prefix), including USLACKBOT."
+      },
+      "SlideNumber": {
+        "type": "integer",
+        "format": "int32",
+        "description": "A 1-based slide number.",
+        "minimum": 1
       },
       "SlideScale": {
         "type": "string",
