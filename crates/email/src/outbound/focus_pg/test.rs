@@ -3214,16 +3214,23 @@ async fn a_walk_records_what_it_rules_out_and_reads_it_again_only_once_it_change
         scripts("email_focus", "email_focus_waiting")
     )
 )]
-async fn a_thread_with_more_mail_than_the_walk_reads_is_kept(
+async fn a_thread_with_more_mail_than_the_probe_reads_is_judged_by_its_newest_mail_and_senders(
     pool: Pool<Postgres>,
 ) -> Result<(), Report> {
     project_threads(&pool).await?;
     let repo = FocusPgRepository(pool.clone());
     let since = Utc::now() - Duration::days(30);
-    // The stranger's noise, up to as many received messages as the walk
-    // reads of a thread: still ruled out. (The thread row is left as
-    // projected: the labels that file it under Updates are on its first
-    // message only.)
+    let ruled_out_again = || async {
+        sqlx::query!("DELETE FROM email_thread_focus_checks")
+            .execute(&pool)
+            .await?;
+        let (threads, _) = walk_ruling_out(&repo, since).await?;
+        Ok::<_, Report>(!threads.contains(&NOISE))
+    };
+    // The stranger's noise, up to as many messages as the probe reads of a
+    // thread, and then more than that: ruled out either way. (The thread row
+    // is left as projected: the labels that file it under Updates are on its
+    // first message only.)
     for older in 1..THREAD_PROBE_LIMIT {
         insert_message_from(
             &pool,
@@ -3234,10 +3241,7 @@ async fn a_thread_with_more_mail_than_the_walk_reads_is_kept(
         )
         .await?;
     }
-    let (threads, _) = walk_ruling_out(&repo, since).await?;
-    assert!(!threads.contains(&NOISE));
-
-    // One more is more than the walk reads: the service judges the thread.
+    assert!(ruled_out_again().await?);
     let now = Utc::now();
     insert_message_from(&pool, NOISE, STRANGER, false, now).await?;
     sqlx::query!(
@@ -3247,8 +3251,72 @@ async fn a_thread_with_more_mail_than_the_walk_reads_is_kept(
     )
     .execute(&pool)
     .await?;
-    let (threads, _) = walk_ruling_out(&repo, since).await?;
-    assert!(threads.contains(&NOISE));
+    assert!(ruled_out_again().await?);
+
+    // A recent contact's message past the newest ones still keeps it: each
+    // sender is looked up.
+    insert_message(&pool, NOISE, false, now - Duration::days(20)).await?;
+    assert!(!ruled_out_again().await?);
+    sqlx::query!(
+        "DELETE FROM email_messages
+         WHERE thread_id = $1 AND from_contact_id = '00000000-0000-0000-0000-0000000cf001'",
+        NOISE,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(ruled_out_again().await?);
+
+    // So does a calendar change among its newest messages.
+    sqlx::query!(
+        "UPDATE email_messages SET subject = 'Meeting rescheduled: Weekly numbers'
+         WHERE thread_id = $1 AND internal_date_ts = $2",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(!ruled_out_again().await?);
+    sqlx::query!(
+        "UPDATE email_messages SET subject = NULL WHERE thread_id = $1 AND internal_date_ts = $2",
+        NOISE,
+        now,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(ruled_out_again().await?);
+
+    // As many senders as it looks up, the stranger's among them: ruled out.
+    // One more: kept, for the service to judge.
+    let add_senders = |first: i64, last: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query!(
+                "WITH senders AS (
+                     INSERT INTO email_contacts (id, link_id, email_address)
+                     SELECT ('00000000-0000-0000-0000-' || lpad(to_hex(x'd0000'::int + g::int), 12, '0'))::uuid,
+                            '00000000-0000-0000-0000-000000000f01', 'sender' || g || '@numbers.example'
+                     FROM generate_series($2::bigint, $3::bigint) g
+                     RETURNING id
+                 )
+                 INSERT INTO email_messages (id, thread_id, link_id, is_sent, is_draft, from_contact_id,
+                                             internal_date_ts)
+                 SELECT ('00000000-0000-0000-0000-e' || substr(s.id::text, 26, 11))::uuid,
+                        $1, '00000000-0000-0000-0000-000000000f01', false, false, s.id,
+                        NOW() - INTERVAL '10 days'
+                 FROM senders s",
+                NOISE,
+                first,
+                last,
+            )
+            .execute(&pool)
+            .await?;
+            Ok::<_, Report>(())
+        }
+    };
+    add_senders(1, OVERFLOW_SENDERS - 1).await?;
+    assert!(ruled_out_again().await?);
+    add_senders(OVERFLOW_SENDERS, OVERFLOW_SENDERS).await?;
+    assert!(!ruled_out_again().await?);
     Ok(())
 }
 
