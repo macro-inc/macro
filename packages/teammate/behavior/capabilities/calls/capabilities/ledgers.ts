@@ -2,7 +2,7 @@
  * Placing calls, being asked onto one, leaving one, and reading one back.
  */
 import type { Base } from '../../../context/index.ts';
-import { callsPaths, placePrefix } from '../config.ts';
+import { callsPaths, placedLedgerId } from '../config.ts';
 import type { LedgerPorts } from '../context/ledgers.ts';
 import { formatReport, readEvents, resolveCall } from '../report.ts';
 import { filled } from './filled.ts';
@@ -148,7 +148,7 @@ const latestCall = async (
   paths: ReturnType<typeof callsPaths>
 ) => {
   const ids = (await disk.list(paths.calls)).filter(
-    (id) => !id.startsWith(placePrefix)
+    (id) => placedLedgerId(id) === null
   );
   const logged = await Promise.all(
     ids.map(async (id) => ({
