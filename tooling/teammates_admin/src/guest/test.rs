@@ -7,8 +7,8 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
-use hosted_runtimes::domain::ids::ComputerId;
+use computer_id::ComputerId;
+use computer_types::EnrollmentGeneration;
 use teammate_guest_protocol::frame::{GuestFrame, Hello, HomeStatus, PROTOCOL_VERSION};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -322,10 +322,25 @@ enum Seen {
     },
 }
 
+/// The credentials the fake issues, one per claim: each revokes the one
+/// before it, as a claim for the current generation does.
+const ISSUED: [&str; 2] = [CREDENTIAL, NEWER_CREDENTIAL];
+
 #[derive(Clone)]
 struct FakeHarness {
     seen: mpsc::UnboundedSender<Seen>,
+    claims: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     connections: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    /// Replace the second connection (4409).
+    replace_second: std::sync::Arc<tokio::sync::Notify>,
+}
+
+impl FakeHarness {
+    /// The credential the last claim issued; the socket takes no other.
+    fn current(&self) -> Option<&'static str> {
+        let claims = self.claims.load(std::sync::atomic::Ordering::SeqCst);
+        claims.checked_sub(1).map(|last| ISSUED[last])
+    }
 }
 
 async fn fake_claim(
@@ -334,7 +349,10 @@ async fn fake_claim(
     axum::Json(body): axum::Json<serde_json::Value>,
 ) -> Response {
     harness.seen.send(Seen::Claim { computer, body }).unwrap();
-    axum::Json(serde_json::json!({ "credential": CREDENTIAL })).into_response()
+    let claim = harness
+        .claims
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    axum::Json(serde_json::json!({ "credential": ISSUED[claim] })).into_response()
 }
 
 async fn fake_socket(
@@ -342,11 +360,13 @@ async fn fake_socket(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let bearer = format!("Bearer {CREDENTIAL}");
+    let bearer = harness
+        .current()
+        .map(|credential| format!("Bearer {credential}"));
     if headers
         .get("authorization")
         .and_then(|value| value.to_str().ok())
-        != Some(bearer.as_str())
+        != bearer.as_deref()
     {
         return StatusCode::UNAUTHORIZED.into_response();
     }
@@ -358,9 +378,23 @@ async fn fake_socket(
 }
 
 /// The first connection is replaced (4409) once it has pinged; the second
-/// stays open.
+/// when the test says; later ones stay open.
 async fn serve_fake(mut socket: WebSocket, harness: FakeHarness, connection: u32) {
-    while let Some(Ok(message)) = socket.recv().await {
+    loop {
+        let message = tokio::select! {
+            message = socket.recv() => message,
+            () = harness.replace_second.notified(), if connection == 2 => {
+                let close = Message::Close(Some(CloseFrame {
+                    code: 4409,
+                    reason: "replaced".into(),
+                }));
+                socket.send(close).await.unwrap();
+                return;
+            }
+        };
+        let Some(Ok(message)) = message else {
+            return;
+        };
         match message {
             Message::Text(text) => {
                 let GuestFrame::Hello { hello } = serde_json::from_str(&text).unwrap() else {
@@ -390,12 +424,15 @@ async fn serve_fake(mut socket: WebSocket, harness: FakeHarness, connection: u32
 }
 
 #[tokio::test]
-async fn claims_connects_says_hello_pings_and_reconnects_when_replaced() {
+async fn claims_connects_says_hello_pings_reconnects_and_claims_again_without_a_credential() {
     let (seen, mut events) = mpsc::unbounded_channel();
     let harness = FakeHarness {
         seen,
+        claims: Default::default(),
         connections: Default::default(),
+        replace_second: Default::default(),
     };
+    let replace_second = harness.replace_second.clone();
     let app = axum::Router::new()
         .route("/computers/{computer}/guest/claim", post(fake_claim))
         .route("/computers/guest/ws", get(fake_socket))
@@ -437,11 +474,15 @@ async fn claims_connects_says_hello_pings_and_reconnects_when_replaced() {
     let cancel = CancellationToken::new();
     let running = tokio::spawn(daemon.run(cancel.clone()));
 
-    let mut next = async || {
-        tokio::time::timeout(Duration::from_secs(10), events.recv())
+    // The next event that isn't a ping of an open connection.
+    let mut next = async || loop {
+        let event = tokio::time::timeout(Duration::from_secs(10), events.recv())
             .await
             .unwrap()
-            .unwrap()
+            .unwrap();
+        if !matches!(event, Seen::Ping { connection: 2.. }) {
+            return event;
+        }
     };
 
     let Seen::Claim { computer, body } = next().await else {
@@ -484,6 +525,31 @@ async fn claims_connects_says_hello_pings_and_reconnects_when_replaced() {
         panic!("the guest did not reconnect after 4409");
     };
     assert_eq!(hello.generation, 7);
+
+    // The credential is lost (as if the daemon died between the claim's
+    // answer and its write): with the enrollment still there, it claims the
+    // same generation again, and dials with the new credential.
+    std::fs::remove_dir_all(&state).unwrap();
+    replace_second.notify_one();
+    let Seen::Claim { body, .. } = next().await else {
+        panic!("the guest did not claim again without a credential");
+    };
+    assert_eq!(
+        body,
+        serde_json::json!({ "generation": 7, "secret": SECRET })
+    );
+    let Seen::Hello {
+        connection: 3,
+        hello,
+    } = next().await
+    else {
+        panic!("the guest did not dial with its new credential");
+    };
+    assert_eq!(hello.generation, 7);
+    assert_eq!(
+        std::fs::read_to_string(state.join("credential")).unwrap(),
+        format!("{NEWER_CREDENTIAL}\n")
+    );
 
     cancel.cancel();
     running.await.unwrap();

@@ -1,5 +1,8 @@
-//! The claim: the enrollment's one-time secret for this computer's guest
+//! The claim: the enrollment's secret for this computer's guest
 //! credential, at `POST {agent_harness_url}/computers/{id}/guest/claim`.
+//! A claim with the right secret for the current generation always succeeds
+//! and revokes any earlier credential of that generation, so a daemon that
+//! lost its credential (say, between the answer and the write) claims again.
 
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -13,9 +16,6 @@ pub(crate) enum ClaimError {
     /// 401: the harness doesn't know the secret.
     #[error("the harness refused the enrollment's secret")]
     Refused,
-    /// 409: this generation's credential was claimed already.
-    #[error("this generation's credential was claimed already")]
-    AlreadyClaimed,
     /// 410: the computer has a newer enrollment than this one.
     #[error("the enrollment is older than the computer's")]
     Stale,
@@ -31,7 +31,6 @@ impl ClaimError {
     fn kind(&self) -> &'static str {
         match self {
             Self::Refused => "refused",
-            Self::AlreadyClaimed => "already_claimed",
             Self::Stale => "stale",
             Self::Unexpected(_) => "unexpected",
             Self::Internal(_) => "failed",
@@ -87,7 +86,7 @@ async fn send(
         enrollment.computer_id
     );
     let mut headers = reqwest::header::HeaderMap::new();
-    macro_tower_layers::inject_trace_headers(&mut headers);
+    super::telemetry::inject_trace_headers(&mut headers);
     let response = http
         .post(url)
         .headers(headers)
@@ -101,7 +100,6 @@ async fn send(
     match response.status() {
         StatusCode::OK => {}
         StatusCode::UNAUTHORIZED => return Err(ClaimError::Refused),
-        StatusCode::CONFLICT => return Err(ClaimError::AlreadyClaimed),
         StatusCode::GONE => return Err(ClaimError::Stale),
         status => return Err(ClaimError::Unexpected(status)),
     }
