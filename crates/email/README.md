@@ -28,6 +28,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `email_validator` |  |
 | `generic_email_domains` |  |
 | `google_token` |  |
+| [`imap_engine`](imap_engine/AGENTS.md) | Part of the Email feature: the link-scoped IMAP/SMTP engine `email_service` runs in process. |
+| [`imap_engine/core`](imap_engine/core/) (package `imap_engine_core`) | Part of `imap_engine`: mailbox policy, sync journals, submission admission and the typed inbound ports. No I/O. |
+| [`imap_engine/outbound`](imap_engine/outbound/) (package `imap_engine_outbound`) | Part of `imap_engine`: Postgres, KMS and the pinned TLS mail transport. |
 | [`invite_email`](invite_email/AGENTS.md) | Belongs to notifications: domain models and Askama templates for invitation emails — referral-to-Macro invites, team invites, channel invites, call invites, and the … |
 | [`reminders`](reminders/AGENTS.md) | Part of the Email feature. |
 | [`reminders/core`](reminders/core/AGENTS.md) (package `reminders_core`) | Part of `reminders`: the domain: models, ports and services. No I/O. |

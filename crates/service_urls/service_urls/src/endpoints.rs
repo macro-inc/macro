@@ -642,3 +642,12 @@ impl ServiceUrls {
         }
     }
 }
+
+service_url! {
+    /// Base for the anonymous Thunderbird mail provider settings directory.
+    pub struct ThunderbirdAutoconfigUrl {
+        local: "https://autoconfig.thunderbird.net/v1.1/",
+        dev: "https://autoconfig.thunderbird.net/v1.1/",
+        prod: "https://autoconfig.thunderbird.net/v1.1/",
+    }
+}

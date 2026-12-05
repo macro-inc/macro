@@ -5,51 +5,199 @@ use serde::{Deserialize, Serialize};
 /// Metadata key authored only by the harness, preserved across ACP transports.
 pub const NOTIFICATIONS_META: &str = "macro.dev/notifications";
 
-/// One durable event, independent of its delivery attempt.
+/// One durable event, independent of its delivery attempt. Its JSON keeps the
+/// stored and logged shape, `{"id","subjectId","createdAt","kind","payload"}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(try_from = "NotificationWire", into = "NotificationWire")]
 pub struct Notification {
     /// Stable outbox identity.
     pub id: Uuid,
-    /// Review or connection this event describes.
-    pub subject_id: String,
     /// RFC3339 time of the producing state change.
     pub created_at: String,
-    /// Kind-specific, bounded facts.
-    #[serde(flatten)]
+    /// Kind-specific, bounded facts, with the subject they describe.
     pub event: NotificationEvent,
 }
 
-/// Supported event contracts. Add new kinds here rather than inventing prompts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(tag = "kind", content = "payload")]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NotificationWire {
+    id: Uuid,
+    subject_id: String,
+    created_at: String,
+    #[serde(flatten)]
+    payload: NotificationPayload,
+}
+
+impl TryFrom<NotificationWire> for Notification {
+    type Error = NotificationSubjectError;
+
+    fn try_from(wire: NotificationWire) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: wire.id,
+            created_at: wire.created_at,
+            event: NotificationEvent::from_wire(wire.subject_id, wire.payload)?,
+        })
+    }
+}
+
+impl From<Notification> for NotificationWire {
+    fn from(notification: Notification) -> Self {
+        let (subject_id, payload) = notification.event.into_wire();
+        Self {
+            id: notification.id,
+            subject_id,
+            created_at: notification.created_at,
+            payload,
+        }
+    }
+}
+
+/// Supported events, each with the subject it describes. Add new kinds here
+/// rather than inventing prompts.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotificationEvent {
     /// Owner decision and its confirmed results.
-    #[serde(rename = "review.decided")]
-    ReviewDecided(ReviewOutcome),
+    ReviewDecided {
+        /// The decided review.
+        review: Uuid,
+        /// The decision.
+        outcome: ReviewOutcome,
+    },
     /// Completion of work initiated by a prior review decision.
-    #[serde(rename = "review.settled")]
-    ReviewSettled(ReviewSettlement),
+    ReviewSettled {
+        /// The review whose decision started the work.
+        review: Uuid,
+        /// How the work ended.
+        settlement: ReviewSettlement,
+    },
     /// The import plan a presented review shows finished planning.
-    #[serde(rename = "import.planned")]
-    ImportPlanned(ImportPlan),
+    ImportPlanned {
+        /// The review presenting the plan.
+        review: Uuid,
+        /// The plan.
+        plan: ImportPlan,
+    },
     /// An app connection became available to the session.
-    #[serde(rename = "app.connected")]
     AppConnected {
+        /// Connected application's slug, the subject of its connect card.
+        app_slug: String,
         /// Connected application's display name.
         app: String,
     },
+}
+
+/// A stored review-kind subject that is not a review id.
+#[derive(Debug, thiserror::Error)]
+#[error("{kind} notification subject is not a review id")]
+pub struct NotificationSubjectError {
+    kind: &'static str,
+    source: <Uuid as std::str::FromStr>::Err,
 }
 
 impl NotificationEvent {
     /// Stable storage and XML kind.
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::ReviewDecided(_) => "review.decided",
-            Self::ReviewSettled(_) => "review.settled",
-            Self::ImportPlanned(_) => "import.planned",
+            Self::ReviewDecided { .. } => "review.decided",
+            Self::ReviewSettled { .. } => "review.settled",
+            Self::ImportPlanned { .. } => "import.planned",
             Self::AppConnected { .. } => "app.connected",
         }
+    }
+
+    /// The review this event describes; `None` for an app connection.
+    pub fn review(&self) -> Option<Uuid> {
+        match self {
+            Self::ReviewDecided { review, .. }
+            | Self::ReviewSettled { review, .. }
+            | Self::ImportPlanned { review, .. } => Some(*review),
+            Self::AppConnected { .. } => None,
+        }
+    }
+
+    /// The stored subject: the review id, or the app slug.
+    pub fn subject_id(&self) -> String {
+        match self {
+            Self::AppConnected { app_slug, .. } => app_slug.clone(),
+            Self::ReviewDecided { review, .. }
+            | Self::ReviewSettled { review, .. }
+            | Self::ImportPlanned { review, .. } => review.to_string(),
+        }
+    }
+
+    /// Split into the stored subject and kind-tagged payload.
+    pub fn into_wire(self) -> (String, NotificationPayload) {
+        let subject_id = self.subject_id();
+        let payload = match self {
+            Self::ReviewDecided { outcome, .. } => NotificationPayload::ReviewDecided(outcome),
+            Self::ReviewSettled { settlement, .. } => {
+                NotificationPayload::ReviewSettled(settlement)
+            }
+            Self::ImportPlanned { plan, .. } => NotificationPayload::ImportPlanned(plan),
+            Self::AppConnected { app, .. } => NotificationPayload::AppConnected { app },
+        };
+        (subject_id, payload)
+    }
+
+    /// Join a stored subject and payload; review kinds need a review id.
+    pub fn from_wire(
+        subject_id: String,
+        payload: NotificationPayload,
+    ) -> Result<Self, NotificationSubjectError> {
+        let review = |kind| {
+            Uuid::parse_str(&subject_id).map_err(|source| NotificationSubjectError { kind, source })
+        };
+        Ok(match payload {
+            NotificationPayload::ReviewDecided(outcome) => Self::ReviewDecided {
+                review: review("review.decided")?,
+                outcome,
+            },
+            NotificationPayload::ReviewSettled(settlement) => Self::ReviewSettled {
+                review: review("review.settled")?,
+                settlement,
+            },
+            NotificationPayload::ImportPlanned(plan) => Self::ImportPlanned {
+                review: review("import.planned")?,
+                plan,
+            },
+            NotificationPayload::AppConnected { app } => Self::AppConnected {
+                app_slug: subject_id,
+                app,
+            },
+        })
+    }
+}
+
+/// The stored, kind-tagged form of a [`NotificationEvent`], without its
+/// subject.
+pub use payload::NotificationEvent as NotificationPayload;
+
+/// Specta names exported types by their Rust name, so the payload keeps
+/// `NotificationEvent` here: generated TypeScript and the SDK export it by
+/// that name.
+mod payload {
+    use super::{ImportPlan, ReviewOutcome, ReviewSettlement};
+    use serde::{Deserialize, Serialize};
+
+    /// Supported event contracts. Add new kinds here rather than inventing prompts.
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+    #[serde(tag = "kind", content = "payload")]
+    pub enum NotificationEvent {
+        /// Owner decision and its confirmed results.
+        #[serde(rename = "review.decided")]
+        ReviewDecided(ReviewOutcome),
+        /// Completion of work initiated by a prior review decision.
+        #[serde(rename = "review.settled")]
+        ReviewSettled(ReviewSettlement),
+        /// The import plan a presented review shows finished planning.
+        #[serde(rename = "import.planned")]
+        ImportPlanned(ImportPlan),
+        /// An app connection became available to the session.
+        #[serde(rename = "app.connected")]
+        AppConnected {
+            /// Connected application's display name.
+            app: String,
+        },
     }
 }
 
@@ -338,12 +486,13 @@ const IMPORT_PLANNED_GUIDANCE: &str = " An import.planned event means a presente
 pub fn notification_context(notifications: &[Notification]) -> Result<String, serde_json::Error> {
     let mut xml = String::from("<m-notifications>");
     for notification in notifications {
-        let event = serde_json::to_value(&notification.event)?;
+        let (subject_id, payload) = notification.event.clone().into_wire();
+        let event = serde_json::to_value(&payload)?;
         let payload = serde_json::to_string(&event["payload"])?;
         xml.push_str(&format!(
             "<m-notification kind=\"{}\" subject=\"{}\" at=\"{}\">{}</m-notification>",
             notification.event.kind(),
-            escape(&notification.subject_id),
+            escape(&subject_id),
             escape(&notification.created_at),
             escape(&payload),
         ));
@@ -353,18 +502,17 @@ pub fn notification_context(notifications: &[Notification]) -> Result<String, se
     // earlier yes cannot approve it: say so, and leave approval to the card.
     // A plan the owner already decided on the card in this batch is not
     // waiting for anyone.
-    let decided = |subject: &str| {
+    let decided = |planned: Uuid| {
         notifications.iter().any(|notification| {
-            notification.subject_id == subject
-                && matches!(
-                    notification.event,
-                    NotificationEvent::ReviewDecided(_) | NotificationEvent::ReviewSettled(_)
-                )
+            matches!(
+                notification.event,
+                NotificationEvent::ReviewDecided { review, .. }
+                    | NotificationEvent::ReviewSettled { review, .. } if review == planned
+            )
         })
     };
     if notifications.iter().any(|notification| {
-        matches!(notification.event, NotificationEvent::ImportPlanned(_))
-            && !decided(&notification.subject_id)
+        matches!(notification.event, NotificationEvent::ImportPlanned { review, .. } if !decided(review))
     }) {
         xml.push_str(IMPORT_PLANNED_GUIDANCE);
     }

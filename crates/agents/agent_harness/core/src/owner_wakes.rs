@@ -68,9 +68,9 @@ pub fn may_act_for_owner(notifications: &[Notification]) -> bool {
             .iter()
             .all(|notification| match notification.event {
                 NotificationEvent::AppConnected { .. }
-                | NotificationEvent::ReviewDecided(_)
-                | NotificationEvent::ReviewSettled(_)
-                | NotificationEvent::ImportPlanned(_) => true,
+                | NotificationEvent::ReviewDecided { .. }
+                | NotificationEvent::ReviewSettled { .. }
+                | NotificationEvent::ImportPlanned { .. } => true,
             })
 }
 
@@ -78,10 +78,7 @@ pub fn may_act_for_owner(notifications: &[Notification]) -> bool {
 pub fn reviews_described(notifications: &[Notification]) -> impl Iterator<Item = Uuid> + '_ {
     notifications
         .iter()
-        .filter(|notification| {
-            !matches!(notification.event, NotificationEvent::AppConnected { .. })
-        })
-        .filter_map(|notification| Uuid::parse_str(&notification.subject_id).ok())
+        .filter_map(|notification| notification.event.review())
 }
 
 /// What an owner-caused event answers: the card or review that asked.
@@ -100,29 +97,26 @@ fn owner_caused(
     owner: &MacroUserIdStr<'static>,
     origins: &HashMap<Uuid, ReviewOrigin>,
 ) -> Option<Subject> {
-    let review = || Uuid::parse_str(&notification.subject_id).ok();
     match &notification.event {
         // Produced only once the session's owner reported the connection.
-        NotificationEvent::AppConnected { .. } => {
-            Some(Subject::ConnectCard(notification.subject_id.clone()))
+        NotificationEvent::AppConnected { app_slug, .. } => {
+            Some(Subject::ConnectCard(app_slug.clone()))
         }
         // The authenticated decider is in the event itself.
-        NotificationEvent::ReviewDecided(outcome)
-        | NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)) => (outcome.by
-            == owner.as_ref())
-        .then(review)
-        .flatten()
-        .map(Subject::Review),
+        NotificationEvent::ReviewDecided { review, outcome }
+        | NotificationEvent::ReviewSettled {
+            review,
+            settlement: ReviewSettlement::Actions(outcome),
+        } => (outcome.by == owner.as_ref()).then_some(Subject::Review(*review)),
         // An import's settlement names nobody: its review's decision does.
-        NotificationEvent::ReviewSettled(ReviewSettlement::Import { .. }) => {
-            let id = review()?;
-            (origins.get(&id)?.decided_by.as_deref() == Some(owner.as_ref()))
-                .then_some(Subject::Review(id))
-        }
+        NotificationEvent::ReviewSettled {
+            review,
+            settlement: ReviewSettlement::Import { .. },
+        } => (origins.get(review)?.decided_by.as_deref() == Some(owner.as_ref()))
+            .then_some(Subject::Review(*review)),
         // A plan the owner's review asked for, of the owner's own workspace.
-        NotificationEvent::ImportPlanned(_) => {
-            let id = review()?;
-            (origins.get(&id)?.acting_user == *owner).then_some(Subject::Review(id))
+        NotificationEvent::ImportPlanned { review, .. } => {
+            (origins.get(review)?.acting_user == *owner).then_some(Subject::Review(*review))
         }
     }
 }

@@ -99,15 +99,15 @@ async fn review_revision_claim_is_atomic_and_session_deletion_removes_reviews(po
     let notification = agent_session_core::notifications::PendingNotification::new(
         agent_session_core::notifications::ProduceNotification {
             session_id: session,
-            subject_id: record.id.0.to_string(),
-            event: agent_runtime_protocol_core::notification::NotificationEvent::ReviewDecided(
-                agent_runtime_protocol_core::notification::ReviewOutcome {
+            event: agent_runtime_protocol_core::notification::NotificationEvent::ReviewDecided {
+                review: record.id.0,
+                outcome: agent_runtime_protocol_core::notification::ReviewOutcome {
                     outcome: agent_runtime_protocol_core::notification::DecisionOutcome::Approved,
                     by: "macro|owner@example.com".into(),
                     via: agent_runtime_protocol_core::notification::DecisionVia::Card,
                     items: vec![],
                 },
-            ),
+            },
             dedupe_key: None,
             wake: true,
         },

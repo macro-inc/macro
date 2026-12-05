@@ -695,9 +695,9 @@ fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
     };
     let event = Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     };
@@ -810,9 +810,9 @@ fn history_replay_drops_a_trailing_noop_after_prose_like_the_live_fold() {
     };
     let event = Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "app".into(),
         created_at: "2026-10-21T00:00:00Z".into(),
         event: NotificationEvent::AppConnected {
+            app_slug: "app".into(),
             app: "Calendar".into(),
         },
     };

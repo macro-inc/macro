@@ -22,7 +22,9 @@ use teammates_control_core::areas::hosts::{HostsCommand, HostsCommandKind};
 use teammates_control_core::areas::images::{ImagesCommand, ImagesCommandKind};
 use teammates_control_core::areas::mail::{MailCommand, MailCommandKind};
 use teammates_control_core::areas::proxies::{ProxiesCommand, ProxiesCommandKind};
-use teammates_control_core::{AdminCommandKind, AuditRecord};
+use teammates_control_core::{
+    AdminAudit, AdminCommandKind, AuditRecord, ControlPlane, RuntimeArea,
+};
 
 const OPERATOR_KEY: &str = "operator-key";
 

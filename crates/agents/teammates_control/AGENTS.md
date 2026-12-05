@@ -12,22 +12,25 @@ Layers: core/inbound/outbound.
 - `core/src/command.rs`: `AdminCommand` / `AdminOutcome`, one variant per
   area, each the area's own command type. Flat JSON: `area` next to the area's
   `command` (or `outcome`) tag and fields.
-- `core/src/control_plane.rs`: the exhaustive dispatch and the
-  `teammates.admin` span. A command runs only once its `requested` row is in
-  `teammates_admin_audit` (`outbound/src/pg_audit.rs`, insert only); a
-  `finished` row follows. `Actor` (`core/src/audit.rs`) is a GitHub run or an
-  operator, never a name.
-- `inbound/src/admin_router.rs`: the route, its status per `AdminError`, and
-  `AdminApi`; `core/src/wire.rs`: the headers the CLI shares.
+- `core/src/control_plane.rs`: `ControlPlane::new(audit, runtime)`, every
+  other area `Unbuilt` (`notYet`) until `with_<area>` sets it; the exhaustive
+  dispatch and the `teammates.admin` span. A command runs only once its
+  `requested` row is in `teammates_admin_audit` (`outbound/src/pg_audit.rs`,
+  insert only); a `finished` row follows. `Actor` (`core/src/audit.rs`) is a
+  GitHub run or an operator, never a name.
+- `inbound/src/admin_router.rs`: the route over any `AdminCommands`, its
+  status per `AdminError`, and `AdminApi`; `core/src/wire.rs`: the headers the CLI
+  shares.
 - `core/src/runtime_area.rs`: the `runtime` area's port impl over
   `hosted_runtimes_core`'s admin service (no I/O, so it lives in core).
 
 ## Recipes
 
 - Add an area: its command, outcome and handler in the owning crate's domain
-  (tested there) → a port in `core/src/ports.rs` → `AdminCommand` /
-  `AdminOutcome` variants → its impl → the example match in
-  `inbound/src/admin_router/test.rs` → the harness composition → a
+  (tested there) → its types in `core/src/areas/<area>.rs` (its port,
+  `AdminCommand` variant and `Unbuilt` impl exist) → its impl → the
+  example match and a recorder in `inbound/src/admin_router/test.rs` →
+  `.with_<area>(...)` in the harness's `runtime_operations.rs` → a
   `teammates_admin` subcommand.
 
 ## Checks

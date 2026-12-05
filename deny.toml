@@ -265,6 +265,7 @@ deny = [
     "graphql_initiative",        # DataLoader batch span parenting tests only (dev-dependency)
     "harnessd",                  # stdout is the harnessd protocol channel and the computer has no OTLP agent; standalone stderr logging, like macrod
     "hosted_runtimes",           # Provisioning span propagation tests only (dev-dependency)
+    "imap_engine_outbound",      # SMTP outcome/attempt span tests only (dev-dependency)
     "project_core",                   # initiative.read span field tests only (dev-dependency)
     "import_outbound",           # Import repository span tests only (dev-dependency)
     "import_notion_outbound",             # Notion request span and content-leak tests only (dev-dependency)

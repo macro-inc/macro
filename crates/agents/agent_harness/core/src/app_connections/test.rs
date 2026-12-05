@@ -91,11 +91,11 @@ async fn the_owner_connecting_notion_wakes_the_session_with_an_app_connected_eve
     assert_eq!(produced.len(), 2);
     let event = &produced[0];
     assert_eq!(event.session_id, session_id);
-    assert_eq!(event.subject_id, "notion");
     assert!(event.wake);
     assert_eq!(
         event.event,
         NotificationEvent::AppConnected {
+            app_slug: "notion".into(),
             app: "Notion".into()
         }
     );

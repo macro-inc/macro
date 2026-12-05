@@ -147,6 +147,9 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/email/email_validator": "not_hexagonal",
     "crates/email/generic_email_domains": "not_hexagonal",
     "crates/email/google_token": "not_hexagonal",
+    # A library email_service runs in process: its typed inbound ports are core
+    # traits (core/src/inbound_ports.rs) the host calls, so it has no inbound adapters.
+    "crates/email/imap_engine": "no_inbound",
     "crates/email/invite_email": "not_hexagonal",
     "crates/engines/ai_engine_wasm": "wasm",
     "crates/engines/docx_engine": "not_hexagonal",
