@@ -3,6 +3,7 @@ import { lazy } from '@core/util/lazy';
 import { fetchSyncDocumentOpenContext } from '@queries/storage/documentLoad/sync-document-context';
 import { createSyncServiceSource } from '@service-sync/source';
 import { err, ok } from 'neverthrow';
+import { SpreadsheetSkeleton } from './components/SpreadsheetSkeleton';
 
 export const definition = defineBlock({
   name: 'spreadsheet',
@@ -10,6 +11,7 @@ export const definition = defineBlock({
   defaultFilename: 'New Spreadsheet',
   accepted: { spreadsheet: 'application/x-macro-spreadsheet' },
   component: lazy(() => import('./SpreadsheetBlock')),
+  loading: SpreadsheetSkeleton,
   liveTrackingEnabled: true,
   syncServiceEnabled: true,
   editPermissionEnabled: true,
