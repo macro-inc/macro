@@ -16,6 +16,7 @@ use axum::{
         State,
         ws::{Message as AxumWebsocketMessage, WebSocket, WebSocketUpgrade},
     },
+    http::StatusCode,
     response::IntoResponse,
     routing::get,
 };
@@ -57,9 +58,18 @@ pub async fn ws_handler(
     // token, an agent or an internal service connecting for them.
     let seen = authorization.authorization.user.is_human_session();
 
+    // Others may be about to take this instance for dead and delete the rows
+    // of any socket it takes, so its client would hear nothing sent from
+    // elsewhere. It retries and lands on a healthy instance.
+    if !ctx.connection_manager.is_accepting() {
+        tracing::debug!("refusing a socket while this gateway's heartbeat is lapsed");
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+
     ws.on_upgrade(move |socket| {
         handle_websocket_connection(socket, ctx, config, macro_user_id, user_context, seen)
     })
+    .into_response()
 }
 
 /// Handles a new websocket connection

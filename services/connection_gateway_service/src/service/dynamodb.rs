@@ -403,18 +403,27 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
     }
 
     async fn remove_orphaned_entry(&self, entry: &StoredConnectionEntity) -> Result<()> {
+        // Pinned to the row as read: a row rewritten since, by a ping or for
+        // another instance, has a new `created_at` or `gateway_id` and stays.
         let request = self
             .client
             .delete_item()
             .table_name(self.table_exists.as_ref())
             .key("PK", AttributeValue::S(entry.pk.clone()))
             .key("SK", AttributeValue::S(entry.sk.clone()))
-            .expression_attribute_names("#gateway_id", GATEWAY_ID_ATTRIBUTE);
+            .expression_attribute_names("#gateway_id", GATEWAY_ID_ATTRIBUTE)
+            .expression_attribute_names("#created_at", CREATED_AT_ATTRIBUTE)
+            .expression_attribute_values(
+                ":created_at",
+                AttributeValue::N(entry.created_at.to_string()),
+            );
         let request = match &entry.gateway_id {
             Some(gateway) => request
-                .condition_expression("#gateway_id = :gateway_id")
+                .condition_expression("#gateway_id = :gateway_id AND #created_at = :created_at")
                 .expression_attribute_values(":gateway_id", AttributeValue::S(gateway.0.clone())),
-            None => request.condition_expression("attribute_not_exists(#gateway_id)"),
+            None => request.condition_expression(
+                "attribute_not_exists(#gateway_id) AND #created_at = :created_at",
+            ),
         };
         match request.send().await {
             Ok(_) => Ok(()),
@@ -514,6 +523,14 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
 /// The attribute naming the gateway instance that wrote a row.
 const GATEWAY_ID_ATTRIBUTE: &str = "gateway_id";
 
+/// The attribute holding when a row was written, in unix milliseconds.
+const CREATED_AT_ATTRIBUTE: &str = "created_at";
+
+/// The registry attributes holding an instance's boot time and latest
+/// heartbeat, in unix milliseconds.
+const BOOTED_AT_ATTRIBUTE: &str = "booted_at";
+const HEARTBEAT_AT_ATTRIBUTE: &str = "heartbeat_at";
+
 /// The partition holding the gateway registry, one item per instance keyed
 /// by its id. Entity partitions all start with `#`, so it can't collide.
 const GATEWAY_REGISTRY_PK: &str = "gateway_registry";
@@ -525,24 +542,31 @@ pub struct DynamoDbGatewayRegistry {
     table_name: String,
 }
 
+/// The registry entry `item` holds, or `None` without a gateway id. A time
+/// it does not hold readably is `None` in the record.
 fn read_gateway_record(item: &HashMap<String, AttributeValue>) -> Option<GatewayRecord> {
     let number = |name: &str| item.get(name)?.as_n().ok()?.parse::<u64>().ok();
     Some(GatewayRecord {
         gateway_id: GatewayId(item.get("SK")?.as_s().ok()?.clone()),
-        booted_at: number("booted_at")?,
-        heartbeat_at: number("heartbeat_at")?,
+        booted_at: number(BOOTED_AT_ATTRIBUTE),
+        heartbeat_at: number(HEARTBEAT_AT_ATTRIBUTE),
     })
 }
 
 #[async_trait]
 impl GatewayRegistry for DynamoDbGatewayRegistry {
-    async fn record_heartbeat(&self, gateway: &GatewayId, at: u64) -> Result<()> {
+    async fn record_heartbeat(&self, gateway: &GatewayId, booted_at: u64, at: u64) -> Result<()> {
+        // Both times, every time: an entry that lost one is whole again on
+        // the next heartbeat.
         self.client
             .update_item()
             .table_name(&self.table_name)
             .key("PK", AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()))
             .key("SK", AttributeValue::S(gateway.0.clone()))
-            .update_expression("SET booted_at = if_not_exists(booted_at, :at), heartbeat_at = :at")
+            .update_expression("SET #booted_at = :booted_at, #heartbeat_at = :at")
+            .expression_attribute_names("#booted_at", BOOTED_AT_ATTRIBUTE)
+            .expression_attribute_names("#heartbeat_at", HEARTBEAT_AT_ATTRIBUTE)
+            .expression_attribute_values(":booted_at", AttributeValue::N(booted_at.to_string()))
             .expression_attribute_values(":at", AttributeValue::N(at.to_string()))
             .send()
             .await
@@ -576,25 +600,32 @@ impl GatewayRegistry for DynamoDbGatewayRegistry {
             .iter()
             .filter_map(|item| {
                 let record = read_gateway_record(item);
-                if record.is_none() {
-                    tracing::warn!("skipping an unreadable gateway registry item");
+                if record
+                    .as_ref()
+                    .is_none_or(|record| record.booted_at.is_none() || record.heartbeat_at.is_none())
+                {
+                    tracing::warn!(
+                        gateway_id = record.as_ref().map(|record| record.gateway_id.0.as_str()),
+                        "a gateway registry item is missing attributes; nothing is concluded from what it lacks"
+                    );
                 }
                 record
             })
             .collect())
     }
 
-    async fn forget(&self, record: &GatewayRecord) -> Result<()> {
+    async fn forget(&self, gateway: &GatewayId, heartbeat_at: u64) -> Result<()> {
         match self
             .client
             .delete_item()
             .table_name(&self.table_name)
             .key("PK", AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()))
-            .key("SK", AttributeValue::S(record.gateway_id.0.clone()))
-            .condition_expression("heartbeat_at = :heartbeat_at")
+            .key("SK", AttributeValue::S(gateway.0.clone()))
+            .condition_expression("#heartbeat_at = :heartbeat_at")
+            .expression_attribute_names("#heartbeat_at", HEARTBEAT_AT_ATTRIBUTE)
             .expression_attribute_values(
                 ":heartbeat_at",
-                AttributeValue::N(record.heartbeat_at.to_string()),
+                AttributeValue::N(heartbeat_at.to_string()),
             )
             .send()
             .await

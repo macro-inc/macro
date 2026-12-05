@@ -176,7 +176,7 @@ fn a_written_row_carries_its_gateway_and_an_unstamped_one_writes_no_attribute() 
 }
 
 #[test]
-fn a_registry_item_reads_as_its_gateway_and_a_partial_one_as_none() {
+fn a_registry_item_reads_as_its_gateway_with_whatever_times_it_holds() {
     let item = HashMap::from([
         (
             "PK".to_owned(),
@@ -193,12 +193,24 @@ fn a_registry_item_reads_as_its_gateway_and_a_partial_one_as_none() {
         read_gateway_record(&item),
         Some(GatewayRecord {
             gateway_id: GatewayId::from("gateway-a"),
-            booted_at: 1000,
-            heartbeat_at: 4000,
+            booted_at: Some(1000),
+            heartbeat_at: Some(4000),
         })
     );
 
-    let mut partial = item;
+    let mut partial = item.clone();
     partial.remove("heartbeat_at");
-    assert_eq!(read_gateway_record(&partial), None);
+    assert_eq!(
+        read_gateway_record(&partial),
+        Some(GatewayRecord {
+            gateway_id: GatewayId::from("gateway-a"),
+            booted_at: Some(1000),
+            heartbeat_at: None,
+        }),
+        "an entry missing a time still names its gateway, so its rows stay live"
+    );
+
+    let mut nameless = item;
+    nameless.remove("SK");
+    assert_eq!(read_gateway_record(&nameless), None);
 }

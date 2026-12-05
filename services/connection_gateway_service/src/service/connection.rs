@@ -1,11 +1,14 @@
 use crate::{
-    constants::CONNECTION_CLEANUP_CONCURRENCY,
+    constants::{CONNECTION_CLEANUP_CONCURRENCY, ORPHAN_PRUNE_LIMIT_PER_SEND},
     model::{
         connection::{Connection, StoredConnectionEntity},
         message::{Message, OutgoingMessage},
         tracking::{EntityConnection, UserEntityConnection},
     },
-    service::gateway_registry::{RegistrySnapshot, unix_millis},
+    service::{
+        gateway_registry::{RegistrySnapshot, bounded, unix_millis},
+        orphan_pruner::{self, OrphanPruner},
+    },
 };
 use anyhow::Result;
 use async_trait::async_trait;
@@ -13,13 +16,20 @@ use dashmap::DashMap;
 use futures::{StreamExt, stream};
 use model_entity::Entity;
 use std::{
-    sync::{Arc, atomic::AtomicUsize},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::{
-    sync::{mpsc::Sender, watch},
+    sync::{
+        mpsc::{self, Sender},
+        watch,
+    },
     task::AbortHandle,
 };
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 #[cfg(test)]
 pub(crate) mod fake;
@@ -96,6 +106,27 @@ pub enum SendOutcome {
     Dropped,
 }
 
+/// Rows no socket on this instance holds, split by whether a dead instance
+/// left them behind.
+pub struct Partitioned<'e> {
+    pub orphaned: Vec<&'e StoredConnectionEntity>,
+    pub live: Vec<&'e StoredConnectionEntity>,
+    /// Whether the registry snapshot was recent enough to judge by. When it
+    /// is not, every row is live.
+    pub snapshot_fresh: bool,
+}
+
+/// What dropping every connection did.
+#[derive(Debug, Default)]
+pub struct DroppedConnections {
+    pub dropped: usize,
+    /// Connections whose rows were not deleted: they name this instance and
+    /// are judged with it.
+    pub undeleted: usize,
+    /// The first failed delete, or the timeout that cut the deletes short.
+    pub error: Option<anyhow::Error>,
+}
+
 #[derive(Clone)]
 pub struct ConnectionManager {
     pub connections: Arc<DashMap<String, Connection>>,
@@ -104,6 +135,12 @@ pub struct ConnectionManager {
     /// The gateway registry as last read, which tells a row another instance
     /// holds from one a dead instance left behind.
     registry_snapshot: Arc<watch::Sender<RegistrySnapshot>>,
+    /// Feeds the orphan pruner, once an instance that serves sockets starts
+    /// it. A manager that only reads rows never does.
+    orphan_queue: Arc<OnceLock<mpsc::Sender<StoredConnectionEntity>>>,
+    /// Set while this instance's heartbeat has lapsed long enough for others
+    /// to take it for dead: it takes no new sockets then.
+    lapsed: Arc<AtomicBool>,
 }
 
 impl ConnectionManager {
@@ -112,12 +149,14 @@ impl ConnectionManager {
         Self::with_repo(Arc::new(persistence))
     }
 
-    fn with_repo(persistence: Arc<dyn ConnectionRepo>) -> Self {
+    pub(crate) fn with_repo(persistence: Arc<dyn ConnectionRepo>) -> Self {
         Self {
             connections: Arc::new(DashMap::new()),
             connection_count: Arc::new(AtomicUsize::new(0)),
             persistence,
             registry_snapshot: Arc::new(watch::Sender::new(RegistrySnapshot::default())),
+            orphan_queue: Arc::new(OnceLock::new()),
+            lapsed: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -131,75 +170,123 @@ impl ConnectionManager {
     pub fn partition_orphaned<'e>(
         &self,
         entries: Vec<&'e StoredConnectionEntity>,
-    ) -> (
-        Vec<&'e StoredConnectionEntity>,
-        Vec<&'e StoredConnectionEntity>,
-    ) {
+    ) -> Partitioned<'e> {
         let snapshot = self.registry_snapshot.borrow();
         let liveness = snapshot.liveness_at(unix_millis());
-        entries
+        let (orphaned, live) = entries
             .into_iter()
-            .partition(|entry| liveness.is_orphaned(entry))
-    }
-
-    /// Deletes rows whose gateway instance is gone. Best effort: a row left
-    /// in place is judged orphaned again by the next send that reads it.
-    #[tracing::instrument(
-        name = "connection_gateway.prune_orphaned_entries",
-        skip_all,
-        fields(
-            orphaned_entry_count = entries.len(),
-            failed_entry_count = tracing::field::Empty,
-        )
-    )]
-    pub async fn prune_orphaned_entries(&self, entries: Vec<&StoredConnectionEntity>) {
-        if entries.is_empty() {
-            return;
+            .partition(|entry| liveness.is_orphaned(entry));
+        Partitioned {
+            orphaned,
+            live,
+            snapshot_fresh: liveness.is_fresh(),
         }
-        // Owned entries: a closure over borrowed ones makes this future
-        // fail the `Send` bound handlers need.
-        let results: Vec<Result<()>> = stream::iter(entries.into_iter().cloned())
-            .map(|entry| {
-                let persistence = Arc::clone(&self.persistence);
-                async move { persistence.remove_orphaned_entry(&entry).await }
-            })
-            .buffer_unordered(CONNECTION_CLEANUP_CONCURRENCY)
-            .collect()
-            .await;
-
-        let mut errors = results.into_iter().filter_map(Result::err);
-        let Some(first_error) = errors.next() else {
-            return;
-        };
-        let failed = 1 + errors.count() as u64;
-        tracing::Span::current().record("failed_entry_count", failed);
-        tracing::warn!(
-            error = ?first_error,
-            failed,
-            "failed to delete connection rows left by a dead gateway"
-        );
     }
 
-    /// Drops every connection this instance holds, deleting their rows and
-    /// closing their sockets so their clients reconnect. Returns how many.
-    pub async fn drop_all_connections(&self) -> usize {
+    /// Starts deleting the orphaned rows sends queue, on `tracker` until
+    /// `shutdown`. Only an instance that serves sockets starts it; a second
+    /// call does nothing.
+    pub fn start_orphan_pruner(&self, tracker: &TaskTracker, shutdown: CancellationToken) {
+        self.orphan_queue.get_or_init(|| {
+            let pruner = OrphanPruner::new(
+                Arc::clone(&self.persistence),
+                self.registry_snapshot.subscribe(),
+            );
+            orphan_pruner::spawn(pruner, tracker, shutdown)
+        });
+    }
+
+    /// Hands up to [ORPHAN_PRUNE_LIMIT_PER_SEND] of `entries` to the orphan
+    /// pruner without waiting, and returns how many it took: none before it
+    /// starts or while its queue is full. A row it did not take is skipped
+    /// all the same, and queued by a later send.
+    pub fn queue_orphaned_entries(&self, entries: &[&StoredConnectionEntity]) -> usize {
+        let Some(queue) = self.orphan_queue.get() else {
+            return 0;
+        };
+        let mut queued = 0;
+        for entry in entries.iter().take(ORPHAN_PRUNE_LIMIT_PER_SEND) {
+            if queue.try_send((*entry).clone()).is_err() {
+                break;
+            }
+            queued += 1;
+        }
+        queued
+    }
+
+    /// Whether this instance takes new sockets: not while its heartbeat has
+    /// lapsed.
+    pub fn is_accepting(&self) -> bool {
+        !self.lapsed.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_lapsed(&self, lapsed: bool) {
+        self.lapsed.store(lapsed, Ordering::SeqCst);
+    }
+
+    /// Drops every connection this instance holds: closes every socket
+    /// first, so their clients reconnect at once, then deletes their rows,
+    /// all within one [crate::constants::BACKGROUND_CALL_TIMEOUT].
+    pub(crate) async fn drop_all_connections(&self) -> DroppedConnections {
         let ids: Vec<String> = self
             .connections
             .iter()
             .map(|connection| connection.key().clone())
             .collect();
+        for id in &ids {
+            self.close_socket(id);
+        }
+
         let dropped = ids.len();
-        stream::iter(ids)
-            .for_each_concurrent(CONNECTION_CLEANUP_CONCURRENCY, |id| async move {
-                self.remove_connection(&id)
-                    .await
-                    .inspect_err(|error| {
-                        tracing::warn!(error = ?error, connection_id = %id, "failed to drop connection");
-                    })
-                    .ok();
-            })
-            .await;
-        dropped
+        let mut deleted = 0;
+        let mut first_error = None;
+        let finished = bounded(async {
+            // Owned ids and repository: a closure over borrowed ones makes
+            // the heartbeat's future fail its `Send` bound.
+            let mut deletes = stream::iter(ids)
+                .map(|id| {
+                    let persistence = Arc::clone(&self.persistence);
+                    async move {
+                        persistence
+                            .remove_all_entries_for_by_connection_id(&id)
+                            .await
+                    }
+                })
+                .buffer_unordered(CONNECTION_CLEANUP_CONCURRENCY);
+            while let Some(result) = deletes.next().await {
+                match result {
+                    Ok(()) => deleted += 1,
+                    Err(error) => {
+                        first_error.get_or_insert(error);
+                    }
+                }
+            }
+            Ok(())
+        })
+        .await;
+        DroppedConnections {
+            dropped,
+            undeleted: dropped - deleted,
+            error: first_error.or(finished.err()),
+        }
+    }
+
+    /// Takes the connection out of this instance and aborts the task writing
+    /// to its socket, which closes it. Leaves its rows.
+    fn close_socket(&self, connection_id: &str) {
+        // Removing twice is the normal case, not an edge one: a refused send
+        // removes the connection and aborts its forwarder, and the socket
+        // handler removes it again when it sees that task end. Taking the
+        // entry out is the one step that cannot happen twice, so it is what
+        // the count and the abort hang off - `fetch_sub` on a count already
+        // at zero wraps to `usize::MAX`.
+        if let Some((_, connection)) = self.connections.remove(connection_id) {
+            self.connection_count.fetch_sub(1, Ordering::SeqCst);
+            // Killing the task that forwards messages to the websocket.
+            if !connection.abort_handle.is_finished() {
+                connection.abort_handle.abort();
+            }
+        }
     }
 
     /// Checks wether or not a given connection_id exists in the connection manager
@@ -259,20 +346,7 @@ impl ConnectionManager {
     /// IMPORTANT: this removes all entities associated with the connection_id
     /// and not just a specific entity like document, chat, channel activity.
     pub async fn remove_connection(&self, connection_id: &str) -> Result<()> {
-        // Removing twice is the normal case, not an edge one: a refused send
-        // removes the connection and aborts its forwarder, and the socket
-        // handler removes it again when it sees that task end. Taking the
-        // entry out is the one step that cannot happen twice, so it is what
-        // the count and the abort hang off - `fetch_sub` on a count already
-        // at zero wraps to `usize::MAX`.
-        if let Some((_, connection)) = self.connections.remove(connection_id) {
-            self.connection_count
-                .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-            // Killing the task that forwards messages to the websocket.
-            if !connection.abort_handle.is_finished() {
-                connection.abort_handle.abort();
-            }
-        }
+        self.close_socket(connection_id);
 
         // Unconditional: a connection this instance never held still has rows
         // to clear, and the delete is idempotent.

@@ -104,9 +104,10 @@ async fn main() -> Result<()> {
     let gateway_id = GatewayId(uuid::Uuid::now_v7().to_string());
     let (connection_manager, gateway_registry) =
         create_dynamo_db_connection_manager(dynamodb_client.clone(), gateway_id.clone()).await?;
-    gateway_registry::register(&gateway_registry, &gateway_id, &connection_manager)
-        .await
-        .context("failed to register in the gateway registry")?;
+    let registration =
+        gateway_registry::register(&gateway_registry, gateway_id.clone(), &connection_manager)
+            .await
+            .context("failed to register in the gateway registry")?;
 
     let redis_connection = redis_client
         .get_multiplexed_async_connection()
@@ -133,9 +134,10 @@ async fn main() -> Result<()> {
         shutdown.clone(),
     );
 
+    connection_manager.start_orphan_pruner(&background, shutdown.clone());
     background.spawn(gateway_registry::run_heartbeat(
         Arc::new(gateway_registry),
-        gateway_id.clone(),
+        registration,
         connection_manager.clone(),
         shutdown.clone(),
     ));

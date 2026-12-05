@@ -1,11 +1,11 @@
 use super::redis::post_message;
 use crate::config::Config;
-use crate::constants::{DEFAULT_TIMEOUT_THRESHOLD, ORPHAN_PRUNE_LIMIT_PER_SEND};
+use crate::constants::DEFAULT_TIMEOUT_THRESHOLD;
 use crate::context::ApiContext;
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::message::Message;
 use crate::model::sender::MessageReceipt;
-use crate::service::connection::SendOutcome;
+use crate::service::connection::{Partitioned, SendOutcome};
 use crate::service::redis::MessageWithConnection;
 use anyhow::Result;
 use futures::future::join_all;
@@ -28,6 +28,8 @@ pub struct Delivery {
         message_type = %message.message_type,
         message_bytes = i64::try_from(message.data.len()).unwrap_or(i64::MAX),
         orphaned_connection_count = tracing::field::Empty,
+        orphaned_queued_count = tracing::field::Empty,
+        registry_snapshot_fresh = tracing::field::Empty,
     ),
     err
 )]
@@ -64,23 +66,26 @@ where
             .partition(|connection| manager.has_connection(&connection.connection_id));
     // Rows a dead instance left behind have no socket anywhere: relaying to
     // them published the message once per row, for no one, and counted the
-    // row as a delivery.
-    let (mut orphaned_connections, remote_connections) =
-        manager.partition_orphaned(other_connections);
-    tracing::Span::current().record("orphaned_connection_count", orphaned_connections.len());
-    orphaned_connections.truncate(ORPHAN_PRUNE_LIMIT_PER_SEND);
+    // row as a delivery. The pruner deletes them; the send never waits on it.
+    let Partitioned {
+        orphaned,
+        live: remote_connections,
+        snapshot_fresh,
+    } = manager.partition_orphaned(other_connections);
+    let queued = manager.queue_orphaned_entries(&orphaned);
+    let span = tracing::Span::current();
+    span.record("orphaned_connection_count", orphaned.len());
+    span.record("orphaned_queued_count", queued);
+    span.record("registry_snapshot_fresh", snapshot_fresh);
 
-    let (receipts, ()) = tokio::join!(
-        send_messages_to_connections(
-            api_context,
-            local_connections,
-            remote_connections,
-            message,
-            redis_connection,
-        ),
-        manager.prune_orphaned_entries(orphaned_connections),
-    );
-    Ok(receipts)
+    Ok(send_messages_to_connections(
+        api_context,
+        local_connections,
+        remote_connections,
+        message,
+        redis_connection,
+    )
+    .await)
 }
 
 #[tracing::instrument(
