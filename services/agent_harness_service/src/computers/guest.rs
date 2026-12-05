@@ -57,9 +57,7 @@ use hosted_runtimes_core::guest::{
 };
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::runtime_admin::DesiredBundle;
-use hosted_runtimes_core::runtime_update::{
-    BundleIdentity, RunningRuntime, RuntimeUpdateResult,
-};
+use hosted_runtimes_core::runtime_update::{BundleIdentity, RunningRuntime, RuntimeUpdateResult};
 use teammate_guest_protocol::command::{
     AgentOutcome, GuestCommand, GuestOutcome, RuntimeCommand, RuntimeOutcome,
 };

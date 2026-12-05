@@ -29,9 +29,7 @@ use uuid::Uuid;
 use crate::ids::ComputerId;
 use crate::release_channel::{ChannelName, ReleaseChannel};
 use crate::runtime_release::RuntimeRelease;
-use crate::runtime_update::{
-    BundleIdentity, RunningRuntime, RuntimeBundle, RuntimeUpdateOutcome,
-};
+use crate::runtime_update::{BundleIdentity, RunningRuntime, RuntimeBundle, RuntimeUpdateOutcome};
 
 /// The first wait before a busy or refused computer is tried again.
 pub const RETRY_FIRST: Duration = Duration::minutes(5);

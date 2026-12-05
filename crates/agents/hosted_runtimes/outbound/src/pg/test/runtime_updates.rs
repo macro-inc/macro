@@ -1455,7 +1455,9 @@ async fn a_rollout_planned_before_the_channel_changed_starts_nothing(pool: PgPoo
 }
 
 /// The bundle these tests publish as `release`.
-fn release_bundle(release: &semver::Version) -> hosted_runtimes_core::runtime_update::BundleIdentity {
+fn release_bundle(
+    release: &semver::Version,
+) -> hosted_runtimes_core::runtime_update::BundleIdentity {
     hosted_runtimes_core::runtime_update::BundleIdentity {
         commit: format!(
             "{:0>40}",

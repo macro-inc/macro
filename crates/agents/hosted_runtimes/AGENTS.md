@@ -9,7 +9,7 @@ channels, rollouts and runtime updates. Layers: core/inbound/outbound/cli.
 
 ## Checks
 
-- `cargo test -p 'hosted_runtimes_*'`; `--ignored` tests need `macro-box:latest` or
+- `cargo test -p 'hosted_runtimes_*'`; `--ignored` needs `macro-box:latest` or
   `busybox:latest` loaded; `--example firecracker_fleet_smoke` needs a host agent.
 
 ## Gotchas
@@ -18,8 +18,8 @@ channels, rollouts and runtime updates. Layers: core/inbound/outbound/cli.
   receive. Effects run strictly in outbox order.
 - A pool timeout is `ports::StorageUnavailable`: skip the tick, never count it
   as an effect failure.
-- Billed replicas may still read these rows: `outbound/src/pg/rollout.rs` writes
-  computers as comped; drop that shim only with its follow-up migration.
+- Billed replicas may still read rows: `outbound/src/pg/rollout.rs` writes
+  computers as comped; drop the shim only with its follow-up migration.
 - Alerts key on log text: `computer needs an operator`, `agent invite undo
   abandoned`, `rollout.halted = true` (`monitoring/monitors/computers.ts`).
 - Admission fails closed without a fresh memory report. A hibernated computer
@@ -30,8 +30,8 @@ channels, rollouts and runtime updates. Layers: core/inbound/outbound/cli.
 - `Failure::HostLost` never counts toward `MAX_FIRST_START_FAILURES`; purchases
   land on `admitting` hosts; agents worker needs `COMPUTERS_AGENT_EFFECTS=true`.
 - Root exec only restarts a daemon; runtime updates use the guest socket.
-- What runs (`runtime_bundle`/`_digest`/`_version`): set in
-  `finish_runtime_update`, `record_first_runtime`; cleared in `record_image`,
+- What runs (`runtime_bundle`/`_digest`/`_version`): set by
+  `finish_runtime_update`, `record_first_runtime`; cleared by `record_image`,
   rollback failure, `forget_runtime_version`. Rollouts match bundles,
   skip tries before `image_changed_at`; outcomes set `finished_at`.
 - The desired runtime (`runtime_admin`) is the default channel's target;

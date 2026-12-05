@@ -350,9 +350,7 @@ pub trait ComputerRuntimeVersions: Send + Sync {
     fn running_runtime(
         &self,
         computer: ComputerId,
-    ) -> impl Future<
-        Output = Result<Option<crate::runtime_update::RunningRuntime>, Self::Err>,
-    > + Send;
+    ) -> impl Future<Output = Result<Option<crate::runtime_update::RunningRuntime>, Self::Err>> + Send;
 }
 
 /// Who a move the control plane starts is recorded as: the internal key
