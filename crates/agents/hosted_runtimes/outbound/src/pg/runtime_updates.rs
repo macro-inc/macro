@@ -305,8 +305,11 @@ impl RuntimeUpdates for PgComputerRepo {
                        SELECT 1 FROM agent_runtime_update later
                        WHERE later.computer_id = attempt.computer_id
                          AND later.id > attempt.id AND later.outcome = 'applied'
-                   ) AS "superseded!"
+                   ) AS "superseded!",
+                   COALESCE(attempt.finished_at < computer.image_changed_at, false)
+                       AS "before_image!"
             FROM agent_runtime_update attempt
+            JOIN hosted_runtime computer ON computer.id = attempt.computer_id
             WHERE attempt.channel = $1 AND attempt.release_version = $2
             "#,
             channel.as_str(),
@@ -337,8 +340,11 @@ impl RuntimeUpdates for PgComputerRepo {
                        SELECT 1 FROM agent_runtime_update later
                        WHERE later.computer_id = attempt.computer_id
                          AND later.id > attempt.id AND later.outcome = 'applied'
-                   ) AS "superseded!"
+                   ) AS "superseded!",
+                   COALESCE(attempt.finished_at < computer.image_changed_at, false)
+                       AS "before_image!"
             FROM agent_runtime_update attempt
+            JOIN hosted_runtime computer ON computer.id = attempt.computer_id
             WHERE attempt.computer_id = $3
               AND attempt.channel = $1 AND attempt.release_version = $2
             "#,
@@ -695,6 +701,7 @@ struct AttemptRow {
     back_online_at: Option<DateTime<Utc>>,
     deferred: bool,
     superseded: bool,
+    before_image: bool,
 }
 
 impl AttemptRow {
@@ -717,6 +724,7 @@ impl AttemptRow {
             back_online_at: self.back_online_at,
             deferred: self.deferred,
             superseded: self.superseded,
+            before_image: self.before_image,
         })
     }
 }

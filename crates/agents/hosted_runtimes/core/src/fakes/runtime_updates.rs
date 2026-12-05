@@ -49,6 +49,8 @@ pub struct StoredRuntimeUpdate {
     pub halted: bool,
     /// An earlier lease may have run it on the guest: the claim says so.
     pub attempted: bool,
+    /// It had finished when its computer's image last changed.
+    pub before_image: bool,
 }
 
 impl StoredRuntimeUpdate {
@@ -71,6 +73,7 @@ impl StoredRuntimeUpdate {
             cleared: false,
             halted: false,
             attempted: false,
+            before_image: false,
         }
     }
 }
@@ -214,6 +217,7 @@ impl RuntimeUpdates for FakeRepo {
                         back_online_at: update.back_online_at,
                         deferred: update.deferred,
                         superseded: superseded(update),
+                        before_image: update.before_image,
                     },
                 )
             })
