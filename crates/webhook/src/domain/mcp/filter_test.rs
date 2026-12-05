@@ -164,7 +164,8 @@ fn plain_event_filter_matches_like_a_webhook_filter() {
         vec![McpStreamGroup {
             source: WebhookFilter {
                 events: vec!["document.created".to_owned()],
-                ids: None
+                ids: None,
+                entity_types: None,
             },
             filter: filter.clone(),
         }]
@@ -322,6 +323,7 @@ fn stream_groups_split_by_ids_and_leave_ids_to_the_source() {
                 source: WebhookFilter {
                     events: vec!["message.mentioned".to_owned()],
                     ids: None,
+                    entity_types: None,
                 },
                 filter: McpEventFilter {
                     any_of: vec![mentions],
@@ -331,6 +333,7 @@ fn stream_groups_split_by_ids_and_leave_ids_to_the_source() {
                 source: WebhookFilter {
                     events: vec!["channel.updated".to_owned(), "message.posted".to_owned()],
                     ids: Some(vec!["a".to_owned(), "b".to_owned()]),
+                    entity_types: None,
                 },
                 filter: McpEventFilter {
                     any_of: vec![without_ids(in_channel), without_ids(same_ids_reordered)],

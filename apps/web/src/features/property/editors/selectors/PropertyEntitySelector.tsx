@@ -91,6 +91,8 @@ type EntityInputProps = {
   onCancel?: () => void;
   /** Standalone sheet spacing; leaves the popover presentation unchanged. */
   presentation?: 'sheet';
+  /** Disable when the containing surface focuses the search on open. */
+  autoFocus?: boolean;
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
 };
@@ -783,7 +785,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     if (e.defaultPrevented) e.stopPropagation();
   };
 
-  useSearchInputFocus(() => searchInputRef);
+  useSearchInputFocus(
+    () => searchInputRef,
+    () => props.autoFocus !== false
+  );
 
   const fills = () => props.config.fillHeight === true;
   const inSheet = () => props.presentation === 'sheet';

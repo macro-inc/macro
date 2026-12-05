@@ -25,3 +25,9 @@ Gmail API responses. Provider calls and behavior live in `crates/email`,
 - `SIGN_IN_SENDERS` (`src/sign_in_email.rs`) must match the senders FusionAuth
   and the auth service use; its test reads the FusionAuth stack config and the
   local kickstart, so a changed sender fails it.
+- `UserProvider` includes IMAP. Use `uses_mailbox_framework` to tell durable
+  organization and draft work from Gmail's queue operations; never treat a
+  non-Outlook link as Gmail.
+- `SendRejectionReason`, `SubmissionRefusal` and `MailboxIssue` cross deployed
+  boundaries: keep their unknown fallbacks, and never put addresses or provider
+  prose in a refusal.

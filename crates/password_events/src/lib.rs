@@ -10,6 +10,9 @@
 mod test;
 pub mod vault;
 
+/// Who receives these events outside Macro, and in what shape.
+pub mod events;
+
 use chrono::{DateTime, Utc};
 use macro_event_broker::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroPasswordsTopic;

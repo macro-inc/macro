@@ -6,14 +6,17 @@ use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 use crate::command::{
-    AgentCommand, AgentOutcome, Capability, Environment, GuestCommand, GuestOutcome, HomeCommand,
-    HomeOutcome, RuntimeCommand, RuntimeOutcome,
+    AgentCommand, AgentOutcome, AgentRefusal, Capability, Environment, GuestCommand, GuestOutcome,
+    HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
 };
 use crate::frame::{
     Build, Envelope, GuestEvent, GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
     Progress,
 };
-use crate::runtime::{GuestRuntimeOutcome, RuntimeBundle, RuntimeUpdateProgress};
+use crate::runtime::{
+    GuestRuntimeOutcome, GuestRuntimeOutcomeKind, RuntimeBundle, RuntimeRefusal,
+    RuntimeUpdateProgress,
+};
 
 fn bundle() -> RuntimeBundle {
     RuntimeBundle {
@@ -61,6 +64,7 @@ fn outcomes() -> Vec<GuestOutcome> {
     let mut outcomes = vec![
         GuestOutcome::Agent(AgentOutcome::Delivered {}),
         GuestOutcome::Agent(AgentOutcome::Removed {}),
+        GuestOutcome::Agent(AgentOutcome::Failed {}),
         GuestOutcome::Runtime(RuntimeOutcome::Selected { version: None }),
         GuestOutcome::Runtime(RuntimeOutcome::Busy {}),
         GuestOutcome::Home(HomeOutcome::Rebuilt {}),
@@ -68,13 +72,35 @@ fn outcomes() -> Vec<GuestOutcome> {
         GuestOutcome::Home(HomeOutcome::NoConfiguration {}),
         GuestOutcome::Home(HomeOutcome::Busy {}),
     ];
-    outcomes.extend(GuestRuntimeOutcome::iter().map(|result| {
+    outcomes.extend(
+        AgentRefusal::iter().map(|reason| GuestOutcome::Agent(AgentOutcome::Refused { reason })),
+    );
+    outcomes.extend(runtime_results().into_iter().map(|result| {
         GuestOutcome::Runtime(RuntimeOutcome::Finished {
             result,
             from: Some("c".repeat(40)),
         })
     }));
     outcomes
+}
+
+/// Every runtime result, every refusal among them, so a new kind fails
+/// here until it has one.
+fn runtime_results() -> Vec<GuestRuntimeOutcome> {
+    GuestRuntimeOutcomeKind::iter()
+        .flat_map(|kind| match kind {
+            GuestRuntimeOutcomeKind::Applied => vec![GuestRuntimeOutcome::Applied {}],
+            GuestRuntimeOutcomeKind::Refused => RuntimeRefusal::iter()
+                .map(|reason| GuestRuntimeOutcome::Refused { reason })
+                .collect(),
+            GuestRuntimeOutcomeKind::RolledBack => vec![GuestRuntimeOutcome::RolledBack {}],
+            GuestRuntimeOutcomeKind::RollbackFailed => {
+                vec![GuestRuntimeOutcome::RollbackFailed {}]
+            }
+            GuestRuntimeOutcomeKind::Busy => vec![GuestRuntimeOutcome::Busy {}],
+            GuestRuntimeOutcomeKind::Incompatible => vec![GuestRuntimeOutcome::Incompatible {}],
+        })
+        .collect()
 }
 
 #[test]
@@ -156,6 +182,38 @@ fn the_json_is_flat_and_camel_case() {
 }
 
 #[test]
+fn a_refusal_carries_its_reason_and_nothing_else() {
+    let outcome = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::Refused {
+            reason: RuntimeRefusal::NoReadinessReceipt,
+        },
+        from: None,
+    });
+    let json = serde_json::to_value(&outcome).expect("serializes");
+    assert_eq!(
+        json["result"],
+        serde_json::json!({"outcome": "refused", "reason": "noReadinessReceipt"})
+    );
+    assert_eq!(
+        <&str>::from(RuntimeRefusal::NoReadinessReceipt),
+        "noReadinessReceipt"
+    );
+
+    for json in [
+        r#"{"outcome": "refused"}"#,
+        r#"{"outcome": "refused", "reason": "noReadinessReceipt", "detail": "x"}"#,
+        r#"{"outcome": "refused", "reason": "the baseline has no receipt"}"#,
+        r#"{"outcome": "applied", "reason": "noReadinessReceipt"}"#,
+        r#""refused""#,
+    ] {
+        assert!(
+            serde_json::from_str::<GuestRuntimeOutcome>(json).is_err(),
+            "{json}"
+        );
+    }
+}
+
+#[test]
 fn a_stray_field_is_refused_even_on_a_command_without_fields() {
     for json in [
         r#"{"area": "runtime", "command": "status", "extra": 1}"#,
@@ -191,4 +249,25 @@ fn only_installs_updates_and_rebuilds_are_long() {
             Capability::HomeRebuild
         ]
     );
+}
+
+#[test]
+fn an_environment_is_well_formed_only_with_variable_names_and_single_line_values() {
+    assert!(environment("MACRO_API_KEY").well_formed());
+    assert!(environment("A1_B").well_formed());
+    assert!(Environment::default().well_formed());
+    for name in [
+        "",
+        "lower",
+        "1DIGIT",
+        "_UNDERSCORE",
+        "WITH-DASH",
+        "WITH SPACE",
+    ] {
+        assert!(!environment(name).well_formed(), "{name:?}");
+    }
+    for value in ["two\nlines", "carriage\rreturn", "nul\0byte"] {
+        let environment = Environment(BTreeMap::from([("NAME".to_owned(), value.to_owned())]));
+        assert!(!environment.well_formed(), "{value:?}");
+    }
 }

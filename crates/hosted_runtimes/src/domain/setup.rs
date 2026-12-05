@@ -151,7 +151,7 @@ impl SetupTimeline {
     pub fn advance(
         &mut self,
         phase: &Phase,
-        macrod_connected: bool,
+        daemon_connected: bool,
         waiting_for_capacity: bool,
         now: DateTime<Utc>,
     ) -> Vec<PhaseTiming> {
@@ -168,7 +168,7 @@ impl SetupTimeline {
         }
         if let Some(provisioned_at) = self.provisioning_started_at()
             && self.booting_at.is_none()
-            && (booting || macrod_connected)
+            && (booting || daemon_connected)
         {
             self.booting_at = Some(now);
             finished.push(PhaseTiming {
@@ -178,7 +178,7 @@ impl SetupTimeline {
             });
         }
         if let Some(booting_at) = self.booting_at
-            && macrod_connected
+            && daemon_connected
         {
             self.connected_at = Some(now);
             finished.push(PhaseTiming {
