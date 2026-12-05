@@ -55,7 +55,9 @@ fn an_owner_is_named_by_their_email_or_their_user_id() {
 
     assert_eq!(owner_of("ada@example.com"), expected);
     assert_eq!(owner_of("macro|ada@example.com"), expected);
+    assert_eq!(owner_of("Ada@Example.com"), expected);
     assert_eq!(owner_of("ada"), Err(()));
+    assert_eq!(owner_of("ada@"), Err(()));
 }
 
 #[test]
