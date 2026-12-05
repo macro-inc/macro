@@ -101,7 +101,7 @@ use serde::Deserialize;
 // Existing router composition state; the text handler uses domain services, never SQL.
 // ast-grep-ignore: rust-no-sqlx-in-inbound
 use sqlx::PgPool;
-use task_dedup::PgTaskDedupService;
+use task_dedup::{PgTaskDedupService, TaskDedupRunner};
 
 #[cfg(feature = "document_create")]
 use self::create_canvas::create_canvas_handler;
@@ -238,8 +238,9 @@ pub struct DocumentRouterState<T, Svc, Auth> {
     pub pool: PgPool,
     /// Task duplicate detection service.
     pub task_dedup_service: Arc<PgTaskDedupService>,
-    /// Lexical service client, used to fetch embedding-format markdown for
-    /// task duplicate detection.
+    /// Bounded runner that new tasks enqueue duplicate detection on.
+    pub task_dedup_runner: TaskDedupRunner,
+    /// Lexical service client.
     pub lexical_client: Arc<LexicalClient>,
     /// Backend-owned document creation use case.
     #[cfg(feature = "document_create_adapters")]
@@ -316,6 +317,7 @@ impl<T, Svc, Auth> Clone for DocumentRouterState<T, Svc, Auth> {
             authorization_state: self.authorization_state.clone(),
             pool: self.pool.clone(),
             task_dedup_service: self.task_dedup_service.clone(),
+            task_dedup_runner: self.task_dedup_runner.clone(),
             lexical_client: self.lexical_client.clone(),
             #[cfg(feature = "document_create_adapters")]
             creator: self.creator.clone(),

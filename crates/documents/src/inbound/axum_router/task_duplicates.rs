@@ -1,7 +1,5 @@
 //! Task duplicate detection endpoints.
 
-use std::sync::Arc;
-
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -11,16 +9,12 @@ use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::{
     DocumentAccessExtractor, OptionalMacroUserTeamExtractorV2,
 };
-use lexical_client::LexicalClient;
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
 use model::document::DocumentBasic;
 use model::response::GenericSuccessResponse;
 use models_permissions::share_permission::access_level::{OwnerAccessLevel, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
-use task_dedup::{
-    EmbeddingMarkdown, NewTask, PgTaskDedupService, TaskDedupError, TaskDuplicate,
-    TaskSimilarityResult,
-};
+use task_dedup::{EmbeddingMarkdown, TaskDedupError, TaskDuplicate, TaskSimilarityResult};
 use uuid::Uuid;
 
 use super::{DocumentRouterState, Params};
@@ -194,37 +188,6 @@ pub async fn delete_this_duplicate_task_handler<
         .map_err(task_dedup_error)?;
 
     Ok(Json(GenericSuccessResponse { success: true }))
-}
-
-/// Spawn duplicate detection for a newly created task.
-///
-/// The created document's body is fetched from lexical-service rendered as
-/// embedding-format markdown so the stored embedding matches the format the
-/// composer's similarity search sends. `task` arrives with a title-only body
-/// ([`EmbeddingMarkdown::empty`]); when the fetch fails we keep that and embed
-/// the title alone rather than embed wrong-format text.
-pub fn spawn_task_duplicate_detection(
-    task_dedup_service: Arc<PgTaskDedupService>,
-    lexical_client: Arc<LexicalClient>,
-    mut task: NewTask,
-) {
-    tokio::spawn(async move {
-        match lexical_client
-            .get_embedding_markdown(&task.document_id)
-            .await
-        {
-            Ok(markdown) => task.markdown = markdown,
-            Err(error) => tracing::warn!(
-                error=?error,
-                document_id=%task.document_id,
-                "failed to fetch embedding markdown for task dedup; embedding title only"
-            ),
-        }
-        let _ = task_dedup_service
-            .detect_new_task(task)
-            .await
-            .inspect_err(|error| tracing::error!(error=?error, "task duplicate detection failed"));
-    });
 }
 
 fn task_dedup_error(error: TaskDedupError) -> DocumentError {

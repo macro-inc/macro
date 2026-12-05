@@ -13,7 +13,9 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use super::models::{JudgeResult, TaskDedupError, TaskDuplicate};
+use lexical_client::parse_markdown::EmbeddingMarkdown;
+
+use super::models::{JudgeResult, MatchUpsert, TaskDedupError, TaskDuplicate};
 
 /// Applies a semantic duplicate judgement after vector retrieval and reranking.
 #[async_trait]
@@ -29,21 +31,17 @@ pub trait TaskDuplicateJudge: Send + Sync {
 /// search feeds into.
 #[async_trait]
 pub trait TaskMatchRepo: Send + Sync {
-    /// Upserts an active duplicate match.
-    async fn upsert_match(
-        &self,
-        task_id: &str,
-        duplicate_task_id: &str,
-        similarity_score: f64,
-        judge_model: Option<&str>,
-        judge_reason: Option<&str>,
-    ) -> Result<(), TaskDedupError>;
+    /// Upserts active duplicate matches in one statement. Pairs already
+    /// dismissed stay dismissed. `matches` must not repeat a pair.
+    async fn upsert_matches(&self, matches: &[MatchUpsert]) -> Result<(), TaskDedupError>;
 
-    /// Returns all active documents connected to any seed document through
-    /// active duplicate matches.
+    /// Returns the seed documents plus active documents connected to them
+    /// through active duplicate matches, at most `limit` documents. A result of
+    /// exactly `limit` documents may be a truncated component.
     async fn active_duplicate_component(
         &self,
         document_ids: &[String],
+        limit: i64,
     ) -> Result<Vec<String>, TaskDedupError>;
 
     /// Trims active matches for `document_id`.
@@ -89,4 +87,11 @@ pub trait TaskMatchRepo: Send + Sync {
 pub trait TaskDedupNotifier: Send + Sync {
     /// Notifies that duplicate matches changed for `document_id`.
     async fn notify_matches_updated(&self, document_id: &str) -> anyhow::Result<()>;
+}
+
+/// Renders a task document's body for embedding.
+#[async_trait]
+pub trait TaskMarkdownSource: Send + Sync {
+    /// Returns `document_id`'s body as embedding-format markdown.
+    async fn embedding_markdown(&self, document_id: &str) -> anyhow::Result<EmbeddingMarkdown>;
 }

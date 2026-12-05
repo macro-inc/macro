@@ -94,6 +94,60 @@ pub struct JudgeResult {
     pub model: Option<String>,
     /// Optional judge explanation.
     pub reason: Option<String>,
+    /// True when the judge could not decide (the model call or its parse
+    /// failed) and this is the not-a-duplicate fallback. Fallback verdicts are
+    /// never cached, so an outage doesn't suppress later judgements.
+    pub fallback: bool,
+}
+
+/// What one duplicate detection run did, recorded on its span.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DetectionStats {
+    /// Candidates considered after the similarity floor and rerank cut.
+    pub candidates: usize,
+    /// Judge model calls made.
+    pub judge_calls: usize,
+    /// Candidate contents whose verdict came from the verdict cache.
+    pub judge_cache_hits: usize,
+    /// Candidates whose normalized title and body equal the new task's, matched
+    /// without a judge call.
+    pub identical_matches: usize,
+    /// Whether the new task's embedding came from the embedding cache.
+    pub embedding_cached: bool,
+    /// Whether judging stopped early because the owner's or the global judge
+    /// budget ran out. The embedding is stored either way.
+    pub judge_budget_exhausted: bool,
+    /// Judge calls that outran the judge timeout and fell back to not
+    /// duplicate.
+    pub judge_timeouts: usize,
+    /// Documents in the duplicate component the new matches were closed over.
+    pub component_size: usize,
+    /// Match rows written (one batched statement).
+    pub pairs_upserted: usize,
+}
+
+/// The result of one duplicate detection run.
+#[derive(Debug, Clone, Default)]
+pub struct Detection {
+    /// Documents that now have active duplicate matches (and were notified).
+    pub active_document_ids: Vec<String>,
+    /// What the run did.
+    pub stats: DetectionStats,
+}
+
+/// One duplicate match row to upsert.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchUpsert {
+    /// Lower document id of the pair.
+    pub task_id: String,
+    /// Higher document id of the pair.
+    pub duplicate_task_id: String,
+    /// Cosine similarity from vector search.
+    pub vector_score: f64,
+    /// Judge model, when a model judged the pair.
+    pub judge_model: Option<String>,
+    /// Why the pair is a duplicate.
+    pub judge_reason: Option<String>,
 }
 
 /// Errors produced by task duplicate detection.
