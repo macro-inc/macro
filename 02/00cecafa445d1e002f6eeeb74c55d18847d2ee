@@ -1,0 +1,23 @@
+.github/workflows/agent_language_check.yml
+  s_b8056f265a3576::t_b7ff06506c5dcf 370-434
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_check.rs
+  s_b8056f265a3576::t_b7ff06506c5dcf 59-61
+.github/workflows/agent_language_nightly.yml
+  s_b8056f265a3576::t_b7ff06506c5dcf 371-435,1110-1174,1847-1911
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0200cecafa445d1e002f6eeeb74c55d18847d2ee",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
