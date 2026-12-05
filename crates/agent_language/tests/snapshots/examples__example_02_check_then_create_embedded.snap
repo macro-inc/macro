@@ -1,0 +1,6 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+5:37 call tasks.findSimilar read
+19:34 call tasks.create write

@@ -47,7 +47,7 @@ impl Analyzer<'_> {
             | ExpressionKind::String(_)
             | ExpressionKind::Regex { .. } => Some(Kind::Data),
             ExpressionKind::Template(template) => self.template(template),
-            ExpressionKind::Array(elements) => self.array(elements),
+            ExpressionKind::Array(elements) => self.array(elements, expression.span),
             ExpressionKind::Object(properties) => self.object(properties),
             ExpressionKind::Arrow(arrow) => {
                 // K-NOFN: an arrow anywhere but a `const` initializer or a callback.
@@ -275,7 +275,7 @@ impl Analyzer<'_> {
     }
 
     /// K-ARRAY.
-    fn array(&mut self, elements: &[ArrayElement]) -> Option<Kind> {
+    fn array(&mut self, elements: &[ArrayElement], whole: Span) -> Option<Kind> {
         let mut kinds: Vec<Kind> = Vec::with_capacity(elements.len());
         let mut has_spread = false;
         let mut ok = true;
@@ -320,7 +320,7 @@ impl Analyzer<'_> {
             match joined.join(kind) {
                 Some(join) => joined = join,
                 None => {
-                    self.mixed_elements(elements, &joined, kind);
+                    self.mixed_elements(elements, whole, &joined, kind);
                     return None;
                 }
             }
@@ -329,7 +329,13 @@ impl Analyzer<'_> {
         Some(Kind::list(joined))
     }
 
-    fn mixed_elements(&mut self, elements: &[ArrayElement], left: &Kind, right: &Kind) {
+    fn mixed_elements(
+        &mut self,
+        elements: &[ArrayElement],
+        whole: Span,
+        left: &Kind,
+        right: &Kind,
+    ) {
         let span = elements
             .iter()
             .map(|element| match element {
@@ -340,7 +346,7 @@ impl Analyzer<'_> {
                 end: last.end,
                 ..first
             })
-            .unwrap_or_default();
+            .unwrap_or(whole);
 
         self.error(
             ErrorCode::Mixed,

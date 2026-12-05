@@ -264,7 +264,6 @@ fn e_unknown() {
 /// was refused with a default span (line 0, column 0) and a message about too
 /// many arguments.
 #[test]
-#[ignore = "fuzz find, analyzer fix pending: .then() is refused at 0:0"]
 fn promise_method_without_a_callback_points_at_the_call() {
     for call in ["then()", "catch()", "finally()"] {
         let src = format!(
@@ -275,5 +274,41 @@ fn promise_method_without_a_callback_points_at_the_call() {
         let span = diagnostics[0].span;
         assert_eq!(span.line, 2, "{call}: {}", diagnostics[0].render(&src));
         assert!(span.start > 0 && span.end <= src.len(), "{call}: {span:?}");
+    }
+}
+
+/// No refusal points nowhere: every analyzer diagnostic for a missing
+/// argument carries the method's span.
+#[test]
+fn missing_arguments_point_at_the_method() {
+    let table = KindTable::from_json(SDK_TABLE).unwrap();
+    for call in [
+        "Promise.all()",
+        "JSON.stringify()",
+        "Array.from()",
+        "ids.reduce()",
+        "ids.map()",
+        "list.find()",
+        "list.reduce()",
+        "list.filter()",
+        "list.toSorted(1, 2)",
+    ] {
+        let src = format!(
+            "export async function main({{ macro }}: CodeContext) {{\n  const ids = ['a'];\n  const list = [macro.tasks.byId('t')];\n  const r = {call};\n  return {{ data: null }};\n}}\n"
+        );
+        let diagnostics = analyze(&src, &table).unwrap_err();
+        for diagnostic in &diagnostics {
+            assert_eq!(
+                diagnostic.span.line,
+                4,
+                "{call}: {}",
+                diagnostic.render(&src)
+            );
+            assert!(
+                diagnostic.span.col > 1,
+                "{call}: {}",
+                diagnostic.render(&src)
+            );
+        }
     }
 }

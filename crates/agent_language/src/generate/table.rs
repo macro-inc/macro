@@ -137,7 +137,7 @@ fn receiver(u: &mut Unstructured<'_>, receivers: &[String]) -> Value {
 
     // Every receiver may be returned as an image (K-RESULT needs a hidden toJSON).
     members.insert("toJSON".to_string(), json!("hidden"));
-    json!({ "members": members })
+    json!({ "entity": "things", "members": members })
 }
 
 /// A random kind table as JSON text (section 5.1). The loader accepts it.
@@ -195,6 +195,7 @@ pub fn table(u: &mut Unstructured<'_>) -> String {
         "types": types,
         "images": images,
         "errorFields": ["status", "data"],
+        "entities": [{ "entity": "things", "label": "Things", "description": "Things." }],
     })
     .to_string()
 }

@@ -132,10 +132,6 @@ workspace-members = [
     "password_import",
     # password_import_wasm: its wasm-bindgen adapter, built only for the browser.
     "password_import_wasm",
-    # agent_language: a pure parser with a few dependencies; its out-of-workspace
-    # cargo-fuzz crate (crates/agent_language/fuzz) would otherwise build all of
-    # workspace-hack with fuzzing instrumentation.
-    "agent_language",
     # soup-filter-projection is intentionally absent: its wasm-facing adapter
     # disables the native-only default `models` feature, so the crate itself
     # does not pull workspace-hack into wasm dependency traversal.

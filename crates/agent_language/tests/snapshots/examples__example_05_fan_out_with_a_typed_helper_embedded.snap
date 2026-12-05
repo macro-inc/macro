@@ -1,0 +1,10 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+3:57 call EmailThread.subject read
+3:75 call EmailThread.messages read
+8:33 call EmailMessage.from read
+9:37 call EmailMessage.body read
+10:17 free EmailThread.webUrl
+16:42 call email.inbox read

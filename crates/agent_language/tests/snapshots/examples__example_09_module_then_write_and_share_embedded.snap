@@ -1,0 +1,13 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+3:35 call tasks.forPullRequest read
+4:39 call tasks.summaries read
+8:34 call User.name read
+13:37 call documents.create write
+14:40 free channels.byId
+14:54 call Channel.send write
+14:89 free Document.webUrl
+15:49 free Document.webUrl
+module digest

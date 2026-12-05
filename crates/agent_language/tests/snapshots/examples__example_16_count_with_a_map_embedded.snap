@@ -1,0 +1,6 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+3:35 call tasks.forPullRequest read
+4:39 call tasks.summaries read

@@ -10,7 +10,8 @@ use std::fmt::Write as _;
 
 use arbitrary::Unstructured;
 
-use crate::{Kind, KindTable, Lookup, Receiver};
+use crate::table::{Member, TableView};
+use crate::{Kind, KindTable, Receiver};
 
 const CONTEXT: [&str; 3] = ["macro", "session", "execution"];
 
@@ -42,6 +43,7 @@ enum Access {
 struct Sdk<'g, 'u> {
     u: &'g mut Unstructured<'u>,
     table: &'g KindTable,
+    view: TableView<'g>,
     vars: Vec<Var>,
     helpers: Vec<String>,
     next: u32,
@@ -56,6 +58,7 @@ pub fn sdk_program(u: &mut Unstructured<'_>, table: &KindTable) -> String {
     let mut sdk = Sdk {
         u,
         table,
+        view: TableView::new(table),
         vars: Vec::new(),
         helpers: Vec::new(),
         next: 0,
@@ -65,10 +68,10 @@ pub fn sdk_program(u: &mut Unstructured<'_>, table: &KindTable) -> String {
     };
 
     for name in CONTEXT {
-        if let Some(kind) = table.context(name) {
+        if let Some(kind) = sdk.view.context(name) {
             sdk.vars.push(Var {
                 name: name.to_string(),
-                kind: kind.clone(),
+                kind,
             });
         }
     }
@@ -149,21 +152,21 @@ impl Sdk<'_, '_> {
     /// `lookup` over every receiver of a set (K-SDKPROP, K-SDKCALL): any
     /// hidden member, a call on one receiver and a property on another, or a
     /// missing join gives nothing.
-    fn access(&self, receivers: &BTreeSet<Receiver>, member: &str) -> Option<Access> {
+    fn access(&mut self, receivers: &BTreeSet<Receiver>, member: &str) -> Option<Access> {
         let mut call: Option<Kind> = None;
         let mut prop: Option<Kind> = None;
 
         for receiver in receivers {
-            match self.table.lookup(receiver, member) {
-                Lookup::Hidden => return None,
-                Lookup::Absent => {}
-                Lookup::Call(entry) => {
+            match self.view.lookup(receiver, member) {
+                Member::Hidden => return None,
+                Member::Absent => {}
+                Member::Call(entry) => {
                     call = Some(match call {
                         Some(kind) => kind.join(&entry.returns)?,
                         None => entry.returns.clone(),
                     });
                 }
-                Lookup::Prop(entry) => {
+                Member::Prop(entry) => {
                     prop = Some(match prop {
                         Some(kind) => kind.join(&entry.kind)?,
                         None => entry.kind.clone(),
@@ -217,7 +220,7 @@ impl Sdk<'_, '_> {
     }
 
     /// A class receiver usable as a type annotation naming exactly itself.
-    fn type_name(&self, receivers: &BTreeSet<Receiver>) -> Option<String> {
+    fn type_name(&mut self, receivers: &BTreeSet<Receiver>) -> Option<String> {
         let mut iter = receivers.iter();
         let only = iter.next()?;
 
@@ -226,7 +229,7 @@ impl Sdk<'_, '_> {
         }
 
         let exact = Kind::obj([only.clone()])?;
-        (self.table.type_kind(only) == Some(&exact)).then(|| only.to_string())
+        (self.view.type_kind(only) == Some(exact)).then(|| only.to_string())
     }
 
     // ---- expressions ----

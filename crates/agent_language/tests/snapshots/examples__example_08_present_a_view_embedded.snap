@@ -1,0 +1,6 @@
+---
+source: crates/agent_language/tests/examples.rs
+expression: render(& embedded)
+---
+3:45 call agentSessions.updates read
+5:27 call CodeExecution.views.present write

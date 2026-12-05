@@ -908,6 +908,17 @@ impl Generator<'_, '_> {
     }
 }
 
+/// G7: names never written as a property name.
+const BANNED_NAMES: [&str; 7] = [
+    "constructor",
+    "prototype",
+    "__proto__",
+    "__defineGetter__",
+    "__defineSetter__",
+    "__lookupGetter__",
+    "__lookupSetter__",
+];
+
 fn is_banned(name: &str) -> bool {
-    crate::table::BANNED_NAMES.contains(&name)
+    BANNED_NAMES.contains(&name)
 }

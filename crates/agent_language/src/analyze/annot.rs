@@ -66,7 +66,7 @@ impl Analyzer<'_> {
             }
             // `Record<…>`, `Map<…>`, `Date` and every name the table does not
             // define are data; an SDK class means exactly that class.
-            _ => self.table.type_kind(name).cloned().unwrap_or(Kind::Data),
+            _ => self.table.type_kind(name).unwrap_or(Kind::Data),
         };
 
         Some(kind)

@@ -2,7 +2,7 @@
 //! quotes, and member lists.
 
 use crate::kinds::Kind;
-use crate::table::{KindTable, Member};
+use crate::table::TableView;
 
 /// The longest source excerpt quoted in a message.
 const MAX_QUOTE: usize = 60;
@@ -72,7 +72,8 @@ pub(super) fn receivers_noun<'r>(receivers: impl IntoIterator<Item = &'r str>) -
 pub(super) fn describe(kind: &Kind) -> String {
     match kind {
         Kind::Nil => "`null`".to_string(),
-        Kind::Data | Kind::Num | Kind::Empty => "plain data".to_string(),
+        Kind::Num => "a number".to_string(),
+        Kind::Data | Kind::Empty => "plain data".to_string(),
         Kind::Raw => "a value that may be a built-in method".to_string(),
         Kind::Unknown => "a caught value".to_string(),
         Kind::Opaque => "an SDK value that can only be passed back to the SDK".to_string(),
@@ -112,17 +113,13 @@ fn describe_plural(kind: &Kind) -> String {
 
 /// The usable members of the receivers, for E-NOMEMBER's `write` line, and
 /// the closest name to `wanted`.
-pub(super) fn member_list(table: &KindTable, receivers: &[&str], wanted: &str) -> String {
+pub(super) fn member_list(table: &TableView<'_>, receivers: &[&str], wanted: &str) -> String {
     let mut names: Vec<&str> = Vec::new();
 
     for receiver in receivers {
-        let Some(entry) = table.receiver(receiver) else {
-            continue;
-        };
-
-        for (name, member) in &entry.members {
-            if *member != Member::Hidden && !names.contains(&name.as_str()) {
-                names.push(name.as_str());
+        for name in table.usable_members(receiver) {
+            if !names.contains(&name) {
+                names.push(name);
             }
         }
     }

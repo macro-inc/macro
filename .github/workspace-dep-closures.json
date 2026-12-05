@@ -1465,7 +1465,10 @@
       "crates/workspace-hack"
     ],
     "agent_language": [
-      "crates/agent_language"
+      "crates/agent_language",
+      "crates/code_mode_assets",
+      "crates/sdk_catalog",
+      "crates/workspace-hack"
     ],
     "agent_mail_events": [
       "crates/agent_correlation",

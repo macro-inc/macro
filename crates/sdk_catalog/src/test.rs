@@ -311,3 +311,168 @@ fn kinds_use_the_grammar_spelling() {
         Some(json!("hidden"))
     );
 }
+
+#[test]
+fn the_loader_refuses_what_the_grammar_rules_out() {
+    let mut version = small();
+    version["version"] = json!(2);
+    assert_eq!(load(&version), Err(KindTableError::Version(2)));
+
+    let mut context = small();
+    context["context"]["token"] = json!("data");
+    assert_eq!(
+        load(&context),
+        Err(KindTableError::UnknownContext {
+            name: "token".to_owned()
+        })
+    );
+
+    let mut empty = small();
+    empty["receivers"]["tasks"]["members"]["byId"]["call"]["returns"] = json!({ "object": [] });
+    assert_eq!(
+        load(&empty),
+        Err(KindTableError::EmptyReceivers {
+            at: "tasks.byId".to_owned()
+        })
+    );
+
+    let mut recursive = small();
+    recursive["types"]["Loop"] = json!({ "record": { "next": { "list": { "shape": "Other" } } } });
+    recursive["types"]["Other"] = json!({ "record": { "back": { "shape": "Loop" } } });
+    assert!(matches!(
+        load(&recursive),
+        Err(KindTableError::RecursiveShape { .. })
+    ));
+
+    // A misspelled flag must not silently default `request` to false.
+    let mut typo = small();
+    typo["receivers"]["tasks"]["members"]["byId"]["call"]["requst"] = json!(true);
+    assert!(matches!(load(&typo), Err(KindTableError::Format(_))));
+    let mut extra = small();
+    extra["receivers"]["Task"]["owner"] = json!("x");
+    assert!(matches!(load(&extra), Err(KindTableError::Format(_))));
+
+    for name in [
+        "toJSON",
+        "valueOf",
+        "hasOwnProperty",
+        "constructor",
+        "__proto__",
+    ] {
+        let mut reserved = small();
+        reserved["receivers"]["Task"]["members"][name] =
+            json!({ "call": { "returns": "data", "request": false } });
+        assert!(
+            matches!(load(&reserved), Err(KindTableError::ReservedName { .. })),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn one_of_is_joined_field_by_field_or_read_as_opaque() {
+    let mut joined = small();
+    joined["receivers"]["tasks"]["members"]["all"] = json!({ "call": {
+        "returns": { "stream": { "oneOf": [
+            { "record": { "entity": { "object": ["Task"] } } },
+            { "record": { "entity": { "object": ["tasks"] }, "channel": { "object": ["macro"] } } }
+        ] } },
+        "request": false
+    } });
+    joined["receivers"]["tasks"]["members"]["mixed"] = json!({ "call": {
+        "returns": { "oneOf": ["data", { "object": ["Task"] }] },
+        "request": false
+    } });
+    joined["receivers"]["tasks"]["members"]["lists"] = json!({ "call": {
+        "returns": { "oneOf": [{ "list": { "object": ["Task"] } }, { "list": { "object": ["tasks"] } }] },
+        "request": false
+    } });
+    let table = load(&joined).unwrap();
+
+    assert_eq!(
+        table.warnings(),
+        [KindTableWarning {
+            at: "tasks.mixed".to_owned(),
+            message: "a `oneOf` whose variants have no join at 1 position(s), read as opaque there"
+                .to_owned()
+        }]
+    );
+
+    let Lookup::Call(all) = table.lookup("tasks", "all") else {
+        panic!("tasks.all is a call");
+    };
+    let Kind::Stream(hit) = &all.returns else {
+        panic!("tasks.all is a stream");
+    };
+    let Kind::OneOf(variants) = hit.as_ref() else {
+        panic!("the table keeps the variants");
+    };
+    assert_eq!(
+        table.join_one_of(variants),
+        Kind::Record(BTreeMap::from([
+            ("channel".to_owned(), Kind::Object(vec!["macro".to_owned()])),
+            (
+                "entity".to_owned(),
+                Kind::Object(vec!["Task".to_owned(), "tasks".to_owned()])
+            ),
+        ]))
+    );
+
+    let Lookup::Call(lists) = table.lookup("tasks", "lists") else {
+        panic!("tasks.lists is a call");
+    };
+    let Kind::OneOf(variants) = &lists.returns else {
+        panic!("tasks.lists is a oneOf");
+    };
+    assert_eq!(
+        table.join_one_of(variants),
+        Kind::List(Box::new(Kind::Object(vec![
+            "Task".to_owned(),
+            "tasks".to_owned()
+        ])))
+    );
+
+    // Data and a record of data join; a data variant and an object do not,
+    // and only the position where they meet is opaque.
+    assert_eq!(
+        table.join_one_of(&[Kind::Data, Kind::Record(BTreeMap::new())]),
+        Kind::Data
+    );
+    assert_eq!(
+        table.join_one_of(&[Kind::Data, Kind::Object(vec!["Task".to_owned()])]),
+        Kind::Opaque
+    );
+    let knob = |value: Kind| {
+        Kind::Record(BTreeMap::from([
+            ("value".to_owned(), value),
+            ("owner".to_owned(), Kind::Object(vec!["Task".to_owned()])),
+        ]))
+    };
+    assert_eq!(
+        table.join_one_of(&[
+            knob(Kind::Data),
+            knob(Kind::Object(vec!["tasks".to_owned()]))
+        ]),
+        knob(Kind::Opaque)
+    );
+}
+
+#[test]
+fn the_embedded_table_joins_the_shapes_programs_build() {
+    // A union whose variants hold data in one place and a handle in the
+    // other (a knob's `value`) is opaque at that place only; the shapes a
+    // program builds and passes to the SDK join everywhere else.
+    let warned: Vec<&str> = table().warnings().iter().map(|w| w.at.as_str()).collect();
+    for shape in [
+        "types.RoutineOptions",
+        "types.RoutineTriggerOptions",
+        "types.RoutineStepOptions",
+        "types.EntityReference",
+        "search.all",
+    ] {
+        assert!(
+            !warned.contains(&shape),
+            "{shape} has a conflict: {warned:?}"
+        );
+    }
+}

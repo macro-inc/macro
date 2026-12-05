@@ -349,7 +349,7 @@ impl Analyzer<'_> {
                 result?;
                 rest_ok.then_some(Kind::Nil)
             }
-            DataMethod::Reduce => self.reduce(arguments, None, &label),
+            DataMethod::Reduce => self.reduce(arguments, None, &label, property.span),
             DataMethod::Sort => match arguments {
                 [] => Some(Kind::Data),
                 [compare] => {
@@ -362,7 +362,7 @@ impl Analyzer<'_> {
                     Some(Kind::Data)
                 }
                 _ => {
-                    self.too_many(arguments, 1, &label);
+                    self.wrong_arity(arguments, 1, &label, property.span);
                     None
                 }
             },
@@ -458,13 +458,14 @@ impl Analyzer<'_> {
         arguments: &[Argument],
         list: Option<(&Kind, &Kind)>,
         label: &str,
+        at: crate::diagnostic::Span,
     ) -> Option<Kind> {
         let (reducer, initial) = match arguments {
             [reducer] if list.is_none() => (reducer, None),
             [reducer, initial] => (reducer, Some(initial)),
             _ => {
                 self.scan_arguments(arguments);
-                let span = arguments.first().map(argument_span).unwrap_or_default();
+                let span = arguments.first().map_or(at, argument_span);
                 self.error(
                     ErrorCode::Arg,
                     span,
@@ -479,6 +480,9 @@ impl Analyzer<'_> {
         // κ: the kind of the initial value (`Data` when it is data-like or absent).
         let carried = match initial {
             Some(Argument::Expression(expression)) => match self.value(expression)? {
+                // K-LISTCALL keeps κₐ, so a numeric start counts (`Num`);
+                // K-DATACALL's row reads any data-like start as `Data`.
+                Kind::Num if list.is_some() => Kind::Num,
                 kind if kind.is_data_like() => Kind::Data,
                 kind @ (Kind::Obj(_)
                 | Kind::List(_)
@@ -616,7 +620,7 @@ impl Analyzer<'_> {
         match method {
             ListMethod::Map | ListMethod::FlatMap => {
                 let [mapper] = arguments else {
-                    self.too_many(arguments, 1, &label);
+                    self.wrong_arity(arguments, 1, &label, property.span);
                     return None;
                 };
                 let result = self.callback(mapper, &per_element(), &label, false)?;
@@ -633,7 +637,7 @@ impl Analyzer<'_> {
             }
             ListMethod::Filter => {
                 let [predicate] = arguments else {
-                    self.too_many(arguments, 1, &label);
+                    self.wrong_arity(arguments, 1, &label, property.span);
                     return None;
                 };
                 // `filter(Boolean)` is allowed on any list.
@@ -660,7 +664,7 @@ impl Analyzer<'_> {
                         )?;
                     }
                     _ => {
-                        self.too_many(arguments, 1, &label);
+                        self.wrong_arity(arguments, 1, &label, property.span);
                         return None;
                     }
                 }
@@ -710,7 +714,7 @@ impl Analyzer<'_> {
             }
             ListMethod::Find => {
                 let [predicate] = arguments else {
-                    self.too_many(arguments, 1, &label);
+                    self.wrong_arity(arguments, 1, &label, property.span);
                     return None;
                 };
                 self.callback(predicate, &per_element(), &label, false)?;
@@ -719,14 +723,14 @@ impl Analyzer<'_> {
             ListMethod::At => self.data_arguments(arguments, &label).then_some(element),
             ListMethod::Take => {
                 if !arguments.is_empty() {
-                    self.too_many(arguments, 0, &label);
+                    self.wrong_arity(arguments, 0, &label, property.span);
                     return None;
                 }
                 Some(element)
             }
             ListMethod::Test | ListMethod::TestIndex | ListMethod::ForEach => {
                 let [predicate] = arguments else {
-                    self.too_many(arguments, 1, &label);
+                    self.wrong_arity(arguments, 1, &label, property.span);
                     return None;
                 };
                 self.callback(predicate, &per_element(), &label, false)?;
@@ -749,7 +753,9 @@ impl Analyzer<'_> {
                     Kind::Num
                 })
             }
-            ListMethod::Reduce => self.reduce(arguments, Some((&element, list)), &label),
+            ListMethod::Reduce => {
+                self.reduce(arguments, Some((&element, list)), &label, property.span)
+            }
             ListMethod::Push => {
                 let target = self.text(object.span);
                 let holds = self.holds_of(object);
@@ -815,14 +821,14 @@ impl Analyzer<'_> {
             }
             ListMethod::Reverse => {
                 if !arguments.is_empty() {
-                    self.too_many(arguments, 0, &label);
+                    self.wrong_arity(arguments, 0, &label, property.span);
                     return None;
                 }
                 Some(list.clone())
             }
             ListMethod::Entries => {
                 if !arguments.is_empty() {
-                    self.too_many(arguments, 0, &label);
+                    self.wrong_arity(arguments, 0, &label, property.span);
                     return None;
                 }
                 Some(Kind::list(Kind::tuple(vec![Kind::Num, element])))

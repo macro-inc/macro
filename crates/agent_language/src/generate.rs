@@ -48,16 +48,17 @@ pub struct Vocabulary {
 impl Vocabulary {
     /// Every member and type name of a kind table, hidden members included.
     pub fn from_table(table: &KindTable) -> Vocabulary {
-        let mut members: Vec<String> = table
-            .receivers()
-            .flat_map(|(_, entry)| entry.members.keys().cloned())
+        let receivers = &table.data().receivers;
+        let mut members: Vec<String> = receivers
+            .values()
+            .flat_map(|entry| entry.members.keys().cloned())
             .collect();
         members.sort();
         members.dedup();
 
-        let mut types: Vec<String> = table
-            .receivers()
-            .filter_map(|(_, entry)| entry.class.clone())
+        let mut types: Vec<String> = receivers
+            .values()
+            .filter_map(|entry| entry.class.clone())
             .collect();
         types.push("Macro".to_string());
         types.sort();
