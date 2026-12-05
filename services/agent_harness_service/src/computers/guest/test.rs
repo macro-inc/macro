@@ -159,7 +159,7 @@ async fn dial(served: &Served) -> Client {
         .0
 }
 
-fn hello_frame(protocol: u16) -> tungstenite::Message {
+fn hello_frame(protocol: u16, generation: u64) -> tungstenite::Message {
     let frame = GuestFrame::Hello {
         hello: Hello {
             protocol,
@@ -169,7 +169,7 @@ fn hello_frame(protocol: u16) -> tungstenite::Message {
             },
             capabilities: vec![Capability::AgentDeliver],
             image: None,
-            generation: 1,
+            generation,
             runtime: None,
             home: HomeStatus::Active,
         },
@@ -220,7 +220,7 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     let spans = crate::test_spans::exported_spans();
     let served = serve(ClaimVerdict::Granted).await;
     let mut first = dial(&served).await;
-    first.send(hello_frame(PROTOCOL_VERSION)).await.unwrap();
+    first.send(hello_frame(PROTOCOL_VERSION, 1)).await.unwrap();
     pinged(&mut first).await;
 
     // The connect span ended with the admission, before the first ping.
@@ -250,7 +250,7 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     assert_eq!(recorded[0].identity.computer_id, COMPUTER);
 
     let mut second = dial(&served).await;
-    second.send(hello_frame(PROTOCOL_VERSION)).await.unwrap();
+    second.send(hello_frame(PROTOCOL_VERSION, 1)).await.unwrap();
     assert_eq!(closed_with(&mut first).await, 4409);
     pinged(&mut second).await;
     let live = served.routes.sockets.live();
@@ -262,7 +262,7 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
 async fn a_socket_whose_credential_is_revoked_is_closed_at_the_next_renewal() {
     let served = serve(ClaimVerdict::Granted).await;
     let mut client = dial(&served).await;
-    client.send(hello_frame(PROTOCOL_VERSION)).await.unwrap();
+    client.send(hello_frame(PROTOCOL_VERSION, 1)).await.unwrap();
     pinged(&mut client).await;
 
     // Still held and recorded: a renewal closes nothing.
@@ -276,12 +276,21 @@ async fn a_socket_whose_credential_is_revoked_is_closed_at_the_next_renewal() {
 }
 
 #[tokio::test]
+async fn a_hello_naming_another_generation_than_the_credentials_is_closed_as_revoked() {
+    let served = serve(ClaimVerdict::Granted).await;
+    let mut client = dial(&served).await;
+    client.send(hello_frame(PROTOCOL_VERSION, 2)).await.unwrap();
+    assert_eq!(closed_with(&mut client).await, 4401);
+    assert!(served.routes.sockets.live().is_empty());
+}
+
+#[tokio::test]
 async fn a_socket_without_this_protocols_hello_is_closed() {
     let served = serve(ClaimVerdict::Granted).await;
 
     let mut other_protocol = dial(&served).await;
     other_protocol
-        .send(hello_frame(PROTOCOL_VERSION + 1))
+        .send(hello_frame(PROTOCOL_VERSION + 1, 1))
         .await
         .unwrap();
     assert_eq!(closed_with(&mut other_protocol).await, 4400);
@@ -306,8 +315,8 @@ async fn claims_answer_by_verdict_within_the_computers_budget() {
     let body = serde_json::json!({ "generation": 1, "secret": "ab".repeat(32) });
     for (verdict, status) in [
         (ClaimVerdict::WrongSecret, StatusCode::UNAUTHORIZED),
-        (ClaimVerdict::AlreadyClaimed, StatusCode::CONFLICT),
         (ClaimVerdict::Superseded, StatusCode::GONE),
+        (ClaimVerdict::Busy, StatusCode::SERVICE_UNAVAILABLE),
     ] {
         let served = serve(verdict).await;
         let response = client
@@ -320,6 +329,9 @@ async fn claims_answer_by_verdict_within_the_computers_budget() {
             .await
             .unwrap();
         assert_eq!(response.status().as_u16(), status.as_u16());
+        if verdict == ClaimVerdict::Busy {
+            assert_eq!(response.headers()["retry-after"], "2");
+        }
     }
 
     let served = serve(ClaimVerdict::Granted).await;

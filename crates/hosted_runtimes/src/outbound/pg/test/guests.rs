@@ -39,14 +39,24 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
         .unwrap();
 
     let wrong = GuestSecret::generate();
-    let old = GuestCredential::generate();
+    let lost = GuestCredential::generate();
     assert_eq!(
         guests
-            .claim(claim_of(&computer, 1, &wrong, &old))
+            .claim(claim_of(&computer, 1, &wrong, &lost))
             .await
             .unwrap(),
         ClaimVerdict::WrongSecret
     );
+    assert_eq!(
+        guests
+            .claim(claim_of(&computer, 1, &first, &lost))
+            .await
+            .unwrap(),
+        ClaimVerdict::Granted
+    );
+    // The guest crashed before keeping it and claims again: the first
+    // credential of the generation is revoked, the new one works.
+    let old = GuestCredential::generate();
     assert_eq!(
         guests
             .claim(claim_of(&computer, 1, &first, &old))
@@ -54,16 +64,10 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
             .unwrap(),
         ClaimVerdict::Granted
     );
+    assert_eq!(guests.authenticate(lost.hash()).await.unwrap(), None);
     let old_identity = guests.authenticate(old.hash()).await.unwrap().unwrap();
     assert_eq!(old_identity.computer_id, computer.id);
-    assert_eq!(
-        guests
-            .claim(claim_of(&computer, 1, &first, &GuestCredential::generate()))
-            .await
-            .unwrap(),
-        ClaimVerdict::AlreadyClaimed
-    );
-    // Re-issuing a claimed generation keeps its claim.
+    // Re-issuing a claimed generation keeps its secret.
     repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), wrong.hash())
         .await
         .unwrap();
@@ -122,6 +126,39 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
             .await
             .unwrap(),
         ClaimVerdict::WrongSecret
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_claim_during_an_enrollment_is_busy_and_changes_nothing(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let guests = PgGuests::new(pool.clone());
+    let secret = GuestSecret::generate();
+    repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), secret.hash())
+        .await
+        .unwrap();
+
+    let guard = repo.lock_enrollment(computer.id).await.unwrap();
+    let credential = GuestCredential::generate();
+    assert_eq!(
+        guests
+            .claim(claim_of(&computer, 1, &secret, &credential))
+            .await
+            .unwrap(),
+        ClaimVerdict::Busy
+    );
+    guard.rollback().await.unwrap();
+
+    assert_eq!(guests.authenticate(credential.hash()).await.unwrap(), None);
+    assert_eq!(
+        guests
+            .claim(claim_of(&computer, 1, &secret, &credential))
+            .await
+            .unwrap(),
+        ClaimVerdict::Granted
     );
 }
 

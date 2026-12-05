@@ -10,14 +10,16 @@ use super::{PgComputerError, PgComputerRepo};
 use crate::domain::enrollment::EnrollmentGeneration;
 use crate::domain::guest::{
     ClaimFacts, ClaimVerdict, GUEST_CONNECTION_LEASE, GuestClaim, GuestConnection,
-    GuestConnectionId, GuestCredentialId, GuestIdentity, GuestStore, HarnessReplica, IssuedSecret,
-    judge_claim,
+    GuestConnectionId, GuestCredentialId, GuestIdentity, GuestStore, HarnessReplica, judge_claim,
 };
 use crate::domain::ids::ComputerId;
 
 /// How long a renewal may take in all: half the renewal period, so a stalled
 /// one ends before the next tick and that one still lands inside the lease.
 const RENEWAL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// SQLSTATE `lock_not_available`: a `lock_timeout` ran out.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
 
 /// [`GuestStore`] over the `hosted_runtime_guest_*` tables.
 pub struct PgGuests {
@@ -72,11 +74,25 @@ impl GuestStore for PgGuests {
         let generation = i64::from(claim.generation.get());
         let mut transaction = self.pool.begin().await?;
 
-        // The guard the operator holds while it issues a secret.
-        let key = format!("hosted-enrollment:{}", claim.computer_id);
-        sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", key)
+        // The guard the operator holds while it issues a secret, through the
+        // fleet's create. A claim waits for it only briefly, off the shared
+        // pool's time, and the guest retries.
+        sqlx::query!("SET LOCAL lock_timeout = '2s'")
             .execute(&mut *transaction)
             .await?;
+        let key = format!("hosted-enrollment:{}", claim.computer_id);
+        let locked = sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", key)
+            .execute(&mut *transaction)
+            .await;
+        match locked {
+            Ok(_) => {}
+            Err(sqlx::Error::Database(error))
+                if error.code().as_deref() == Some(LOCK_NOT_AVAILABLE) =>
+            {
+                return Ok(ClaimVerdict::Busy);
+            }
+            Err(error) => return Err(error.into()),
+        }
 
         let current = sqlx::query_scalar!(
             "SELECT enrollment_generation FROM hosted_runtime WHERE id = $1",
@@ -86,9 +102,9 @@ impl GuestStore for PgGuests {
         .await?
         .map(stored_generation)
         .transpose()?;
-        let issued = sqlx::query!(
+        let issued = sqlx::query_scalar!(
             r#"
-            SELECT secret_hash, claimed_at IS NOT NULL AS "claimed!"
+            SELECT secret_hash
             FROM hosted_runtime_guest_claim
             WHERE computer_id = $1 AND generation = $2
             FOR UPDATE
@@ -98,12 +114,7 @@ impl GuestStore for PgGuests {
         )
         .fetch_optional(&mut *transaction)
         .await?
-        .map(|row| {
-            Ok::<_, PgComputerError>(IssuedSecret {
-                hash: stored_hash(row.secret_hash)?,
-                claimed: row.claimed,
-            })
-        })
+        .map(stored_hash)
         .transpose()?;
 
         let verdict = judge_claim(
@@ -125,7 +136,7 @@ impl GuestStore for PgGuests {
         sqlx::query!(
             r#"
             UPDATE hosted_runtime_guest_credential SET revoked_at = now()
-            WHERE computer_id = $1 AND generation < $2 AND revoked_at IS NULL
+            WHERE computer_id = $1 AND generation <= $2 AND revoked_at IS NULL
             "#,
             computer,
             generation,
@@ -151,11 +162,20 @@ impl GuestStore for PgGuests {
 
     #[tracing::instrument(skip_all, err)]
     async fn authenticate(&self, hash: [u8; 32]) -> Result<Option<GuestIdentity>, PgComputerError> {
+        // A redialing guest writes `last_used_at` at most once a minute.
         let row = sqlx::query!(
             r#"
-            UPDATE hosted_runtime_guest_credential SET last_used_at = now()
-            WHERE token_hash = $1 AND revoked_at IS NULL
-            RETURNING id, computer_id, generation
+            WITH found AS (
+                SELECT id, computer_id, generation, last_used_at
+                FROM hosted_runtime_guest_credential
+                WHERE token_hash = $1 AND revoked_at IS NULL
+            ), touched AS (
+                UPDATE hosted_runtime_guest_credential AS credential SET last_used_at = now()
+                FROM found
+                WHERE credential.id = found.id
+                    AND (found.last_used_at IS NULL OR found.last_used_at < now() - interval '1 minute')
+            )
+            SELECT id AS "id!", computer_id AS "computer_id!", generation AS "generation!" FROM found
             "#,
             hash.as_slice(),
         )

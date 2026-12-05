@@ -203,7 +203,7 @@ pub struct StoredCredential {
 
 /// A claim the store settles atomically: [`judge_claim`] on what it holds,
 /// then, when granted, the claim marked, `credential` stored and the
-/// computer's credentials of older generations revoked.
+/// computer's other credentials of this generation and older revoked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestClaim {
     /// The computer.
@@ -221,17 +221,8 @@ pub struct GuestClaim {
 pub struct ClaimFacts {
     /// The computer's current enrollment generation; none for no computer.
     pub current: Option<EnrollmentGeneration>,
-    /// The issued secret of the generation claimed, if any.
-    pub issued: Option<IssuedSecret>,
-}
-
-/// A generation's issued claim secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IssuedSecret {
-    /// Its SHA-256.
-    pub hash: [u8; 32],
-    /// Whether it was claimed already.
-    pub claimed: bool,
+    /// SHA-256 of the secret issued for the generation claimed, if any.
+    pub issued: Option<[u8; 32]>,
 }
 
 /// How a claim ends.
@@ -242,14 +233,17 @@ pub enum ClaimVerdict {
     Granted,
     /// No such computer or generation, or the secret is not its.
     WrongSecret,
-    /// The generation was claimed already.
-    AlreadyClaimed,
     /// The computer has a newer generation.
     Superseded,
+    /// The enrollment guard stayed held past the claim's lock timeout (an
+    /// enrollment is being issued); nothing changed, retry.
+    Busy,
 }
 
 /// Decide a claim of `generation` with a secret hashing to `presented`.
-/// Only a holder of the right secret learns the generation was claimed.
+/// The right secret of the current generation is always granted, even again:
+/// a guest that crashed before keeping its credential claims afresh, and the
+/// secret, which only the computer reads, still proves it is that computer.
 pub fn judge_claim(
     facts: &ClaimFacts,
     generation: EnrollmentGeneration,
@@ -262,13 +256,7 @@ pub fn judge_claim(
         return ClaimVerdict::Superseded;
     }
     match &facts.issued {
-        Some(issued) if generation == current && issued.hash == *presented => {
-            if issued.claimed {
-                ClaimVerdict::AlreadyClaimed
-            } else {
-                ClaimVerdict::Granted
-            }
-        }
+        Some(issued) if generation == current && issued == presented => ClaimVerdict::Granted,
         _ => ClaimVerdict::WrongSecret,
     }
 }
@@ -357,7 +345,8 @@ pub trait GuestStore: Send + Sync + 'static {
 pub enum GuestClose {
     /// The first frame was not a hello, or not this protocol's.
     Protocol,
-    /// The credential was revoked.
+    /// The credential was revoked, or the hello names another generation
+    /// than the one it was claimed for.
     Revoked,
     /// No hello in time, or nothing heard for [`GUEST_SILENCE`].
     TimedOut,
@@ -377,13 +366,18 @@ impl GuestClose {
     }
 }
 
-/// Whether a hello may open a socket.
-pub fn admit_hello(hello: &Hello) -> Result<(), GuestClose> {
-    if hello.protocol == PROTOCOL_VERSION {
-        Ok(())
-    } else {
-        Err(GuestClose::Protocol)
+/// Whether a hello from `identity`'s credential may open a socket: this
+/// protocol, and the generation the credential was claimed for (else the
+/// guest holds a credential that isn't the one it thinks, and re-claims only
+/// if its enrollment is newer).
+pub fn admit_hello(hello: &Hello, identity: &GuestIdentity) -> Result<(), GuestClose> {
+    if hello.protocol != PROTOCOL_VERSION {
+        return Err(GuestClose::Protocol);
     }
+    if hello.generation != u64::from(identity.generation.get()) {
+        return Err(GuestClose::Revoked);
+    }
+    Ok(())
 }
 
 /// A claim refused or failed.
@@ -392,12 +386,12 @@ pub enum GuestClaimError {
     /// No such computer or generation, or the secret is not its.
     #[error("the claim secret is not valid")]
     WrongSecret,
-    /// The generation was claimed already.
-    #[error("this enrollment was claimed already")]
-    AlreadyClaimed,
     /// The computer has a newer generation.
     #[error("this enrollment is superseded")]
     Superseded,
+    /// An enrollment is being issued; retry shortly.
+    #[error("this computer's enrollment is busy")]
+    Busy,
     /// The store failed.
     #[error("guest claim failed")]
     Internal(rootcause::Report),
@@ -463,8 +457,8 @@ impl<Store: GuestStore> GuestService<Store> {
         match verdict {
             ClaimVerdict::Granted => Ok(credential),
             ClaimVerdict::WrongSecret => Err(GuestClaimError::WrongSecret),
-            ClaimVerdict::AlreadyClaimed => Err(GuestClaimError::AlreadyClaimed),
             ClaimVerdict::Superseded => Err(GuestClaimError::Superseded),
+            ClaimVerdict::Busy => Err(GuestClaimError::Busy),
         }
     }
 

@@ -4,11 +4,14 @@
 //!
 //! - `POST /computers/{computer_id}/guest/claim`, unauthenticated: trades the
 //!   enrollment's one-time secret for the computer credential. 200
-//!   `{"credential": "mgc_…"}`, 401 wrong secret, 409 already claimed, 410 a
+//!   `{"credential": "mgc_…"}` (again on a re-claim, revoking the earlier one),
+//!   401 wrong secret, 503 with `Retry-After` while an enrollment is issued, 410 a
 //!   newer generation exists, 429 over the computer's claim budget.
 //! - `GET /computers/guest/ws`, `Authorization: Bearer mgc_…`: 401 before the
 //!   upgrade for an unknown or revoked credential. The first frame is a hello
-//!   within [`HELLO_DEADLINE`] (else 4408) of this protocol (else 4400). Pings
+//!   within [`HELLO_DEADLINE`] (else 4408) of this protocol (else 4400), naming the
+//!   credential's generation (else 4401: the daemon re-claims if its enrollment is
+//!   newer). A first frame that is not a hello closes 4400. Pings
 //!   every [`GUEST_HEARTBEAT`]; [`GUEST_SILENCE`] without a frame closes 4408.
 //!   One socket per computer: a newer one closes the older 4409, on this
 //!   replica at once and on another at its next renewal. A revoked credential
@@ -167,6 +170,13 @@ pub(crate) fn router<Store: GuestStore>(routes: GuestRoutes<Store>) -> Router {
         .with_state(routes)
 }
 
+/// `Retry-After` for a claim that met an enrollment being issued.
+const CLAIM_BUSY_RETRY_AFTER_SECONDS: u64 = 2;
+
+/// How long a renewal round may take in all: well inside the lease, so a
+/// stalled database never lets a round run into the next.
+const RENEWAL_ROUND_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ClaimRequest {
@@ -206,8 +216,13 @@ async fn claim<Store: GuestStore>(
         })
         .into_response(),
         Err(GuestClaimError::WrongSecret) => StatusCode::UNAUTHORIZED.into_response(),
-        Err(GuestClaimError::AlreadyClaimed) => StatusCode::CONFLICT.into_response(),
         Err(GuestClaimError::Superseded) => StatusCode::GONE.into_response(),
+        // Retryable: an enrollment is being issued.
+        Err(GuestClaimError::Busy) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(RETRY_AFTER, CLAIM_BUSY_RETRY_AFTER_SECONDS.to_string())],
+        )
+            .into_response(),
         Err(GuestClaimError::Internal(error)) => {
             tracing::error!(error = ?error, %computer_id, "guest claim failed");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -225,6 +240,7 @@ enum ConnectOutcome {
     NoHello,
     NotHello,
     ProtocolMismatch,
+    GenerationMismatch,
     Gone,
     Unrecorded,
     Connected,
@@ -346,8 +362,13 @@ async fn serve<Store: GuestStore>(
         span.record("build.version", hello.build.version.as_str());
         span.record("build.commit", hello.build.commit.as_str());
         span.record("capability_count", hello.capabilities.len());
-        if let Err(reason) = admit_hello(&hello) {
-            outcome(ConnectOutcome::ProtocolMismatch);
+        if let Err(reason) = admit_hello(&hello, &identity) {
+            outcome(match reason {
+                GuestClose::Revoked => ConnectOutcome::GenerationMismatch,
+                GuestClose::Protocol | GuestClose::TimedOut | GuestClose::Replaced => {
+                    ConnectOutcome::ProtocolMismatch
+                }
+            });
             close(&mut socket, reason).await;
             return None;
         }
@@ -481,8 +502,12 @@ async fn renew<Store: GuestStore>(guests: &GuestService<Store>, sockets: &GuestS
         replaced = tracing::field::Empty,
     );
     async {
-        match guests.renew(sockets.replica, &live).await {
-            Ok(renewal) => {
+        let round =
+            tokio::time::timeout(RENEWAL_ROUND_DEADLINE, guests.renew(sockets.replica, &live))
+                .await;
+        match round {
+            Err(_) => tracing::warn!("guest presence renewal ran out of time"),
+            Ok(Ok(renewal)) => {
                 let span = tracing::Span::current();
                 span.record("revoked", renewal.revoked.len());
                 span.record("replaced", renewal.replaced.len());
@@ -490,7 +515,7 @@ async fn renew<Store: GuestStore>(guests: &GuestService<Store>, sockets: &GuestS
                 sockets.close(&renewal.replaced, GuestClose::Replaced);
             }
             // A failed round closes nothing: the leases outlast two more.
-            Err(error) => tracing::warn!(error = ?error, "guest presence renewal failed"),
+            Ok(Err(error)) => tracing::warn!(error = ?error, "guest presence renewal failed"),
         }
     }
     .instrument(span)

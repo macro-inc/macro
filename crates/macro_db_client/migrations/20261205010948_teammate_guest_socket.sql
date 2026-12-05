@@ -1,11 +1,13 @@
 -- The teammate guest daemon on an agent computer: the one-time claim secret
 -- each enrollment generation carries, the computer credential (`mgc_...`) a
 -- claim trades it for, and the presence of the daemon's socket. Secrets and
--- credentials are stored only as SHA-256 hashes. All three are new and empty,
--- so nothing here locks a table in use.
+-- credentials are stored only as SHA-256 hashes. All three are new and empty;
+-- their foreign keys take SHARE ROW EXCLUSIVE on `hosted_runtime` briefly, so
+-- wait for it no longer than this rather than queue writers behind us.
+SET LOCAL lock_timeout = '3s';
 
 -- One row per enrollment generation that issued a secret. `claimed_at` is set
--- once; destroying the computer deletes its unclaimed rows.
+-- at each claim; destroying the computer deletes its unclaimed rows.
 CREATE TABLE hosted_runtime_guest_claim (
     computer_id UUID NOT NULL REFERENCES hosted_runtime (id) ON DELETE CASCADE,
     generation BIGINT NOT NULL CHECK (generation BETWEEN 1 AND 4294967295),
@@ -15,9 +17,9 @@ CREATE TABLE hosted_runtime_guest_claim (
     PRIMARY KEY (computer_id, generation)
 );
 
--- A credential of a claimed generation. A claim of a newer generation, or
--- destroying the computer, sets `revoked_at`; rows are kept for audit and
--- go with the computer.
+-- A credential of a claimed generation. A later claim (of this generation or
+-- a newer one), or destroying the computer, sets `revoked_at`; rows are kept
+-- for audit and go with the computer.
 CREATE TABLE hosted_runtime_guest_credential (
     id UUID PRIMARY KEY,
     computer_id UUID NOT NULL,
@@ -31,10 +33,10 @@ CREATE TABLE hosted_runtime_guest_credential (
         REFERENCES hosted_runtime_guest_claim (computer_id, generation) ON DELETE CASCADE
 );
 
--- Revocation finds a computer's live credentials.
-CREATE INDEX hosted_runtime_guest_credential_live_idx
-    ON hosted_runtime_guest_credential (computer_id)
-    WHERE revoked_at IS NULL;
+-- Revocation finds a computer's credentials (a handful), and the foreign key's
+-- checks and cascade from the claim table find a generation's.
+CREATE INDEX hosted_runtime_guest_credential_generation_idx
+    ON hosted_runtime_guest_credential (computer_id, generation);
 
 -- The computer's one socket: the newest connection replaces the row, so the
 -- replica holding an older one sees its renewal miss and closes it. The

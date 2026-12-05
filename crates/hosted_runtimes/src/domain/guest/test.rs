@@ -24,7 +24,7 @@ struct FakeCredential {
 #[derive(Default)]
 struct FakeGuests {
     generations: Mutex<HashMap<ComputerId, EnrollmentGeneration>>,
-    claims: Mutex<HashMap<(ComputerId, EnrollmentGeneration), IssuedSecret>>,
+    claims: Mutex<HashMap<(ComputerId, EnrollmentGeneration), [u8; 32]>>,
     credentials: Mutex<Vec<FakeCredential>>,
     connections: Mutex<HashMap<ComputerId, GuestConnectionId>>,
 }
@@ -36,13 +36,10 @@ impl FakeGuests {
             .lock()
             .unwrap()
             .insert(COMPUTER, generation);
-        self.claims.lock().unwrap().insert(
-            (COMPUTER, generation),
-            IssuedSecret {
-                hash: secret.hash(),
-                claimed: false,
-            },
-        );
+        self.claims
+            .lock()
+            .unwrap()
+            .insert((COMPUTER, generation), secret.hash());
     }
 }
 
@@ -50,7 +47,7 @@ impl GuestStore for FakeGuests {
     type Err = FakeError;
 
     async fn claim(&self, claim: GuestClaim) -> Result<ClaimVerdict, FakeError> {
-        let mut claims = self.claims.lock().unwrap();
+        let claims = self.claims.lock().unwrap();
         let facts = ClaimFacts {
             current: self
                 .generations
@@ -62,13 +59,10 @@ impl GuestStore for FakeGuests {
         };
         let verdict = judge_claim(&facts, claim.generation, &claim.secret_hash);
         if verdict == ClaimVerdict::Granted {
-            if let Some(issued) = claims.get_mut(&(claim.computer_id, claim.generation)) {
-                issued.claimed = true;
-            }
             let mut credentials = self.credentials.lock().unwrap();
             for credential in credentials.iter_mut() {
                 if credential.computer_id == claim.computer_id
-                    && credential.generation < claim.generation
+                    && credential.generation <= claim.generation
                 {
                     credential.revoked = true;
                 }
@@ -147,7 +141,7 @@ impl GuestStore for FakeGuests {
 }
 
 #[tokio::test]
-async fn a_claim_with_the_right_secret_grants_a_credential_once() {
+async fn a_claim_with_the_right_secret_grants_a_credential_and_a_reclaim_replaces_it() {
     let secret = GuestSecret::generate();
     let service = GuestService::new(FakeGuests::default());
     service.store.issue(1, &secret);
@@ -158,12 +152,24 @@ async fn a_claim_with_the_right_secret_grants_a_credential_once() {
     assert_eq!(identity.computer_id, COMPUTER);
     assert_eq!(identity.generation, EnrollmentGeneration::new(1));
 
-    let again = service.claim(COMPUTER, 1, &secret).await;
-    assert!(matches!(again, Err(GuestClaimError::AlreadyClaimed)));
+    // A guest that crashed before keeping it claims again: the new
+    // credential works and the first is revoked.
+    let again = service.claim(COMPUTER, 1, &secret).await.unwrap();
+    assert_ne!(again.expose(), credential.expose());
+    assert_eq!(service.authenticate(&credential).await.unwrap(), None);
+    assert_eq!(
+        service
+            .authenticate(&again)
+            .await
+            .unwrap()
+            .unwrap()
+            .computer_id,
+        COMPUTER
+    );
 }
 
 #[tokio::test]
-async fn a_claim_with_another_secret_is_refused_without_saying_it_was_claimed() {
+async fn a_claim_with_another_secret_is_refused() {
     let secret = GuestSecret::generate();
     let service = GuestService::new(FakeGuests::default());
     service.store.issue(1, &secret);
@@ -339,7 +345,12 @@ fn a_guest_secret_travels_in_the_enrollment_and_only_there() {
 }
 
 #[test]
-fn only_this_protocol_is_admitted() {
+fn only_this_protocol_and_the_credentials_generation_are_admitted() {
+    let identity = GuestIdentity {
+        credential: GuestCredentialId::generate(),
+        computer_id: COMPUTER,
+        generation: EnrollmentGeneration::new(1),
+    };
     let mut hello = teammate_guest_protocol::frame::Hello {
         protocol: PROTOCOL_VERSION,
         build: teammate_guest_protocol::frame::Build {
@@ -352,7 +363,10 @@ fn only_this_protocol_is_admitted() {
         runtime: None,
         home: teammate_guest_protocol::frame::HomeStatus::Active,
     };
-    assert_eq!(admit_hello(&hello), Ok(()));
+    assert_eq!(admit_hello(&hello, &identity), Ok(()));
+    hello.generation = 2;
+    assert_eq!(admit_hello(&hello, &identity), Err(GuestClose::Revoked));
+    hello.generation = 1;
     hello.protocol = PROTOCOL_VERSION + 1;
-    assert_eq!(admit_hello(&hello), Err(GuestClose::Protocol));
+    assert_eq!(admit_hello(&hello, &identity), Err(GuestClose::Protocol));
 }
