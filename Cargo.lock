@@ -11177,6 +11177,7 @@ dependencies = [
  "proptest",
  "rand 0.9.4",
  "rootcause",
+ "ruzstd",
  "semver",
  "serde",
  "serde_json",
