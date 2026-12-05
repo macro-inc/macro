@@ -526,3 +526,14 @@ Never delete a host's durable disk or its pool: it holds every computer.
   teammate back, so retry only after fixing the cause.
 - **Shared egress addresses.** Dev and production harnesses leave through the
   same NAT; only the client certificate tells them apart (1.1).
+- **Guest protocol bumps.** A harness closes a guest daemon whose hello names
+  another `PROTOCOL_VERSION` (`teammate_guest_protocol`), and an image's
+  daemon speaks only its own. A release that bumps it (e.g. #14165, 1 to 2)
+  goes harness first, then an image rollout built from the same or a later
+  commit, back to back: between the two every agent computer's socket is
+  refused, so agents get no delivery, runtime update or restart (they keep
+  running what they have) until their image upgrade lands. After three missed
+  daemons (about 9 minutes) each computer pages `computer needs an operator`
+  and has its daemon restarted, which cannot help: keep the gap short. Roll
+  the image as an upgrade, not a recreate, so `/home` and the daemon's
+  credential stay.
