@@ -234,7 +234,7 @@ sources changed).
 - The web editor has Playwright tests against a fixture page:
   `apps/web/src/features/block-pptx/browser-test`.
 
-Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
+Current state (55 decks, 517 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).
