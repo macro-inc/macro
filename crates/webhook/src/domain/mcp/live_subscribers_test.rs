@@ -58,3 +58,18 @@ fn a_set_too_large_to_load_is_unknown() {
     *subscribers.state.write().expect("lock") = State::TooMany;
     assert_eq!(subscribers.narrow(&audience()), None);
 }
+
+#[test]
+fn only_a_fresh_empty_set_is_known_empty() {
+    let at = Instant::now();
+    assert!(loaded(&[], at).is_known_empty_at(at));
+    assert!(!loaded(&[ME], at).is_known_empty_at(at));
+    assert!(
+        !loaded(&[], at)
+            .is_known_empty_at(at + LIVE_SUBSCRIBERS_MAX_AGE + Duration::from_millis(1))
+    );
+    assert!(!McpLiveSubscribers::default().is_known_empty());
+    let too_many = McpLiveSubscribers::default();
+    *too_many.state.write().expect("lock") = State::TooMany;
+    assert!(!too_many.is_known_empty());
+}

@@ -11,8 +11,7 @@ use webhook::domain::mcp::filter::{
     MAX_VALUE_LEN, MAX_VALUES, McpEventFilter, McpFieldCondition, McpFilterClause, McpFilterField,
     McpFilterValue,
 };
-use webhook::domain::mcp::models::SUBSCRIBER_PLACEHOLDER;
-use webhook::domain::models::WEBHOOK_EVENT_NAMES;
+use webhook::domain::mcp::models::{MCP_EVENT_NAMES, SUBSCRIBER_PLACEHOLDER};
 
 /// The type that takes a request in words.
 pub(crate) const QUERY_EVENT: &str = "macro.events";
@@ -165,11 +164,7 @@ pub(crate) fn selection(name: &str, arguments: &Value) -> Result<Selection, Even
             filter,
         });
     }
-    let Some(name) = WEBHOOK_EVENT_NAMES
-        .iter()
-        .copied()
-        .find(|known| *known == name)
-    else {
+    let Some(name) = MCP_EVENT_NAMES.iter().copied().find(|known| *known == name) else {
         return Err(EventsError::UnknownEvent);
     };
     let Some(arguments) = arguments.as_object() else {
@@ -243,7 +238,7 @@ pub(crate) fn selection(name: &str, arguments: &Value) -> Result<Selection, Even
 pub(crate) static EVENT_TYPES: LazyLock<Vec<Value>> = LazyLock::new(|| {
     let mut types = vec![query_event_type()];
     types.extend(
-        WEBHOOK_EVENT_NAMES
+        MCP_EVENT_NAMES
             .iter()
             .map(|name| named_event_type(name, &DELIVERY, payload_schema())),
     );
@@ -255,7 +250,7 @@ pub(crate) static EVENT_TYPES: LazyLock<Vec<Value>> = LazyLock::new(|| {
 /// error to read, which ChatGPT takes as a failed subscribe; ChatGPT maps
 /// the user's words to a type and its arguments itself.
 pub(crate) static CHATGPT_EVENT_TYPES: LazyLock<Vec<Value>> = LazyLock::new(|| {
-    WEBHOOK_EVENT_NAMES
+    MCP_EVENT_NAMES
         .iter()
         .map(|name| named_event_type(name, &CHATGPT_DELIVERY, chatgpt_payload_schema()))
         .collect()

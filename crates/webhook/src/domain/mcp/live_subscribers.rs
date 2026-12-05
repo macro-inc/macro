@@ -55,6 +55,21 @@ impl McpLiveSubscribers {
         self.narrow_at(audience, Instant::now())
     }
 
+    /// Whether the set is known to hold no one. Unknown (not loaded, too
+    /// large, or too old) is not empty.
+    pub fn is_known_empty(&self) -> bool {
+        self.is_known_empty_at(Instant::now())
+    }
+
+    fn is_known_empty_at(&self, now: Instant) -> bool {
+        match &*self.state.read().unwrap_or_else(PoisonError::into_inner) {
+            State::Loaded { users, at } => {
+                users.is_empty() && now.saturating_duration_since(*at) <= LIVE_SUBSCRIBERS_MAX_AGE
+            }
+            State::NotLoaded | State::TooMany => false,
+        }
+    }
+
     fn narrow_at(&self, audience: &[String], now: Instant) -> Option<Vec<String>> {
         let users = match &*self.state.read().unwrap_or_else(PoisonError::into_inner) {
             State::Loaded { users, at }

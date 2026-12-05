@@ -19,9 +19,8 @@ use super::ports::{
     McpVerificationLimiter,
 };
 use crate::domain::delivery::{MAX_HTTP_ATTEMPTS, retry_delay};
-use crate::domain::models::{
-    NormalizedWebhookEvent, WEBHOOK_EVENT_NAMES, WebhookWorkerDisposition,
-};
+use crate::domain::mcp::models::MCP_EVENT_NAMES;
+use crate::domain::models::{NormalizedWebhookEvent, WebhookWorkerDisposition};
 use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -69,7 +68,7 @@ fn check_arguments(arguments: &serde_json::Value) -> Result<(), McpSubscriptionE
 /// An event type as a span may record it: a name Macro emits, or
 /// `"unrecognized"` for whatever else a caller sent.
 fn recorded_event_type(event_type: &str) -> &str {
-    WEBHOOK_EVENT_NAMES
+    MCP_EVENT_NAMES
         .iter()
         .chain(std::iter::once(&"macro.events"))
         .find(|name| **name == event_type)
@@ -391,6 +390,10 @@ where
     R: McpSubscriptionRepo,
     Q: McpEventEnqueuer,
 {
+    fn may_want(&self, event_name: &str) -> bool {
+        MCP_EVENT_NAMES.contains(&event_name) && !self.subscribers.is_known_empty()
+    }
+
     #[tracing::instrument(
         name = "mcp_events.fan_out",
         skip_all,

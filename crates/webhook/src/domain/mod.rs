@@ -11,6 +11,9 @@ pub mod events;
 #[cfg(feature = "ingestion")]
 /// Webhook event ingestion service.
 pub mod ingestion;
+#[cfg(feature = "ingestion")]
+/// The "does any webhook name this event" probe, cached per process.
+pub mod interest;
 #[cfg(feature = "ports")]
 /// MCP Events webhook subscriptions.
 pub mod mcp;
@@ -24,6 +27,3 @@ pub mod ports;
 #[cfg(feature = "ports")]
 /// Webhook service implementation.
 pub mod service;
-#[cfg(feature = "stream")]
-/// Live webhook event streaming service.
-pub mod stream;

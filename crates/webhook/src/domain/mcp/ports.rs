@@ -287,6 +287,11 @@ pub trait McpEventFanout: Clone + Send + Sync + 'static {
         event: &NormalizedWebhookEvent,
         audience: &[String],
     ) -> impl Future<Output = Result<usize, McpSubscriptionError>> + Send;
+
+    /// Whether an `event_name` event could reach a subscription, without a
+    /// query. Ingestion skips an event no webhook names only when this says
+    /// no.
+    fn may_want(&self, event_name: &str) -> bool;
 }
 
 /// Ingestion without MCP subscriptions.
@@ -300,6 +305,9 @@ impl McpEventFanout for NoMcpFanout {
         _audience: &[String],
     ) -> Result<usize, McpSubscriptionError> {
         Ok(0)
+    }
+    fn may_want(&self, _event_name: &str) -> bool {
+        false
     }
 }
 

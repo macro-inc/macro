@@ -1,9 +1,9 @@
 use super::event_description;
-use crate::domain::models::WEBHOOK_EVENT_NAMES;
+use crate::domain::mcp::models::MCP_EVENT_NAMES;
 
 #[test]
 fn every_event_macro_emits_is_described() {
-    let undescribed: Vec<_> = WEBHOOK_EVENT_NAMES
+    let undescribed: Vec<_> = MCP_EVENT_NAMES
         .iter()
         .filter(|name| event_description(name).is_none())
         .collect();

@@ -52,6 +52,9 @@ pub struct Enrollment {
 /// reaches them. Never persisted: each enrollment carries the current ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deployment {
+    /// Which deployment this is: the computer's own spans carry it as
+    /// `deployment.environment`, as the harness's do.
+    pub environment: DeploymentEnvironment,
     /// agent_harness_service: macrod's runtime gateway and API.
     pub agent_harness_url: url::Url,
     /// document_storage_service: pairing claim and capability reports.
@@ -83,7 +86,7 @@ pub trait DeploymentSource: Send + Sync + 'static {
     fn deployment(&self) -> Result<Deployment, DeploymentUnavailable>;
 }
 
-pub use computer_types::{ComputerRole, EnrollmentGeneration};
+pub use computer_types::{ComputerRole, DeploymentEnvironment, EnrollmentGeneration};
 
 /// Issuing an enrollment failed; never carries the pairing secret.
 #[derive(Debug, thiserror::Error)]

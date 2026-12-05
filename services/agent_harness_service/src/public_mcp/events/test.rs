@@ -25,13 +25,14 @@ use tokio_util::sync::CancellationToken;
 use webhook::domain::mcp::filter::{
     McpEventFilter, McpFieldCondition, McpFilterClause, McpFilterField, McpFilterValue,
 };
+use webhook::domain::mcp::models::MCP_EVENT_NAMES;
 use webhook::domain::mcp::models::{
     MAX_FILTER_BYTES, McpDeliveryProfile, McpEndpointFailure, McpSecretCiphertext,
     McpSubscribeRequest, McpSubscribeResult, McpSubscriptionErrorBody, McpSubscriptionId,
     McpTtlRequest, McpUnsubscribeRequest,
 };
 use webhook::domain::mcp::ports::McpEventsAccess;
-use webhook::domain::models::{WEBHOOK_EVENT_NAMES, WebhookFilter};
+use webhook::domain::models::WebhookFilter;
 use webhook_signature::standard::SigningSecret;
 
 const ME: &str = "macro|me@example.com";
@@ -492,7 +493,7 @@ async fn list_offers_the_query_type_and_every_webhook_event() {
         .unwrap();
     assert_eq!(listed["resultType"], "complete");
     let types = listed["events"].as_array().unwrap();
-    assert_eq!(types.len(), WEBHOOK_EVENT_NAMES.len() + 1);
+    assert_eq!(types.len(), MCP_EVENT_NAMES.len() + 1);
     assert_eq!(types[0]["name"], QUERY_EVENT);
     assert_eq!(types[0]["inputSchema"]["required"], json!(["query"]));
     // The filter argument is described by the filter's own schema, whose
@@ -1105,7 +1106,7 @@ fn the_service_is_reached_under_its_gateway_path() {
     );
     assert_eq!(
         dss.url(super::dss::STREAM_PATH).unwrap().as_str(),
-        "https://gateway.example/dss/webhook/events/stream"
+        "https://gateway.example/dss/events/stream"
     );
     let local = super::dss::DssEvents::new(
         url::Url::parse("http://localhost:8080").unwrap(),
@@ -1114,7 +1115,7 @@ fn the_service_is_reached_under_its_gateway_path() {
     .unwrap();
     assert_eq!(
         local.url(super::dss::STREAM_PATH).unwrap().as_str(),
-        "http://localhost:8080/webhook/events/stream"
+        "http://localhost:8080/events/stream"
     );
 }
 
@@ -1386,7 +1387,8 @@ async fn a_stream_delivers_only_what_its_filter_matches() {
         opens[0].0,
         WebhookFilter {
             events: vec!["message.mentioned".to_owned()],
-            ids: None
+            ids: None,
+            entity_types: None,
         }
     );
     // Opened from the stream's start.
@@ -1913,7 +1915,7 @@ async fn chatgpt_lists_every_named_type_for_webhooks_only() {
     assert_eq!(listed["_meta"], json!({ PROFILE_META: "chatgpt" }));
     let types = listed["events"].as_array().unwrap();
     assert_eq!(types, &*CHATGPT_EVENT_TYPES);
-    assert_eq!(types.len(), WEBHOOK_EVENT_NAMES.len());
+    assert_eq!(types.len(), MCP_EVENT_NAMES.len());
     for entry in types {
         assert_ne!(entry["name"], QUERY_EVENT);
         assert_eq!(entry["delivery"], json!(["webhook"]));

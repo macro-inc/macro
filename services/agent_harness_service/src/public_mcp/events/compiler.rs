@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
 use webhook::domain::mcp::catalog::event_description;
 use webhook::domain::mcp::filter::McpEventFilter;
-use webhook::domain::models::WEBHOOK_EVENT_NAMES;
+use webhook::domain::mcp::models::MCP_EVENT_NAMES;
 
 /// Why a request was not compiled.
 #[derive(Debug, thiserror::Error)]
@@ -54,7 +54,7 @@ pub(crate) enum CompileOutcome {
 
 static SYSTEM_PROMPT: LazyLock<String> = LazyLock::new(|| {
     let mut prompt = include_str!("compiler_prompt.md").to_owned();
-    for name in WEBHOOK_EVENT_NAMES {
+    for name in MCP_EVENT_NAMES {
         let _ = writeln!(
             prompt,
             "- `{name}`: {}",

@@ -1,24 +1,40 @@
 import { match, P } from 'ts-pattern';
 import type {
+  CatalogEntry,
   WebhookFilter,
   WebhookScope,
 } from '../../generated/storage/types.gen';
-import { MacroError } from '../utils';
 import type { MacroClient } from '../utils/client';
+import { MacroError, unwrap } from '../utils/unwrap';
 import { hydrateAgentMailEvent } from './hydrate/agentMail';
 import { hydrateAgentSessionEvent } from './hydrate/agentSession';
+import { hydrateBotEvent } from './hydrate/bot';
+import { hydrateCalendarEvent } from './hydrate/calendar';
 import { hydrateCallEvent } from './hydrate/call';
+import { hydrateCallRecordEvent } from './hydrate/callRecord';
 import { hydrateChannelEvent } from './hydrate/channel';
+import { hydrateChatEvent } from './hydrate/chat';
 import { hydrateCredentialChangedEvent } from './hydrate/credential';
+import { hydrateDatabaseEvent } from './hydrate/database';
 import { hydrateDocumentEvent } from './hydrate/document';
+import { hydrateEmailEvent } from './hydrate/email';
+import { hydrateFormEvent } from './hydrate/form';
+import { hydrateInitiativeEvent } from './hydrate/initiative';
 import { hydrateMessageEvent } from './hydrate/message';
+import { hydrateNotificationEvent } from './hydrate/notification';
+import { hydrateProjectEvent } from './hydrate/project';
+import { hydratePropertyEvent } from './hydrate/property';
 import { hydrateUserEvent } from './hydrate/user';
+import { EventStream, EventStreamRevokedError } from './subscribe';
 import type {
   DeliveryHeaders,
   EventHandler,
   EventMap,
   EventName,
+  EventPattern,
+  EventTrace,
   MacroEvent,
+  MatchedEventName,
 } from './types';
 import { verifySignature } from './verify';
 
@@ -43,12 +59,19 @@ export interface ListenOptions {
   /** Abort the stream. */
   signal?: AbortSignal;
   /**
+   * Called once if the listener stops on its own: the server refused the
+   * stream (bad filters, no access), or the credential was revoked and
+   * cannot refresh ({@link EventStreamRevokedError}). Without it the SDK
+   * logs the error with `console.error`.
+   */
+  onError?: (error: unknown) => void;
+  /**
    * Told once each time an open stream drops (the server closed it, as a
    * restart or deploy does, or the connection failed), before it reconnects
-   * on its own; failed reconnect attempts while it is down aren't told.
-   * Events published while it was down are not replayed, unless `resume`
-   * catches a short gap: resync them from history from `at` after `onOpen`,
-   * e.g. with a channel's `messagesAfter`.
+   * on its own; failed reconnect attempts while it is down aren't told. The
+   * reconnect replays the events after the last one seen, but only the last
+   * two minutes of them: resync from history from `at` after `onOpen`, e.g.
+   * with a channel's `messagesAfter`.
    */
   onDrop?: (at: Date) => void;
   /**
@@ -59,20 +82,25 @@ export interface ListenOptions {
    */
   onOpen?: (at: Date) => void;
   /**
-   * Ask the server to replay the events after the last one seen, on the
-   * first connection (`lastEventId`, e.g. stored by a process before it
-   * restarted) and on each reconnect. The server keeps only a short window
-   * of recent events, in one process, and doesn't say when a gap was longer:
-   * resync from history as well, and expect repeats (drop them by id).
+   * Replay the events after `lastEventId` (e.g. stored by a process before
+   * it restarted) on the first connection; reconnects always replay after
+   * the last event the stream saw. The server replays at most the last two
+   * minutes and doesn't say when a gap was longer: resync from history as
+   * well, and expect repeats across restarts (drop them by id). Webhooks are
+   * the durable path.
    */
   resume?: { readonly lastEventId?: string };
   /**
    * Told each event's id once its handlers are done, whether or not they
    * succeeded (an event that always fails must not be replayed forever), to
-   * resume from later.
+   * resume from later as `resume.lastEventId`. It is the SSE id: the broker
+   * event id.
    */
   onEventId?: (id: string) => void;
-  /** Told when a handler throws or rejects; the stream goes on. */
+  /**
+   * Told when a handler throws or rejects; the stream goes on. Without it
+   * the SDK logs the error with `console.error`.
+   */
   onHandlerError?: (error: unknown) => void;
 }
 
@@ -87,18 +115,75 @@ const safely =
     }
   };
 
+/** Options for {@link MacroEvents.subscribe}. */
+export interface SubscribeOptions<P extends EventPattern> {
+  /**
+   * Event names to receive: exact names, family wildcards such as
+   * `'document.*'`, or `'*'`. Wildcards need the `public-event-stream` beta;
+   * without it they match nothing.
+   */
+  events: readonly P[];
+  /** Only events about these items (any handles: channels, documents, ...). */
+  ids?: readonly { readonly id: string }[];
+  /** Only events whose entity type is one of these, such as `'document'`. */
+  entityTypes?: readonly string[];
+  /**
+   * Resume after this event id: a `stream.cursor` saved earlier. The server
+   * replays what it still holds after it, at most the last two minutes;
+   * webhooks are the durable path.
+   */
+  cursor?: string;
+  /**
+   * Personal or team workspace whose webhook lifecycle events are delivered.
+   * Defaults to `'user'`.
+   */
+  scope?: WebhookScope;
+  /** Abort the stream; the loop ends without an error. */
+  signal?: AbortSignal;
+}
+
+/** A hydrated event delivered by {@link MacroEvents.subscribe}. */
+export type SubscribedEvent<P extends EventPattern> =
+  EventMap[MatchedEventName<P>];
+
 /**
- * Attach the entity handles defined for each webhook event. Of the vault's
- * events only `passwords.credential.changed` is delivered: the one an agent's
- * runtime acts on, sent only to that agent.
+ * Hand on the trace the stream sent beside an event. A hydrator may carry
+ * one already (agent mail's metadata); the stream's wins.
+ */
+function withTrace<E extends EventMap[EventName]>(
+  hydrated: E,
+  trace: EventTrace,
+): E {
+  if (trace.traceparent === undefined) return hydrated;
+  return { ...hydrated, traceparent: trace.traceparent };
+}
+
+/**
+ * Attach the entity handles defined for each event. A family without a
+ * hydrator is delivered as its raw `metadata`.
  */
 function hydrate(
   client: MacroClient,
   event: MacroEvent,
 ): EventMap[EventName] | undefined {
-  return match(event)
+  // Of the vault's events only the credential-change hint is delivered: the
+  // one an agent's runtime acts on, sent only to that agent.
+  if (
+    event.event_type.startsWith('passwords.') &&
+    event.event_type !== 'passwords.credential.changed'
+  ) {
+    return undefined;
+  }
+
+  // A hydrator arm serving several names returns one object whose
+  // `event_type` is their union; `EventMap` re-narrows it per name.
+  const hydrated: object | undefined = match(event)
     .with({ event_type: P.string.startsWith('document.') }, (documentEvent) =>
       hydrateDocumentEvent(client, documentEvent),
+    )
+    .with(
+      { event_type: P.string.startsWith('call.record_') },
+      (callRecordEvent) => hydrateCallRecordEvent(client, callRecordEvent),
     )
     .with({ event_type: P.string.startsWith('call.') }, (callEvent) =>
       hydrateCallEvent(client, callEvent),
@@ -120,10 +205,54 @@ function hydrate(
       (agentSessionEvent) =>
         hydrateAgentSessionEvent(client, agentSessionEvent),
     )
+    .with({ event_type: P.string.startsWith('project.') }, (projectEvent) =>
+      hydrateProjectEvent(client, projectEvent),
+    )
+    .with({ event_type: P.string.startsWith('chat.') }, (chatEvent) =>
+      hydrateChatEvent(client, chatEvent),
+    )
+    .with({ event_type: P.string.startsWith('database.') }, (databaseEvent) =>
+      hydrateDatabaseEvent(client, databaseEvent),
+    )
+    .with({ event_type: P.string.startsWith('form.') }, (formEvent) =>
+      hydrateFormEvent(client, formEvent),
+    )
+    .with(
+      { event_type: P.string.startsWith('initiative.') },
+      (initiativeEvent) => hydrateInitiativeEvent(client, initiativeEvent),
+    )
+    .with(
+      {
+        event_type: P.union(
+          P.string.startsWith('entity_property.'),
+          P.string.startsWith('entity_properties.'),
+          P.string.startsWith('property.'),
+          P.string.startsWith('property_option.'),
+        ),
+      },
+      (propertyEvent) => hydratePropertyEvent(client, propertyEvent),
+    )
+    .with({ event_type: P.string.startsWith('email.') }, (emailEvent) =>
+      hydrateEmailEvent(client, emailEvent),
+    )
+    .with(
+      { event_type: P.string.startsWith('calendar_event.') },
+      (calendarEvent) => hydrateCalendarEvent(client, calendarEvent),
+    )
+    .with(
+      { event_type: P.string.startsWith('notification.') },
+      (notificationEvent) =>
+        hydrateNotificationEvent(client, notificationEvent),
+    )
+    .with({ event_type: P.string.startsWith('bot.') }, (botEvent) =>
+      hydrateBotEvent(client, botEvent),
+    )
     .with({ event_type: P.string.startsWith('mail.') }, (agentMailEvent) =>
       hydrateAgentMailEvent(client, agentMailEvent),
     )
-    .otherwise(() => undefined);
+    .otherwise((raw) => raw);
+  // A member a hydrator does not know yet (newer server) arrives raw.
+  return (hydrated ?? event) as EventMap[EventName];
 }
 
 /**
@@ -153,6 +282,67 @@ export class MacroEvents {
     set.add(handler as AnyHandler);
     this.handlers.set(event, set);
     return () => set.delete(handler as AnyHandler);
+  }
+
+  /**
+   * Read live events with `for await`, resuming after restarts from a saved
+   * `stream.cursor` (the last event id; replay covers at most two minutes).
+   * Beta: wildcards and preview families need the `public-event-stream` flag.
+   *
+   * The stream reconnects by itself (with backoff, replaying after its last
+   * event) and never yields one `event_id` twice. Events of one item arrive
+   * in order; there is no order across items. A gap longer than two minutes
+   * is not reported: resync through the list APIs, or use webhooks for
+   * durable delivery. It ends without an error when `signal` aborts, the
+   * loop breaks, or the server revokes the credential
+   * (`stream.closeReason === 'revoked'`).
+   *
+   * @example
+   * const stream = macro.events.subscribe({ events: ['document.*'], cursor: saved });
+   * for await (const event of stream) {
+   *   if (event.event_type === 'document.created') console.log(event.document.id);
+   *   await save(stream.cursor);
+   * }
+   *
+   * @beta
+   * @mcp-exclude Holds a live event stream open; MCP calls carry JSON only.
+   */
+  subscribe<P extends EventPattern>(
+    options: SubscribeOptions<P>,
+  ): EventStream<SubscribedEvent<P>> {
+    if (options.events.length === 0) {
+      throw new MacroError('subscribe() needs at least one event name');
+    }
+    const filter: WebhookFilter = { events: [...options.events] };
+    if (options.ids) filter.ids = options.ids.map((item) => item.id);
+    if (options.entityTypes) filter.entity_types = [...options.entityTypes];
+    return new EventStream(
+      this.client,
+      {
+        filters: [filter],
+        scope: options.scope ?? 'user',
+        cursor: options.cursor,
+        signal: options.signal,
+      },
+      (event, delivery) => {
+        const hydrated = hydrate(this.client, event);
+        if (!hydrated) return undefined;
+        return withTrace(hydrated, delivery) as SubscribedEvent<P>;
+      },
+    );
+  }
+
+  /**
+   * The events this credential can receive, with their entity types, who
+   * receives them and their rollout stage. Beta: needs the
+   * `public-event-stream` flag (404 without it).
+   *
+   * @beta
+   * @readonly
+   */
+  async catalog(): Promise<CatalogEntry[]> {
+    const catalog = unwrap(await this.client.storage.eventCatalog());
+    return catalog.events;
   }
 
   /**
@@ -186,15 +376,24 @@ export class MacroEvents {
   /**
    * Open a live Server-Sent Events stream of matching broker events. This is
    * the default way to receive events — no public URL or signing secret
-   * required. It reconnects on its own when the server ends it or the
-   * connection fails. Delivery is best-effort: events published before the
-   * connection, while it was down, or dropped for a slow subscriber are
-   * missed, unless `resume` replays them from the server's short, per-process
-   * window. Resync from history after `onOpen` reports a reopen.
+   * required. It runs on the same stream as {@link subscribe}: it reconnects
+   * by itself and replays the events after the last one seen, so a
+   * reconnect within two minutes misses nothing. Beyond that delivery is
+   * best effort: resync from history after `onOpen` reports a reopen, or use
+   * webhooks for durable delivery.
    *
    * A handler that throws doesn't end the stream: the error goes to
    * `onHandlerError`. The callbacks in `opts` must not throw; one that does
    * is ignored.
+   *
+   * The server re-checks the credential every minute and closes the stream
+   * when it no longer validates. With a token function (`token: () => ...`)
+   * the listener reconnects with a freshly resolved token. It stops and
+   * reports {@link EventStreamRevokedError} to `onError` with a fixed token,
+   * when its bot was deleted, or after 3 revoked closes in a row that each
+   * came within 2 minutes of connecting with no event between them (the
+   * refreshed tokens are not accepted either). Ordinary expiries of a working
+   * token, on a quiet stream too, never count.
    *
    * Filters default to the event names currently registered with {@link on}.
    * The stream uses those filters for its lifetime; later `.on` / unsubscribe
@@ -213,93 +412,60 @@ export class MacroEvents {
       );
     }
 
-    const controller = new AbortController();
-    if (opts.signal) {
-      if (opts.signal.aborted) {
-        controller.abort();
-      } else {
-        opts.signal.addEventListener('abort', () => controller.abort(), {
-          once: true,
-        });
-      }
-    }
-
-    let lastId: string | undefined;
-    // Told once per drop, not once per failed reconnect attempt.
-    let open = false;
     const onOpen = safely(opts.onOpen);
     const onDrop = safely(opts.onDrop);
     const onEventId = safely(opts.onEventId);
-    const onHandlerError = safely(opts.onHandlerError);
-    // The generated client sends back the last id it saw on a reconnect; the
-    // server replays from it only when asked to resume.
-    const resuming = (request: Request): Request => {
-      if (opts.resume === undefined) return request;
-      const url = new URL(request.url);
-      url.searchParams.set('resume', 'true');
-      const headers = new Headers(request.headers);
-      const from = opts.resume.lastEventId;
-      if (!headers.has('Last-Event-ID') && from !== undefined)
-        headers.set('Last-Event-ID', from);
-      // Everything else (credentials, signal, ...) is kept from the original.
-      return new Request(url, new Request(request, { headers }));
-    };
-    const { stream } = await this.client.storage.streamEvents({
-      query: {
+    const onHandlerError = safely(
+      opts.onHandlerError ??
+        ((error: unknown) => {
+          console.error('macro sdk: event handler failed', error);
+        }),
+    );
+    const report = safely(
+      opts.onError ??
+        ((error: unknown) => {
+          console.error('macro sdk: event listener stopped', error);
+        }),
+    );
+    const stream = new EventStream(
+      this.client,
+      {
+        filters,
         scope: opts.scope ?? 'user',
-        filters: JSON.stringify(filters),
+        // With `resume`, the first connect replays after the caller's id;
+        // every reconnect replays after the last id the stream saw.
+        cursor: opts.resume?.lastEventId,
+        signal: opts.signal,
+        // A token function is resolved again on every reconnect, so a
+        // revoked (expired) stream resumes with the refreshed token.
+        reconnectOnRevoked: typeof this.client.authConfig.token === 'function',
+        onOpen: () => onOpen(new Date()),
+        onDrop: () => onDrop(new Date()),
       },
-      signal: controller.signal,
-      // The generated client reconnects by itself; each successful response
-      // is the stream open.
-      fetch: Object.assign(
-        async (...request: Parameters<typeof fetch>) => {
-          const response = await globalThis.fetch(
-            resuming(new Request(...request)),
-          );
-          if (response.ok) {
-            open = true;
-            onOpen(new Date());
-          }
-          return response;
-        },
-        { preconnect: globalThis.fetch.preconnect },
-      ),
-      onSseEvent: (event) => {
-        lastId = event.id;
-      },
-      onSseError: () => {
-        if (controller.signal.aborted || !open) return;
-        open = false;
-        onDrop(new Date());
-      },
-    });
-
-    const consume = (async () => {
+      (event, delivery) => ({ event, delivery }),
+    );
+    const _consumed = (async () => {
       try {
-        for await (const data of stream) {
-          // The client reads an event's id just before yielding it.
-          const id = lastId;
+        for await (const { event, delivery } of stream) {
           try {
-            await this.dispatchEvent(data);
+            await this.dispatch(event, delivery);
           } catch (error) {
             onHandlerError(error);
           }
-          if (id !== undefined) onEventId(id);
+          if (delivery.id !== undefined) onEventId(delivery.id);
         }
-      } catch {
-        if (controller.signal.aborted) return;
-        throw new MacroError('event stream failed');
+        if (stream.closeReason === 'revoked') {
+          report(new EventStreamRevokedError(stream.revokeReason));
+        }
+      } catch (error) {
+        // Never an unhandled rejection: listen() has already returned, and
+        // the caller has `stop`.
+        report(error);
       }
     })();
-    consume.catch(() => {
-      // Connection errors are retried by the generated SSE client. A terminal
-      // failure after listen() has returned must not become an unhandled
-      // rejection; the caller already has `stop`.
-    });
 
     return () => {
-      controller.abort();
+      stream.close();
     };
   }
 
@@ -371,17 +537,19 @@ export class MacroEvents {
     ) {
       return;
     }
-    const typed = event as MacroEvent;
+    await this.dispatch(event as MacroEvent);
+  }
+
+  private async dispatch(
+    typed: MacroEvent,
+    trace: EventTrace = {},
+  ): Promise<void> {
     const handlers = this.handlers.get(typed.event_type);
     if (!handlers || handlers.size === 0) return;
 
     const hydrated = hydrate(this.client, typed);
     if (!hydrated) return;
-    // The stream sends the publisher's trace beside the envelope.
-    const payload =
-      'traceparent' in event && typeof event.traceparent === 'string'
-        ? { ...hydrated, traceparent: event.traceparent }
-        : hydrated;
+    const payload = withTrace(hydrated, trace);
     await Promise.all([...handlers].map((handler) => handler(payload)));
   }
 }

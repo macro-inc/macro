@@ -2,9 +2,11 @@
 //! (`docs/design/teammates-control-plane.md`, "The teammate guest daemon").
 //! It runs as root, claims this computer's credential with its enrollment's
 //! one-time secret, and holds one socket to the harness, on which it serves
-//! `runtime.update` and `runtime.status`. Dark: the harness sends commands
-//! to no computer yet.
+//! `agent.deliver`, `agent.remove`, `runtime.install`, `runtime.update` and
+//! `runtime.status`. It is the harness's only way onto an agent computer
+//! besides the fleet's root exec: agent computers run no macrod.
 
+mod agent;
 mod claim;
 mod commands;
 mod enrollment;
@@ -15,6 +17,7 @@ mod state;
 mod telemetry;
 #[cfg(test)]
 mod test;
+mod transaction;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,12 +26,14 @@ use std::time::Duration;
 use clap::{Args, Subcommand};
 use tokio_util::sync::CancellationToken;
 
+use agent::{AgentConfig, AgentEnvironment, SystemctlUnit};
 use commands::Commands;
 use enrollment::{EnrollmentSource, GuestEnrollment};
 use hello::Machine;
-use runtime::{RuntimeTransaction, UpdaterScript};
+use runtime::RuntimeTransaction;
 use socket::{SessionEnd, Target};
 use state::{StateDirectory, Stored, StoredDeployment};
+use transaction::TransactionConfig;
 
 /// The daemon's commands.
 #[derive(Subcommand)]
@@ -36,6 +41,9 @@ pub enum GuestCommand {
     /// Hold this computer's socket to the harness (root, on an agent
     /// teammate's computer).
     Serve(ServeArgs),
+    /// Reconcile what an interrupted runtime transaction left, before the
+    /// daemon (and at boot, the agent) starts: its unit's `ExecStartPre`.
+    RecoverRuntime(RecoverArgs),
 }
 
 /// `guest serve`.
@@ -47,17 +55,29 @@ pub struct ServeArgs {
     /// The daemon's state: its credential and the generation it was claimed for.
     #[arg(long, default_value = state::DEFAULT_DIRECTORY)]
     state: PathBuf,
-    /// The image's runtime updater, `macro-agent-runtime-update`.
-    #[arg(long, default_value = runtime::DEFAULT_UPDATER)]
-    runtime_updater: PathBuf,
-    /// The updater's bundles directory, which holds its selection.
-    #[arg(long, default_value = runtime::DEFAULT_BUNDLES)]
-    runtime_bundles: PathBuf,
+    /// The runtime transaction's paths and sandbox, as the image writes them.
+    #[arg(long)]
+    runtime_transaction: PathBuf,
+    /// The agent's environment files and service, as the image writes them.
+    #[arg(long)]
+    agent_environment: PathBuf,
+}
+
+/// `guest recover-runtime`.
+#[derive(Args)]
+pub struct RecoverArgs {
+    /// The daemon's state, whose deployment names the telemetry intake.
+    #[arg(long, default_value = state::DEFAULT_DIRECTORY)]
+    state: PathBuf,
+    /// The runtime transaction's paths and sandbox, as the image writes them.
+    #[arg(long)]
+    runtime_transaction: PathBuf,
 }
 
 pub async fn run(command: GuestCommand) -> Result<(), rootcause::Report> {
     match command {
         GuestCommand::Serve(args) => serve(args).await,
+        GuestCommand::RecoverRuntime(args) => recover_runtime(args).await,
     }
 }
 
@@ -65,18 +85,40 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
     // reqwest and the socket's `wss` share one rustls provider, chosen once.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
+    let agent = AgentConfig::load(&args.agent_environment)?;
+    let unit = Box::new(SystemctlUnit(agent.agent_unit.clone()));
+    let transaction = TransactionConfig::load(&args.runtime_transaction)?;
+    let bundle_origin = transaction.paths.bundle_origin.clone();
     let daemon = Daemon::new(
         args.from,
         StateDirectory::new(args.state),
+        bundle_origin,
         Machine::default(),
-        UpdaterScript::new(args.runtime_updater, args.runtime_bundles),
+        transaction.transaction()?,
+        AgentEnvironment::new(agent, unit),
         Timing::DEFAULT,
     )?;
     // Spans need the deployment's telemetry intake, which a computer learns
     // only from its enrollment or the state an earlier claim stored.
     let deployment = daemon.first_deployment().await;
-    let _telemetry = telemetry::install(&deployment);
+    let _telemetry = telemetry::install(Some(&deployment));
     daemon.run(CancellationToken::new()).await;
+    Ok(())
+}
+
+async fn recover_runtime(args: RecoverArgs) -> Result<(), rootcause::Report> {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+    let transaction = TransactionConfig::load(&args.runtime_transaction)?.transaction()?;
+    // Before a first claim there is no intake: stderr only.
+    let deployment = StateDirectory::new(args.state)
+        .load()
+        .inspect_err(|report| eprintln!("teammate guest: {report}"))
+        .ok()
+        .flatten()
+        .map(|stored| stored.deployment);
+    let _telemetry = telemetry::install(deployment.as_ref());
+    transaction.recover().await;
     Ok(())
 }
 
@@ -182,6 +224,8 @@ enum RoundEnd {
 pub(crate) struct Daemon<Transaction> {
     source: EnrollmentSource,
     state: StateDirectory,
+    /// Where a claim records the enrollment's runtime bucket origin.
+    bundle_origin: PathBuf,
     machine: Machine,
     commands: Arc<Commands<Transaction>>,
     timing: Timing,
@@ -193,14 +237,17 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
     pub fn new(
         source: EnrollmentSource,
         state: StateDirectory,
+        bundle_origin: PathBuf,
         machine: Machine,
         transaction: Transaction,
+        agent: AgentEnvironment,
         timing: Timing,
     ) -> Result<Self, rootcause::Report> {
         Ok(Self {
             source,
-            commands: Arc::new(Commands::new(transaction, state.clone())),
+            commands: Arc::new(Commands::new(transaction, agent, state.clone())),
             state,
+            bundle_origin,
             machine,
             timing,
             harness: reqwest::Client::builder()
@@ -286,6 +333,7 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
             Step::Reuse(stored) => stored,
             Step::Claim(enrollment) => match claim::claim(&self.harness, &enrollment).await {
                 Ok(credential) => {
+                    enrollment.record_bundle_origin(&self.bundle_origin)?;
                     let stored = Stored {
                         generation: enrollment.generation,
                         credential,
