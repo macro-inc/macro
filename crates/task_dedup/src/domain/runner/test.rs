@@ -236,6 +236,38 @@ async fn shutdown_drops_new_jobs_and_records_every_waiting_one() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn light_owners_past_the_global_cap_stop_at_the_hard_cap() {
+    let (job, _done) = sleeping_job(Duration::from_secs(1));
+    let config = TaskDedupRunnerConfig {
+        max_pending_jobs: 2,
+        max_pending_per_owner: 2,
+        owner_reserve: 2,
+        ..TaskDedupRunnerConfig::default()
+    };
+    let (runner, _cancel) = runner_with(config.clone(), job);
+
+    let outcomes = [
+        runner.enqueue(task("a1", "a")),
+        runner.enqueue(task("a2", "a")),
+        runner.enqueue(task("b1", "b")),
+        runner.enqueue(task("c1", "c")),
+        runner.enqueue(task("d1", "d")),
+    ];
+
+    assert_eq!(
+        outcomes,
+        [
+            JobOutcome::Queued,
+            JobOutcome::Queued,
+            JobOutcome::Queued,
+            JobOutcome::Queued,
+            JobOutcome::DroppedQueueFull,
+        ]
+    );
+    assert_eq!(runner.pending(), config.hard_pending_cap());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_full_queue_still_admits_a_light_owners_create() {
     let (job, mut done) = sleeping_job(Duration::from_secs(1));
     let config = TaskDedupRunnerConfig::default();

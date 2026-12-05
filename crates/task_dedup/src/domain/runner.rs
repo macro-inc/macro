@@ -34,9 +34,8 @@ pub struct TaskDedupRunnerConfig {
     pub max_concurrent_jobs: usize,
     /// Jobs waiting to run, across all owners. Owners with fewer than
     /// `owner_reserve` jobs waiting are admitted past it, so a few bursting
-    /// owners filling the queue can't drop a person's single create; the queue
-    /// therefore holds at most `max_pending_jobs + owner_reserve` per owner
-    /// with jobs waiting.
+    /// owners filling the queue can't drop a person's single create, up to
+    /// the hard bound of [`hard_pending_cap`](Self::hard_pending_cap).
     pub max_pending_jobs: usize,
     /// Jobs an owner may always have waiting, even with the queue full.
     pub owner_reserve: usize,
@@ -47,6 +46,15 @@ pub struct TaskDedupRunnerConfig {
     pub max_pending_per_owner: usize,
     /// Time one job may take, from fetching the task body to the last write.
     pub job_timeout: Duration,
+}
+
+impl TaskDedupRunnerConfig {
+    /// The most jobs the queue ever holds: `max_pending_jobs` plus one
+    /// owner's worth of room for light owners admitted past it.
+    pub fn hard_pending_cap(&self) -> usize {
+        self.max_pending_jobs
+            .saturating_add(self.max_pending_per_owner)
+    }
 }
 
 impl Default for TaskDedupRunnerConfig {
@@ -321,11 +329,13 @@ impl RunnerInner {
 
     /// Queues `task`, returning [`JobOutcome::Queued`] or why it wasn't.
     fn push(&self, task: NewTask, span: Span) -> JobOutcome {
-        if self.cancel.is_cancelled() {
-            return JobOutcome::DroppedShutdown;
-        }
         let depth = {
             let mut queue = self.queue();
+            // Checked under the lock: each worker's shutdown drain takes it
+            // after cancel is set, so no job is queued after the last drain.
+            if self.cancel.is_cancelled() {
+                return JobOutcome::DroppedShutdown;
+            }
             if queue.in_flight.contains(&task.document_id) {
                 return JobOutcome::AlreadyQueued;
             }
@@ -333,9 +343,9 @@ impl RunnerInner {
             if owner_pending >= self.config.max_pending_per_owner {
                 return JobOutcome::DroppedBacklog;
             }
-            if queue.pending >= self.config.max_pending_jobs
-                && owner_pending >= self.config.owner_reserve
-            {
+            let reserve_room = owner_pending < self.config.owner_reserve
+                && queue.pending < self.config.hard_pending_cap();
+            if queue.pending >= self.config.max_pending_jobs && !reserve_room {
                 return JobOutcome::DroppedQueueFull;
             }
             if owner_pending == 0 {

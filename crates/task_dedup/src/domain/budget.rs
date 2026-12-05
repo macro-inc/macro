@@ -43,10 +43,22 @@ impl Bucket {
     }
 }
 
+/// One owner's buckets.
+#[derive(Debug, Clone, Copy)]
+struct OwnerBuckets {
+    /// Calls granted: `per_owner` a minute.
+    calls: Bucket,
+    /// Calls asked for, granted or not: refills `light_allowance` a minute and
+    /// is charged every call wanted, down to `-per_owner`. An owner is light
+    /// while this is positive, so an owner that keeps asking stays heavy even
+    /// while the shared bucket is denying it.
+    demand: Bucket,
+}
+
 struct BudgetState {
     shared: Bucket,
     reserve: Bucket,
-    owners: HashMap<String, Bucket>,
+    owners: HashMap<String, OwnerBuckets>,
 }
 
 /// Judge-call budget, each bucket refilling over a minute and allowed to
@@ -54,10 +66,12 @@ struct BudgetState {
 ///
 /// - each owner gets `per_owner` calls a minute;
 /// - all owners together get `global` calls a minute, a hard bound. Of those,
-///   `light_reserve` are held back for light owners: an owner's first
-///   `light_allowance` calls in the window may draw on the reserve once the
-///   shared part is spent, so a few heavy owners emptying the shared part
-///   can't starve someone creating their first task.
+///   `light_reserve` are held back for light owners: owners that have asked
+///   for fewer than `light_allowance` calls in the last minute may draw on the
+///   reserve, for up to that many calls, once the shared part is spent. A few
+///   heavy owners emptying the shared part therefore can't starve someone
+///   creating their first task, and can't drain the reserve either: demand,
+///   not grants, decides who is light.
 pub(crate) struct JudgeBudget {
     per_owner: f64,
     shared: f64,
@@ -91,45 +105,50 @@ impl JudgeBudget {
 
     /// Takes up to `wanted` judge calls for `owner` and returns how many were
     /// granted: limited by the owner's bucket, then drawn from the shared
-    /// bucket, then (for calls within the owner's light allowance) from the
-    /// reserve.
+    /// bucket, then (for a light owner, within its remaining light allowance)
+    /// from the reserve.
     pub(crate) fn acquire(&self, owner: &str, wanted: usize) -> usize {
         if wanted == 0 {
             return 0;
         }
         let now = Instant::now();
+        let (per_owner, light_allowance) = (self.per_owner, self.light_allowance);
         let mut state = self
             .state
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         if !state.owners.contains_key(owner) && state.owners.len() >= MAX_TRACKED_OWNERS {
-            let per_owner = self.per_owner;
-            state.owners.retain(|_, bucket| {
-                bucket.refill(per_owner, now);
-                bucket.tokens < per_owner
+            state.owners.retain(|_, buckets| {
+                buckets.calls.refill(per_owner, now);
+                buckets.demand.refill(light_allowance, now);
+                buckets.calls.tokens < per_owner || buckets.demand.tokens < light_allowance
             });
         }
         state.shared.refill(self.shared, now);
         state.reserve.refill(self.reserve, now);
         let shared_available = state.shared.available();
         let reserve_available = state.reserve.available();
-        let owner_bucket = state
+        let buckets = state
             .owners
             .entry(owner.to_string())
-            .or_insert_with(|| Bucket::full(self.per_owner, now));
-        owner_bucket.refill(self.per_owner, now);
+            .or_insert_with(|| OwnerBuckets {
+                calls: Bucket::full(per_owner, now),
+                demand: Bucket::full(light_allowance, now),
+            });
+        buckets.calls.refill(per_owner, now);
+        buckets.demand.refill(light_allowance, now);
 
-        let wanted = wanted.min(owner_bucket.available());
-        // Calls this owner may still make within its light allowance.
-        let light_room = (owner_bucket.tokens - (self.per_owner - self.light_allowance))
-            .max(0.0)
-            .floor() as usize;
+        // Calls this owner may still take from the reserve.
+        let light_room = buckets.demand.available();
+        buckets.demand.tokens = (buckets.demand.tokens - wanted as f64).max(-per_owner);
+
+        let wanted = wanted.min(buckets.calls.available());
         let from_shared = wanted.min(shared_available);
         let from_reserve = (wanted - from_shared)
             .min(reserve_available)
             .min(light_room.saturating_sub(from_shared));
         let granted = from_shared + from_reserve;
-        owner_bucket.tokens -= granted as f64;
+        buckets.calls.tokens -= granted as f64;
         state.shared.tokens -= from_shared as f64;
         state.reserve.tokens -= from_reserve as f64;
         granted

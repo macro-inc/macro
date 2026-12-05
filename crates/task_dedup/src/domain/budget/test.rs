@@ -45,3 +45,25 @@ async fn heavy_owners_cannot_take_a_light_owners_reserve() {
         .sum::<usize>();
     assert_eq!(light, 30);
 }
+
+#[tokio::test(start_paused = true)]
+async fn owners_denied_by_the_shared_budget_stay_heavy() {
+    let budget = JudgeBudget::new(60, 300, 40, 10);
+    // Six owners keep asking for a create's worth every two seconds for three
+    // minutes: 300 calls a minute each, far past the shared 260. The shared
+    // bucket denies most of it, so their own buckets stay nearly full.
+    let heavy = ["a", "b", "c", "d", "e", "g"];
+    for _ in 0..90 {
+        for owner in heavy {
+            budget.acquire(owner, 10);
+        }
+        tokio::time::advance(Duration::from_secs(2)).await;
+    }
+    // Still asking, they never get the reserve...
+    for owner in heavy {
+        budget.acquire(owner, 10);
+    }
+    assert_eq!(budget.acquire("a", 10), 0);
+    // ...so it is all there for a newcomer's first create.
+    assert_eq!(budget.acquire("f", 10), 10);
+}
