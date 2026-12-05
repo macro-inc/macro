@@ -247,7 +247,11 @@ async fn a_busy_or_incompatible_update_is_recorded_as_such(pool: PgPool) {
 }
 
 /// Another running agent computer like `first`, for teammate `n`.
-async fn another_agent_computer(pool: &PgPool, first: ComputerId, n: u128) -> ComputerId {
+pub(super) async fn another_agent_computer(
+    pool: &PgPool,
+    first: ComputerId,
+    n: u128,
+) -> ComputerId {
     let user = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_1000 + n);
     let email = format!("agent-{n}@agents.macro.invalid");
     sqlx::query!(

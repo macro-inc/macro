@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { ownerTimeZone, ownerTimeZoneFreshMs } from '../owner-time-zone.ts';
+import { passthrough, type Trace } from '../../agent/trace.ts';
+import {
+  OwnerTimeZoneUnavailable,
+  ownerTimeZone,
+  ownerTimeZoneFreshMs,
+} from '../owner-time-zone.ts';
 import { parseSettings, Settings, settingsSection } from '../settings.ts';
 import { MacroUserId } from '../user-id.ts';
 
@@ -79,6 +84,7 @@ test("the owner's day is the zone the agent's process last learned from Macro, U
       file: zoneFile,
       disk: { write: async () => undefined },
       now: () => 0,
+      trace: passthrough,
     }).day();
   expect(dayFrom('Europe/Paris\n')).toBe('Europe/Paris');
   expect(dayFrom('\n')).toBe('UTC');
@@ -101,6 +107,7 @@ test("learning the owner's zone keeps Macro's answer for scripts, and keeps the 
         },
       },
       now: () => 0,
+      trace: passthrough,
     });
     await zone.learn();
     return zone.day();
@@ -135,6 +142,7 @@ test("each prompt's owner zone is Macro's answer, read again once it is 5 minute
     file: zoneFile,
     disk: { write: async () => undefined },
     now: () => clock,
+    trace: passthrough,
   });
   expect(await zone.current()).toBe('America/New_York');
   answer = undefined;
@@ -148,4 +156,56 @@ test("each prompt's owner zone is Macro's answer, read again once it is 5 minute
   clock = 2 * ownerTimeZoneFreshMs;
   expect(await zone.current()).toBeUndefined();
   expect(reads).toBe(3);
+});
+
+test("a prompt's owner zone is unavailable, never unknown, when Macro can't be read and has never answered; each read's span says which", async () => {
+  const outcomes: (string | number | boolean)[] = [];
+  const recording: Trace = (_name, run) =>
+    run({
+      set: (_attribute, value) => {
+        outcomes.push(value);
+      },
+      traceparent: () => undefined,
+    });
+  let clock = 0;
+  let answer: () => Promise<string | undefined> = async () => {
+    throw new Error('HTTP 404');
+  };
+  const zone = ownerTimeZone({
+    read: () => answer(),
+    initial: undefined,
+    file: zoneFile,
+    disk: { write: async () => undefined },
+    now: () => clock,
+    trace: recording,
+  });
+  // A missing route (or Macro down) before any answer: unavailable.
+  await expect(zone.current()).rejects.toBeInstanceOf(OwnerTimeZoneUnavailable);
+  // Macro answers that the owner has none: that alone is unknown.
+  answer = async () => undefined;
+  expect(await zone.current()).toBeUndefined();
+  clock = ownerTimeZoneFreshMs;
+  answer = async () => 'America/New_York';
+  expect(await zone.current()).toBe('America/New_York');
+  // Unreadable again: the last answer Macro gave stays.
+  clock = 2 * ownerTimeZoneFreshMs;
+  answer = async () => {
+    throw new Error('HTTP 503');
+  };
+  expect(await zone.current()).toBe('America/New_York');
+  expect(outcomes).toEqual(['unavailable', 'none', 'known', 'unavailable']);
+});
+
+test("the zone this process's start was given serves a prompt while Macro can't be read", async () => {
+  const zone = ownerTimeZone({
+    read: async () => {
+      throw new Error('HTTP 404');
+    },
+    initial: 'Europe/Paris\n',
+    file: zoneFile,
+    disk: { write: async () => undefined },
+    now: () => 0,
+    trace: passthrough,
+  });
+  expect(await zone.current()).toBe('Europe/Paris');
 });

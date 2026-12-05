@@ -5,11 +5,17 @@
 import { afterEach, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join as joinPath } from 'node:path';
+import { instant } from '@macro-inc/muppet/utilities/time';
 import { passthrough } from '../../../agent/trace.ts';
 import { disk, shell } from '../../../context/index.ts';
 import { join } from '../../../context/test/fakes.ts';
+import {
+  decideRestart,
+  type RestartRecord,
+  restartPending,
+} from '../../heartbeat/idle-restart.ts';
 import { type Sandbox, sandbox } from '../../heartbeat/test/sandbox.ts';
-import { runnerFlags } from '../context.ts';
+import { type Migrations, runnerFlags } from '../context.ts';
 import {
   applyMigration,
   declineMigration,
@@ -37,7 +43,11 @@ afterEach(async () => {
 });
 
 /** A brain with a greeting to rename, a runtime carrying migration 01 (with `main` as its code), and the context over both. */
-const brain = async (main?: string, manifest?: string) => {
+const brain = async (
+  main?: string,
+  manifest?: string,
+  restart?: Migrations['restartPending']
+) => {
   const box = await sandbox();
   opened.push(box);
   await box.theirs('config/greeting.json', '{\n  "hello": "Hi"\n}\n');
@@ -78,6 +88,7 @@ const brain = async (main?: string, manifest?: string) => {
         },
         afterMs: 60_000,
       }),
+      restartPending: restart,
     },
   };
   return { box, context, catalog };
@@ -356,7 +367,7 @@ test('a push that rebases the change records the commit the remote has', async (
 const decidesItself = async () =>
   (await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8'))
     .replace(
-      /owner_message: >-\n(?:  .*\n)+/,
+      /owner_message: >-\n(?: {2}.*\n)+/,
       'owner_message: >-\n  I renamed "hello" to "greeting" in config/greeting.json, as the\n  runtime now reads it. The text is the same.\n'
     )
     .replace('reversible: true\n', 'reversible: true\nask_owner: false\n');
@@ -398,9 +409,7 @@ test("what bin/agent applies in a process of its own reaches the owner from the 
   };
   const before = box.sent.length;
 
-  await context.migrations.tell.during(() =>
-    applied(command, { number: 1 })
-  );
+  await context.migrations.tell.during(() => applied(command, { number: 1 }));
 
   expect(box.sent.slice(before)).toEqual([
     'I answered a change Macro suggested for my own repository, without asking you first:\n\nMigration 01, "config/greeting.json: rename "hello" to "greeting"": I renamed "hello" to "greeting" in config/greeting.json, as the runtime now reads it. The text is the same.',
@@ -439,4 +448,102 @@ test('what its owner decided, or was asked about, is not told back to them', asy
 
   expect(decidedByOwner.box.sent.slice(before[0])).toEqual([]);
   expect(asked.box.sent.slice(before[1])).toEqual([]);
+});
+
+/**
+ * The guest's runtime updater refuses while the behavior the agent runs
+ * differs from HEAD outside `state/` ("the live behavior differs from HEAD",
+ * `nix/macro-box/files/agent-runtime-update`): the diff it takes, between
+ * the revision the agent booted on and HEAD.
+ */
+const behaviorChanges = async (box: Sandbox, booted: string) =>
+  (
+    await box.git(
+      box.live,
+      'diff',
+      '--name-only',
+      booted,
+      'HEAD',
+      '--',
+      '.',
+      ':(exclude)state'
+    )
+  )
+    .trim()
+    .split('\n')
+    .filter((path) => path !== '');
+
+test('an answer restarts the agent onto it once nothing runs, so a runtime update stops refusing', async () => {
+  // The heartbeat's restart file, in memory.
+  let record: RestartRecord | undefined;
+  const armed: string[] = [];
+  const now = instant('2026-11-09T15:00:00Z');
+  const { box, context } = await brain(
+    undefined,
+    undefined,
+    restartPending({
+      locked: (act) => act(),
+      read: async () => record,
+      write: async (next) => {
+        record = next;
+      },
+      now: () => now,
+      arm: async () => {
+        armed.push('restart-check');
+      },
+    })
+  );
+  // The agent booted a minute ago on this revision.
+  const booted = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  const startedAt = now.subtract({ minutes: 1 });
+
+  const answered = await applied(context, { number: 1 });
+
+  // What the guest refused on: the change and its record, outside state/.
+  expect(await behaviorChanges(box, booted)).toEqual([
+    '.migrations/01/MIGRATION.md',
+    '.migrations/01/main.ts',
+    'config/greeting.json',
+  ]);
+  const head = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  expect(answered.restarting).toBe(true);
+  expect(record?.pending).toEqual({
+    sha: head,
+    branch: 'main',
+    since: '2026-11-09T15:00:00Z',
+    at: '2026-11-09T15:00:00Z',
+  });
+  expect(armed).toEqual(['restart-check']);
+
+  // Nothing runs: the process that booted before the answer restarts.
+  const limits = {
+    guard: Temporal.Duration.from({ minutes: 0 }),
+    maxWait: Temporal.Duration.from({ minutes: 30 }),
+  };
+  expect(
+    decideRestart(
+      { pending: record?.pending, startedAt, asked: undefined, busy: [], now },
+      limits
+    )
+  ).toEqual({ action: 'restart' });
+  // The new process runs HEAD, so the restart is done and nothing differs.
+  const restarted = now.add({ seconds: 5 });
+  expect(
+    decideRestart(
+      {
+        pending: record?.pending,
+        startedAt: restarted,
+        asked: now,
+        busy: [],
+        now: restarted,
+      },
+      limits
+    )
+  ).toEqual({ action: 'done' });
+  expect(await behaviorChanges(box, head)).toEqual([]);
+});
+
+test('without a supervisor an answer records no restart', async () => {
+  const { context } = await brain();
+  expect((await applied(context, { number: 1 })).restarting).toBe(false);
 });

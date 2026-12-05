@@ -128,6 +128,20 @@ impl PgComputerRepo {
 impl ImageUpgrades for PgComputerRepo {
     type Err = PgComputerError;
 
+    async fn agent_computers(&self) -> Result<Vec<ComputerId>, PgComputerError> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM hosted_runtime
+            WHERE agent_user_id IS NOT NULL
+              AND (state->'phase'->>'phase') <> 'destroying'
+            ORDER BY created_at, id
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(ComputerId::new_from_uuid).collect())
+    }
+
     #[tracing::instrument(name = "computer.image_upgrade.create", skip_all, fields(image = %upgrade.image, computers = upgrade.computers.len()), err)]
     async fn create_upgrade(
         &self,
