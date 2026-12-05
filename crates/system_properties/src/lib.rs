@@ -50,7 +50,7 @@ pub mod time_logged;
 // Re-export commonly used types for convenience
 pub use domain::model::PropertyRow;
 pub use domain::model::{
-    CrmRecordLink, EffortOption, EmailAttachmentInput, EmailAttachmentProperty, PriorityOption,
+    CrmRecordLink, EffortOption, EmailAttachmentInput, EmailSourceTask, EmailAttachmentProperty, PriorityOption,
     SourceEntity, StageOption, StatusOption, SystemPropertyError, SystemPropertyKey,
 };
 pub use domain::port::SystemPropertiesRepository;

@@ -5,7 +5,10 @@
 
 use uuid::Uuid;
 
-use crate::{StatusOption, domain::model::SystemPropertyError};
+use crate::{
+    StatusOption,
+    domain::model::{EmailSourceTask, SystemPropertyError},
+};
 
 /// Repository trait for system property database operations.
 ///
@@ -53,4 +56,14 @@ pub trait SystemPropertiesRepository: Clone + Send + Sync + 'static {
         &self,
         task_ids: &[String],
     ) -> impl Future<Output = Result<Vec<(String, String)>, SystemPropertyError>> + Send;
+
+    /// The live tasks `owner` made in the last `days` days whose Source
+    /// names an email thread, newest first, at most `limit` of them, each
+    /// with its project.
+    fn email_source_tasks(
+        &self,
+        owner: &str,
+        days: u16,
+        limit: u16,
+    ) -> impl Future<Output = Result<Vec<EmailSourceTask>, SystemPropertyError>> + Send;
 }
