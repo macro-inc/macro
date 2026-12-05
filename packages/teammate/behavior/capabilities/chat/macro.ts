@@ -50,6 +50,13 @@ export type Body = string | RichMessage;
 export const textOf = (body: Body): string =>
   typeof body === 'string' ? body : body.content;
 
+/**
+ * A body with its Macro app links turned into mentions (`mentionLinks`). A
+ * rich message's mentions come typed from the SDK, so it goes as it is.
+ */
+const linked = (body: Body, appOrigin: string): Body =>
+  typeof body === 'string' ? mentionLinks(body, appOrigin) : body;
+
 export type Chat = {
   /** The agent's own Macro id. */
   readonly me: () => Promise<string>;
@@ -331,14 +338,14 @@ export const sdkChat = ({
       const images = await uploaded(macro, pictures);
       const message = await macro.channels
         .byId(channelId)
-        .send(mentionLinks(text, macro.webAppUrl), { images });
+        .send(linked(text, macro.webAppUrl), { images });
       return { channelId, messageId: message.id };
     },
     dm: async (userId, text, pictures = []) => {
       const macro = await connect();
       const images = await uploaded(macro, pictures);
       const channel = await macro.channels.dm(macro.users.byId(userId));
-      const message = await channel.send(mentionLinks(text, macro.webAppUrl), {
+      const message = await channel.send(linked(text, macro.webAppUrl), {
         images,
       });
       return { channelId: channel.id, messageId: message.id };
@@ -354,7 +361,7 @@ export const sdkChat = ({
         .byId(channelId)
         .message(root)
         .thread()
-        .reply(mentionLinks(text, macro.webAppUrl), { images });
+        .reply(linked(text, macro.webAppUrl), { images });
       return { channelId, messageId: message.id };
     },
     react: async (channelId, messageId, emoji, on) => {
