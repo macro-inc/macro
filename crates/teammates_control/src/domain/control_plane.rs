@@ -4,25 +4,225 @@
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::domain::areas::agents::{AgentsCommand, AgentsOutcome};
+use crate::domain::areas::computers::{ComputersCommand, ComputersOutcome};
+use crate::domain::areas::hosts::{HostsCommand, HostsOutcome};
+use crate::domain::areas::images::{ImagesCommand, ImagesOutcome};
+use crate::domain::areas::mail::{MailCommand, MailOutcome};
+use crate::domain::areas::proxies::{ProxiesCommand, ProxiesOutcome};
 use crate::domain::{
-    Actor, AdminAudit, AdminCommand, AdminError, AdminOutcome, AuditRecord, RuntimeArea,
+    Actor, AdminAudit, AdminCommand, AdminCommands, AdminError, AdminOutcome, AgentsArea,
+    AuditRecord, ComputersArea, HostsArea, ImagesArea, MailArea, ProxiesArea, RuntimeArea,
 };
 
 #[cfg(test)]
 mod test;
 
-/// The audit log and every area's handler.
-pub struct ControlPlane<Audit, Runtime> {
-    audit: Audit,
-    runtime: Runtime,
+/// An area this service does not serve yet: every command in it is
+/// [`AdminError::NotYet`]. [`ControlPlane::new`] starts every area but
+/// `runtime` as one, and `with_<area>` sets its handler, so composing one
+/// area changes no other area's code or tests.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Unbuilt;
+
+fn not_yet<Outcome>(area: &str) -> Result<Outcome, AdminError> {
+    Err(AdminError::NotYet {
+        area: area.to_owned(),
+    })
 }
 
-impl<Audit: AdminAudit, Runtime: RuntimeArea> ControlPlane<Audit, Runtime> {
-    /// The control plane over this audit log and these areas.
+impl ImagesArea for Unbuilt {
+    async fn run(&self, _command: ImagesCommand) -> Result<ImagesOutcome, AdminError> {
+        not_yet("images")
+    }
+}
+
+impl HostsArea for Unbuilt {
+    async fn run(&self, _command: HostsCommand) -> Result<HostsOutcome, AdminError> {
+        not_yet("hosts")
+    }
+}
+
+impl ComputersArea for Unbuilt {
+    async fn run(&self, _command: ComputersCommand) -> Result<ComputersOutcome, AdminError> {
+        not_yet("computers")
+    }
+}
+
+impl ProxiesArea for Unbuilt {
+    async fn run(&self, _command: ProxiesCommand) -> Result<ProxiesOutcome, AdminError> {
+        not_yet("proxies")
+    }
+}
+
+impl MailArea for Unbuilt {
+    async fn run(&self, _command: MailCommand) -> Result<MailOutcome, AdminError> {
+        not_yet("mail")
+    }
+}
+
+impl AgentsArea for Unbuilt {
+    async fn run(&self, _command: AgentsCommand) -> Result<AgentsOutcome, AdminError> {
+        not_yet("agents")
+    }
+}
+
+/// The audit log and every area's handler.
+pub struct ControlPlane<
+    Audit,
+    Runtime,
+    Images = Unbuilt,
+    Hosts = Unbuilt,
+    Computers = Unbuilt,
+    Proxies = Unbuilt,
+    Mail = Unbuilt,
+    Agents = Unbuilt,
+> {
+    audit: Audit,
+    runtime: Runtime,
+    images: Images,
+    hosts: Hosts,
+    computers: Computers,
+    proxies: Proxies,
+    mail: Mail,
+    agents: Agents,
+}
+
+impl<Audit, Runtime> ControlPlane<Audit, Runtime> {
+    /// The control plane over this audit log and the runtime area; every
+    /// other area is [`Unbuilt`] until its `with_<area>` sets it.
     pub fn new(audit: Audit, runtime: Runtime) -> Self {
-        Self { audit, runtime }
+        Self {
+            audit,
+            runtime,
+            images: Unbuilt,
+            hosts: Unbuilt,
+            computers: Unbuilt,
+            proxies: Unbuilt,
+            mail: Unbuilt,
+            agents: Unbuilt,
+        }
+    }
+}
+
+impl<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+    ControlPlane<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+{
+    /// This control plane with `images` serving the images area.
+    pub fn with_images<Next>(
+        self,
+        images: Next,
+    ) -> ControlPlane<Audit, Runtime, Next, Hosts, Computers, Proxies, Mail, Agents> {
+        ControlPlane {
+            audit: self.audit,
+            runtime: self.runtime,
+            images,
+            hosts: self.hosts,
+            computers: self.computers,
+            proxies: self.proxies,
+            mail: self.mail,
+            agents: self.agents,
+        }
     }
 
+    /// This control plane with `hosts` serving the hosts area.
+    pub fn with_hosts<Next>(
+        self,
+        hosts: Next,
+    ) -> ControlPlane<Audit, Runtime, Images, Next, Computers, Proxies, Mail, Agents> {
+        ControlPlane {
+            audit: self.audit,
+            runtime: self.runtime,
+            images: self.images,
+            hosts,
+            computers: self.computers,
+            proxies: self.proxies,
+            mail: self.mail,
+            agents: self.agents,
+        }
+    }
+
+    /// This control plane with `computers` serving the computers area.
+    pub fn with_computers<Next>(
+        self,
+        computers: Next,
+    ) -> ControlPlane<Audit, Runtime, Images, Hosts, Next, Proxies, Mail, Agents> {
+        ControlPlane {
+            audit: self.audit,
+            runtime: self.runtime,
+            images: self.images,
+            hosts: self.hosts,
+            computers,
+            proxies: self.proxies,
+            mail: self.mail,
+            agents: self.agents,
+        }
+    }
+
+    /// This control plane with `proxies` serving the proxies area.
+    pub fn with_proxies<Next>(
+        self,
+        proxies: Next,
+    ) -> ControlPlane<Audit, Runtime, Images, Hosts, Computers, Next, Mail, Agents> {
+        ControlPlane {
+            audit: self.audit,
+            runtime: self.runtime,
+            images: self.images,
+            hosts: self.hosts,
+            computers: self.computers,
+            proxies,
+            mail: self.mail,
+            agents: self.agents,
+        }
+    }
+
+    /// This control plane with `mail` serving the mail area.
+    pub fn with_mail<Next>(
+        self,
+        mail: Next,
+    ) -> ControlPlane<Audit, Runtime, Images, Hosts, Computers, Proxies, Next, Agents> {
+        ControlPlane {
+            audit: self.audit,
+            runtime: self.runtime,
+            images: self.images,
+            hosts: self.hosts,
+            computers: self.computers,
+            proxies: self.proxies,
+            mail,
+            agents: self.agents,
+        }
+    }
+
+    /// This control plane with `agents` serving the agents area.
+    pub fn with_agents<Next>(
+        self,
+        agents: Next,
+    ) -> ControlPlane<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Next> {
+        ControlPlane {
+            audit: self.audit,
+            runtime: self.runtime,
+            images: self.images,
+            hosts: self.hosts,
+            computers: self.computers,
+            proxies: self.proxies,
+            mail: self.mail,
+            agents,
+        }
+    }
+}
+
+impl<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+    ControlPlane<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+where
+    Audit: AdminAudit,
+    Runtime: RuntimeArea,
+    Images: ImagesArea,
+    Hosts: HostsArea,
+    Computers: ComputersArea,
+    Proxies: ProxiesArea,
+    Mail: MailArea,
+    Agents: AgentsArea,
+{
     /// Run `command`, sent by `actor`, in its area. It runs only once its
     /// `Requested` record is written; its `Finished` record follows. The
     /// span records the area, the command, what it acts on, the actor and
@@ -60,7 +260,7 @@ impl<Audit: AdminAudit, Runtime: RuntimeArea> ControlPlane<Audit, Runtime> {
                     tracing::error!(error = ?error, "admin command not audited, so not run");
                     AdminError::Internal
                 })?;
-            let ran = self.dispatch(area, command).await;
+            let ran = self.dispatch(command).await;
             let outcome = match &ran {
                 Ok(_) => "ok",
                 Err(error) => error.kind(),
@@ -91,23 +291,44 @@ impl<Audit: AdminAudit, Runtime: RuntimeArea> ControlPlane<Audit, Runtime> {
         ran
     }
 
-    async fn dispatch(
-        &self,
-        area: &'static str,
-        command: AdminCommand,
-    ) -> Result<AdminOutcome, AdminError> {
+    async fn dispatch(&self, command: AdminCommand) -> Result<AdminOutcome, AdminError> {
         match command {
             AdminCommand::Runtime(command) => {
                 self.runtime.run(command).await.map(AdminOutcome::Runtime)
             }
-            AdminCommand::Images(_)
-            | AdminCommand::Hosts(_)
-            | AdminCommand::Computers(_)
-            | AdminCommand::Proxies(_)
-            | AdminCommand::Mail(_)
-            | AdminCommand::Agents(_) => Err(AdminError::NotYet {
-                area: area.to_owned(),
-            }),
+            AdminCommand::Images(command) => {
+                self.images.run(command).await.map(AdminOutcome::Images)
+            }
+            AdminCommand::Hosts(command) => self.hosts.run(command).await.map(AdminOutcome::Hosts),
+            AdminCommand::Computers(command) => self
+                .computers
+                .run(command)
+                .await
+                .map(AdminOutcome::Computers),
+            AdminCommand::Proxies(command) => {
+                self.proxies.run(command).await.map(AdminOutcome::Proxies)
+            }
+            AdminCommand::Mail(command) => self.mail.run(command).await.map(AdminOutcome::Mail),
+            AdminCommand::Agents(command) => {
+                self.agents.run(command).await.map(AdminOutcome::Agents)
+            }
         }
+    }
+}
+
+impl<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents> AdminCommands
+    for ControlPlane<Audit, Runtime, Images, Hosts, Computers, Proxies, Mail, Agents>
+where
+    Audit: AdminAudit,
+    Runtime: RuntimeArea,
+    Images: ImagesArea,
+    Hosts: HostsArea,
+    Computers: ComputersArea,
+    Proxies: ProxiesArea,
+    Mail: MailArea,
+    Agents: AgentsArea,
+{
+    async fn run(&self, actor: Actor, command: AdminCommand) -> Result<AdminOutcome, AdminError> {
+        ControlPlane::run(self, actor, command).await
     }
 }
