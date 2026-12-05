@@ -1,0 +1,586 @@
+crates/teammate_guest_protocol/src/test.rs
+  s_46b70ff066f927::t_1a776db3284677 16-19,78,87-105,184-214
+  s_46b70ff066f927::t_84719f85fea0a9 215
+crates/hosted_runtimes/src/outbound/pg/test/quarantine.rs
+  s_46b70ff066f927::t_1a776db3284677 109,111-112,128-232
+  s_46b70ff066f927::t_6a46e4518a1a4f 233
+crates/hosted_runtimes/src/domain/computer_admin.rs
+  s_46b70ff066f927::t_1a776db3284677 77-81,130-131,147-179,254-258,310-315,343-357,428-433
+docs/development/running-locally.md
+  s_46b70ff066f927::t_1a776db3284677 827-828
+nix/macro-box/macro-box.nix
+  s_46b70ff066f927::t_1a776db3284677 120-121,168,182,195,221,224
+crates/teammate_guest_protocol/src/frame.rs
+  s_46b70ff066f927::t_1a776db3284677 86-88
+tooling/teammates_admin/src/confirm.rs
+  s_46b70ff066f927::t_1a776db3284677 6-7,25-36
+  s_46b70ff066f927::t_2f20c4d620fb73 37
+crates/hosted_runtimes/src/domain/host_admin/test.rs
+  s_46b70ff066f927::t_1a776db3284677 106,219,291-319
+  s_46b70ff066f927::t_95c0e4ce3e5256 320
+crates/macro_db_client/migrations/20261205200100_teammates_admin_audit_dry_run.sql
+  s_46b70ff066f927::t_1a776db3284677 1-11
+packages/teammate/behavior/capabilities/migrations/test/decide.test.ts
+  s_46b70ff066f927::t_1a776db3284677 456
+packages/sdk/specs/auth.json
+  s_46b70ff066f927::t_1a776db3284677 9883
+tooling/teammates_admin/src/guest/commands.rs
+  s_46b70ff066f927::t_1a776db3284677 16,326,331-344,411-412,414
+crates/hosted_runtimes/src/domain/runtime_release.rs
+  s_46b70ff066f927::t_1a776db3284677 182-198
+crates/hosted_runtimes/src/outbound/pg/apply.rs
+  s_46b70ff066f927::t_1a776db3284677 124,154
+postmortems/2026/2026-12-05-pr14150-a-new-image-gets-its-own-tries-at-a-release.md
+  s_46b70ff066f927::t_1a776db3284677 1-52
+crates/hosted_runtimes/src/domain/service/test.rs
+  s_46b70ff066f927::t_1a776db3284677 76,79,423-424
+docs/runbooks/firecracker-computers.md
+  s_46b70ff066f927::t_1a776db3284677 66,242,255,312,317-319
+tooling/teammates_admin/src/channels.rs
+  s_46b70ff066f927::t_1a776db3284677 99-103
+crates/team_agents/Cargo.toml
+  s_46b70ff066f927::t_1a776db3284677 10,21-22
+nix/macro-box/files/test-agent-people.sh
+  s_46b70ff066f927::t_1a776db3284677 47-51,67-72,78-82
+services/agent_harness_service/src/runtime_commands/test.rs
+  s_46b70ff066f927::t_1a776db3284677 236-240,320-327,330-333,338-355,359-363,376,380,392-397,399-400,420-425,438,442,464,491,498-522,533,537,560,564,577,584,587,591,603,623,627,648,656,661,674,677,681-682
+crates/hosted_runtimes/src/domain/runtime_admin.rs
+  s_46b70ff066f927::t_1a776db3284677 8,22,29,51,196-197,308-345,414,417-418
+crates/hosted_runtimes/src/domain/guest/command.rs
+  s_46b70ff066f927::t_1a776db3284677 1-577
+crates/hosted_runtimes/src/domain/ports.rs
+  s_46b70ff066f927::t_1a776db3284677 309-318,400,476-478,481,743-746,754-758
+nix/macro-box/files/test-start-agent.sh
+  s_46b70ff066f927::t_1a776db3284677 2,67-69,72-76,101-102,118,120-121,123-124,349,352,421,495
+services/agent_harness_service/Cargo.toml
+  s_46b70ff066f927::t_1a776db3284677 206
+crates/computer_types/src/lib.rs
+  s_46b70ff066f927::t_1a776db3284677 26-44
+crates/hosted_runtimes/src/domain/operator/release_rollout.rs
+  s_46b70ff066f927::t_1a776db3284677 18,82,127,168,182,254,264,269,370
+crates/macro_db_client/migrations/20261205210000_hosted_runtime_image_changed_at.sql
+  s_46b70ff066f927::t_1a776db3284677 1-9
+crates/teammates_control/src/domain/command.rs
+  s_46b70ff066f927::t_1a776db3284677 9,14,36,40,57,61,83-114
+  s_46b70ff066f927::t_245ba860afe867 115
+packages/sdk/generated/auth/types.gen.ts
+  s_46b70ff066f927::t_1a776db3284677 946
+tooling/teammates_admin/src/guest/state.rs
+  s_46b70ff066f927::t_1a776db3284677 12,76
+crates/hosted_runtimes/src/outbound/host_fleets.rs
+  s_46b70ff066f927::t_1a776db3284677 14-15,19-21,26,81-82,87,98,102-138
+crates/hosted_runtimes/src/domain/lifecycle.rs
+  s_46b70ff066f927::t_1a776db3284677 28-32,39,42-43,61,107-109,111,136,159,177-180,185,193,266-267,314,330,345,355-362,364,381-382,385-386,391,393,396-397,399-400,402-403,405,407,421,474,477,479,481,484,507,510-511,520,531,561-562,566-567,640,652,667,676,678,681-682,690,735,742-743,782
+crates/hosted_runtimes/src/domain/lifecycle/test/first_start.rs
+  s_46b70ff066f927::t_1a776db3284677 37,254-256,258-259,261-263,265-266,268-280
+nix/macro-box/_home-test.nix
+  s_46b70ff066f927::t_1a776db3284677 19,77
+crates/hosted_runtimes/src/outbound/pg/test/redeploy.rs
+  s_46b70ff066f927::t_1a776db3284677 10,22,32
+crates/hosted_runtimes/src/outbound/guest_runtime_update.rs
+  s_46b70ff066f927::t_1a776db3284677 1-154
+docs/design/teammates-control-plane.md
+  s_46b70ff066f927::t_1a776db3284677 38,66-67,270-271,402,418-438,511-512,611-698
+  s_46b70ff066f927::t_1590199702e10e 699
+crates/hosted_runtimes/src/domain/lifecycle/test/setup_notice.rs
+  s_46b70ff066f927::t_1a776db3284677 35
+crates/macro_db_client/migrations/20261205220000_agent_runtime_update_refusal.sql
+  s_46b70ff066f927::t_1a776db3284677 1-13
+crates/hosted_runtimes/src/domain/service/test/status.rs
+  s_46b70ff066f927::t_1a776db3284677 9-10,14-15,34,89-90,101,107
+crates/hosted_runtimes/src/domain/runtime_update.rs
+  s_46b70ff066f927::t_1a776db3284677 7-8,25-58,98-141,150,262,319,324,367,376
+crates/hosted_runtimes/src/domain/ports/release_channels.rs
+  s_46b70ff066f927::t_1a776db3284677 14,164-166,177
+crates/teammates_control/src/domain/areas/computers.rs
+  s_46b70ff066f927::t_1a776db3284677 7-8
+nix/macro-box/_agent.nix
+  s_46b70ff066f927::t_1a776db3284677 2-5,24-25,41-47,125,378-379,389-393,459,502,527-528,535,653-657,691-698,701-704,706,730,739,747,757-760,762-763,808-809,813,919
+postmortems/2026/2026-12-05-pr14156-let-an-image-rollout-with-no-computers-named-pass-its-input-check.md
+  s_46b70ff066f927::t_1a776db3284677 1-45
+services/agent_harness_service/src/computers/guest/bus.rs
+  s_46b70ff066f927::t_1a776db3284677 1-98
+tooling/teammates_admin/src/control_plane.rs
+  s_46b70ff066f927::t_1a776db3284677 4-5,12,17-18,36,52,60-62,71-72,75,79-80
+crates/hosted_runtimes/src/domain/runtime_admin/test.rs
+  s_46b70ff066f927::t_1a776db3284677 9,23
+crates/team_agents/src/domain/models.rs
+  s_46b70ff066f927::t_1a776db3284677 148,544-546
+tooling/teammates_admin/src/hosts/test.rs
+  s_46b70ff066f927::t_1a776db3284677 38-43,51-52,55,58,68
+crates/agent_runtime_protocol/src/domain/schema/v0.rs
+  s_46b70ff066f927::t_1a776db3284677 141-142
+tooling/teammates_admin/src/guest/agent/test.rs
+  s_46b70ff066f927::t_1a776db3284677 37,284,292-329
+  s_46b70ff066f927::t_f2bc019093b3ec 330
+postmortems/2026/2026-12-05-pr14161-skip-a-computer-whose-guest-runs-a-runtime-command-in-the-rollout.md
+  s_46b70ff066f927::t_1a776db3284677 1-47
+tooling/teammates_admin/src/runtime.rs
+  s_46b70ff066f927::t_1a776db3284677 23,121-122,125-126,135,139-152,160-174,179,182-186,188-193,196-198,200-205,209-217,220,223-225,229-230,236-239,242-287,292,295-301,309-312,316-319
+services/agent_harness_service/src/model_providers/macrod/test.rs
+  s_46b70ff066f927::t_1a776db3284677 53-56
+crates/hosted_runtimes/src/outbound/pg/test/guests.rs
+  s_46b70ff066f927::t_1a776db3284677 1,3,7,275-443
+  s_46b70ff066f927::t_1348840145c02a 444
+crates/hosted_runtimes/src/outbound/pg/test/image_upgrades.rs
+  s_46b70ff066f927::t_1a776db3284677 271,315
+crates/hosted_runtimes/src/outbound/pg/test/runtime_updates.rs
+  s_46b70ff066f927::t_1a776db3284677 3-4,125,162,205,238,244,249-294,436,533,552,745,749,759,763,771-778,784-791,798-805,821-828,861-868,874-881,942-949,957-964,974-981,988-995,1102-1109,1115-1122,1155-1162,1265-1272,1298-1305,1454-1466,1468,1470-1474,1477-1478,1581,1630-1711,1765,1863-1923
+tooling/teammates_admin/src/agents.rs
+  s_46b70ff066f927::t_1a776db3284677 1-527
+crates/hosted_runtimes/src/domain/operator/moves.rs
+  s_46b70ff066f927::t_1a776db3284677 274,287,302-304
+tooling/teammates_admin/src/main.rs
+  s_46b70ff066f927::t_1a776db3284677 1-5,9-10,14-15,32-35,41-43,47-54,62-65,67-75,77-78,84,86,90,92-95,100-108,110-125,127-147,149-152
+crates/team_agents/src/inbound/axum_router/test.rs
+  s_46b70ff066f927::t_1a776db3284677 46,48,60,63-70,204,207-212,399-444
+  s_46b70ff066f927::t_2fd28d8b3900ef 445-446
+docs/runbooks/agent-teammates-prod.md
+  s_46b70ff066f927::t_1a776db3284677 69,224-225,232,244,360,365-366,457,460-461,464-469,496,529-541
+crates/hosted_runtimes/src/domain/operator/runtime_update.rs
+  s_46b70ff066f927::t_1a776db3284677 14-15,28,119,131-136,148,157,190,197,201,209,293,329
+crates/teammate_guest_protocol/src/runtime.rs
+  s_46b70ff066f927::t_1a776db3284677 154-167,170,172-175,177,179,181,183-274
+crates/team_agents/src/domain/agent_admin.rs
+  s_46b70ff066f927::t_1a776db3284677 1-903
+docs/runbooks/computer-overcommit.md
+  s_46b70ff066f927::t_1a776db3284677 54,61,63,66
+crates/computer_types/src/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1,22-31
+  s_46b70ff066f927::t_fa4c03133ca899 32-33
+crates/hosted_runtimes/src/domain/lifecycle/event.rs
+  s_46b70ff066f927::t_1a776db3284677 14,16,18-25,68,70,118-120,137,175-178,209-210,221,223,260
+crates/hosted_runtimes/src/domain/operator/relief.rs
+  s_46b70ff066f927::t_1a776db3284677 182,566
+.github/workflows/check_teammate_runtime_version.yml
+  s_46b70ff066f927::t_1a776db3284677 32
+tooling/teammates_admin/src/mail.rs
+  s_46b70ff066f927::t_1a776db3284677 16,65-68,70-76,79-84,86,88-89,91,95-107
+.github/workflows/agent-runtime-rollout.yml
+  s_46b70ff066f927::t_1a776db3284677 406
+crates/hosted_runtimes/src/domain/lifecycle/test/instance_lost.rs
+  s_46b70ff066f927::t_1a776db3284677 9-10,58
+crates/hosted_runtimes/src/outbound/pg/runtime_updates.rs
+  s_46b70ff066f927::t_1a776db3284677 33,306-308,310,341-343,345,362-379,382-383,622,624,646-647,649,654,662-665,667-672,675,677-681,683-685,701-702,726,749,753-770
+  s_46b70ff066f927::t_b5a2f4a0cb15a0 771-772
+tooling/teammates_admin/src/guest/test.rs
+  s_46b70ff066f927::t_1a776db3284677 11,49,54-55,75,82-111,133-155,590,594,657-664
+crates/hosted_runtimes/src/bin/image_upgrade.rs
+  s_46b70ff066f927::t_1a776db3284677 124-125,128
+crates/macro_db_client/migrations/20261205200000_computer_daemon_timer.sql
+  s_46b70ff066f927::t_1a776db3284677 1-6
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/teammate_runtime_version.ts
+  s_46b70ff066f927::t_1a776db3284677 7
+crates/hosted_runtimes/src/domain/operator.rs
+  s_46b70ff066f927::t_1a776db3284677 14,182,275-279,293,303-306,312-377,386-387,392,399-408,413-414,442,445-449,451-464
+crates/macro_db_client/migrations/20261205200001_computer_daemon_state.sql
+  s_46b70ff066f927::t_1a776db3284677 1-58
+postmortems/2026/2026-12-05-pr14149-space-mailbox-settings-content-on-desktop.md
+  s_46b70ff066f927::t_1a776db3284677 1-52
+crates/teammates_control/src/outbound/proxies/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-17
+tooling/teammates_admin/src/agents/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-181
+services/agent_harness_service/src/agent_removals/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-22
+crates/hosted_runtimes/src/outbound/pg/guest_commands.rs
+  s_46b70ff066f927::t_1a776db3284677 1-213
+crates/hosted_runtimes/src/domain/release_rollout.rs
+  s_46b70ff066f927::t_1a776db3284677 7-9,31-34,70-73,86-91,148-151,206,216-218,220-222,224-226,259-260,309-316,327-332,427-436,440,445-446,462,479,482-486
+crates/agent_mailbox/Cargo.toml
+  s_46b70ff066f927::t_1a776db3284677 38,67
+crates/teammates_control/Cargo.toml
+  s_46b70ff066f927::t_1a776db3284677 17,43
+services/agent_harness_service/src/computers.rs
+  s_46b70ff066f927::t_1a776db3284677 2-3,24-26,47,145-200,327,329,361-362,388-389,393-396,401,407,440-443,447,454,460-464,808,812-825,889,901-903,986
+crates/teammates_control/src/outbound/pg_audit.rs
+  s_46b70ff066f927::t_1a776db3284677 36-37,43-45,54-55
+crates/hosted_runtimes/src/domain/host_admin.rs
+  s_46b70ff066f927::t_1a776db3284677 221-223,262-266,349,356-373
+crates/hosted_runtimes/src/outbound/pg/test/boot.rs
+  s_46b70ff066f927::t_1a776db3284677 2,18,24,43,51,59,62,64
+crates/macro_db_client/migrations/20261205220001_validate_agent_runtime_update_refusal.sql
+  s_46b70ff066f927::t_1a776db3284677 1-5
+crates/teammates_control/src/domain/control_plane.rs
+  s_46b70ff066f927::t_1a776db3284677 7,12,53,65,239-240,247-248,261-262
+crates/teammates_control/src/outbound/pg_audit/test.rs
+  s_46b70ff066f927::t_1a776db3284677 18-19,70-191,194
+  s_46b70ff066f927::t_048c7b31a3d435 192-193
+crates/teammates_control/src/domain/ports.rs
+  s_46b70ff066f927::t_1a776db3284677 8,13,57-58,75-76
+apps/web/src/lib/core/email-link/ImapConnectDialog.tsx
+  s_46b70ff066f927::t_1a776db3284677 681
+crates/hosted_runtimes/src/outbound/pg.rs
+  s_46b70ff066f927::t_1a776db3284677 26-48,54,617,623-629,640-660,936,948
+crates/hosted_runtimes/src/domain/lifecycle/test/redeploy.rs
+  s_46b70ff066f927::t_1a776db3284677 11,14,23,32,34-35,37-38,40,71,74,82,86,109
+tooling/teammates_admin/src/table/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-17
+crates/hosted_runtimes/examples/firecracker_fleet_smoke.rs
+  s_46b70ff066f927::t_1a776db3284677 135
+crates/hosted_runtimes/src/outbound/pg/test.rs
+  s_46b70ff066f927::t_1a776db3284677 466,775-886
+crates/team_agents/src/domain/proxy_admin/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-233
+crates/hosted_runtimes/src/inbound/operator_router.rs
+  s_46b70ff066f927::t_1a776db3284677 59,370-371,704-708
+crates/hosted_runtimes/src/domain/operator/test/runtime_update.rs
+  s_46b70ff066f927::t_1a776db3284677 39
+crates/hosted_runtimes/src/outbound/pg/release_channels.rs
+  s_46b70ff066f927::t_1a776db3284677 18,133-134,138,642-643,656-663,680-681,694-701,719-724,728,740,766-767,795-796,814-815,828-829,856-857,875-876
+tooling/teammates_admin/src/guest/transaction/archive.rs
+  s_46b70ff066f927::t_1a776db3284677 3-4,11,28-29,31-33
+crates/agent_mailbox/src/outbound/deadsimple/test.rs
+  s_46b70ff066f927::t_1a776db3284677 283-334
+crates/macro_db_client/migrations/20261205230000_hosted_runtime_running_bundle.sql
+  s_46b70ff066f927::t_1a776db3284677 1-60
+crates/team_agents/src/domain.rs
+  s_46b70ff066f927::t_1a776db3284677 5,14
+postmortems/2026/2026-12-05-pr14159-record-a-guests-first-install-as-the-computers-release.md
+  s_46b70ff066f927::t_1a776db3284677 1-45
+crates/teammates_control/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 18-19
+nix/macro-box/_firecracker-test.nix
+  s_46b70ff066f927::t_1a776db3284677 11,56,141-143,167,186-199
+services/agent_harness_service/src/lib.rs
+  s_46b70ff066f927::t_1a776db3284677 22-23,1504-1512,1519-1526,1528-1531,1533,1781,1783,1794-1811,1814-1815,1819-1822,2173-2177,2211-2215,2221,2225-2227,2229-2230,2232-2238,2240-2254,2260,2282-2283,2467,2477-2478
+tooling/teammates_admin/src/guest/transaction/bundles.rs
+  s_46b70ff066f927::t_1a776db3284677 1,5,36-37,43-45,52,59-60,77,194,202,209,220,223-226,339-341,349
+tooling/teammates_admin/Cargo.toml
+  s_46b70ff066f927::t_1a776db3284677 67
+nix/macro-box/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 8,10-16,38-40,46-47
+crates/team_agents/src/domain/browser_proxies.rs
+  s_46b70ff066f927::t_1a776db3284677 564,1047
+crates/team_agents/src/domain/agent_admin/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-812
+docs/architecture/firecracker-computers-security.md
+  s_46b70ff066f927::t_1a776db3284677 174-180
+services/agent_harness_service/src/computers/agent_wake.rs
+  s_46b70ff066f927::t_1a776db3284677 8
+tooling/teammates_admin/src/cli.rs
+  s_46b70ff066f927::t_1a776db3284677 1-154
+crates/hosted_runtimes/src/domain/setup.rs
+  s_46b70ff066f927::t_1a776db3284677 154,171,181
+services/agent_harness_service/src/browser_proxies.rs
+  s_46b70ff066f927::t_1a776db3284677 3-5,102-103,113-120
+crates/teammates_control/src/outbound.rs
+  s_46b70ff066f927::t_1a776db3284677 3,8
+tooling/teammates_admin/src/guest/transaction/test.rs
+  s_46b70ff066f927::t_1a776db3284677 2,13-15,29-30,96,258,293-302,356-365,433-436,451,457,493,519-527,534-542,559,573-578,586-591,595,605,611-616,622-625,628-633,635,650,664,668,680-685,694-699,708-713,725,728,735-745,750,752,761,773,776,786,790,793,803,813,836,839,870,872,896,910,953,976,995,997-998,1003-1011,1018,1021-1023,1025,1030-1034,1039-1047,1053,1060-1063,1073
+crates/hosted_runtimes/src/domain/image_upgrade.rs
+  s_46b70ff066f927::t_1a776db3284677 414
+crates/team_agents/src/domain/proxy_admin.rs
+  s_46b70ff066f927::t_1a776db3284677 1-287
+crates/hosted_runtimes/Cargo.toml
+  s_46b70ff066f927::t_1a776db3284677 90
+tooling/teammates_admin/src/guest/commands/test.rs
+  s_46b70ff066f927::t_1a776db3284677 13-15,164,245-247
+docs/runbooks/firecracker-computers-rollout.md
+  s_46b70ff066f927::t_1a776db3284677 126-129,150-151,174,181-187,190-191,194,250,253-254,272,315,322-326,330-332,341-345,349,357,360-362,407-410,426-427,432-433,436-437,450,454,466,469-470,485,496-497,499-512,516-517
+crates/hosted_runtimes/src/domain/operator/effects.rs
+  s_46b70ff066f927::t_1a776db3284677 361,363-364,369-372,374,405,468,524
+crates/hosted_runtimes/src/domain/fakes.rs
+  s_46b70ff066f927::t_1a776db3284677 155-156,476,500,617-624,630-643,840,946-947,962
+crates/team_agents/src/inbound/axum_router.rs
+  s_46b70ff066f927::t_1a776db3284677 97-98
+tooling/teammates_admin/src/guest/transaction/agent.rs
+  s_46b70ff066f927::t_1a776db3284677 125
+crates/hosted_runtimes/src/domain/lifecycle/test.rs
+  s_46b70ff066f927::t_1a776db3284677 28-29,55,58,78-79,95-96,162,183,199,209-210,218,237,253,256,280,305,332,344-345,360,382,398,414,433,445-446,455,469,488,509,533,544,571-572,609,612,615,806,809,823,850,853,867,904-905,912-913,919-920
+crates/hosted_runtimes/src/outbound/guest_runtime_update/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-190
+crates/teammates_control/src/domain/control_plane/test.rs
+  s_46b70ff066f927::t_1a776db3284677 68-69,80-81,116-120
+tooling/teammates_admin/src/guest/agent.rs
+  s_46b70ff066f927::t_1a776db3284677 2,13-15,18-20,34,36-37,52-54,134,165-206,317,331-348
+  s_46b70ff066f927::t_8555db130ce988 349
+nix/macro-box/files/agent-people
+  s_46b70ff066f927::t_1a776db3284677 5-6,17-21,23-28
+tooling/teammates_admin/src/guest/runtime.rs
+  s_46b70ff066f927::t_1a776db3284677 11
+tooling/teammates_admin/src/guest.rs
+  s_46b70ff066f927::t_1a776db3284677 6-7,90-91,95,97,227-228,240,250,336
+crates/hosted_runtimes/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 3,32-36
+crates/teammate_guest_protocol/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 19-21
+services/agent_harness_service/src/computers/guest/test.rs
+  s_46b70ff066f927::t_1a776db3284677 7-9,13-20,90,92-93,96-196,199-233,237,240,242-243,250-254,256,281-282,289,294-295,419-436,490-633,678-812
+services/agent_harness_service/src/computers/default_agent/test.rs
+  s_46b70ff066f927::t_1a776db3284677 283-284
+tooling/teammates_admin/src/status.rs
+  s_46b70ff066f927::t_1a776db3284677 1-118
+crates/teammates_control/src/domain/areas/proxies.rs
+  s_46b70ff066f927::t_1a776db3284677 1-3,5-7
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout.rs
+  s_46b70ff066f927::t_1a776db3284677 17-19
+crates/teammates_control/src/domain/areas/agents.rs
+  s_46b70ff066f927::t_1a776db3284677 1-9
+crates/teammates_control/src/inbound/admin_router/test.rs
+  s_46b70ff066f927::t_1a776db3284677 21-24,31-33,35-36,108-147,153-154,166-167,174-175,184-185,262,271-273,296-351,374-376,392-394,426-427,469-486,495,550-551,648-661
+nix/macro-box/_firecracker-restore.nix
+  s_46b70ff066f927::t_1a776db3284677 75,98-104,106,111,115,288-289,433-434,438
+crates/hosted_runtimes/src/domain/fakes/runtime_updates.rs
+  s_46b70ff066f927::t_1a776db3284677 12-13,31-32,54-55,68,79,223,246,252-255,379,383-384
+postmortems/2026/2026-12-05-pr14152-roll-a-runtime-out-on-the-environment-it-was-dispatched-for.md
+  s_46b70ff066f927::t_1a776db3284677 1-49
+services/agent_harness_service/src/agent_invites/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-59
+tooling/teammates_admin/src/harness.rs
+  s_46b70ff066f927::t_1a776db3284677 12,31,38
+crates/coding_agent_worker/src/enroll/test.rs
+  s_46b70ff066f927::t_1a776db3284677 17
+crates/hosted_runtimes/src/domain/operator/test/data_disk.rs
+  s_46b70ff066f927::t_1a776db3284677 30
+tooling/teammates_admin/src/computers.rs
+  s_46b70ff066f927::t_1a776db3284677 20,23,33-37,128-129,131,137-138,141-144,146-159,162,174,176,179,184-187,195-233,261-268
+  s_46b70ff066f927::t_79549143da7c8a 269-271
+crates/hosted_runtimes/src/domain/computer_admin/test.rs
+  s_46b70ff066f927::t_1a776db3284677 77,83-87,233,314-326
+  s_46b70ff066f927::t_15278279d80ee2 327
+crates/hosted_runtimes/src/domain/operator/test/moves.rs
+  s_46b70ff066f927::t_1a776db3284677 125,173
+crates/hosted_runtimes/src/domain/operator/test/redeploy.rs
+  s_46b70ff066f927::t_1a776db3284677 213,242,267,284,293,356,358,364,374
+services/agent_harness_service/src/agent_removals.rs
+  s_46b70ff066f927::t_1a776db3284677 1-94
+crates/hosted_runtimes/src/domain/guest.rs
+  s_46b70ff066f927::t_1a776db3284677 8-11,22,337-338,343,485-486,491
+crates/hosted_runtimes/src/domain/agent_redelivery.rs
+  s_46b70ff066f927::t_1a776db3284677 8-9,36-37,85,87-88,90,102,136-139,146-147,149
+docs/runbooks/teammates-prod-launch.md
+  s_46b70ff066f927::t_1a776db3284677 80,86,89,98
+postmortems/2026/2026-12-05-pr14168-an-image-upgrade-reaches-a-computer-whose-daemon-is-gone.md
+  s_46b70ff066f927::t_1a776db3284677 1-50
+services/agent_harness_service/src/runtime_operations.rs
+  s_46b70ff066f927::t_1a776db3284677 2-3,14,29-32,38-41,47,51-52,72-85
+crates/hosted_runtimes/src/domain/setup/test.rs
+  s_46b70ff066f927::t_1a776db3284677 92,107-108
+crates/hosted_runtimes/src/domain/lifecycle/test/recovery.rs
+  s_46b70ff066f927::t_1a776db3284677 36,47,54,65,137
+postmortems/2026/2026-12-05-pr14154-remove-agents-with-the-authentication-services-own-key.md
+  s_46b70ff066f927::t_1a776db3284677 1-44
+nix/macro-box/files/start-agent
+  s_46b70ff066f927::t_1a776db3284677 2-3,5-7,142-150,152-156
+crates/hosted_runtimes/src/domain/operator/test.rs
+  s_46b70ff066f927::t_1a776db3284677 135,137-138,237-241,245,387-388,438,450,574,604,609,640,669,692,836-837,877,908,1074
+crates/teammates_control/src/domain/audit.rs
+  s_46b70ff066f927::t_1a776db3284677 53-56
+crates/hosted_runtimes/src/domain/operator/test/image_upgrade.rs
+  s_46b70ff066f927::t_1a776db3284677 260,420,475-514
+  s_46b70ff066f927::t_53c97929af42ad 515-516
+crates/hosted_runtimes/src/domain/operator/test/setup_notice.rs
+  s_46b70ff066f927::t_1a776db3284677 15,18,48,56-57,101
+tooling/teammates_admin/src/table.rs
+  s_46b70ff066f927::t_1a776db3284677 1-38
+nix/macro-box/_guest.nix
+  s_46b70ff066f927::t_1a776db3284677 3-5,97-111,131-152,211,233-243,431,444-446,470,483,503,508
+crates/macro_db_client/migrations/20261205072647_teammates_admin_audit_reason.sql
+  s_46b70ff066f927::t_1a776db3284677 1-11
+crates/hosted_runtimes/src/domain/operator/hosts.rs
+  s_46b70ff066f927::t_1a776db3284677 46
+services/agent_harness_service/src/agent_invites.rs
+  s_46b70ff066f927::t_1a776db3284677 1-151
+tooling/teammates_admin/src/cli/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-66
+crates/agent_harness/src/inbound/runtime_gateway.rs
+  s_46b70ff066f927::t_1a776db3284677 31,176,181-182
+crates/hosted_runtimes/src/domain/guest/command/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-487
+nix/macro-box/_guest-daemon-test.nix
+  s_46b70ff066f927::t_1a776db3284677 6-14,46,67,110,114,246,284,294,299-301,306-307,313-314,361,374,378,395-398,408-411,437,440-446,449,452,473-474
+nix/macro-box/_vm-test.nix
+  s_46b70ff066f927::t_1a776db3284677 12-16,20-27,45,177,289-290,411,413-414,416-422,424-443,449-450,566,573-574,590,608-609,747,749,945,982
+nix/macro-box/_desktop-test.nix
+  s_46b70ff066f927::t_1a776db3284677 13,41
+services/agent_harness_service/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 39-40
+tooling/teammates_admin/src/hosts.rs
+  s_46b70ff066f927::t_1a776db3284677 13,16,40-44,51-53,149,156,161-167,173-183,185-191,194-197,199,202-203,208,210-211,214,217,219,223-233,254-267,270-317
+crates/hosted_runtimes/src/outbound/pg/guests.rs
+  s_46b70ff066f927::t_1a776db3284677 24-25,27,60,308-309,315-317
+services/agent_harness_service/src/runtime_commands.rs
+  s_46b70ff066f927::t_1a776db3284677 21-25,28,41-42,45,55,70,82,115-117,127,132-136,167,220-221,224-225,231-239,241-244,248,251-252,255,258,263,267,271,297-298,301-302,306-308,314,316,319,322,324,327,329,336,341,343,346,349,351,355-357,362-364,367,371,376-393,399,411,452,456-461
+crates/hosted_runtimes/src/domain/models.rs
+  s_46b70ff066f927::t_1a776db3284677 574-575,583
+crates/agent_mailbox/src/outbound/deadsimple.rs
+  s_46b70ff066f927::t_1a776db3284677 397-410,420-421,424,595,599-615
+  s_46b70ff066f927::t_b8a356edd25bcc 616
+crates/hosted_runtimes/src/domain/agent_redelivery/test.rs
+  s_46b70ff066f927::t_1a776db3284677 5,8,14-15,31,42,46,48,52-53
+postmortems/2026/2026-12-05-pr14164-read-deadsimples-inbox-counts-sent-as-strings.md
+  s_46b70ff066f927::t_1a776db3284677 1-45
+crates/hosted_runtimes/src/domain/guest/test.rs
+  s_46b70ff066f927::t_1a776db3284677 134,136-137,140
+nix/macro-box/files/macro-restore
+  s_46b70ff066f927::t_1a776db3284677 6-12,209-210
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_run.sh
+  s_46b70ff066f927::t_1a776db3284677 48
+crates/hosted_runtimes/src/domain/operator/agent_redelivery.rs
+  s_46b70ff066f927::t_1a776db3284677 93,102
+apps/web/src/features/settings/computers/core/setup-progress.ts
+  s_46b70ff066f927::t_1a776db3284677 153
+crates/hosted_runtimes/src/outbound.rs
+  s_46b70ff066f927::t_1a776db3284677 10-11,25-37
+crates/teammates_control/src/outbound/agents.rs
+  s_46b70ff066f927::t_1a776db3284677 1-64
+crates/hosted_runtimes/src/domain/agent/test.rs
+  s_46b70ff066f927::t_1a776db3284677 85-150
+crates/teammates_control/src/outbound/proxies.rs
+  s_46b70ff066f927::t_1a776db3284677 1-35
+crates/hosted_runtimes/src/domain/operator/computer_admin.rs
+  s_46b70ff066f927::t_1a776db3284677 6,8-10,12,23-28,36-95
+crates/hosted_runtimes/src/outbound/configured_fleet.rs
+  s_46b70ff066f927::t_1a776db3284677 87-92
+tooling/teammates_admin/src/proxies.rs
+  s_46b70ff066f927::t_1a776db3284677 2-5,15-16,19-20,27,46-48,59-62,67,69-76,78-103,105-107,112-114,123
+docs/design/agent-teammates.md
+  s_46b70ff066f927::t_1a776db3284677 61-64,97-99,155
+crates/hosted_runtimes/src/domain/operator/image_upgrade.rs
+  s_46b70ff066f927::t_1a776db3284677 30,412-413,439,442,501,522-525,559,620,652,668,731
+crates/hosted_runtimes/src/inbound/operator_router/test.rs
+  s_46b70ff066f927::t_1a776db3284677 16,294-295,350-353,363-366
+crates/hosted_runtimes/src/domain/operator/test/agent.rs
+  s_46b70ff066f927::t_1a776db3284677 9,59,69,73,77-108,119,123-124,126,172-173,188-189,204,217,305,312
+crates/team_agents/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 5-7,17-18
+crates/hosted_runtimes/src/outbound/firecracker_fleet/test.rs
+  s_46b70ff066f927::t_1a776db3284677 604,608-611,622
+apps/web/src/features/settings/ImapMailboxSettings.tsx
+  s_46b70ff066f927::t_1a776db3284677 88-109,111-129,131-136,138,140-146,148-192
+tooling/teammates_admin/src/guest/transaction.rs
+  s_46b70ff066f927::t_1a776db3284677 1-4,18-19,40-41,55,92,110-111,113-119,122-128,131-137,243,457,469-471,484,486,488,501,509,522,534,555,559,561,582,587-590,595,598-602,608,616,638,642,652,687,692,703,709,715,717,720,726,734,737,743,755,762,766,768,783-785,827,845-848,851,853-856,871,873-874,889-890,896-907,910,912-913,933-941,943
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout/test.rs
+  s_46b70ff066f927::t_1a776db3284677 1-97
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_validate.sh
+  s_46b70ff066f927::t_1a776db3284677 35
+tooling/teammates_admin/src/guest/telemetry.rs
+  s_46b70ff066f927::t_1a776db3284677 18,64-79,89,95
+tooling/teammates_admin/AGENTS.md
+  s_46b70ff066f927::t_1a776db3284677 3-11,15-28,30-31,35-37,41-46
+crates/team_agents/src/outbound/pg_team_agents_repo.rs
+  s_46b70ff066f927::t_1a776db3284677 563-594
+crates/hosted_runtimes/src/outbound/pg/test/overcommit_scenario.rs
+  s_46b70ff066f927::t_1a776db3284677 176-180
+crates/hosted_runtimes/src/outbound/docker_fleet.rs
+  s_46b70ff066f927::t_1a776db3284677 348-356,504,509,518,725-727,732
+services/agent_harness_service/src/computers/guest.rs
+  s_46b70ff066f927::t_1a776db3284677 2,20-31,35-36,50-52,59-68,83-95,106-107,109,114-122,127-166,206,208,217-262,283,287,292-293,299-301,303-307,338-339,399-400,468,471,515-522,547-564,571,576-583,594,599-606,613-616,618-620,623-626,639-643,646-651,667-777,826-965
+.github/workspace-dep-closures.json
+  s_46b70ff066f927::t_1a776db3284677 19475,19479,19482,19485,19487,19490-19494,19498-19501,19509-19512,19515,19517,19519,19525-19528,19530,19534,19544-19546,19551,19555-19556,19558,19561-19563,19565-19566,19568-19569,19572-19573,19575-19577,19579-19584,19587,19589-19590
+crates/macro_db_client/migrations/20261205025024_teammate_guest_commands.sql
+  s_46b70ff066f927::t_1a776db3284677 1-30
+crates/hosted_runtimes/src/domain/operator/release_rollout/test.rs
+  s_46b70ff066f927::t_1a776db3284677 21,23,30,65-81,178-184,394-395,518-519,594,878-879,1037,1043-1044,1111,1196-1327
+.github/workflows/firecracker-image-rollout.yml
+  s_46b70ff066f927::t_1a776db3284677 99
+crates/team_agents/src/domain/service.rs
+  s_46b70ff066f927::t_1a776db3284677 200-202
+docs/README.md
+  s_46b70ff066f927::t_1a776db3284677 35-36
+docs/architecture/macro-computers.md
+  s_46b70ff066f927::t_1a776db3284677 31,33,35,37-38,101,423-424,444-454
+docs/runbooks/teammates-admin.md
+  s_46b70ff066f927::t_1a776db3284677 1-276
+crates/hosted_runtimes/src/domain/agent.rs
+  s_46b70ff066f927::t_1a776db3284677 5-8,107,113,115-117,122-159
+  s_46b70ff066f927::t_f0cdfd4b05dd3b 160-161
+crates/hosted_runtimes/src/domain/enrollment.rs
+  s_46b70ff066f927::t_1a776db3284677 55-57,89
+tooling/teammates_admin/src/guest/enrollment.rs
+  s_46b70ff066f927::t_1a776db3284677 4-11,13,18,103-104,110-112,149-177,184
+crates/hosted_runtimes/src/domain/fakes/release_channels.rs
+  s_46b70ff066f927::t_1a776db3284677 17,23-24,31-32,335,339,353
+crates/hosted_runtimes/src/outbound/firecracker_fleet.rs
+  s_46b70ff066f927::t_1a776db3284677 55,544-552
+crates/hosted_runtimes/src/domain/release_rollout/test.rs
+  s_46b70ff066f927::t_1a776db3284677 24,47-67
+  s_46b70ff066f927::t_8304cb9d0fb66a 68
+.sqlx/query-0245f1e02696872e5dec63c0c0860830fa476ebb008d2a2310b207ff30dc0493.json
+  s_46b70ff066f927::t_18e4cb9bb7431d 3,8,21
+.sqlx/query-08406ab35a0d4074dde10526c9df73799452c4cd405431fb4014ca12a3a3af18.json
+  s_46b70ff066f927::t_0df7882e62b6c9 1-34
+.sqlx/query-0e48c0f11558974fa96adb6505b8d3e747e71c4ba04e7572ae0b3e18fa69ddb5.json
+  s_46b70ff066f927::t_52bc0f42ddebb6 3,14
+.sqlx/query-18938f44c3dce881be3ad6a996b830171d87b61c3cb5195ae2bfeb37b5cdcdb6.json
+  s_46b70ff066f927::t_064611dc2f4174 1-23
+.sqlx/query-1c441e4555749c01d132cdb062628ded4f720dc34ca9266d2464a5d788356265.json
+  s_46b70ff066f927::t_e38ac0ede39c93 1-22
+.sqlx/query-1f5082342f79d1d08be7c79b370bea01b63116996b193ee9fc3bc3d666620603.json
+  s_46b70ff066f927::t_17c21267adc532 3,18-20,27
+.sqlx/query-2ad5a50aff1caed3f8454a26486d2a075c191c37409a26ceecfa1c3b3bc85895.json
+  s_46b70ff066f927::t_0cd917fae0f408 3,50-54,72,76
+.sqlx/query-3333bb2529a56c1580d1df5752309826851ee103e366eec2b074b48f4e829623.json
+  s_46b70ff066f927::t_b808f504b7e7ad 14
+.sqlx/query-345a999af4faffa155683a8db193876fa521ffcdccdd9eab7797ce65f82e8f11.json
+  s_46b70ff066f927::t_2e3ad4a54441d8 1-34
+.sqlx/query-3ce3f91f258eff2f25aaa7d57bb781211113d27c4ffcdcae8cce32ea8f15efac.json
+  s_46b70ff066f927::t_86577f31153b43 1-22
+.sqlx/query-4412ef5bb7b7bb5d6a894d69f650c0038c060e1479d181719d288f049aaac4af.json
+  s_46b70ff066f927::t_cdba4fbcb28661 1-23
+.sqlx/query-60573716d4e648aae0ea8b2189ab1d70427a175f3842f335b5d16356bb83e56e.json
+  s_46b70ff066f927::t_3fd4215df50ccf 3,21
+.sqlx/query-7d410764c2dd1bcdf82ad5d4eb3875cf975c892a1de9d403bbed2c1789eb00e4.json
+  s_46b70ff066f927::t_1fe16bdfe82b47 1-30
+.sqlx/query-83113b1c440ce9e7ac55609dab4d8828df64170647c12c9fff6777374ed16652.json
+  s_46b70ff066f927::t_f83f5c66dc0c31 3,18-27,32,37,40-44,56-58,64
+.sqlx/query-89fc433956e952e92cb5172db0546ed3f405f1ce3a03c4a37757093fa709c6ec.json
+  s_46b70ff066f927::t_374cc2a79491d9 1-26
+.sqlx/query-8e466373affc5ffd6d649e1e946e80441df429fb805935f6706df841bfe93a0b.json
+  s_46b70ff066f927::t_63988f2a96d902 3,50-54,73,77
+.sqlx/query-93bffd24dcfd699f9127382d1fb38017c220ea34a4e297750ce4e6294043e361.json
+  s_46b70ff066f927::t_8e3b6e28e789a8 3,9-10,16
+.sqlx/query-97c6c0a32f593b8a7d611d10d057fdb92f4649ecb0e125b360d64ceddc4e021b.json
+  s_46b70ff066f927::t_e62ffdf8c537c4 1-16
+.sqlx/query-9a808c8d4ca0bca2dd1f59348c215e6b21e08648d519831ed9016d77e640b2fe.json
+  s_46b70ff066f927::t_96e277323b61f6 1-17
+.sqlx/query-9f801ad0864adcb0c15c159a7331612b3195f5af9a6d221de723e890dec624ee.json
+  s_46b70ff066f927::t_abaf4d526a5b25 3,15-24,31,37-39,42
+.sqlx/query-a18a040804e4e4ddae4e76fe377ab684ee4babab330872d15ffb74fd340ffad1.json
+  s_46b70ff066f927::t_a2aeb35a2f946c 19
+.sqlx/query-ad261910d16860b87c0b31367155b75cefbf16625baf14633c80bd6a527111ef.json
+  s_46b70ff066f927::t_bf6e2a5680ea7a 1-82
+.sqlx/query-cd4cad1287afa774e34c400a3d096453971efd64cbf8841f3ad6ebf2f3d70111.json
+  s_46b70ff066f927::t_ed9f1a0746496a 1-34
+.sqlx/query-d7f54eee4ca6a7c5b0c888da73dd9b20ea645230db4a20fd6078424158d29f92.json
+  s_46b70ff066f927::t_011518aa2f3b92 3,15
+.sqlx/query-d917e2fdceb8671c38c57b40020dd1da9cdd7bc02888aee82ae73d3dc362b803.json
+  s_46b70ff066f927::t_b309a977b88d23 3,18-27,32,37,40-44,56-58,64
+.sqlx/query-ddfbf75be005fb9e1d22034898ce6dca7dad05b487c490bac1ef968933402b36.json
+  s_46b70ff066f927::t_7dad65d9913c3d 1-28
+.sqlx/query-ea9f46b4bab1f66254d7b1b29348ef06005b7a57494c4f917031157ed4002bed.json
+  s_46b70ff066f927::t_c43b6ddacaa4c6 1-22
+.sqlx/query-ee42ca2937d2874069ed4c694256f02e8024ccd34bd164ea060bcf99c1d1786a.json
+  s_46b70ff066f927::t_591826a2706871 3,18-20,27
+.sqlx/query-f08bc9454d6808e03967b04c488e21607991b193cf71fb8b70af8146c8da3e3f.json
+  s_46b70ff066f927::t_402839da18daf7 14
+.sqlx/query-f95293126117eb2b0cc4a971c28d57b101b87c5d4cfaa16c9d8bbf6c964e9cbc.json
+  s_46b70ff066f927::t_f8f62aceeab1e1 3,14
+.sqlx/query-f9c930e75d88c6a0c8c4e6f0ad584627b913ad3aec80753db330cf9191a804da.json
+  s_46b70ff066f927::t_4b64a791f005ba 1-22
+.sqlx/query-fcf62c9dc8ee07275c780ab915c87fc8d88f68fd3fbe25afa026fa206bb204af.json
+  s_46b70ff066f927::t_dbf4a2c85e52cf 1-15
+.sqlx/query-ff5197ebaabc91824f8870890c43565b51f1ef817ba095d7dde3c4ba35228a67.json
+  s_46b70ff066f927::t_c1024e6c0a64a9 3,9,14
+Cargo.lock
+  s_46b70ff066f927::t_642b796222b1a7 826,1010,22326
+apps/web/src/lib/service-clients/service-auth/openapi.json
+  s_46b70ff066f927::t_66ba9f8a342162 9883
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1878322c9ab0de71a4f76a43648903435f60329f",
+  "prompts": {},
+  "sessions": {
+    "s_46b70ff066f927": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d54e368b-d204-44da-bbc6-70c2b2edfaa9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
