@@ -1,0 +1,41 @@
+apps/web/src/lib/core/component/find-highlights.ts
+  s_c8cd1a478013ea::t_a0a20fee21fe5d 82-99,117-120
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_c8cd1a478013ea::t_7d16eb028c27f8 113
+docs/agent-guide/channels.md
+  s_c8cd1a478013ea::t_7d16eb028c27f8 1198-1207,1220-1221,1224-1227
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_c8cd1a478013ea::t_1c13bf789d30ff 404,408,413,418-437
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_c8cd1a478013ea::t_c6a773e00fe40b 208-218,377,474,780-829,831-870
+  s_c8cd1a478013ea::t_5a73a6cb499130 830
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_1c13bf789d30ff 712-716,718,720
+  s_c8cd1a478013ea::t_808a81a9d400ab 462-464
+apps/web/src/features/channel/Message/SenderName.tsx
+  s_0a899b04421f3d::t_dc0f72e861c581 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4afaae8bccb7d0ab7eebf37cff92118b491b05d1",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
