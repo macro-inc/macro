@@ -33,10 +33,9 @@ tables here.
   Pulumi stack writes into Doppler dev/prd (`local/lcl_personal` by hand); the
   task role reads only `agent-runtime-bundles/*`. Keep it and
   `TeammateRuntimeBucketUrl`, which enrollments carry, naming one bucket.
-- `src/runtime_operations.rs` holds the operator's release-channel and
-  runtime-update routes, internal key only; answers never carry the bundle's
-  presigned URL. The operator runs the fixed guest helper as root (Firecracker
-  mTLS, or `docker exec -u 0` locally).
+- `src/runtime_operations.rs`: `POST /internal/admin` (`TEAMMATES_OPERATOR_KEY`,
+  audited) beside the internal-key runtime routes; never answer a presigned URL.
+  The guest helper runs as root (Firecracker mTLS, or `docker exec -u 0`).
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs` (claim, `/computers/guest/ws`): public, dark; renewal closes 4401/4409.
 

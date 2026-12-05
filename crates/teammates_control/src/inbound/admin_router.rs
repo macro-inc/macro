@@ -1,20 +1,22 @@
 //! `POST /internal/admin`: an [`AdminCommand`] in, an [`AdminOutcome`] out,
-//! or an [`AdminError`] with its status. Internal callers only (the
-//! internal API key); `teammates_admin` and the rollout workflows call it.
+//! or an [`AdminError`] with its status. Only a caller with the operator
+//! key (not the internal API key other services share) is served;
+//! `teammates_admin` and the rollout workflows call it.
 
 use std::sync::Arc;
 
+use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRef, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use zeroize::Zeroizing;
 
-use crate::domain::{AdminCommand, AdminError, AdminOutcome, ControlPlane, RuntimeArea};
+use crate::domain::{
+    Actor, AdminAudit, AdminCommand, AdminError, AdminOutcome, ControlPlane, RuntimeArea,
+};
+use crate::wire::{GITHUB_RUN_HEADER, OPERATOR_KEY_HEADER};
 
 #[cfg(test)]
 mod test;
@@ -30,36 +32,76 @@ pub const ADMIN_PATH: &str = "/internal/admin";
 )]
 pub struct AdminApi;
 
-/// Router state.
-pub struct AdminRouterState<Runtime, Auth> {
-    /// Every area's handler.
-    pub control_plane: Arc<ControlPlane<Runtime>>,
-    /// State for request authorization.
-    pub authorization_state: MacroAuthorizationState<Auth>,
+/// The operator key callers must present: `TEAMMATES_OPERATOR_KEY`, held by
+/// this service, the deploy workflows and operators, and no other service.
+/// Its `Debug` hides it.
+#[derive(Clone)]
+pub struct OperatorKey(Arc<Zeroizing<String>>);
+
+impl OperatorKey {
+    /// The key; an empty one admits no one.
+    pub fn new(key: String) -> Self {
+        Self(Arc::new(Zeroizing::new(key)))
+    }
+
+    /// Whether `presented` is the key, compared in constant time.
+    fn admits(&self, presented: &[u8]) -> bool {
+        !self.0.is_empty() && constant_time_eq::constant_time_eq(self.0.as_bytes(), presented)
+    }
 }
 
-impl<Runtime, Auth> Clone for AdminRouterState<Runtime, Auth> {
+impl std::fmt::Debug for OperatorKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OperatorKey(..)")
+    }
+}
+
+/// Router state.
+pub struct AdminRouterState<Audit, Runtime> {
+    /// The audit log and every area's handler.
+    pub control_plane: Arc<ControlPlane<Audit, Runtime>>,
+    /// The key callers must present.
+    pub operator_key: OperatorKey,
+}
+
+impl<Audit, Runtime> Clone for AdminRouterState<Audit, Runtime> {
     fn clone(&self) -> Self {
         Self {
             control_plane: Arc::clone(&self.control_plane),
-            authorization_state: self.authorization_state.clone(),
+            operator_key: self.operator_key.clone(),
         }
     }
 }
 
-impl<Runtime, Auth> FromRef<AdminRouterState<Runtime, Auth>> for MacroAuthorizationState<Auth> {
-    fn from_ref(state: &AdminRouterState<Runtime, Auth>) -> Self {
-        state.authorization_state.clone()
-    }
-}
-
 /// `POST /internal/admin`.
-pub fn router<Runtime: RuntimeArea, Auth: MacroAuthorizationService>(
-    state: AdminRouterState<Runtime, Auth>,
+pub fn router<Audit: AdminAudit, Runtime: RuntimeArea>(
+    state: AdminRouterState<Audit, Runtime>,
 ) -> Router {
     Router::new()
-        .route(ADMIN_PATH, post(run::<Runtime, Auth>))
+        .route(ADMIN_PATH, post(run::<Audit, Runtime>))
         .with_state(state)
+}
+
+/// Who sent the request, once it presented the operator key.
+fn actor(key: &OperatorKey, headers: &HeaderMap) -> Result<Actor, AdminError> {
+    let presented = headers
+        .get(OPERATOR_KEY_HEADER)
+        .map(|value| value.as_bytes())
+        .ok_or(AdminError::Unauthorized)?;
+    if !key.admits(presented) {
+        return Err(AdminError::Unauthorized);
+    }
+    match headers.get(GITHUB_RUN_HEADER) {
+        None => Ok(Actor::Operator),
+        Some(run) => run
+            .to_str()
+            .ok()
+            .and_then(|run| run.parse().ok())
+            .map(|run_id| Actor::GithubRun { run_id })
+            .ok_or_else(|| AdminError::Invalid {
+                message: format!("{GITHUB_RUN_HEADER} is not a run id"),
+            }),
+    }
 }
 
 /// Run one operator command.
@@ -70,6 +112,7 @@ pub fn router<Runtime: RuntimeArea, Auth: MacroAuthorizationService>(
     responses(
         (status = 200, body = AdminOutcome),
         (status = 400, body = AdminError),
+        (status = 401, body = AdminError),
         (status = 404, body = AdminError),
         (status = 409, body = AdminError),
         (status = 422, body = AdminError),
@@ -79,11 +122,12 @@ pub fn router<Runtime: RuntimeArea, Auth: MacroAuthorizationService>(
         (status = 503, body = AdminError),
     )
 )]
-async fn run<Runtime: RuntimeArea, Auth: MacroAuthorizationService>(
-    State(state): State<AdminRouterState<Runtime, Auth>>,
-    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+async fn run<Audit: AdminAudit, Runtime: RuntimeArea>(
+    State(state): State<AdminRouterState<Audit, Runtime>>,
+    headers: HeaderMap,
     command: Result<Json<AdminCommand>, JsonRejection>,
 ) -> Result<Json<AdminOutcome>, AdminErrorResponse> {
+    let actor = actor(&state.operator_key, &headers).map_err(AdminErrorResponse)?;
     let Json(command) = command.map_err(|rejection| {
         AdminErrorResponse(AdminError::Invalid {
             message: rejection.body_text(),
@@ -92,7 +136,7 @@ async fn run<Runtime: RuntimeArea, Auth: MacroAuthorizationService>(
     Ok(Json(
         state
             .control_plane
-            .run(command)
+            .run(actor, command)
             .await
             .map_err(AdminErrorResponse)?,
     ))
@@ -104,6 +148,7 @@ pub struct AdminErrorResponse(pub AdminError);
 impl IntoResponse for AdminErrorResponse {
     fn into_response(self) -> Response {
         let status = match &self.0 {
+            AdminError::Unauthorized => StatusCode::UNAUTHORIZED,
             AdminError::Invalid { .. } => StatusCode::BAD_REQUEST,
             AdminError::NotFound { .. } => StatusCode::NOT_FOUND,
             AdminError::Conflict { .. } => StatusCode::CONFLICT,
