@@ -27,8 +27,10 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - `modified_at` is list recency: bump it for user-visible work, requested
   metadata changes and warm claims, never runtime claims, recovery or system
   events. Wrap new list-field publishers in `SessionListRealtime`.
-- The harness publishes `opened` before provisioning the sandbox, so the
-  session reaches Home at once.
+- The harness publishes `opened` before sandbox provisioning so the session reaches Home.
+- Capture gateway viewers before hard deletion and send `deleted` after commit.
+  Authorize session and parent tracking candidates eight at a time. Soup deletes
+  through the harness lifecycle event.
 - The search indexing lease's `granted_at` is the database clock and versions
   every index write; never use a process clock.
 - `ReadAgentSession` folds the full history; raw log limits break replay and

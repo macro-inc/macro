@@ -35,5 +35,9 @@ is `crates/graphql_soup_filter_input`.
 - Never put the share-provenance loader itself in WebSocket session data; each
   operation builds its own so a cancelled one stops its lookups.
 - External chats are not hydrated by Soup; use the `/external-chats` API.
-- On `soupUpdates`, a successful lookup with no visible item yields a tombstone.
+- On `soupUpdates`, a successful primary lookup with no visible call yields a
+  tombstone for a former viewer. Other missing items are omitted.
+- Yield an empty first batch after registering the viewer, so reconnect can
+  start catch-up. Keep hard-deleted session tombstones over delayed updates
+  in the same batch.
 - `PROJECT` grouping uses the Project property; legacy folder ids are not keys.

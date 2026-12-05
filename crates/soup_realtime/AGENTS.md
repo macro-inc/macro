@@ -29,9 +29,10 @@ entity is `soup_filter_projection`. See [README.md](README.md).
   `Deleted` for private channels and DMs.
 - Property definition and option lifecycle events are ignored: they don't name
   every affected entity. Channel threads use their channel as access source.
-- Only `agent_session.opened` and `.deleted` patch sessions here; list-field
-  changes come from the harness through `SessionListRealtime` and
-  `SoupSessionListSignal`.
+- Only `agent_session.opened` and `.deleted` send lifecycle patches. List-field
+  changes use `SessionListRealtime` and `SoupSessionListSignal`, with two retries.
+  Include live-parent grants in a single session’s audience. Channel references
+  and linked pull requests also refresh sessions.
 - Every `macro.time_entries` event refreshes its task's document row: the only
   way a Time logged total reaches other viewers live.
 - Call attendance patches go only to the viewer whose attendance changed; call

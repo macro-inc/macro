@@ -11,16 +11,30 @@ fragment SoupPatchFields on SoupPatch {
 	}
 }
 
+fragment SoupRealtimePatchFields on SoupPatch {
+	__typename
+	... on SoupUpdated {
+		item {
+			...SoupItemPatchFields
+			notifications { ...SoupNotificationFields }
+		}
+	}
+	... on GraphqlCacheDeletion {
+		graphqlTypeName
+		entityId
+	}
+}
+
 subscription SoupUpdates {
 	soupUpdates {
-		...SoupPatchFields
+		...SoupRealtimePatchFields
 	}
 }
 
 # Only written to the cache. The transport still uses SoupUpdates.
 subscription SoupChannelListCacheWrite {
 	soupUpdates {
-		...SoupPatchFields
+		...SoupRealtimePatchFields
 		... on SoupUpdated {
 			item {
 				... on GraphqlSoupChannel {

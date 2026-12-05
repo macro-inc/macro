@@ -76,14 +76,22 @@ vi.mock('@queries/client', async () => {
   return { queryClient: new QueryClient() };
 });
 
-import { AgentSessionRowDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  AgentSessionRowDocument,
+  SoupUpdatesDocument,
+} from '@service-storage/graphql/generated/graphql';
+import { print } from 'graphql';
 import {
   CACHE_OPEN_WAIT_MS,
   inputCanIncludeAgentSessions,
   refreshAgentSessionLists,
   refreshCreatedAgentSession,
 } from './list-sync';
-import { invalidateAgentSessionMetadata } from './session-metadata-sync';
+import {
+  handleAgentSessionRenamed,
+  handleAgentSessionUpdated,
+  invalidateAgentSessionMetadata,
+} from './session-metadata-sync';
 
 /** The sessions each pass refreshed, in order. */
 function passes(): unknown[] {
@@ -114,6 +122,47 @@ it('coalesces a metadata burst into one pass', async () => {
 it('never network-refreshes the GraphQL soup queries', async () => {
   await refreshAgentSessionLists('first');
   expect(mocks.graphql).not.toHaveBeenCalled();
+});
+
+it('reads the primary row for gateway events from a harness without Soup delivery', async () => {
+  await handleAgentSessionUpdated({ agentSessionId: 'session' });
+  expect(mocks.row).toHaveBeenCalledOnce();
+  handleAgentSessionRenamed({ agentSessionId: 'session', name: 'New name' });
+  await vi.waitFor(() => expect(mocks.row).toHaveBeenCalledTimes(2));
+  expect(mocks.graphql).not.toHaveBeenCalled();
+});
+
+it('retires the normalized session when the gateway reports a hard delete', async () => {
+  const deleteRecords = vi.fn(async () => {});
+  mocks.host.mockReturnValue({ deleteRecords });
+
+  const event = { agentSessionId: 'session', deleted: true };
+  await handleAgentSessionUpdated(event);
+
+  expect(deleteRecords).toHaveBeenCalledWith([
+    'GraphqlSoupAgentSession:session',
+  ]);
+  expect(mocks.row).not.toHaveBeenCalled();
+});
+
+it('refreshes cache-off lists when the gateway reports a hard delete', async () => {
+  mocks.host.mockReturnValue(undefined);
+
+  await handleAgentSessionUpdated({ agentSessionId: 'session', deleted: true });
+
+  expect(mocks.graphql).toHaveBeenCalledOnce();
+  expect(mocks.row).not.toHaveBeenCalled();
+});
+
+it('selects updated session rows and deletions without replacing their ranked scores', () => {
+  const subscription = print(SoupUpdatesDocument);
+  expect(subscription).toContain('...SoupAgentSessionFields');
+  expect(subscription).toContain('sessionName: name');
+  expect(subscription).toContain('turnState');
+  expect(subscription).toContain('archivedBy');
+  expect(subscription).toContain('pullRequestId');
+  expect(subscription).toContain('... on GraphqlCacheDeletion');
+  expect(subscription).not.toContain('frecencyScore');
 });
 
 it('refetches the GraphQL soup lists when the normalized cache is disabled', async () => {

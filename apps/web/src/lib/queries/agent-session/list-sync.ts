@@ -1,7 +1,10 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
+import {
+  type ActiveGraphqlSoupQuery,
+  refreshActiveGraphqlSoupQueries,
+} from '@queries/soup/graphql/active-queries';
 import {
   graphqlExprExcludes,
   soupInputFilters,
@@ -13,6 +16,7 @@ import {
 } from '@service-storage/graphql-soup';
 import type { Client } from '@urql/core';
 import { NIL as NIL_UUID } from 'uuid';
+import { forgetAgentSessionLog } from './log';
 
 const changedSessions = new Set<string>();
 let pending: Promise<void> | undefined;
@@ -79,6 +83,42 @@ export function inputCanIncludeAgentSessions(input: unknown): boolean {
       (literal) => literal.id === NIL_UUID
     )
   );
+}
+
+/** Recover mounted lists after the Soup subscription has registered again. */
+export function refreshMissedAgentSessionLists(): Promise<void> {
+  return Telemetry.span('agent_session.lists.catch_up', async (span) => {
+    const options = {
+      throwOnError: true,
+      where: inputCanIncludeAgentSessions,
+      trace: span,
+      refreshed: new WeakMap<ActiveGraphqlSoupQuery, string>(),
+    };
+    try {
+      await refreshActiveGraphqlSoupQueries(options);
+    } catch {
+      span.setAttr('agent_session.lists.catch_up.retried', true);
+      try {
+        await refreshActiveGraphqlSoupQueries(options);
+      } catch (error) {
+        span.error(error);
+        throw error;
+      }
+    }
+  });
+}
+
+/** Apply a gateway hard delete even while Soup updates are unavailable. */
+export async function retireAgentSessionFromLists(
+  sessionId: string
+): Promise<void> {
+  if (getGraphqlCacheHost()) {
+    await forgetAgentSessionLog(sessionId);
+  } else {
+    await refreshActiveGraphqlSoupQueries({
+      where: inputCanIncludeAgentSessions,
+    });
+  }
 }
 
 /**

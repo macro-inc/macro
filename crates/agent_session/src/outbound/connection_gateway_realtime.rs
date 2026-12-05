@@ -47,6 +47,7 @@ use crate::domain::model::{
 };
 use crate::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
 use connection_gateway_client::ConnectionGatewayClient;
+use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_entity::EntityType as GatewayEntityType;
 use serde::Serialize;
@@ -130,6 +131,9 @@ pub struct AgentSessionUpdatedEvent {
     /// frame carried, such as recovery's `Disconnected`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub log_live: bool,
+    /// The session was hard-deleted and its cached list row must be removed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
 }
 
 /// User-facing metadata changed for an agent session.
@@ -295,14 +299,27 @@ where
         log_live: bool,
     ) -> Result<(), rootcause::Report> {
         let recipients = self.participants.viewers(session).await?;
+        self.send_update_to(
+            AgentSessionUpdatedEvent {
+                agent_session_id: session.as_uuid(),
+                log_live,
+                deleted: false,
+            },
+            recipients,
+        )
+        .await
+    }
+
+    /// Send a metadata update to an audience that was authorized by the session.
+    async fn send_update_to(
+        &self,
+        event: AgentSessionUpdatedEvent,
+        recipients: Vec<MacroUserIdStr<'static>>,
+    ) -> Result<(), rootcause::Report> {
         if recipients.is_empty() {
             return Ok(());
         }
-        let payload = serde_json::to_value(AgentSessionUpdatedEvent {
-            agent_session_id: session.as_uuid(),
-            log_live,
-        })
-        .map_err(|error| rootcause::report!(error))?;
+        let payload = serde_json::to_value(event).map_err(|error| rootcause::report!(error))?;
         self.client
             .batch_send_message(
                 AGENT_SESSION_UPDATED.to_owned(),
@@ -383,6 +400,30 @@ where
     }
 
     #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
+    async fn viewers_before_delete(
+        &self,
+        session: AgentSessionId,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report> {
+        self.participants.viewers(session).await
+    }
+
+    async fn publish_deleted(
+        &self,
+        session: AgentSessionId,
+        viewers: Vec<MacroUserIdStr<'static>>,
+    ) -> Result<(), rootcause::Report> {
+        self.send_update_to(
+            AgentSessionUpdatedEvent {
+                agent_session_id: session.as_uuid(),
+                log_live: false,
+                deleted: true,
+            },
+            viewers,
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip(self), err, fields(agent.session.id = %session))]
     async fn publish_changes_updated(
         &self,
         session: AgentSessionId,
@@ -394,6 +435,7 @@ where
         let payload = serde_json::to_value(AgentSessionUpdatedEvent {
             agent_session_id: session.as_uuid(),
             log_live: false,
+            deleted: false,
         })
         .map_err(|error| rootcause::report!(error))?;
         self.client
