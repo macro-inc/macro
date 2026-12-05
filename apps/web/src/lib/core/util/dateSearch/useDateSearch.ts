@@ -257,6 +257,9 @@ export function useDateSearch(params: {
 
     if (!query) {
       const presets = searchPresets('');
+      // Presets can land on the same moment (Tomorrow and End of week on a
+      // Saturday). Pickers key options by their date and show only one of
+      // them, so keep the first, nearer-sounding one of each.
       return presets
         .map((preset): DateOption => {
           let date = preset.getDate(baseDate);
@@ -277,9 +280,6 @@ export function useDateSearch(params: {
           };
         })
         .filter((option) => option.date > new Date())
-        // Presets can land on the same moment (Tomorrow and End of week on a
-        // Saturday). Pickers key options by their date and show only one of
-        // them, so keep the first, nearer-sounding one.
         .filter(
           (option, index, all) =>
             all.findIndex(
