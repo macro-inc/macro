@@ -4,6 +4,8 @@ import {
   applyAffine,
   type Box,
   boxContains,
+  boxToBoxAffine,
+  corners,
   handlePosition,
   hitTest,
   invertAffine,
@@ -116,5 +118,33 @@ describe('rotation', () => {
     expect(
       boxContains({ x: 0, y: 0, w: 10, h: 10, rotation: 45 }, { x: 5, y: -1 })
     ).toBe(true);
+  });
+
+  it('carries one box onto another: moved, scaled and turned', () => {
+    const from: Box = { x: 10, y: 20, w: 100, h: 50, rotation: 0 };
+    const cases: Box[] = [
+      { x: 40, y: -5, w: 100, h: 50, rotation: 0 },
+      { x: 0, y: 0, w: 300, h: 25, rotation: 0 },
+      { x: 10, y: 20, w: 100, h: 50, rotation: 30 },
+      { x: 60, y: 70, w: 40, h: 90, rotation: 200 },
+    ];
+    for (const to of cases) {
+      const t = boxToBoxAffine(from, to);
+      const want = corners(to);
+      corners(from).forEach((p, i) => {
+        const got = applyAffine(t, p);
+        close(got.x, want[i].x);
+        close(got.y, want[i].y);
+      });
+    }
+  });
+
+  it('keeps the scale of a side with no extent', () => {
+    const line: Box = { x: 0, y: 10, w: 100, h: 0, rotation: 0 };
+    const t = boxToBoxAffine(line, { ...line, w: 200, y: 30 });
+    const p = applyAffine(t, { x: 0, y: 10 });
+    close(p.x, 0);
+    close(p.y, 30);
+    close(t[3], 1);
   });
 });

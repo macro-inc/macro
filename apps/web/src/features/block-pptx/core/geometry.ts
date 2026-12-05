@@ -62,6 +62,41 @@ export function boxOf(s: ShapeOutline): Box {
   return { x: s.x, y: s.y, w: s.w, h: s.h, rotation: s.rotation };
 }
 
+/** Maps a unit square centred on the origin onto `b` (scale, rotate, place). */
+function boxFrame(b: Box, scaleW: number, scaleH: number): Affine {
+  const r = rad(b.rotation);
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  const c = center(b);
+  return [cos * scaleW, sin * scaleW, -sin * scaleH, cos * scaleH, c.x, c.y];
+}
+
+function multiplyAffine(m: Affine, n: Affine): Affine {
+  const [a, b, c, d, e, f] = m;
+  const [a2, b2, c2, d2, e2, f2] = n;
+  return [
+    a * a2 + c * b2,
+    b * a2 + d * b2,
+    a * c2 + c * d2,
+    b * c2 + d * d2,
+    a * e2 + c * f2 + e,
+    b * e2 + d * f2 + f,
+  ];
+}
+
+/**
+ * The affine that carries `from` onto `to`: whatever is drawn in `from`
+ * (a shape's rendered pixels) lands in `to`, moved, scaled and rotated with
+ * it. A side with no extent (a straight line's) keeps its scale.
+ */
+export function boxToBoxAffine(from: Box, to: Box): Affine {
+  const sx = Math.abs(from.w) < 1e-6 ? 1 : to.w / from.w;
+  const sy = Math.abs(from.h) < 1e-6 ? 1 : to.h / from.h;
+  const inverse = invertAffine(boxFrame(from, 1, 1));
+  if (!inverse) return [1, 0, 0, 1, 0, 0];
+  return multiplyAffine(boxFrame(to, sx, sy), inverse);
+}
+
 /** Whether `p` lies inside the (rotated) box, grown by `slop` points. */
 export function boxContains(b: Box, p: Point, slop = 0): boolean {
   const q = toLocal(b, p);

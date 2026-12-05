@@ -1095,3 +1095,49 @@ fn character_spacing_is_set_reported_and_cleared() {
         .is_err()
     );
 }
+
+#[test]
+fn render_layer_after_previews_ops_without_applying_them() {
+    let mut pres = open(&[&text_box(
+        2,
+        0,
+        0,
+        1_270_000,
+        635_000,
+        &para("Wide words reflow"),
+    )]);
+    let resize = EditOp::SetTransform {
+        slide: 256,
+        shape: 2,
+        x: None,
+        y: None,
+        w: Some(300.0),
+        h: None,
+        rotation: None,
+        flip_h: None,
+        flip_v: None,
+    };
+    let before = pres
+        .render_layer(0, crate::render::Layer::Only(2), 400, fonts())
+        .unwrap();
+    let preview = pres
+        .render_layer_after(
+            std::slice::from_ref(&resize),
+            0,
+            crate::render::Layer::Only(2),
+            400,
+            fonts(),
+        )
+        .unwrap();
+    let unchanged = pres
+        .render_layer(0, crate::render::Layer::Only(2), 400, fonts())
+        .unwrap();
+    assert_eq!(before.pixels, unchanged.pixels);
+    assert!(pres.dirty_xml.is_empty());
+    apply(&mut pres, vec![resize]);
+    let applied = pres
+        .render_layer(0, crate::render::Layer::Only(2), 400, fonts())
+        .unwrap();
+    assert_eq!(preview.pixels, applied.pixels);
+    assert_ne!(preview.pixels, before.pixels);
+}

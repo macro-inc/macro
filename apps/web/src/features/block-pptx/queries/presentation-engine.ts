@@ -27,6 +27,7 @@ import {
   renderEquation,
   renderSlide,
   renderSlideLayer,
+  renderSlideLayerAfter,
   renderSlideSpan,
   savePresentation,
   undoEdit,
@@ -34,6 +35,7 @@ import {
 import type {
   CellRef,
   CollabEntries,
+  EditOp,
   EditResult,
   EntryChange,
   FindOptions,
@@ -70,6 +72,12 @@ function readers(key: string) {
       mode: 'without' | 'only',
       shape: number
     ) => renderSlideLayer(key, index, width, mode, shape),
+    renderLayerAfter: (
+      index: number,
+      width: number,
+      shape: number,
+      ops: EditOp[]
+    ) => renderSlideLayerAfter(key, index, width, shape, ops),
     renderSpan: (
       index: number,
       width: number,
