@@ -637,9 +637,9 @@ sign-ins and restarting the daemon.
 - **Presence.** An admitted socket applies `GuestConnected`; its close applies
   `GuestDisconnected` only when the socket was still its computer's (`disconnected`
   says so), so a replaced socket is no miss. They share macrod's transitions:
-  `daemon_connected` and `daemon_misses` (stored under their first names, as are
-  the `macrod_missing` timer and the `restart_macrod` effect), `DAEMON_GRACE`, and
-  `RestartDaemon`, which restarts `teammate-guest.service` on an agent's computer
+  `daemon_connected`, `daemon_misses`, the `daemon_missing` timer, `DAEMON_GRACE`
+  and `RestartDaemon` (two migrations rename the stored timer kind, state keys
+  and queued effects; no aliases remain), which restarts `teammate-guest.service` on an agent's computer
   and `macrod.service` on a person's over fleet root exec. The page still logs
   `computer needs an operator`. A macrod connecting on an agent's computer
   changes nothing. `AgentUnsupported` and the apply-agent accept are gone.

@@ -190,7 +190,7 @@ not shared across `zfs send`.
   guest daemon (its credential) and harnessd state and docker data live on the state disk and survive; `/etc`,
   `/root` and anything added to `/nix` do not (there is no `/nix` overlay yet).
 - **Service rollback**: a new `computer_timer_kind` or `Failure` value (such
-  as `agent_redeliver`) can't be decoded by an older
+  as `agent_redeliver`, or the `daemon_missing` and `restart_daemon` renames) can't be decoded by an older
   service. Roll forward instead of back past one, or first clear the rows
   that hold it: the due timers of the new kind, and the computers that
   failed with the new failure.

@@ -31,7 +31,7 @@ fn crashed_restarting() -> Phase {
 }
 
 #[test]
-fn a_running_computer_reads_ready_until_a_check_finds_macrod_missing() {
+fn a_running_computer_reads_ready_until_a_check_finds_its_daemon_missing() {
     assert_eq!(
         status(Phase::Running, true, 0, true),
         ComputerStatusKind::Ready

@@ -105,12 +105,9 @@ pub struct ComputerState {
     /// Requested power state.
     pub power: Power,
     /// Whether the computer's daemon is currently connected: macrod on a
-    /// person's computer, the guest daemon on an agent's. Stored under its
-    /// first name.
-    #[serde(rename = "macrod_connected")]
+    /// person's computer, the guest daemon on an agent's.
     pub daemon_connected: bool,
     /// Consecutive grace expirations while the guest remains running.
-    #[serde(rename = "macrod_misses")]
     pub daemon_misses: u8,
     /// Crash times inside the current [`CRASH_WINDOW`].
     pub recent_crashes: Vec<DateTime<Utc>>,

@@ -116,10 +116,7 @@ pub enum Rejected {
 #[strum(serialize_all = "snake_case")]
 pub enum TimerKind {
     /// Check whether the computer's daemon exceeded its connection grace
-    /// period. Stored under its first name.
-    #[serde(rename = "macrod_missing")]
-    #[strum(serialize = "macrod_missing")]
-    #[cfg_attr(feature = "outbound", sqlx(rename = "macrod_missing"))]
+    /// period.
     DaemonMissing,
     /// Retry after the crash backoff.
     RestartDue,
@@ -177,8 +174,7 @@ pub enum Effect {
     },
     /// Restart only the computer's daemon (macrod on a person's computer,
     /// the guest daemon on an agent's), preserving the guest and its
-    /// sessions. Stored under its first name.
-    #[serde(rename = "restart_macrod")]
+    /// sessions.
     RestartDaemon {
         /// Host holding the computer.
         host: HostId,

@@ -106,10 +106,10 @@ async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
     assert_eq!(timers[0].computer_id.as_uuid(), Uuid::from_u128(101));
 
     for id in [bad_id, Uuid::from_u128(101)] {
-        sqlx::query!("INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, 'macrod_missing', $2)", id, now()).execute(&pool).await.unwrap();
+        sqlx::query!("INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, 'daemon_missing', $2)", id, now()).execute(&pool).await.unwrap();
     }
     repo.postpone_daemon_timers(host.id, due).await.unwrap();
-    let corrupt_timer = sqlx::query_scalar!("SELECT fire_at FROM hosted_runtime_timer WHERE computer_id = $1 AND kind = 'macrod_missing'", bad_id).fetch_one(&pool).await.unwrap();
+    let corrupt_timer = sqlx::query_scalar!("SELECT fire_at FROM hosted_runtime_timer WHERE computer_id = $1 AND kind = 'daemon_missing'", bad_id).fetch_one(&pool).await.unwrap();
     assert_eq!(corrupt_timer, now());
 
     // Broken lifecycle JSON must still retain the guest's ownership identity.
@@ -124,4 +124,65 @@ async fn corrupt_row_does_not_abort_fleet_scans(pool: PgPool) {
         |record| matches!(record, ComputerRecord::NeedsAttention { id, .. } if *id == corrupt)
     ));
     assert_eq!(repo.list_for_team(TEAM).await.unwrap().len(), 2);
+}
+
+/// What `20261205200001_computer_daemon_state` leaves of a row and an effect
+/// written under macrod's names decodes under the daemon's.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_daemon_names_migration_leaves_rows_that_decode(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    let host = host(&repo, "daemon-names", 64, 8, 3).await;
+    let computer = bought(&repo, 103).await;
+    let mut state = serde_json::to_value(&computer.state).unwrap();
+    let fields = state.as_object_mut().unwrap();
+    fields.remove("daemon_connected");
+    fields.remove("daemon_misses");
+    fields.insert("macrod_connected".to_owned(), serde_json::json!(true));
+    fields.insert("macrod_misses".to_owned(), serde_json::json!(2));
+    sqlx::query!(
+        "UPDATE hosted_runtime SET state = $2 WHERE id = $1",
+        computer.id.as_uuid(),
+        state
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO hosted_runtime_effect (computer_id, worker, effect, run_after) VALUES ($1, 'fleet', jsonb_build_object('effect', 'restart_macrod', 'host', $2::uuid), $3)"#,
+        computer.id.as_uuid(),
+        host.id.into_inner(),
+        now(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::raw_sql(include_str!(
+        "../../../../../macro_db_client/migrations/20261205200001_computer_daemon_state.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let migrated = repo
+        .get(computer.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .into_healthy()
+        .unwrap();
+    assert!(migrated.state.daemon_connected);
+    assert_eq!(migrated.state.daemon_misses, 2);
+    let queued = sqlx::query_scalar!(
+        "SELECT effect FROM hosted_runtime_effect WHERE computer_id = $1 AND worker = 'fleet'",
+        computer.id.as_uuid(),
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(queued.into_iter().any(|effect| matches!(
+        serde_json::from_value(effect),
+        Ok(crate::domain::lifecycle::Effect::RestartDaemon { .. })
+    )));
 }
