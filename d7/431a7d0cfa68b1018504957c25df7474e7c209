@@ -1,0 +1,142 @@
+crates/agent_language/AGENTS.md
+  s_b8056f265a3576::t_bf776afa5ed29a 55-57
+crates/agent_language/Cargo.toml
+  s_b8056f265a3576::t_bf776afa5ed29a 16,19
+crates/agent_language/src/table.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 1-5,7,9,11,13,15,26,28,37,39,46-51,54-59,64-67,70-84,86-87,91-93,97-102,107-111,115-137,140-144,146-147,150-152,154-158,160-163,165-170,172-178
+crates/agent_language/tests/table.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 6,11-18,34-37,42-55
+packages/sdk-mcp/scripts/kind-table.ts
+  s_b8056f265a3576::t_bf776afa5ed29a 44,370,392-402,415-416,418,423,443,449-470,492,515,566-651,1122-1134,1239-1250
+crates/agent_language/tests/properties.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 163,185-186,190-191
+packages/sdk-mcp/src/kind-table.test.ts
+  s_b8056f265a3576::t_bf776afa5ed29a 236-264
+packages/sdk/AGENTS.md
+  s_b8056f265a3576::t_bf776afa5ed29a 33-36
+crates/agent_language/tests/fixtures/tables/minimal.json
+  s_b8056f265a3576::t_bf776afa5ed29a 4-10,13,15-23,30,32-67,72,74-121,128-146,148-161
+crates/agent_language/tests/examples.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 125-146,155-157
+crates/sdk_catalog/src/test.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 314-478
+crates/workspace-hack/Cargo.toml
+  s_b8056f265a3576::t_c7413a4585938c 22,199
+crates/agent_language/tests/fixtures/tables/derive_sdk.py
+  s_b8056f265a3576::t_bf776afa5ed29a 6-7,91,110-114
+.github/workspace-dep-closures.json
+  s_b8056f265a3576::t_bf776afa5ed29a 1468-1471
+packages/sdk/src/macro.ts
+  s_b8056f265a3576::t_bf776afa5ed29a 73-77,88-92,94-104,171,190-191,196-207,231-245,265-272,697,746
+crates/agent_language/src/lib.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 37
+crates/agent_language/src/analyze.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 29,179,201,222-227
+crates/agent_language/src/analyze/function.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 263,629,637,640
+crates/agent_language/src/analyze/annot.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 69
+crates/agent_language/src/table/test.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 1-2,5-37,40-41,45-47,49,52-53,56-57,59-68,70-71,73,77-79,81-82,84-91
+crates/agent_language/src/analyze/methods.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 352,365,461,468,483-485,623,640,667,717,726,733,756-758,824,831
+crates/agent_language/src/analyze/expect.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 129,416-426
+  s_b8056f265a3576::t_0e9e7e5e004385 427-428
+crates/agent_language/src/analyze/builtins.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 4,7,175,178,182,189,192,204,309,314,331-339,341-360,364,380,399,402,447,484
+crates/agent_language/src/analyze/messages.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 5,75-76,116,120-122
+crates/agent_language/tests/support/table_strategy.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 122,174
+crates/sdk_catalog/src/lib.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 87,104,172,188,200,297-317,320-337,366-367,390-392,394-396,399,449-625,753-802,807-809
+crates/agent_language/tests/routines.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 1-155
+crates/agent_language/tests/generated.proptest-regressions
+  s_b8056f265a3576::t_c6d13a6cf9947a 1-7
+crates/agent_language/tests/messages.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 279-314
+crates/agent_language/tests/fixtures/tables/sdk.json
+  s_b8056f265a3576::t_bf776afa5ed29a 19-105,124,500,731,1128,1191,1610,1900,2014,2047,2062,2190,2469,3135,3200,3269,3460,3884,3937,4186,4444,4543,4792,4892,5632,5697,5766,5802,6573,6638,6707,6906,7042,7139,7352,7514,7609,7684,7692,7715,7798,7879,8073,8078-8178
+crates/agent_language/tests/properties.proptest-regressions
+  s_b8056f265a3576::t_bf776afa5ed29a 1-10
+crates/agent_language/src/analyze/expr.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 50,278,323,332-338,349
+crates/agent_language/src/analyze/member.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 14,195,197,202,216,223,240,274,315
+crates/agent_language/src/analyze/call.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 17,288,290,296,311,319,344,820-829,831
+crates/agent_language/tests/rules/calls.rs
+  s_b8056f265a3576::t_bf776afa5ed29a 176-189
+Cargo.lock
+  s_b8056f265a3576::t_82d18a840615ea 951,954,25177
+crates/agent_language/src/generate.rs
+  s_c8cd1a478013ea::t_4159884dd7ce6a 51-54,59-61
+crates/agent_language/src/generate/expression.rs
+  s_c8cd1a478013ea::t_1e476ba3209a11 911-921,923
+crates/agent_language/src/generate/sdk.rs
+  s_c8cd1a478013ea::t_7446dff537ca00 13-14,46,61,71,74,155,160-163,169,223,232
+crates/agent_language/src/generate/table.rs
+  s_c8cd1a478013ea::t_b8fce292856eff 140,198
+crates/agent_language/tests/snapshots/examples__example_01_list_and_update_tasks_embedded.snap
+  s_b8056f265a3576::t_7c3cdeed515466 1-9
+crates/agent_language/tests/snapshots/examples__example_02_check_then_create_embedded.snap
+  s_b8056f265a3576::t_8841e7643c0680 1-6
+crates/agent_language/tests/snapshots/examples__example_03_read_documents_embedded.snap
+  s_b8056f265a3576::t_a109ac7ecc9def 1-6
+crates/agent_language/tests/snapshots/examples__example_04_send_a_message_with_a_mention_embedded.snap
+  s_b8056f265a3576::t_252c34feb4f27f 1-9
+crates/agent_language/tests/snapshots/examples__example_05_fan_out_with_a_typed_helper_embedded.snap
+  s_b8056f265a3576::t_246564824de0fa 1-10
+crates/agent_language/tests/snapshots/examples__example_06_drafts_with_a_module_embedded.snap
+  s_b8056f265a3576::t_5e69bc191310b6 1-7
+crates/agent_language/tests/snapshots/examples__example_07_render_a_canvas_embedded.snap
+  s_b8056f265a3576::t_07ccdec890ad7b 1-9
+crates/agent_language/tests/snapshots/examples__example_08_present_a_view_embedded.snap
+  s_b8056f265a3576::t_218947644232d0 1-6
+crates/agent_language/tests/snapshots/examples__example_09_module_then_write_and_share_embedded.snap
+  s_b8056f265a3576::t_eb8ba3934953c4 1-13
+crates/agent_language/tests/snapshots/examples__example_10_search_across_kinds_embedded.snap
+  s_b8056f265a3576::t_1dab0d0367334c 1-19
+crates/agent_language/tests/snapshots/examples__example_11_task_with_assignee_and_due_date_embedded.snap
+  s_b8056f265a3576::t_c8e5c34ae18424 1-8
+crates/agent_language/tests/snapshots/examples__example_12_routine_embedded.snap
+  s_b8056f265a3576::t_098a2764e467a5 1-5
+crates/agent_language/tests/snapshots/examples__example_13_edit_documents_and_report_failures_embedded.snap
+  s_b8056f265a3576::t_8fda8207568614 1-6
+crates/agent_language/tests/snapshots/examples__example_14_one_helper_for_two_classes_embedded.snap
+  s_b8056f265a3576::t_0f7d6f6366eb21 1-10
+crates/agent_language/tests/snapshots/examples__example_15_share_a_document_embedded.snap
+  s_b8056f265a3576::t_2933f56558be2f 1-9
+crates/agent_language/tests/snapshots/examples__example_16_count_with_a_map_embedded.snap
+  s_b8056f265a3576::t_61852793b92dff 1-6
+crates/agent_language/tests/snapshots/rules__K-LISTCALL__reduce_result_must_fit_a_numeric_start.snap
+  s_b8056f265a3576::t_d09c619b2bdcf1 1-10
+packages/sdk-mcp/src/__snapshots__/kinds.snapshot.json
+  s_b8056f265a3576::t_edb79872d1a436 185,206,265,815-819,2024,2092,2099,2114,2570,2996,3093,3755,3762,3765,3772-3774,3780,3782,3785,3797-3798,3801,3805,3811,3816-3817,3823-3828,3830-3833,3838,3842,3845,3858-3859,3864,3870,3873,3881,3883,3891-3892,3897-3898,3901-3902,3904-3906,3908,3912,3917-3918,3920,3928,3930,3932,3946,3949,3952,3955,3959,3963,3966,3969-3970,3972,3975-3977,3980-3983,3986-3989,3992,3994-3995,3998,4000-4001,4004,4019,4023-4024,4027-4032,4039-4040
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d7431a7d0cfa68b1018504957c25df7474e7c209",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
