@@ -499,8 +499,15 @@ impl Analyzer<'_> {
                     return None;
                 }
             },
-            Some(Argument::Spread { argument, .. }) => {
+            Some(Argument::Spread { argument, span }) => {
                 self.expr(argument);
+                self.error(
+                    ErrorCode::Arg,
+                    *span,
+                    format!("`...` as the initial value of `{label}`"),
+                    "the checker needs the initial value itself to know what the reduction carries",
+                    Some(format!("{label}((total, item) => …, initialValue)")),
+                );
                 return None;
             }
             None => Kind::Data,
@@ -653,8 +660,20 @@ impl Analyzer<'_> {
             }
             ListMethod::Fresh => self.data_arguments(arguments, &label).then_some(fresh),
             ListMethod::ToSorted | ListMethod::Sort => {
+                // A comparator is required: the default order converts every
+                // element to text, which calls into SDK objects.
                 match arguments {
-                    [] => {}
+                    [] => {
+                        let text = self.text(object.span);
+                        self.error(
+                            ErrorCode::Arg,
+                            property.span,
+                            format!("`{label}` without a comparator on {}", describe(list)),
+                            "the default order turns each element into text, which calls into SDK objects",
+                            Some(format!("{text}{label}((a, b) => …)")),
+                        );
+                        return None;
+                    }
                     [compare] => {
                         self.callback(
                             compare,
@@ -741,13 +760,14 @@ impl Analyzer<'_> {
                 })
             }
             ListMethod::Includes | ListMethod::IndexOf => {
-                let mut ok = true;
-                for argument in arguments {
-                    if let Argument::Expression(expression) = argument {
-                        ok &= self.value(expression).is_some();
-                    }
-                }
-                ok.then_some(if method == ListMethod::Includes {
+                // Exactly one value, compared by identity; a start position
+                // would be converted to a number.
+                let [Argument::Expression(expression)] = arguments else {
+                    self.wrong_arity(arguments, 1, &label, property.span);
+                    return None;
+                };
+                self.value(expression)?;
+                Some(if method == ListMethod::Includes {
                     Kind::Data
                 } else {
                     Kind::Num

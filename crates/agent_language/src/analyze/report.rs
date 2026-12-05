@@ -67,9 +67,12 @@ pub(super) struct Report {
 }
 
 impl Report {
-    /// Records the keys a resolved member reports, at the member name's span.
-    pub fn member(&mut self, resolved: &Resolved<'_>, at: Span) {
+    /// Records the keys a resolved member reports, at the member name's span,
+    /// and returns them (messages name exactly what the report holds).
+    pub fn member(&mut self, resolved: &Resolved<'_>, at: Span) -> Vec<String> {
+        let mut keys = Vec::new();
         for reported in reported_keys(resolved) {
+            keys.push(reported.key.clone());
             match reported.kind {
                 SiteKind::Request => self.methods.insert(reported.key.clone()),
                 SiteKind::Free => self.free.insert(reported.key.clone()),
@@ -86,6 +89,7 @@ impl Report {
                 declared_in: resolved.declared_in.map(str::to_string),
             });
         }
+        keys
     }
 
     /// Records a module function call (K-MODULE).

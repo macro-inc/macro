@@ -427,6 +427,12 @@ impl Analyzer<'_> {
                         None => ok = false,
                     },
                     PropertyName::Computed { expression, .. } => {
+                        if let ExpressionKind::String(key) = &strip_parens(expression).kind
+                            && self.banned_key(&key.to_string_lossy(), expression.span)
+                        {
+                            ok = false;
+                            continue;
+                        }
                         // A computed key and its value are both data-like; the key
                         // could replace any field written before it.
                         ok &= self.data_like(expression, "a computed key");

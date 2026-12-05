@@ -544,3 +544,95 @@ fn a47_module_results_are_data() {
 fn a48_no_token_in_scope() {
     assert_refused("const t = token;", ErrorCode::Name);
 }
+
+// Review 1 findings: each was accepted with a key missing, or broke a rule.
+
+#[test]
+fn r1_m1_list_includes_takes_exactly_one_argument() {
+    let src = "export async function main({ macro }: CodeContext) {\n  const ts = [macro.tasks.byId(\"a\")];\n  ts.includes(...[await macro.tasks.byId(\"b\").delete()]);\n  return { data: null };\n}\n";
+    let module = parse(src).unwrap();
+    let outcome = analyze_module(&module, src, &table());
+    let found: Vec<ErrorCode> = outcome.diagnostics.iter().map(|d| d.code).collect();
+    assert!(found.contains(&ErrorCode::Arg), "{found:?}");
+    // The spread was still analyzed, so its call is collected.
+    assert!(outcome.analysis.methods.contains("Task.delete"));
+
+    assert_refused(
+        "const xs = [1]; const i = tasks.indexOf(task, task);",
+        ErrorCode::Arg,
+    );
+    assert_refused("const has = tasks.includes(task, 1);", ErrorCode::Arg);
+    assert_refused("const has = tasks.includes(...tasks);", ErrorCode::Arg);
+    assert_refused("const at = tasks.lastIndexOf();", ErrorCode::Arg);
+    accepted(&program(
+        "const has = tasks.includes(task); const at = tasks.indexOf(task);",
+    ));
+}
+
+#[test]
+fn r1_m2_a_stored_empty_array_is_never_a_list_view() {
+    let tuple = program(
+        "const pair = [[], task];\n  const q: Task[] = pair[0];\n  q.push(task);\n  await pair[0][0].delete();",
+    );
+    assert!(!codes(&tuple).is_empty(), "tuple position");
+
+    let parameter = program_with(
+        "function take(p = []) { return null; }",
+        "const xs = [];\n  take(xs);\n  const q: Task[] = xs;\n  q.push(task);\n  await xs[0].delete();",
+    );
+    assert!(!codes(&parameter).is_empty(), "parameter default");
+
+    let callback = program(
+        "ids.forEach((a, b, c, d = []) => { const q: Task[] = d; q.push(task); d[0].delete(); });",
+    );
+    assert!(!codes(&callback).is_empty(), "callback default");
+
+    let promise = program(
+        "const p = Promise.resolve([]);\n  const a = await p;\n  const b = await p;\n  a.push(task);\n  b.push('x');",
+    );
+    assert!(!codes(&promise).is_empty(), "awaited twice");
+
+    // A fresh literal still starts any list.
+    accepted(&program(
+        "const q: Task[] = []; q.push(task); const r = flag ? tasks : [];",
+    ));
+}
+
+#[test]
+fn r1_m3_banned_names_in_parentheses() {
+    assert_refused(
+        "const proto = ({})[(\"__proto__\")];\n  proto.method = 'DELETE';",
+        ErrorCode::Banned,
+    );
+    assert_refused("[][(\"__proto__\")].push = 1;", ErrorCode::Banned);
+    assert_refused("const c = ids[(\"constructor\")];", ErrorCode::Banned);
+    assert_refused("const o = {}; o[((\"__proto__\"))] = 1;", ErrorCode::Banned);
+    assert_refused("const o = { [(\"__proto__\")]: 1 };", ErrorCode::Banned);
+}
+
+#[test]
+fn r1_m4_list_sort_needs_a_comparator() {
+    assert_refused("const s = tasks.toSorted();", ErrorCode::Arg);
+    assert_refused("tasks.sort();", ErrorCode::Arg);
+    accepted(&program(
+        "const s = ids.sort(); const t = tasks.toSorted((a, b) => 0);",
+    ));
+}
+
+#[test]
+fn r1_nits() {
+    // N1: an array-pattern rest of a handle.
+    assert_refused("const [...rest] = task;", ErrorCode::Spread);
+    // N2: a spread initial value.
+    assert_refused(
+        "const n = tasks.reduce((total, t) => total, ...ids);",
+        ErrorCode::Arg,
+    );
+    // N6: the program never calls main.
+    let calls_main = program_with("async function again() { return main({}); }", "");
+    assert!(
+        codes(&calls_main).contains(&ErrorCode::Context),
+        "{:?}",
+        codes(&calls_main)
+    );
+}
