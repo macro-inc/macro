@@ -100,6 +100,17 @@ impl Analyzer<'_> {
         let slot = self.scopes.get(id).map(|binding| binding.slot.clone());
 
         match slot {
+            Some(Slot::Function(_)) if callee.name == "main" => {
+                self.scan_arguments(arguments);
+                self.error(
+                    ErrorCode::Context,
+                    callee.span,
+                    "a call of `main`",
+                    "the host calls `main` once, with `macro`, `session`, `execution` and `module`; the program never does",
+                    Some("move the shared steps into a helper function and call that".to_string()),
+                );
+                None
+            }
             Some(Slot::Function(function)) => self.user_call(function, callee, arguments),
             Some(Slot::Poisoned) | None => {
                 self.scan_arguments(arguments);
@@ -292,8 +303,10 @@ impl Analyzer<'_> {
 
         // The keys first: an error below never drops one (A49).
         let mut keys: Vec<String> = Vec::new();
+        let mut found_call = false;
         for (receiver, lookup) in &lookups {
             if let Member::Call(call) = lookup {
+                found_call = true;
                 let resolved = Resolved {
                     receiver,
                     member: name,
@@ -301,8 +314,7 @@ impl Analyzer<'_> {
                     hint: call.hint,
                     declared_in: call.declared_in.as_deref(),
                 };
-                self.report.member(&resolved, property.span);
-                keys.push(format!("{receiver}.{name}"));
+                keys.extend(self.report.member(&resolved, property.span));
             }
         }
         let label = keys.join("` and `");
@@ -330,7 +342,7 @@ impl Analyzer<'_> {
             return None;
         }
 
-        if keys.is_empty() {
+        if !found_call {
             self.scan_arguments(arguments);
             let names: Vec<&str> = receivers.iter().map(AsRef::as_ref).collect();
             self.no_sdk_member(&names, property, true);

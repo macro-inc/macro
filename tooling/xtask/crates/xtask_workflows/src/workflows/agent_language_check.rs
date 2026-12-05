@@ -20,6 +20,7 @@ use crate::workflows::{runners, steps, vars};
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("crates/agent_language/**"),
+    // The one kind-table loader the analyzer uses, and the table's generator.
     xtask_paths::repo_glob!("crates/sdk_catalog/**"),
     xtask_paths::repo_glob!("packages/sdk-mcp/scripts/kind-table.ts"),
     xtask_paths::repo_glob!("tooling/just/agent_language.just"),

@@ -90,6 +90,12 @@ fn kind(u: &mut Unstructured<'_>, receivers: &[String], shape_limit: usize, dept
     }
 }
 
+/// A promise or a stream is only ever returned by a request-making member
+/// (the loader refuses one marked free).
+fn starts_a_request(kind: &Value) -> bool {
+    kind.get("promise").is_some() || kind.get("stream").is_some()
+}
+
 fn member(u: &mut Unstructured<'_>, receivers: &[String]) -> Value {
     let request = byte(u) >= 128;
 
@@ -98,7 +104,7 @@ fn member(u: &mut Unstructured<'_>, receivers: &[String]) -> Value {
         1..=3 => {
             let kind = kind(u, receivers, SHAPES, 0);
 
-            if request {
+            if request || starts_a_request(&kind) {
                 json!({ "prop": { "kind": kind, "request": true, "hint": hint(u) } })
             } else {
                 json!({ "prop": { "kind": kind } })
@@ -107,7 +113,7 @@ fn member(u: &mut Unstructured<'_>, receivers: &[String]) -> Value {
         _ => {
             let returns = kind(u, receivers, SHAPES, 0);
 
-            if request {
+            if request || starts_a_request(&returns) {
                 json!({ "call": { "returns": returns, "request": true, "hint": hint(u) } })
             } else {
                 json!({ "call": { "returns": returns, "request": false } })

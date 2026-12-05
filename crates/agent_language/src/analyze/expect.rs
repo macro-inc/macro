@@ -100,8 +100,11 @@ impl Analyzer<'_> {
             _ => {}
         }
 
+        // A pending binding is fixed to the expected kind, never to `Empty`:
+        // a binding holding `Empty` could be viewed as a list and as data.
         if let Some((id, start)) = self.pending_binding(inner)
             && start.fits(expected)
+            && *expected != Kind::Empty
         {
             {
                 let how = match why {
