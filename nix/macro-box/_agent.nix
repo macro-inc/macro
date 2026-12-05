@@ -557,6 +557,16 @@ let
       env = "${pkgs.coreutils}/bin/env";
     };
   };
+  # The guest daemon's agent environment (`--agent-environment`): the files
+  # macro-agent-apply installs (`_agent-inbox.nix`) and their owner, which
+  # `agent.deliver` writes and `agent.remove` deletes in its place.
+  agentEnvironmentFiles = json.generate "macro-agent-environment.json" {
+    agentUnit = "macro-agent.service";
+    environment = agentEnvironment;
+    browserNetwork = browserNetworkCredential;
+    user = user.uid;
+    group = config.users.groups.${user.group}.gid;
+  };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
     until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
   '';
@@ -807,6 +817,8 @@ in
           guestState
           "--runtime-transaction"
           runtimeTransaction
+          "--agent-environment"
+          agentEnvironmentFiles
         ];
         Restart = "always";
         RestartSec = 2;
@@ -819,6 +831,10 @@ in
           guestState
           # The runtime transaction's bundles, selection, journal and lock.
           runtimeBundles
+          # agent.env and browser-network.env (agent.deliver), beside the
+          # runtime bucket's origin: /var/lib/macrod, or on the data disk
+          # where it links (which ProtectHome would hide).
+          config.macro.box.macrodStateDirectory
         ];
         # Its fence and the inspection's git metadata, and the restart lock.
         ReadWritePaths = [

@@ -6,7 +6,7 @@ script-reads-job	pr-ci.yml	Start
 script-reads-job	pr-ci.yml	CI gate
 check	agent-runtime-rollout.yml	validate	Validate the inputs
 check	agent-runtime-rollout.yml	build	Build and publish the runtime
-check	agent-runtime-rollout.yml	roll-out	Activate on the selected dev teammate
+check	agent-runtime-rollout.yml	roll-out	Activate on the selected teammate
 check	agent_language_check.yml	check	Agent language
 check	agent_language_nightly.yml	corpora	Corpora, generated programs and oracles
 check	agent_language_nightly.yml	fuzz	Fuzz

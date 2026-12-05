@@ -36,9 +36,9 @@ derived from them (`checks.lock`, `.github/actionlint.yaml`, the typed bindings 
 - `agent_runtime_rollout.rs` builds a static `teammates_admin` from the workflow commit
   and publishes an immutable bundle from the selected `main` commit. The roll-out job
   verifies the CLI's SHA-256, presigns the bundle with the image rollout's bucket
-  credentials, and runs `teammates_admin runtime update --wait` against dev's
-  agent_harness_service with its `INTERNAL_API_KEY` (from Doppler via `DOPPLER_TOKEN`); it
-  has no database access. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of `CLI_PACKAGE`
+  credentials, and runs `teammates_admin runtime update --wait` (dev or prod) with only
+  `TEAMMATES_OPERATOR_KEY` from agent-harness-service's Doppler `dev`/`prd`; prod needs
+  `main` and a repository admin or maintainer. `scripts/build_rollout_cli.sh` builds `CLI_BIN` of `CLI_PACKAGE`
   (with `CLI_FEATURE`, and no default features when `CLI_DEFAULT_FEATURES=false`).
 - `main_tests.rs` runs after pushes to `main`: `web_app_tests.rs` and
   `cloud_storage_tests.rs` reuse the jobs of the PR checks `web_app_check_main.rs` and
