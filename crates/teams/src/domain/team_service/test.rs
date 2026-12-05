@@ -10,8 +10,8 @@ use std::{
 use channels::domain::{
     dm::{EnsureDms, EnsureDmsSummary},
     models::{
-        AttachmentEntityReference, ChannelAttachmentType, ChannelParticipant, ChannelType,
-        CreateChannelRequest, CreateChannelResponse, CreateChannelType, Sender,
+        AttachmentEntityReference, ChannelAttachmentType, ChannelParticipant, CreateChannelRequest,
+        CreateChannelResponse, CreateChannelType, Sender,
     },
     ports::{ChannelAttachmentsPage, ChannelMessagesErr, ChannelMutationErr, ChannelService},
 };
