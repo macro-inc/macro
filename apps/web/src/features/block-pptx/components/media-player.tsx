@@ -112,7 +112,6 @@ export function MediaPlayButton(props: {
         top: `${Math.max(props.box.y, props.box.y + props.box.h - 40)}px`,
       }}
       aria-label={props.kind === 'video' ? 'Play video' : 'Play audio'}
-      title={props.kind === 'video' ? 'Play video' : 'Play audio'}
       data-testid="pptx-media-play"
       onPointerDown={stop}
       onMouseDown={stop}

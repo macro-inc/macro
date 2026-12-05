@@ -72,7 +72,6 @@ export function AnimationPane(props: {
         <span class="font-semibold text-ink text-sm">Animation Pane</span>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           onClick={props.onClose}
@@ -96,7 +95,6 @@ export function AnimationPane(props: {
           aria-label="Move earlier"
           size="icon-sm"
           variant="ghost"
-          tooltip="Move Earlier"
           disabled={ro() || (anim.picked() ?? 0) === 0}
           onClick={() => {
             const i = anim.picked();
@@ -113,7 +111,6 @@ export function AnimationPane(props: {
           aria-label="Move later"
           size="icon-sm"
           variant="ghost"
-          tooltip="Move Later"
           disabled={
             ro() ||
             anim.picked() === undefined ||
@@ -172,7 +169,7 @@ export function AnimationPane(props: {
                   </Show>
                 </span>
                 <AnimationIcon class={a.class} />
-                <span class="min-w-0 flex-1 truncate" title={effectLabel(a)}>
+                <span class="min-w-0 flex-1 truncate">
                   {targetName(env.slide()!, a)}
                 </span>
                 <span class="shrink-0 text-ink-muted">{effectLabel(a)}</span>

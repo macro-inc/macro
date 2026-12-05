@@ -63,7 +63,6 @@ export function RenameLayoutDialog(props: {
         </div>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           class="absolute top-3 right-3"

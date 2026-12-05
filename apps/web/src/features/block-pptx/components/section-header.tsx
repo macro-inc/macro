@@ -59,7 +59,6 @@ function SectionHeader(props: {
       data-testid="pptx-section-header"
       data-section-id={id()}
       aria-expanded={!collapsed()}
-      title={`${name()} (${count()} slide${count() === 1 ? '' : 's'})`}
       class="relative flex min-w-0 select-none items-center gap-1 rounded-sm"
       classList={{
         'h-6 px-0.5 text-xs': !props.grid,

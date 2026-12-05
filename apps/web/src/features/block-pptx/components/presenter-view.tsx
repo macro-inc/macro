@@ -259,7 +259,6 @@ export function PresenterView(props: {
           aria-label={pausedAt() === null ? 'Pause timer' : 'Resume timer'}
           variant="ghost"
           size="icon-sm"
-          tooltip={pausedAt() === null ? 'Pause timer' : 'Resume timer'}
           onClick={togglePause}
         >
           <Show
@@ -275,7 +274,6 @@ export function PresenterView(props: {
           aria-label="Restart timer"
           variant="ghost"
           size="icon-sm"
-          tooltip="Restart timer"
           onClick={resetTimer}
         >
           <ArrowCounterClockwise class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
@@ -371,7 +369,7 @@ export function PresenterView(props: {
               aria-label="Previous slide"
               variant="ghost"
               size="icon-sm"
-              tooltip="Previous slide (←)"
+              aria-keyshortcuts="ArrowLeft"
               onClick={() => show.go(-1)}
             >
               <CaretLeft class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
@@ -386,7 +384,7 @@ export function PresenterView(props: {
               aria-label="Next slide"
               variant="ghost"
               size="icon-sm"
-              tooltip="Next slide (→)"
+              aria-keyshortcuts="ArrowRight"
               data-testid="pptx-presenter-next-button"
               onClick={() => show.go(1)}
             >
@@ -395,7 +393,7 @@ export function PresenterView(props: {
             <Button
               variant={grid() ? 'primary' : 'ghost'}
               size="sm"
-              tooltip="See all slides (G)"
+              aria-keyshortcuts="G"
               data-testid="pptx-presenter-grid-toggle"
               onClick={() => setGrid((v) => !v)}
             >
@@ -405,7 +403,7 @@ export function PresenterView(props: {
             <Button
               variant={show.screen() === 'black' ? 'primary' : 'ghost'}
               size="sm"
-              tooltip="Black or unblack the screen (B)"
+              aria-keyshortcuts="B"
               onClick={() => show.toggleScreen('black')}
             >
               Black screen
@@ -442,7 +440,7 @@ export function PresenterView(props: {
               <Button
                 variant="ghost"
                 size="xs"
-                tooltip="Larger notes"
+                aria-label="Larger notes"
                 data-testid="pptx-presenter-notes-larger"
                 onClick={() => setNotesSize((s) => Math.min(48, s + 2))}
               >
@@ -451,7 +449,7 @@ export function PresenterView(props: {
               <Button
                 variant="ghost"
                 size="xs"
-                tooltip="Smaller notes"
+                aria-label="Smaller notes"
                 onClick={() => setNotesSize((s) => Math.max(10, s - 2))}
               >
                 A−

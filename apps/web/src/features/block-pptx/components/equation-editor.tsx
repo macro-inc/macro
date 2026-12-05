@@ -75,7 +75,6 @@ export function EquationEditorPanel(props: {
         <span class="flex-1" />
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-xs"
           variant="ghost"
           data-testid="pptx-equation-close"

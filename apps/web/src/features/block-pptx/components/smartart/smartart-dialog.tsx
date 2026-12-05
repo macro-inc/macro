@@ -96,7 +96,6 @@ export function SmartArtDialog(props: {
                   role="option"
                   aria-selected={current()?.short === layout.short}
                   aria-label={layout.name}
-                  title={layout.name}
                   data-testid={`pptx-smartart-layout-${layout.short}`}
                   class="flex flex-col items-center gap-1 rounded-md border p-1.5 hover:bg-ink/5"
                   classList={{
@@ -175,7 +174,6 @@ export function SmartArtDialog(props: {
         </div>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           class="absolute top-3 right-3"

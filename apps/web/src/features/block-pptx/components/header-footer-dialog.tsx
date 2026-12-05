@@ -251,11 +251,6 @@ export function HeaderFooterDialog(props: {
             variant="secondary"
             data-testid="pptx-hf-apply"
             disabled={ro()}
-            tooltip={
-              props.selectedCount > 1
-                ? `Apply to the ${props.selectedCount} selected slides`
-                : 'Apply to this slide'
-            }
             onClick={() => apply(false)}
           >
             Apply
@@ -272,7 +267,6 @@ export function HeaderFooterDialog(props: {
         </div>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           class="absolute top-3 right-3"

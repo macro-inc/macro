@@ -1166,7 +1166,9 @@ Layout and test hooks:
 - **Slide rail** (`nav` "Slides", `data-testid="pptx-slide-rail"`): one
   `pptx-thumbnail` button per slide, labelled `Slide N: <title>`, with
   `aria-current="true"` on the current one. Hovering a thumbnail shows
-  **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**;
+  **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**
+  (named icon buttons; the editor shows no tooltips outside the ribbon,
+  whose icon-only commands keep their ScreenTips);
   thumbnails reorder by dragging; right-click opens cut/copy/paste, new,
   duplicate, delete, layout, background, and hide. **New slide** is at the
   bottom. Shift-click selects a range and Cmd/Ctrl-click adds or removes a
@@ -1199,8 +1201,9 @@ Layout and test hooks:
   on a layout (or, for a master, on any of its layouts) follows. It opens on
   the current slide's layout. The rail becomes `pptx-master-rail`: one
   `pptx-master-thumbnail` per page (`data-kind="master|layout"`,
-  `data-page-id` the engine id, `aria-current` on the one edited, and a
-  PowerPoint tooltip such as "Title Only Layout: used by slide(s) 3-8"),
+  `data-page-id` the engine id, `aria-current` on the one edited, and
+  named as PowerPoint's tooltip reads, such as "Title Only Layout: used by
+  slide(s) 3-8"),
   masters numbered with their layouts indented beneath. Placeholders show
   dotted outlines (`pptx-placeholder-outlines`). The contextual **Slide
   Master** tab (`pptx-tab-slide-master`, first) has Insert Layout

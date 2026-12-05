@@ -27,7 +27,6 @@ export function SpellingPane(props: {
         <span class="font-semibold text-ink text-sm">Spelling</span>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           onClick={props.onClose}

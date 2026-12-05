@@ -2535,7 +2535,7 @@ export function PptxEditor() {
               size="sm"
               variant="primary"
               class="h-6 gap-1 px-2 text-xs"
-              tooltip="Present from current slide (⇧F5)"
+              aria-keyshortcuts="Shift+F5"
               data-testid="pptx-present"
               onClick={() => present(true)}
             >
@@ -3251,7 +3251,6 @@ export function PptxEditor() {
               classList={{ 'text-ink': !sorter() && !masterActive() }}
               aria-pressed={!sorter() && !masterActive()}
               aria-label="Normal view"
-              title="Normal"
               data-testid="pptx-view-normal"
               onClick={() => {
                 if (masterActive())
@@ -3267,7 +3266,6 @@ export function PptxEditor() {
               classList={{ 'text-ink': sorter() }}
               aria-pressed={sorter()}
               aria-label="Slide sorter"
-              title="Slide sorter"
               data-testid="pptx-view-sorter"
               onClick={() => {
                 if (masterActive())
@@ -3309,7 +3307,7 @@ export function PptxEditor() {
               <button
                 type="button"
                 class="w-10 text-right tabular-nums hover:text-ink"
-                title="Fit slide to window"
+                aria-label="Fit slide to window"
                 data-testid="pptx-zoom"
                 onClick={() => setZoom('fit')}
               >

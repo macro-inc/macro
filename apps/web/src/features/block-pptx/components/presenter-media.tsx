@@ -172,11 +172,6 @@ export function ConsoleClip(props: {
           aria-label={
             props.media.kind === 'video' ? 'Play video' : 'Play audio'
           }
-          title={
-            props.media.kind === 'video'
-              ? 'Play on the audience screen'
-              : 'Play audio'
-          }
           data-testid="pptx-presenter-media-play"
           onClick={(e) => {
             e.stopPropagation();

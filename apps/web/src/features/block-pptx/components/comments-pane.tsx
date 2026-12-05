@@ -62,7 +62,6 @@ function MoreMenu(props: {
     >
       <Popover.Trigger
         aria-label={props.label}
-        tooltip={{ content: props.label, placement: 'top' }}
         as={Button}
         size="icon-sm"
         variant="ghost"
@@ -112,7 +111,6 @@ function CommentBox(props: {
       aria-label={props.submitLabel}
       size={props.compact ? 'icon-sm' : 'sm'}
       variant={props.compact ? 'ghost' : 'primary'}
-      tooltip={`${props.submitLabel} (Ctrl+Enter)`}
       disabled={!text().trim()}
       data-testid={props.submitTestId}
       onClick={(e: MouseEvent) => {
@@ -217,11 +215,6 @@ function CommentBody(props: {
           <span
             class="text-[11px] text-ink-muted"
             data-testid="pptx-comment-time"
-            title={
-              props.comment.created
-                ? new Date(props.comment.created).toLocaleString()
-                : undefined
-            }
           >
             {relativeTime(props.comment.created, props.now)}
           </span>
@@ -438,7 +431,7 @@ export function CommentsPane(props: {
             aria-label="New comment"
             size="sm"
             variant="ghost"
-            tooltip="New comment (Ctrl+Alt+M)"
+            aria-keyshortcuts="Control+Alt+M"
             data-testid="pptx-comments-new"
             onClick={() => c.newComment()}
           >
@@ -448,7 +441,6 @@ export function CommentsPane(props: {
         </Show>
         <Button
           aria-label="Close"
-          tooltip="Close"
           size="icon-sm"
           variant="ghost"
           onClick={props.onClose}
