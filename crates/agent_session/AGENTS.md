@@ -43,6 +43,9 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - Session activity hides whole property events without current definition access.
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- An agent without HTTP MCP may refuse the session's MCP servers; the machine
+  asks once more without them, only for an error saying they are unsupported.
+  The tool catalog lists the servers the agent took.
 
 Docs: [notifications](../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../docs/runbooks/agent-sessions.md).

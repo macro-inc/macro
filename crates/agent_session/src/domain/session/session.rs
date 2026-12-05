@@ -70,6 +70,17 @@ pub struct SessionMachine<Token> {
     /// out, so the agent still has the old list. Settled by re-resuming the
     /// live session between turns; see [`Self::begin_mcp_refresh`].
     mcp_refresh_required: bool,
+    /// The agent refused the request opening this session with
+    /// `mcp_servers`, so the session opened without them; see
+    /// [`Self::reopen_without_mcp_servers`]. Cleared by the next opening.
+    mcp_servers_refused: bool,
+    /// The MCP servers the session request out carries (an opening or a
+    /// refresh). Kept apart from `mcp_servers`, which can be replaced while it
+    /// is out.
+    requested_mcp_servers: Vec<McpServer>,
+    /// The MCP servers the agent took with the last session request it
+    /// accepted: the ones the session has, whatever `mcp_servers` has become.
+    served_mcp_servers: Vec<McpServer>,
     /// What the connection's `initialize` said about restoring sessions;
     /// `None` until this machine opens. A refresh needs `session/resume`.
     restore: Option<SessionRestoreSupport>,
@@ -103,6 +114,9 @@ impl<Token> SessionMachine<Token> {
             workspace,
             mcp_servers,
             mcp_refresh_required: false,
+            mcp_servers_refused: false,
+            requested_mcp_servers: Vec::new(),
+            served_mcp_servers: Vec::new(),
             restore: None,
             permission_policy,
             initial_model: None,
@@ -131,6 +145,9 @@ impl<Token> SessionMachine<Token> {
             workspace,
             mcp_servers,
             mcp_refresh_required: false,
+            mcp_servers_refused: false,
+            requested_mcp_servers: Vec::new(),
+            served_mcp_servers: Vec::new(),
             restore: None,
             permission_policy,
             initial_model: None,
@@ -203,6 +220,13 @@ impl<Token> SessionMachine<Token> {
     /// MCP servers currently configured for this connection.
     pub(crate) fn mcp_servers(&self) -> &[McpServer] {
         &self.mcp_servers
+    }
+
+    /// The MCP servers the session has: the ones the agent took with the last
+    /// session request it accepted. None once it refused them and opened
+    /// without.
+    pub(crate) fn served_mcp_servers(&self) -> &[McpServer] {
+        &self.served_mcp_servers
     }
 
     /// The id of the elicitation this connection is holding for the user, if
@@ -280,7 +304,9 @@ impl<Token> SessionMachine<Token> {
     /// for its end, and a held elicitation for its answer. Actions
     /// arriving meanwhile queue behind the resume, so the next prompt runs
     /// with the new servers. An agent that cannot resume, or refuses, is not
-    /// asked again until the list changes. Returns whether a resume went out.
+    /// asked again until the list changes. An agent that refused the servers
+    /// the session opened with is not asked at all. Returns whether a resume
+    /// went out.
     fn begin_mcp_refresh(&mut self, effects: &mut Vec<Effect<Token>>) -> bool {
         if !self.mcp_refresh_required || self.in_flight_turn.is_some() {
             return false;
@@ -294,6 +320,13 @@ impl<Token> SessionMachine<Token> {
         };
         let session_id = session_id.clone();
         self.mcp_refresh_required = false;
+        if self.mcp_servers_refused {
+            tracing::info!(
+                id = %self.id,
+                "the agent refused this session's MCP servers; it is not offered new ones"
+            );
+            return false;
+        }
         if !self.restore.is_some_and(|restore| restore.resume) {
             tracing::warn!(
                 id = %self.id,
@@ -301,10 +334,8 @@ impl<Token> SessionMachine<Token> {
             );
             return false;
         }
-        match self.build_session_request(
-            self.resume_request(session_id.clone()),
-            SessionOpening::Refresh(session_id),
-        ) {
+        let resume = self.resume_request(session_id.clone());
+        match self.build_session_request(resume, SessionOpening::Refresh(session_id)) {
             Ok((resume, request_id, kind)) => {
                 effects.push(Effect::Send {
                     from: None,
@@ -590,6 +621,9 @@ impl<Token> SessionMachine<Token> {
         self.restore = Some(restore);
         // Whichever request opens the session carries the current list.
         self.mcp_refresh_required = false;
+        // Every opening asks again whether the agent takes the servers: a
+        // runtime that restarted may.
+        self.mcp_servers_refused = false;
         let opening = match self.resume_session_id.clone() {
             Some(session_id) if restore.resume && !self.reload_required => {
                 self.build_resume_session_request(session_id)
@@ -628,7 +662,9 @@ impl<Token> SessionMachine<Token> {
             // The session was live before this resume and the agent still
             // holds it either way; a refusal only means the old servers stay.
             let session_id = session_id.clone();
-            if !matches!(frame, RawJsonRpcMessage::Response(Response::Result { .. })) {
+            if matches!(frame, RawJsonRpcMessage::Response(Response::Result { .. })) {
+                self.served_mcp_servers = self.requested_mcp_servers.clone();
+            } else {
                 tracing::warn!(
                     id = %self.id,
                     "the agent refused new MCP servers; the session keeps the ones it had"
@@ -638,7 +674,9 @@ impl<Token> SessionMachine<Token> {
             return;
         }
         let RawJsonRpcMessage::Response(Response::Result { result, .. }) = frame else {
-            self.die(StopReason::SessionRefused, effects);
+            if !self.reopen_without_mcp_servers(frame, effects) {
+                self.die(StopReason::SessionRefused, effects);
+            }
             return;
         };
         let kind = match &self.phase {
@@ -690,6 +728,7 @@ impl<Token> SessionMachine<Token> {
                 (session_id, false)
             }
         };
+        self.served_mcp_servers = self.requested_mcp_servers.clone();
 
         if persist {
             if let Some(model) = self.initial_model.take() {
@@ -718,6 +757,93 @@ impl<Token> SessionMachine<Token> {
             });
         }
         self.finish_opening(session_id, effects);
+    }
+
+    /// Ask once more for the session the agent just refused, without MCP
+    /// servers, when the refused request carried them. Returns whether it
+    /// handled the refusal.
+    ///
+    /// Some agents refuse every per-session MCP server: OpenClaw's ACP bridge
+    /// answers any non-empty `mcpServers` with an error and configures MCP on
+    /// its own gateway instead. Only an agent that did not offer HTTP MCP
+    /// servers in `initialize`, and whose error says it does not support MCP
+    /// ([`refuses_mcp_servers`]), is asked again: one that offered them
+    /// refused for another reason, and opening a session that failed for any
+    /// other reason (a server it could not reach, a missing directory) without
+    /// Macro's tools would hide that failure. Not offering them is no refusal
+    /// by itself, since agents that connect to the servers can advertise
+    /// nothing (macrod's `herdr-acp`), so they are always sent first. A
+    /// session without Macro's servers still answers its prompts; a refused
+    /// one never runs. Asked once: a refusal of the request without servers
+    /// is the agent's last word. What the refused request carried decides,
+    /// not the current list, which can be replaced while it is out.
+    fn reopen_without_mcp_servers(
+        &mut self,
+        frame: &RawJsonRpcMessage,
+        effects: &mut Vec<Effect<Token>>,
+    ) -> bool {
+        let offered_http_mcp = self.restore.is_none_or(|restore| restore.http_mcp);
+        if offered_http_mcp || self.mcp_servers_refused || self.requested_mcp_servers.is_empty() {
+            return false;
+        }
+        let RawJsonRpcMessage::Response(Response::Error { error, .. }) = frame else {
+            return false;
+        };
+        if !refuses_mcp_servers(&error.message) {
+            return false;
+        }
+        let code = error.code;
+        let kind = match &self.phase {
+            // A refused refresh keeps the live session; `on_session_opened`
+            // answers it before any opening refusal gets here.
+            SessionPhase::Opening {
+                kind: SessionOpening::Refresh(_),
+                ..
+            } => return false,
+            SessionPhase::Opening { kind, .. } => kind.clone(),
+            _ => return false,
+        };
+        // Set first: the builders read it to leave the servers out.
+        self.mcp_servers_refused = true;
+        let reopening = match kind {
+            SessionOpening::New => self.build_new_session_request(),
+            SessionOpening::Resume(session_id) => self.build_resume_session_request(session_id),
+            SessionOpening::Load(session_id) => self.build_load_session_request(session_id),
+            // Returned above.
+            SessionOpening::Refresh(_) => return false,
+        };
+        tracing::Span::current().record("agent.acp.mcp_servers_refused", true);
+        tracing::warn!(
+            id = %self.id,
+            error.code = ?code,
+            servers = self.mcp_servers.len(),
+            "the agent refused the session's MCP servers; opening it without them"
+        );
+        match reopening {
+            Ok((open, request_id, kind)) => {
+                effects.push(Effect::Send {
+                    from: None,
+                    message: ToRuntimeMessage::Acp(AcpMessage(open)),
+                });
+                self.phase = SessionPhase::Opening { request_id, kind };
+            }
+            Err(error) => self.die(
+                StopReason::HandshakeNotBuildable(error.to_string()),
+                effects,
+            ),
+        }
+        true
+    }
+
+    /// The MCP servers the next session request carries, recorded as the ones
+    /// out: none once the agent has refused them.
+    fn request_mcp_servers(&mut self) -> Vec<McpServer> {
+        self.requested_mcp_servers = if self.mcp_servers_refused {
+            Vec::new()
+        } else {
+            self.mcp_servers.clone()
+        };
+        self.requested_mcp_servers.clone()
     }
 
     fn on_model_selected(&mut self, frame: &RawJsonRpcMessage, effects: &mut Vec<Effect<Token>>) {
@@ -788,15 +914,13 @@ impl<Token> SessionMachine<Token> {
         (RawJsonRpcMessage, RequestId, SessionOpening),
         agent_client_protocol::Error,
     > {
-        self.build_session_request(
-            self.resume_request(session_id.clone()),
-            SessionOpening::Resume(session_id),
-        )
+        let request = self.resume_request(session_id.clone());
+        self.build_session_request(request, SessionOpening::Resume(session_id))
     }
 
-    fn resume_request(&self, session_id: SessionId) -> ResumeSessionRequest {
+    fn resume_request(&mut self, session_id: SessionId) -> ResumeSessionRequest {
         ResumeSessionRequest::new(session_id, self.workspace.clone())
-            .mcp_servers(self.mcp_servers.clone())
+            .mcp_servers(self.request_mcp_servers())
             .meta(self.session_meta())
     }
 
@@ -807,12 +931,10 @@ impl<Token> SessionMachine<Token> {
         (RawJsonRpcMessage, RequestId, SessionOpening),
         agent_client_protocol::Error,
     > {
-        self.build_session_request(
-            LoadSessionRequest::new(session_id.clone(), self.workspace.clone())
-                .mcp_servers(self.mcp_servers.clone())
-                .meta(self.session_meta()),
-            SessionOpening::Load(session_id),
-        )
+        let request = LoadSessionRequest::new(session_id.clone(), self.workspace.clone())
+            .mcp_servers(self.request_mcp_servers())
+            .meta(self.session_meta());
+        self.build_session_request(request, SessionOpening::Load(session_id))
     }
 
     /// Names the Macro session an ACP session belongs to, so a runtime that
@@ -844,12 +966,10 @@ impl<Token> SessionMachine<Token> {
         (RawJsonRpcMessage, RequestId, SessionOpening),
         agent_client_protocol::Error,
     > {
-        self.build_session_request(
-            NewSessionRequest::new(self.workspace.clone())
-                .mcp_servers(self.mcp_servers.clone())
-                .meta(self.session_meta()),
-            SessionOpening::New,
-        )
+        let request = NewSessionRequest::new(self.workspace.clone())
+            .mcp_servers(self.request_mcp_servers())
+            .meta(self.session_meta());
+        self.build_session_request(request, SessionOpening::New)
     }
 
     /// Whether `frame` is the runtime's `_session/closed` for the live ACP
@@ -1265,4 +1385,81 @@ pub(crate) fn initialize_request(
         .to_untyped_message()?
         .into_parts();
     RawJsonRpcMessage::request(method, params, request_id)
+}
+
+/// Whether an agent's error refuses MCP servers as unsupported, as OpenClaw's
+/// ACP bridge does ("does not support per-session MCP servers."): one of its
+/// clauses says the MCP servers themselves are not supported, at its end or
+/// before a qualifier saying where or by whom ("... not supported by this
+/// cloud adapter"). An error about something of a server's (reaching it,
+/// signing in to it with an "unsupported OAuth grant type"), or a path such as
+/// `/work/mcp-support`, is not one.
+fn refuses_mcp_servers(message: &str) -> bool {
+    let message = message
+        .to_ascii_lowercase()
+        .replace("mcpservers", "mcp servers")
+        .replace("mcp_servers", "mcp servers");
+    let mut clause = Vec::new();
+    for token in message.split_whitespace() {
+        let word = token.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+        if !word.is_empty() {
+            clause.push(word);
+        }
+        if token.ends_with(['.', ';', ',', '!', '?']) {
+            if refuses_mcp_servers_in(&clause) {
+                return true;
+            }
+            clause.clear();
+        }
+    }
+    refuses_mcp_servers_in(&clause)
+}
+
+/// Words that may follow a refusal in its clause: the start of a qualifier
+/// saying where or by whom it holds ("by this cloud adapter", "in bridge
+/// mode"). Any other word means something else is refused, such as the
+/// "unsupported OAuth grant type" after "MCP server:".
+const REFUSAL_QUALIFIERS: [&str; 6] = ["by", "in", "on", "for", "via", "yet"];
+
+/// Whether a clause refuses MCP servers at its end or before a qualifier.
+fn refuses_mcp_servers_in(clause: &[&str]) -> bool {
+    (0..=clause.len()).any(|end| {
+        clause.split_at_checked(end).is_some_and(|(refusal, rest)| {
+            refuses_mcp_servers_at_end(refusal)
+                && rest
+                    .first()
+                    .is_none_or(|word| REFUSAL_QUALIFIERS.contains(word))
+        })
+    })
+}
+
+/// "... does not support [per-session] MCP servers", "MCP servers [are] not
+/// supported", "mcpServers: unsupported", as the last of these words.
+fn refuses_mcp_servers_at_end(clause: &[&str]) -> bool {
+    matches!(
+        clause,
+        [
+            ..,
+            "not" | "doesn't" | "don't" | "cannot" | "can't",
+            "support",
+            "mcp",
+            "server" | "servers"
+        ] | [
+            ..,
+            "not" | "doesn't" | "don't" | "cannot" | "can't",
+            "support",
+            "per-session",
+            "mcp",
+            "server" | "servers"
+        ] | [
+            ..,
+            "mcp",
+            "server" | "servers",
+            "are" | "is",
+            "not",
+            "supported"
+        ] | [.., "mcp", "server" | "servers", "not", "supported"]
+            | [.., "mcp", "server" | "servers", "are" | "is", "unsupported"]
+            | [.., "mcp", "server" | "servers", "unsupported"]
+    )
 }
