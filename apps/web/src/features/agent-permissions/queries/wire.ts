@@ -65,8 +65,20 @@ const HOLD = z.object({
   methods: z.array(METHOD_INFO),
 });
 
+// A denied method the SDK doesn't know (`GatedMethod` with only method,
+// state and level): the gate's text to the agent names it; the card leaves
+// it out.
+const UNKNOWN_METHOD = z.object({
+  method: z.string(),
+  state: STATE,
+  level: LEVEL,
+});
+
 const EXECUTION_PERMISSION = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('blocked'), methods: z.array(RESOLVED_METHOD) }),
+  z.object({
+    status: z.literal('blocked'),
+    methods: z.array(z.union([RESOLVED_METHOD, UNKNOWN_METHOD])),
+  }),
   z.object({
     status: z.literal('declined'),
     reason: z.enum(['denied', 'cancelled', 'expired']),
@@ -160,6 +172,15 @@ export function parseExecutionPermission(
   const parsed = EXECUTION_PERMISSION.safeParse(raw);
   if (!parsed.success) return undefined;
   const data = parsed.data;
+  if (data.status === 'blocked') {
+    const known = data.methods.filter(
+      (method): method is ResolvedMethod => 'kind' in method
+    );
+    // Only methods the SDK doesn't know: the ordinary failed call shows the
+    // gate's text, which names them.
+    if (known.length === 0) return undefined;
+    return { status: 'blocked', methods: known };
+  }
   if (data.status !== 'allowed') return data;
   return {
     status: 'allowed',
