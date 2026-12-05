@@ -14,13 +14,14 @@ import type {
   MailPage,
   MailWithBody,
 } from '../../behavior/capabilities/mailbox/macro.ts';
+import { emailOf } from '../../behavior/context/user-id.ts';
 import { mirror } from './mirror.ts';
 import { record, type WorldContext } from './state.ts';
 
 export const myEmailAddress = async ({
   world,
 }: WorldContext): Promise<MailboxInfo> => ({
-  address: `${world.seed.me.replace(/^macro\|/, '')}`,
+  address: emailOf(world.seed.me),
   notice: undefined,
 });
 
