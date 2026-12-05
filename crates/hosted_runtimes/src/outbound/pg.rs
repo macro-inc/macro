@@ -221,7 +221,10 @@ impl ComputerRepo for PgComputerRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn revoke_guest_credentials(&self, computer_id: ComputerId) -> Result<(), PgComputerError> {
+    async fn revoke_guest_credentials(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<(), PgComputerError> {
         self.revoke_guests(computer_id).await
     }
 

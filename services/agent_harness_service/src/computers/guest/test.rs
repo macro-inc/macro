@@ -136,9 +136,8 @@ async fn serve(verdict: ClaimVerdict) -> Served {
     }
 }
 
-type Client = tokio_tungstenite::WebSocketStream<
-    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
->;
+type Client =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 fn dial_request(base: &str, bearer: Option<&str>) -> tungstenite::handshake::client::Request {
     use tungstenite::client::IntoClientRequest as _;
@@ -146,10 +145,9 @@ fn dial_request(base: &str, bearer: Option<&str>) -> tungstenite::handshake::cli
         .into_client_request()
         .unwrap();
     if let Some(bearer) = bearer {
-        request.headers_mut().insert(
-            "authorization",
-            format!("Bearer {bearer}").parse().unwrap(),
-        );
+        request
+            .headers_mut()
+            .insert("authorization", format!("Bearer {bearer}").parse().unwrap());
     }
     request
 }
@@ -219,10 +217,34 @@ async fn a_dial_without_a_live_credential_is_refused_before_the_upgrade() {
 
 #[tokio::test]
 async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
+    let spans = crate::test_spans::exported_spans();
     let served = serve(ClaimVerdict::Granted).await;
     let mut first = dial(&served).await;
     first.send(hello_frame(PROTOCOL_VERSION)).await.unwrap();
     pinged(&mut first).await;
+
+    // The connect span ended with the admission, before the first ping.
+    let connected = spans
+        .exporter
+        .get_finished_spans()
+        .unwrap()
+        .into_iter()
+        .filter(|span| span.name == "teammates.guest.connect")
+        .map(|span| {
+            span.attributes
+                .iter()
+                .map(|attribute| (attribute.key.to_string(), attribute.value.to_string()))
+                .collect::<HashMap<_, _>>()
+        })
+        .find(|attributes| {
+            attributes.get("outcome").map(String::as_str) == Some("connected")
+                && attributes.get("computer_id") == Some(&COMPUTER.to_string())
+        })
+        .expect("a connect span for the admitted socket");
+    assert_eq!(connected["protocol"], PROTOCOL_VERSION.to_string());
+    assert_eq!(connected["build.commit"], "abc123");
+    assert_eq!(connected["capability_count"], "1");
+
     let recorded = served.routes.sockets.live();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].identity.computer_id, COMPUTER);
@@ -266,7 +288,9 @@ async fn a_socket_without_this_protocols_hello_is_closed() {
 
     let mut not_hello = dial(&served).await;
     not_hello
-        .send(tungstenite::Message::text(r#"{"frame":"event","event":{"event":"home","status":"active"}}"#))
+        .send(tungstenite::Message::text(
+            r#"{"frame":"event","event":{"event":"home","status":"active"}}"#,
+        ))
         .await
         .unwrap();
     assert_eq!(closed_with(&mut not_hello).await, 4400);
@@ -287,7 +311,10 @@ async fn claims_answer_by_verdict_within_the_computers_budget() {
     ] {
         let served = serve(verdict).await;
         let response = client
-            .post(format!("http://{}/computers/{COMPUTER}/guest/claim", served.base))
+            .post(format!(
+                "http://{}/computers/{COMPUTER}/guest/claim",
+                served.base
+            ))
             .json(&body)
             .send()
             .await

@@ -162,10 +162,7 @@ impl<Store> Clone for GuestRoutes<Store> {
 /// The claim and socket routes.
 pub(crate) fn router<Store: GuestStore>(routes: GuestRoutes<Store>) -> Router {
     Router::new()
-        .route(
-            "/computers/{computer_id}/guest/claim",
-            post(claim::<Store>),
-        )
+        .route("/computers/{computer_id}/guest/claim", post(claim::<Store>))
         .route("/computers/guest/ws", get(dial::<Store>))
         .with_state(routes)
 }
@@ -270,10 +267,7 @@ async fn dial<Store: GuestStore>(
             return refuse(ConnectOutcome::Unavailable, StatusCode::SERVICE_UNAVAILABLE);
         }
     };
-    span.record(
-        "computer_id",
-        tracing::field::display(identity.computer_id),
-    );
+    span.record("computer_id", tracing::field::display(identity.computer_id));
     if let DialAdmission::Refused { retry_after } =
         routes.dials.admit(identity.computer_id, Instant::now())
     {
@@ -327,28 +321,26 @@ async fn serve<Store: GuestStore>(
         let outcome = |outcome: ConnectOutcome| {
             tracing::Span::current().record("outcome", <&str>::from(outcome));
         };
-        let hello = match tokio::time::timeout(
-            routes.timings.hello_deadline,
-            first_frame(&mut socket),
-        )
-        .await
-        {
-            Ok(FirstFrame::Hello(hello)) => *hello,
-            Ok(FirstFrame::NotHello) => {
-                outcome(ConnectOutcome::NotHello);
-                close(&mut socket, GuestClose::Protocol).await;
-                return None;
-            }
-            Ok(FirstFrame::Gone) => {
-                outcome(ConnectOutcome::Gone);
-                return None;
-            }
-            Err(_) => {
-                outcome(ConnectOutcome::NoHello);
-                close(&mut socket, GuestClose::TimedOut).await;
-                return None;
-            }
-        };
+        let hello =
+            match tokio::time::timeout(routes.timings.hello_deadline, first_frame(&mut socket))
+                .await
+            {
+                Ok(FirstFrame::Hello(hello)) => *hello,
+                Ok(FirstFrame::NotHello) => {
+                    outcome(ConnectOutcome::NotHello);
+                    close(&mut socket, GuestClose::Protocol).await;
+                    return None;
+                }
+                Ok(FirstFrame::Gone) => {
+                    outcome(ConnectOutcome::Gone);
+                    return None;
+                }
+                Err(_) => {
+                    outcome(ConnectOutcome::NoHello);
+                    close(&mut socket, GuestClose::TimedOut).await;
+                    return None;
+                }
+            };
         let span = tracing::Span::current();
         span.record("protocol", hello.protocol);
         span.record("build.version", hello.build.version.as_str());
@@ -379,9 +371,7 @@ async fn serve<Store: GuestStore>(
             // the guest redial instead.
             tracing::error!(error = ?error, "could not record a guest socket");
             outcome(ConnectOutcome::Unrecorded);
-            routes
-                .sockets
-                .release(identity.computer_id, connection);
+            routes.sockets.release(identity.computer_id, connection);
             let _ = socket
                 .send(Message::Close(Some(CloseFrame {
                     code: axum::extract::ws::close_code::ERROR,
@@ -395,6 +385,9 @@ async fn serve<Store: GuestStore>(
     }
     .instrument(connect.clone())
     .await;
+    // The connect span ends with the admission; the disconnect joins its trace.
+    let connect_context = connect.in_scope(hosted_runtimes::domain::telemetry::traceparent);
+    drop(connect);
     let Some((connection, closed)) = admitted else {
         return;
     };
@@ -408,11 +401,9 @@ async fn serve<Store: GuestStore>(
         reason,
         connected_for_ms = u64::try_from(connected_at.elapsed().as_millis()).unwrap_or(u64::MAX),
     );
-    disconnect.follows_from(&connect);
+    hosted_runtimes::domain::telemetry::attach(&disconnect, connect_context.as_deref());
     async {
-        routes
-            .sockets
-            .release(identity.computer_id, connection);
+        routes.sockets.release(identity.computer_id, connection);
         if let Err(error) = routes
             .guests
             .disconnected(identity.computer_id, connection)
@@ -433,8 +424,7 @@ async fn run(
     timings: GuestTimings,
 ) -> &'static str {
     let mut last_heard = Instant::now();
-    let mut pings =
-        tokio::time::interval_at(Instant::now() + timings.heartbeat, timings.heartbeat);
+    let mut pings = tokio::time::interval_at(Instant::now() + timings.heartbeat, timings.heartbeat);
     pings.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {

@@ -32,7 +32,10 @@ struct FakeGuests {
 impl FakeGuests {
     fn issue(&self, generation: u32, secret: &GuestSecret) {
         let generation = EnrollmentGeneration::new(generation);
-        self.generations.lock().unwrap().insert(COMPUTER, generation);
+        self.generations
+            .lock()
+            .unwrap()
+            .insert(COMPUTER, generation);
         self.claims.lock().unwrap().insert(
             (COMPUTER, generation),
             IssuedSecret {
@@ -169,15 +172,17 @@ async fn a_claim_with_another_secret_is_refused_without_saying_it_was_claimed() 
     let wrong = service.claim(COMPUTER, 1, &GuestSecret::generate()).await;
     assert!(matches!(wrong, Err(GuestClaimError::WrongSecret)));
     let unknown_computer = service
-        .claim(
-            ComputerId::new_from_uuid(Uuid::from_u128(9)),
-            1,
-            &secret,
-        )
+        .claim(ComputerId::new_from_uuid(Uuid::from_u128(9)), 1, &secret)
         .await;
-    assert!(matches!(unknown_computer, Err(GuestClaimError::WrongSecret)));
+    assert!(matches!(
+        unknown_computer,
+        Err(GuestClaimError::WrongSecret)
+    ));
     let future_generation = service.claim(COMPUTER, 2, &secret).await;
-    assert!(matches!(future_generation, Err(GuestClaimError::WrongSecret)));
+    assert!(matches!(
+        future_generation,
+        Err(GuestClaimError::WrongSecret)
+    ));
     let beyond_u32 = service.claim(COMPUTER, u64::MAX, &secret).await;
     assert!(matches!(beyond_u32, Err(GuestClaimError::WrongSecret)));
 }
@@ -259,7 +264,12 @@ async fn renewal_names_a_socket_another_replaced() {
     let identity = service.authenticate(&credential).await.unwrap().unwrap();
     let older = GuestConnectionId::generate();
     let newer = GuestConnectionId::generate();
-    service.store.connections.lock().unwrap().insert(COMPUTER, newer);
+    service
+        .store
+        .connections
+        .lock()
+        .unwrap()
+        .insert(COMPUTER, newer);
 
     let renewal = service
         .renew(
@@ -325,9 +335,7 @@ fn a_guest_secret_travels_in_the_enrollment_and_only_there() {
     enrollment.guest_secret = None;
     let json = serde_json::to_value(&enrollment).unwrap();
     assert!(json.get("guest_secret").is_none());
-    assert!(
-        serde_json::from_value::<GuestSecret>(serde_json::json!("not hex")).is_err()
-    );
+    assert!(serde_json::from_value::<GuestSecret>(serde_json::json!("not hex")).is_err());
 }
 
 #[test]

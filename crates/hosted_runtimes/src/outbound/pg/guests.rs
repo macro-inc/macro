@@ -321,7 +321,10 @@ impl PgComputerRepo {
         Ok(())
     }
 
-    pub(super) async fn revoke_guests(&self, computer_id: ComputerId) -> Result<(), PgComputerError> {
+    pub(super) async fn revoke_guests(
+        &self,
+        computer_id: ComputerId,
+    ) -> Result<(), PgComputerError> {
         sqlx::query!(
             r#"
             WITH revoked AS (
