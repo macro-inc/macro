@@ -1,0 +1,19 @@
+crates/agent_egress/src/outbound/macro_mcp/test.rs
+  s_f1ef6a904d5832::t_0ec96595f441b3 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "57729973186705beabf2c9114d73e7bf68c8badb",
+  "prompts": {},
+  "sessions": {
+    "s_f1ef6a904d5832": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14b2ca64-fa9a-4437-a153-1c2ff6c68739",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
