@@ -290,6 +290,45 @@ async fn a_deleted_credential_holder_without_custody_has_no_binding_to_anothers_
     );
 }
 
+/// A deleted user who also held a newer provider's credentials keeps the
+/// cleanup of their Gmail and Outlook inboxes: that binding is not read.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_newer_providers_custody_does_not_stop_a_deleted_users_cleanup(db: PgPool) {
+    let (repo, link, _) = held_by_a_delegate(&db).await;
+    sqlx::query("ALTER TYPE email_user_provider_enum ADD VALUE IF NOT EXISTS 'FUTURE_PROVIDER'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let newer = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider)
+         VALUES ($1,'macro|shared@example.com','leaving-owner','newer@example.com','FUTURE_PROVIDER')",
+    )
+    .bind(newer)
+    .execute(&db)
+    .await
+    .unwrap();
+    let leaving = actor("leaving");
+    sqlx::query(
+        "INSERT INTO email_mailbox_custodians(link_id,actor_id,fusionauth_user_id,grant_id,grant_generation,granted_scopes)
+         VALUES ($1,$2,$3,$4,1,'{}')",
+    )
+    .bind(newer)
+    .bind(leaving.macro_id.as_ref())
+    .bind(&leaving.credential_owner)
+    .bind(Uuid::now_v7())
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let bindings = repo
+        .bindings_for_deleted_user("leaving-owner")
+        .await
+        .unwrap();
+    assert!(!bindings.is_empty());
+    assert!(bindings.iter().all(|binding| binding.link_id == link));
+}
+
 /// The owner's own deletion disconnects the inbox whether the deletion
 /// message is handled before or after the account row is removed.
 async fn assert_deleted_owner_is_removed_once(db: &PgPool, account_already_deleted: bool) {
@@ -880,6 +919,22 @@ fn every_effect_kind_is_understood() {
             viewer: "viewer".into(),
         },
     ];
+    // Exhaustive: a new effect kind fails to compile here until it is named,
+    // and the list below must then grow with it.
+    fn named(effect: &InboxLifecycleEffect) -> &'static str {
+        match effect {
+            InboxLifecycleEffect::GmailHistory { .. } => "gmail_history",
+            InboxLifecycleEffect::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
+            InboxLifecycleEffect::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
+            InboxLifecycleEffect::DeleteMailbox { .. } => "delete_mailbox",
+            InboxLifecycleEffect::GmailBackfill { .. } => "gmail_backfill",
+            InboxLifecycleEffect::AccessRemoved { .. } => "access_removed",
+        }
+    }
+    assert_eq!(
+        effects.iter().map(named).collect::<Vec<_>>(),
+        UNDERSTOOD_EFFECT_KINDS
+    );
     let kinds: Vec<String> = effects
         .iter()
         .map(|effect| {
