@@ -464,7 +464,7 @@ where
             tracing::info!(
                 approval = %approval.id,
                 session = %approval.session,
-                status = approval.status.as_str(),
+                status = approval.status.as_ref(),
                 "resolved a held tool call"
             );
             self.announcer.resolved(approval).await;

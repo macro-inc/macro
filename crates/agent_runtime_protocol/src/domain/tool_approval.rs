@@ -23,9 +23,22 @@ mod test;
 /// The extension method the frame is logged under.
 pub const TOOL_APPROVAL_METHOD: &str = "_macro/tool_approval";
 
-/// Where a held call stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+/// Where a held call stands. The `strum` spellings are the stored ones.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    Type,
+    strum::EnumString,
+    strum::AsRefStr,
+)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum ToolApprovalStatus {
     /// Held until the owner answers.
     Pending,
@@ -40,31 +53,6 @@ pub enum ToolApprovalStatus {
 }
 
 impl ToolApprovalStatus {
-    /// The stored and wire spelling.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Approved => "approved",
-            Self::Denied => "denied",
-            Self::Cancelled => "cancelled",
-            Self::Expired => "expired",
-        }
-    }
-
-    /// Read a stored spelling back.
-    #[must_use]
-    pub fn parse(value: &str) -> Option<Self> {
-        Some(match value {
-            "pending" => Self::Pending,
-            "approved" => Self::Approved,
-            "denied" => Self::Denied,
-            "cancelled" => Self::Cancelled,
-            "expired" => Self::Expired,
-            _ => return None,
-        })
-    }
-
     /// Whether the call is still waiting on an answer.
     #[must_use]
     pub fn is_pending(self) -> bool {

@@ -280,7 +280,7 @@ fn render_part(part: &MessagePart) -> String {
                     out,
                     "[tool approval] {server_name} {tool_name} for {}: {}{}",
                     requested_by.as_deref().unwrap_or("a bot"),
-                    status.as_str(),
+                    status.as_ref(),
                     resolved_by
                         .as_deref()
                         .map(|by| format!(" by {by}"))

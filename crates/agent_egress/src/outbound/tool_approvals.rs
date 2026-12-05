@@ -4,6 +4,9 @@
 //! the same statement, so the row and the wake-up cannot disagree: a hold on
 //! any replica hears about a resolution made on any other, and re-reads the
 //! row to learn what it was.
+//!
+//! `'pending'` stays a SQL literal: a bound status would stop generic plans
+//! from using the partial index on pending approvals.
 
 use std::sync::Arc;
 
@@ -56,8 +59,12 @@ impl Row {
             server_name: self.server_name,
             tool_name: self.tool_name,
             arguments: self.arguments,
-            status: ToolApprovalStatus::parse(&self.status)
-                .ok_or_else(|| storage(format!("unknown status {:?}", self.status)))?,
+            status: self.status.parse::<ToolApprovalStatus>().map_err(|_| {
+                storage(format!(
+                    "unknown agent_session_tool_approval.status {:?}",
+                    self.status
+                ))
+            })?,
             resolved_by: self.resolved_by,
             remembered: self.remembered,
         })
@@ -97,7 +104,7 @@ impl ToolApprovalStore for PgToolApprovalStore {
             approval.server_name,
             approval.tool_name,
             approval.arguments,
-            approval.status.as_str(),
+            approval.status.as_ref(),
         )
         .execute(&self.pool)
         .await
@@ -138,7 +145,7 @@ impl ToolApprovalStore for PgToolApprovalStore {
             FROM resolved, pg_notify($4, resolved.id::text)
             "#,
             id.as_uuid(),
-            status.as_str(),
+            status.as_ref(),
             resolved_by.map(|user| user.as_ref()),
             TOOL_APPROVAL_CHANNEL,
             remembered,

@@ -3150,7 +3150,7 @@ export type TimelineEvent_Serialize = {
   future?: boolean;
 };
 
-/**  Where a held call stands. */
+/**  Where a held call stands. The `strum` spellings are the stored ones. */
 export type ToolApprovalStatus =
   /**  Held until the owner answers. */
   | 'pending'
