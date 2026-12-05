@@ -493,7 +493,16 @@ The workflow reports `applied`, `refused`, `rolled_back`,
 (the agent did not drain in time, or a restart, land or commit was in
 progress) or `incompatible` (the head failed the bundle's checks). An `agent_runtime_update` binary built before `busy`
 and `incompatible` existed fails on them with "invalid runtime update
-outcome"; run one built from the deployed commit. Use `journalctl -u macro-agent.service -u teammate-guest.service` on the
+outcome"; run one built from the deployed commit. A guest's `refused` names
+its reason (`runtime status <id>` prints it after the outcome, `--json` as
+`refusal`; stored in `agent_runtime_update.refusal`, and on the
+`computer.runtime_update.guest` span), such as `agentInactive` or
+`noReadinessReceipt` (repair the baseline's chat startup), `digestMismatch`
+or `notFromBundleOrigin` (the request is wrong), or `agentRunning` and
+`alreadyInstalled` (an install that should be an update);
+`teammate_guest_protocol::runtime::RuntimeRefusal` lists them all. A refusal
+with no reason is the control plane's own (the computer slept, or its guest
+can't update). Use `journalctl -u macro-agent.service -u teammate-guest.service` on the
 guest for invocation and rollback details. Restarting `teammate-guest.service`
 runs its recovery (`guest recover-runtime`), which restores a journaled
 transaction's previous runtime and restarts the agent on it. Check that the new

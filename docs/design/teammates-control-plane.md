@@ -671,6 +671,31 @@ sign-ins and restarting the daemon.
   needed. A computer from before the cut-over has no daemon state and is
   recreated, per "No compatibility".
 
+### As built: typed runtime refusals (protocol 2)
+
+- A runtime command's `result` is internally tagged (`{"outcome": "refused",
+  "reason": "noReadinessReceipt"}`), and a refusal names its
+  `teammate_guest_protocol::runtime::RuntimeRefusal`: one variant per refusal
+  the daemon makes (the request and its origin, the lock and selection, each
+  staging and archive failure, an inactive or unreceipted baseline, a changed
+  behavior or baseline while draining, and the install-only `agentRunning` and
+  `alreadyInstalled`). No free text crosses the socket. The daemon's span keeps
+  `reason`: a refusal's string form, or fixed text for `busy` and
+  `incompatible`.
+- `PROTOCOL_VERSION` is 2: the old `result` (a bare string) no longer decodes,
+  so the harness closes a guest that speaks 1 rather than drop its outcomes.
+  No guest of protocol 1 is kept (agent computers are recreated on dev; prod
+  has none). A daemon's stored outcomes of protocol 1 are unreadable and
+  skipped; a recorded `hosted_runtime_guest_command` outcome of protocol 1
+  fails to decode on a retry of its id.
+- The harness records it: `agent_runtime_update.refusal` (text, set only on a
+  `refused` outcome; a refusal the control plane made itself has none), on the
+  `computer.runtime_update.guest`, `teammates.guest.send`,
+  `teammates.guest.outcome` and `teammates.guest.first_runtime` spans as
+  `refusal`, and in the `runtime update completed` log.
+  `teammates_admin runtime status <id>` prints it after the outcome, and
+  `--json` has it as `refusal`.
+
 ## Related
 
 #13393 (release channels), #13418 (the image upgrade pass in every environment, stage-only upgrades),
