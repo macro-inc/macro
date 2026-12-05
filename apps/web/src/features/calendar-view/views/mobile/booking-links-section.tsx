@@ -74,10 +74,10 @@ export function MobileCalendarBookingLinksSection() {
             class="px-3"
             label={t('calendar.menuLoadingBookingLinks')}
           >
-            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset)">
               <Skeleton.Line width={128} />
             </div>
-            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset)">
               <Skeleton.Line width={160} />
             </div>
           </Skeleton.Root>
