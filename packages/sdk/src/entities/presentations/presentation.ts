@@ -70,6 +70,41 @@ export class PresentationChangedError extends MacroApiError {
  * `macro.documents.createPresentation()`.
  *
  * @routing Use when reading, building or editing a PowerPoint deck; not spreadsheets or Word documents.
+ *
+ * @agent
+ * ## Building and editing decks
+ *
+ * Get a deck with `macro.documents.presentation(document)`, or make one with `macro.documents.createPresentation({ name })`. Read it with `read()` and address slides and shapes by the ids it returns; slide ids are not slide numbers. Plan the whole change, send it as one `applyEdits` batch with the read's `version` as `expectedVersion`, then `render()` the changed slides and fix what the images show with another batch, chained on the returned `version` and `created` ids.
+ *
+ * Build slides from layouts, not drawn shapes:
+ *
+ * - Give each slide the layout whose placeholders fit its content (`addSlide` with `layout`, `title` and `body`): Title Slide, Title and Content for bullets, Two Content or Comparison for side by side, Section Header, Title Only for a chart, table or picture. Text in placeholders takes the deck's fonts, sizes and positions; fill other placeholders with `setText`.
+ * - Set the deck's look once with `setThemeColors`, `setThemeFonts` and `setBackgroundStyle` instead of coloring shapes one by one.
+ * - Show slide numbers, dates and footers only with `setHeaderFooter`, never as text boxes.
+ * - Add custom shapes (`addShape`) only for what no layout holds, and add all the slides in one batch.
+ *
+ * The common operations are `setText` (keeps each paragraph's formatting), `replaceText` (find and replace across the deck), `formatText`, `formatParagraphs`, `formatBody`, `setTransform`, `setFill`, `addShape`, `deleteShape`, `addSlide`, `duplicateSlide`, `deleteSlide`, `moveSlide`, `setSlideLayout`, `setNotes`, `setChartData`, `setChartType`, `setThemeColors`, `setThemeFonts` and `setHeaderFooter`. Read `EditOp.<op>` with ReadCodeDocs for the fields of any operation before using it.
+ *
+ * ```typescript
+ * export async function main({macro}: CodeContext) {
+ *   const deck = await macro.documents.createPresentation({name: 'Q4 review'});
+ *   const {version, slides} = await deck.read();
+ *   const title = slides[0].shapes.find((shape) => shape.placeholder?.kind === 'ctrTitle');
+ *   const subtitle = slides[0].shapes.find((shape) => shape.placeholder?.kind === 'subTitle');
+ *   if (!title || !subtitle) return {data: {deck, error: 'the title slide has no title placeholders'}};
+ *   const edited = await deck.applyEdits(
+ *     [
+ *       {op: 'setText', slide: slides[0].id, shape: title.id, text: 'Q4 review'},
+ *       {op: 'setText', slide: slides[0].id, shape: subtitle.id, text: 'Results and plans'},
+ *       {op: 'addSlide', layout: 'Title and Content', title: 'Highlights', body: 'Revenue up 12%\nTwo new markets'},
+ *       {op: 'setHeaderFooter', slideNumber: true},
+ *     ],
+ *     {expectedVersion: version},
+ *   );
+ *   const {images} = await deck.render();
+ *   return {data: {deck, version: edited.version}, images: images.map(({image}) => image)};
+ * }
+ * ```
  */
 export class Presentation extends Document {
   /**
