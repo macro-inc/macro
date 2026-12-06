@@ -19,7 +19,7 @@ function ruleFor(node: Node) {
   return emailExclusionRules.find((rule) => rule.match(node));
 }
 
-/** Elements other than bare b/i/s/u travel as keyed links so their original returns. */
+/** Elements other than bare formatting tags travel as keyed links so their original returns. */
 function isKeyedWrapper(element: Element) {
   return !isFormatTag(element.localName) || element.attributes.length > 0;
 }

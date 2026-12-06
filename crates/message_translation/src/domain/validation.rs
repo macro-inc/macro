@@ -30,7 +30,7 @@ fn is_key(value: &str) -> bool {
     (1..=MAX_KEY_DIGITS).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// Text, b/i/s/u, empty `span k` and `a k` only, so no comment or attribute
+/// Text, attribute-free formatting tags, empty `span k` and `a k` only, so no comment or attribute
 /// carries text past the stored-source check.
 fn is_wire_format(html: &Html) -> bool {
     html.root_element()
@@ -41,7 +41,9 @@ fn is_wire_format(html: &Html) -> bool {
             Node::Element(element) => {
                 let keyed = element.attrs().count() == 1 && element.attr("k").is_some_and(is_key);
                 match element.name() {
-                    "b" | "i" | "s" | "u" => element.attrs().next().is_none(),
+                    "b" | "strong" | "i" | "em" | "s" | "del" | "strike" | "u" => {
+                        element.attrs().next().is_none()
+                    }
                     "span" => keyed && !node.has_children(),
                     "a" => keyed,
                     _ => false,

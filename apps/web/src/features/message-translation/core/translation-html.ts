@@ -9,20 +9,20 @@ export function countExclusion(
   counts[id][mode] += 1;
 }
 
-const FORMAT: Partial<Record<string, string>> = {
-  b: 'b',
-  strong: 'b',
-  i: 'i',
-  em: 'i',
-  s: 's',
-  del: 's',
-  strike: 's',
-  u: 'u',
-};
+const FORMAT_TAGS = new Set([
+  'b',
+  'strong',
+  'i',
+  'em',
+  's',
+  'del',
+  'strike',
+  'u',
+]);
 const DROP = new Set(['script', 'style', 'template']);
 
 export function isFormatTag(tag: string): boolean {
-  return FORMAT[tag] !== undefined;
+  return FORMAT_TAGS.has(tag);
 }
 
 function keyed(doc: Document, tag: 'span' | 'a', key: string) {
@@ -33,34 +33,27 @@ function keyed(doc: Document, tag: 'span' | 'a', key: string) {
 
 /**
  * The one translation wire format, for outgoing exports and incoming replies:
- * text, b/i/s/u, empty `span[k]` placeholders and `a[k]` with children. Builds
- * fresh nodes in `doc`; every other element is unwrapped and every attribute
- * but `k` dropped, so parsed DOM is never inserted.
+ * text, formatting tags, empty `span[k]` placeholders and `a[k]` with children.
+ * Builds fresh nodes in `doc`; every other element is unwrapped and every
+ * attribute but `k` dropped, so parsed DOM is never inserted.
  */
-export function normalize(
-  node: Node,
-  doc: Document,
-  formats: readonly string[] = []
-): Node[] {
+export function normalize(node: Node, doc: Document): Node[] {
   if (node.nodeType === Node.TEXT_NODE)
     return [doc.createTextNode(node.textContent ?? '')];
   if (!(node instanceof Element) || DROP.has(node.localName)) return [];
 
-  const children = (active: readonly string[]) =>
-    [...node.childNodes].flatMap((child) => normalize(child, doc, active));
+  const children = [...node.childNodes].flatMap((child) =>
+    normalize(child, doc)
+  );
   const key = node.getAttribute('k');
   if (key && node.localName === 'span') return [keyed(doc, 'span', key)];
-  if (key && node.localName === 'a') {
-    const link = keyed(doc, 'a', key);
-    link.append(...children(formats));
-    return [link];
-  }
+  if (!(key && node.localName === 'a') && !isFormatTag(node.localName))
+    return children;
 
-  // Nested duplicates (Lexical exports bold as <b><strong>) collapse to one tag.
-  const format = FORMAT[node.localName];
-  if (!format || formats.includes(format)) return children(formats);
-  const element = doc.createElement(format);
-  element.append(...children([...formats, format]));
+  const element = key
+    ? keyed(doc, 'a', key)
+    : doc.createElement(node.localName);
+  element.append(...children);
   return [element];
 }
 

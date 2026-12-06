@@ -18,7 +18,7 @@ Display-only, message-scoped translation hosted by the cognition API.
 
 ## Add a node
 
-Node rules live in the web feature's registry; see its [AGENTS.md](../../apps/web/src/features/message-translation/AGENTS.md#add-a-node-or-rule). The wire format here is fixed: text, b/i/s/u, `span[k]` placeholders and `a[k]` links. Bump `PROMPT_VERSION` when it or the prompt changes.
+Node rules live in the web feature's registry; see its [AGENTS.md](../../apps/web/src/features/message-translation/AGENTS.md#add-a-node-or-rule). The wire format here is fixed: text, attribute-free b/strong/i/em/s/del/strike/u, `span[k]` placeholders and `a[k]` links. Bump `PROMPT_VERSION` when it or the prompt changes.
 
 ## Checks
 

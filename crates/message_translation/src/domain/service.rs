@@ -15,7 +15,7 @@ use super::validation::{normalized_text, source_contains, valid_translation};
 /// Provider model pinned for consistent cache and pricing.
 pub const MODEL: &str = "google/gemini-4-hydrogen";
 /// Change this when translation instructions or payload format change.
-pub const PROMPT_VERSION: &str = "5";
+pub const PROMPT_VERSION: &str = "6";
 // The shared budget in apps/web/src/features/message-translation/AGENTS.md. A
 // single block may exceed it: the client sends an oversized block alone.
 const MAX_BATCH_CHARACTERS: usize = 12_000;
