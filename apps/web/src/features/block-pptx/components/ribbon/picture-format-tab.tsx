@@ -239,7 +239,6 @@ function ColorGallery(props: {
         <PopoverItem
           label="More Variations"
           hint="›"
-          active={more()}
           icon={
             <span class="block size-3.5 rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" />
           }
@@ -407,7 +406,7 @@ function CropButton(props: { crop: CropMode }) {
             class="menu-surface z-action-menu p-2 text-xs outline-none"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <PopoverItem
                 label="Crop"
                 icon={<CropIcon />}
@@ -445,7 +444,7 @@ function CropButton(props: { crop: CropMode }) {
                     label: 'Aspect Ratio',
                     testId: 'pptx-crop-aspect',
                     content: () => (
-                      <div class="flex w-32 flex-col">
+                      <div class="flex min-w-32 flex-col">
                         <For each={ASPECT_RATIOS}>
                           {(group) => (
                             <>
@@ -561,7 +560,7 @@ export function PictureFormatTab(props: {
           testId="pptx-picture-reset"
         >
           {(close) => (
-            <div class="flex w-52 flex-col">
+            <div class="flex min-w-52 flex-col">
               <PopoverItem
                 label="Reset Picture"
                 hint="keeps the crop"

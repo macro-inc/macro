@@ -5,6 +5,7 @@ import {
   enableTaskDateTriggers,
 } from '@core/constant/featureFlags';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { RoutineEventCondition } from './components/routine-event-condition';
 import { RoutineGithubConnect } from './components/routine-github-connect';
@@ -193,7 +194,16 @@ export function RoutineTriggers(props: {
               fallback={<RepositoryScopeLabel trigger={trigger()} />}
             >
               {(kind) => (
-                <Suspense fallback={<span>Selected items</span>}>
+                <Suspense
+                  fallback={
+                    <Skeleton.Root
+                      label="Loading selected items"
+                      class="inline-flex"
+                    >
+                      <Skeleton.Line size="sm" width={80} />
+                    </Skeleton.Root>
+                  }
+                >
                   <Show when={taskTriggerProperty(trigger())}>
                     {(property) => (
                       <RoutineEventValueLabel

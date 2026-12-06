@@ -6,6 +6,7 @@ import { useProperty } from '../core/context';
 import { usePropertyEntityLink } from '../hooks/usePropertyEntityLink';
 import type { Property } from '../types';
 import { getEntityValues } from '../utils/typeGuards';
+import { EntityDisplayName } from './EntityDisplayName';
 
 /**
  * A single referenced item as a split pill: the name opens the item through the
@@ -65,7 +66,12 @@ export function EntityLinkPill(props: {
           >
             {display.icon()}
           </span>
-          <span class="min-w-0 max-w-60 truncate">{display.name()}</span>
+          <EntityDisplayName
+            name={display.name()}
+            loading={display.isLoading()}
+            size="xs"
+            class="min-w-0 max-w-60"
+          />
         </ButtonGroup.Button>
         <Show when={ctx.canEdit()}>
           <ButtonGroup.Divider />
