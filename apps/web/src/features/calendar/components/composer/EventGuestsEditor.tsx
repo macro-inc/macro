@@ -156,7 +156,12 @@ export function EventGuestPicker(props: {
         props.busy &&
         ((entity) => {
           props.onRowShown?.(entity.id);
-          return <BusyIndicator busy={props.busy?.(entity.id) === true} />;
+          return (
+            <BusyIndicator
+              busy={props.busy?.(entity.id) === true}
+              reserveSpace
+            />
+          );
         })
       }
     />

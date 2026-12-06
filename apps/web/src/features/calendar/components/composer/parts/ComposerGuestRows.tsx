@@ -4,7 +4,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import CheckIcon from '@icon/system/regular/check.svg';
 import QuestionIcon from '@icon/system/regular/question-mark.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
-import { useTeamAvailabilityQuery } from '@queries/calendar/team-availability';
+import { usePeopleBusy } from '@queries/calendar/team-availability';
 import { createMemo, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
@@ -54,21 +54,11 @@ export function ComposerGuestRows(props: {
       ...ordered,
     ];
   });
-  const availability = useTeamAvailabilityQuery(
+  const people = usePeopleBusy(
     () => composerAvailabilityRange(model.range, model.timeZone()),
     () => guests().map(composerGuestKey)
   );
-  usePending('calendar.guest-availability', () => availability.isLoading);
-  const busyIds = createMemo(
-    () =>
-      new Set(
-        availability.isSuccess
-          ? availability.data.members
-              .filter((member) => member.busy.length > 0)
-              .map((member) => member.userId)
-          : []
-      )
-  );
+  usePending('calendar.guest-availability', people.isLoading);
   return (
     <div role="list" aria-label={t('calendar.guests')}>
       <For each={guests()}>
@@ -100,7 +90,10 @@ export function ComposerGuestRows(props: {
                 />
               </span>
               <span class="min-w-0 truncate text-sm">{name()}</span>
-              <BusyIndicator busy={busyIds().has(composerGuestKey(guest))} />
+              <BusyIndicator
+                busy={people.busy(composerGuestKey(guest))}
+                reserveSpace
+              />
               <Show when={organizer()}>
                 <span class="shrink-0 text-xs text-ink-extra-muted">
                   {t('calendar.organizer')}
