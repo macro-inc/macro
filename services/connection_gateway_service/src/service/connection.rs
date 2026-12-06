@@ -18,6 +18,7 @@ use connection_gateway_models::fanout::GatewayId;
 use dashmap::DashMap;
 use futures::{StreamExt, stream};
 use model_entity::Entity;
+use rootcause::compat::IntoRootcause as _;
 use std::{
     collections::HashSet,
     sync::{
@@ -114,9 +115,10 @@ pub enum AddConnectionError {
     /// This instance's lease has expired: it takes no socket while it exits.
     #[error("gateway lease expired; not taking new connections")]
     LeaseExpired,
-    /// The socket's row was not written.
-    #[error("failed to write the connection row")]
-    Persistence(#[source] anyhow::Error),
+    /// The socket's row write failed or went unconfirmed: one whose response
+    /// was lost may still have landed.
+    #[error("connection row write failed or went unconfirmed: {0}")]
+    Persistence(rootcause::Report),
 }
 
 /// What became of a message offered to a connection's outbound queue.
@@ -450,7 +452,7 @@ impl ConnectionManager {
         self.persistence
             .insert_connection_entry(connection)
             .await
-            .map_err(AddConnectionError::Persistence)?;
+            .map_err(|error| AddConnectionError::Persistence(error.into_rootcause()))?;
 
         Ok(())
     }

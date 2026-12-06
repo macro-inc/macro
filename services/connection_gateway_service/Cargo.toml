@@ -73,6 +73,7 @@ redis = { workspace = true, features = [
   "tokio-comp",
   "tokio-rustls-comp",
 ] }
+rootcause = { workspace = true }
 secretsmanager_client = { path = "../../crates/secretsmanager_client" }
 serde = { workspace = true }
 serde_dynamo = { workspace = true }

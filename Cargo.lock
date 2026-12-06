@@ -5575,6 +5575,7 @@ dependencies = [
  "opentelemetry",
  "postcard",
  "redis",
+ "rootcause",
  "secretsmanager_client",
  "serde",
  "serde_dynamo",
