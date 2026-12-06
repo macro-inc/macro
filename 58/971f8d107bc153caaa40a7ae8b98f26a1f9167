@@ -1,0 +1,84 @@
+services/connect_service/Cargo.toml
+  s_74d075f7708eb7::t_4ab95243b8afd3 33,62
+services/connect_service/src/vendor_mock_test.rs
+  s_74d075f7708eb7::t_4ab95243b8afd3 44
+  s_74d075f7708eb7::t_cf22e3045098da 57
+.github/workspace-dep-closures.json
+  s_74d075f7708eb7::t_3aea61b557f349 5402,5414-5424
+  s_74d075f7708eb7::t_fcd7c5fbaeb1ce 5425-5427
+services/connect_service/src/test.rs
+  s_74d075f7708eb7::t_de149877c43d2b 18
+  s_74d075f7708eb7::t_cf22e3045098da 5,17,625,983,1203
+services/connect_service/src/admin_test.rs
+  s_74d075f7708eb7::t_de149877c43d2b 1155
+  s_74d075f7708eb7::t_cf22e3045098da 44-45
+  s_74d075f7708eb7::t_4ab95243b8afd3 20
+services/connect_service/src/main.rs
+  s_74d075f7708eb7::t_4ab95243b8afd3 42,653,693,847,865
+  s_74d075f7708eb7::t_cf22e3045098da 714
+services/connect_service/src/funnel_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 30,43
+crates/connect_store/src/slack_home_store.rs
+  s_74d075f7708eb7::t_425ffa105f459b 1-255
+Cargo.toml
+  s_74d075f7708eb7::t_4ab95243b8afd3 86
+services/connect_service/src/gateway_test.rs
+  s_74d075f7708eb7::t_4ab95243b8afd3 16-17
+services/connect_service/src/api_connector_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 21,33
+  s_74d075f7708eb7::t_4ab95243b8afd3 544
+crates/connect_store/src/postgres_repository.rs
+  s_74d075f7708eb7::t_4dea5842a945bd 1-463
+crates/connect_store/Cargo.toml
+  s_74d075f7708eb7::t_e3a7982e42a473 28
+  s_74d075f7708eb7::t_4ab95243b8afd3 1-27,29-35
+crates/connect_store/src/slack_home_store/test.rs
+  s_74d075f7708eb7::t_425ffa105f459b 1-150
+crates/connect_store/src/test_support.rs
+  s_74d075f7708eb7::t_4dea5842a945bd 1-9,12-82,125
+  s_74d075f7708eb7::t_425ffa105f459b 10-11,83-124
+crates/connect_store/src/lib.rs
+  s_74d075f7708eb7::t_8f7b569217a5ba 1-19,21-46
+  s_74d075f7708eb7::t_cf22e3045098da 20
+services/connect_service/src/accounts_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 43
+services/connect_service/src/conformance_test.rs
+  s_74d075f7708eb7::t_4ab95243b8afd3 29
+  s_74d075f7708eb7::t_cf22e3045098da 26-27
+services/connect_service/src/load_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 34
+  s_74d075f7708eb7::t_4ab95243b8afd3 25
+services/connect_service/src/oauth_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 33
+  s_74d075f7708eb7::t_4ab95243b8afd3 22
+services/connect_service/src/outbound.rs
+  s_74d075f7708eb7::t_4ab95243b8afd3 1
+services/connect_service/src/slack_home_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 38-41,110-112
+  s_74d075f7708eb7::t_4ab95243b8afd3 24
+services/connect_service/src/card_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 33
+services/connect_service/src/fuzz_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 58
+  s_74d075f7708eb7::t_4ab95243b8afd3 46
+services/connect_service/src/signup_test.rs
+  s_74d075f7708eb7::t_cf22e3045098da 40
+Cargo.lock
+  s_74d075f7708eb7::t_6ff72a7318f603 5765,5812-5836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58971f8d107bc153caaa40a7ae8b98f26a1f9167",
+  "prompts": {},
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
