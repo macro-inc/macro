@@ -86,7 +86,32 @@ fn a_slide_reports_the_background_it_shows() {
         BackgroundOutline {
             kind: "solid",
             color: Some("#FFFFFF".into()),
+            alpha: None,
+            gradient: None,
             own: false,
         }
     );
+}
+
+#[test]
+fn a_shape_reports_its_fill_transparency_and_gradient() {
+    let shapes = styled_rect(
+        4,
+        r#"<a:solidFill><a:srgbClr val="FF0000"><a:alpha val="40000"/></a:srgbClr></a:solidFill>"#,
+    ) + &styled_rect(
+        5,
+        r#"<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="2700000" scaled="0"/></a:gradFill>"#,
+    ) + &styled_rect(6, r#"<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>"#);
+    let mut pres = Presentation::open(deck(&[&shapes])).unwrap();
+
+    let translucent = shape(&mut pres, 4);
+    assert_eq!(translucent.fill.as_deref(), Some("#FF0000"));
+    assert!((translucent.fill_alpha.unwrap() - 0.4).abs() < 1e-4);
+    assert_eq!(translucent.fill_gradient, None);
+
+    let gradient = shape(&mut pres, 5).fill_gradient.unwrap();
+    assert_eq!(gradient.colors, ["#FF0000", "#0000FF"]);
+    assert!((gradient.angle.unwrap() - 45.0).abs() < 1e-4);
+
+    assert_eq!(shape(&mut pres, 6).fill_alpha, None);
 }

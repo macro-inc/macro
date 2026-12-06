@@ -104,7 +104,7 @@ test('selects shapes with a marquee and aligns them', async ({ page }) => {
   const count = await page.getByTestId('pptx-selection-outline').count();
   expect(count).toBeGreaterThan(4);
   await page.getByTestId('pptx-arrange').click();
-  await page.getByRole('button', { name: 'Align top' }).click();
+  await page.getByRole('menuitem', { name: 'Align top' }).click();
   await expect
     .poll(async () => {
       const cards = (await outline(page)).slides[2].shapes.filter(
@@ -678,9 +678,25 @@ test('sets character spacing from the Home tab', async ({ page }) => {
   await page.getByTestId('pptx-char-spacing-3').click();
   await expect.poll(spacing).toBe(3);
   await page.getByTestId('pptx-char-spacing').click();
+  // The preset in use is checked; Custom… shows the exact value.
+  await expect(page.getByTestId('pptx-char-spacing-3')).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
   const custom = page.getByTestId('pptx-char-spacing-custom');
+  await expect(custom).toHaveCount(0);
+  await page.getByTestId('pptx-char-spacing-more').click();
   await expect(custom).toHaveValue('3');
   await custom.fill('-1');
   await custom.press('Enter');
   await expect.poll(spacing).toBe(-1);
+  // Applying it gives the keyboard back to the slide, which closes the menu.
+  // A value no preset has then checks Custom… and opens with the field.
+  await expect(custom).toBeHidden();
+  await page.getByTestId('pptx-char-spacing').click();
+  await expect(page.getByTestId('pptx-char-spacing-more')).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  await expect(custom).toHaveValue('-1');
 });

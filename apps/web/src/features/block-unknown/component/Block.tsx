@@ -31,6 +31,7 @@ import { useGetFileBlob } from '../signal/blockData';
 import { MobileUnknownHeader } from '../views/mobile/unknown-header';
 import { UnknownHeader } from '../views/unknown-header';
 import { UnknownFilePreview } from './UnknownFilePreview';
+import { UnknownSkeleton } from './UnknownSkeleton';
 
 const UploadedWorkbook = lazy(
   () => import('../../block-spreadsheet/views/UploadedWorkbook')
@@ -38,7 +39,7 @@ const UploadedWorkbook = lazy(
 
 export default function BlockUnknown() {
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<UnknownSkeleton />}>
       <div class="size-full select-none overscroll-none overflow-hidden flex flex-col relative">
         <BlockUnknownContent />
       </div>

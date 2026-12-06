@@ -5,6 +5,7 @@
  */
 
 import type { SlideOutline } from '@core/pptx-engine/types';
+import { onElementConnect } from '@core/util/onElementConnect';
 import ChatIcon from '@icon/system/regular/chat.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
@@ -13,7 +14,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Button } from '@ui/components/Button';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, onCleanup, Show } from 'solid-js';
 import type { PresentationPeer } from '../context/pptx-editor-context';
 import { BitmapCanvas } from './bitmap-canvas';
 import { MenuContent } from './menu';
@@ -45,6 +46,11 @@ export interface SlideRailProps {
   /** Slide aspect ratio (height / width). */
   aspect: number;
   thumbnail: (slide: SlideOutline) => ImageBitmap | undefined;
+  /**
+   * Told whether each slide's thumbnail is near the rail's viewport, or
+   * `undefined` once the rail no longer shows the slide.
+   */
+  onThumbnailNear?: (slideId: number, near: boolean | undefined) => void;
   thumbnailPixels: number;
   readonly: boolean;
   onSelect: (index: number, mods: { shift: boolean; toggle: boolean }) => void;
@@ -74,8 +80,57 @@ export interface SlideRailProps {
   sectionMenu?: (sectionId: string) => JSX.Element;
 }
 
+/** How far beyond the visible rail thumbnails still count as near. */
+const NEAR_MARGIN = '100%';
+
 export function SlideRail(props: SlideRailProps) {
   let list!: HTMLDivElement;
+  let observer: IntersectionObserver | undefined;
+  /**
+   * Each watched element's nearness, by slide id: a re-created row can
+   * overlap the one it replaces, so a slide is near while any of its
+   * elements is, and watched while it has any.
+   */
+  const watched = new Map<number, Map<Element, boolean>>();
+  const report = (slideId: number) => {
+    const els = watched.get(slideId);
+    props.onThumbnailNear?.(
+      slideId,
+      els ? [...els.values()].some(Boolean) : undefined
+    );
+  };
+  /** Reports a thumbnail's nearness to the viewport while it is in the rail. */
+  const watchThumbnail = (el: HTMLElement, slideId: number) => {
+    if (!props.onThumbnailNear || typeof IntersectionObserver === 'undefined')
+      return;
+    el.dataset.slideId = String(slideId);
+    const els = watched.get(slideId) ?? new Map<Element, boolean>();
+    els.set(el, false);
+    watched.set(slideId, els);
+    report(slideId);
+    // Observed once in the document, when the rail's scroller (the root
+    // the margin extends) exists.
+    onElementConnect(el, () => {
+      observer ??= new IntersectionObserver(
+        (changes) => {
+          for (const change of changes) {
+            const id = Number((change.target as HTMLElement).dataset.slideId);
+            watched.get(id)?.set(change.target, change.isIntersecting);
+            report(id);
+          }
+        },
+        { root: list, rootMargin: NEAR_MARGIN }
+      );
+      observer.observe(el);
+    });
+    onCleanup(() => {
+      observer?.unobserve(el);
+      els.delete(el);
+      if (els.size === 0) watched.delete(slideId);
+      report(slideId);
+    });
+  };
+  onCleanup(() => observer?.disconnect());
   const [dragging, setDragging] = createSignal<number[] | null>(null);
   const [menuSlide, setMenuSlide] = createSignal<SlideOutline>();
   const [menuSection, setMenuSection] = createSignal<string>();
@@ -247,6 +302,7 @@ export function SlideRail(props: SlideRailProps) {
                   </span>
                 </Show>
                 <button
+                  ref={(el) => watchThumbnail(el, slide.id)}
                   type="button"
                   data-testid="pptx-thumbnail"
                   aria-label={`Slide ${i() + 1}${slide.title ? `: ${slide.title}` : ''}`}

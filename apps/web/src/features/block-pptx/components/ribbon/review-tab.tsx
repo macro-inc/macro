@@ -8,7 +8,6 @@ import ArrowLeft from '@icon/system/regular/arrow-left.svg';
 import ArrowRight from '@icon/system/regular/arrow-right.svg';
 import ChatText from '@icon/system/regular/chat-text.svg';
 import Chats from '@icon/system/regular/chats.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
 import TextAUnderline from '@icon/system/regular/text-a-underline.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import { Show } from 'solid-js';
@@ -69,7 +68,7 @@ export function ReviewTab() {
                 testId="pptx-review-delete"
               >
                 {(close) => (
-                  <div class="flex w-72 flex-col">
+                  <div class="flex min-w-72 flex-col">
                     <PopoverItem
                       label="Delete"
                       testId="pptx-review-delete-comment"
@@ -139,14 +138,10 @@ export function ReviewTab() {
                 placement="bottom-end"
               >
                 {(close) => (
-                  <div class="flex w-48 flex-col">
+                  <div class="flex min-w-48 flex-col">
                     <PopoverItem
                       label="Comments Pane"
-                      icon={
-                        c().paneOpen() ? (
-                          <CheckIcon class="size-3.5" />
-                        ) : undefined
-                      }
+                      checkbox
                       active={c().paneOpen()}
                       onClick={() => {
                         close();
@@ -156,11 +151,7 @@ export function ReviewTab() {
                     <PopoverItem
                       label="Show Markup"
                       testId="pptx-review-show-markup"
-                      icon={
-                        c().markup() ? (
-                          <CheckIcon class="size-3.5" />
-                        ) : undefined
-                      }
+                      checkbox
                       active={c().markup()}
                       onClick={() => {
                         close();

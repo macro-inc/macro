@@ -49,7 +49,7 @@ import TextSubscript from '@icon/system/regular/text-subscript.svg';
 import TextSuperscript from '@icon/system/regular/text-superscript.svg';
 import TextUnderline from '@icon/system/regular/text-underline.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import { For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { CHARACTER_SPACINGS } from '../../core/formatting';
 import { swatchCss } from '../../core/palette';
 import type { AlignMode } from '../../core/selection';
@@ -59,6 +59,7 @@ import {
   NumberField,
   PopoverItem,
   PopoverLabel,
+  PopoverSeparator,
   RibbonButton,
   RibbonGroup,
   RibbonPopover,
@@ -121,11 +122,12 @@ export function ArrangeMenu(props: { close: () => void }) {
     },
   ];
   return (
-    <div class="flex w-56 flex-col">
+    <div class="flex min-w-56 flex-col">
       <PopoverItem
         label="Selection Pane…"
         icon={<Stack />}
         hint="⌥F10"
+        checkbox
         active={env.selectionPane.open()}
         testId="pptx-selection-pane-toggle"
         onClick={run(env.selectionPane.toggle)}
@@ -454,7 +456,7 @@ export function HomeTab() {
           testId="pptx-new-slide-layout"
         >
           {(close) => (
-            <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
+            <div class="flex max-h-[60vh] min-w-56 flex-col overflow-y-auto">
               <PopoverLabel>Layouts</PopoverLabel>
               <For each={env.deck()?.layouts ?? []}>
                 {(layout) => (
@@ -472,7 +474,7 @@ export function HomeTab() {
         </RibbonPopover>
         <RibbonPopover label="Layout" text="Layout" disabled={ro()}>
           {(close) => (
-            <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
+            <div class="flex max-h-[60vh] min-w-56 flex-col overflow-y-auto">
               <For each={env.deck()?.layouts ?? []}>
                 {(layout) => (
                   <PopoverItem
@@ -652,47 +654,11 @@ export function HomeTab() {
             />
           )}
         </RibbonPopover>
-        <RibbonPopover
-          label="Character spacing"
-          testId="pptx-char-spacing"
+        <CharacterSpacingMenu
+          value={f().spacing ?? 0}
           disabled={!text()}
-          icon={<ArrowsHorizontal class="size-3.5" />}
-        >
-          {(close) => (
-            <div class="flex w-48 flex-col">
-              <For each={CHARACTER_SPACINGS}>
-                {(s) => (
-                  <PopoverItem
-                    label={s.label}
-                    active={(f().spacing ?? 0) === s.value}
-                    testId={`pptx-char-spacing-${s.value}`}
-                    onClick={() => {
-                      close();
-                      fireAndForget(c.setCharSpacing(s.value), 'pptx-editor');
-                    }}
-                  />
-                )}
-              </For>
-              <div class="mt-1 flex items-center justify-between gap-2 border-edge-muted border-t px-2 pt-2 text-ink-muted text-xs">
-                More spacing
-                <NumberField
-                  label="Character spacing"
-                  unit="pt"
-                  value={f().spacing ?? 0}
-                  min={-100}
-                  max={400}
-                  step={0.5}
-                  precision={1}
-                  width="4.5rem"
-                  testId="pptx-char-spacing-custom"
-                  onCommit={(v) =>
-                    fireAndForget(c.setCharSpacing(v), 'pptx-editor')
-                  }
-                />
-              </div>
-            </div>
-          )}
-        </RibbonPopover>
+          onPick={(v) => fireAndForget(c.setCharSpacing(v), 'pptx-editor')}
+        />
       </RibbonGroup>
       <RibbonGroup label="Paragraph">
         <RibbonButton
@@ -710,9 +676,11 @@ export function HomeTab() {
           disabled={!text()}
         >
           {(close) => (
-            <div class="flex w-48 flex-col">
+            <div class="flex min-w-48 flex-col">
               <PopoverItem
                 label="None"
+                // An empty icon keeps the label in line with the styles'.
+                icon={<span />}
                 onClick={() => {
                   close();
                   fireAndForget(c.setBullets({ kind: 'none' }), 'pptx-editor');
@@ -750,7 +718,7 @@ export function HomeTab() {
           disabled={!text()}
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <For each={NUMBERING}>
                 {(n) => (
                   <PopoverItem
@@ -795,7 +763,7 @@ export function HomeTab() {
           disabled={!text()}
         >
           {(close) => (
-            <div class="flex w-40 flex-col">
+            <div class="flex min-w-40 flex-col">
               <For each={LINE_SPACINGS}>
                 {(n) => (
                   <PopoverItem
@@ -807,6 +775,7 @@ export function HomeTab() {
                   />
                 )}
               </For>
+              <PopoverSeparator />
               <PopoverItem
                 label="Line spacing options…"
                 onClick={() => {
@@ -845,7 +814,7 @@ export function HomeTab() {
           disabled={!text()}
         >
           {(close) => (
-            <div class="flex w-36 flex-col">
+            <div class="flex min-w-36 flex-col">
               <For
                 each={
                   [
@@ -945,5 +914,71 @@ export function HomeTab() {
         </RibbonButton>
       </RibbonGroup>
     </>
+  );
+}
+
+/**
+ * Home ▸ Character spacing, as in PowerPoint: the presets with a check on the
+ * current one, then Custom…, which shows an exact value in points.
+ */
+function CharacterSpacingMenu(props: {
+  value: number;
+  disabled: boolean;
+  onPick: (spacing: number) => void;
+}) {
+  const preset = () => CHARACTER_SPACINGS.some((s) => s.value === props.value);
+  return (
+    <RibbonPopover
+      label="Character spacing"
+      testId="pptx-char-spacing"
+      disabled={props.disabled}
+      icon={<ArrowsHorizontal class="size-4" />}
+    >
+      {(close) => {
+        // Per opening: the field shows for Custom…, or a value no preset has.
+        const [custom, setCustom] = createSignal(!preset());
+        return (
+          <div class="flex min-w-48 flex-col">
+            <For each={CHARACTER_SPACINGS}>
+              {(s) => (
+                <PopoverItem
+                  label={s.label}
+                  active={props.value === s.value}
+                  testId={`pptx-char-spacing-${s.value}`}
+                  onClick={() => {
+                    close();
+                    props.onPick(s.value);
+                  }}
+                />
+              )}
+            </For>
+            <PopoverSeparator />
+            <PopoverItem
+              label="Custom…"
+              active={!preset()}
+              testId="pptx-char-spacing-more"
+              onClick={() => setCustom(true)}
+            />
+            <Show when={custom()}>
+              <div class="flex items-center justify-between gap-3 py-1 pr-1 pl-8 text-ink-muted text-xs">
+                <span>Spacing</span>
+                <NumberField
+                  label="Character spacing"
+                  unit="pt"
+                  value={props.value}
+                  min={-100}
+                  max={400}
+                  step={0.5}
+                  precision={1}
+                  width="5rem"
+                  testId="pptx-char-spacing-custom"
+                  onCommit={props.onPick}
+                />
+              </div>
+            </Show>
+          </div>
+        );
+      }}
+    </RibbonPopover>
   );
 }

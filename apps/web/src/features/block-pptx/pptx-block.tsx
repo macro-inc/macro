@@ -4,6 +4,7 @@
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { useFlow, usePending } from '@app/observability/flow';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -22,6 +23,7 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
+import type { Span } from '@macro-inc/observability';
 import { Button } from '@ui/components/Button';
 import { LoroDoc } from 'loro-crdt';
 import {
@@ -33,6 +35,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PptxSkeleton } from './components/pptx-skeleton';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -79,33 +82,46 @@ function PresentationHost(props: {
   canEdit: () => boolean;
   fileName: () => string;
   onEngine: (engine: PresentationEngine | undefined) => void;
-  /** Opens the engine; the stored file by default. */
-  open?: () => Promise<PresentationEngine>;
+  /** Opens the engine, traced under `span`; the stored file by default. */
+  open?: (span: Span) => Promise<PresentationEngine>;
   collaboration?: PresentationCollaboration;
 }) {
   const [engine, setEngine] = createSignal<PresentationEngine>();
   const [failure, setFailure] = createSignal<string>();
   const author = useAuthor();
-  onMount(() => {
-    let disposed = false;
-    // A copy is transferred, so a remount can open the original again.
-    (props.open?.() ?? openWorkerPresentation(props.bytes.slice(0)))
-      .then((e) => {
-        if (disposed) {
-          e.close();
-          return;
-        }
-        setEngine(e);
-        props.onEngine(e);
-      })
-      .catch((e: unknown) =>
-        setFailure(e instanceof Error ? e.message : String(e))
-      );
-    onCleanup(() => {
-      disposed = true;
-      engine()?.close();
-      props.onEngine(undefined);
+  const flow = useFlow();
+  let disposed = false;
+  // Started while the component is created, not in onMount: the hold must be
+  // claimed before the phase that mounted this host (`pptx.collab`,
+  // `block.publish`) releases the view's flow in its own effect. It lasts
+  // until the editor is mounted, so `pptx.first_slide` takes over the flow.
+  const open = () =>
+    flow.task('pptx.open', async (span) => {
+      span.setAttr('document.id', props.documentId);
+      span.setAttr('pptx.bytes', props.bytes.byteLength);
+      span.setAttr('pptx.collaborative', props.collaboration !== undefined);
+      // A copy is transferred, so a remount can open the original again.
+      const e = await (props.open?.(span) ??
+        openWorkerPresentation(props.bytes.slice(0), span));
+      if (disposed) {
+        e.close();
+        return;
+      }
+      setEngine(e);
+      props.onEngine(e);
     });
+  const start = async () => {
+    try {
+      await open();
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    }
+  };
+  fireAndForget(start(), 'pptx-editor');
+  onCleanup(() => {
+    disposed = true;
+    engine()?.close();
+    props.onEngine(undefined);
   });
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
@@ -129,13 +145,7 @@ function PresentationHost(props: {
   });
 
   return (
-    <Switch
-      fallback={
-        <div class="flex size-full items-center justify-center text-ink-muted text-sm">
-          Opening presentation…
-        </div>
-      }
-    >
+    <Switch fallback={<PptxSkeleton />}>
       <Match when={failure()}>
         {(message) => (
           <div class="flex size-full items-center justify-center p-6 text-center text-ink-muted text-sm">
@@ -184,14 +194,9 @@ function CollaborativePresentationHost(props: {
       initializePresentationSync(props.documentId, snapshot),
     connect: () => connectPresentationSync(props.documentId),
   });
+  usePending('pptx.collab', () => session.state().t === 'loading');
   return (
-    <Switch
-      fallback={
-        <div class="flex size-full items-center justify-center text-ink-muted text-sm">
-          Opening presentation…
-        </div>
-      }
-    >
+    <Switch fallback={<PptxSkeleton />}>
       <Match when={session.state().t === 'unshared'}>
         <PresentationHost {...props} canEdit={() => false} />
       </Match>
@@ -227,9 +232,10 @@ function CollaborativePresentationHost(props: {
         {(doc) => (
           <PresentationHost
             {...props}
-            open={() =>
+            open={(span) =>
               openCollaborativePresentation(doc, {
                 storedFile: props.bytes.slice(0),
+                parent: span,
               })
             }
             collaboration={session.collaboration}
@@ -296,7 +302,7 @@ export default function PptxBlock(props: { share?: string }) {
   };
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<PptxSkeleton />}>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
         <Show
           when={isTouchDevice()}
