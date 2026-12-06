@@ -47,7 +47,7 @@ type TypingPlace = { parent: MessageParent; threadId: string | null };
 export function AgentTyping(props: TypingPlace) {
   // A boundary of its own: rows that suspend must not blank the message.
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <AgentTypingRows parent={props.parent} threadId={props.threadId} />
     </Suspense>
   );

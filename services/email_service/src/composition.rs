@@ -2,26 +2,50 @@
 
 pub(crate) mod agent_mailboxes;
 pub(crate) mod api;
+pub mod imap;
 pub mod workers;
 
 use crate::outbound::{
     email_api::{GmailApi, MicrosoftCredentialsClient},
     inbox_health::{PgInboxHealth, ProviderInboxHealth},
 };
-use contacts::{
-    domain::{
-        list_writes::{ContactListWrites, ListWritesGate},
-        service::SqsContactsIngress,
-    },
-    outbound::ingress::SqsContactsQueue,
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use {
+    contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate,
+    contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue,
 };
-use email::{
-    domain::mailbox::{credentials::MailboxCredentials, health::InboxHealthService},
-    outbound::mailbox_pg::PgMailboxSync,
+use {
+    email_core::mailbox::credentials::MailboxCredentials,
+    email_core::mailbox::health::InboxHealthService, email_outbound::mailbox_pg::PgMailboxSync,
 };
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use tokio_util::task::TaskTracker;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
+
+pub use imap::{imap_engine, imap_provider_hints};
+
+/// The IMAP gateway over this process's engine, for interactive work; workers
+/// derive their background classes with `with_operation_class`.
+pub fn imap_gateway(
+    engine: std::sync::Arc<imap_engine_core::service::Engine>,
+    db: sqlx::PgPool,
+) -> crate::outbound::email_api::imap::ImapMailboxGateway {
+    crate::outbound::email_api::imap::ImapMailboxGateway {
+        engine,
+        class: imap_engine_core::models::OperationClass::Interactive,
+        health: PgMailboxSync::new(db, email_core::models::UserProvider::Imap),
+    }
+}
+
+/// Construct the shared flag loader; a missing project key fails the rollout closed.
+pub fn imap_enrollment(
+    config: &crate::config::Config,
+) -> anyhow::Result<crate::outbound::imap_connection::ImapEnrollment> {
+    Ok(crate::outbound::imap_connection::ImapEnrollment(
+        crate::outlook_flags::posthog(config)?,
+    ))
+}
 
 /// The contacts queue every email path publishes through: legacy messages
 /// always, list-aware ones only once `contacts-list-writes` is on.
@@ -44,20 +68,22 @@ pub fn contacts_producer(
     }
 }
 
-pub type InboxLifecycle = email::domain::mailbox::lifecycle::InboxLifecycleService<
+pub type InboxLifecycle = email_core::mailbox::lifecycle::InboxLifecycleService<
     PgMailboxSync,
     crate::outbound::inbox_lifecycle::InboxLifecycleClients,
 >;
 pub fn inbox_lifecycle(
-    outlook: email_api_client::OutlookApiClientRepository,
+    imap: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapAccounts>,
+    outlook: email_api_client_outbound::OutlookApiClientRepository,
     db: sqlx::PgPool,
     auth: authentication_service_client::AuthServiceClient,
     queue: sqs_client::SQS,
     gateway: connection_gateway_client::client::ConnectionGatewayClient,
 ) -> InboxLifecycle {
-    email::domain::mailbox::lifecycle::InboxLifecycleService::new(
-        PgMailboxSync::new(db),
+    email_core::mailbox::lifecycle::InboxLifecycleService::new(
+        PgMailboxSync::new(db, email_core::models::UserProvider::Outlook),
         crate::outbound::inbox_lifecycle::InboxLifecycleClients {
+            imap,
             outlook,
             auth,
             queue,
@@ -71,30 +97,34 @@ pub type InboxHealth = InboxHealthService<
     PgInboxHealth,
     ProviderInboxHealth<
         MicrosoftTokens,
-        MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
+        MacroEventBrokerService<
+            KafkaEventPublisher,
+            macro_event_broker_outbound::spawner::TrackedSpawner,
+        >,
         ContactsProducer,
     >,
 >;
 
 pub fn inbox_health(
-    db: sqlx::PgPool,
+    repository: PgInboxHealth,
+    imap: crate::outbound::email_api::imap::ImapMailboxGateway,
     gmail: GmailApi,
     auth: authentication_service_client::AuthServiceClient,
-    redis: crate::util::redis::RedisClient,
-    queue: sqs_client::SQS,
-    broker: MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
+    broker: MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
     contacts: std::sync::Arc<ContactsProducer>,
 ) -> InboxHealth {
+    let db = repository.db.clone();
+    let queue = repository.queue.clone();
     InboxHealthService::new(
-        PgInboxHealth {
-            db: db.clone(),
-            redis,
-            queue: queue.clone(),
-        },
+        repository,
         ProviderInboxHealth {
+            imap,
             gmail,
             outlook: MicrosoftTokens::new(
-                PgMailboxSync::new(db.clone()),
+                PgMailboxSync::new(db.clone(), email_core::models::UserProvider::Outlook),
                 MicrosoftCredentialsClient(auth),
             ),
             db,
@@ -105,8 +135,15 @@ pub fn inbox_health(
     )
 }
 
-pub type ReadReceipts = email::domain::read_receipts::ReadReceiptService<
-    email::outbound::read_receipts_pg::ReadReceiptPgRepository,
+pub type DraftReplies = email_core::draft_reply::DraftReplyService<
+    email_outbound::draft_reply_pg::DraftReplyPg,
+    crate::outbound::draft_reply::HarnessReplyWriter,
+    std::sync::Arc<crate::api::context::EmailSvc>,
+    crate::outbound::draft_reply::FlagDraftReplyRollout,
+>;
+
+pub type ReadReceipts = email_core::read_receipts::ReadReceiptService<
+    email_outbound::read_receipts_pg::ReadReceiptPgRepository,
 >;
 
 /// Pixels point at this service's public URL, which serves `/opens/{token}`.
@@ -114,9 +151,9 @@ pub fn read_receipts(
     db: sqlx::PgPool,
     environment: macro_env::Environment,
 ) -> anyhow::Result<ReadReceipts> {
-    let base = macro_service_urls::EmailServiceUrl::new_for_environment(environment)?;
-    Ok(email::domain::read_receipts::ReadReceiptService::new(
-        email::outbound::read_receipts_pg::ReadReceiptPgRepository(db),
-        email::domain::read_receipts::PixelUrlPrefix::new(base.as_str()),
+    let base = service_urls::EmailServiceUrl::new_for_environment(environment)?;
+    Ok(email_core::read_receipts::ReadReceiptService::new(
+        email_outbound::read_receipts_pg::ReadReceiptPgRepository(db),
+        email_core::read_receipts::PixelUrlPrefix::new(base.as_str()),
     ))
 }

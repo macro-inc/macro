@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "external_chat_core"
+publish = false
+version = "0.1.0"
+
+[features]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-trait = {workspace = true}
+chrono = { workspace = true }
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+macro_user_id = {workspace = true}
+media_shape = {workspace = true}
+permissions_types = { workspace = true }
+rootcause = {workspace = true}
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = {workspace = true}
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+
+[dev-dependencies]
+image = { workspace = true }

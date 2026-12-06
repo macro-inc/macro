@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE imap_message_locations l\n                SET needs_refresh = true\n                FROM jsonb_to_recordset($2::jsonb) AS d (folder_id text, uid_validity bigint, uid bigint)\n                WHERE l.link_id = $1\n                    AND l.folder_id = d.folder_id\n                    AND l.uid_validity = d.uid_validity\n                    AND l.uid = d.uid\n                    AND l.message_id IS NOT NULL\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "772bdcc1fa9363c730f62ad3f3a4be81fd058f1153465d3d69ccb46d3e4cfe88"
+}

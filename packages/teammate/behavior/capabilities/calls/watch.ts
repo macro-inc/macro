@@ -32,7 +32,8 @@ import {
   type CallsPaths,
   elapsed,
   joinCapability,
-  placePrefix,
+  placedCallId,
+  placedLedgerId,
 } from './config.ts';
 import { carriedOver, JoinInput, type JoinPorts, rejoinExit } from './join.ts';
 import { type CallApi, refusalOfExit } from './macro.ts';
@@ -383,7 +384,7 @@ const send = async (
 const currentCall = (current: Join | null): string =>
   current?.uninvited === true
     ? 'The agent chose to sit in on this call; nobody there asked for it.'
-    : current?.callId.startsWith(placePrefix) === true
+    : current !== null && placedLedgerId(current.callId) !== null
       ? 'The agent placed this call.'
       : 'Someone called the agent on this call.';
 
@@ -484,10 +485,14 @@ const startJoin = async (
       });
       await log({ left: join.callId, exit: code });
       // A placed call whose join ended cleanly is over, whatever its own rows say.
-      if (code === 0 && join.callId.startsWith(placePrefix)) {
-        const id = join.callId.slice(placePrefix.length);
-        if ((await placed.pending()).some((pending) => pending.id === id))
-          await placed.add({ id, event: 'ended', why: 'join exited' });
+      const placedId = placedLedgerId(join.callId);
+      if (code === 0 && placedId !== null) {
+        if ((await placed.pending()).some((pending) => pending.id === placedId))
+          await placed.add({
+            id: placedId,
+            event: 'ended',
+            why: 'join exited',
+          });
       }
       // It chose to go, and now it's out: however it ended, it doesn't invite itself back.
       if (join.uninvited === true && code === 0) await hangUp(join.callId);
@@ -646,7 +651,7 @@ export const tick = async (
       asker !== null
     )
       await send(ports, {
-        callId: `${placePrefix}${close.id}`,
+        callId: placedCallId(close.id),
         to: { dm: asker },
         text: placed.expiredLine(close.placed.target),
       });
@@ -704,7 +709,7 @@ export const tick = async (
   const live = new Set([
     ...world.calls.map(({ callId }) => callId),
     ...world.meetings.map(({ callId }) => callId),
-    ...(world.placed ?? []).map(({ id }) => `${placePrefix}${id}`),
+    ...(world.placed ?? []).map(({ id }) => placedCallId(id)),
   ]);
   for (const id of tries.keys())
     if (!live.has(id) && !running.has(id)) tries.delete(id);

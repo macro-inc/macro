@@ -82,6 +82,8 @@ import type { CreateEntityMentionRequest } from './generated/schemas/createEntit
 import type { CreateEntityMentionResponse } from './generated/schemas/createEntityMentionResponse';
 import type { CreateMarkdownDocumentRequest } from './generated/schemas/createMarkdownDocumentRequest';
 import type { CreateMarkdownHandler200 } from './generated/schemas/createMarkdownHandler200';
+import type { CreatePresentationRequest } from './generated/schemas/createPresentationRequest';
+import type { CreatePresentationResponse } from './generated/schemas/createPresentationResponse';
 import type { CreateProjectResponse } from './generated/schemas/createProjectResponse';
 import type { CreateSkillHandler200 } from './generated/schemas/createSkillHandler200';
 import type { CreateSkillRequest } from './generated/schemas/createSkillRequest';
@@ -149,6 +151,7 @@ import type { MergeBlock } from './generated/schemas/mergeBlock';
 import type { MergeErrorResponse } from './generated/schemas/mergeErrorResponse';
 import type { MergePreview } from './generated/schemas/mergePreview';
 import type { MergePreviewRequest } from './generated/schemas/mergePreviewRequest';
+import type { OutsideTeamPeopleResponse } from './generated/schemas/outsideTeamPeopleResponse';
 import type { PairingDetails } from './generated/schemas/pairingDetails';
 import type { PatchChannelRequest } from './generated/schemas/patchChannelRequest';
 import type { PatchHarnessRequest } from './generated/schemas/patchHarnessRequest';
@@ -1562,6 +1565,13 @@ export const storageServiceClient = {
     });
   },
 
+  async createPresentation(request: CreatePresentationRequest) {
+    return await dssFetch<CreatePresentationResponse>(
+      '/documents/create_presentation',
+      { method: 'POST', body: JSON.stringify(request) }
+    );
+  },
+
   async createSpreadsheetDocument(request: {
     documentName: string;
     projectId?: string;
@@ -1868,6 +1878,17 @@ export const storageServiceClient = {
     return result;
   },
 
+  /** A PNG an AI tool rendered from this deck, read with the viewer's access. */
+  async getPresentationRender(args: {
+    documentId: string;
+    fileId: string;
+  }): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
+    return dssFetch<Uint8Array>(
+      `/documents/${encodeURIComponent(args.documentId)}/presentation/renders/${encodeURIComponent(args.fileId)}`,
+      { method: 'GET' }
+    );
+  },
+
   async fetchCachedSnapshot(
     documentId: string
   ): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
@@ -1937,6 +1958,22 @@ export const storageServiceClient = {
     return await dssFetch<GithubPullRequestTasksResponse>(
       '/documents/github_prs/tasks',
       { method: 'POST', body: JSON.stringify({ githubKeys }) }
+    );
+  },
+
+  /** People outside the caller's team who can open a task or project. */
+  async getOutsideTeamPeople({
+    entityType,
+    entityId,
+  }: {
+    entityType: 'document' | 'initiative';
+    entityId: string;
+  }): Promise<
+    Result<OutsideTeamPeopleResponse, ResultError<FetchWithTokenErrorCode>[]>
+  > {
+    return await dssFetch<OutsideTeamPeopleResponse>(
+      `/entity/${entityType}/${encodeURIComponent(entityId)}/outside_team_people`,
+      { method: 'GET' }
     );
   },
 

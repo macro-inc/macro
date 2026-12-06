@@ -11,7 +11,8 @@ listed in its `MAPPING.md`): a band of 3 standard deviations around the
 service's mean over the 24 hours before the alert window, from the span metrics
 and `macro_logs_errors`. The standard deviation counts as at least one event
 for counts and one millisecond for latency, so on a flat day the rule needs a
-rise of 3 events or 3 ms. It notifies and never pages, and has no prod data until
+rise of 3 events or 3 ms. It never pages, the server and internal error shadows
+are muted (their Datadog monitors post the same alerts), and it has no prod data until
 the services' prod spans and logs reach the cluster; until then the steps
 below use Datadog.
 

@@ -22,10 +22,12 @@ export type {
   CreateTeamAgent,
   TeamAgent,
   TeamAgentActivity,
+  TeamAgentActivityPush,
   TeamAgentCostDay,
   TeamAgentCosts,
   TeamAgentStatus,
   TeamAgents,
+  TeamAgentTasksChangedPush,
   UpdateTeamAgent,
 } from './generated/schemas';
 

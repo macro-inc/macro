@@ -1,13 +1,15 @@
 // GraphQL soup monitors, added for its rollout.
 //
 // New monitors, not adopted from the UI, so they are not `protect`ed — tune or
-// remove them freely once the rollout settles.
+// remove them freely once the rollout settles. The rollout-era capacity
+// monitors (DSS CPU and task count, macro-db-prod connections, gateway bytes
+// and active connections) were removed on 2026-12-05: they fired on ordinary
+// traffic. Two capacity monitors replace them: CPU at the task cap and gateway
+// connection rejections. macrodb.ts watches database connections.
 //
 // Thresholds sit above the 7 days before the 2026-10-11 ramp: none of these
-// would have fired in that week except where noted. Gateway connections and
-// task count were raised on 2026-10-29 above the 7 days before it, after the
-// rollout outgrew the pre-ramp numbers; request volume and websocket upgrades
-// were raised again on 2026-11-04 from post-rollout traffic. PostHog covers
+// would have fired in that week except where noted. Request volume and
+// websocket upgrades were raised on 2026-11-04 from post-rollout traffic. PostHog covers
 // the client side (exceptions, browser cache and draft-queue logs, usage) on
 // https://us.posthog.com/project/299018/dashboard/2198651.
 //
@@ -16,6 +18,12 @@
 // span, whose APM resource is `graphql.<type>.<operationName>` (lowercased in
 // metric tags) once https://github.com/macro-inc/macro/pull/7911 deploys; until
 // then they have no data.
+// Datadog files the `graphql.execute` span's stats under
+// `trace.graphql.server.request`, not `trace.Internal`: the error-rate monitor
+// reads that metric (`trace.Internal` keeps only a few thousand stray hits a
+// day). The count, latency and unauthenticated monitors still read
+// `trace.Internal`; moving them changes what they fire on, so they wait for
+// their own retune.
 import * as datadog from '@pulumi/datadog';
 import { goalertWebhooks } from '../goalert';
 import { notify, RENOTIFY_MINUTES } from '../notify';
@@ -48,7 +56,7 @@ function rolloutMonitor(
     query: string;
     description: string;
     critical: string;
-    warning: string;
+    warning?: string;
     criticalRecovery?: string;
     warningRecovery?: string;
     service: string;
@@ -142,7 +150,7 @@ rolloutMonitor('graphql-soup-operation-errors', {
 rolloutMonitor('graphql-soup-operation-error-rate', {
   name: '[PROD] GraphQL soup: {{resource_name.name}} error rate high',
   type: 'query alert',
-  query: `sum(last_15m):sum:trace.Internal.errors{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() / (sum:trace.Internal.hits{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() + 200) > 0.05`,
+  query: `sum(last_15m):sum:trace.graphql.server.request.errors{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() / (sum:trace.graphql.server.request.hits{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() + 200) > 0.05`,
   description:
     'More than 5% of `{{resource_name.name}}` executions failed in 15 minutes (beyond a 10-error floor).',
   critical: '0.05',
@@ -223,15 +231,18 @@ rolloutMonitor('graphql-soup-websocket-surge', {
   service: 'cloud-storage-service',
 });
 
-// Document storage service capacity.
-rolloutMonitor('graphql-soup-dss-cpu', {
-  name: '[PROD] GraphQL soup: cloud-storage-service CPU high',
+// Document storage service capacity. CPU alone isn't news: autoscaling adds
+// tasks at 70% (infra/stacks/cloud-storage-service/cloud-storage-service.ts),
+// so this fires only once the service runs at its cap of 7 tasks
+// (`maxCapacity`) and is still above that target. The second factor is 1 at
+// 7 desired tasks and 0 below; change it with the cap.
+rolloutMonitor('dss-cpu-at-capacity', {
+  name: '[PROD] cloud-storage-service CPU high at its task cap',
   type: 'query alert',
-  query: `avg(last_15m):avg:aws.ecs.service.cpuutilization{${DSS}} > 60`,
+  query: `avg(last_15m):avg:aws.ecs.service.cpuutilization{${DSS}} * clamp_max(clamp_min(avg:aws.ecs.service.desired{${DSS}} - 6, 0), 1) > 70`,
   description:
-    'cloud-storage-service CPU is above {{threshold}}% (pre-rollout max was 15%).',
-  critical: '60',
-  warning: '40',
+    'cloud-storage-service CPU is above {{threshold}}% while it already runs its maximum of 7 tasks, so autoscaling cannot add more. Raise the cap or find the expensive requests.',
+  critical: '70',
   service: 'cloud-storage-service',
 });
 
@@ -246,43 +257,21 @@ rolloutMonitor('graphql-soup-dss-memory', {
   service: 'cloud-storage-service',
 });
 
-// Each task opens its own DB pool, so a scale-out also eats DB connection
-// headroom. It scaled to at most 9 in the 7 days to 2026-10-29.
-rolloutMonitor('graphql-soup-dss-tasks', {
-  name: '[PROD] GraphQL soup: cloud-storage-service scaled out',
-  type: 'query alert',
-  query: `max(last_15m):avg:aws.ecs.service.running{${DSS}} >= 10`,
-  description:
-    'cloud-storage-service is running {{value}} tasks (weekly max was 9). Check macro-db-prod connections: each task adds a connection pool.',
-  critical: '10',
-  warning: '9',
-  service: 'cloud-storage-service',
-});
-
-// Breached in one incident during the pre-rollout week (max 335 in 15 minutes).
+// A rate, not a count: at about 80,000 requests in 15 minutes, a fixed 25
+// errors is 0.03% and paged on routine volume (1,832 critical windows from
+// 2026-11-13 to 12-04, median 0.23%). Both real November incidents (11-14 and
+// 11-19) passed 1%; nothing after 11-21 reached 0.5%. Adding 1,000 to the
+// requests raises the errors a quiet window needs (6 of 100 still pages); it
+// is smoothing, not a minimum volume. One page, no warning band.
 rolloutMonitor('graphql-soup-dss-5xx', {
-  name: '[PROD] GraphQL soup: cloud-storage-service target group 5xx',
+  name: '[PROD] GraphQL soup: cloud-storage-service target group 5xx rate',
   type: 'query alert',
-  query: `sum(last_15m):sum:aws.applicationelb.httpcode_target_5xx{${DSS_TARGET_GROUP}}.as_count() > 25`,
+  query: `sum(last_15m):sum:aws.applicationelb.httpcode_target_5xx{${DSS_TARGET_GROUP}}.as_count() / (sum:aws.applicationelb.request_count{${DSS_TARGET_GROUP}}.as_count() + 1000) > 0.005`,
   description:
-    'cloud-storage-service returned {{value}} 5xx responses through the ALB in 15 minutes (normal median 0).',
-  critical: '25',
-  warning: '10',
+    'More than 0.5% of cloud-storage-service requests through the ALB returned 5xx in 15 minutes (normal about 0.1%). Find the failing routes in the DSS access logs by target status.',
+  critical: '0.005',
+  criticalRecovery: '0.004',
   service: 'cloud-storage-service',
-  severe: true,
-});
-
-// Database. About 2,100 connections are available at 7 DSS tasks.
-rolloutMonitor('graphql-soup-db-connections', {
-  name: '[PROD] GraphQL soup: macro-db-prod connections high',
-  type: 'query alert',
-  query:
-    'avg(last_15m):avg:aws.rds.database_connections{name:macro-db-prod} > 1400',
-  description:
-    'macro-db-prod has {{value}} connections (pre-rollout max was 968). Headroom runs out around 2,100.',
-  critical: '1400',
-  warning: '1100',
-  service: 'macro-db-prod',
   severe: true,
 });
 
@@ -297,28 +286,16 @@ rolloutMonitor('graphql-soup-db-cpu', {
   service: 'macro-db-prod',
 });
 
-// Load balancer. The gateway ALB is shared by every prod-gateway service and
-// there is no per-route size metric, so these only catch large shifts. Active
-// connections peaked at 10.1k in the 7 days to 2026-10-29.
-rolloutMonitor('graphql-soup-alb-bytes', {
-  name: '[PROD] GraphQL soup: prod-gateway-alb processed bytes surge',
+// Load balancer. The gateway ALB is shared by every prod-gateway service; it
+// reports rejected connections only when it has some, so no data is healthy.
+// A rejection means the load balancer hit its connection limit.
+rolloutMonitor('gateway-alb-rejected-connections', {
+  name: '[PROD] prod-gateway-alb rejecting connections',
   type: 'query alert',
-  query: `sum(last_15m):sum:aws.applicationelb.processed_bytes{${GATEWAY_ALB}}.as_count() > 8000000000`,
+  query: `sum(last_15m):sum:aws.applicationelb.rejected_connection_count{${GATEWAY_ALB}}.as_count() > 4`,
   description:
-    'prod-gateway-alb processed {{value}} bytes in 15 minutes (the 7 days to 2026-10-29 averaged 0.7 GB and peaked at 4.1 GB). GraphQL request bodies are unbounded.',
-  critical: '8000000000',
-  warning: '6000000000',
-  service: 'prod-gateway-alb',
-});
-
-rolloutMonitor('graphql-soup-alb-connections', {
-  name: '[PROD] GraphQL soup: prod-gateway-alb active connections high',
-  type: 'query alert',
-  query: `avg(last_15m):sum:aws.applicationelb.active_connection_count{${GATEWAY_ALB}}.as_count() > 15000`,
-  description:
-    'prod-gateway-alb active connections are at {{value}} (weekly peak 10.1k). Long-lived GraphQL websockets hold connections for up to the 3,600s idle timeout.',
-  critical: '15000',
-  warning: '12000',
+    'prod-gateway-alb rejected {{value}} connections in 15 minutes because it reached its maximum connection count. Clients see connection failures for every service behind the gateway.',
+  critical: '4',
   service: 'prod-gateway-alb',
 });
 

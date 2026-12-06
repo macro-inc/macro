@@ -4,20 +4,20 @@ title: "fix(agent_session): wait out a handshake the session actor still allows"
 date: 2026-12-04
 area: "agent_session"
 crates:
-  - "agent_session"
+  - "agent_session_core"
 paths:
-  - "crates/agent_session/AGENTS.md"
-  - "crates/agent_session/src/domain/service.rs"
-  - "crates/agent_session/src/domain/service/presentation.rs"
-  - "crates/agent_session/src/domain/service/test.rs"
-  - "crates/agent_session/src/domain/session/actors.rs"
+  - "crates/ai/sessions/agent_session/core/AGENTS.md"
+  - "crates/ai/sessions/agent_session/core/src/service.rs"
+  - "crates/ai/sessions/agent_session/core/src/service/presentation.rs"
+  - "crates/ai/sessions/agent_session/core/src/service/test.rs"
+  - "crates/ai/sessions/agent_session/core/src/session/actors.rs"
 severity: user-facing
 source: written
 ---
 
 # fix(agent_session): wait out a handshake the session actor still allows
 
-[#13656](https://github.com/macro-inc/macro/pull/13656), merged YYYY-MM-DD.
+[#13656](https://github.com/macro-inc/macro/pull/13656).
 
 ## Symptom
 
@@ -61,8 +61,8 @@ deadline and not before, a runtime that never comes up still fails within
 deadline, a caller whose handshake ends a second before its first wait runs
 out still gets its reply when the batch that follows is held past it, and an
 actor stopping mid-handshake withdraws its deadline before persisting its
-disconnect. The `crates/agent_session/AGENTS.md` gotcha says never to bound a
-caller's wait on a handshake below the actor's.
+disconnect. The `crates/ai/sessions/agent_session/core/AGENTS.md` gotcha says
+never to bound a caller's wait on a handshake below the actor's.
 
 ## Prior art
 

@@ -1,4 +1,4 @@
-//! The fake deadsimple.email API (`crates/agent_mailbox_fake_vendor`) as
+//! The fake deadsimple.email API (`crates/testing/agent_mailbox_fake_vendor`) as
 //! part of a local stack.
 //!
 //! A stack with no real provisioning key runs the fake, and email_service's

@@ -23,7 +23,7 @@ import {
   rejoinedNote,
   uninvitedNote,
 } from './brain.ts';
-import { type CallsPaths, placePrefix } from './config.ts';
+import { type CallsPaths, placedLedgerId } from './config.ts';
 import {
   chatPollMs,
   liveLine,
@@ -378,7 +378,8 @@ export const joinCall = async (
   }
 
   // A call it's placing (`place-<id>`): the token request below is what rings them.
-  const placing = input.callId?.startsWith(placePrefix) === true;
+  const placing =
+    input.callId !== undefined && placedLedgerId(input.callId) !== null;
   const placed =
     placing && input.callId !== undefined
       ? await outbound.pending(input.callId).catch(ignore)

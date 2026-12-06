@@ -379,8 +379,8 @@ export const reportProgress = (
 /**
  * Ends a task you're doing with your final word to whoever asked: the
  * result, or why it couldn't be done, in two sentences at most. Exactly
- * once per task. `delivery`
- * says whether it reached them; if it is "failed", say so in your notes.
+ * once per task. `delivery` is "posted" once it reached them; if it is
+ * "failed", say so in your notes.
  */
 export const finishTask = (
   context: Pick<LaterContext, 'jobs' | 'post' | 'clock'>,

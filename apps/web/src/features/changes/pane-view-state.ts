@@ -17,17 +17,19 @@ export function createLocalPaneViewState(): PaneViewState {
 /**
  * View state in the split's URL when its route owns `changesSearch`, so a
  * copied URL, a reload, and Back/Forward restore the pane; local elsewhere,
- * such as a preview. Opening and closing the pane are history entries;
- * switching the diff style replaces the current one.
+ * opening/closing pushes by default; a host can replace for in-page tabs.
+ * Switching the diff style always replaces the current entry.
  */
-export function createPaneViewState(): PaneViewState {
+export function createPaneViewState(
+  layoutHistory: 'push' | 'replace' = 'push'
+): PaneViewState {
   if (!useOwnsSearchNamespace(changesSearch.namespace)()) {
     return createLocalPaneViewState();
   }
   const [search, setSearch] = createSearchParams(changesSearch);
   return {
     layout: () => search.pane,
-    setLayout: (pane) => setSearch({ pane }, { history: 'push' }),
+    setLayout: (pane) => setSearch({ pane }, { history: layoutHistory }),
     diffStyle: () => search.style,
     setDiffStyle: (style) => setSearch({ style }, { history: 'replace' }),
   };

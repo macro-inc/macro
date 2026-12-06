@@ -1,0 +1,47 @@
+[package]
+edition = "2024"
+name = "entity_access_outbound"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "explain_access"
+path = "src/bin/explain_access.rs"
+required-features = ["explain_binary"]
+
+[features]
+# The `explain_access` CLI and the Postgres queries behind it.
+explain_binary = [
+  "dep:clap",
+  "dep:datastore_env_vars",
+  "dep:macro_entrypoint",
+  "entity_access_core/explain_binary",
+]
+
+[dependencies]
+entity_access_db_utils = { workspace = true }
+anyhow = { workspace = true }
+bot_id = { workspace = true }
+cached = { workspace = true }
+clap = { workspace = true, optional = true }
+datastore_env_vars = { workspace = true, optional = true }
+futures = { workspace = true }
+entity_access_core = { workspace = true,  default-features = false }
+macro_entrypoint = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+entity_access_management_types = { workspace = true, default-features = false, features = ["db"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+single_flight = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio-rustls"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }
