@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { beginInteraction } from '@app/observability/flow';
 import { EventGuestPicker } from '../../../components/composer/EventGuestsEditor';
 import {
   initialGuestOptions,
@@ -8,6 +9,7 @@ import { PhoneMenuPage } from '../../../components/composer/phone-menu/PhoneMenu
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
 import { organizerKeptGuests } from '../../../core/composer-guests';
+import { createGuestBusyMarks } from '../../../primitives/create-guest-busy-marks';
 
 export function MobileComposerPeoplePage(props: {
   current: () => SelectedEventEditorGuest[];
@@ -16,6 +18,7 @@ export function MobileComposerPeoplePage(props: {
 }) {
   const model = useCalendarComposer();
   const menus = usePhoneComposerMenu();
+  const busyMarks = createGuestBusyMarks();
   // The organizer is listed first in the rows and is never a pickable guest.
   const organizer = () => {
     const email = model.guests.organizer?.email;
@@ -33,9 +36,20 @@ export function MobileComposerPeoplePage(props: {
         options={model.guests.options}
         selected={pickable().pickable}
         excluded={[...props.current(), ...organizer()]}
-        onChange={(picked) => pickable().change(picked)}
+        onChange={(picked) => {
+          const interaction = beginInteraction(
+            'calendar.composer.guests.select'
+          );
+          try {
+            pickable().change(picked);
+          } finally {
+            interaction.end();
+          }
+        }}
         onClose={menus.close}
         fillHeight
+        busy={busyMarks.busy}
+        onRowShown={busyMarks.show}
       />
     </PhoneMenuPage>
   );

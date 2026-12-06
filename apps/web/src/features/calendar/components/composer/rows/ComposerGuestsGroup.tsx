@@ -1,16 +1,12 @@
 import { t } from '@app/lib/i18n';
-import { beginInteraction, usePending } from '@app/observability/flow';
+import { beginInteraction } from '@app/observability/flow';
 import { EditorPopover } from '@property/editors/popover/EditorPopover';
-import { useTeamAvailabilityQuery } from '@queries/calendar/team-availability';
 import { Dropdown, MenuLayer } from '@ui';
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import {
-  composerGuestKey,
-  organizerKeptGuests,
-} from '../../../core/composer-guests';
-import { composerAvailabilityRange } from '../../../primitives/composer-availability-range';
+import { organizerKeptGuests } from '../../../core/composer-guests';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
+import { createGuestBusyMarks } from '../../../primitives/create-guest-busy-marks';
 import { EventGuestPicker } from '../EventGuestsEditor';
 import { initialGuestOptions } from '../event-form-model';
 import { ComposerGuestPermissions } from '../parts/ComposerGuestPermissions';
@@ -41,21 +37,7 @@ export function ComposerGuestsGroup() {
       model.guests.organizer?.email,
       selection.replace
     );
-  const availability = useTeamAvailabilityQuery(
-    () => composerAvailabilityRange(model.range, model.timeZone()),
-    () => model.guests.options().map(composerGuestKey)
-  );
-  usePending('calendar.guest-availability', () => availability.isLoading);
-  const busyIds = createMemo(
-    () =>
-      new Set(
-        availability.isSuccess
-          ? availability.data.members
-              .filter((member) => member.busy.length > 0)
-              .map((member) => member.userId)
-          : []
-      )
-  );
+  const busyMarks = createGuestBusyMarks();
   const close = () => {
     setOpen(false);
     trigger?.focus({ preventScroll: true });
@@ -95,9 +77,19 @@ export function ComposerGuestsGroup() {
                   options={model.guests.options}
                   selected={pickable().pickable}
                   excluded={fixed()}
-                  onChange={(picked) => pickable().change(picked)}
+                  onChange={(picked) => {
+                    const interaction = beginInteraction(
+                      'calendar.composer.guests.select'
+                    );
+                    try {
+                      pickable().change(picked);
+                    } finally {
+                      interaction.end();
+                    }
+                  }}
                   onClose={close}
-                  busy={(id) => busyIds().has(id)}
+                  busy={busyMarks.busy}
+                  onRowShown={busyMarks.show}
                 />
               </EditorPopover>
             </MenuLayer>

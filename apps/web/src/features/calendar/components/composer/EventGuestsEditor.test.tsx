@@ -117,3 +117,40 @@ it('uses canonical eligibility keys without changing the event-owned guest data'
     ])
   ).toHaveLength(1);
 });
+
+it('adds every new address in a pasted list and leaves a single one to search', () => {
+  const listed: SelectedEventEditorGuest = {
+    kind: 'custom',
+    id: 'macro|listed@example.com',
+    data: {
+      id: 'macro|listed@example.com',
+      email: 'listed@example.com',
+      invalid: false,
+    },
+  };
+  const [selected, setSelected] = createSignal<SelectedEventEditorGuest[]>([
+    listed,
+  ]);
+  render(() => (
+    <EventGuestPicker
+      options={() => []}
+      selected={selected()}
+      onChange={setSelected}
+      onClose={() => {}}
+    />
+  ));
+  expect(picker?.onPasteText?.('one@example.com')).toBe(false);
+  expect(
+    picker?.onPasteText?.(
+      'one@example.com, LISTED@example.com; two@example.com'
+    )
+  ).toBe(true);
+  expect(selected().map((guest) => guest.data.email)).toEqual([
+    'listed@example.com',
+    'one@example.com',
+    'two@example.com',
+  ]);
+  expect(picker?.onPasteText?.('listed@example.com, one@example.com')).toBe(
+    false
+  );
+});

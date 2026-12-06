@@ -97,6 +97,9 @@ type EntityInputProps = {
   emptyState?: JSX.Element;
   /** A status mark after a row's name, such as a calendar guest's busy mark. */
   rowAccessory?: (entity: CombinedEntity) => JSX.Element;
+  /** Takes pasted text before the search does, such as a list of addresses;
+   * true when it used the text. */
+  onPasteText?: (text: string) => boolean;
 };
 
 const MAX_LIST_HEIGHT = 192;
@@ -779,7 +782,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         (prev) => (Math.min(prev, total - 1) - 1 + total) % total
       );
       highlight.hold();
-    } else if (e.key === 'Enter') {
+    } else if (
+      e.key === 'Enter' ||
+      // A comma after a typed address adds it, as in an address field.
+      (e.key === ',' &&
+        props.config.allowCustomEmail &&
+        completeAddress(inputValue()))
+    ) {
       e.preventDefault();
       chooseRow(Math.min(selectedIndex(), total - 1));
     }
@@ -843,6 +852,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             type="text"
             value={inputValue()}
             onInput={(e) => setInputValue(e.currentTarget.value)}
+            onPaste={(e) => {
+              const text = e.clipboardData?.getData('text') ?? '';
+              if (!props.onPasteText?.(text)) return;
+              e.preventDefault();
+              setInputValue('');
+            }}
             // Handle picker navigation before the enclosing dropdown consumes it.
             onKeyDown={handleKeyDown}
             placeholder={props.config.placeholder}
