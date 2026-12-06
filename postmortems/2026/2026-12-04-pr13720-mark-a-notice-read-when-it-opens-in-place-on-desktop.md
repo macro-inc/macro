@@ -17,7 +17,7 @@ source: written
 
 # fix(notifications): mark a notice read when it opens in place on desktop
 
-[#13720](https://github.com/macro-inc/macro/pull/13720), merged YYYY-MM-DD.
+[#13720](https://github.com/macro-inc/macro/pull/13720), merged 2026-12-04.
 
 ## Symptom
 

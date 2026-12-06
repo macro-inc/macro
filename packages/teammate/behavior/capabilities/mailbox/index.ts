@@ -158,7 +158,8 @@ export const sendMyEmail = async (
   await clearContact(
     context.contact,
     await emailOutsiders(context.contact, [...recipients, ...copied]),
-    approval
+    approval,
+    `email: ${purpose}`
   );
   return filed(
     context,

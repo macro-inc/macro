@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use agent_client_protocol::schema::v1::SessionId;
+use agent_client_protocol::schema::v1::{McpServer, SessionId};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -23,10 +23,11 @@ use {
     agent_runtime_protocol_core::credential::PresentedCredential,
     agent_runtime_protocol_core::credential::RuntimeCredentialStaleNotification,
     agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_STALE_METHOD,
+    agent_runtime_protocol_core::credential::SessionCredentialRequest,
     agent_runtime_protocol_core::credential::SessionCredentialResponse,
 };
 
-use super::{Adapter, Live, RpcError, Session, TuiAgent, agent_name, lock};
+use super::{Adapter, Error, Live, Session, TuiAgent, agent_name, internal_error, lock};
 use crate::herdr::cli::HerdrCli;
 use crate::private_file;
 
@@ -52,20 +53,20 @@ fn claude_config_path(store: &Path, session: &str) -> PathBuf {
 }
 
 /// Record the MCP servers a session's agent is about to be launched with.
-fn write_launch(store: &Path, session: &str, servers: &[Value]) -> std::io::Result<()> {
+fn write_launch(store: &Path, session: &str, servers: &[McpServer]) -> std::io::Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;
     let path = launched_path(store, session);
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(path.parent().unwrap_or(store))?;
-    private_file::write(&path, Value::Array(servers.to_vec()).to_string().as_bytes())
+    private_file::write(&path, &serde_json::to_vec(servers)?)
 }
 
 /// The token the session's agent was last launched with, if it had one.
 pub(super) fn launched_token(store: &Path, session: &str) -> Option<String> {
     if let Ok(bytes) = std::fs::read(launched_path(store, session)) {
-        let servers: Vec<Value> = serde_json::from_slice(&bytes).ok()?;
+        let servers: Vec<McpServer> = serde_json::from_slice(&bytes).ok()?;
         return bearer(&servers);
     }
     // An agent an older macrod launched: only Claude Code had a file.
@@ -83,21 +84,18 @@ pub(super) fn launched_token(store: &Path, session: &str) -> Option<String> {
 /// The one bearer token the HTTP servers in an ACP `mcpServers` list carry:
 /// Macro gives every server it lists the session's token. `None` when none
 /// carries one, or they disagree.
-pub(super) fn bearer(servers: &[Value]) -> Option<String> {
-    single(servers.iter().flat_map(|server| {
-        server
-            .get("headers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|header| {
-                header
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .is_some_and(|name| name.eq_ignore_ascii_case("authorization"))
+pub(super) fn bearer(servers: &[McpServer]) -> Option<String> {
+    single(
+        servers
+            .iter()
+            .flat_map(|server| match server {
+                McpServer::Http(http) => http.headers.as_slice(),
+                McpServer::Sse(sse) => sse.headers.as_slice(),
+                _ => &[],
             })
-            .filter_map(|header| header.get("value").and_then(Value::as_str))
-    }))
+            .filter(|header| header.name.eq_ignore_ascii_case("authorization"))
+            .map(|header| header.value.as_str()),
+    )
 }
 
 fn single<'a>(authorizations: impl Iterator<Item = &'a str>) -> Option<String> {
@@ -124,9 +122,9 @@ impl Adapter {
     /// Record that the session's agent is being launched with the session's
     /// current MCP servers. Whatever launches it, it then holds the current
     /// credential, so a stale mark ends here.
-    pub(super) fn record_launch(&self, session: &Session) -> Result<(), RpcError> {
+    pub(super) fn record_launch(&self, session: &Session) -> Result<(), Error> {
         write_launch(&self.store.0, &session.id, &session.mcp_servers).map_err(|error| {
-            RpcError::internal(format!("could not record the agent's launch: {error}"))
+            internal_error(format!("could not record the agent's launch: {error}"))
         })?;
         if session.credential_stale.swap(false, Ordering::SeqCst) {
             self.report_credential(session);
@@ -136,14 +134,14 @@ impl Adapter {
 
     /// `_session/credential`: the token the session's native agent was
     /// launched with, while that agent still runs.
-    pub(super) async fn session_credential(&self, params: &Value) -> Result<Value, RpcError> {
-        let id = params
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| RpcError::invalid("missing sessionId"))?;
+    pub(super) async fn session_credential(
+        &self,
+        request: &SessionCredentialRequest,
+    ) -> Result<Value, Error> {
+        let id = &*request.session_id.0;
         let none = || {
             serde_json::to_value(SessionCredentialResponse::default())
-                .map_err(|error| RpcError::internal(error.to_string()))
+                .map_err(Error::into_internal_error)
         };
         // Validates the id before it names any file.
         let Ok(record) = self.store.load(id) else {
@@ -157,7 +155,7 @@ impl Adapter {
         serde_json::to_value(SessionCredentialResponse {
             token: launched_token(&self.store.0, id).map(PresentedCredential::new),
         })
-        .map_err(|error| RpcError::internal(error.to_string()))
+        .map_err(Error::into_internal_error)
     }
 
     /// Whether the session's native agent runs. A lookup that fails without
@@ -220,7 +218,7 @@ impl Adapter {
         guard: &mut Option<Live>,
         text: &str,
         cancel: &CancellationToken,
-    ) -> Result<(), RpcError> {
+    ) -> Result<(), Error> {
         if !session.credential_stale.load(Ordering::SeqCst) {
             return Ok(());
         }
@@ -232,7 +230,7 @@ impl Adapter {
             session_id = %session.id,
             outcome = tracing::field::Empty,
         );
-        let result: Result<(), RpcError> = async {
+        let result: Result<(), Error> = async {
             if lock(&session.native_id).is_none() {
                 tracing::Span::current().record("outcome", "no_native_id");
                 tracing::warn!(

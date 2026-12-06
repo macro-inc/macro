@@ -158,7 +158,12 @@ test("an ask puts a card with the question, the danger and the stored screenshot
   });
   expect(polling.on).toBe(true);
   expect(await readPending(context)).toEqual([
-    { requestId: 'r1', danger: 'payment', askedAt: '2026-12-04T12:00:00Z' },
+    {
+      requestId: 'r1',
+      danger: 'payment',
+      askedAt: '2026-12-04T12:00:00Z',
+      asked: expect.any(String),
+    },
   ]);
   expect(spans).toEqual([
     {
@@ -167,6 +172,7 @@ test("an ask puts a card with the question, the danger and the stored screenshot
         'approvals.danger': 'payment',
         'approvals.screenshot': true,
         'approvals.channel': 'owner',
+        'approvals.asked_again': false,
         'approvals.request_id': 'r1',
         'approvals.status': 'open',
       },
@@ -189,6 +195,62 @@ test('an ask files a receipt for the card in its conversation, so the wake that 
   expect(filed).toEqual([
     { kind: 'approval', channelId: 'owner-dm', messageId: 'r1' },
     { kind: 'approval', channelId: 'ops', messageId: 'r2' },
+  ]);
+});
+
+test('asking again about an open action returns its request: one card per action, a new one once it is answered', async () => {
+  const { context, requests, answer, spans, filed } = rig();
+  const first = await confirmWithPeople(context, {
+    question: 'Email the vendor about the invoice?',
+    danger: 'contact_outsider',
+    action: 'email: invoice-42',
+  });
+  const again = await confirmWithPeople(context, {
+    question: 'May I send the vendor the invoice email now?',
+    danger: 'contact_outsider',
+    action: 'email: invoice-42',
+  });
+  const other = await confirmWithPeople(context, {
+    question: 'Email the vendor about the invoice?',
+    danger: 'contact_outsider',
+    action: 'email: invoice-43',
+  });
+  const sameQuestion = await confirmWithPeople(context, {
+    question: 'Delete the old staging project?',
+    danger: 'delete_data',
+  });
+  const sameQuestionAgain = await confirmWithPeople(context, {
+    question: 'Delete the old staging project?',
+    danger: 'delete_data',
+  });
+
+  expect(again).toEqual(first);
+  expect(other.requestId).not.toBe(first.requestId);
+  expect(sameQuestionAgain).toEqual(sameQuestion);
+  expect([...requests.keys()]).toEqual(['r1', 'r2', 'r3']);
+  expect(spans.map(({ fields }) => fields['approvals.asked_again'])).toEqual([
+    false,
+    true,
+    false,
+    false,
+    true,
+  ]);
+
+  answer('r1', 'declined', '2026-12-04T12:01:00Z');
+  const afterAnswer = await confirmWithPeople(context, {
+    question: 'Email the vendor about the invoice?',
+    danger: 'contact_outsider',
+    action: 'email: invoice-42',
+  });
+  expect(afterAnswer.requestId).toBe('r4');
+  // Asking again still counts as having told them, in the card's conversation.
+  expect(filed.map(({ messageId }) => messageId)).toEqual([
+    'r1',
+    'r1',
+    'r2',
+    'r3',
+    'r3',
+    'r4',
   ]);
 });
 
