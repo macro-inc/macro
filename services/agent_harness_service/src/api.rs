@@ -86,6 +86,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     voices: Router,
     browser_network: Router,
     runtime_operations: Router,
+    guests: Router,
     mode_choice: Router,
     conversations: Router,
     pull_requests: Router,
@@ -153,6 +154,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             voices: Router::new(),
             browser_network: Router::new(),
             runtime_operations: Router::new(),
+            guests: Router::new(),
             mode_choice: Router::new(),
             conversations: Router::new(),
             pull_requests: Router::new(),
@@ -234,6 +236,13 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// (`/internal/release-channels*`, `/internal/runtime-updates*`).
     pub fn with_runtime_operations(mut self, router: Router) -> Self {
         self.runtime_operations = router;
+        self
+    }
+
+    /// Attach agent computers' guest daemon routes
+    /// (`/computers/{id}/guest/claim`, `/computers/guest/ws`).
+    pub fn with_guests(mut self, router: Router) -> Self {
+        self.guests = router;
         self
     }
 
@@ -500,6 +509,7 @@ where
         .merge(states.voices)
         .merge(states.browser_network)
         .merge(states.runtime_operations)
+        .merge(states.guests)
         .merge(states.mode_choice)
         .merge(states.conversations)
         .merge(states.teammates)

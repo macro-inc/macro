@@ -214,6 +214,7 @@ impl crate::domain::ports::RoutineCode for Checks {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage::RoutineUsage>,
     ) -> std::result::Result<String, String> {
         unreachable!("checked code isn't rewritten")
     }

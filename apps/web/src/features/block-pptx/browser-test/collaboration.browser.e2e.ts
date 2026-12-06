@@ -68,6 +68,15 @@ function shapeText(page: Page, slideIndex: number, shape: number) {
   );
 }
 
+function slideNotes(page: Page, slideIndex: number) {
+  return page.evaluate(async (slideIndex) => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) return undefined;
+    const deck = await engine.outline();
+    return deck.slides[slideIndex]?.notes ?? '';
+  }, slideIndex);
+}
+
 function sharedEntries(page: Page) {
   return page.evaluate(() => window.pptxFixture.collab?.entries());
 }
@@ -83,8 +92,8 @@ async function screen(page: Page, x: number, y: number) {
 async function typeInto(page: Page, shape: typeof TITLE, text: string) {
   const at = await screen(page, shape.x + shape.w / 2, shape.y + shape.h / 2);
   await page.mouse.dblclick(at.x, at.y);
-  // The caret is a zero-width line, which Playwright never calls visible.
-  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // A double-click starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');
@@ -183,6 +192,39 @@ test('undo takes back only your own change', async ({ browser }) => {
       )
       .toBe(true);
   }
+});
+
+test('speaker notes reach others while they are still being typed', async ({
+  browser,
+}) => {
+  const {
+    pages: [alice, bob],
+  } = await people(browser, ['alice', 'bob']);
+  const before = (await slideNotes(alice, 0)) ?? '';
+  const notes = alice.getByTestId('pptx-notes');
+  await notes.click();
+  await notes.press('ControlOrMeta+End');
+  let finished = false;
+  const typing = (async () => {
+    // Never a pause long enough for a quiet-period commit.
+    await notes.pressSequentially(' talking points for the review', {
+      delay: 100,
+    });
+    finished = true;
+  })();
+  await expect
+    .poll(async () => (await slideNotes(bob, 0))?.includes(' talk'))
+    .toBe(true);
+  expect(finished).toBe(false);
+  await typing;
+  const after = `${before} talking points for the review`;
+  await expect.poll(() => slideNotes(bob, 0)).toBe(after);
+
+  // The whole burst is one undo step.
+  await alice.getByTestId('pptx-stage').click({ position: { x: 5, y: 5 } });
+  await alice.keyboard.press('ControlOrMeta+z');
+  for (const page of [alice, bob])
+    await expect.poll(() => slideNotes(page, 0)).toBe(before);
 });
 
 test('someone joining later opens the shared edits', async ({ browser }) => {

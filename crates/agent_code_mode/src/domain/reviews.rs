@@ -562,9 +562,13 @@ impl ReviewService {
                     );
                 }
             }
-            let event = record.decision.as_ref().map(|_| {
-                NotificationEvent::ReviewSettled(ReviewSettlement::Actions(review_outcome(&record)))
-            });
+            let event = record
+                .decision
+                .as_ref()
+                .map(|_| NotificationEvent::ReviewSettled {
+                    review: record.id.0,
+                    settlement: ReviewSettlement::Actions(review_outcome(&record)),
+                });
             match self.save(&mut record, event).await {
                 Ok(()) => {}
                 Err(CodeModeError::Conflict) => {
@@ -605,10 +609,9 @@ impl ReviewService {
                 // An approved import only started: its write settles later, and
                 // that wakes the session instead.
                 let wake = !(record.kind() == ReviewKind::Import
-                    && matches!(&event, NotificationEvent::ReviewDecided(outcome) if outcome.outcome != DecisionOutcome::Dismissed));
+                    && matches!(&event, NotificationEvent::ReviewDecided { outcome, .. } if outcome.outcome != DecisionOutcome::Dismissed));
                 PendingNotification::new(ProduceNotification {
                     session_id: record.session_id,
-                    subject_id: record.id.0.to_string(),
                     dedupe_key: Some(format!(
                         "{}:{}:{}",
                         event.kind(),
@@ -791,7 +794,10 @@ impl ReviewService {
             revision,
             items: selected.iter().map(|(_, id)| *id).collect(),
         });
-        let event = NotificationEvent::ReviewDecided(review_outcome(&record));
+        let event = NotificationEvent::ReviewDecided {
+            review: record.id.0,
+            outcome: review_outcome(&record),
+        };
         self.save(&mut record, Some(event)).await?;
         if !submit {
             // A dismissed review lets go of what it held (an import's plan),
@@ -853,10 +859,9 @@ impl ReviewService {
                     // could not start settles here.
                     let event = (Some(index) == last
                         && !(record.kind() == ReviewKind::Import && completed))
-                        .then(|| {
-                            NotificationEvent::ReviewSettled(ReviewSettlement::Actions(
-                                review_outcome(&record),
-                            ))
+                        .then(|| NotificationEvent::ReviewSettled {
+                            review: record.id.0,
+                            settlement: ReviewSettlement::Actions(review_outcome(&record)),
                         });
                     if service.save(&mut record, event).await.is_err() {
                         return;

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { type Body, textOf } from '../macro.ts';
 import { observeOutgoing } from '../outgoing.ts';
 
 test('SDK wording is warned about on posts, replies and DMs without recording the message', async () => {
@@ -8,15 +9,15 @@ test('SDK wording is warned about on posts, replies and DMs without recording th
   const chat = observeOutgoing(
     {
       send: async (_channelId, text) => {
-        sent.push(text);
+        sent.push(textOf(text));
         return posted;
       },
       reply: async (_channelId, _root, text) => {
-        sent.push(text);
+        sent.push(textOf(text));
         return posted;
       },
       dm: async (_userId, text) => {
-        sent.push(text);
+        sent.push(textOf(text));
         return posted;
       },
     },
@@ -42,8 +43,8 @@ test('SDK wording is warned about on posts, replies and DMs without recording th
 test('ordinary replies do not warn, and a failed warning cannot prevent a reply', async () => {
   const sent: string[] = [];
   let warnings = 0;
-  const send = async (_to: string, text: string) => {
-    sent.push(text);
+  const send = async (_to: string, text: Body) => {
+    sent.push(textOf(text));
     return { channelId: 'channel', messageId: 'message' };
   };
   const chat = observeOutgoing(

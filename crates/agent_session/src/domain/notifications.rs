@@ -2,7 +2,9 @@
 use super::{error::Result, model::AgentSessionId};
 use agent_runtime_protocol::domain::{
     action::AgentActionId,
-    notification::{Notification, NotificationEvent},
+    notification::{
+        Notification, NotificationEvent, NotificationPayload, NotificationSubjectError,
+    },
 };
 use macro_uuid::Uuid;
 use serde_json::{Map, Value};
@@ -13,18 +15,53 @@ pub type NotificationFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Se
 
 /// A producer command. Services author typed events, never model prompts.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(try_from = "ProduceNotificationWire", into = "ProduceNotificationWire")]
 pub struct ProduceNotification {
     /// Target session.
     pub session_id: AgentSessionId,
-    /// Subject whose state changed.
-    pub subject_id: String,
-    /// Typed facts.
+    /// Typed facts, with the subject whose state changed.
     pub event: NotificationEvent,
     /// Override for subjects with several independent changes.
     pub dedupe_key: Option<String>,
     /// Whether the event should start an otherwise idle turn.
     pub wake: bool,
+}
+
+/// The internal producer API's body, with the subject beside the event.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProduceNotificationWire {
+    session_id: AgentSessionId,
+    subject_id: String,
+    event: NotificationPayload,
+    dedupe_key: Option<String>,
+    wake: bool,
+}
+
+impl TryFrom<ProduceNotificationWire> for ProduceNotification {
+    type Error = NotificationSubjectError;
+
+    fn try_from(wire: ProduceNotificationWire) -> std::result::Result<Self, Self::Error> {
+        Ok(Self {
+            session_id: wire.session_id,
+            event: NotificationEvent::from_wire(wire.subject_id, wire.event)?,
+            dedupe_key: wire.dedupe_key,
+            wake: wire.wake,
+        })
+    }
+}
+
+impl From<ProduceNotification> for ProduceNotificationWire {
+    fn from(input: ProduceNotification) -> Self {
+        let (subject_id, event) = input.event.into_wire();
+        Self {
+            session_id: input.session_id,
+            subject_id,
+            event,
+            dedupe_key: input.dedupe_key,
+            wake: input.wake,
+        }
+    }
 }
 
 /// State captured once when producing a notification, including trace context.
@@ -46,14 +83,15 @@ impl PendingNotification {
     /// Validate a bounded event and capture its producing span.
     #[tracing::instrument(name = "agent.notification.produce", skip_all, fields(session_id = %input.session_id, kind = input.event.kind()), err)]
     pub fn new(input: ProduceNotification) -> Result<Self> {
+        let subject_id = input.event.subject_id();
         let dedupe_key = input
             .dedupe_key
-            .unwrap_or_else(|| format!("{}:{}", input.event.kind(), input.subject_id));
-        if input.subject_id.is_empty()
-            || input.subject_id.len() > 512
+            .unwrap_or_else(|| format!("{}:{}", input.event.kind(), subject_id));
+        if subject_id.is_empty()
+            || subject_id.len() > 512
             || dedupe_key.is_empty()
             || dedupe_key.len() > 1024
-            || serde_json::to_vec(&input.event)
+            || serde_json::to_vec(&input.event.clone().into_wire().1)
                 .map_err(|error| super::error::AgentSessionError::Unknown(error.into()))?
                 .len()
                 > 64 * 1024
@@ -66,7 +104,6 @@ impl PendingNotification {
             session_id: input.session_id,
             notification: Notification {
                 id: macro_uuid::generate_uuid_v7(),
-                subject_id: input.subject_id,
                 created_at: chrono::Utc::now().to_rfc3339(),
                 event: input.event,
             },

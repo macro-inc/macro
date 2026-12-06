@@ -60,3 +60,15 @@ fn stripping_removes_pixels_and_keeps_the_count() {
 
     assert_eq!(value, json!({ "slides": [3, 4], "imagesShownOnce": 1 }));
 }
+
+#[test]
+fn malformed_base64_is_refused() {
+    let mut value = json!({
+        "transientModelMedia": [{ "type": "image", "mediaType": "image/png", "data": "iVBORw0KGgo!!not base64" }]
+    });
+
+    assert_eq!(
+        take_transient_images(&mut value),
+        Err(InvalidTransientMedia::Invalid)
+    );
+}

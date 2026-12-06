@@ -366,7 +366,10 @@ fn rejects_invalid_file_metadata_in_a_published_manifest() {
     }
 }
 
-fn run_migrator(root: &Path, digest: Option<&str>) -> std::process::Output {
+/// The one computer the migrator tests name.
+const COMPUTER: &str = "00000000-0000-0000-0000-000000000001";
+
+fn run_migrator(root: &Path, digest: Option<&str>, computers: &str) -> std::process::Output {
     let mut command = std::process::Command::new("bash");
     command
         .args([
@@ -391,7 +394,7 @@ fn run_migrator(root: &Path, digest: Option<&str>) -> std::process::Output {
         .env("AWS_SECRET_ACCESS_KEY", "fixture-secret")
         .env("SOURCE_SHA", SOURCE_SHA)
         .env("IMAGE_VERSION", VERSION)
-        .env("COMPUTERS", "00000000-0000-0000-0000-000000000001")
+        .env("COMPUTERS", computers)
         .env("BATCH_SIZE", "1")
         .env("IDLE_WAIT_MINUTES", "30")
         .env("RECONNECT_TIMEOUT_MINUTES", "10")
@@ -419,7 +422,7 @@ fn the_migrator_rejects_a_missing_malformed_or_mismatched_digest() {
             "the rollout CLI checksum could not be verified",
         ),
     ] {
-        let output = run_migrator(temp.path(), digest);
+        let output = run_migrator(temp.path(), digest, COMPUTER);
         assert!(!output.status.success(), "{output:?}");
         assert!(
             String::from_utf8_lossy(&output.stdout).contains(message),
@@ -449,7 +452,7 @@ esac"#,
         r#"
 [[ ! -v AWS_ACCESS_KEY_ID && ! -v AWS_SECRET_ACCESS_KEY ]]
 case "$1" in
-  start) echo 'upgrade-id' ;;
+  start) printf '%s\n' "$*" >"$STUB_BIN/start-args"; echo 'upgrade-id' ;;
   wait) echo 'rollout completed' ;;
   *) exit 1 ;;
 esac"#,
@@ -466,11 +469,23 @@ esac"#,
     std::fs::set_permissions(binary, std::fs::Permissions::from_mode(0o644))
         .expect("strip the executable bit as artifact download does");
 
-    let output = run_migrator(temp.path(), Some(&digest));
+    let output = run_migrator(temp.path(), Some(&digest), COMPUTER);
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("upgrade upgrade-id recorded"), "{stdout}");
     assert!(stdout.contains("rollout completed"), "{stdout}");
+    let start = std::fs::read_to_string(temp.path().join("start-args")).expect("start ran");
+    assert!(
+        start.contains(&format!("--computers {COMPUTER} ")),
+        "{start}"
+    );
+
+    // No computers named: image-upgrade picks every agent computer itself.
+    let output = run_migrator(temp.path(), Some(&digest), "");
+    assert!(output.status.success(), "{output:?}");
+    let start = std::fs::read_to_string(temp.path().join("start-args")).expect("start ran");
+    assert!(start.contains("--every-agent-computer"), "{start}");
+    assert!(!start.contains("--computers"), "{start}");
 }
 
 #[test]
