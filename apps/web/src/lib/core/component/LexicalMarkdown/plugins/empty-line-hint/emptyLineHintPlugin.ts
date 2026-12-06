@@ -89,16 +89,11 @@ export function emptyLineHintPlugin(): PluginFunction {
         previous?.removeEventListener('focusout', onFocusOut);
         root?.addEventListener('focusin', onFocusIn);
         root?.addEventListener('focusout', onFocusOut);
-        refresh();
+        if (root) refresh();
+        else clear();
       }),
       editor.registerUpdateListener(({ editorState }) => refresh(editorState)),
-      editor.registerEditableListener(() => refresh()),
-      () => {
-        const root = editor.getRootElement();
-        root?.removeEventListener('focusin', onFocusIn);
-        root?.removeEventListener('focusout', onFocusOut);
-        clear();
-      }
+      editor.registerEditableListener(() => refresh())
     );
   };
 }

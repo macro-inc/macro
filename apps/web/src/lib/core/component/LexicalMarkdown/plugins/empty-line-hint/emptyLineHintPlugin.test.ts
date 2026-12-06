@@ -53,7 +53,7 @@ function editorWithEmptyLine(line: 'paragraph' | 'h2') {
     { discrete: true }
   );
   root.focus();
-  return { editor, root };
+  return { editor, root, dispose };
 }
 
 const hints = (root: HTMLElement) =>
@@ -82,9 +82,12 @@ it('hints the focused empty paragraph until it gets text', () => {
   expect(hints(root)).toEqual([]);
 });
 
-it('names an empty heading by its level', () => {
-  const { root } = editorWithEmptyLine('h2');
+it('names an empty heading by its level, until the plugin is removed', () => {
+  const { root, dispose } = editorWithEmptyLine('h2');
   expect(hints(root)).toEqual([['H2', 'Heading 2']]);
+
+  dispose();
+  expect(hints(root)).toEqual([]);
 });
 
 it('hides the hint while the editor is blurred or read-only', () => {
