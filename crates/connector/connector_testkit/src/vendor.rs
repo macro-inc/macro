@@ -67,7 +67,8 @@
 //! `invalid_auth`, `token_expired` or `token_revoked`). The identify request
 //! answers JSON with the account's ID and label at the identify pointers and
 //! each `identify.config` value at its pointer; any other path echoes
-//! `{ok, account, method, path, query}`, or `N` bytes for `?size=N`.
+//! `{ok, account, method, path, query}` (the query without a query-auth
+//! credential), or `N` bytes for `?size=N`.
 //!
 //! Forms ([`FakeVendor::typed`]): an account types the definition's field
 //! names. Secret fields, the key field, `password` and `client_secret` are
@@ -193,7 +194,7 @@ impl FakeVendor {
     /// `consent`, and returns where it sends the browser next (the service's
     /// callback with `code` and `state`, or `error=access_denied`), or refuses
     /// to redirect at all, as real vendors do for a bad `redirect_uri` or
-    /// `client_id`.
+    /// `client_id`. A vendor that is down refuses with `BadRequest`.
     pub fn browse(&self, url: &Url, consent: &Consent) -> std::result::Result<Url, Refusal> {
         let need = self.lock().cimd_needed(url);
         if let Some(need) = need {
