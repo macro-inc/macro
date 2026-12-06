@@ -28,11 +28,16 @@ export const LOCAL_EDIT_ORIGIN = 'pptx-edit';
 
 const containerSet: ReadonlySet<string> = new Set(PPTX_CONTAINERS);
 
-/** The layout version the document was written with, once seeded. */
+/**
+ * The layout version the document was written with, once seeded. A value
+ * that isn't a plain whole number reads as newer than any version (as the
+ * engine reads it), so it is never misread.
+ */
 export function presentationFormat(doc: LoroDoc): number | undefined {
   const value = doc.getMap('pptxMeta').get('format');
-  const version = Number(value);
-  return value === undefined || Number.isNaN(version) ? undefined : version;
+  if (value === undefined) return undefined;
+  const text = typeof value === 'string' ? value.trim() : String(value);
+  return /^\d+$/.test(text) ? Number(text) : Number.POSITIVE_INFINITY;
 }
 
 /** Every entry of the shared maps. */
