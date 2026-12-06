@@ -258,7 +258,7 @@ export function InsertTab(props: {
               testId="pptx-insert-equation"
               disabled={ro()}
               onClick={() => equation().start()}
-              menuLabel="Built-in equations"
+              menuLabel="Built-in equation"
               menuTestId="pptx-insert-equation-menu"
             >
               {(close) => (

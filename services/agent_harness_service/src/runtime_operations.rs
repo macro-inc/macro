@@ -1,6 +1,6 @@
 //! The operator's teammate runtime routes: the teammates control plane's
 //! `POST /internal/admin` (`teammates_admin runtime`, `hosts`, `computers`,
-//! `proxies` and `agents`), and the release
+//! `proxies`, `agents` and `images`), and the release
 //! channel and runtime update routes it replaces (`teammates_admin
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
@@ -15,6 +15,7 @@ use entity_access::domain::ports::EntityAccessService;
 use hosted_runtimes::domain::channel_admin::ChannelAdmin;
 use hosted_runtimes::domain::computer_admin::ComputerAdmin;
 use hosted_runtimes::domain::host_admin::HostAdmin;
+use hosted_runtimes::domain::image_admin::ImageAdmin;
 use hosted_runtimes::domain::runtime_admin::RuntimeAdmin;
 use hosted_runtimes::domain::service::SystemClock;
 use hosted_runtimes::inbound::operator_router::{
@@ -86,7 +87,11 @@ pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccess
             .with_mail(EmailServiceMail::new(
                 EmailServiceUrl::new()?.as_str(),
                 &config.internal_api_key,
-            )?),
+            )?)
+            .with_images(ImageAdmin::new(
+                PgComputerRepo::new(pool.clone()),
+                SystemClock,
+            )),
         ),
         operator_key: OperatorKey::new(config.teammates_operator_key.as_ref().to_owned()),
     });

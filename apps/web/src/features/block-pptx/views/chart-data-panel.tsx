@@ -5,6 +5,7 @@
  * the spreadsheet grid and its calculation engine) when the panel opens.
  */
 
+import type { ChartDataRanges } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import X from '@icon/system/regular/x.svg';
 import { literalNumber } from '@macro-inc/spreadsheet/number-display';
@@ -12,8 +13,10 @@ import { importSpreadsheetSheets } from '@macro-inc/spreadsheet/workbook-documen
 import { Button } from '@ui/components/Button';
 import {
   batch,
+  createEffect,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   onMount,
   Show,
@@ -33,7 +36,11 @@ import type {
   ChartSheetSnapshot,
   ChartSheetSource,
 } from '../context/chart-sheet-source';
-import { chartRangeRoles, type SheetCell } from '../core/chart-sheet';
+import {
+  type ChartRangeRole,
+  chartRangeRoles,
+  type SheetCell,
+} from '../core/chart-sheet';
 import { createChartSheetSync } from '../primitives/create-chart-sheet-sync';
 
 /** Cell menu actions that don't apply to a chart's data. */
@@ -46,20 +53,32 @@ const HIDDEN_HEADER_ACTIONS: readonly HeaderAction[] = [
   'sort-desc',
 ];
 
+const ROLE_LABELS: Record<ChartRangeRole, string> = {
+  name: 'Series names',
+  categories: 'Categories',
+  x: 'X values',
+  values: 'Values',
+  sizes: 'Bubble sizes',
+};
+
 /** The panel's first height, in pixels. */
 const DEFAULT_HEIGHT = 288;
 /** The panel's smallest height: its header and a few rows. */
 const MIN_HEIGHT = 128;
 
-const ROLE_COLORS = {
+const ROLE_COLORS: Record<ChartRangeRole, string> = {
   categories: 'var(--color-purple)',
   name: 'var(--color-red)',
   values: 'var(--color-blue)',
-} as const;
+  x: 'var(--color-orange)',
+  sizes: 'var(--color-green)',
+};
 
 export interface ChartDataPanelProps {
   /** The chart's name, for the panel's title. */
   title: string;
+  /** The kinds of ranges the chart reads, for the colour key. */
+  roles: readonly ChartRangeRole[];
   source: ChartSheetSource;
   readonly: boolean;
   onClose: () => void;
@@ -137,9 +156,11 @@ export default function ChartDataPanel(props: ChartDataPanelProps) {
           <span class="ml-2 font-normal text-ink-muted">{props.title}</span>
         </h2>
         <span class="ml-auto flex items-center gap-3 text-ink-muted text-xs max-sm:hidden">
-          <RangeKey color={ROLE_COLORS.name} label="Series names" />
-          <RangeKey color={ROLE_COLORS.categories} label="Categories" />
-          <RangeKey color={ROLE_COLORS.values} label="Values" />
+          <For each={props.roles}>
+            {(role) => (
+              <RangeKey color={ROLE_COLORS[role]} label={ROLE_LABELS[role]} />
+            )}
+          </For>
         </span>
         <Button
           aria-label="Close chart data"
@@ -220,7 +241,19 @@ function ChartSheetGrid(props: {
     .find((s) => s.name.toLowerCase() === props.snapshot.sheet.toLowerCase());
   if (dataSheet) store.setActiveSheet(dataSheet.id);
   const [structureBusy, setStructureBusy] = createSignal(false);
-  const editable = () => store.canEdit() && !structureBusy();
+  // Typing waits for the chart's own data to be read, or the first edits
+  // would be taken for it.
+  const [baseline, setBaseline] = createSignal(false);
+  const editable = () => store.canEdit() && !structureBusy() && baseline();
+  // The chart's ranges by the data sheet's cells, around each row or column
+  // change: undoing or redoing one brings its cells back, and these ranges
+  // with them.
+  const rangesByCells = new Map<string, ChartDataRanges>();
+  const cellsKey = () => JSON.stringify(store.cells());
+  const afterHistory = () => {
+    const restored = rangesByCells.get(cellsKey());
+    if (restored) sync.restore(restored);
+  };
   const calculation = createCalculation(store.cells, store.rowCount, {
     workbook: store.workbook,
     activeSheetId: store.activeSheetId,
@@ -228,6 +261,14 @@ function ChartSheetGrid(props: {
   });
   const grid = createGridController({
     ...store,
+    undo: () => {
+      store.undo();
+      afterHistory();
+    },
+    redo: () => {
+      store.redo();
+      afterHistory();
+    },
     canEdit: editable,
     sheetId: store.activeSheetId,
     copyCells: calculation.copy,
@@ -279,6 +320,7 @@ function ChartSheetGrid(props: {
     ranges: props.snapshot.ranges,
     commit: props.source.commit,
   });
+  createEffect(() => setBaseline(sync.ready()));
   const highlights = () =>
     chartRangeRoles(sync.ranges()).map(({ bounds, role }) => ({
       bounds,
@@ -322,10 +364,14 @@ function ChartSheetGrid(props: {
             sheetId: store.activeSheetId(),
             ...change,
           });
+          const ranges = sync.ranges();
+          const key = cellsKey();
           batch(() => {
             store.applyStructure(before, after, beforeRevision);
-            sync.moveTo(next);
+            sync.moveTo(next, change);
           });
+          rangesByCells.set(key, ranges);
+          rangesByCells.set(cellsKey(), next);
         } finally {
           setStructureBusy(false);
         }
@@ -451,13 +497,25 @@ function ChartSheetGrid(props: {
       </div>
       <Show when={sync.error() || actions.notice()}>
         {(message) => (
-          <p
-            class="shrink-0 border-edge-muted border-t px-3 py-1 text-failure text-xs"
-            role="alert"
-            data-testid="pptx-chart-data-error"
-          >
-            {message()}
-          </p>
+          <div class="flex shrink-0 items-center gap-2 border-edge-muted border-t px-3 py-1">
+            <p
+              class="text-failure text-xs"
+              role="alert"
+              data-testid="pptx-chart-data-error"
+            >
+              {message()}
+            </p>
+            <Show when={sync.error() && !sync.saving()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => sync.retry()}
+                data-testid="pptx-chart-data-retry"
+              >
+                Try again
+              </Button>
+            </Show>
+          </div>
         )}
       </Show>
     </div>
