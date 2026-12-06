@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import {
   captureTraceParentExchange,
   traceParentExchange,
@@ -140,6 +141,7 @@ import {
 } from './graphql-soup-websocket';
 import { mailCacheProfile } from './mail-cache-profile';
 import { createPresenceRequestCoalescer } from './presence-request-coalescer';
+import { isRefusedQueuedDone } from './queued-done-refusal';
 
 const dssHost = SERVER_HOSTS['document-storage-service'];
 const QUEUE_CLEAR_INSPECTION_TIMEOUT_MS = 1000;
@@ -1206,6 +1208,11 @@ export function getGraphqlSoupClient(): Client {
                 ?.id,
             // Preserve optimistic intent only while transport failures retry.
             shouldRetryMutation: shouldRetryGraphqlMutation,
+            // A Done queued offline already hid its rows; say why they return.
+            onQueuedMutationRolledBack: (mutation) => {
+              if (isRefusedQueuedDone(mutation))
+                toast.failure(t('entityActions.toastMarkDoneFailed'));
+            },
             mutationQueueTelemetry,
             // Undefined where the browser has no Web Locks.
             mutationQueueLocks: navigator.locks,

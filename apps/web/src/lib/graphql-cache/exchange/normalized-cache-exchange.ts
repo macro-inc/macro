@@ -443,6 +443,12 @@ export interface NormalizedCacheExchangeOptions {
     result: OperationResult,
     retry: boolean
   ) => Promise<void>;
+  /**
+   * A write replayed from the queue was refused and rolled back. Its caller
+   * already took it as queued and showed it as done, so nothing else says the
+   * change was undone.
+   */
+  onQueuedMutationRolledBack?: (mutation: ClaimedMutation) => void;
   /** Domain-specific deletions inferred from a successful server response. */
   deletedRecordKeys?: (result: OperationResult) => string[];
   /** Return true to transfer a committed query refresh to an active reader's
