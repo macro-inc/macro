@@ -32,6 +32,7 @@ paths:
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
   - "apps/web/src/lib/i18n/browser-test/menus.tsx"
+  - "apps/web/src/features/agent-screen/browser-test/stubs/channels.ts"
   - "crates/ai_tools/src/tool_context/test/import_link_access.rs"
   - "crates/graphql_time_tracking/src/objects.rs"
   - "static_assets/schema.graphql"
@@ -80,21 +81,27 @@ merged with their tests stale:
   timer writes sent again to a server from before planned sessions, also
   without a policy (from Dec 4, 05:15 UTC).
 - #13635 added the `ReplacedPlannedSession` object without a description,
-  which every type in the schema needs (from Dec 4, 06:43 UTC).
+  which the schema test requires of every type but the built-in ones (from
+  Dec 4, 06:43 UTC).
 - #13644 added the Word editor's "still processing" toast text to the entity
   actions messages, which the translated menus browser test reads as a menu
   label, so it reported the sentence as clipped in every language (from
   Dec 4, 06:53 UTC).
-- #13393 and #12863 both added the teammate runtime bucket to the local
-  stack, so the local stack resource tests found it twice (from Dec 4,
-  19:44 UTC).
 - #13808 made the New button measure its label with `createElementSize`,
   which the Agents sidebar test's resize-observer mock lacks, so all 24 of its
   tests failed to render (from Dec 4, 18:18 UTC).
+- #13393 and #12863 both added the teammate runtime bucket to the local
+  stack, so the local stack resource tests found it twice (from Dec 4,
+  19:44 UTC).
+- #13889 made a DM's agent account come from the channel's `channelType`,
+  read through `useChannel` with an accessor. The agent screen fixture's
+  channel stub took only a string id and kept the old `channel_type` field,
+  so its DM header never showed the agent's chip or status line (from Dec 4,
+  20:43 UTC).
 - #14034 and #14152 added tests that run a workflow script with stand-ins
   first on `PATH`. On CI the dev shell's `BASH_ENV` re-sources its
   environment in the script's shell and puts the real `realpath` and `curl`
-  back in front (from Dec 5, 00:22 UTC).
+  back in front (from Dec 5, 00:22 and 12:23 UTC).
 - #14117 keeps one date preset per moment, so the due date picker lists one
   more suggestion than its test expected (from Dec 5, 04:43 UTC).
 - #14031 starts items without a team with link sharing off; the import test
