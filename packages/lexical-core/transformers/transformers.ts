@@ -247,10 +247,9 @@ function exportUnlinkedText(
 ): string {
   const text = node.getTextContent();
   const link = findNextAutoLinkMatch(text, 'common-tlds');
-  if (!link)
-    return wrapTextWithHtmlFormats(node, exportFormat(node, text), false);
+  if (!link) return wrapTextWithHtmlFormats(node, false, exportFormat);
   const styledText = hasStoredTextColors(node)
-    ? wrapTextWithHtmlFormats(node, exportFormat(node, text), false)
+    ? wrapTextWithHtmlFormats(node, false, exportFormat)
     : undefined;
   return wrapXml('m-link', {
     url: link.url,
@@ -365,10 +364,8 @@ export const UNLINKED_TEXT: TextMatchTransformer = {
       : node.getChildren().filter($isTextNode);
     return texts
       .map((text) =>
-        wrapTextWithHtmlFormats(
-          text,
-          exportFormat(text, text.getTextContent()).replace(/[:.@/]/g, '\\$&'),
-          true
+        wrapTextWithHtmlFormats(text, true, (node, content) =>
+          exportFormat(node, content).replace(/[:.@/]/g, '\\$&')
         )
       )
       .join('');

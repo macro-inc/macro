@@ -25,6 +25,9 @@ type HtmlTextFormat = {
   openTag: string;
 };
 
+type HtmlTagPair = Pick<HtmlTextFormat, 'openTag' | 'closeTag'>;
+type ExportTextFormat = (node: TextNode, content: string) => string;
+
 const HTML_TEXT_FORMATS: HtmlTextFormat[] = [
   { closeTag: '</u>', format: 'underline', openTag: '<u>' },
   { closeTag: '</sup>', format: 'superscript', openTag: '<sup>' },
@@ -41,7 +44,7 @@ const MARKDOWN_TEXT_TAGS = [
 
 function wrapInsideMarkdownTags(
   content: string,
-  formats: readonly Pick<HtmlTextFormat, 'openTag' | 'closeTag'>[]
+  formats: readonly HtmlTagPair[]
 ): string {
   if (formats.length === 0) return content;
   let inner = content;
@@ -72,23 +75,32 @@ function wrapInsideMarkdownTags(
 
   if (!inner) return content;
 
-  const openingTags = formats.map(({ openTag }) => openTag).join('');
+  return `${prefix}${wrapWithHtmlTags(inner, formats)}${suffix}`;
+}
+
+function wrapsColor(formats: readonly HtmlTagPair[]): boolean {
+  return formats.some(
+    ({ closeTag }) => closeTag === '</span>' || closeTag === '</mark>'
+  );
+}
+
+function wrapWithHtmlTags(
+  inner: string,
+  formats: readonly HtmlTagPair[]
+): string {
   // A literal closing tag in the text must not end its own wrapper.
-  if (
-    formats.some(
-      ({ closeTag }) => closeTag === '</span>' || closeTag === '</mark>'
-    )
-  ) {
+  if (wrapsColor(formats)) {
     inner = inner
       .replace(/<\/?(?:span|mark)\b/gi, (tag) => `&#60;${tag.slice(1)}`)
       .replaceAll('==', '&#61;&#61;');
   }
+  const openingTags = formats.map(({ openTag }) => openTag).join('');
   const closingTags = formats
     .toReversed()
     .map(({ closeTag }) => closeTag)
     .join('');
 
-  return `${prefix}${openingTags}${inner}${closingTags}${suffix}`;
+  return `${openingTags}${inner}${closingTags}`;
 }
 
 function createHtmlTextFormatImporter({
@@ -179,10 +191,15 @@ export function hasStoredTextColors(node: TextNode): boolean {
 
 export function wrapTextWithHtmlFormats(
   node: TextNode,
-  markdown: string,
-  external: boolean
+  external: boolean,
+  exportFormat: ExportTextFormat
 ): string {
-  return wrapInsideMarkdownTags(markdown, getHtmlTags(node, external));
+  return exportWithHtmlTags(
+    node,
+    getHtmlTags(node, external),
+    external,
+    exportFormat
+  );
 }
 
 function getHtmlTags(node: TextNode, external: boolean) {
@@ -190,7 +207,7 @@ function getHtmlTags(node: TextNode, external: boolean) {
     node.hasFormat(format)
   );
   const { color, highlight } = readTextStyleColors(node);
-  const tags: Pick<HtmlTextFormat, 'openTag' | 'closeTag'>[] = [...formats];
+  const tags: HtmlTagPair[] = [...formats];
 
   if (external) {
     if (highlight) tags.push(MARK_FORMAT);
@@ -211,6 +228,63 @@ function getHtmlTags(node: TextNode, external: boolean) {
   return tags;
 }
 
+function isStyledInlineCode(node: LexicalNode | null, external: boolean) {
+  return (
+    $isTextNode(node) &&
+    node.hasFormat('code') &&
+    (node.hasFormat('highlight') || wrapsColor(getHtmlTags(node, external)))
+  );
+}
+
+function exportStyledInlineCode(
+  node: TextNode,
+  tags: readonly HtmlTagPair[],
+  external: boolean,
+  exportFormat: ExportTextFormat
+): string {
+  // Read delimiters from the formatter without letting literal code characters
+  // look like Markdown boundaries. Lexical shares backticks across adjacent
+  // code nodes, so stop and restart any unwrapped code runs at the HTML tags.
+  const placeholder = '\uFDD0';
+  const markdown = exportFormat(node, placeholder);
+  // Selection export supplies sliced text itself and ignores the placeholder.
+  // Keep that Markdown rather than substituting text outside the selection.
+  if (!markdown.includes(placeholder)) return markdown;
+  const [before, after] = markdown.split(placeholder);
+  const previous = node.getPreviousSibling();
+  const next = node.getNextSibling();
+  const prefix = before.startsWith('`') ? before.slice(1) : before;
+  const suffix = after.endsWith('`') ? after.slice(0, -1) : after;
+  const closePrevious =
+    prefix === before &&
+    $isTextNode(previous) &&
+    previous.hasFormat('code') &&
+    !isStyledInlineCode(previous, external);
+  const reopenNext =
+    suffix === after &&
+    $isTextNode(next) &&
+    next.hasFormat('code') &&
+    !isStyledInlineCode(next, external);
+  const code = node.getTextContent().replaceAll('`', '\\`');
+  const wrappedCode = wrapWithHtmlTags(`\`${code}\``, tags);
+  return `${closePrevious ? '`' : ''}${prefix}${wrappedCode}${suffix}${reopenNext ? '`' : ''}`;
+}
+
+function exportWithHtmlTags(
+  node: TextNode,
+  tags: readonly HtmlTagPair[],
+  external: boolean,
+  exportFormat: ExportTextFormat
+) {
+  if (isStyledInlineCode(node, external)) {
+    return exportStyledInlineCode(node, tags, external, exportFormat);
+  }
+  return wrapInsideMarkdownTags(
+    exportFormat(node, node.getTextContent()),
+    tags
+  );
+}
+
 /**
  * Serializes Lexical formats whose Markdown representation uses paired HTML
  * tags. Lexical's text-format transformers only support symmetric delimiters,
@@ -222,11 +296,8 @@ function createHtmlTextFormatExporter(external: boolean): TextMatchTransformer {
     export: (node: LexicalNode, _exportChildren, exportFormat) => {
       if (!$isTextNode(node)) return null;
       const tags = getHtmlTags(node, external);
-      if (tags.length === 0) return null;
-      return wrapInsideMarkdownTags(
-        exportFormat(node, node.getTextContent()),
-        tags
-      );
+      if (tags.length === 0 && !isStyledInlineCode(node, external)) return null;
+      return exportWithHtmlTags(node, tags, external, exportFormat);
     },
     regExp: /$a/,
     type: 'text-match',

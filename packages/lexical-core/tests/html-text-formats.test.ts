@@ -72,6 +72,7 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
       .map((node) => ({
         formats: [
           'bold',
+          'code',
           'italic',
           'underline',
           'highlight',
@@ -288,6 +289,40 @@ describe('text color and highlight Markdown', () => {
       expect(readTextSpecs(reloaded)).toEqual([
         { formats: ['highlight'], text: 'x == y </span> </mark>' },
       ]);
+    }
+  });
+
+  it('round-trips colored and highlighted segments of an inline code run', () => {
+    const editor = createEditorFromText([
+      { formats: ['code'], text: 'a(' },
+      {
+        formats: ['code', 'highlight'],
+        style: 'color: var(--md-text-red);',
+        text: ' b` </span> == ',
+      },
+      { formats: ['code'], text: ')' },
+    ]);
+
+    for (const [transformers, markdown] of [
+      [
+        INTERNAL_TRANSFORMERS,
+        '`a(`==<span data-color="red">` b\\` &#60;/span> &#61;&#61; `</span>==`)`',
+      ],
+      [
+        EXTERNAL_TRANSFORMERS,
+        '`a(`<mark>` b\\` &#60;/span> &#61;&#61; `</mark>`)`',
+      ],
+    ] as const) {
+      expect(exportMarkdown(editor, transformers)).toBe(markdown);
+      const reloaded = importMarkdown(markdown, transformers);
+      expect(readTextSpecs(reloaded)).toEqual(readTextSpecs(editor));
+      expect(
+        reloaded.read(() => $getRoot().getAllTextNodes()[1].getStyle())
+      ).toBe(
+        transformers === INTERNAL_TRANSFORMERS
+          ? 'color: var(--md-text-red);'
+          : ''
+      );
     }
   });
 
