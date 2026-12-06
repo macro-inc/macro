@@ -886,5 +886,58 @@ fn one_hop_repair_updates_the_same_canonical_states_as_direct_reads() {
     });
 }
 
+#[test]
+fn retained_graph_replays_without_new_advisory_fields() {
+    block_on(async {
+        let mut engine = application_engine(InMemoryStorage::new());
+        let schema = cache_core::meta::Schema::from_sdl(&format!(
+            "{}\nextend type GraphqlTaskDependencyState {{ advisoryPolicy: Boolean! }}",
+            cache_core::meta::BUNDLED_SCHEMA_SDL
+        ))
+        .unwrap();
+        engine.install_schema(&schema).unwrap();
+        seed(
+            &mut engine,
+            vec![state("a", &[], &[]), state("b", &[], &[])],
+        )
+        .await;
+        let mutation = MUTATION.replace("  isBlocked\n", "  isBlocked\n  advisoryPolicy\n");
+        engine
+            .begin_optimistic_write(
+                None,
+                BeginOptimisticWrite {
+                    task_dependency_recipe: Some(&TaskDependencyRecipe {
+                        task_id: "a".into(),
+                        change: TaskDependencyChange::DependsOnDelta {
+                            add_ids: vec!["b".into()],
+                            remove_ids: vec![],
+                        },
+                    }),
+                    client_metadata: None,
+                    identity_bindings: &[],
+                    uuid: "11111111-1111-4111-8111-111111111111",
+                    query: &mutation,
+                    operation_name: Some("SetTaskProperty"),
+                    variables: &variables(),
+                    data: &json!({"setTaskProperty":{"property":property("a-depends", DEPENDS, &["b"])}}),
+                    link_patches: &[],
+                    revalidations: &[],
+                    created_at_ms: 0,
+                },
+            )
+            .await
+            .unwrap();
+        let values = tasks(&mut engine).await;
+        assert_eq!(links(&values[0], DEPENDS), vec!["b"]);
+        assert_eq!(links(&values[1], BLOCKING), vec!["a"]);
+        let query = QUERY.replace("isBlocked", "isBlocked advisoryPolicy");
+        let result = engine
+            .read_query(None, &query, Some("Tasks"), &variables())
+            .await
+            .unwrap();
+        assert!(!matches!(result, ReadResult::Hit { .. }));
+    });
+}
+
 #[path = "task_dependency_optimistic/settlement.rs"]
 mod settlement;
