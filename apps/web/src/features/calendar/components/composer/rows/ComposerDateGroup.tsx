@@ -71,7 +71,7 @@ export function ComposerDateGroup(props: { pinned?: boolean }) {
   return (
     <div class="flex flex-col gap-2">
       <div
-        class="flex min-h-8 items-center gap-2"
+        class="flex min-h-9 items-center gap-2"
         classList={{ 'flex-wrap': props.pinned, 'flex-nowrap': !props.pinned }}
       >
         <DateControl endpoint="start" />
@@ -86,9 +86,8 @@ export function ComposerDateGroup(props: { pinned?: boolean }) {
           <WhenTime endpoint="end" compact />
         </Show>
       </div>
-      <div class="flex min-h-8 items-center gap-2">
+      <div class="flex min-h-9 items-center gap-2">
         <ToggleSwitch
-          size="compact"
           label={t('calendar.allDay')}
           labelClass="text-sm text-ink-muted"
           checked={model.state().allDay}

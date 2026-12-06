@@ -23,7 +23,6 @@ export function TimezoneSelect(props: {
   label?: string;
   selectionLabel?: string;
   appearance?: 'default' | 'value' | 'ghost';
-  neutral?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   size?: 'sm' | 'md';
@@ -164,11 +163,7 @@ export function TimezoneSelect(props: {
                     event.preventDefault();
                     event.stopImmediatePropagation();
                   }}
-                  class={
-                    props.neutral
-                      ? 'min-w-0 flex-1 bg-transparent text-sm caret-ink outline-none placeholder:text-ink-placeholder'
-                      : 'min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder'
-                  }
+                  class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
                   placeholder={t('common.searchTimezones')}
                   aria-label={t('common.searchTimezones')}
                 />
@@ -182,7 +177,7 @@ export function TimezoneSelect(props: {
                     </div>
                   }
                 >
-                  <TimezoneListbox neutral={props.neutral} />
+                  <TimezoneListbox />
                 </Show>
               </Dropdown.GroupFrame>
             </Combobox.Content>

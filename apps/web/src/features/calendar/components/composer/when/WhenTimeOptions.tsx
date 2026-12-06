@@ -68,7 +68,7 @@ export function WhenTimeOptions(props: {
               </Show>
               <span class="w-4 shrink-0">
                 <Show when={option.id === props.selectedId}>
-                  <CheckIcon class="size-4 text-ink-muted" />
+                  <CheckIcon class="size-3.5 text-accent" />
                 </Show>
               </span>
             </Dropdown.ItemFrame>

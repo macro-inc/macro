@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { Dropdown, Input } from '@ui';
 import { For } from 'solid-js';
 import { useCustomRecurrence } from '../../../context/custom-recurrence-context';
+import { ComposerMenuCheck } from '../parts/ComposerMenu';
 
 export const RECURRENCE_FREQUENCIES = [
   { value: 'DAILY', label: 'calendar.recurrenceDay' },
@@ -56,7 +57,7 @@ export function RecurrenceFrequency() {
                         count: model.input.value.interval,
                       })}
                     </span>
-                    <Dropdown.ItemIndicator />
+                    <ComposerMenuCheck />
                   </Dropdown.RadioItem>
                 )}
               </For>

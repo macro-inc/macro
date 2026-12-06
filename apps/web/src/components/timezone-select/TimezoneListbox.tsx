@@ -8,7 +8,7 @@ import type { TimezoneOption } from './types';
 
 const ITEM_HEIGHT = 32;
 
-export function TimezoneListbox(props: { neutral?: boolean } = {}) {
+export function TimezoneListbox() {
   let handle: VirtualizerHandle | undefined;
   // Kobalte hands back the collection after applying its filter, so scroll
   // targeting must index the filtered list, not the original options.
@@ -39,7 +39,6 @@ export function TimezoneListbox(props: { neutral?: boolean } = {}) {
               <Combobox.Item
                 item={item}
                 as={Dropdown.ItemFrame}
-                class={props.neutral ? 'data-selected:bg-ink/6' : undefined}
                 // Keep virtual focus in the search input inside parent popovers.
                 on:mousedown={(event: MouseEvent) => event.preventDefault()}
               >
@@ -52,13 +51,7 @@ export function TimezoneListbox(props: { neutral?: boolean } = {}) {
                   </span>
                 </Show>
                 <Combobox.ItemIndicator>
-                  <CheckIcon
-                    class={
-                      props.neutral
-                        ? 'size-3.5 shrink-0 text-ink-muted'
-                        : 'size-3.5 shrink-0 text-accent'
-                    }
-                  />
+                  <CheckIcon class="size-3.5 shrink-0 text-accent" />
                 </Combobox.ItemIndicator>
               </Combobox.Item>
             )}

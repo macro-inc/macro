@@ -34,7 +34,7 @@ export function PhoneMenuChoice(props: {
       </span>
       {props.status}
       <Show when={props.selected}>
-        <CheckIcon class="size-4 shrink-0" />
+        <CheckIcon class="size-3.5 shrink-0 text-accent" />
       </Show>
     </Button>
   );

@@ -24,6 +24,7 @@ export function ComposerMenuTrigger(
       finish="flat"
       size={props.field ? 'select' : 'md'}
       fullWidth={props.field}
+      class="h-9"
       disabled={props.disabled}
       aria-label={props.label}
       aria-describedby={props.describedBy}
@@ -52,11 +53,11 @@ export function ComposerMenuContent(props: ParentProps) {
   );
 }
 
-/** The chosen item's check, in the slot at the item's end. */
+/** The chosen item's check at the item's end: the app's accent menu check. */
 export function ComposerMenuCheck() {
   return (
     <Dropdown.ItemIndicator class="ml-auto">
-      <CheckIcon class="size-4 text-ink-muted" />
+      <CheckIcon class="size-3.5 text-accent" />
     </Dropdown.ItemIndicator>
   );
 }
