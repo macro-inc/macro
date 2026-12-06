@@ -132,11 +132,12 @@ test('on a phone a tap selects, Format opens a sheet, and a double tap types int
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
 
-  // The shape stays selected; a double tap edits it where tapped.
+  // The shape stays selected; a double tap edits it.
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
   await page.touchscreen.tap(at.x, at.y);
   await page.touchscreen.tap(at.x, at.y);
-  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+  // A double tap starts editing with the word under it selected.
+  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect.poll(() => titleText(page)).toBe('Q3 FY2024 Earnings Review!');
@@ -156,8 +157,10 @@ test('on a phone the filmstrip adds a slide and Present starts the show', async 
   await expect(page.getByTestId('pptx-slideshow')).toBeVisible();
   const counter = page.getByTestId('pptx-slideshow-counter');
   await expect(counter).toHaveText('1 / 9');
-  // A tap moves on, as a click does.
-  const box = (await page.getByTestId('pptx-slideshow').boundingBox())!;
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  // The show starts with its controls up; their Next turns the slide.
+  await expect(page.getByTestId('pptx-slideshow-controls')).toHaveAttribute(
+    'data-shown'
+  );
+  await page.getByRole('button', { name: 'Next slide' }).tap();
   await expect(counter).toHaveText('2 / 9');
 });
