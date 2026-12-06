@@ -129,6 +129,31 @@ test('convert a keyboard-selected range through the submenu and comment on a who
   ).toHaveText('First item');
 });
 
+test('Comment anchors one block to the block and several to their text', async ({
+  page,
+}) => {
+  const editor = await open(page, 'blockComments');
+  const menu = page.getByRole('menu', { name: 'Block actions' });
+
+  await editor.getByText('Second paragraph').hover();
+  await page.getByRole('button', { name: 'Block actions' }).click();
+  await menu.getByRole('menuitem', { name: 'Comment' }).click();
+  await expect(
+    editor.locator('p[data-block-comment]').filter({
+      hasText: 'Second paragraph',
+    })
+  ).toHaveCount(1);
+  await expect(editor.locator('mark')).toHaveCount(0);
+
+  await openMenuOnFirstTwoParagraphs(page);
+  await menu.getByRole('menuitem', { name: 'Comment' }).click();
+  await expect(editor.locator('mark')).toHaveText([
+    'First paragraph',
+    'Second paragraph',
+  ]);
+  await expect(editor.locator('[data-block-comment]')).toHaveCount(1);
+});
+
 test('hovering a nested row targets its parent and preserves following siblings', async ({
   page,
   hasTouch,

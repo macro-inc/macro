@@ -7,11 +7,14 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { onElementConnect } from '@core/util/onElementConnect';
 import { $createListItemNode, $createListNode } from '@lexical/list';
+import { $getId } from '@macro-inc/lexical-core';
 import {
   $createParagraphNode,
   $createTextNode,
+  $getNodeByKey,
   $getRoot,
   COLLABORATION_TAG,
+  COMMAND_PRIORITY_EDITOR,
 } from 'lexical';
 import { createSignal, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -19,7 +22,10 @@ import {
   createLexicalWrapper,
   LexicalWrapperContext,
 } from '../../../context/LexicalWrapperContext';
-import { commentPlugin } from '../../../plugins/comments/commentPlugin';
+import {
+  COMMENT_ON_BLOCK_COMMAND,
+  commentPlugin,
+} from '../../../plugins/comments/commentPlugin';
 import {
   createDraggableBlockStore,
   draggableBlockPlugin,
@@ -90,6 +96,23 @@ function Fixture() {
           },
         })
       );
+      // Stands in for the document's block comments: marks the block it was
+      // asked to comment on.
+      if (params.has('blockComments')) {
+        plugins.use((ed) =>
+          ed.registerCommand(
+            COMMENT_ON_BLOCK_COMMAND,
+            (key) => {
+              const node = $getNodeByKey(key);
+              const element = ed.getElementByKey(key);
+              if (!node || !$getId(node) || !element) return false;
+              element.dataset.blockComment = 'draft';
+              return true;
+            },
+            COMMAND_PRIORITY_EDITOR
+          )
+        );
+      }
     });
   };
 
