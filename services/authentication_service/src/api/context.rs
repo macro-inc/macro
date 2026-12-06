@@ -310,7 +310,7 @@ pub(crate) struct ApiContext {
     pub auth_client: Arc<fusionauth::FusionAuthClient>,
     pub microsoft_auth: Option<Arc<dyn MicrosoftAuth>>,
     /// Encrypts users' Cursor API keys.
-    pub cursor_api_key_cipher: Arc<dyn CursorApiKeyCipher>,
+    pub cursor_api_key_cipher: Arc<CursorApiKeyCipher<macro_kms::AwsKms>>,
     /// Agents' own Anthropic and OpenAI API keys.
     pub agent_api_keys: Arc<AgentApiKeysType>,
     /// Who may change an agent, for its API key.
