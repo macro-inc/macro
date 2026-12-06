@@ -14,6 +14,8 @@ import { createLazyMemo } from '@solid-primitives/memo';
 import { type Accessor, createMemo, type JSX, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useProjectIdentityQuery } from '../../projects/queries/project-identity';
+import { AgentPortrait } from '../agent-assignee/AgentPortrait';
+import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
 import { entityTypeToItemType } from '../utils';
 import { usePropertyUserDisplay } from './usePropertyUserDisplay';
 
@@ -180,9 +182,17 @@ export function usePropertyEntityDisplay(
           );
         }
       )
-      .with('USER', () => (
-        <UserIcon id={entityId()} size="sm" photoUrl={user.photoUrl()} />
-      ))
+      .with('USER', () =>
+        isAgentAssigneeId(entityId()) ? (
+          <AgentPortrait
+            id={entityId()}
+            name={user.name()}
+            photoUrl={user.photoUrl()}
+          />
+        ) : (
+          <UserIcon id={entityId()} size="sm" photoUrl={user.photoUrl()} />
+        )
+      )
       .with('CHANNEL', () => (
         <CoreEntityIcon targetType="channel" size={options?.iconSize ?? 'xs'} />
       ))
