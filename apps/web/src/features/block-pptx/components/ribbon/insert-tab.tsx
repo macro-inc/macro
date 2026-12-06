@@ -238,9 +238,10 @@ export function InsertTab(props: {
         <RibbonTextButton
           large
           aria-label="Text box"
+          aria-pressed={c.textBoxTool.armed()}
           disabled={ro()}
           data-testid="pptx-insert-textbox"
-          onClick={() => fireAndForget(c.insertTextBox(), 'pptx-editor')}
+          onClick={() => c.textBoxTool.toggle()}
         >
           <TextT class="size-4" />
           Text box
