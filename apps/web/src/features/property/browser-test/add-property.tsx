@@ -12,6 +12,8 @@ import type { PropertyOption } from '@service-properties/generated/schemas/prope
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
+import { macroDarkTheme } from '../../theme/themes/macro-dark';
+import { macroLightTheme } from '../../theme/themes/macro-light';
 import { entityPropertyFromApi } from '../api/converters';
 import { AddPropertyButton } from '../component/AddPropertyButton';
 import { PropertiesProvider } from '../context/PropertiesContext';
@@ -22,6 +24,17 @@ import {
   VIEWER_EMAIL,
   VIEWER_ID,
 } from './add-property-data';
+
+// `?theme=light` or `?theme=dark` applies that Macro theme.
+const themeParam = new URLSearchParams(location.search).get('theme');
+if (themeParam) {
+  const light = themeParam === 'light';
+  document.documentElement.dataset.themeLight = String(light);
+  const theme = light ? macroLightTheme : macroDarkTheme;
+  for (const [token, value] of Object.entries(theme.colorTokens)) {
+    document.documentElement.style.setProperty(`--color-${token}`, value);
+  }
+}
 
 const FIRST_DOCUMENT = '01990000-0000-7000-8000-00000000d010';
 const SECOND_DOCUMENT = '01990000-0000-7000-8000-00000000d011';
