@@ -7,6 +7,8 @@
 
 import { useFlow, usePending } from '@app/observability/flow';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
+import { IS_MAC } from '@core/constant/isMac';
+import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import type {
   CellRef,
   ChartDataRanges,
@@ -14,6 +16,7 @@ import type {
   SlideOutline,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isEditableInput } from '@core/util/isEditableInput';
 import { lazy } from '@core/util/lazy';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
@@ -171,7 +174,7 @@ import {
   tableGeometry,
 } from '../core/table';
 import { textBoxFromDrag } from '../core/text-box-tool';
-import { paragraphCommand } from '../core/text-commands';
+import { changeCaseCommand, paragraphCommand } from '../core/text-commands';
 import { createClipboard } from '../primitives/create-clipboard';
 import { createComments } from '../primitives/create-comments';
 import { createCropMode } from '../primitives/create-crop-mode';
@@ -198,6 +201,10 @@ import {
 import { createMediaUrls } from '../primitives/create-media-urls';
 import { createPictureImages } from '../primitives/create-picture-images';
 import { createPptxFontSource } from '../primitives/create-pptx-font-source';
+import {
+  createPptxShortcuts,
+  type PptxShortcutHandlers,
+} from '../primitives/create-pptx-shortcuts';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createSlideEditor } from '../primitives/create-slide-editor';
@@ -1423,82 +1430,295 @@ export function PptxEditor() {
   const undo = () => queueStep(false);
   const redo = () => queueStep(true);
 
-  /** Shortcuts shared by the stage and the text being edited. */
-  const sharedShortcut = (e: KeyboardEvent): boolean => {
-    const key = e.key.toLowerCase();
-    const mod = isMod(e);
-    if (e.key === 'F5') {
-      present(e.shiftKey, e.altKey);
-      return true;
-    }
-    if (e.key === 'F9' && e.altKey) {
-      view.set({ drawingGuides: !view.options().drawingGuides });
-      return true;
-    }
-    if (e.key === 'F10' && e.altKey) {
-      toggleSelectionPane();
-      return true;
-    }
-    if (e.key === 'F7') {
-      openSpelling();
-      return true;
-    }
-    // Ctrl+Alt+M: New Comment (Alt changes the key, so match the key's code).
-    if (mod && e.altKey && e.code === 'KeyM') {
-      comments.newComment();
-      return true;
-    }
-    if (e.altKey && !mod && e.code === 'Equal' && !readonly()) {
-      startEquation();
-      return true;
-    }
-    if (!mod) return false;
-    if (key === 'c' && e.shiftKey) fireAndForget(painter.copy(), 'pptx-editor');
-    else if (key === 'v' && e.shiftKey && !readonly())
-      fireAndForget(painter.pasteToSelection(), 'pptx-editor');
-    else if (key === 'z')
-      fireAndForget(e.shiftKey ? redo() : undo(), 'pptx-editor');
-    else if (key === 'y') fireAndForget(redo(), 'pptx-editor');
-    else if (key === 's') void session.save().catch(() => {});
-    else if (key === 'p') setPrinting(true);
-    else if ((key === 'f' || key === 'h') && masterActive()) return true;
-    else if (key === 'f') setFind({ replace: false });
-    else if (key === 'h') setFind({ replace: true });
-    else if (key === 'k' && !readonly())
-      fireAndForget(openLinkDialog(), 'pptx-editor');
-    else if (key === 'm' && !readonly())
-      fireAndForget(
-        masterActive() ? master.insertLayout() : commands.addSlide(),
-        'pptx-editor'
-      );
-    else if (key === 'e' && !readonly())
-      fireAndForget(commands.align('center'), 'pptx-editor');
-    else if (key === 'l' && !readonly())
-      fireAndForget(commands.align('left'), 'pptx-editor');
-    else if (key === 'r' && !readonly())
-      fireAndForget(commands.align('right'), 'pptx-editor');
-    else if (key === 'j' && !readonly())
-      fireAndForget(commands.align('justify'), 'pptx-editor');
-    else if ((e.key === '>' || e.key === '.') && e.shiftKey && !readonly())
-      fireAndForget(commands.stepSize(1), 'pptx-editor');
-    else if ((e.key === '<' || e.key === ',') && e.shiftKey && !readonly())
-      fireAndForget(commands.stepSize(-1), 'pptx-editor');
-    else if ((e.key === '=' || e.key === '+') && e.shiftKey && !readonly())
-      fireAndForget(commands.toggleBaseline('super'), 'pptx-editor');
-    else if (e.key === '=' && !readonly())
-      fireAndForget(commands.toggleBaseline('sub'), 'pptx-editor');
-    else if (['b', 'i', 'u'].includes(key) && !readonly())
-      fireAndForget(
-        commands.toggle(
-          ({ b: 'bold', i: 'italic', u: 'underline' } as const)[
-            key as 'b' | 'i' | 'u'
-          ]
-        ),
-        'pptx-editor'
-      );
-    else return false;
+  /** Runs `fn` and takes the key. */
+  const take = (fn: () => unknown) => {
+    fn();
     return true;
   };
+  /** The same, for edits (a read-only viewer's key goes on). */
+  const takeEdit = (fn: () => unknown) => !readonly() && take(fn);
+  const editingText = () => editor.editing() !== null;
+  /** Shapes selected on the slide, not typing in one. */
+  const shapesPicked = () => !editingText() && editor.selection().length > 0;
+  /** Neither typing nor any shape selected: keys act on the slide. */
+  const slidePicked = () => !editingText() && editor.selection().length === 0;
+  /** Text a format applies to: the text being edited or the selected shapes. */
+  const textTarget = () => !readonly() && (editingText() || shapesPicked());
+
+  /**
+   * Cmd+] and [ step the font a point; on a Mac, while typing, they promote
+   * and demote the paragraph instead, as PowerPoint for Mac does.
+   */
+  const onePointTarget = () => textTarget() && !(IS_MAC && editingText());
+  /** Moves the selected slides so they land before the slide now at `at`. */
+  const moveSelectedSlides = (at: (first: number, last: number) => number) => {
+    if (readonly() || masterActive() || !(railFocused() || slidePicked()))
+      return false;
+    const order = (session.outline()?.slides ?? []).map((s) => s.id);
+    const ids = selectedSlideIds();
+    const first = order.indexOf(ids[0]);
+    const last = order.indexOf(ids[ids.length - 1]);
+    if (first < 0 || last < 0) return false;
+    const to = Math.max(0, Math.min(order.length, at(first, last)));
+    return take(() =>
+      fireAndForget(commands.moveSlides(ids, to), 'pptx-editor')
+    );
+  };
+  /** Nudges or grows the selected shapes; false while typing or with none. */
+  const onShapes = (fn: () => unknown) =>
+    !readonly() && !railFocused() && shapesPicked() && take(fn);
+  /** Ctrl+Enter: the next title or body placeholder, or a new slide after the last. */
+  const nextPlaceholder = () => {
+    if (readonly()) return false;
+    const shapes = session.currentSlide()?.shapes ?? [];
+    const current = editor.editing()?.shape ?? editor.selected();
+    const at = shapes.findIndex((s) => s.id === current);
+    const next = shapes
+      .slice(at + 1)
+      .find((s) => s.placeholder !== undefined && s.textEditable);
+    if (next)
+      return take(() => fireAndForget(startEditing(next.id), 'pptx-editor'));
+    return take(() => {
+      stopEditing();
+      fireAndForget(commands.addSlide(), 'pptx-editor');
+    });
+  };
+  /**
+   * Runs shortcut edits that read the deck one after another, so a held key
+   * (Alt+Right turning a shape) builds on the last turn instead of the
+   * outline from before it.
+   */
+  let shortcutEdits: Promise<void> = Promise.resolve();
+  let queuedEdits = 0;
+  const inTurn = (work: () => Promise<unknown>) => {
+    // A held key repeats faster than edits land; drop presses past a couple
+    // waiting, so nothing runs on after the key is let go.
+    if (queuedEdits >= 2) return;
+    queuedEdits++;
+    const previous = shortcutEdits;
+    shortcutEdits = (async () => {
+      await previous;
+      try {
+        await work();
+      } catch (error) {
+        Telemetry.error(error, { surface: 'pptx-editor' });
+      } finally {
+        queuedEdits--;
+      }
+    })();
+  };
+  /** Shift+F3: the selected text's next case, kept selected to press again. */
+  const changeCase = () => editor.editSelection(changeCaseCommand);
+  const setParagraphLevel = (delta: 1 | -1) => {
+    const level = commands.paragraphStyle()?.level ?? 0;
+    fireAndForget(
+      editor.formatWith((t, range) =>
+        paragraphCommand(t, range ?? null, {
+          level: Math.max(0, Math.min(8, level + delta)),
+        })
+      ),
+      'pptx-editor'
+    );
+  };
+
+  /** What each shortcut in `core/shortcuts.ts` does. */
+  const shortcutHandlers: PptxShortcutHandlers = {
+    newSlide: () =>
+      takeEdit(() =>
+        fireAndForget(
+          masterActive() ? master.insertLayout() : commands.addSlide(),
+          'pptx-editor'
+        )
+      ),
+    duplicateSlide: () =>
+      !masterActive() &&
+      takeEdit(() => fireAndForget(commands.duplicateSlide(), 'pptx-editor')),
+    nextSlide: () =>
+      !editingText() && take(() => editor.goToSlide(session.slideIndex() + 1)),
+    previousSlide: () =>
+      !editingText() && take(() => editor.goToSlide(session.slideIndex() - 1)),
+    moveSlideUp: () => moveSelectedSlides((first) => first - 1),
+    moveSlideDown: () => moveSelectedSlides((_, last) => last + 2),
+    moveSlideToStart: () => moveSelectedSlides(() => 0),
+    moveSlideToEnd: () => moveSelectedSlides(() => Number.MAX_SAFE_INTEGER),
+    save: () => take(() => fireAndForget(session.save(), 'pptx-editor')),
+    saveAs: () => take(() => fireAndForget(download(), 'pptx-editor')),
+    print: () => take(() => setPrinting(true)),
+    undo: () => take(() => fireAndForget(undo(), 'pptx-editor')),
+    redo: () => take(() => fireAndForget(redo(), 'pptx-editor')),
+    // Master view has no Find; the key still stays off the browser's.
+    find: () => take(() => masterActive() || setFind({ replace: false })),
+    replace: () => take(() => masterActive() || setFind({ replace: true })),
+    present: () => take(() => present(false)),
+    presentFromCurrent: () => take(() => present(true)),
+    presenterView: () => take(() => present(false, true)),
+    presenterViewFromCurrent: () => take(() => present(true, true)),
+    zoomIn: () => (readonly() || slidePicked()) && take(() => zoomBy(1.25)),
+    zoomOut: () => take(() => zoomBy(1 / 1.25)),
+    zoomFit: () => take(() => setZoom('fit')),
+    guides: () =>
+      take(() => view.set({ drawingGuides: !view.options().drawingGuides })),
+    gridlines: () =>
+      take(() => view.set({ gridlines: !view.options().gridlines })),
+    selectionPane: () => take(toggleSelectionPane),
+    spelling: () => take(openSpelling),
+    comment: () => take(() => comments.newComment()),
+    // With nothing to link, Cmd+K stays the app's Command K.
+    link: () =>
+      textTarget() &&
+      take(() => fireAndForget(openLinkDialog(), 'pptx-editor')),
+    equation: () => takeEdit(startEquation),
+    formatPane: () =>
+      editor.selection().length > 0 && take(() => setPane('shape')),
+    formatBackground: () => take(() => setBackgroundDialog(true)),
+    // The slide rail selects all slides itself.
+    selectAll: () =>
+      !railFocused() &&
+      take(() =>
+        editingText()
+          ? fireAndForget(
+              editor.inTurn(async () => editor.selectAllText()),
+              'pptx-editor'
+            )
+          : editor.selectAll()
+      ),
+    duplicate: () => {
+      if (readonly() || editingText()) return false;
+      if (railFocused())
+        return take(() =>
+          fireAndForget(commands.duplicateSlide(), 'pptx-editor')
+        );
+      return onShapes(() =>
+        fireAndForget(editor.duplicateSelected(), 'pptx-editor')
+      );
+    },
+    group: () => onShapes(() => fireAndForget(commands.group(), 'pptx-editor')),
+    ungroup: () =>
+      onShapes(() => fireAndForget(commands.ungroup(), 'pptx-editor')),
+    bringForward: () => onShapes(() => commands.arrange('forward')),
+    sendBackward: () => onShapes(() => commands.arrange('backward')),
+    rotateRight: () => onShapes(() => inTurn(() => commands.rotateBy(15))),
+    rotateLeft: () => onShapes(() => inTurn(() => commands.rotateBy(-15))),
+    nudgeLeft: () =>
+      onShapes(() => fireAndForget(editor.nudge(-0.5, 0), 'pptx-editor')),
+    nudgeRight: () =>
+      onShapes(() => fireAndForget(editor.nudge(0.5, 0), 'pptx-editor')),
+    nudgeUp: () =>
+      onShapes(() => fireAndForget(editor.nudge(0, -0.5), 'pptx-editor')),
+    nudgeDown: () =>
+      onShapes(() => fireAndForget(editor.nudge(0, 0.5), 'pptx-editor')),
+    nudgeFarLeft: () =>
+      onShapes(() => fireAndForget(editor.nudge(-10, 0), 'pptx-editor')),
+    nudgeFarRight: () =>
+      onShapes(() => fireAndForget(editor.nudge(10, 0), 'pptx-editor')),
+    nudgeFarUp: () =>
+      onShapes(() => fireAndForget(editor.nudge(0, -10), 'pptx-editor')),
+    nudgeFarDown: () =>
+      onShapes(() => fireAndForget(editor.nudge(0, 10), 'pptx-editor')),
+    growWidth: () =>
+      onShapes(() => inTurn(() => commands.grow({ w: 1, h: 0 }))),
+    shrinkWidth: () =>
+      onShapes(() => inTurn(() => commands.grow({ w: -1, h: 0 }))),
+    growHeight: () =>
+      onShapes(() => inTurn(() => commands.grow({ w: 0, h: 1 }))),
+    shrinkHeight: () =>
+      onShapes(() => inTurn(() => commands.grow({ w: 0, h: -1 }))),
+    nextPlaceholder,
+    copyFormat: () => take(() => fireAndForget(painter.copy(), 'pptx-editor')),
+    pasteFormat: () =>
+      takeEdit(() => fireAndForget(painter.pasteToSelection(), 'pptx-editor')),
+    bold: () =>
+      takeEdit(() => fireAndForget(commands.toggle('bold'), 'pptx-editor')),
+    italic: () =>
+      takeEdit(() => fireAndForget(commands.toggle('italic'), 'pptx-editor')),
+    underline: () =>
+      takeEdit(() =>
+        fireAndForget(commands.toggle('underline'), 'pptx-editor')
+      ),
+    subscript: () =>
+      textTarget() &&
+      take(() => fireAndForget(commands.toggleBaseline('sub'), 'pptx-editor')),
+    superscript: () =>
+      textTarget() &&
+      take(() =>
+        fireAndForget(commands.toggleBaseline('super'), 'pptx-editor')
+      ),
+    clearFormatting: () =>
+      textTarget() &&
+      take(() => fireAndForget(commands.clearFormatting(), 'pptx-editor')),
+    changeCase: () =>
+      !readonly() && editingText() && take(() => inTurn(changeCase)),
+    fontBox: () =>
+      take(() => {
+        showRibbonTab('home');
+        queueMicrotask(() =>
+          root
+            .querySelector<HTMLElement>('[data-testid="pptx-font-family"]')
+            ?.focus()
+        );
+      }),
+    growFont: () =>
+      textTarget() &&
+      take(() => fireAndForget(commands.stepSize(1), 'pptx-editor')),
+    shrinkFont: () =>
+      textTarget() &&
+      take(() => fireAndForget(commands.stepSize(-1), 'pptx-editor')),
+    growFontOnePoint: () =>
+      onePointTarget() &&
+      take(() =>
+        fireAndForget(
+          commands.setFontSize((commands.format().size ?? 18) + 1),
+          'pptx-editor'
+        )
+      ),
+    shrinkFontOnePoint: () =>
+      onePointTarget() &&
+      take(() =>
+        fireAndForget(
+          commands.setFontSize((commands.format().size ?? 18) - 1),
+          'pptx-editor'
+        )
+      ),
+    alignLeft: () =>
+      takeEdit(() => fireAndForget(commands.align('left'), 'pptx-editor')),
+    alignCenter: () =>
+      takeEdit(() => fireAndForget(commands.align('center'), 'pptx-editor')),
+    alignRight: () =>
+      takeEdit(() => fireAndForget(commands.align('right'), 'pptx-editor')),
+    justify: () =>
+      takeEdit(() => fireAndForget(commands.align('justify'), 'pptx-editor')),
+    promoteParagraph: () =>
+      !readonly() && editingText() && take(() => setParagraphLevel(-1)),
+    demoteParagraph: () =>
+      !readonly() && editingText() && take(() => setParagraphLevel(1)),
+  };
+
+  /**
+   * Whether the editor takes a shortcut now: not during a slide show, and
+   * not from another field, menu, or dialog (its own text input is fine).
+   */
+  /** Keys Edit Points and crop mode take for themselves (their own listeners). */
+  const modeOwnsKey = (e: KeyboardEvent) => {
+    const arrow = e.key.startsWith('Arrow');
+    const mod = e.ctrlKey || e.metaKey;
+    if (editPoints.active())
+      return arrow || (mod && ['z', 'y'].includes(e.key.toLowerCase()));
+    return crop.active() && arrow && !mod;
+  };
+  const shortcutsAllowed = (e?: KeyboardEvent) => {
+    if (presenting() !== null || (e && modeOwnsKey(e))) return false;
+    const active = document.activeElement;
+    if (active === input) return true;
+    if (isEditableInput(active)) return false;
+    if (active instanceof HTMLElement && active.isContentEditable) return false;
+    return !active?.closest('[role="menu"],[role="dialog"]');
+  };
+  const [attachShortcutScope, shortcutScope] = useHotkeyDOMScope('pptx-editor');
+  const shortcuts = createPptxShortcuts({
+    scopeId: shortcutScope,
+    handlers: shortcutHandlers,
+    allowed: shortcutsAllowed,
+  });
 
   const onStageKeyDown = (e: KeyboardEvent) => {
     if (e.target === input) return;
@@ -1513,47 +1733,12 @@ export function PptxEditor() {
       commands.textBoxTool.cancel();
       return;
     }
-    if (sharedShortcut(e)) {
+    if (shortcuts.dispatch(e)) {
       e.preventDefault();
       return;
     }
-    if (isMod(e)) {
-      const lower = key.toLowerCase();
-      if (lower === 'a') {
-        e.preventDefault();
-        editor.selectAll();
-      } else if (lower === 'g' && !readonly()) {
-        e.preventDefault();
-        fireAndForget(
-          e.shiftKey ? commands.ungroup() : commands.group(),
-          'pptx-editor'
-        );
-      } else if (lower === 'd' && !readonly()) {
-        e.preventDefault();
-        fireAndForget(editor.duplicateSelected(), 'pptx-editor');
-      } else if ((key === ']' || key === '}') && !readonly()) {
-        e.preventDefault();
-        commands.arrange(e.shiftKey ? 'front' : 'forward');
-      } else if ((key === '[' || key === '{') && !readonly()) {
-        e.preventDefault();
-        commands.arrange(e.shiftKey ? 'back' : 'backward');
-      } else if (key === '=' || key === '+') {
-        e.preventDefault();
-        zoomBy(1.25);
-      } else if (key === '-') {
-        e.preventDefault();
-        zoomBy(1 / 1.25);
-      } else if (key === '0') {
-        e.preventDefault();
-        setZoom('fit');
-      }
-      return;
-    }
-    if (key === 'PageDown' || key === 'PageUp') {
-      e.preventDefault();
-      editor.goToSlide(session.slideIndex() + (key === 'PageDown' ? 1 : -1));
-      return;
-    }
+    // Other modified keys are the browser's or a shortcut's that did not apply.
+    if (isMod(e)) return;
     if (key === 'Tab') {
       // Tab walks through the shapes on the slide, as in PowerPoint; past the
       // last one (or before the first) it leaves the stage.
@@ -1606,9 +1791,10 @@ export function PptxEditor() {
       } else {
         fireAndForget(editor.deleteSelected(), 'pptx-editor');
       }
-    } else if (key.startsWith('Arrow')) {
+    } else if (key.startsWith('Arrow') && !e.shiftKey && !e.altKey) {
+      // Modified arrows are shortcuts (resize, rotate, fine nudge).
       e.preventDefault();
-      const step = e.shiftKey ? 10 : e.altKey ? 0.5 : 1;
+      const step = 1;
       const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
       const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
       fireAndForget(editor.nudge(dx, dy), 'pptx-editor');
@@ -1685,6 +1871,7 @@ export function PptxEditor() {
   // Shortcuts work wherever focus is in the editor (a ribbon button, the
   // page itself after a menu closed), not only on the slide.
   onMount(() => {
+    attachShortcutScope(root);
     const onDocumentKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || presenting() !== null) return;
       const active = document.activeElement as HTMLElement | null;
@@ -1738,12 +1925,13 @@ export function PptxEditor() {
   const onInputKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing) return;
     const key = e.key;
-    const mod = isMod(e);
     const handled = () => {
       e.preventDefault();
       e.stopPropagation();
     };
-    if (key === 'Escape' && painter.active()) {
+    if (shortcuts.dispatch(e)) {
+      handled();
+    } else if (key === 'Escape' && painter.active()) {
       handled();
       painter.cancel();
     } else if (key === 'Escape') {
@@ -1792,14 +1980,6 @@ export function PptxEditor() {
         }),
         'pptx-editor'
       );
-    } else if (mod && key.toLowerCase() === 'a') {
-      handled();
-      fireAndForget(
-        editor.inTurn(async () => editor.selectAllText()),
-        'pptx-editor'
-      );
-    } else if (sharedShortcut(e)) {
-      handled();
     }
   };
 

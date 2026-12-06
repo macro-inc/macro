@@ -195,7 +195,8 @@ export function SlideRail(props: SlideRailProps) {
       // The menu key opens the current slide's menu (Hide, Duplicate, ...).
       setMenuSection(undefined);
       setMenuSlide(props.slides[props.current]);
-    } else if (event.key in step) {
+    } else if (event.key in step && !mod && !event.altKey) {
+      // Modified arrows are the editor's shortcuts (Ctrl+Up moves the slide).
       event.preventDefault();
       const to = Math.min(
         props.slides.length - 1,
