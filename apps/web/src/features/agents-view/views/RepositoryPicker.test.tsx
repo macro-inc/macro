@@ -246,7 +246,9 @@ describe('RepositoryPicker', () => {
   it('shows the loading, failed, and empty listings', () => {
     const handlers = picker({ repositories: [], repositoriesLoading: true });
     openRepositories();
-    expect(screen.getByRole('status').getAttribute('aria-busy')).toBe('true');
+    expect(
+      screen.getByRole('status', { name: 'Loading your repositories' })
+    ).toBeTruthy();
     cleanup();
 
     const failed = picker({ repositories: [], repositoriesError: true });
@@ -320,7 +322,9 @@ describe('RepositoryPicker', () => {
       branchesLoading: true,
     });
     activate(screen.getByRole('button', { name: 'Branch' }));
-    expect(screen.getByRole('status').getAttribute('aria-busy')).toBe('true');
+    expect(
+      screen.getByRole('status', { name: 'Loading branches' })
+    ).toBeTruthy();
     cleanup();
 
     const failed = picker({

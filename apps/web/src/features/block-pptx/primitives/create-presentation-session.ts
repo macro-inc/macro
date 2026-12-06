@@ -91,6 +91,11 @@ export interface PresentationSession {
   saveState: Accessor<SaveState>;
   /** Applies a batch; resolves with what changed, or `null` when it was refused. */
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
+  /**
+   * Applies a batch like `apply`; resolves with the id of the undo step it
+   * made or joined (`undefined` when it was refused or changed nothing).
+   */
+  applyStep: (ops: EditOp[], group?: string) => Promise<number | undefined>;
   undo: () => Promise<EditResult | null>;
   redo: () => Promise<EditResult | null>;
   /**
@@ -104,6 +109,11 @@ export interface PresentationSession {
   save: () => Promise<void>;
   /** Reloads the outline from the engine. */
   refresh: () => Promise<void>;
+  /**
+   * Draws every slide (and shown master page) again and re-reads the
+   * outlines, after the engine gained fonts.
+   */
+  redraw: () => Promise<void>;
   /**
    * Loads the latest stored version in place of the open one. Returns
    * whether it did: unsaved edits are never discarded.
@@ -184,6 +194,15 @@ export function createPresentationSession(
         setPages(freshPages);
         setPageIndex((i) => clampIndex(i, freshPages));
       }
+    });
+  }
+
+  async function redraw() {
+    await refresh();
+    batch(() => {
+      // The deck's slides, also while Slide Master view shows its pages.
+      bump(deck()?.slides.map((s) => s.id) ?? []);
+      bump(pages()?.slides.map((s) => s.id) ?? []);
     });
   }
 
@@ -482,6 +501,24 @@ export function createPresentationSession(
     slideVersion: (id) => versions().get(id) ?? 0,
     saveState,
     apply: (ops, group) => run(() => engine.apply(ops, group)),
+    applyStep: async (ops, group) => {
+      // What the engine committed, kept even if refreshing the outline
+      // afterwards fails: the step exists either way.
+      const committed: { outcome?: EditOutcome } = {};
+      await run(async () => {
+        committed.outcome = await engine.apply(ops, group);
+        return committed.outcome;
+      });
+      const result = committed.outcome?.result;
+      // A batch that changed nothing made no step: the one on top is older.
+      const changed =
+        result &&
+        (result.changedSlides.length > 0 ||
+          (result.changedLayouts?.length ?? 0) > 0 ||
+          result.structureChanged ||
+          result.created.length > 0);
+      return changed ? committed.outcome?.history.undoStep : undefined;
+    },
     undo: async () => {
       await flushPending();
       return run(() => engine.undo());
@@ -502,6 +539,7 @@ export function createPresentationSession(
     },
     save,
     refresh,
+    redraw,
     reload,
     onReplaced: (listener) => {
       replacedListeners.add(listener);
