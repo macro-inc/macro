@@ -32,12 +32,12 @@ paths:
   - "apps/web/tauri/src-tauri/src/diagnostics/ios.rs"
   - "apps/web/tauri/src-tauri/src/lib.rs"
   - "apps/web/tauri/src-tauri/src/web_content_recovery.rs"
-  - "crates/client/cache-core/src/engine.rs"
-  - "crates/client/cache-core/src/engine/test.rs"
-  - "crates/client/cache-core/src/record_selection/cache.rs"
-  - "crates/client/cache-turso/src/driver.rs"
-  - "crates/client/cache-turso/src/storage.rs"
-  - "crates/client/cache-turso/src/storage/test/startup.rs"
+  - "crates/local_cache/cache_core/src/engine.rs"
+  - "crates/local_cache/cache_core/src/engine/test.rs"
+  - "crates/local_cache/cache_core/src/record_selection/cache.rs"
+  - "crates/local_cache/cache_turso/src/driver.rs"
+  - "crates/local_cache/cache_turso/src/storage.rs"
+  - "crates/local_cache/cache_turso/src/storage/test/startup.rs"
 severity: user-facing
 source: written
 ---
@@ -70,7 +70,7 @@ PostHog mobile lifecycle telemetry and Datadog RUM/OTel span & log analysis (sho
 
 ## Prevention
 
-Added regression tests covering iOS container-relocation persistence and path traversal (`macro_bundle_updater_plugin/src/domain/service/persistence_test.rs`), background WebContent reload deferral (`src-tauri/src/web_content_recovery.rs`), cache memory eviction (`cache-core/src/engine/test.rs`, `cache-turso/src/storage/test/startup.rs`), race-free webview/client teardown and retired-client guards (`graphql_cache_plugin/src/engine/test.rs`, `graphql_cache_plugin/src/commands/test.rs`), and pre-init disposal ordering (`apps/web/src/lib/graphql-cache/host/tauri-host.test.ts`).
+Added regression tests covering iOS container-relocation persistence and path traversal (`macro_bundle_updater_plugin/src/domain/service/persistence_test.rs`), background WebContent reload deferral (`src-tauri/src/web_content_recovery.rs`), cache memory eviction (`crates/local_cache/cache_core/src/engine/test.rs`, `crates/local_cache/cache_turso/src/storage/test/startup.rs`), race-free webview/client teardown and retired-client guards (`graphql_cache_plugin/src/engine/test.rs`, `graphql_cache_plugin/src/commands/test.rs`), and pre-init disposal ordering (`apps/web/src/lib/graphql-cache/host/tauri-host.test.ts`).
 
 ## Prior art
 

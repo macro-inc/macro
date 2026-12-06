@@ -1,17 +1,17 @@
 import { createBotAvatarUpload } from '@app/features/channel/Bots/createBotAvatarUpload';
 import { t } from '@app/lib/i18n';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
-import { Button, Tabs } from '@ui';
-import { createSignal, untrack } from 'solid-js';
-import { match } from 'ts-pattern';
 import {
   type AgentLook,
   PORTRAIT_BACKGROUNDS,
   type PortraitBackground,
   type PortraitColour,
   portraitOf,
-  randomLook,
-} from '../core/agent-portrait';
+} from '@macro-inc/agent-portrait';
+import { Button, Tabs } from '@ui';
+import { createSignal, untrack } from 'solid-js';
+import { match } from 'ts-pattern';
+import { randomLook } from '../core/agent-portrait';
 import type { AgentFace } from '../core/character';
 import { AgentFaceAvatar } from './agent-face-avatar';
 import { PortraitColourSwatches } from './portrait/colour-swatches';

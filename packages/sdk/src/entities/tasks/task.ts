@@ -1,4 +1,5 @@
 import type { PropertyInput } from '../../../generated/storage/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
@@ -122,13 +123,17 @@ export class Task extends Document {
       initiative?: Initiative;
       /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
       assignees?: User[];
-      /** The day the task is due, kept as a whole day. */
-      dueDate?: Date;
       /**
-       * The day work on the task starts, kept as a whole day. A start after
-       * `dueDate` is saved as the due date.
+       * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
+       * (`'2026-12-05'`), sent as that date at 00:00 UTC, or a Date, sent as
+       * its instant (so `new Date('2026-12-05')` for that whole day).
        */
-      startDate?: Date;
+      dueDate?: Date | string;
+      /**
+       * The day work on the task starts, kept as a whole day, given like
+       * `dueDate`. A start after `dueDate` is saved as the due date.
+       */
+      startDate?: Date | string;
       /**
        * Keeps the time of day of `startDate` and `dueDate`, making each an
        * exact moment (a 2 to 4 PM block) instead of a whole day. A time the
@@ -400,7 +405,8 @@ export class Task extends Document {
    * Set aside time to work on this task later, as yourself: a planned session
    * from `start` to `end` (1 minute to 24 hours), private to you. It is not
    * logged time and never changes the task's Start or Due date. Needs edit
-   * access.
+   * access. `remove()` on the session it returns undoes the plan, and
+   * `plannedSessions()` finds it later.
    *
    * @example
    * // 2-4 pm on December 4 for a user in New York (UTC-5 that day).
@@ -443,14 +449,44 @@ export class Task extends Document {
     make: (client, hit) =>
       new Task(client, hit.document_id).withListed(searchHitDetail(hit)),
   });
+
+  /**
+   * An inline chip linking to this task.
+   *
+   * @readonly
+   */
+  override toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName:
+          this.detail.peek()?.documentName ??
+          this.detail.listedField('documentName') ??
+          '',
+        blockName: 'task',
+        blockParams: {},
+      }),
+      mention: { entity_type: 'document', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for this task: its status, assignees and due date.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'task' },
+      { entity_type: 'document', entity_id: this.id },
+    );
+  }
 }
 
-/**
- * Property values for a new task, or `null` to keep the service's defaults
- * (creator assigned, Not started). Sending any value replaces those defaults,
- * so the defaults are spelled out here.
- */
-function dateValue(date: Date, withTime: boolean | undefined) {
+const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function dateValue(date: Date | string, withTime: boolean | undefined) {
+  if (typeof date === 'string') return dayValue(date, withTime);
   return {
     type: 'date' as const,
     value: date.toISOString(),
@@ -458,6 +494,30 @@ function dateValue(date: Date, withTime: boolean | undefined) {
   };
 }
 
+/** A `YYYY-MM-DD` day, stored as that date at 00:00 UTC. */
+function dayValue(day: string, withTime: boolean | undefined) {
+  const value = `${day}T00:00:00.000Z`;
+  const parsed = new Date(value);
+  if (
+    !CALENDAR_DAY.test(day) ||
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString() !== value
+  )
+    throw new MacroError(
+      `tasks.create takes a task date as a Date or a 'YYYY-MM-DD' day, not '${day}'.`,
+    );
+  if (withTime)
+    throw new MacroError(
+      `tasks.create's \`withTimes\` needs Date values; '${day}' is a whole day.`,
+    );
+  return { type: 'date' as const, value };
+}
+
+/**
+ * Property values for a new task, or `null` to keep the service's defaults
+ * (creator assigned, Not started). Sending any value replaces those defaults,
+ * so the defaults are spelled out here.
+ */
 async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],

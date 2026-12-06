@@ -922,6 +922,7 @@ describe('import review', () => {
       handItems: [],
       failures: [],
       hubspot: null,
+      drive: null,
     };
     setup({ item: { status: 'completed' } });
     expect(
@@ -1085,6 +1086,7 @@ describe('import review', () => {
       'forbidden',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',

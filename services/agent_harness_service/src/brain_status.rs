@@ -7,7 +7,7 @@
 //! route, but neither held while a person drives the agent's computer nor
 //! admitted to spend credits: the report is free and its line is what the
 //! driver's viewer shows. The line itself lives in `team_agents`
-//! ([`team_agents::domain::activity`]).
+//! ([`team_agents_core::activity`]).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,10 +22,12 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use serde::{Deserialize, Serialize};
-use team_agents::domain::activity::{
-    ActivityAudience, ActivityKind, ActivityLine, ActivityReport, ActivityReports, ActivityStore,
-};
 use tracing::{Instrument as _, field::Empty};
+use {
+    team_agents_core::activity::ActivityAudience, team_agents_core::activity::ActivityKind,
+    team_agents_core::activity::ActivityLine, team_agents_core::activity::ActivityReport,
+    team_agents_core::activity::ActivityReports, team_agents_core::activity::ActivityStore,
+};
 
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainRollout, PgBrainAuthenticator};
 
@@ -85,11 +87,19 @@ pub(crate) fn router<Store: ActivityStore, Audience: ActivityAudience>(
         )
 }
 
+/// Largest time a listening session may still have: the runtime caps a
+/// session at ten minutes, and its report may be a little late.
+const MAX_LISTENING_AHEAD: chrono::TimeDelta = chrono::TimeDelta::minutes(15);
+
 /// What the agent sends: `line: null` only asks who watches.
+/// `listening_until` is the end of the listening session running now; a
+/// runtime from before listening sends none.
 #[derive(Deserialize)]
 struct StatusRequest {
     line: Option<String>,
     kind: ActivityKind,
+    #[serde(default)]
+    listening_until: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// Who sees the line.
@@ -111,6 +121,7 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
         agent.user.id = Empty,
         agent.team.id = Empty,
         activity.kind = Empty,
+        activity.listening = Empty,
         activity.line_sent = Empty,
         activity.changed = Empty,
         activity.screen = Empty,
@@ -189,7 +200,19 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
             r#"send {"line": string | null, "kind": "working" | "idle"}"#,
         );
     };
+    if request
+        .listening_until
+        .is_some_and(|until| until > chrono::Utc::now() + MAX_LISTENING_AHEAD)
+    {
+        return refusal(
+            &span,
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "listening_until is more than 15 minutes away",
+        );
+    }
     span.record("activity.kind", request.kind.as_ref());
+    span.record("activity.listening", request.listening_until.is_some());
     span.record("activity.line_sent", request.line.is_some());
     let line = match request
         .line
@@ -216,6 +239,7 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
             ActivityReport {
                 line,
                 kind: request.kind,
+                listening_until: request.listening_until,
             },
         )
         .instrument(span.clone())

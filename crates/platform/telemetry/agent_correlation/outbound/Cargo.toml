@@ -1,0 +1,17 @@
+[package]
+name = "agent_correlation_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_correlation_core = { workspace = true, default-features = false }
+async-trait = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

@@ -43,6 +43,7 @@ export function useCalendarTimeZone() {
   };
   const settings = () =>
     enabled() && !query.isPending ? query.data : undefined;
+  const saveFailed = () => t('calendarPrompt.timeZoneSaveFailed');
   return {
     enabled,
     /** The settings, once read; `undefined` while loading or after a failed read. */
@@ -63,10 +64,9 @@ export function useCalendarTimeZone() {
     retry: () => query.refetch(),
     /** The zone the person keeps time in, when one is known. */
     timeZone: (): string | undefined => settings()?.timeZone?.timeZone,
-    setTimeZone: (timeZone: string) =>
-      change({ timeZone }, t('calendarPrompt.timeZoneSaveFailed')),
+    setTimeZone: (timeZone: string) => change({ timeZone }, saveFailed()),
     setAskToUpdate: (askToUpdate: boolean) =>
-      change({ askToUpdate }, t('calendarPrompt.timeZoneSaveFailed')),
+      change({ askToUpdate }, saveFailed()),
     /** Store the device's zone as a first value, quietly: nobody asked for it. */
     prefill: (timeZone: string) => change({ timeZone }),
   };

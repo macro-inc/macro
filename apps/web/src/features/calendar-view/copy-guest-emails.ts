@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
 
@@ -8,6 +9,6 @@ import { writeClipboardData } from '@core/util/dataTransfer';
  */
 export async function copyGuestEmails(emails: string[]) {
   const written = await writeClipboardData({ 'text/plain': emails.join(', ') });
-  if (!written) toast.failure('Failed to copy guest emails');
+  if (!written) toast.failure(t('calendar.copyGuestEmailsFailed'));
   return written;
 }

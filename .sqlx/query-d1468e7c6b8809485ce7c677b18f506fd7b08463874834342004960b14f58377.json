@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                (SELECT count(DISTINCT attempt.computer_id)\n                 FROM agent_runtime_update attempt\n                 JOIN hosted_runtime computer ON computer.id = attempt.computer_id\n                 WHERE attempt.channel = $1 AND attempt.release_version = $2\n                   AND computer.agent_user_id IS NOT NULL\n                   AND computer.state->'phase'->>'phase' <> 'destroying'\n                   AND (computer.runtime_channel = $1\n                        OR ($3 AND computer.runtime_channel IS NULL))) AS \"members!\",\n                (SELECT count(*) FROM agent_runtime_update\n                 WHERE channel = $1 AND release_version = $2 AND outcome IS NULL) AS \"in_flight!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "members!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "in_flight!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "d1468e7c6b8809485ce7c677b18f506fd7b08463874834342004960b14f58377"
+}

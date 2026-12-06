@@ -13,7 +13,7 @@
  * join asks Macro to fail rather than switch (`onOtherCall: "fail"`), for the
  * joins this function never saw.
  */
-import { after, elapsed, placePrefix } from './config.ts';
+import { after, elapsed, placedCallId } from './config.ts';
 import { rejoinDelay } from './retry.ts';
 import type {
   ActiveCall,
@@ -171,6 +171,8 @@ export type Tries = {
   readonly refusal?: Refusal;
   readonly refusals?: number;
   readonly delayUntil?: Temporal.Instant;
+  /** Its last join left to come straight back (a new voice). */
+  readonly rejoin?: boolean;
 };
 
 export const joinErrorRules: readonly {
@@ -207,19 +209,21 @@ export const insist = (join: Join, tries: Tries | undefined): Insist => {
 
 /** The agent was in this call and came out of it cleanly. */
 const answered = (tries: Tries | undefined): boolean =>
-  tries?.lastExit !== undefined && tries.failures === 0;
+  tries?.lastExit !== undefined &&
+  tries.failures === 0 &&
+  tries.rejoin !== true;
 
 /**
  * When the watcher may (re)start a join for a call. After a failed join it
  * comes back within a second or two while the call is still live, so one
  * failed token request doesn't leave the caller with nobody; after a clean
- * exit, 15 s.
+ * exit, 15 s; after one that left to come straight back, at once.
  */
 export const joinDue = (
   now: Temporal.Instant,
   tries: Tries | undefined
 ): boolean => {
-  if (tries === undefined) return true;
+  if (tries === undefined || tries.rejoin === true) return true;
   if (tries.refusal === 'refused') return false;
   if (
     tries.delayUntil !== undefined &&
@@ -420,7 +424,7 @@ const seen = (world: World): readonly Seen[] => [
   ),
   ...(world.placed ?? []).map(
     (placed): Seen => ({
-      callId: `${placePrefix}${placed.id}`,
+      callId: placedCallId(placed.id),
       args: ['channel', placed.channelId],
       createdBy: world.me,
       name: 'placed',
@@ -727,7 +731,7 @@ export const arbitrate = (
   );
   const world: World = { ...world0, placed: swept.live };
   const decisions: Decided[] = swept.close.map((close) => ({
-    callId: `${placePrefix}${close.id}`,
+    callId: placedCallId(close.id),
     event: 'placed call',
     action: close.event,
     why: close.why,
@@ -902,7 +906,7 @@ export const sweepPlaced = (
   const live: Placed[] = [];
   const close: PlacedClose[] = [];
   for (const placed of pending) {
-    const key = `${placePrefix}${placed.id}`;
+    const key = placedCallId(placed.id);
     const tried = tries.get(key);
     const end = (event: PlaceEvent, why: string) =>
       close.push({ id: placed.id, event, why, placed });

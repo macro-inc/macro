@@ -6,6 +6,7 @@ import {
   isDirectShareProvenance,
   matchesDriveShareScope,
   partitionSharedByProvenance,
+  partitionSharedBySection,
 } from './drive-share-provenance';
 
 describe('drive-share-provenance', () => {
@@ -104,5 +105,35 @@ describe('drive-share-provenance', () => {
     expect(result.hasResolvedProvenance).toBe(true);
     expect(result.groups.map((g) => g.bucket)).toEqual(['direct', 'pending']);
     expect(result.groups[1].items.map((i) => i.id)).toEqual(['2']);
+  });
+
+  it('keeps both server sections in place and adds pending only when needed', () => {
+    const sectionOf = (item: { id: string; section: string }) =>
+      item.section === 'direct'
+        ? ('direct' as const)
+        : item.section === 'team'
+          ? ('team_or_channel' as const)
+          : ('pending' as const);
+
+    expect(
+      partitionSharedBySection([], sectionOf).map((group) => group.bucket)
+    ).toEqual(['direct', 'team_or_channel']);
+
+    const groups = partitionSharedBySection(
+      [
+        { id: '1', section: 'team' },
+        { id: '2', section: 'direct' },
+        { id: '3', section: 'none' },
+        { id: '4', section: 'direct' },
+      ],
+      sectionOf
+    );
+    expect(
+      groups.map((group) => [group.bucket, group.items.map((i) => i.id)])
+    ).toEqual([
+      ['direct', ['2', '4']],
+      ['team_or_channel', ['1']],
+      ['pending', ['3']],
+    ]);
   });
 });

@@ -79,7 +79,7 @@ export const variables = {
   credentialsFile: 'MUPPET_CREDENTIALS_FILE',
   /** Written with the workspace's HEAD after a healthy boot. */
   lastGood: 'MUPPET_LAST_GOOD_FILE',
-  /** Touched after a land, before exiting `restart`. */
+  /** Touched to restart onto landed code, once nothing runs (`heartbeat/idle-restart.ts`). */
   restart: 'MUPPET_RESTART_FILE',
   /** Stdio MCP servers for every wake, as `{ name: { command, args?, env? } }`. */
   mcpServers: 'MUPPET_MCP_SERVERS_JSON',

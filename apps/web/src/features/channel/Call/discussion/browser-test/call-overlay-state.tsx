@@ -32,6 +32,9 @@ const [screenSharing, setScreenSharing] = createSignal(
 );
 const [shareAudio, setShareAudio] = createSignal(false);
 const [left, setLeft] = createSignal(false);
+const [sharedWithTeam, setSharedWithTeam] = createSignal(
+  params.get('sharing') === 'team'
+);
 const [noiseSuppressed, setNoiseSuppressed] = createSignal(false);
 
 function videoTrack(name: string, portrait = false) {
@@ -368,8 +371,10 @@ const call = {
   callLifecycle: {
     getState: () => ({ t: 'active', call: { channelId, callId } }),
     onLeave: () => () => {},
-    // Leaving, as the recording notice's Disconnect does.
+    // Leaving, as the recording notice's Disconnect does; `leaveLatency=<ms>`
+    // is how long the leave takes.
     leave: async () => {
+      await answerAfter(Number(params.get('leaveLatency') ?? 0));
       setLeft(true);
       return { callEnded: false };
     },
@@ -426,7 +431,8 @@ const call = {
   setBackgroundEffect: async (effect: BackgroundEffect) => {
     setBackgroundEffect(effect);
   },
-  isSharedWithTeam: () => false,
+  isSharedWithTeam: sharedWithTeam,
+  setSharedWithTeam,
   recording: {
     status: recording.status,
     pending: recording.pending,
@@ -439,6 +445,12 @@ const call = {
   },
 };
 export const CallProvider = (props: ParentProps) => props.children;
+// The sharing menu flips the fixture's own flag; no request leaves the page.
+export const useActiveCallTeamShare = () => ({
+  canToggle: () => true,
+  isPending: () => false,
+  toggle: async () => setSharedWithTeam(!sharedWithTeam()),
+});
 export const useCallContext = () => {
   permissions ??= createCallMediaPermissions({
     onGranted: (device) =>

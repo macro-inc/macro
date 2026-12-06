@@ -9,6 +9,8 @@ export function EndDate() {
     <DateField
       subject={range.subject}
       label="End"
+      ariaLabel={range.labels?.endDate}
+      locale={range.locale}
       date={splitLocalDateTime(range.end).date}
       onChange={(date) =>
         range.onEndChange(range.allDay ? date : withLocalDate(range.end, date))

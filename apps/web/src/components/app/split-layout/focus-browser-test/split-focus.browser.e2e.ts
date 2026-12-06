@@ -158,3 +158,61 @@ test('a click in another split on a row that opens in place makes that split act
   await expect(list).toHaveAttribute('data-active', 'true');
   await expect(pane(page, 'r1')).toHaveAttribute('data-active', 'false');
 });
+
+// Without room for another column the open goes through the thread's pane;
+// with room, asking for a new split would update the open For you without
+// bringing it up.
+for (const [layout, width] of [
+  ['no room for another column', 1200],
+  ['room for another column', 1800],
+] as const) {
+  test(`Drafted by Macro gives an already-open For you split the keyboard, from a click, Enter or Shift-click, with ${layout}`, async ({
+    page,
+  }) => {
+    await page.goto(`/?width=${width}`);
+    await expect(pane(page, 'l1')).toBeVisible();
+    // The draft's thread below l1, For you beside them.
+    await call(page, `open('thread', 'l1')`);
+    await call(page, `openForYou()`);
+    await expect(pane(page, 'thread')).toBeVisible();
+    await expect(pane(page, 'for-you')).toBeVisible();
+    const thread = pane(page, 'thread');
+    const footer = thread.getByRole('button', { name: 'Drafted by Macro' });
+
+    // Each press opens the next suggestion, which For you then shows first.
+    const presses: [string, () => Promise<void>][] = [
+      ['click', () => footer.click()],
+      ['Enter', () => footer.press('Enter')],
+      ['Shift-click', () => footer.click({ modifiers: ['Shift'] })],
+    ];
+    for (const [index, [name, press]] of presses.entries()) {
+      await test.step(name, async () => {
+        await call(page, `activate('thread')`);
+        await footer.focus();
+        await expectFocused(page, 'thread');
+
+        await press();
+        await expectFocused(page, 'for-you');
+        await expect
+          .poll(() => call(page, 'url()'))
+          .toContain(`suggestion-${index + 1}`);
+        // Still there once the split focus tracker has settled, in the one
+        // For you split.
+        await page.waitForTimeout(200);
+        await expectFocused(page, 'for-you');
+        await expect(pane(page, 'for-you')).toHaveCount(1);
+        await expect(page.locator('[data-pane]')).toHaveCount(3);
+      });
+    }
+
+    await test.step('For you closed', async () => {
+      await call(page, `close('for-you')`);
+      await expect(pane(page, 'for-you')).toHaveCount(0);
+      await call(page, `activate('thread')`);
+      await footer.click();
+      await expectFocused(page, 'for-you');
+      await expect.poll(() => call(page, 'url()')).toContain('suggestion-4');
+      await expect(page.locator('[data-pane]')).toHaveCount(3);
+    });
+  });
+}

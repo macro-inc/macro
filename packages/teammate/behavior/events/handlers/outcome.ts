@@ -1,7 +1,5 @@
-import type { Woke } from '@macro-inc/muppet/core/agent';
-import { budgetRefused, creditsRefused } from '../../agent/budget.ts';
+import type { WakeFailure, Woke } from '@macro-inc/muppet/core/agent';
 import type { TraceSpan } from '../../agent/trace.ts';
-import { wakeCancelled } from '../../agent/wake.ts';
 
 /**
  * How a wake ended, as a span records it: `done`, or `failed` with a
@@ -12,24 +10,11 @@ export const wakeOutcome = (
   woke: Woke
 ): {
   readonly outcome: 'done' | 'failed';
-  readonly category?:
-    | 'budget'
-    | 'credits'
-    | 'timed_out'
-    | 'cancelled'
-    | 'error';
-} => {
-  if (woke.kind === 'done') return { outcome: 'done' };
-  if (wakeCancelled(woke.error))
-    return { outcome: 'failed', category: 'cancelled' };
-  if (budgetRefused(woke.error))
-    return { outcome: 'failed', category: 'budget' };
-  if (creditsRefused(woke.error))
-    return { outcome: 'failed', category: 'credits' };
-  if (woke.error.startsWith('timed out'))
-    return { outcome: 'failed', category: 'timed_out' };
-  return { outcome: 'failed', category: 'error' };
-};
+  readonly category?: WakeFailure | 'error';
+} =>
+  woke.kind === 'done'
+    ? { outcome: 'done' }
+    : { outcome: 'failed', category: woke.reason ?? 'error' };
 
 /** Records a wake's end on `span` under `prefix` (`<prefix>.outcome`, `<prefix>.error_category`). */
 export const recordOutcome = (

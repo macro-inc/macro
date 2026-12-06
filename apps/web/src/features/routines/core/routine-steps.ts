@@ -5,7 +5,11 @@ import type {
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { type Knob, knobFromWire, knobSchema, knobToWire } from './knobs';
-import { type RoutineTarget, routineTargetSchema } from './routine-target';
+import {
+  draftTargetSchema,
+  type RoutineTarget,
+  routineTargetSchema,
+} from './routine-target';
 import type { RoutineTriggerDraft } from './routine-triggers';
 
 /** TypeScript against Macro's SDK, written by the AI that built the routine. */
@@ -72,7 +76,7 @@ export const stepDraftSchema = z.discriminatedUnion('kind', [
   z.object({
     id: z.string(),
     kind: z.literal('agent'),
-    target: routineTargetSchema,
+    target: draftTargetSchema,
     instructions: z.string(),
   }),
 ]) satisfies z.ZodType<StepDraft>;
@@ -180,7 +184,7 @@ const OUTPUT_ID = /^[a-z][a-z0-9_]{0,31}$/;
 
 /**
  * An unused output id from `name`, as saving derives one; mirrors
- * `RoutineProgram::assign_step_ids` in `crates/routine_program`.
+ * `RoutineProgram::assign_step_ids` in `crates/ai/routines/routine_program`.
  */
 function outputId(name: string, taken: Set<string>): string {
   let slug = '';

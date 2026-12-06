@@ -93,13 +93,13 @@ it('does not claim success for a favorite that is still queued', async () => {
   expect(toast.alert).toHaveBeenCalledOnce();
 });
 
-it('confirms a favorite the server committed', async () => {
+it('leaves a favorite the server committed to the star', async () => {
   mutation.mockReturnValue({
     toPromise: async () => setFavoriteResponse(),
   });
 
   await renderAction().execute([doc]);
 
-  expect(toast.success).toHaveBeenCalledOnce();
+  expect(toast.success).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
 });

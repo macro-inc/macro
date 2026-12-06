@@ -8,27 +8,82 @@ version = "0.1.0"
 name = "teammates_admin"
 path = "src/main.rs"
 
+[features]
+default = ["operator"]
+# The operator subcommands, through the harness's internal routes. Without it
+# the binary is only `guest serve`, the guest daemon the Macro computer image
+# bakes in (`.#macro-box-teammate-guest`), which must stay free of the
+# harness's domain crates (sqlx, axum, AWS).
+operator = [
+  "dep:hosted_runtimes_core",
+  "dep:hosted_runtimes_inbound",
+  "dep:macro_authorization_inbound",
+  "dep:macro_env_var",
+  "dep:service_urls",
+  "dep:macro_tower_layers",
+  "dep:macro_user_id",
+  "dep:semver",
+  "dep:teammates_control_core",
+  "dep:team_agents_core",
+  "dep:team_agents_inbound",
+]
+# `runtime publish`: the release bucket over the AWS SDK. Only the release
+# workflow's build enables it; every other build holds no AWS.
+release = ["operator", "dep:hosted_runtimes_outbound", "hosted_runtimes_outbound/release-bucket"]
+
 [dependencies]
-agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
-agent_mailbox = { path = "../../crates/agent_mailbox", features = ["outbound"] }
+# The drive record's times (`guest/agent_home/screen.rs`).
 chrono = { workspace = true }
 clap = { workspace = true }
-feature_flags = { path = "../../crates/feature_flags" }
-macro_authorization = { path = "../../crates/macro_authorization", default-features = false, features = ["axum"] }
-macro_env_var = { path = "../../crates/macro_env_var" }
-macro_service_urls = { path = "../../crates/macro_service_urls" }
-macro_tower_layers = { path = "../../crates/macro_tower_layers" }
-macro_user_id = { path = "../../crates/macro_user_id" }
+computer_id = { workspace = true }
+computer_types = { workspace = true }
+firecracker_host_api = { workspace = true }
+futures = { workspace = true }
+hosted_runtimes_core = { workspace = true, optional = true, default-features = false }
+hosted_runtimes_inbound = { workspace = true, optional = true, default-features = false }
+hosted_runtimes_outbound = { workspace = true, optional = true, default-features = false }
+http = { workspace = true }
+macro_authorization_inbound = { workspace = true, optional = true, default-features = false }
+macro_env_var = { workspace = true, optional = true }
+service_urls = { workspace = true, optional = true }
+macro_tower_layers = { workspace = true, optional = true }
+macro_user_id = { workspace = true, optional = true }
+nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry-http = { workspace = true }
+opentelemetry-otlp = { workspace = true, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
+opentelemetry_sdk = { workspace = true, features = ["trace", "rt-tokio"] }
+rand = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
+# The guest's `wss` dial: tokio-tungstenite's rustls feature selects no
+# crypto provider.
+rustls = { workspace = true }
+# syncfs, after the runtime transaction stages or selects a bundle.
+rustix = { workspace = true, features = ["fs"] }
+semver = { workspace = true, optional = true }
 serde = { workspace = true }
-sqlx = { workspace = true }
-team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
-tokio = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tar = { workspace = true }
+teammate_guest_protocol = { workspace = true }
+teammates_control_core = { workspace = true, optional = true }
+team_agents_core = { workspace = true, optional = true, default-features = false }
+team_agents_inbound = { workspace = true, optional = true, default-features = false }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
+tokio-tungstenite = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+url = { workspace = true, features = ["serde"] }
+uuid = { workspace = true }
 zeroize = { workspace = true }
+zstd = { workspace = true }
 
-[package.metadata.cargo-shear]
-# `macro_env_var` macros expand to `#[tracing::instrument]`.
-ignored = ["tracing"]
+[dev-dependencies]
+axum = { workspace = true, features = ["ws"] }
+# A seccomp filter like the unit's, in `guest/agent_home/test.rs`.
+libc = { workspace = true }
+tempfile = { workspace = true }

@@ -16,6 +16,27 @@ export function crmPipelineContent(pipelineId: string): SplitContent {
   };
 }
 
+/** Customers showing a record without carrying a source list tab onto an already-open split. */
+export function crmRecordYieldContent(record: {
+  type: 'company' | 'contact';
+  id: string;
+}): SplitContent {
+  return {
+    type: 'component',
+    id: 'companies',
+    entryMetadata: {
+      route: paneRoute(
+        { id: 'view-companies', params: {} },
+        {
+          id: 'companies-record',
+          params: { recordType: record.type, recordId: record.id },
+        }
+      ),
+      search: {},
+    },
+  };
+}
+
 /** Customers showing a record, scrolled to `commentId` in its Discussion. */
 export function crmRecordContent(
   record: { type: 'company' | 'contact'; id: string },

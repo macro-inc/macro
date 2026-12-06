@@ -63,8 +63,8 @@ script's or a call's sends it over the relay to the agent's process
   Pi brain registered for it (`WakeStops` on the steer ports;
   `stop('cancelled')`, `session.abort()`). A wake that hasn't registered
   yet checks the digest right after it does (`calledOff` in `index.ts`) and
-  ends before its prompt. The wake ends `failed` with `cancelledError`
-  (muppet has no kind for it), which failure telemetry and spans don't count
+  ends before its prompt. The wake ends `failed` for reason `cancelled`
+  (`cancelledWake`), which failure telemetry and spans don't count
   as a fault; the runner settles the job from the digest's `cancel`, never
   from the error. The cancel waits up to `cancelWaitMs` (10 s, on the
   clock's `sleep`) for that: `cancelled` if it ended so, `alreadyFinished`

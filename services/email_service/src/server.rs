@@ -7,14 +7,17 @@ use anyhow::Context;
 use document_storage_service_client::DocumentStorageServiceClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_env::Environment;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use macro_service_urls::{
+use service_urls::{
     AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
 use std::time::Duration;
 use tokio_util::task::TaskTracker;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 /// Build the service from the environment and serve until shutdown.
 // Not a `pub async fn`: see CS-73.
@@ -40,7 +43,7 @@ async fn run_server() -> anyhow::Result<()> {
         .await
         .context("expected to be able to resolve config secrets")?;
 
-    // limiting to max of 200 connections (12.5% of macrodb total) in prod.
+    // At most 200 API pool connections across ten production replicas.
     let (min_connections, max_connections): (u32, u32) = match config.environment {
         Environment::Production => (3, 20),
         Environment::Develop => (1, 10),
@@ -116,17 +119,18 @@ async fn run_server() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_broker_tracker.clone(),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let connection_gateway_client = connection_gateway_client::client::ConnectionGatewayClient::new(
         config.internal_api_key.to_string(),
         ConnectionGatewayUrl::new()?.to_string(),
     );
+    let service_flags = crate::outlook_flags::posthog(&config)?;
     let contacts_ingress = std::sync::Arc::new(crate::composition::contacts_producer(
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::ContactsQueue::new().to_string(),
         config.environment,
-        crate::outlook_flags::posthog(&config)?,
+        service_flags.clone(),
     ));
     let read_receipts = crate::composition::read_receipts(db.clone(), env)?;
     let agent_mailboxes =
@@ -134,6 +138,7 @@ async fn run_server() -> anyhow::Result<()> {
             &config,
             db.clone(),
             crate::outlook_flags::posthog(&config)?,
+            macro_event_broker.clone(),
         )?);
     let pending_webhook_check =
         crate::composition::agent_mailboxes::ensure_webhook(&config).await?;
@@ -146,7 +151,7 @@ async fn run_server() -> anyhow::Result<()> {
     // The webhook reads the message a notification names once
     // `enable-outlook-notified-message-reads` is on; without a PostHog key
     // it stays off.
-    let notified_message_reads = email::domain::mailbox::watches::NotifiedMessageReads::default();
+    let notified_message_reads = email_core::mailbox::watches::NotifiedMessageReads::default();
     let background_cancellation = tokio_util::sync::CancellationToken::new();
     let background_tracker = TaskTracker::new();
     background_tracker.spawn(crate::db_pool_usage::report(
@@ -154,7 +159,7 @@ async fn run_server() -> anyhow::Result<()> {
         background_cancellation.clone(),
     ));
     background_tracker.spawn(crate::outlook_flags::run(
-        crate::outlook_flags::posthog(&config)?,
+        service_flags.clone(),
         crate::outlook_flags::OutlookFlag {
             key: crate::outlook_flags::NOTIFIED_MESSAGE_READS_FLAG,
             name: "outlook notified message reads",
@@ -188,7 +193,34 @@ async fn run_server() -> anyhow::Result<()> {
         &background_tracker,
         background_cancellation.clone(),
     );
+    let mailbox_action_chunks =
+        email_core::models::mailbox_action::MailboxActionChunking::default();
+    background_tracker.spawn(feature_flags_core::polling::run(
+        service_flags,
+        feature_flags_core::polling::DefaultOffFlag {
+            key: email_core::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
+            name: "mailbox action chunks",
+            context: feature_flags_core::ServiceContext::new(
+                email_core::models::mailbox_action::MAILBOX_ACTION_FLAGS_CONTEXT,
+            ),
+            set: {
+                let switch = mailbox_action_chunks.clone();
+                move |enabled| switch.set(enabled)
+            },
+        },
+        background_cancellation.clone().cancelled_owned(),
+    ));
+    let imap_engine = crate::composition::imap_engine(
+        &config,
+        std::sync::Arc::new(crate::outbound::imap_notifier::InProcessImapNotifier::new(
+            db.clone(),
+        )),
+        background_tracker.clone(),
+        background_cancellation.clone(),
+    )
+    .await?;
     let state = api_context(ApiDependencies {
+        imap_engine,
         read_receipts,
         agent_mailboxes,
         agent_mail_arrivals,
@@ -207,6 +239,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker,
         event_broker_tracker: event_broker_tracker.clone(),
         notified_message_reads,
+        mailbox_action_chunks,
     })
     .await?;
     let api_result = api::setup_and_serve(state).await;

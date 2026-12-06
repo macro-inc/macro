@@ -1,6 +1,6 @@
 import type {
   ApiChannelWithLatest,
-  ChannelType,
+  CreateChannelType,
 } from '../../../generated/storage/types.gen';
 import {
   type IterationOptions,
@@ -89,12 +89,14 @@ export class ChannelNamespace {
   }
 
   /**
-   * Create a channel. The caller becomes the owner.
+   * Create a private, team or direct message channel; the caller becomes the
+   * owner. Public channels can't be created.
    *
    * @write
    */
   async create(opts: {
-    type: ChannelType;
+    /** `private`, `team` (with `team`) or `direct_message`. */
+    type: CreateChannelType;
     name?: string;
     /** Participants to add, excluding the owner. */
     participants?: User[];

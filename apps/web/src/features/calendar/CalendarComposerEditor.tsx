@@ -9,6 +9,7 @@ import { ComposerRoot } from './components/composer/parts/ComposerRoot';
 import type { CreatedCalendarEvent } from './core/composer';
 import type { CalendarEvent } from './types';
 import { CalendarDesktopPlacement } from './views/composer/CalendarDesktopPlacement';
+import type { PlanTaskSlot } from './views/composer/ComposerTaskTab';
 import { createStandaloneComposerSetup } from './views/composer/create-standalone-composer-setup';
 import { PhoneSheetComposer } from './views/composer/mobile/PhoneSheetComposer';
 import {
@@ -29,6 +30,8 @@ export interface StandaloneComposerProps {
   onCreated?: (created: CreatedCalendarEvent) => void;
   onSaved?: () => void;
   onClose: () => void;
+  /** A new event's popover also offers a Task tab that plans the slot. */
+  planTask?: PlanTaskSlot;
 }
 
 /** One data owner beneath the readiness gate; layouts only compose its model. */
@@ -84,6 +87,11 @@ export function CalendarComposerEditor(props: StandaloneComposerProps) {
               saveError={setup.saveError()}
               resolveAppLink={resolveAppLink}
               footerLeading={footerLeading()}
+              planTask={props.event ? undefined : props.planTask}
+              onPlanned={() => {
+                props.onSaved?.();
+                props.onClose();
+              }}
             >
               {extras()}
             </CalendarDesktopPlacement>

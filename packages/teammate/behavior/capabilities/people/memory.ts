@@ -34,9 +34,14 @@ export const remembered = (
   ].join('\n');
 };
 
-export const forgotten = ({ id, name, events }: Person): Person => ({
+/** Forgotten at `at`: when they were seen stays, a date with no content. */
+export const forgotten = (
+  { id, name, seen, events }: Person,
+  at: string
+): Person => ({
   id,
   name,
+  ...(seen === undefined ? {} : { seen }),
   details: [],
   events: events.map((event) => ({
     ...event,
@@ -44,6 +49,7 @@ export const forgotten = ({ id, name, events }: Person): Person => ({
     source: '',
     forgotten: true,
   })),
+  forgottenAt: at,
 });
 
 /** What the agent is told once it has forgotten someone, so it can tell them what happened. */

@@ -9,18 +9,19 @@
 //! logged and skipped, as the pane reads its list again on its next load.
 
 use document_sub_type::DocumentSubType;
-use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent};
+use documents_core::events::{DocumentMacroEvent, DocumentTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
-use models_properties::EntityType;
-use models_properties::service::property_value::PropertyValue;
-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
+use properties_types::EntityType;
+use properties_types::service::property_value::PropertyValue;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
-use system_properties::SystemPropertyKey;
-use team_agents::domain::tasks_changed::{
+use system_properties_core::model::SystemPropertyKey;
+use team_agents_core::tasks_changed::{
     TaskChange, TaskTeammates, TasksAudience, TasksChangedPushes,
 };
 use tokio_util::sync::CancellationToken;
@@ -41,7 +42,7 @@ impl GroupName for TeammateTasksConsumerGroup {
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
 }
 
-macro_event_broker::declare_topics!(TaskEvents: PropertyMacroEvent, DocumentMacroEvent);
+macro_event_broker_core::declare_topics!(TaskEvents: PropertyMacroEvent, DocumentMacroEvent);
 
 type TasksKafkaAdapter = KafkaConsumerAdapter<TeammateTasksConsumerGroup, TaskEvents>;
 type TasksConsumer = MacroEventConsumerService<TaskEvents, TasksKafkaAdapter>;
@@ -180,7 +181,7 @@ pub(crate) async fn run<Teammates: TaskTeammates, Audience: TasksAudience>(
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message: &BorrowedMessage<'_> = message.inner();
                 let span = consumer_span(kafka_message, TeammateTasksConsumerGroup::GROUP_NAME);
                 async {
                     match message.decode_payload() {

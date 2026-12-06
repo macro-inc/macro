@@ -6,6 +6,7 @@
  */
 import type { StartTimerRequestId } from './startTimerRequestId';
 import type { StartTimerRequestPlannedSessionId } from './startTimerRequestPlannedSessionId';
+import type { StartTimerRequestRestoreSession } from './startTimerRequestRestoreSession';
 import type { StartTimerRequestStartedAt } from './startTimerRequestStartedAt';
 import type { StartTimerRequestTimeZone } from './startTimerRequestTimeZone';
 
@@ -18,6 +19,7 @@ export interface StartTimerRequest {
   /** The caller's planned session on the task to work from; the entry the
 timer saves replaces it. */
   plannedSessionId?: StartTimerRequestPlannedSessionId;
+  restoreSession?: StartTimerRequestRestoreSession;
   /** An earlier start within the last 24 hours; only Undo on a switch sends it. */
   startedAt?: StartTimerRequestStartedAt;
   /** The task to time. */

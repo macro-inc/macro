@@ -1,0 +1,7 @@
+# Preserve original Activity and optional facade entity-access activation.
+[deps]
+facade = ["activity", "entity_access"]
+
+# notification:: in core refers to its local policy module, not the adapter.
+[drop]
+core = ["notification"]

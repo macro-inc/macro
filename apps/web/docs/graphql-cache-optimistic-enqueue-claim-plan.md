@@ -100,10 +100,10 @@ Interpretation:
 
 Primary files:
 
-- `crates/client/cache-core/src/engine.rs`
-- `crates/client/cache-core/src/queue.rs` if common result types belong there
-- `crates/client/cache-core/tests/optimistic.rs`
-- `crates/client/cache-core/tests/mutation_queue.rs`
+- `crates/local_cache/cache_core/src/engine.rs`
+- `crates/local_cache/cache_core/src/queue.rs` if common result types belong there
+- `crates/local_cache/cache_core/tests/optimistic.rs`
+- `crates/local_cache/cache_core/tests/mutation_queue.rs`
 
 Add a composite engine method such as:
 
@@ -150,7 +150,7 @@ Do not change the `Storage` trait or any IndexedDB/SQLite queue schema in this p
 
 Primary files:
 
-- `crates/client/cache-wasm/src/shell.rs`
+- `crates/local_cache/cache_wasm/src/shell.rs`
 - `apps/web/src/lib/graphql-cache/worker/wasm-module.ts`
 
 Replace the generated-facing `beginOptimisticWrite` method with `enqueueOptimisticMutation`. Add claim inputs:

@@ -572,7 +572,6 @@ export const UnifiedFilterDropdown = (
     setReadFilter,
   } = useSoupView();
   const userId = useUserId();
-  const selectFilters = useSoupView().extensions?.selectFilters ?? [];
 
   const currentView = createMemo((): ListView | undefined => {
     const content = panel.handle.content();
@@ -794,7 +793,6 @@ export const UnifiedFilterDropdown = (
       when={
         categories().length > 0 ||
         isTasksView() ||
-        selectFilters.length > 0 ||
         isHomeView() ||
         showTagsFilter()
       }
@@ -843,7 +841,6 @@ export const UnifiedFilterDropdown = (
                 categories().length === 1 &&
                 !isDocumentsView() &&
                 !isTasksView() &&
-                selectFilters.length === 0 &&
                 !isHomeView()
               }
               fallback={
@@ -907,21 +904,6 @@ export const UnifiedFilterDropdown = (
                       placeholder={t('viewMenus.searchCreators')}
                     />
                   </Show>
-
-                  <For each={selectFilters}>
-                    {(filter) => (
-                      <SearchableFilterSubmenu
-                        onSelectionComplete={() => setOpen(false)}
-                        label={filter.label}
-                        active={filter.active?.()}
-                        options={filter.options}
-                        activeIds={filter.effectiveValues}
-                        onChange={filter.change}
-                        placeholder={filter.placeholder}
-                        preserveOrder={filter.preserveOrder}
-                      />
-                    )}
-                  </For>
                 </>
               }
             >

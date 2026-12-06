@@ -6,7 +6,10 @@ const config: CodegenConfig = {
     '../../static_assets/schema.graphql',
     'graphql-client-schema.graphql',
   ],
-  documents: ['src/lib/service-clients/service-storage/graphql/**/*.graphql'],
+  documents: [
+    'src/lib/service-clients/service-storage/graphql/**/*.graphql',
+    'src/features/passwords/graphql/**/*.graphql',
+  ],
   generates: {
     'src/lib/service-clients/service-storage/graphql/generated/graphql.ts': {
       plugins: [

@@ -26,6 +26,8 @@ const FOLDER_RECOVERY_TIMEOUT_MS = 2_500;
 
 export type EmailTrashAcknowledgement = {
   mutationUuid: string;
+  /** The queue's transaction, for an answer the queue sent. */
+  transactionId?: string;
   threadIds: readonly string[];
 };
 const trashAcknowledgementListeners = new Set<
@@ -80,6 +82,7 @@ function acknowledgeTrash(
   if (!rows || !mutationUuid) return;
   publishEmailTrashAcknowledgement({
     mutationUuid,
+    transactionId: queueAttemptOf(result.operation)?.transactionId,
     threadIds: rows.filter((row) => !row.error).map((row) => row.threadId),
   });
 }

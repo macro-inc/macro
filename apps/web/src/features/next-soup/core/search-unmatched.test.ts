@@ -83,10 +83,10 @@ describe('unmatchedSearchOperator', () => {
     ).toEqual({ kind: 'person', name: 'acme', start: 21, end: 30 });
   });
 
-  it('asks about the names the search resolves, each once', () => {
+  it('asks about the names the operators read, each once', () => {
     expect(
       searchPersonNames('budget assignee:ana author:Ana from:bo', LOOKUP)
-    ).toEqual(['ana']);
+    ).toEqual(['ana', 'bo']);
     expect(searchPersonNames('type:task assignee:bo author:m', LOOKUP)).toEqual(
       ['bo']
     );

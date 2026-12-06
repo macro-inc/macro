@@ -5,7 +5,7 @@ typecheck:
 
 # Regenerate src/protocol/generated.ts from the Rust types with Specta.
 gen-protocol:
-    nix develop --command cargo run -p agent_runtime_protocol --bin export_types
+    nix develop --command cargo run -p agent_runtime_protocol_core --bin export_types
 
 sdk:
     cd ../../packages/sdk && bun install && bun run build

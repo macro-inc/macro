@@ -119,7 +119,7 @@ export type SoupEntityActionItem = {
   menuItem?: Component<{ onActionComplete?: () => void }>;
 };
 
-type SoupEntityActionGroup = {
+export type SoupEntityActionGroup = {
   id: string;
   items: SoupEntityActionItem[];
 };

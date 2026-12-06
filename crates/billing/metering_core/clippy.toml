@@ -1,0 +1,15 @@
+# The workspace's list, plus the clock, randomness and tasks a pure core must
+# never reach for: time and ids arrive as inputs (sync-cores §3.1 rule 1).
+disallowed-methods = [
+    { path = "std::env::var", reason = "use macro_env_var so APP_SECRETS_JSON is honored" },
+    { path = "sqlx::query", replacement = "sqlx::query!" },
+    { path = "sqlx::query_as", replacement = "sqlx::query_as!" },
+    { path = "sqlx::query_scalar", replacement = "sqlx::query_scalar!" },
+    { path = "chrono::Utc::now", reason = "the core is pure: time arrives in Context" },
+    { path = "chrono::Local::now", reason = "the core is pure: time arrives in Context" },
+    { path = "std::time::Instant::now", reason = "the core is pure: time arrives in Context" },
+    { path = "std::time::SystemTime::now", reason = "the core is pure: time arrives in Context" },
+    { path = "uuid::Uuid::new_v4", reason = "the core is pure: ids arrive in its inputs" },
+    { path = "uuid::Uuid::now_v7", reason = "the core is pure: ids arrive in its inputs" },
+    { path = "tokio::spawn", reason = "the core is pure: the shell runs effects" },
+]

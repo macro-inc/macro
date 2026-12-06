@@ -1,7 +1,10 @@
 use std::sync::Mutex;
 
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
 use serde_json::{Value, json};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 use super::*;
 use crate::outbound::inbox_source::recording::{Recorded, RecordingContactLists};
@@ -194,7 +197,7 @@ fn link_for(macro_id: &str, email: &str) -> Link {
         macro_id,
         fusionauth_user_id: "fa".to_string(),
         email_address,
-        provider: models_email::service::link::UserProvider::Gmail,
+        provider: email_types::service::link::UserProvider::Gmail,
         is_sync_active: true,
         needs_reauth: false,
         last_sync_error_at: None,

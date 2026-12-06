@@ -366,6 +366,42 @@ describe('a person named in a search that found nothing', () => {
   });
 });
 
+describe('operators that share no kind of item', () => {
+  const state = () => screen.getByRole('status').textContent ?? '';
+
+  it.each([
+    ['type:task from:me', '“type:task” and “from:me”'],
+    [
+      'status:open OR status:missed from:me author:me',
+      '“status:open OR status:missed from:me” and “author:me”',
+    ],
+  ])('says %s finds different kinds of items', (text, operators) => {
+    view.text = text;
+    renderSearch();
+    expect(state()).toContain(`${operators} find different kinds of items.`);
+  });
+
+  it('asks no name beside them and calls none missing', async () => {
+    view.text = 'from:pine assignee:me';
+    renderSearch();
+    await settle();
+    expect(directory.asked).toEqual([]);
+    expect(state()).toContain(
+      '“from:pine” and “assignee:me” find different kinds of items.'
+    );
+    expect(state()).not.toContain('No person named');
+  });
+
+  it('names no channel beside them and offers no fix', () => {
+    view.text = 'in:#launch assignee:me';
+    renderSearch();
+    expect(state()).toContain(
+      '“in:#launch” and “assignee:me” find different kinds of items.'
+    );
+    expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
+  });
+});
+
 describe('Search in a folder its index never holds', () => {
   it('says the search does not reach Trash and opens Mail there', () => {
     view.text = 'in:trash invoice';

@@ -6,14 +6,16 @@ import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { applyTheme } from '../../theme/utils/themeUtils';
 import { type CrmContext, CrmProvider } from '../context/crm-context';
-import type {
-  MergeAnswer,
-  MergeCandidate,
-  MergeCommands,
-  MergeGroupedPerson,
-  MergePeopleGroup,
-  MergeRecordType,
-  MergeReview,
+import {
+  type MergeAnswer,
+  type MergeCandidate,
+  type MergeCommands,
+  type MergeGroupedPerson,
+  type MergePeopleGroup,
+  type MergeRecordType,
+  type MergeReview,
+  mergedNotice,
+  mergeName,
 } from '../core/merge';
 import { MergeDialog } from '../views/merge-dialog';
 
@@ -28,7 +30,10 @@ import { MergeDialog } from '../views/merge-dialog';
 // people who share an address, merged in the same merge; `people=archived`
 // archives one of them, which keeps the block until she is restored;
 // `people=grows` files a third Imani with the address before the second
-// review, so her group grows.
+// review, so her group grows. `namesakes=1` gives both people one name, and
+// the review names each record with its address or domain, as the server
+// tells namesakes apart; people also differ in Title, so the review names the
+// one whose title is dropped. `Announced` shows what the app's toast says.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -40,6 +45,7 @@ const commitRefuse = params.get('commitRefuse');
 const holdOnline = params.get('holdOnline') === '1';
 const sharedPeople = params.get('people');
 const restoreFails = params.get('restoreFails') === '1';
+const namesakes = params.get('namesakes') === '1';
 
 const online = () =>
   new Promise<void>((resolve) => {
@@ -84,7 +90,7 @@ const RECORDS: Record<MergeRecordType, MergeCandidate[]> = {
     },
     {
       id: 'imani-o',
-      name: 'Imani O.',
+      name: namesakes ? 'Imani Oduya' : 'Imani O.',
       identifiers: ['imani.o@home.example'],
       company: null,
     },
@@ -226,10 +232,17 @@ function reviewOf(
 ): MergeReview {
   const named = (id: string) =>
     RECORDS[recordType].find((record) => record.id === id)!;
+  const record = (id: string) => ({
+    id,
+    name: named(id).name,
+    ...(namesakes
+      ? { label: `${named(id).name} (${named(id).identifiers[0]})` }
+      : {}),
+  });
   return {
     revision: keepPeople.length > 0 ? `r1:${keepPeople.join(',')}` : 'r1',
-    survivor: { id: survivorId, name: named(survivorId).name },
-    sources: sourceIds.map((id) => ({ id, name: named(id).name })),
+    survivor: record(survivorId),
+    sources: sourceIds.map(record),
     identifiers: [survivorId, ...sourceIds].flatMap(
       (id) => named(id).identifiers
     ),
@@ -240,7 +253,20 @@ function reviewOf(
       discussionMessages: 0,
     },
     sharedPipelines: [],
-    conflicts: [],
+    conflicts:
+      namesakes && recordType === 'contact'
+        ? [
+            {
+              propertyId: 'title',
+              propertyName: 'Title',
+              kept: 'Ops lead',
+              dropped: sourceIds.map((recordId) => ({
+                recordId,
+                value: 'Head of Ops',
+              })),
+            },
+          ]
+        : [],
     emailSync: { survivorSyncs: true, keptOut: [] },
     sharingRules: sharedPeople ? null : { teammates: 1, keepFits: true },
     blocked: null,
@@ -254,6 +280,7 @@ function Fixture() {
   const [open, setOpen] = createSignal(true);
   const [calls, setCalls] = createSignal<string[]>([]);
   const [merged, setMerged] = createSignal('');
+  const [announced, setAnnounced] = createSignal('');
   const seen = { review: 0, commit: 0 };
   const log = (call: string) => setCalls((current) => [...current, call]);
   // A lost answer carries no merge code; the dialog reads it as unanswered.
@@ -350,6 +377,7 @@ function Fixture() {
           <For each={calls()}>{(call) => <li>{call}</li>}</For>
         </ol>
         <p aria-label="Merged">{merged()}</p>
+        <p aria-label="Announced">{announced()}</p>
         <ul aria-label="Records">
           <For each={RECORDS[recordType]}>
             {(record) => (
@@ -366,11 +394,12 @@ function Fixture() {
         onOpenChange={setOpen}
         recordType={recordType}
         records={RECORDS[recordType]}
-        onMerged={({ survivor, merged: gone }) =>
+        onMerged={({ survivor, merged: gone }) => {
           setMerged(
-            `${gone.map((record) => record.name).join(', ')} into ${survivor.name}`
-          )
-        }
+            `${gone.map(mergeName).join(', ')} into ${mergeName(survivor)}`
+          );
+          setAnnounced(mergedNotice(recordType, survivor, gone).subtext);
+        }}
         onClosedMergeFailed={(message) => toast.failure(message)}
         returnFocus={returnFocus}
       />

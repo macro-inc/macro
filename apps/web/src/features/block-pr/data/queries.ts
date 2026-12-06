@@ -41,6 +41,8 @@ export type PrForeignEntityData = {
   baseBranch?: string;
   defaultBranch?: string;
   baseIsDefault?: boolean;
+  /** Native stack shares the Soup record's sync-owned lifetime, without another read. */
+  stack?: GithubPullRequestEntity['metadata']['stack'];
   /** Source-only identity links are not part of the Soup record. */
   linkedMacroUsers?: Record<string, string>;
 };
@@ -103,6 +105,7 @@ export function prForeignEntityDataFromSoup(
   return {
     id: entity.id,
     prRef,
+    stack: metadata.stack,
     headBranch: metadata.headBranch,
     githubCreatedAt: metadata.githubCreatedAt,
     authorGithubUserId: metadata.authorGithubUserId,

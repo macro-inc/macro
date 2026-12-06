@@ -61,7 +61,12 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** Favorites identify CRM companies as `crm_company`. */
   readonly entityType = 'crm_company';
 
-  /** The properties service identifies CRM companies as `COMPANY`. */
+  /**
+   * The properties service identifies CRM companies as `COMPANY`. A company
+   * takes the team's custom properties; a deal's Stage, Owner and Revenue
+   * live on pipeline entries. Uncopied legacy values remain readable but
+   * frozen; archived values are copied only when the company is restored.
+   */
   protected readonly propertyEntityType = 'COMPANY';
 
   protected async fetch(): Promise<CompanyDetail> {
@@ -160,6 +165,8 @@ export class Company extends PropertiedEntity<CompanyDetail> {
 
   /**
    * Un-hide the company, restoring it and its contacts to CRM listings.
+   * Email sync resumes unless a company domain is blocked for the team;
+   * earlier mail is gathered using existing personal email-sharing consent.
    *
    * @write
    * @idempotent

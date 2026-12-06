@@ -2,6 +2,7 @@ import { ViewShell } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { AgentSettings } from '@app/features/settings/AgentSettings';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
@@ -23,7 +24,6 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { ListEntityMetadataQueryProvider } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useWarmAgentSessionQuery } from '@queries/agent-session/warm';
 import { useSoupItemsQuery } from '@queries/soup/items';
@@ -69,6 +69,7 @@ import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-me
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
+import { AgentsViewSkeleton } from '../agents-view-skeleton';
 import {
   AGENTS_ARCHIVE_VIEW_ID,
   agentsArchiveContent,
@@ -76,6 +77,7 @@ import {
 import { AgentSessionPane } from '../components/AgentSessionPane';
 import { AgentSessionSkeleton } from '../components/AgentSessionSkeleton';
 import { AgentsSidebar } from '../components/AgentsSidebar';
+import { AgentsPageSkeleton } from '../components/agents-page-skeleton';
 import { Topbar } from '../components/Topbar';
 import type { ConversationActions } from '../context/conversation-actions';
 import { DataModeProvider, dataModeFor } from '../context/data-mode';
@@ -123,18 +125,6 @@ type SelectedConversation = {
 
 /** Entry-state slice holding the composer request whose draft was seeded. */
 const SEEDED_COMPOSER_REQUEST = 'agents.seededComposerRequest';
-
-function LoadingComposer() {
-  return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label="Loading agent composer"
-        class="size-5 animate-spin"
-      />
-    </div>
-  );
-}
 
 function AgentsMobileList(props: { children: JSX.Element }) {
   return (
@@ -285,7 +275,16 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const showComposer = () => {
     setMobileList(false);
     if (page() !== 'new' || panel.handle.content().id !== 'agents') {
-      panel.handle.replace({ next: { type: 'component', id: 'agents' } });
+      // The Agents and Connections pages share the composer's location, and
+      // the router ignores a navigation to the location already shown unless
+      // it hands over new params: a fresh request makes this a new visit.
+      panel.handle.replace({
+        next: {
+          type: 'component',
+          id: 'agents',
+          params: { agentPageRequest: crypto.randomUUID() },
+        },
+      });
       return;
     }
     setSelected(undefined);
@@ -330,7 +329,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
           // this entry, which is when entry state is otherwise captured.
           panel.handle.captureEntryState();
         }
-        if (mobileLayout() && content.id === 'agents') {
+        // The request's own entry already shows the composer's location; a
+        // navigation from here would push a second entry for it.
+        if (content.id === 'agents') {
           setSelected(undefined);
           setPage('new');
           setMobileList(false);
@@ -788,7 +789,18 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 />
                               </Show>
                               <div class="body">
-                                <Suspense fallback={<LoadingComposer />}>
+                                {/* Integrations shows its own copy. */}
+                                <Show when={page() !== 'connections'}>
+                                  <ConnectorsOutageBanner
+                                    dismissible
+                                    class="mx-4 mt-3 shrink-0"
+                                  />
+                                </Show>
+                                <Suspense
+                                  fallback={
+                                    <AgentsPageSkeleton page={page()} />
+                                  }
+                                >
                                   <Switch>
                                     <Match when={page() === 'routines'}>
                                       <RoutinesPage />
@@ -1043,7 +1055,7 @@ export function AgentsView(props: AgentsViewProps) {
   return (
     <ListEntityMetadataQueryProvider>
       <StaticMarkdownContext>
-        <Suspense fallback={<LoadingComposer />}>
+        <Suspense fallback={<AgentsViewSkeleton />}>
           <SplitPanel.Root>
             <SplitPanel.Body>
               <AgentsWorkspace

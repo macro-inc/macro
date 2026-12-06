@@ -3,6 +3,7 @@ import type { DocumentMetadata } from '@service-storage/generated/schemas';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import { queryOptions, useQueries, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { queryClient } from '../client';
 import { entityKeys } from './keys';
 
 const STALE_TIME = 60 * 1000;
@@ -40,6 +41,17 @@ export function documentMetadataQueryOptions(documentId: string) {
 
 export function useDocumentMetadataQuery(documentId: Accessor<string>) {
   return useQuery(() => documentMetadataQueryOptions(documentId()));
+}
+
+/**
+ * Keeps metadata a load already read, so the view it mounts next shows it
+ * without asking again.
+ */
+export function seedDocumentMetadata(metadata: DocumentMetadata) {
+  queryClient.setQueryData(
+    documentMetadataQueryOptions(metadata.documentId).queryKey,
+    metadata
+  );
 }
 
 /** Shared options keep single-document and collection access checks on the same cache key. */

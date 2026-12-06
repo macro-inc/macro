@@ -414,3 +414,100 @@ test('names both ORed senders on the From starter and keeps them when it is tapp
       path: `${dir}/from-starter-${test.info().project.name}.png`,
     });
 });
+
+test('a hardware keyboard highlights the last suggestion on ArrowUp, keeps the caret, and Enter picks the row', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  const caret = () =>
+    input.evaluate((field: HTMLTextAreaElement) => [
+      field.selectionStart,
+      field.selectionEnd,
+    ]);
+  const suggestions = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  const rows = suggestions.getByRole('option');
+  const highlighted = suggestions.locator('[aria-selected="true"]');
+  await input.pressSequentially('type:');
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(2);
+  await expect(highlighted).toHaveCount(0);
+
+  await input.press('ArrowUp');
+  await expect(rows.nth(count - 1)).toHaveAttribute('aria-selected', 'true');
+  expect(await caret()).toEqual([5, 5]);
+  await expect(input).toHaveAttribute(
+    'aria-activedescendant',
+    (await rows.nth(count - 1).getAttribute('id')) ?? ''
+  );
+  await input.press('ArrowUp');
+  await expect(rows.nth(count - 2)).toHaveAttribute('aria-selected', 'true');
+  expect(await caret()).toEqual([5, 5]);
+
+  // Shift+ArrowUp stays the field's: it selects the text, the rows keep theirs.
+  await input.press('Shift+ArrowUp');
+  expect(await caret()).toEqual([0, 5]);
+  await expect(rows.nth(count - 2)).toHaveAttribute('aria-selected', 'true');
+  await input.press('End');
+
+  // ArrowDown walks back down; from the first row, ArrowUp returns to the field.
+  await input.press('ArrowDown');
+  await expect(rows.nth(count - 1)).toHaveAttribute('aria-selected', 'true');
+  for (let step = 0; step < count; step++) await input.press('ArrowUp');
+  await expect(highlighted).toHaveCount(0);
+  await expect(input).not.toHaveAttribute('aria-activedescendant');
+  await expect(input).toHaveAttribute(
+    'aria-controls',
+    (await suggestions.getAttribute('id')) ?? ''
+  );
+  expect(await caret()).toEqual([5, 5]);
+
+  // Focus leaving the field and coming back starts the rows over.
+  await input.press('ArrowUp');
+  await expect(highlighted).toHaveCount(1);
+  await input.blur();
+  await input.focus();
+  await expect(highlighted).toHaveCount(0);
+
+  await input.press('ArrowUp');
+  await input.press('ArrowUp');
+  const picked = (await rows.nth(count - 2).textContent())?.match(
+    /^type:\w+/
+  )?.[0];
+  expect(picked).toBeTruthy();
+  await input.press('Enter');
+  await expect(input).toHaveValue(`${picked} `);
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+
+  // A date operator's spans are walked the same way.
+  const dates = page.getByRole('listbox', { name: 'Date', exact: true });
+  await input.pressSequentially('newer_than:');
+  await expect(dates).toBeVisible();
+  const spans = dates.getByRole('option');
+  await input.press('ArrowUp');
+  await expect(spans.last()).toHaveAttribute('aria-selected', 'true');
+  await input.press('Enter');
+  await expect(input).toHaveValue(`${picked} newer_than:1y `);
+  await expect(dates).not.toBeVisible();
+  await expect(page.getByTestId('global-search-requests')).toHaveText('[]');
+
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir) {
+    await input.pressSequentially('type:');
+    await input.press('ArrowUp');
+    await page.screenshot({
+      path: `${dir}/keyboard-suggestions-${test.info().project.name}.png`,
+    });
+  }
+});

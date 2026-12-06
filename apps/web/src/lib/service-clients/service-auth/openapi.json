@@ -6063,6 +6063,154 @@
         }
       }
     },
+    "/team_agents/me": {
+      "patch": {
+        "tags": ["team-agents"],
+        "summary": "The calling agent changes its own name, picture (a drawn portrait's look\nor an uploaded image) or job description, with its own credential; each\nis checked as at invite, and the change shows wherever Macro shows the\nagent, as an admin's edit does. Only its own record: 404 for an account\nthat isn't an agent of its team. Answers with the agent as the list shows\nit.",
+        "operationId": "update_own_team_agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTeamAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Saved for Macro, but the agent's repository did not take it; saving again finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/me/costs": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "What the calling agent cost today, over the last 7 and the last 30 UTC\ndays, and on each of those days: all its model usage at provider cost,\nin cents, and the part counted against the AI allowance. With its own\ncredential, and only its own record: 404 for an account that isn't an\nagent of its team.",
+        "operationId": "get_own_team_agent_costs",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentOwnCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/team_agents/me/online": {
       "post": {
         "tags": ["team-agents"],
@@ -6071,6 +6219,65 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/me/owner_time_zone": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "The time zone of the calling agent's owner (who invited it, or its\nteam's owner once that account is gone), as Macro resolves a person's\nzone: their calendar settings' default, else their primary calendar's;\n`timeZone` is `null` when neither names one. With its own credential:\n404 for an account that isn't an agent of its team.",
+        "operationId": "get_team_agent_owner_time_zone",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerTimeZone"
+                }
+              }
+            }
           },
           "401": {
             "description": "",
@@ -9420,10 +9627,14 @@
       "EmailConnectionProviders": {
         "type": "object",
         "description": "What the provider selector offers the requesting user.",
-        "required": ["gmail", "outlook"],
+        "required": ["gmail", "imap", "outlook"],
         "properties": {
           "gmail": {
             "type": "boolean"
+          },
+          "imap": {
+            "type": "boolean",
+            "description": "Whether the user may connect a mailbox with IMAP and SMTP."
           },
           "outlook": {
             "type": "boolean",
@@ -9669,8 +9880,7 @@
           "kept_crashing",
           "host_lost",
           "setup_exhausted",
-          "agent_not_started",
-          "agent_unsupported"
+          "agent_not_started"
         ]
       },
       "GenerateEmailLinkRequest": {
@@ -10772,6 +10982,23 @@
         ],
         "description": "A merge's actual state, including accepted work and queue admission."
       },
+      "OwnerTimeZone": {
+        "type": "object",
+        "description": "The owner's time zone, as the agent reads it: calendar settings' answer\nwithout the owner's own prompt switch.",
+        "properties": {
+          "timeZone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ResolvedTimeZone",
+                "description": "Their zone and where it came from; absent while neither their\nsetting nor a primary calendar names one."
+              }
+            ]
+          }
+        }
+      },
       "PasswordRequest": {
         "type": "object",
         "required": ["email", "password"],
@@ -11235,8 +11462,13 @@
       },
       "PurchaseRefusalCode": {
         "type": "string",
-        "description": "Why a purchase was refused, as a stable code the buy and add-agent dialogs\nshow their own way. One vocabulary for `/team/computers` and\n`/team_agents`.",
-        "enum": ["team_on_trial", "no_room", "invite_in_progress"]
+        "description": "Why a computer's purchase or release was refused, as a stable code the\nbuy, add-agent and remove-agent paths handle their own way. One\nvocabulary for `/team/computers` and `/team_agents`.",
+        "enum": [
+          "team_on_trial",
+          "no_room",
+          "invite_in_progress",
+          "computer_busy"
+        ]
       },
       "PurchaseState": {
         "type": "string",
@@ -11373,6 +11605,22 @@
           "email": {
             "type": "string",
             "description": "The email address to resend the verification email to"
+          }
+        }
+      },
+      "ResolvedTimeZone": {
+        "type": "object",
+        "description": "The one answer to \"what is this person's time zone\", for every reader.",
+        "required": ["timeZone", "source"],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/TimeZoneSource",
+            "description": "Where it came from."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "The IANA zone.",
+            "example": "America/New_York"
           }
         }
       },
@@ -11955,7 +12203,8 @@
           },
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The team identifier."
           },
           "language": {
             "oneOf": [
@@ -11969,13 +12218,16 @@
             ]
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The team display name."
           },
           "owner_id": {
-            "type": "string"
+            "type": "string",
+            "description": "The team owner."
           },
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "The team slug."
           }
         }
       },
@@ -12072,6 +12324,11 @@
           "line": {
             "type": "string",
             "description": "What the agent is doing, in at most eight words."
+          },
+          "listeningUntil": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Until when the agent listens to its computer's sound, while a\nlistening session runs: every viewer shows it listening until then.\nAn agent that stops reporting stops showing as listening on its own."
           }
         }
       },
@@ -12079,6 +12336,26 @@
         "type": "string",
         "description": "Whether the agent is at work or waiting.",
         "enum": ["working", "idle"]
+      },
+      "TeamAgentActivityPush": {
+        "type": "object",
+        "description": "A changed line, pushed to the people viewing one of the agent's 1:1\ndirect messages: realtime message `team_agent_activity`.",
+        "required": ["team_agent_id", "channel_id", "activity"],
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/TeamAgentActivity",
+            "description": "The new line."
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The direct message."
+          },
+          "team_agent_id": {
+            "type": "string",
+            "description": "The agent (its user id, the team agent's id)."
+          }
+        }
       },
       "TeamAgentCostDay": {
         "type": "object",
@@ -12378,6 +12655,58 @@
         ],
         "description": "Where making the agent's mailbox stands."
       },
+      "TeamAgentOwnCosts": {
+        "type": "object",
+        "description": "What the agent cost lately, as it reads it of itself.",
+        "required": ["currency", "today", "last7Days", "last30Days", "days"],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/CostCurrency",
+            "description": "Always `usd`."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamAgentCostDay"
+            },
+            "description": "Each of the last 30 UTC days, oldest first; a day without usage is\nzero."
+          },
+          "last30Days": {
+            "$ref": "#/components/schemas/TeamAgentSpend",
+            "description": "The last 30 UTC days, today included."
+          },
+          "last7Days": {
+            "$ref": "#/components/schemas/TeamAgentSpend",
+            "description": "The last 7 UTC days, today included."
+          },
+          "today": {
+            "$ref": "#/components/schemas/TeamAgentSpend",
+            "description": "Today, UTC."
+          }
+        }
+      },
+      "TeamAgentSpend": {
+        "type": "object",
+        "description": "Model spend over a run of UTC days ending today.",
+        "required": ["since", "modelCostCents", "countedCostCents"],
+        "properties": {
+          "countedCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `model_cost_cents` counted against the AI allowance, as\nbilling counts it (`count_usage`)."
+          },
+          "modelCostCents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every model call the agent made, in cents at provider cost."
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "description": "The first UTC day counted; the last is today."
+          }
+        }
+      },
       "TeamAgentStatus": {
         "type": "string",
         "description": "Where an agent teammate is, from its computer.",
@@ -12390,6 +12719,22 @@
           "failed",
           "released"
         ]
+      },
+      "TeamAgentTasksChangedPush": {
+        "type": "object",
+        "description": "Pushed to the people viewing one of the agent's 1:1 direct messages:\nrealtime message `team_agent_tasks_changed`.",
+        "required": ["team_agent_id", "channel_id"],
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The direct message."
+          },
+          "team_agent_id": {
+            "type": "string",
+            "description": "The agent (its user id, the team agent's id)."
+          }
+        }
       },
       "TeamAgents": {
         "type": "object",
@@ -12591,6 +12936,11 @@
           }
         }
       },
+      "TimeZoneSource": {
+        "type": "string",
+        "description": "Where a person's time zone came from.",
+        "enum": ["setting", "primaryCalendar"]
+      },
       "ToggleAutoJoinDomainResponse": {
         "type": "object",
         "description": "Response for the toggle auto-join domain endpoint.",
@@ -12710,6 +13060,10 @@
                 "description": "The look the new picture was drawn from. Only with `avatarUrl`, which\nreplaces the stored look with this one; leaving it out or `null`\nstores none (an uploaded picture has no look)."
               }
             ]
+          },
+          "voice": {
+            "type": ["string", "null"],
+            "description": "The call voice, `aura-2-<name>-<language>`, checked as at invite; the\nagent's next call speaks with it."
           }
         },
         "additionalProperties": false

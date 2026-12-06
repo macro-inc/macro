@@ -1,10 +1,8 @@
-import { t } from '@app/lib/i18n';
 import { useHasPaidAccess } from '@core/auth';
 import {
   createFilesReadyHandler,
   getDragDropPosition,
 } from '@core/component/LexicalMarkdown/utils/fileUploadUtils';
-import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_EMAIL_SCHEDULED_SEND } from '@core/constant/featureFlags';
 import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { useEmail, useUserContext, useUserId } from '@core/context/user';
@@ -16,8 +14,6 @@ import { deviceLooksOffline } from '@core/util/connectivity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { interceptMailtoLinks } from '@core/util/interceptMailtoLinks';
 import { handleFileFolderDrop } from '@core/util/upload';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
-import ExclamationIcon from '@icon/system/regular/exclamation-mark.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { useContactRecipientSource } from '@queries/contacts/recipient-source';
@@ -33,7 +29,10 @@ import {
   transferEmailDraft,
   useDeleteDraftMutation,
 } from '@queries/email/draft';
-import { subscribeToDraftLifecycleChanges } from '@queries/email/draft-lifecycle-events';
+import {
+  publishDraftDeleted,
+  subscribeToDraftLifecycleChanges,
+} from '@queries/email/draft-lifecycle-events';
 import {
   assertEmailDraftQueueAvailable,
   deleteEmailDraftQueued,
@@ -70,6 +69,7 @@ import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { useQueuedEmailSends } from '@queries/email/queued-sends';
 import {
   cancelEmailSendAndConfirm,
+  emailSendListed,
   emailSendLocked,
   emailSendMatchesDraft,
   sendEmailQueued,
@@ -85,8 +85,8 @@ import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
 import { createMessageOperationSource } from '../email-message/queries/message-operation';
 import { toEmailThread } from '../email-thread/queries/thread-source';
+import { composeToastFeedback } from './compose-toast-feedback';
 import {
-  type ComposeNoticeOptions,
   type DraftClientHandles,
   DraftPersistRejected,
   type DraftSaveResult,
@@ -145,22 +145,6 @@ export function createEmailComposeContext(): EmailComposeContext {
   const removeAttachment = useRemoveDraftAttachmentMutation();
   const removeForwarded = useRemoveForwardedAttachmentMutation();
   const unschedule = useUnscheduleMessageMutation();
-  const notice = (options?: ComposeNoticeOptions) => {
-    const hasUndo = options?.actions?.some(({ kind }) => kind === 'undo');
-    const hasNavigation = options?.actions?.some(({ kind }) => kind === 'open');
-    return {
-      ...options,
-      dismissStyle: hasUndo || hasNavigation ? ('icon' as const) : undefined,
-      actionLayout: hasUndo ? ('inline' as const) : undefined,
-      actions: options?.actions?.map(({ kind, ...action }) => {
-        if (kind === 'save' || kind === 'open') return action;
-        return {
-          ...action,
-          icon: ArrowCounterClockwise,
-        };
-      }),
-    };
-  };
   const reportError = (error: unknown) =>
     Telemetry.error(error instanceof Error ? error : new Error(String(error)));
   const requireSavedDraftForDelivery = async (
@@ -261,36 +245,7 @@ export function createEmailComposeContext(): EmailComposeContext {
       },
     },
     notices: {
-      feedback: {
-        success: (message, options) => toast.success(message, notice(options)),
-        failure: (message, options) => {
-          if (options?.persistent) {
-            const isDraftRecovery = options.actions?.some(
-              ({ kind }) => kind === 'save'
-            );
-            return toast.custom(
-              {
-                title: message,
-                dismissLabel: t('common.maybeLater'),
-                content: () => options.subtext,
-                icon: ExclamationIcon,
-                color: 'var(--color-failure)',
-                titleColor: 'var(--color-failure)',
-                actions: notice(options).actions,
-              },
-              {
-                persistent: true,
-                dismissStyle: isDraftRecovery ? 'icon' : undefined,
-                replace: options.replace,
-                onDismiss: options.onDismiss,
-              }
-            );
-          }
-          return toast.failure(message, notice(options));
-        },
-        alert: (message, options) => toast.alert(message, notice(options)),
-        dismiss: toast.dismiss,
-      },
+      feedback: composeToastFeedback,
       async blockingNotice({ title, body }) {
         await confirmDialog(
           { title, body, confirmLabel: 'OK' },
@@ -344,7 +299,7 @@ export function createEmailComposeContext(): EmailComposeContext {
       forgetLocalDraft: (draftId) => forgetLocalDraft(draftId),
       readDraft: readEmailDraft,
       watchDrafts: watchEmailDrafts,
-      async saveDraft({ inboxId, ...input }) {
+      async saveDraft({ inboxId, waitForCommit, ...input }) {
         assertEmailDraftQueueAvailable();
         const handles = queueHandles(input);
         if (handles) {
@@ -361,6 +316,7 @@ export function createEmailComposeContext(): EmailComposeContext {
             .inboxes()
             .find((inbox) => inbox.id === senderLinkId);
           const outcome = await saveEmailDraftQueued({
+            waitForCommit,
             args: {
               ...queuedDraftSaveArgs({
                 draft: local?.content ?? input.draft,
@@ -421,6 +377,13 @@ export function createEmailComposeContext(): EmailComposeContext {
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
           }
+          try {
+            publishDraftDeleted(input.draftId, inboxId, {
+              queued: outcome.kind === 'queued',
+            });
+          } catch (error) {
+            reportError(error);
+          }
           return;
         }
         await remove.mutateAsync({
@@ -429,7 +392,7 @@ export function createEmailComposeContext(): EmailComposeContext {
           skipSoupRefetch: completingThread,
         });
         try {
-          publishDraftLifecycleChange(input.draftId, inboxId);
+          publishDraftDeleted(input.draftId, inboxId);
         } catch (error) {
           reportError(error);
         }
@@ -445,16 +408,10 @@ export function createEmailComposeContext(): EmailComposeContext {
     delivery: {
       queueActive: () => true,
       outgoing: () =>
-        sends.intents().flatMap((intent) => {
+        [...sends.intents(), ...sends.departing()].flatMap((intent) => {
+          if (!emailSendListed(intent)) return [];
           const attempt = settledSendAttempt(intent);
           const { draft, input } = intent.metadata.payload;
-          if (
-            !emailSendLocked(intent) ||
-            intent.phase === 'failed' ||
-            attempt?.status === 'FAILED' ||
-            input.message.sendTime
-          )
-            return [];
           const contacts = (list: typeof draft.to) =>
             (list ?? []).map((contact) => ({
               email: contact.email,

@@ -1,6 +1,7 @@
 /**
  * What land asks of a branch's tests, besides that `bun run check` is green:
- * a new capability, skill or migration comes with a test beside it. Pure:
+ * a new capability, skill or migration comes with a test beside it, and a
+ * changed one has a test beside it. Pure:
  * they take what the branch changed and say what is missing. A commit
  * waives the rule with a `No-Test: <why>` trailer on its tip.
  */
@@ -50,25 +51,38 @@ export const waiverOf = (tipMessage: string): string | undefined => {
 
 /**
  * What is wrong with the tests of a branch: each added source file whose
- * tests directory has no test changed in the same branch. Nothing is wrong
- * when the tip commit carries a `No-Test` trailer saying why.
+ * tests directory has no test changed in the same branch, and each changed
+ * one whose tests directory has no test at all in the commit (`files`, every
+ * path in it), so code that was never tested can't keep growing untested.
+ * Nothing is wrong when the tip commit carries a `No-Test` trailer saying why.
  */
 export const untestedProblems = (
   changes: readonly Change[],
-  tipMessage: string
+  tipMessage: string,
+  files: readonly string[]
 ): readonly string[] => {
   if (waiverOf(tipMessage) !== undefined) return [];
-  const tests = changes
+  const changedTests = changes
     .filter(({ path }) => isTest(path))
     .map(({ path }) => path);
+  const tests = files.filter(isTest);
   return changes.flatMap(({ status, path }) => {
-    if (status !== 'A') return [];
+    if (status !== 'A' && status !== 'M') return [];
     const where = testsFor(path);
     if (where === undefined) return [];
+
+    if (status === 'A') {
+      return changedTests.some((test) => test.startsWith(where))
+        ? []
+        : [
+            `${path} is new and nothing under ${where} is tested: add a test beside it (test/<name>.test.ts), or say why in a No-Test: trailer on the last commit.`,
+          ];
+    }
+
     return tests.some((test) => test.startsWith(where))
       ? []
       : [
-          `${path} is new and nothing under ${where} is tested: add a test beside it (test/<name>.test.ts), or say why in a No-Test: trailer on the last commit.`,
+          `${path} changed and nothing under ${where} has a test: add one beside it (test/<name>.test.ts), or say why in a No-Test: trailer on the last commit.`,
         ];
   });
 };

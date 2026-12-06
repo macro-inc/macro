@@ -45,6 +45,16 @@ export async function copyNotificationLink(
   return url ? copyText(url) : false;
 }
 
+/** Whether a notification points somewhere `copyNotificationLink` can copy. */
+export function hasNotificationLink(notification: UnifiedNotification) {
+  const { tag } = notification.notification_metadata;
+  return (
+    tag === 'calendar_event_reminder' ||
+    tag === 'calendar_event_join_request' ||
+    notificationUrl(notification) !== undefined
+  );
+}
+
 function notificationUrl(
   notification: UnifiedNotification
 ): string | undefined {
@@ -57,6 +67,12 @@ function notificationUrl(
     if (notification.entity_type !== 'email_thread') return undefined;
     return buildSimpleEntityUrl({ type: 'email', id: notification.entity_id });
   }
+  // A runtime or team has no page of its own to link to.
+  if (
+    notification.entity_type === 'harness' ||
+    notification.entity_type === 'team'
+  )
+    return undefined;
   const { params } = getChannelNotificationParams(notification);
   return buildSimpleEntityUrl(
     metadata.tag === 'initiative_discussion'

@@ -24,6 +24,8 @@ export interface CalendarComposerOptions {
   isEdit?: boolean;
   /** A new event waiting for its first writable calendar to finish importing. */
   calendarFirstSync?: boolean;
+  /** No calendar to offer: the host explains why instead of an empty choice. */
+  calendarChoiceHidden?: boolean;
   timeFormat?: CalendarTimeFormat;
   initialMetadata?: ComposerInitialMetadata;
   disabledFields?: EventEditorDisabledFields;

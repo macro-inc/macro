@@ -162,9 +162,23 @@ vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalBlockOrchestrator: () => ({}),
   useGlobalNotificationSource: () => ({}),
 }));
-vi.mock('@components/app/mobile/float-regions/float-region-state', () => ({
-  FloatRegions: { hostHeight: () => 0, registerScope: () => () => {} },
-}));
+vi.mock(
+  '@components/app/mobile/float-regions/float-region-state',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@components/app/mobile/float-regions/float-region-state')
+      >();
+    return {
+      ...actual,
+      FloatRegions: {
+        ...actual.FloatRegions,
+        hostHeight: () => 0,
+        registerScope: () => () => {},
+      },
+    };
+  }
+);
 vi.mock('@components/app/PreviewPanel', () => ({ PreviewPanel: () => null }));
 vi.mock('@components/app/previewTarget', () => ({
   previewBlockTarget: () => ({}),
@@ -1133,6 +1147,32 @@ it.each(['agents', 'agents-archive', 'routines'])(
         .scrollTop
     ).toBe(240);
     expect(state.mounts).toEqual([]);
+  }
+);
+
+it.each([false, true])(
+  'opens the composer from the Agents page, which shares its location (touch=%s)',
+  (touch) => {
+    state.touch = touch;
+    const [entry, setEntry] = createSignal<FakeEntry>({
+      content: {
+        type: 'component',
+        id: 'agents',
+        params: { agentPage: 'agents' },
+      },
+    });
+    state.entry.current = entry;
+    // As the split router does, a navigation to the location already shown
+    // that hands over no params changes nothing.
+    state.replace.current = (next) => {
+      if (next.id === entry().content.id && next.params === undefined) return;
+      setEntry({ content: next });
+    };
+    render(() => <AgentsView />);
+    expect(screen.getByText('Agent creation: none')).toBeTruthy();
+    fireEvent.click(row('Conversations'));
+    expect(screen.queryByText('Agent creation: none')).toBeNull();
+    expect(entry().content.params?.agentPage).toBeUndefined();
   }
 );
 

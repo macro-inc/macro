@@ -32,6 +32,7 @@ const ACCESSORS: Partial<Record<(typeof services)[number], string>> = {
   properties: 'properties',
   search: 'search',
   storage: 'storage',
+  'static-files': 'staticFiles',
 };
 
 // 'scheduled-action' -> 'scheduledAction'
