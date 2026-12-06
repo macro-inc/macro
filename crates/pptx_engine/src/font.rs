@@ -181,6 +181,25 @@ pub const SUBSTITUTES: &[(&str, &[&str])] = &[
     ("gisha", &["Noto Sans Hebrew"]),
     ("levenim mt", &["Noto Sans Hebrew"]),
     ("aharoni", &["Noto Sans Hebrew"]),
+    // Windows' Indic fonts: their letters come from the Noto faces (bundled
+    // in native builds, fetched on demand in browsers).
+    ("nirmala ui", &["Noto Sans Devanagari"]),
+    ("mangal", &["Noto Sans Devanagari"]),
+    ("kokila", &["Noto Sans Devanagari"]),
+    ("aparajita", &["Noto Sans Devanagari"]),
+    ("utsaah", &["Noto Sans Devanagari"]),
+    ("sanskrit text", &["Noto Sans Devanagari"]),
+    ("vrinda", &["Noto Sans Bengali"]),
+    ("shonar bangla", &["Noto Sans Bengali"]),
+    ("raavi", &["Noto Sans Gurmukhi"]),
+    ("shruti", &["Noto Sans Gujarati"]),
+    ("kalinga", &["Noto Sans Oriya"]),
+    ("latha", &["Noto Sans Tamil"]),
+    ("vijaya", &["Noto Sans Tamil"]),
+    ("gautami", &["Noto Sans Telugu"]),
+    ("vani", &["Noto Sans Telugu"]),
+    ("tunga", &["Noto Sans Kannada"]),
+    ("kartika", &["Noto Sans Malayalam"]),
 ];
 
 /// Replacement for unknown sans-serif families.
@@ -345,7 +364,7 @@ type ScriptFaces = (
     &'static [&'static str],
 );
 
-/// Faces for Arabic and Hebrew letters, tried before the others.
+/// Faces for Arabic, Hebrew and Indic letters, tried before the others.
 const SCRIPT_FALLBACKS: &[ScriptFaces] = &[
     (
         is_arabic,
@@ -357,7 +376,48 @@ const SCRIPT_FALLBACKS: &[ScriptFaces] = &[
         &["Noto Serif Hebrew", "Noto Sans Hebrew"],
         &["Noto Sans Hebrew", "Noto Serif Hebrew"],
     ),
+    indic(
+        |c| matches!(c as u32, 0x0900..=0x097F | 0xA8E0..=0xA8FF | 0x1CD0..=0x1CFF),
+        &["Noto Sans Devanagari"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0980..=0x09FF),
+        &["Noto Sans Bengali"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0A00..=0x0A7F),
+        &["Noto Sans Gurmukhi"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0A80..=0x0AFF),
+        &["Noto Sans Gujarati"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0B00..=0x0B7F),
+        &["Noto Sans Oriya"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0B80..=0x0BFF),
+        &["Noto Sans Tamil"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0C00..=0x0C7F),
+        &["Noto Sans Telugu"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0C80..=0x0CFF),
+        &["Noto Sans Kannada"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0D00..=0x0D7F),
+        &["Noto Sans Malayalam"],
+    ),
 ];
+
+/// An Indic script, whose one bundled face draws serif and sans text alike.
+const fn indic(is: fn(char) -> bool, faces: &'static [&'static str]) -> ScriptFaces {
+    (is, faces, faces)
+}
 
 fn is_arabic(c: char) -> bool {
     matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
@@ -885,7 +945,8 @@ impl FontDb {
     }
 
     /// A face (other than `prefer`) that has a glyph for `ch`: for Arabic
-    /// and Hebrew a face of the script in `prefer`'s style (serif or sans).
+    /// and Hebrew a face of the script in `prefer`'s style (serif or sans),
+    /// for Indic scripts the script's Noto face.
     pub fn fallback_for(
         &self,
         ch: char,
@@ -1244,6 +1305,24 @@ pub mod embedded {
         include_bytes!("../fonts/Gelasio-Bold.ttf"),
         include_bytes!("../fonts/Gelasio-Italic.ttf"),
         include_bytes!("../fonts/Gelasio-BoldItalic.ttf"),
+        include_bytes!("../fonts/NotoSansDevanagari-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansDevanagari-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansBengali-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansBengali-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansGurmukhi-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansGurmukhi-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansGujarati-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansGujarati-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansOriya-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansOriya-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansTamil-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansTamil-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansTelugu-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansTelugu-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansKannada-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansKannada-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansMalayalam-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansMalayalam-Bold.ttf"),
     ];
 
     /// Registers the bundled fonts (native builds add [`NATIVE_FONTS`]) and

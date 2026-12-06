@@ -2,9 +2,9 @@
 
 Metric-compatible, freely licensed stand-ins for the fonts most presentations use.
 Each file is a subset (Latin, Greek, Cyrillic, punctuation, currency, arrows, math,
-box drawing, geometric shapes, dingbats; the Noto faces only Arabic or Hebrew) with
+box drawing, geometric shapes, dingbats; the Noto faces only their own script and basic Latin) with
 hinting removed; kerning and the basic layout features are kept (for Arabic, the
-joining forms and required ligatures shaping uses). Regenerate with `scripts/subset_fonts.sh`.
+joining forms and required ligatures shaping uses; for Indic scripts, every layout feature). Regenerate with `scripts/subset_fonts.sh`.
 
 | File | Stands in for | License |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ joining forms and required ligatures shaping uses). Regenerate with `scripts/sub
 | `NotoSansArabic-*.ttf` | Arabic in sans-serif fonts (Arial, Tahoma, Segoe UI) | SIL OFL 1.1, `LICENSE-Noto.txt` |
 | `NotoSerifHebrew-*.ttf` | Hebrew in serif fonts (Times New Roman, David, Frank Ruehl) | SIL OFL 1.1, `LICENSE-Noto.txt` |
 | `NotoSansHebrew-*.ttf` | Hebrew in sans-serif fonts (Arial, Tahoma, Segoe UI) | SIL OFL 1.1, `LICENSE-Noto.txt` |
+| `NotoSans{Devanagari,Bengali,Gurmukhi,Gujarati,Oriya,Tamil,Telugu,Kannada,Malayalam}-*.ttf` | Indic text in any font, and Windows' Indic fonts (Mangal, Nirmala UI, Vrinda, Latha…); native builds only, since browsers load them on demand | SIL OFL 1.1, `LICENSE-Noto.txt` |
 
 Arial Narrow has no bundled file: Liberation Sans Narrow is GPLv2-only and its
 license requires renaming a modified (subset) copy. The engine registers a

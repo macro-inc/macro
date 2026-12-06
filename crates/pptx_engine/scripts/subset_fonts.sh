@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Regenerates crates/pptx_engine/fonts from system font packages
 # (fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation, fonts-dejavu-core),
-# Gelasio (downloaded from its GitHub repository), and the Noto Arabic and
-# Hebrew fonts (downloaded from notofonts.github.io).
+# Gelasio (downloaded from its GitHub repository), and the Noto Arabic,
+# Hebrew and Indic fonts (downloaded from notofonts.github.io).
 # Requires fonttools (`pip install fonttools`) and curl.
 set -euo pipefail
 OUT="$(cd "$(dirname "$0")/../fonts" && pwd)"
@@ -53,3 +53,25 @@ for f in NotoSansHebrew NotoSerifHebrew; do
       --no-hinting --desubroutinize --name-IDs='*' --output-file="$OUT/$f-$w.ttf"
   done
 done
+
+# Indic scripts, bundled only in native builds (browsers fetch them on
+# demand): each script's letters with basic Latin, dandas, joiners and the
+# rupee sign, and every layout feature (Indic shaping uses most of them).
+COMMON='U+0020-007E,U+00A0,U+0964-0965,U+200B-200D,U+20B9,U+25CC'
+while read -r f range; do
+  for w in Regular Bold; do
+    curl -sSfL -o "$TMP/$f-$w.ttf" "$NOTO/$f/hinted/ttf/$f-$w.ttf"
+    pyftsubset "$TMP/$f-$w.ttf" --unicodes="$COMMON,$range" --layout-features='*' \
+      --no-hinting --desubroutinize --name-IDs='*' --output-file="$OUT/$f-$w.ttf"
+  done
+done <<'EOF'
+NotoSansDevanagari U+0900-097F,U+A8E0-A8FF,U+1CD0-1CFF
+NotoSansBengali U+0980-09FF
+NotoSansGurmukhi U+0A00-0A7F
+NotoSansGujarati U+0A80-0AFF
+NotoSansOriya U+0B00-0B7F
+NotoSansTamil U+0B80-0BFF
+NotoSansTelugu U+0C00-0C7F
+NotoSansKannada U+0C80-0CFF
+NotoSansMalayalam U+0D00-0D7F
+EOF
