@@ -1696,7 +1696,7 @@ pub async fn run() -> anyhow::Result<()> {
     // its round on every replica, drained at shutdown.
     let browser_proxies = Arc::new(browser_proxies::service(
         &pool,
-        aws_sdk_kms::Client::new(&aws_config),
+        macro_kms::AwsKms::new(&aws_config),
         &config,
     )?);
     let captcha = captcha_gateway::CaptchaGateway::new(
