@@ -7,7 +7,7 @@ use crate::{
         message::{OutgoingMessage, record_span_error},
         tracking::EntityConnectionExt,
     },
-    service::entity_grants::EntityGrants,
+    service::{connection::AddConnectionError, entity_grants::EntityGrants},
 };
 use anyhow::Result;
 use axum::{
@@ -95,7 +95,7 @@ async fn handle_websocket_connection(
     let sender_connection_id = connection_id.clone();
     let sender_task = tokio::spawn(forwarder(sink, receiver, sender_connection_id));
 
-    if let Err(err) = ctx
+    match ctx
         .connection_manager
         .add_connection(
             EntityType::User
@@ -107,12 +107,15 @@ async fn handle_websocket_connection(
         )
         .await
     {
-        if ctx.connection_manager.is_accepting() {
-            tracing::error!(error=?err, "unable to add initial connection entry");
-        } else {
-            tracing::debug!(error=?err, "refused a socket after this gateway's lease expired");
+        Ok(()) => {}
+        Err(AddConnectionError::LeaseExpired) => {
+            tracing::debug!("refused a socket after this gateway's lease expired");
+            return;
         }
-        return;
+        Err(AddConnectionError::Persistence(err)) => {
+            tracing::error!(error=?err, "unable to add initial connection entry");
+            return;
+        }
     }
 
     let connection_context = ConnectionContext {

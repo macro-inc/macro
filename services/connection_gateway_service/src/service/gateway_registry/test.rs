@@ -1,7 +1,10 @@
 use super::*;
 use crate::{
     model::{connection::Connection, tracking::EntityConnectionExt},
-    service::connection::fake::{CleanupRepo, UnusedRepo},
+    service::connection::{
+        AddConnectionError,
+        fake::{CleanupRepo, UnusedRepo},
+    },
 };
 use model_entity::EntityType;
 use std::sync::atomic::Ordering;
@@ -278,7 +281,7 @@ async fn refuses_a_socket(manager: &ConnectionManager, repo: &CleanupRepo) -> bo
         .await
         .is_ok_and(|ended| ended.is_err_and(|error| error.is_cancelled()));
     abort.abort();
-    added.is_err()
+    matches!(added, Err(AddConnectionError::LeaseExpired))
         && !manager.has_connection("new-connection")
         && manager.connection_count.load(Ordering::SeqCst) == held
         && !inserted(repo).contains(&"new-connection".to_owned())

@@ -37,7 +37,13 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
                         )
                         .await
                         .err()
-                        .map(|_| id)
+                        .map(|error| {
+                            assert!(
+                                matches!(error, AddConnectionError::LeaseExpired),
+                                "{error:?}"
+                            );
+                            id
+                        })
                 });
                 (handler, forwarder)
             })
@@ -67,6 +73,50 @@ async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
         assert!(manager.connections.is_empty());
         assert_eq!(manager.connection_count.load(Ordering::SeqCst), 0);
     }
+}
+
+/// A row that fails to write is a failure to report, not a refusal, even
+/// when the lease expires while the write is in flight.
+#[tokio::test(start_paused = true)]
+async fn a_failed_write_is_not_taken_for_a_refusal_when_the_lease_expires_meanwhile() {
+    let expiring: Arc<OnceLock<ConnectionManager>> = Arc::default();
+    let during = Arc::clone(&expiring);
+    let repo = CleanupRepo {
+        failing_insert: Some(Box::new(move || {
+            during
+                .get()
+                .expect("the manager is set before any insert")
+                .lease()
+                .expire_for_deleted_entry();
+        })),
+        ..CleanupRepo::default()
+    };
+    let manager = ConnectionManager::new(repo);
+    expiring.set(manager.clone()).ok();
+    manager.lease().renew(Renewal::now());
+    let (sender, _receiver) = mpsc::channel(1);
+    let forwarder = tokio::spawn(std::future::pending::<()>());
+
+    let added = manager
+        .add_connection(
+            EntityType::User
+                .with_entity_str("user-id")
+                .with_connection_str("new-connection")
+                .with_user_str("user-id"),
+            sender,
+            forwarder.abort_handle(),
+        )
+        .await;
+
+    assert!(
+        matches!(added, Err(AddConnectionError::Persistence(_))),
+        "{added:?}"
+    );
+    assert!(
+        !manager.is_accepting(),
+        "the lease expired during the write"
+    );
+    forwarder.abort();
 }
 
 #[tokio::test(start_paused = true)]
@@ -105,7 +155,10 @@ async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit
     );
     assert!(held.await.unwrap_err().is_cancelled());
     lapsed.await;
-    assert_eq!(manager.lease().expiry(), Expiry::HeartbeatLapsed);
+    assert_eq!(
+        manager.lease().expired().map(|expired| expired.expiry),
+        Some(Expiry::HeartbeatLapsed)
+    );
 
     registry.fail_heartbeats(Fault::None);
     assert!(
@@ -141,7 +194,10 @@ async fn a_gateway_whose_entry_is_deleted_exits_at_its_next_heartbeat_without_wr
     assert!(!manager.is_accepting());
     assert!(!registry.holds("self"), "the entry is not written back");
     assert_eq!(registry.heartbeats.lock().unwrap().len(), written);
-    assert_eq!(manager.lease().expiry(), Expiry::EntryDeleted);
+    assert_eq!(
+        manager.lease().expired().map(|expired| expired.expiry),
+        Some(Expiry::EntryDeleted)
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -273,7 +329,11 @@ async fn a_lease_found_expired_never_holds_again() {
     // makes the lapse read short again.
     lease.renew(Renewal::now());
     assert!(!lease.holds());
-    assert!(lease.expired() >= Some(GATEWAY_EVICT_SELF_AFTER));
+    assert!(
+        lease
+            .expired()
+            .is_some_and(|expired| expired.lapse >= GATEWAY_EVICT_SELF_AFTER)
+    );
 }
 
 #[tokio::test(start_paused = true)]

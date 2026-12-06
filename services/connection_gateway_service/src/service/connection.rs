@@ -107,6 +107,17 @@ pub trait ConnectionRepo: Send + Sync {
     ) -> anyhow::Result<()>;
 }
 
+/// Why [ConnectionManager::add_connection] did not take a socket.
+#[derive(Debug, thiserror::Error)]
+pub enum AddConnectionError {
+    /// This instance's lease has expired: it takes no socket while it exits.
+    #[error("gateway lease expired; not taking new connections")]
+    LeaseExpired,
+    /// The socket's row was not written.
+    #[error("failed to write the connection row")]
+    Persistence(#[source] anyhow::Error),
+}
+
 /// What became of a message offered to a connection's outbound queue.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SendOutcome {
@@ -363,7 +374,7 @@ impl ConnectionManager {
         connection: UserEntityConnection<'_>,
         sender: Sender<OutgoingMessage>,
         abort_handle: AbortHandle,
-    ) -> Result<()> {
+    ) -> Result<(), AddConnectionError> {
         if self
             .connections
             .contains_key(connection.extra.connection_id.as_ref())
@@ -388,10 +399,13 @@ impl ConnectionManager {
         // sweep run, and the insert land after it unseen.
         if !self.lease.holds() {
             self.close_socket(connection.extra.connection_id.as_ref());
-            anyhow::bail!("gateway lease expired; not taking new connections");
+            return Err(AddConnectionError::LeaseExpired);
         }
 
-        self.persistence.insert_connection_entry(connection).await?;
+        self.persistence
+            .insert_connection_entry(connection)
+            .await
+            .map_err(AddConnectionError::Persistence)?;
 
         Ok(())
     }

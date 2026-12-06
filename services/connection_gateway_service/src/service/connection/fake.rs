@@ -82,7 +82,8 @@ impl ConnectionRepo for UnusedRepo {
 
 /// Deletes rows for tests of cleanup: records every delete, can fail the
 /// ones for chosen connection ids, and can hold or hang every delete. Also
-/// records each new socket's row, so a test can see which sockets wrote one.
+/// records each new socket's row, so a test can see which sockets wrote one,
+/// or fails every insert.
 #[derive(Default)]
 pub(crate) struct CleanupRepo {
     /// Connection ids whose row a new socket wrote.
@@ -101,6 +102,8 @@ pub(crate) struct CleanupRepo {
     pub gate: Option<tokio::sync::watch::Receiver<bool>>,
     /// How many deletes have started.
     pub entered: tokio::sync::watch::Sender<usize>,
+    /// Runs inside every insert, which then fails without writing a row.
+    pub failing_insert: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl CleanupRepo {
@@ -125,6 +128,10 @@ impl ConnectionRepo for CleanupRepo {
         &self,
         connection: UserEntityConnection<'_>,
     ) -> anyhow::Result<StoredConnectionEntity> {
+        if let Some(during) = &self.failing_insert {
+            during();
+            anyhow::bail!("insert failed");
+        }
         self.connections_inserted
             .lock()
             .unwrap()
