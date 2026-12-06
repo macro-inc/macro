@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "memory_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_loop = { workspace = true }
+agent_prompts = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }

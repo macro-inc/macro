@@ -486,7 +486,7 @@ F-016	the service counts mail held before connecting as imported without storing
 F-017	the service fetches a new message and does not store it
 F-018	new mail does not reach the open list until a reload
 F-019	the service does not apply a change made in the provider's client
-F-020	the email service's thread reads (messages_by_thread_id_paginated in crates/email, get_paginated_parsed_messages_by_thread_id in email_db_client) leave out a message missing at the provider only when it is a draft, as main had them, so an Outlook message deleted at the provider stays in its thread after the service marks it provider_missing
+F-020	the email service's thread reads (messages_by_thread_id_paginated in crates/email/email, get_paginated_parsed_messages_by_thread_id in email_db_client) leave out a message missing at the provider only when it is a draft, as main had them, so an Outlook message deleted at the provider stays in its thread after the service marks it provider_missing
 F-021	the Drafts tab lists no drafts
 F-022	the service does not store mail sent from the provider's client
 F-023	Force sync starts nothing
@@ -846,7 +846,7 @@ STL-020	The empty Spam list's title "No spam" is replaced by "Nothing here" in E
 STL-021	the empty list's title "Trash is empty" is changed in src/features/email-view/components/EmailEmptyState.tsx
 STL-022	not shown as the row says (No email yet): its rendering is switched off or changed in src/features/email-view/components/EmailEmptyState.tsx
 STL-023	The mail list's `showsTutorial` condition is made false on the Signal tab in EmailList.tsx, so the "Learn how to use Macro Mail" row is not rendered above the list.
-STL-024	not shown as the row says ("Load More" row; "Loading..." with aria-busy while a page loads): its rendering is switched off or changed in src/features/email-view/components/EmailList.tsx
+STL-024	not shown as the row says ("Load More" row; its button busy and disabled while a page loads): its rendering is switched off or changed in src/features/email-view/components/EmailList.tsx
 STL-025	The inbox selector in the Email sidebar (InboxAccountGroup in EmailInboxSelector.tsx) labels one chosen inbox "1 inbox" instead of its address.
 STL-026	The reading pane button's aria-label when the pane is on is "Reading pane" instead of "Hide reading pane" in EmailControls.tsx.
 STL-027	The filter button's active-count badge is not rendered in EmailControls.tsx.
@@ -996,7 +996,7 @@ STL-712	The email list header in EmailHeader.tsx no longer shows the open saved 
 STL-713	not shown as the row says ("Save changes" disabled while saving or when the view has skipped settings): its rendering is switched off or changed in src/features/email-view/views/email-saved-views.tsx
 STL-900	The open list's live updates are cut off: graphql-soup-websocket.ts no longer subscribes to SoupUpdates and use-notification-updates.ts no longer refetches the thread of a new_email notification.
 STL-901	The Archived tab's slice in email-query.ts asks for threads that are not done, so a thread archived in the provider's client is not listed there.
-STL-902	The Gmail inbox sync's delete_message (crates/email/src/domain/mailbox/inbox_sync/delete_message.rs) returns Ok before deleting anything, so a message deleted at Gmail stays in its thread in the service.
+STL-902	The Gmail inbox sync's delete_message (crates/email/email/core/src/mailbox/inbox_sync/delete_message.rs) returns Ok before deleting anything, so a message deleted at Gmail stays in its thread in the service.
 STL-903	A draft's row in the mail list shows no snippet (the draft's text is emptied) in list-entity/email.tsx.
 STL-904	The Sent tab asks the service for the drafts view instead of the sent view (`emailViewForTab` in email-query.ts), so sent mail, such as mail sent from the provider's client, is not listed in Sent.
 STL-905	The thread's messages are sorted newest first instead of oldest first, in selectThreadMessages in thread-messages.ts.
@@ -1057,9 +1057,9 @@ STL-990	The Mail first-page reconciliation in mail/reconciliation.rs (soup_filte
 STL-991	The mutation queue runner in mutation-queue-runner.ts never releases the lease a reloaded page left on the queue head, so Mark done after a reload that cut off a mark read waits behind it and the provider keeps the thread in the inbox.
 STL-996	The shared-thread response omits the reader’s synced reply draft. On reload the editor is missing even though the service holds the reply in the reader’s Drafts.
 STL-997	The title in email-thread-title.tsx has no line limit and no button for the rest, so a long subject shows all its lines and Show full subject is missing.
-STX-001	the text of "Loading accounts…" in the Read receipts list is changed in src/features/settings/email-settings.tsx
+STX-001	the text of "Loading accounts" in the Read receipts list is changed in src/features/settings/email-settings.tsx
 STX-002	The Read receipts section's load error says "Accounts unavailable" instead of "Couldn't load accounts" in email-settings.tsx.
-STX-003	not shown as the row says ("Loading signatures…" / "Loading signature…"): its rendering is switched off or changed in src/features/settings/email-settings.tsx
+STX-003	not shown as the row says ("Loading signatures"): its rendering is switched off or changed in src/features/settings/email-settings.tsx
 STX-004	not shown as the row says ("Couldn't load signatures" + Try again): its rendering is switched off or changed in src/features/settings/email-settings.tsx
 STX-005	not shown as the row says ("Connect an email account above to add a signature."): its rendering is switched off or changed in src/features/settings/email-settings.tsx
 STX-006	not shown as the row says ("Connect an email account above to use read receipts."): its rendering is switched off or changed in src/features/settings/email-settings.tsx

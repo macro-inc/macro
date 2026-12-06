@@ -1,0 +1,26 @@
+[package]
+edition = "2024"
+name = "agent_git_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_credentials = { workspace = true }
+agent_git_core = { workspace = true, default-features = false  }
+axum = { workspace = true }
+axum-extra = { workspace = true, features = ["typed-header"] }
+chrono = { workspace = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time"] }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+axum = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tracing = { workspace = true }
