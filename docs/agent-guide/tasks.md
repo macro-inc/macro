@@ -1472,15 +1472,17 @@ made under that id. An edited recovered draft, or one saved before ids were
 UUIDv7, goes out under a new id, so its edits are kept; if the first send did
 land, that makes a second task, and the failure toast says to check Tasks before
 sending it again. A create the server refuses with `CONFLICT` made no task of
-this person's under its id (an earlier send under it failed, or someone else
-holds it), and the id is spent: the composer moves the saved copy to a new id,
+this person's under its id (someone else holds it, or it names a deleted task
+or another kind of document), and the id is spent: the composer moves the saved copy to a new id,
 the toast says the task was not created, and the universal input sends its next
 attempt under a new id. The universal input sends an unchanged retry of the same
 submission under the same id; an edited one goes out under a new id. It keeps no
 draft when it closes, so reopening it starts a new submission and a new id. A send that reaches the server while an earlier send of
 the same create is still running is answered `CREATE_IN_PROGRESS`; the queue
 sends it again under the same id for about 15 s, keeping the task on screen, and
-only then reports the failure. Offline, a create waits in the mutation queue and
+only then reports the failure. A create that failed part way on the server
+leaves its task unfinished there; sending it again unchanged finishes that task
+under the same id. Offline, a create waits in the mutation queue and
 finishes when the queue sends it. A submission still in flight cannot be recovered
 or submitted again. Recovered drafts create one task at a time.
 
