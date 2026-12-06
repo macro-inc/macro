@@ -87,6 +87,8 @@ pub struct Presentation {
     pub(crate) dirty_rels: BTreeSet<String>,
     /// The shared maps of a collaborative presentation.
     pub(crate) collab: Option<Arc<crate::collab::Mirror>>,
+    /// The embedded fonts and the font database built with them.
+    pub(crate) document_fonts: super::embedded_fonts::DocumentFonts,
 }
 
 /// Default slide size (16:9, 13.333 × 7.5 in).
@@ -115,6 +117,7 @@ impl Presentation {
             dirty_xml: BTreeSet::new(),
             dirty_rels: BTreeSet::new(),
             collab: None,
+            document_fonts: Default::default(),
         };
         p.reload_structure()?;
         Ok(p)
@@ -125,6 +128,8 @@ impl Presentation {
         let main = self.part(&self.main_part.clone())?;
         let doc = &main.doc;
         let root = doc.root();
+        // The embedded font list lives in the presentation part too.
+        self.note_embedded_font_list(doc, &main.rels);
         if let Some(sz) = doc.child(root, Ns::P, "sldSz") {
             let cx = doc.attr_i64(sz, "cx").unwrap_or(DEFAULT_SLIDE_SIZE.0);
             let cy = doc.attr_i64(sz, "cy").unwrap_or(DEFAULT_SLIDE_SIZE.1);
@@ -400,6 +405,7 @@ impl Presentation {
 
     /// Forgets every cached view of a removed part.
     pub(crate) fn forget(&mut self, part: &str) {
+        self.forget_embedded_font_part(part);
         self.xml.remove(part);
         self.rels.remove(part);
         self.themes.remove(part);

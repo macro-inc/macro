@@ -101,6 +101,8 @@ impl Presentation {
         layer: Layer,
         fonts: &FontDb,
     ) -> Result<Vec<Node>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let ctx = self.page_context(index)?;
         let mut loader = RenderLoader { pres: self, fonts };
         let mut b = Builder {

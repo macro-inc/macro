@@ -194,7 +194,18 @@ DejaVu Sans), which are what layout is calibrated against. Native builds
 compile them in with the `embedded-fonts` feature; the wasm build always does,
 since the worker has no font directory. Other families map to the closest of
 those (`font::SUBSTITUTES`), and hosts can register more font files.
-`FontDb::missing_families` reports what a deck asked for but did not get.
+`Presentation::missing_fonts` reports what a deck asked for but did not get.
+
+Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
+`font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
+Express compressed files are reported, not decoded), plain TrueType/OpenType,
+and ECMA-376 GUID-obfuscated files, and reads each font's OS/2 `fsType`. Fonts
+whose license forbids embedding are not used. Every entry point that takes a
+`&FontDb` lays out with `FontDb::with_document_faces`, the host's faces plus
+the deck's, built once per host font set and never registered with it, so one
+deck's fonts never change another's. `Presentation::embedded_fonts` (wasm
+`embeddedFonts`) lists them with whether each is drawn. The unwrapping also
+takes Word's `.odttf` parts (keyed by `w:fontKey`), for `docx_engine`.
 
 ## Using it
 
@@ -228,7 +239,7 @@ sources changed).
 - The web editor has Playwright tests against a fixture page:
   `apps/web/src/features/block-pptx/browser-test`.
 
-Current state (53 decks, 511 slides; LibreOffice 24.2 references with the
+Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).
