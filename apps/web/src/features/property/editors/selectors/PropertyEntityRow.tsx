@@ -3,8 +3,10 @@ import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
+import PlusIcon from '@icon/system/regular/plus.svg';
 import { InlineCheckbox } from '@ui';
 import { createEffect, Show } from 'solid-js';
+import { AgentGlyph } from '../../agent-assignee/AgentGlyph';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -51,6 +53,11 @@ export function PropertyEntityRow(props: {
   divider: boolean;
   /** A section's heading above the row. */
   heading?: string;
+  /**
+   * The row is in an Agents section: it says `hint` beside the agent's name
+   * in place of the word "Agent".
+   */
+  agentRow?: { hint?: string };
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
@@ -117,22 +124,36 @@ export function PropertyEntityRow(props: {
             <Show
               when={props.entity.kind === 'entity'}
               fallback={
-                <UserIcon
-                  id={props.entity.id}
-                  name={
-                    props.entity.kind === 'user'
-                      ? props.entity.data.name
-                      : undefined
+                <Show
+                  when={props.agentRow}
+                  fallback={
+                    <UserIcon
+                      id={props.entity.id}
+                      name={
+                        props.entity.kind === 'user'
+                          ? props.entity.data.name
+                          : undefined
+                      }
+                      size="sm"
+                      isDeleted={false}
+                      suppressClick={true}
+                      photoUrl={
+                        props.entity.kind === 'user'
+                          ? props.entity.data.photoUrl
+                          : undefined
+                      }
+                    />
                   }
-                  size="sm"
-                  isDeleted={false}
-                  suppressClick={true}
-                  photoUrl={
-                    props.entity.kind === 'user'
-                      ? props.entity.data.photoUrl
-                      : undefined
-                  }
-                />
+                >
+                  <AgentGlyph
+                    id={props.entity.id}
+                    photoUrl={
+                      props.entity.kind === 'user'
+                        ? props.entity.data.photoUrl
+                        : undefined
+                    }
+                  />
+                </Show>
               }
             >
               <Entity.Icon entity={props.entity.data as EntityData} />
@@ -162,8 +183,23 @@ export function PropertyEntityRow(props: {
               <Entity.Title entity={props.entity.data as EntityData} />
             </Show>
           </span>
-          <Show when={isBotPrincipalId(props.entity.id)}>
-            <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+          <Show
+            when={props.agentRow}
+            fallback={
+              <Show when={isBotPrincipalId(props.entity.id)}>
+                <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+              </Show>
+            }
+          >
+            {(agentRow) => (
+              <Show when={agentRow().hint}>
+                {(hint) => (
+                  <span class="ml-auto min-w-0 max-w-[60%] shrink truncate text-xs text-ink-muted">
+                    {hint()}
+                  </span>
+                )}
+              </Show>
+            )}
           </Show>
         </div>
         <Show when={!props.multiselect && props.selected}>
@@ -216,6 +252,35 @@ export function PropertyAddressRow(props: {
         </div>
         <span class="truncate min-w-0">{props.row.label}</span>
       </div>
+    </div>
+  );
+}
+
+/** The Agents section's row that sets up a new agent. */
+export function CreateAgentRow(props: {
+  label: string;
+  highlighted: boolean;
+  keyboardMode: boolean;
+  onChoose: () => void;
+  onMouseEnter: () => void;
+}) {
+  let row!: HTMLDivElement;
+  createEffect(() => {
+    if (props.highlighted && props.keyboardMode)
+      row.scrollIntoView({ block: 'nearest' });
+  });
+  return (
+    <div
+      ref={row}
+      data-create-agent
+      role="button"
+      class="group rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
+      classList={{ 'bg-hover': props.highlighted }}
+      onClick={() => props.onChoose()}
+      onMouseEnter={() => props.onMouseEnter()}
+    >
+      <PlusIcon class="size-4 shrink-0 text-ink-muted" />
+      <span class="truncate min-w-0">{props.label}</span>
     </div>
   );
 }

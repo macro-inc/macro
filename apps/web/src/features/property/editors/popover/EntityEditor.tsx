@@ -1,6 +1,8 @@
+import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useProjectPropertyCreation } from '@app/features/projects/project-property-creation';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -24,8 +26,18 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import {
+  agentAssigneeHost,
+  agentRowHint,
+  isAgentAssigneeId,
+  withOneAgentPicked,
+} from '../../agent-assignee/agent-assignee';
+import { useProjectAgentGuard } from '../../agent-assignee/project-agent-guard';
 import { useProperty } from '../../core/context';
-import { useAgentAssignees } from '../../queries/agent-assignees';
+import {
+  useAgentAssignees,
+  useOwnAgentAssignees,
+} from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
 import { PickerRowsSkeleton } from '../picker-skeleton';
@@ -40,7 +52,11 @@ import {
   useOutsideAssignees,
 } from '../selectors/outside-assignees';
 import { PropertyEntitySelector } from '../selectors/PropertyEntitySelector';
-import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
+import type {
+  AgentSectionConfig,
+  CreatedEntity,
+  EntityPickerOptions,
+} from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
 
 const TaskShareInvite = lazyNamed(
@@ -137,6 +153,17 @@ export function EntityEditor(props: EntityEditorProps) {
 }
 
 /**
+ * Asked before a draft saves, with the value it would save; false keeps the
+ * saved value. It reads the open editor's state before its first `await`,
+ * since the editor closes then. A project's Assignees ask before a new agent
+ * joins.
+ */
+type DraftSaveGuard = (
+  before: readonly EntityReference[],
+  after: readonly EntityReference[]
+) => Promise<boolean>;
+
+/**
  * The staged selection for an ENTITY property, saved by `closeAndSave`. A
  * component calls it when its editor opens, so each opening starts from the
  * saved value.
@@ -151,6 +178,8 @@ function createEntityEditorDraft() {
   const [picked, setPicked] = createSignal<
     readonly { id: string; name: string }[]
   >([]);
+  let guard: DraftSaveGuard | undefined;
+  let closing = false;
 
   const refsEqual = (a: EntityReference[], b: EntityReference[]) => {
     if (a.length !== b.length) return false;
@@ -164,12 +193,23 @@ function createEntityEditorDraft() {
   };
 
   const closeAndSave = async () => {
+    if (closing) return;
     if (dirty() && !refsEqual(selectedRefs(), initialRefs)) {
       const refs = selectedRefs();
       const apiValues: PropertyApiValues = {
         valueType: 'ENTITY',
         refs: refs.length > 0 ? refs : null,
       };
+      const ask = guard;
+      if (ask) {
+        // The guard reads what it needs while the editor is open; the editor
+        // then closes before any question, which it would sit under, and a
+        // later dismissal of the closed editor saves nothing again.
+        closing = true;
+        const answer = ask(initialRefs, refs);
+        ctx.closeEditor();
+        if (!(await answer)) return;
+      }
       try {
         await ctx.onSave?.(
           property,
@@ -202,6 +242,10 @@ function createEntityEditorDraft() {
       setDirty(true);
     },
     closeAndSave,
+    /** Sets the question asked before the draft saves. */
+    guardSave: (next: DraftSaveGuard | undefined) => {
+      guard = next;
+    },
   };
 }
 
@@ -228,7 +272,12 @@ function EntityEditorSelector(
       props.draft.selectedRefs().map((ref) => ref.entity_id)
     );
   });
+  // A task's or project's Assignees (or a composer's, with no item yet) list
+  // agents in their own section and hold at most one.
+  const host = agentAssigneeHost(props.selfFilter?.entityType);
+  const withAgents = isAssignees && (!props.selfFilter || host !== undefined);
   const agents = useAgentAssignees(() => isAssignees);
+  const ownAgents = useOwnAgentAssignees(() => withAgents);
   const team = useTeamMembers(() => isAssignees);
   const outside = useOutsideAssignees({
     enabled: () => isAssignees,
@@ -261,6 +310,47 @@ function EntityEditorSelector(
     // A pick that lists nobody new keeps the rows in place.
     { equals: sameOptions }
   );
+  const ctx = useProperty();
+  const layout = useSplitLayout();
+  const agentName = (id: string) =>
+    users().find((user) => user.id === id)?.name || 'Agent';
+  const agentSection = (): AgentSectionConfig => ({
+    hint: (id) => {
+      const hint = agentRowHint(
+        id,
+        entityReferencesToIdSet(props.draft.selectedRefs()),
+        agentName
+      );
+      if (!hint) return undefined;
+      return hint.kind === 'works'
+        ? t('agentAssignee.worksAutomatically')
+        : t('agentAssignee.replaces', { name: hint.names.join(', ') });
+    },
+    // Built-in agents are everyone's; setting one up is for a person with
+    // none of their own or their team's.
+    create: () =>
+      ownAgents()?.length === 0
+        ? {
+            label: t('agentAssignee.createAgent'),
+            open: () =>
+              openAgentsPage(layout, 'agents', { createAgentKind: 'agent' }),
+          }
+        : undefined,
+    startAtAgents: ctx.editorSection() === 'agents',
+  });
+
+  // A project asks before a new agent joins it while tasks are already in
+  // it; a task never asks.
+  if (withAgents && host === 'INITIATIVE' && props.selfFilter?.blockId) {
+    props.draft.guardSave(
+      useProjectAgentGuard({
+        projectId: props.selfFilter.blockId,
+        agentName,
+        owner: props.dialogOwner,
+      })
+    );
+  }
+
   const showRosterStatus = () => {
     if (!isAssignees) return false;
 
@@ -269,7 +359,6 @@ function EntityEditorSelector(
 
   // A task's Project picker can create the project it needs. One the
   // composer creates arrives after the picker closed, so it saves directly.
-  const ctx = useProperty();
   const saveCreated = async (project: CreatedEntity) => {
     try {
       await ctx.onSave?.(
@@ -314,17 +403,24 @@ function EntityEditorSelector(
             outsideTeam: isAssignees ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,
             creation,
+            agents: withAgents ? agentSection() : undefined,
           }}
           emptyState={showRosterStatus() ? null : undefined}
           selectedOptions={() =>
             entityReferencesToIdSet(props.draft.selectedRefs())
           }
-          setSelectedOptions={(newOptions, entityInfo) => {
+          setSelectedOptions={(picked, entityInfo) => {
+            const before = entityReferencesToIdSet(props.draft.selectedRefs());
+            // Picking an agent replaces the one there; the people stay.
+            const newOptions = withAgents
+              ? withOneAgentPicked(before, picked)
+              : picked;
             if (isAssignees) {
-              const before = entityReferencesToIdSet(
-                props.draft.selectedRefs()
+              outside.remember(
+                [...newOptions].filter(
+                  (id) => !before.has(id) && !isAgentAssigneeId(id)
+                )
               );
-              outside.remember([...newOptions].filter((id) => !before.has(id)));
             }
             props.draft.select(
               updateEntityReferences(
@@ -350,18 +446,6 @@ function EntityEditorSelector(
         <div role="status" class="shrink-0 px-3 py-2 text-sm text-ink-muted">
           {t('viewMenus.teamMembersUnavailable')}
         </div>
-      </Show>
-      <Show
-        when={
-          props.selfFilter?.entityType === 'INITIATIVE' &&
-          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
-        }
-      >
-        <p class="border-t border-edge-muted px-3 py-2 text-xs text-ink-muted">
-          Agents assigned to this project automatically take on tasks created in
-          or moved into it. Use a shared team agent for tasks added by
-          teammates.
-        </p>
       </Show>
     </>
   );

@@ -24,6 +24,7 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
 import { PickerRowsSkeleton } from '../editors/picker-skeleton';
@@ -326,8 +327,12 @@ export function EntityPropertyEditor(props: {
     if (!entityType) return;
     const selectedIds = localSelectedIds();
     setOpenOrderFrozen(true);
+    // Picking an agent for Assignees replaces the agent there.
+    const replacesAgent = isAssignees() && isAgentAssigneeId(entity.id);
     const nextRefs = localSelectedRefs().filter(
-      (ref) => ref.entity_id !== entity.id
+      (ref) =>
+        ref.entity_id !== entity.id &&
+        !(replacesAgent && isAgentAssigneeId(ref.entity_id))
     );
     if (!selectedIds.includes(entity.id)) {
       nextRefs.push({ entity_id: entity.id, entity_type: entityType });

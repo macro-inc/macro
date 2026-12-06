@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
+import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useEmail, useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { emailToId, useAugmentUserWithDmActivity } from '@core/user';
@@ -31,6 +32,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   on,
   Show,
@@ -72,6 +74,7 @@ import {
 } from './entityUtils';
 import {
   type AddressRow,
+  CreateAgentRow,
   getEntityName,
   PropertyAddressRow,
   PropertyEntityRow,
@@ -99,6 +102,10 @@ type EntityInputProps = {
 };
 
 const MAX_LIST_HEIGHT = 192;
+/** The people list's height when an Agents section follows it. */
+const MAX_PEOPLE_HEIGHT = 144;
+const SECTION_HEADING_CLASS =
+  'shrink-0 px-2 pt-2 pb-1 text-xs font-medium text-ink-muted';
 const ROW_HEIGHT = 36;
 const TOUCH_ROW_HEIGHT = 48;
 
@@ -544,6 +551,30 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     getId: (e: CombinedEntity) => e.id,
   });
 
+  // An Assignees picker with an Agents section lists its agents there, after
+  // the people, whatever the people's order puts first.
+  const agentSection = () => props.config.agents;
+  const listRows = createMemo(() =>
+    agentSection()
+      ? sortedEntities().filter((entity) => !isBotPrincipalId(entity.id))
+      : sortedEntities()
+  );
+  const agentRows = createMemo(() =>
+    agentSection()
+      ? sortedEntities().filter((entity) => isBotPrincipalId(entity.id))
+      : []
+  );
+  // Setting up an agent is offered while browsing, not as a search result.
+  const createAgent = () => (search() ? undefined : agentSection()?.create?.());
+  const showsAgentSection = () =>
+    agentRows().length > 0 || createAgent() !== undefined;
+  // Rows run: people, agents, Create an agent, the typed address, the create
+  // offer.
+  const agentStart = () => listRows().length;
+  const createAgentIndex = () => agentStart() + agentRows().length;
+  const addressIndex = () => createAgentIndex() + (createAgent() ? 1 : 0);
+  const entityRows = createMemo(() => [...listRows(), ...agentRows()]);
+
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
     if (!entityType) return;
@@ -635,7 +666,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return undefined;
   };
 
-  const listedCount = () => sortedEntities().length + (addressRow() ? 1 : 0);
+  const listedCount = () => addressIndex() + (addressRow() ? 1 : 0);
   const creation = createEntityCreationOffer({
     creation: () => props.config.creation,
     rowIndex: listedCount,
@@ -663,7 +694,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   // Hold the row the user moved to by identity while pages are added around
   // it; a new search releases it.
   const highlight = createSelectionAnchor({
-    items: sortedEntities,
+    items: entityRows,
     key: (entity) => entity.id,
     scope: search,
     selectedIndex,
@@ -733,17 +764,44 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     fetchNextPage: loadNext,
   });
 
-  // Scroll the selected row into view during keyboard navigation
+  // Scroll the selected row into view during keyboard navigation; agent rows
+  // scroll themselves.
   createEffect(() => {
     const index = selectedIndex();
-    if (keyboardMode()) list?.scrollToIndex(index, { align: 'nearest' });
+    if (keyboardMode() && index < listRows().length)
+      list?.scrollToIndex(index, { align: 'nearest' });
   });
 
-  // Rows run: listed entities, the typed address, the create offer.
+  // Leaves the picker as Escape does: a popover saves its picks, a sheet
+  // drops them.
+  const leave = () => (props.onCancel ?? props.onClose)?.();
+  const chooseCreateAgent = () => {
+    const create = createAgent();
+    if (!create) return;
+    leave();
+    create.open();
+  };
+
+  // An Assignees menu opened from the agent pill starts at the first agent.
+  let startedAtAgents = false;
+  createEffect(() => {
+    if (startedAtAgents || !agentSection()?.startAtAgents) return;
+    if (agentRows().length > 0) {
+      startedAtAgents = true;
+      setSelectedIndex(agentStart());
+      highlight.hold();
+    } else if (createAgent()) {
+      startedAtAgents = true;
+      setSelectedIndex(createAgentIndex());
+    }
+  });
+
   const chooseRow = (index: number) => {
-    if (index < sortedEntities().length) {
-      const entity = sortedEntities()[index];
+    if (index < entityRows().length) {
+      const entity = entityRows()[index];
       if (entity) toggleEntity(entity);
+    } else if (index < addressIndex()) {
+      chooseCreateAgent();
     } else if (index < listedCount()) {
       addressRow()?.choose();
     } else {
@@ -798,14 +856,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const selectedEntityCountAtOpen = createMemo(() => {
     if (!props.config.isMultiSelect || searchTerm()) return 0;
 
-    return sortedEntities().filter((entity) =>
-      openedSelectedIds.includes(entity.id)
-    ).length;
+    return listRows().filter((entity) => openedSelectedIds.includes(entity.id))
+      .length;
   });
   const shouldShowSelectedDivider = (index: number) => {
     const selectedCount = selectedEntityCountAtOpen();
     if (selectedCount === 0) return false;
-    if (selectedCount === sortedEntities().length) return false;
+    if (selectedCount === listRows().length) return false;
 
     return index === selectedCount;
   };
@@ -813,7 +870,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     const isOutside = props.config.outsideTeam;
     if (!isOutside || search()) return { outside: -1, agents: -1 };
     return assigneeSections(
-      sortedEntities().map((entity) => entity.id),
+      listRows().map((entity) => entity.id),
       selectedEntityCountAtOpen(),
       isOutside
     );
@@ -860,11 +917,16 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           onPointerDown={keepSearchFocus}
           onMouseDown={keepSearchFocus}
         >
-          <Show when={sortedEntities().length > 0}>
+          <Show when={agentSection() && listRows().length > 0}>
+            <div class={SECTION_HEADING_CLASS}>{t('agentAssignee.people')}</div>
+          </Show>
+          <Show when={listRows().length > 0}>
             <div
               ref={scrollContainerRef}
               style={{
-                'max-height': fills() ? undefined : `${MAX_LIST_HEIGHT}px`,
+                'max-height': fills()
+                  ? undefined
+                  : `${agentSection() ? MAX_PEOPLE_HEIGHT : MAX_LIST_HEIGHT}px`,
               }}
               class={cn(
                 'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
@@ -875,7 +937,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                 ref={(handle) => {
                   list = handle;
                 }}
-                data={sortedEntities()}
+                data={listRows()}
                 itemSize={isTouchDevice() ? TOUCH_ROW_HEIGHT : ROW_HEIGHT}
               >
                 {(entity, index) => (
@@ -913,15 +975,80 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               </Show>
             </div>
           </Show>
+          <Show when={agentSection() && showsAgentSection()}>
+            <div
+              data-agent-section
+              class={cn(
+                'flex shrink-0 flex-col',
+                listRows().length > 0 && 'mt-1 border-t border-edge-muted'
+              )}
+            >
+              <div class={SECTION_HEADING_CLASS}>
+                {t('agentAssignee.agents')}
+              </div>
+              <p class="shrink-0 px-2 pb-1.5 text-xs text-ink-muted">
+                {t('agentAssignee.agentsNote')}
+              </p>
+              <div
+                class={cn(
+                  'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
+                  fills() ? 'max-h-60' : 'max-h-30'
+                )}
+              >
+                <For each={agentRows()}>
+                  {(entity, offset) => {
+                    const index = () => agentStart() + offset();
+                    return (
+                      <PropertyEntityRow
+                        entity={entity}
+                        index={index()}
+                        selected={props.selectedOptions().has(entity.id)}
+                        highlighted={index() === selectedIndex()}
+                        keyboardMode={keyboardMode()}
+                        divider={false}
+                        agentRow={{ hint: agentSection()?.hint(entity.id) }}
+                        multiselect={props.config.isMultiSelect}
+                        visibleCheckboxes={props.config.visibleCheckboxes}
+                        inSheet={inSheet()}
+                        onToggle={() => toggleEntity(entity)}
+                        onMouseEnter={() => {
+                          if (!keyboardMode()) {
+                            setSelectedIndex(index());
+                            highlight.hold();
+                            creation.hold(false);
+                          }
+                        }}
+                      />
+                    );
+                  }}
+                </For>
+                <Show when={createAgent()}>
+                  {(create) => (
+                    <CreateAgentRow
+                      label={create().label}
+                      highlighted={createAgentIndex() === selectedIndex()}
+                      keyboardMode={keyboardMode()}
+                      onChoose={chooseCreateAgent}
+                      onMouseEnter={() => {
+                        if (keyboardMode()) return;
+                        setSelectedIndex(createAgentIndex());
+                        highlight.release();
+                        creation.hold(false);
+                      }}
+                    />
+                  )}
+                </Show>
+              </div>
+            </div>
+          </Show>
           <Show when={addressRow()}>
             {(row) => (
               <PropertyAddressRow
                 row={row()}
                 multiselect={props.config.isMultiSelect}
-                highlighted={sortedEntities().length === selectedIndex()}
+                highlighted={addressIndex() === selectedIndex()}
                 onMouseEnter={() => {
-                  if (!keyboardMode())
-                    setSelectedIndex(sortedEntities().length);
+                  if (!keyboardMode()) setSelectedIndex(addressIndex());
                 }}
               />
             )}
