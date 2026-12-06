@@ -175,16 +175,22 @@ A task remains blocked until every non-deleted prerequisite has Status Completed
 or Canceled. Settings → Blocks → Tasks shows personal completion policy and,
 for team members, a separate team policy. Both default false. Owners and admins
 edit team policy; members read it. Users always control their personal policy.
-`resolve_task_access_scope(task_id)` reads canonical ownership and effective
-team-wide access. `resolve_task_completion_policy(task_id)` uses the owner's
-team policy only when both an owner team and team-wide access exist, regardless
-of recipient teams. Private and individually shared tasks use the owner's
-personal setting, including tasks owned by team members. Teamless owners keep
-personal policy for every sharing scope. Task numbering and membership alone do
-not establish team-wide access. Completion admission is an atomic storage
-invariant shared by GraphQL, REST, tools, and legacy direct Status writers.
-Dependency reads expose the resolved policy to status controls. Unavailable
-blocker details require their own access receipt and remain hidden.
+The task catalog binding pins the personal, team, or system controller at task
+creation. A personal task uses only its bound user setting; a team task uses only
+its bound team setting. Sharing, membership, numbering, and recipient teams do not
+change the controller after creation. Missing or deleted controllers default false
+without changing scope. Blocked completion without a binding is refused; unblocked
+legacy task creation can proceed before its binding is captured. Admission takes a
+nonwaiting share lock on the controller and returns a retryable conflict during a
+concurrent policy toggle. GraphQL, REST, tools, and direct Status writers share
+this atomic storage guard. Dependency reads expose the pinned policy to status
+controls. Unavailable blocker details require their own access receipt and remain
+hidden.
+
+`resolve_task_completion_policy` supplies the policy decision for both reads and
+locked admission. `task_status_is_completed(jsonb)` preserves builtin completion
+semantics and lets category metadata extend the predicate without replacing
+policy resolution or controller/endpoint locking.
 
 `PgTaskSettingsRepository::update_in_transaction` persists personal or team policy
 inside a caller-owned transaction for atomic catalog saves. Callers supply

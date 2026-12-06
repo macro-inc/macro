@@ -663,6 +663,15 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
         sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Test task', 'macro|owner@example.com')", task.to_string()).execute(&pool).await?;
         sqlx::query!("INSERT INTO entity (id, entity_type, owner_type, owner_id) VALUES ($1, 'document', 'team', $2)", task, team.to_string()).execute(&pool).await?;
         sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, team.to_string()).execute(&pool).await?;
+        sqlx::query!(
+            "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+            task.to_string()
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!("SELECT bind_task_catalog($1)", task.to_string())
+            .fetch_one(&pool)
+            .await?;
         for definition in [
             SystemPropertyKey::DEPENDS_ON_UUID,
             SystemPropertyKey::BLOCKING_UUID,
@@ -703,12 +712,15 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
             serde_json::json!({"type": "SelectOption", "value": [StatusOption::Completed.uuid()]})
         )
     );
-    // Private tasks follow personal policy even when their owner belongs to a team.
+    // Removing team sharing does not change the pinned team controller.
     repo.update_task_status(&a.to_string(), StatusOption::InProgress)
         .await?;
     sqlx::query!("DELETE FROM entity_access WHERE entity_id = ANY($1) AND entity_type = 'document' AND source_type = 'team'", &[a, b]).execute(&pool).await?;
-    repo.update_task_status(&a.to_string(), StatusOption::Completed)
-        .await?;
+    assert!(matches!(
+        repo.update_task_status(&a.to_string(), StatusOption::Completed)
+            .await,
+        Err(SystemPropertyError::TaskCompletionBlocked)
+    ));
     repo.update_task_status(&a.to_string(), StatusOption::InProgress)
         .await?;
     sqlx::query!("UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = 'macro|owner@example.com'").execute(&pool).await?;

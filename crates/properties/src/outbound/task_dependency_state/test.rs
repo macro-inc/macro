@@ -21,6 +21,15 @@ async fn seed(pool: &PgPool) -> anyhow::Result<(Uuid, Uuid, Uuid)> {
         sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Test task', 'macro|owner@example.com')", task.to_string()).execute(pool).await?;
         sqlx::query!("INSERT INTO entity (id, entity_type, owner_type, owner_id) VALUES ($1, 'document', 'team', $2)", task, team.to_string()).execute(pool).await?;
         sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, team.to_string()).execute(pool).await?;
+        sqlx::query!(
+            "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+            task.to_string()
+        )
+        .execute(pool)
+        .await?;
+        sqlx::query!("SELECT bind_task_catalog($1)", task.to_string())
+            .fetch_one(pool)
+            .await?;
         for definition in [
             SystemPropertyKey::DEPENDS_ON_UUID,
             SystemPropertyKey::BLOCKING_UUID,
@@ -185,6 +194,252 @@ async fn completion_admission_serializes_with_blocker_reopen_in_both_orders(
     Ok(())
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn policy_toggle_and_completion_lock_in_both_orders(pool: PgPool) -> anyhow::Result<()> {
+    let (team, a, b) = seed(&pool).await?;
+    let mut toggle = pool.begin().await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&mut *toggle)
+    .await?;
+    let error = set_status(&pool, a, StatusOption::Completed)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("40001")
+    );
+    toggle.commit().await?;
+    assert_eq!(
+        set_status(&pool, a, StatusOption::Completed)
+            .await
+            .unwrap_err()
+            .as_database_error()
+            .unwrap()
+            .constraint(),
+        Some("task_completion_blocked")
+    );
+
+    set_status(&pool, b, StatusOption::Canceled).await?;
+    let mut completion = pool.begin().await?;
+    let value =
+        serde_json::json!({"type":"SelectOption", "value":[StatusOption::Completed.uuid()]});
+    sqlx::query!("UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND property_definition_id = $3",
+        value, a.to_string(), SystemPropertyKey::STATUS_UUID)
+        .execute(&mut *completion).await?;
+    let mut concurrent_toggle = pool.begin().await?;
+    sqlx::query!("SET LOCAL lock_timeout = '100ms'")
+        .execute(&mut *concurrent_toggle)
+        .await?;
+    let error = sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = FALSE WHERE id = $1",
+        team
+    )
+    .execute(&mut *concurrent_toggle)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some("55P03")
+    );
+    concurrent_toggle.rollback().await?;
+    completion.commit().await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = FALSE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn pinned_personal_policy_ignores_new_team_sharing(pool: PgPool) -> anyhow::Result<()> {
+    let (team, _, blocker) = seed(&pool).await?;
+    let task = Uuid::now_v7();
+    sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Private task', 'macro|owner@example.com')", task.to_string()).execute(&pool).await?;
+    sqlx::query!(
+        "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+        task.to_string()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("SELECT bind_task_catalog($1)", task.to_string())
+        .fetch_one(&pool)
+        .await?;
+    let scope = sqlx::query!(
+        "SELECT scope_kind, scope_user_id FROM resolve_task_policy_scope($1)",
+        task
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(scope.scope_kind.as_deref(), Some("personal"));
+    assert_eq!(
+        scope.scope_user_id.as_deref(),
+        Some("macro|owner@example.com")
+    );
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id) VALUES ($1, $2, 'TASK', $3)",
+        Uuid::now_v7(), task.to_string(), SystemPropertyKey::DEPENDS_ON_UUID).execute(&pool).await?;
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id) VALUES ($1, $2, 'TASK', $3)",
+        Uuid::now_v7(), task.to_string(), SystemPropertyKey::STATUS_UUID).execute(&pool).await?;
+    task_dependency_queries::link(
+        &pool,
+        task,
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        vec![],
+        vec![blocker],
+    )
+    .await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, team.to_string()).execute(&pool).await?;
+    assert!(
+        !PgTaskDependencyStateRepository::new(pool.clone())
+            .load(&[task])
+            .await?[0]
+            .completion_policy_enabled
+    );
+    set_status(&pool, task, StatusOption::Completed).await?;
+    set_status(&pool, task, StatusOption::InProgress).await?;
+    sqlx::query!("UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = 'macro|owner@example.com'").execute(&pool).await?;
+    assert_eq!(
+        set_status(&pool, task, StatusOption::Completed)
+            .await
+            .unwrap_err()
+            .as_database_error()
+            .unwrap()
+            .constraint(),
+        Some("task_completion_blocked")
+    );
+    Ok(())
+}
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn missing_binding_refuses_blocked_completion_without_binding_unblocked_creation(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (_, _, blocker) = seed(&pool).await?;
+    let task = Uuid::now_v7();
+    sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Legacy task', 'macro|owner@example.com')", task.to_string()).execute(&pool).await?;
+    let dependent_property = Uuid::now_v7();
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id) VALUES ($1, $2, 'TASK', $3)", dependent_property, task.to_string(), SystemPropertyKey::DEPENDS_ON_UUID).execute(&pool).await?;
+    let completed =
+        serde_json::json!({"type":"SelectOption", "value":[StatusOption::Completed.uuid()]});
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, 'TASK', $3, $4)",
+        Uuid::now_v7(), task.to_string(), SystemPropertyKey::STATUS_UUID, completed).execute(&pool).await?;
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM task_catalog_bindings WHERE document_id = $1",
+            task.to_string()
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
+    set_status(&pool, task, StatusOption::InProgress).await?;
+    let inverse = sqlx::query_scalar!(
+        "SELECT id FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2",
+        blocker.to_string(),
+        SystemPropertyKey::BLOCKING_UUID
+    )
+    .fetch_one(&pool)
+    .await?;
+    sqlx::query!("INSERT INTO task_dependency_edges (dependent_task_id, blocker_task_id, dependent_property_id, blocking_property_id) VALUES ($1, $2, $3, $4)", task, blocker, dependent_property, inverse).execute(&pool).await?;
+    assert_eq!(
+        set_status(&pool, task, StatusOption::Completed)
+            .await
+            .unwrap_err()
+            .as_database_error()
+            .unwrap()
+            .constraint(),
+        Some("task_catalog_binding_missing")
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM task_catalog_bindings WHERE document_id = $1",
+            task.to_string()
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn deleted_team_controller_defaults_off_without_switching_scope(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, task, _) = seed(&pool).await?;
+    sqlx::query!("UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = 'macro|owner@example.com'").execute(&pool).await?;
+    sqlx::query!("DELETE FROM team WHERE id = $1", team)
+        .execute(&pool)
+        .await?;
+    let policy = sqlx::query!(
+        "SELECT scope, team_id, enabled FROM resolve_task_completion_policy($1)",
+        task
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(policy.scope.as_deref(), Some("team"));
+    assert_eq!(policy.team_id, Some(team));
+    assert_eq!(policy.enabled, Some(false));
+    set_status(&pool, task, StatusOption::Completed).await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn missing_personal_controller_does_not_switch_to_team_policy(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, _, blocker) = seed(&pool).await?;
+    let task = Uuid::now_v7();
+    sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Orphaned task', 'macro|removed@example.com')", task.to_string()).execute(&pool).await?;
+    sqlx::query!(
+        "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+        task.to_string()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("SELECT bind_task_catalog($1)", task.to_string())
+        .fetch_one(&pool)
+        .await?;
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, team.to_string()).execute(&pool).await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    let policy = sqlx::query!(
+        "SELECT scope, enabled FROM resolve_task_completion_policy($1)",
+        task
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(policy.scope.as_deref(), Some("personal"));
+    assert_eq!(policy.enabled, Some(false));
+    let dependent_property = Uuid::now_v7();
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id) VALUES ($1, $2, 'TASK', $3)", dependent_property, task.to_string(), SystemPropertyKey::DEPENDS_ON_UUID).execute(&pool).await?;
+    let inverse = sqlx::query_scalar!(
+        "SELECT id FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2",
+        blocker.to_string(),
+        SystemPropertyKey::BLOCKING_UUID
+    )
+    .fetch_one(&pool)
+    .await?;
+    sqlx::query!("INSERT INTO task_dependency_edges (dependent_task_id, blocker_task_id, dependent_property_id, blocking_property_id) VALUES ($1, $2, $3, $4)", task, blocker, dependent_property, inverse).execute(&pool).await?;
+    let completed =
+        serde_json::json!({"type":"SelectOption", "value":[StatusOption::Completed.uuid()]});
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, 'TASK', $3, $4)", Uuid::now_v7(), task.to_string(), SystemPropertyKey::STATUS_UUID, completed).execute(&pool).await?;
+    Ok(())
+}
+
 mod completion;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -193,6 +448,12 @@ async fn updated_roots_require_explicit_task_subtype_but_deletions_keep_adjacenc
 ) -> anyhow::Result<()> {
     let (_, a, b) = seed(&pool).await?;
     let repository = PgTaskDependencyStateRepository::new(pool.clone());
+    sqlx::query!(
+        "DELETE FROM document_sub_type WHERE document_id = ANY($1)",
+        &[a.to_string(), b.to_string()]
+    )
+    .execute(&pool)
+    .await?;
     // Missing subtype must not count as a task, even with historical edges.
     assert!(repository.neighbors(&[a, b], true).await?.is_empty());
     sqlx::query!("INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task'), ($2, 'snippet')", a.to_string(), b.to_string()).execute(&pool).await?;
@@ -291,13 +552,15 @@ async fn neighbors_do_not_truncate_historical_adjacency(pool: PgPool) -> anyhow:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn owner_policy_uses_private_and_team_shared_scope(pool: PgPool) -> anyhow::Result<()> {
+async fn pinned_team_policy_ignores_sharing_and_recipient_teams(
+    pool: PgPool,
+) -> anyhow::Result<()> {
     let (team, task, _) = seed(&pool).await?;
     let repository = PgTaskDependencyStateRepository::new(pool.clone());
     let owner = "macro|owner@example.com";
     sqlx::query!(
-        "UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
-        owner
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
     )
     .execute(&pool)
     .await?;
@@ -316,7 +579,7 @@ async fn owner_policy_uses_private_and_team_shared_scope(pool: PgPool) -> anyhow
         Some("task_completion_blocked")
     );
 
-    // Membership and task numbering do not make a private task team-shared.
+    // Membership and task numbering cannot change a pinned controller.
     sqlx::query!(
         "INSERT INTO team_task (team_id, document_id, task_num) VALUES ($1, $2, 1)",
         team,
@@ -325,13 +588,13 @@ async fn owner_policy_uses_private_and_team_shared_scope(pool: PgPool) -> anyhow
     .execute(&pool)
     .await?;
     sqlx::query!(
-        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        "UPDATE team SET prevent_completing_blocked_tasks = FALSE WHERE id = $1",
         team
     )
     .execute(&pool)
     .await?;
     sqlx::query!(
-        "UPDATE \"User\" SET prevent_completing_blocked_tasks = FALSE WHERE id = $1",
+        "UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
         owner
     )
     .execute(&pool)
@@ -360,12 +623,31 @@ async fn owner_policy_uses_private_and_team_shared_scope(pool: PgPool) -> anyhow
     .await?;
     sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, recipient.to_string())
         .execute(&pool).await?;
+    assert!(!repository.load(&[task]).await?[0].completion_policy_enabled);
+    set_status(&pool, task, StatusOption::Completed).await?;
+    set_status(&pool, task, StatusOption::InProgress).await?;
+    sqlx::query!(
+        "DELETE FROM team_user WHERE team_id = $1 AND user_id = $2",
+        team,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    assert!(!repository.load(&[task]).await?[0].completion_policy_enabled);
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
     assert!(repository.load(&[task]).await?[0].completion_policy_enabled);
-    let blocked = set_status(&pool, task, StatusOption::Completed)
-        .await
-        .unwrap_err();
     assert_eq!(
-        blocked.as_database_error().unwrap().constraint(),
+        set_status(&pool, task, StatusOption::Completed)
+            .await
+            .unwrap_err()
+            .as_database_error()
+            .unwrap()
+            .constraint(),
         Some("task_completion_blocked")
     );
     Ok(())
@@ -612,5 +894,43 @@ async fn task_settings_borrowed_transaction_rolls_back_and_commits(
     .await?;
     assert!(personal);
     assert!(team_enabled);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn completion_category_predicate_extends_the_locked_guard(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, task, blocker) = seed(&pool).await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    set_status(&pool, task, StatusOption::Canceled).await?;
+    set_status(&pool, task, StatusOption::InProgress).await?;
+
+    // Simulate category metadata recognizing another terminal option without
+    // replacing the policy resolver or its admission/serialization protocol.
+    sqlx::query!(
+        r#"CREATE OR REPLACE FUNCTION task_status_is_completed(status_value JSONB)
+        RETURNS BOOLEAN LANGUAGE SQL IMMUTABLE PARALLEL SAFE AS $$
+            SELECT COALESCE(status_value->'value' ?| ARRAY[
+                '00000001-0000-0000-0002-000000000004',
+                '00000001-0000-0000-0002-000000000005'], FALSE)
+        $$"#
+    )
+    .execute(&pool)
+    .await?;
+    let error = set_status(&pool, task, StatusOption::Canceled)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().constraint(),
+        Some("task_completion_blocked")
+    );
+    set_status(&pool, blocker, StatusOption::Completed).await?;
+    set_status(&pool, task, StatusOption::Canceled).await?;
     Ok(())
 }
