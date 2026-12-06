@@ -219,6 +219,33 @@ test('Format background is a dialog showing the layout background the slide foll
   await expect(dialog).toBeHidden();
 });
 
+test('with nothing selected the Format pane shows the slide background', async ({
+  page,
+}) => {
+  await open(page);
+  await formatTitle(page);
+  // Clicking empty slide clears the selection; the pane stays and turns to
+  // the slide's background, as PowerPoint's does.
+  const empty = await screen(page, 480, 480);
+  await page.mouse.click(empty.x, empty.y);
+  await expect(pane(page).getByRole('heading')).toHaveText('Format background');
+  const background = pane(page).getByTestId('pptx-pane-background');
+  await expect(background).toBeVisible();
+  await expect(
+    background.getByTestId('pptx-background-reset').getByRole('checkbox')
+  ).toBeChecked();
+  await choose(page, 'Gradient');
+  await expect
+    .poll(async () => (await outline(page)).slides[0].background)
+    .toMatchObject({ kind: 'gradient', own: true });
+
+  // Selecting a shape brings its formatting back.
+  const at = await screen(page, 480, 226);
+  await page.mouse.click(at.x, at.y);
+  await expect(pane(page).getByRole('heading')).toHaveText('Format shape');
+  await expect(pane(page).getByTestId('pptx-pane-fill')).toBeVisible();
+});
+
 test.describe('on a phone', () => {
   test.use({
     viewport: { width: 393, height: 852 },
