@@ -36,13 +36,13 @@ struct CreatedSessionId {
     id: Uuid,
 }
 
-/// Mirrors `agent_session::inbound::axum_router`'s rename request.
+/// Mirrors `agent_session_inbound::axum_router`'s rename request.
 #[derive(Serialize)]
 struct RenameSession {
     name: String,
 }
 
-/// Mirrors `call::domain::models`' call record patch.
+/// Mirrors `call_core::models`' call record patch.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RenameCall {

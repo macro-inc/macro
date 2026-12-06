@@ -41,7 +41,7 @@ fn display_is_the_cli_seam() {
 #[test]
 fn crate_change_maps_to_rdeps_of_that_crate() {
     let graph = build_graph(false).expect("cargo metadata");
-    let selection = select_in_repo(&graph, &["crates/email_validator/src/lib.rs"]);
+    let selection = select_in_repo(&graph, &["crates/email/email_validator/src/lib.rs"]);
     assert_ne!(selection, PackageSelection::None);
     assert_ne!(selection, PackageSelection::All);
     assert!(
@@ -63,14 +63,38 @@ fn unmapped_files_alone_yield_none() {
 }
 
 /// Package-local metadata files still select their package because some are
-/// compile-time inputs (for example, webhook embeds its README).
+/// compile-time inputs (for example, a crate that embeds its README).
 #[test]
 fn package_readme_selects_its_package() {
     let graph = build_graph(false).expect("cargo metadata");
-    let selection = select_in_repo(&graph, &["crates/webhook/README.md"]);
+    let selection = select_in_repo(&graph, &["crates/clients/vendors/anthropic/README.md"]);
     assert!(
-        selected_packages(&selection).contains("webhook"),
+        selected_packages(&selection).contains("anthropic"),
         "package README must select its owner: {selection:?}"
+    );
+}
+
+/// Files at a hexagonal family's root belong to no package, but its layer
+/// crates embed them (the IMAP provider catalog, the code-mode skill), so they
+/// select every layer crate of that family.
+#[test]
+fn family_root_files_select_the_family_layers() {
+    let graph = build_graph(false).expect("cargo metadata");
+    let selection = select_in_repo(&graph, &["crates/email/imap_engine/catalog/providers.toml"]);
+    let set = selected_packages(&selection);
+    for expected in ["imap_engine_core", "imap_engine_outbound"] {
+        assert!(set.contains(expected), "{expected} missing: {selection:?}");
+    }
+    let skill = select_in_repo(&graph, &["crates/ai/code_mode/agent_code_mode/SKILL.md"]);
+    assert!(
+        selected_packages(&skill).contains("agent_code_mode_inbound"),
+        "the code-mode skill must select its embedder: {skill:?}"
+    );
+    let group_readme = select_in_repo(&graph, &["crates/email/README.md"]);
+    assert_eq!(
+        group_readme,
+        PackageSelection::None,
+        "a group guide is no family root"
     );
 }
 
@@ -84,9 +108,9 @@ fn embedded_assets_select_their_consumers() {
     let set = selected_packages(&selection);
     for expected in [
         "cache-core",
-        "collab_surface",
+        "collab_surface_outbound",
         "complete_graph",
-        "documents",
+        "documents_outbound",
         "seed_cli",
         "xtask_workflows",
     ] {
@@ -99,14 +123,14 @@ fn embedded_assets_select_their_consumers() {
     let mixed = select_in_repo(
         &graph,
         &[
-            "crates/email_validator/src/lib.rs",
+            "crates/email/email_validator/src/lib.rs",
             "static_assets/markdown-golden.1.bin",
         ],
     );
     let mixed_set = selected_packages(&mixed);
     assert!(mixed_set.contains("email_validator"));
-    assert!(mixed_set.contains("documents"));
-    assert!(mixed_set.contains("collab_surface"));
+    assert!(mixed_set.contains("documents_outbound"));
+    assert!(mixed_set.contains("collab_surface_outbound"));
 }
 
 /// The code-mode assets are generated from the SDK by a build script, so an
@@ -119,8 +143,9 @@ fn sdk_sources_select_code_mode_asset_consumers() {
     let set = selected_packages(&selection);
     for expected in [
         "code_mode_assets",
-        "code_execution",
-        "agent_code_mode",
+        "code_execution_core",
+        "code_execution_outbound",
+        "agent_code_mode_core",
         "agent_harness_service",
     ] {
         assert!(
@@ -451,12 +476,12 @@ fn only_manifests_and_lockfiles_need_the_graph_diff() {
     for path in [
         "Cargo.toml",
         "Cargo.lock",
-        "crates/email_validator/Cargo.toml",
+        include_str!("../testdata/graph-change-manifest-path.txt"),
     ] {
         assert!(changes_cargo_graph(Path::new(path)), "{path}");
     }
     for path in [
-        "crates/email_validator/src/lib.rs",
+        include_str!("../testdata/graph-change-source-path.txt"),
         "Cargo.toml.orig",
         "docs/Cargo.md",
         "static_assets/schema.graphql",
@@ -493,7 +518,7 @@ fn saved_metadata_selects_what_live_metadata_selects() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("metadata.json");
     let root = xtask_paths::workspace_root();
-    let changed = [PathBuf::from("crates/macro_user_id/src/lib.rs")];
+    let changed = [PathBuf::from("crates/types/ids/macro_user_id/src/lib.rs")];
     let rules = repository_rules().unwrap();
     let live = build_graph(true).expect("cargo metadata");
     let expected = select_by_paths(&live, &changed, &rules).unwrap();
