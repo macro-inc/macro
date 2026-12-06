@@ -119,7 +119,7 @@ impl Adapter {
             self.notify_update(&session.id, json!({"sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"The native agent needs input in Herdr."}}));
             return;
         };
-        if before.status != "blocked" {
+        if before.status != AgentStatus::Blocked {
             return;
         }
         let always = Always::for_dialog(kind, tool.as_ref(), &screen);
@@ -172,7 +172,7 @@ impl Adapter {
             &current_screen,
             before.state_change_seq,
             after.state_change_seq,
-            &after.status,
+            after.status,
         ) {
             return;
         }
