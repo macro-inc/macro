@@ -1,0 +1,40 @@
+---
+pr: 0
+title: "fix(email-e2e): wait for the starred row before testing unstar"
+date: 2026-12-06
+area: "email-e2e"
+crates:
+  - "web"
+paths:
+  - "apps/web/tests/email-e2e/ways-thread-state.spec.ts"
+severity: ci
+source: written
+---
+
+# fix(email-e2e): wait for the starred row before testing unstar
+
+[#0](https://github.com/macro-inc/macro/pull/0).
+
+## Symptom
+
+The open-thread shortcut test timed out waiting for the favorites list to become empty. Across 11 main runs, 12 failed attempts left the thread starred.
+
+## Root cause
+
+The server could report a committed favorite before the browser finished refreshing its Favorites queries. The test pressed the shortcut again during that refresh. The favorite action ignores another toggle while the preceding action is pending.
+
+## Fix
+
+Return to Mail and verify that the row offers Unstar before reopening the thread and pressing the shortcut again. Focus the detail heading before each press. Both presses still have to change the service's favorites.
+
+## How it was found
+
+Every failed attempt recorded one `SetFavorite` write. The second keypress in [run 47544110965](https://github.com/macro-inc/macro/actions/runs/47544110965) overlapped the first write's Favorites refresh.
+
+## Prevention
+
+`ways-thread-state.spec.ts` exercises star and unstar from the open thread with browser-visible readiness between the two actions.
+
+## Prior art
+
+[#8793](https://github.com/macro-inc/macro/pull/8793) established the pending favorite action behavior. [#13575](https://github.com/macro-inc/macro/pull/13575) removed favorite success toasts where the UI already confirms the change.
