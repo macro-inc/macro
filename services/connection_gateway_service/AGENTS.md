@@ -30,9 +30,10 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
   dead after 5 minutes of the observer's own monotonic time without a new
   heartbeat from it, never by a wall clock; missing entries, failed reads and
   the bound on watched peers follow `RegistryObserver`
-  (`src/service/gateway_registry.rs`). Sends skip rows of dead peers and queue
-  them for one pruner (`src/service/orphan_pruner.rs`) that re-judges each and
-  deletes it only if unchanged since the read. A row naming no instance
+  (`src/service/gateway_registry.rs`). Sends skip rows of dead peers and may
+  queue some of them, within per-send and queue bounds, for one pruner
+  (`src/service/orphan_pruner.rs`) that re-judges each and deletes it only if
+  unchanged since the read. A row naming no instance
   predates registration and is never judged.
 - An instance registers before it serves and never writes a row naming
   another. Its lease expires for good at the first check to find its heartbeat
