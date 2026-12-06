@@ -124,6 +124,43 @@ def clean(name: str, value: str, repo: Path) -> str:
     return value
 
 
+def js_lines(path: str, state: Path) -> list[str]:
+    """The JS side's settings (tooling/bazel-experiment/js/README.md).
+
+    JS actions read only PATH from the action env, plus //bazel/js:extra_path,
+    so these build settings don't touch any Rust action's key.
+    """
+    q = shlex.quote
+    dirs = path.split(":")
+    node = next((f"{d}/node" for d in dirs if os.access(f"{d}/node", os.X_OK)), None)
+    if node is None:
+        raise SystemExit("bazelrc_user: no node on the dev shell PATH")
+    # Web scripts and their tests spawn git (tests that make a repository) and
+    # hostname (scripts/dev-https.ts), which the dev shell doesn't carry: the
+    # host's, resolved into /nix/store so every worktree writes the same value.
+    extra = []
+    for tool in ("git", "hostname"):
+        found = shutil.which(tool)
+        if found is None:
+            raise SystemExit(f"bazelrc_user: no {tool} on PATH (web tests run it)")
+        d = os.path.dirname(os.path.realpath(found))
+        if d not in dirs and d not in extra:
+            extra.append(d)
+    lines = [
+        # Bun's package cache for @npm's `bun install`, shared by every worktree.
+        f"common --repo_env={q('BUN_INSTALL_CACHE_DIR=' + str(state / 'bun-cache'))}",
+        # The dev shell's Node, as CI's web jobs run (bazel/js/node.bzl).
+        f"common --repo_env={q('JS_NODE=' + os.path.realpath(node))}",
+        f"build --//bazel/js:extra_path={q(':'.join(extra))}",
+    ]
+    if os.environ.get("BAZEL_EXPERIMENT_WASM_MACHINE_CACHE", "1") != "0":
+        # wasm actions copy the entry with the package's key from the machine
+        # cache `just run_local` fills (bazel/js/wasm_pack.mjs).
+        cache = Path.home() / ".cache/macro-local/wasm-pkgs"
+        lines.append(f"build --//bazel/js:wasm_machine_cache={q(str(cache))}")
+    return lines
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, required=True)
@@ -173,6 +210,7 @@ def main() -> None:
     rustc_env = ",".join(f"{k}={v}" for k, v in passed.items())
     lines.append(f"common --@rules_rust//rust/settings:extra_rustc_env={q(rustc_env)}")
     lines.append(f"common --@rules_rust//rust/settings:extra_exec_rustc_env={q(rustc_env)}")
+    lines += js_lines(path, state)
     content = "\n".join(lines) + "\n"
 
     target = repo / ".bazelrc.user"

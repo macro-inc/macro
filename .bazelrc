@@ -63,6 +63,10 @@ build:clippy --@rules_rust//rust/settings:clippy_flag=-Dwarnings
 build:clippy --@rules_rust//rust/settings:clippy_flag=-Dclippy::disallowed_methods
 build:clippy --//bazel/rust:profile=clippy
 
+# --- JS ---------------------------------------------------------------------
+# The Bun workspace's tools run as cached actions (bazel/js, apps/web/BUILD.bazel).
+try-import %workspace%/bazel/js.bazelrc
+
 # --- Shared machine ---------------------------------------------------------
 build --jobs=32
 build --local_resources=cpu=32

@@ -1,0 +1,14 @@
+# The editing worker's sources: apps/web imports its forms code, and the web
+# Vitest config runs its forms tests (project `forms-editing-worker`).
+filegroup(
+    name = "srcs",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            ".wrangler/**",
+            "BUILD.bazel",
+            "dist/**",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)

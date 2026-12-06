@@ -5,14 +5,6 @@ def rust_root_files():
     """Declares the root package's generated targets."""
     native.exports_files([
         "Cargo.toml",
-        "apps/web/scripts/ios-app-store.test.mjs",
-        "apps/web/src/lib/core/password-import/limits.json",
-        "apps/web/src/lib/core/password-import/wire-sample.json",
-        "apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
-        "apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
-        "apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql",
-        "apps/web/tauri/src-tauri/tauri.conf.json",
-        "apps/web/tauri/src-tauri/windows/installer-hooks.nsh",
         "bun.lock",
         "docker/docker-compose.yml",
         "infra/local/certs/ca.pem",
@@ -28,13 +20,6 @@ def rust_root_files():
         "nix/macro-box/files/agent-runtime-prewarm",
         "nix/macro-box/macro-box.nix",
         "package.json",
-        "packages/code-mode-sdk/package.json",
-        "packages/sdk-docs/package.json",
-        "packages/sdk/openapi-ts.config.ts",
-        "packages/sdk/package.json",
-        "packages/sdk/services.ts",
-        "packages/sdk/tsconfig.build.json",
-        "packages/sdk/tsconfig.json",
         "static_assets/canvas-golden.1.bin",
         "static_assets/markdown-golden.1.bin",
         "static_assets/schema.graphql",
@@ -42,16 +27,6 @@ def rust_root_files():
         "tooling/just/rust.just",
     ], visibility = ["//visibility:public"])
     native.filegroup(name = "files__github_workflows", srcs = native.glob([".github/workflows/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_apps_web_tauri_graphql_cache_plugin_src", srcs = native.glob(["apps/web/tauri/graphql_cache_plugin/src/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_code_mode_sdk_scripts", srcs = native.glob(["packages/code-mode-sdk/scripts/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_code_mode_sdk_src", srcs = native.glob(["packages/code-mode-sdk/src/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_sdk_docs_pages", srcs = native.glob(["packages/sdk-docs/pages/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_sdk_docs_src", srcs = native.glob(["packages/sdk-docs/src/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_sdk_generated", srcs = native.glob(["packages/sdk/generated/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_sdk_scripts", srcs = native.glob(["packages/sdk/scripts/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_sdk_src", srcs = native.glob(["packages/sdk/src/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_sdk_tests", srcs = native.glob(["packages/sdk/tests/**"]), visibility = ["//visibility:public"])
-    native.filegroup(name = "files_packages_starter_agent", srcs = native.glob(["packages/starter-agent/**"]), visibility = ["//visibility:public"])
     native.filegroup(name = "sqlx_access_requests", srcs = [
         ".sqlx/query-31ed0496ad3add328514f2e8732b69611987753114d2342c404b3da4c9055d5a.json",
         ".sqlx/query-326b4b3315c6786c294287d5b04fe5e1a45eba5510828c33c34256f2052baf0b.json",

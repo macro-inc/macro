@@ -13,7 +13,9 @@ Writes, and the repository checks in:
   manifest (third-party crates; Cargo.lock is never rewritten),
 - bazel/rust/root_files.bzl: the root package's exported files (the .sqlx query
   cache, files crates include from outside their own package) and
-  //:local_stack_bins.
+  //:local_stack_bins,
+- bazel/rust/foreign_files.bzl: the same for packages with a hand-written BUILD
+  file (apps/web, packages), which call rust_foreign_files().
 
 First-party crates get their dependencies and features from `cargo tree`, once per
 feature profile (//bazel/rust:profile):
@@ -649,9 +651,11 @@ def main() -> None:
                 "filegroup", name=dir_group_name(d), srcs=Raw(f"glob([{json.dumps(d + '/**')}])"),
                 visibility=["//visibility:public"],
             )
-    if foreign_owners:
-        print(f"gen_build: files are included from packages this generator doesn't own: {sorted(foreign_owners)}; "
-              "export them there", file=sys.stderr)
+    # Packages with a hand-written BUILD file (apps/web, packages) export their
+    # files by calling rust_foreign_files() from bazel/rust/foreign_files.bzl.
+    outputs["bazel/rust/foreign_files.bzl"] = emit_foreign_files(
+        {o: exports.get(o, set()) for o in foreign_owners}, {o: dir_groups.get(o, set()) for o in foreign_owners},
+    )
 
     outputs["bazel/rust/root_files.bzl"] = emit_root_files(
         exports.get("", set()), dir_groups.get("", set()), sqlx_files, bins, pkgs_by_name, pkgs_by_key,
@@ -996,6 +1000,26 @@ def emit_root_files(exports, dir_groups, sqlx_files, bins, pkgs_by_name, pkgs_by
         stack.append(f"//{pkgs_by_name[package].rel}:{cargo_bin}")
     lines.append("    native.filegroup(\n        name = \"local_stack_bins\",\n        srcs = "
                  + starlark(sorted(stack), 8) + ",\n        visibility = [\"//visibility:public\"],\n    )\n")
+    return "".join(lines)
+
+
+def emit_foreign_files(exports, dir_groups) -> str:
+    """Exports of packages whose BUILD file this generator doesn't write."""
+    lines = [
+        HEADER,
+        '"""Files crates read from hand-written packages: see bazel/rust/gen_build.py.\n\n',
+        "Each package listed calls rust_foreign_files() in its BUILD file.\n",
+        '"""\n\n',
+        "_EXPORTS = " + starlark({o: sorted(f) for o, f in sorted(exports.items()) if f}, 0) + "\n\n",
+        "_DIR_GROUPS = " + starlark({o: {dir_group_name(d): d + "/**" for d in sorted(ds)} for o, ds in sorted(dir_groups.items()) if ds}, 0) + "\n\n",
+        "def rust_foreign_files():\n",
+        '    """Exports this package\'s files that crates read."""\n',
+        "    pkg = native.package_name()\n",
+        "    if _EXPORTS.get(pkg):\n",
+        '        native.exports_files(_EXPORTS[pkg], visibility = ["//visibility:public"])\n',
+        "    for name, pattern in _DIR_GROUPS.get(pkg, {}).items():\n",
+        '        native.filegroup(name = name, srcs = native.glob([pattern]), visibility = ["//visibility:public"])\n',
+    ]
     return "".join(lines)
 
 

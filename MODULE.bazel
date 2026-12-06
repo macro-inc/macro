@@ -34,3 +34,7 @@ register_toolchains("@rust_toolchains//:all")
 include("//bazel/rust:crates.MODULE.bazel")
 
 include("//bazel/rust:annotations.MODULE.bazel")
+
+# The Bun workspace (apps/web, packages/*): @npm, Node, Bun and the wasm-pack
+# packages' keys (tooling/bazel-experiment/js/README.md).
+include("//bazel:js.MODULE.bazel")

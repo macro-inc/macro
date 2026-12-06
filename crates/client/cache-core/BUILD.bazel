@@ -100,11 +100,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -147,11 +147,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -194,11 +194,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -241,11 +241,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -288,11 +288,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -335,11 +335,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -382,11 +382,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -429,11 +429,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -476,11 +476,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -523,11 +523,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -570,11 +570,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -617,11 +617,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -664,11 +664,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -711,11 +711,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -758,11 +758,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -805,11 +805,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -852,11 +852,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -899,11 +899,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -946,11 +946,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -993,11 +993,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1040,11 +1040,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1087,11 +1087,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1134,11 +1134,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1181,11 +1181,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1228,11 +1228,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1275,11 +1275,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1322,11 +1322,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1369,11 +1369,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1416,11 +1416,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1463,11 +1463,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1510,11 +1510,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1557,11 +1557,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -1604,11 +1604,11 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/email-archive-state.graphql",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,

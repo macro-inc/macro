@@ -77,12 +77,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -119,12 +119,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -161,12 +161,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -203,12 +203,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -245,12 +245,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -287,12 +287,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -329,12 +329,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -371,12 +371,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -413,12 +413,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -455,12 +455,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -497,12 +497,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -539,12 +539,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -581,12 +581,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -623,12 +623,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,
@@ -665,12 +665,12 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/contacts.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/contacts.graphql",
         "//crates/client/cache-core:tests/support/optimistic_model.rs",
     ],
     env = TEST_ENV,

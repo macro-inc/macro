@@ -1,0 +1,48 @@
+"""JS/TS side of the Bazel experiment: pinned Bun and Node, the Bun workspace's
+installed dependencies, and the content keys of the wasm-pack packages.
+
+Included from the root MODULE.bazel. Linux x86_64 only for now.
+"""
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# Bun matches the Nix dev shell's (nix/cloud-storage.nix), which developers and
+# the Nix node_modules derivation install with.
+http_archive(
+    name = "bun_linux_x64",
+    build_file_content = 'exports_files(["bun"])',
+    sha256 = "79c0771fa8b92c33aae41e15a0e0d307ea99d0e2f00317c71c6c53237a78e25a",
+    strip_prefix = "bun-linux-x64",
+    urls = ["https://github.com/oven-sh/bun/releases/download/bun-v1.3.13/bun-linux-x64.zip"],
+)
+
+node = use_repo_rule("//bazel/js:node.bzl", "node")
+
+# Node runs tsc, Vite and Vitest, as `bun run` does (their bins use
+# `#!/usr/bin/env node`): the Nix dev shell's when --repo_env=JS_NODE names it
+# (its ICU differs from the nodejs.org build's, see node.bzl), else this one.
+node(
+    name = "node",
+    sha256 = "55aa7153f9d88f28d765fcdad5ae6945b5c0f98a36881703817e4c450fa76742",
+    strip_prefix = "node-v24.18.0-linux-x64",
+    url = "https://nodejs.org/dist/v24.18.0/node-v24.18.0-linux-x64.tar.xz",
+)
+
+bun_install = use_repo_rule("//bazel/js:bun_install.bzl", "bun_install")
+
+# `bun install --frozen-lockfile` of the whole workspace, from bun.lock, the
+# workspace manifests and the patches. Actions read it by path and are keyed by
+# its stamp (a hash of those inputs), not by its 186k files.
+bun_install(
+    name = "npm",
+    bun = "@bun_linux_x64//:bun",
+)
+
+wasm_keys = use_repo_rule("//bazel/js:wasm_keys.bzl", "wasm_keys")
+
+# One content key per wasm-pack package, from apps/web/scripts/wasm-cache-key.ts
+# (the key CI's wasm package cache uses). A wasm build action is keyed by it.
+wasm_keys(
+    name = "wasm_keys",
+    bun = "@bun_linux_x64//:bun",
+)

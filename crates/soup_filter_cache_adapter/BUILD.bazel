@@ -46,7 +46,7 @@ rust_library(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/soup.graphql",
         "//crates/soup_filter_projection:testdata/soup-flat-v2-capsules.json",
         "//crates/soup_filter_projection:testdata/soup-flat-v3-capsules.json",
     ],
@@ -66,13 +66,13 @@ rust_test(
     ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/soup.graphql",
         "//crates/soup_filter_projection:testdata/soup-flat-v2-capsules.json",
         "//crates/soup_filter_projection:testdata/soup-flat-v3-capsules.json",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
-        "//:apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql",
+        "//apps/web:src/lib/service-clients/service-storage/graphql/soup.graphql",
         "//crates/soup_filter_projection:testdata/soup-flat-v2-capsules.json",
         "//crates/soup_filter_projection:testdata/soup-flat-v3-capsules.json",
     ],

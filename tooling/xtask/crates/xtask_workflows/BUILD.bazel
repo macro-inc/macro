@@ -44,9 +44,9 @@ rust_binary(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:files__github_workflows",
-        "//:apps/web/scripts/ios-app-store.test.mjs",
-        "//:apps/web/tauri/src-tauri/tauri.conf.json",
-        "//:apps/web/tauri/src-tauri/windows/installer-hooks.nsh",
+        "//apps/web:scripts/ios-app-store.test.mjs",
+        "//apps/web:tauri/src-tauri/tauri.conf.json",
+        "//apps/web:tauri/src-tauri/windows/installer-hooks.nsh",
         "//crates/agent_harness:sandbox_sizes.json",
         "//:nix/macro-box/macro-box.nix",
         "//:tooling/just/rust.just",

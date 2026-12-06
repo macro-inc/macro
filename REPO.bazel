@@ -3,6 +3,7 @@
 ignore_directories([
     "**/.wrangler",
     "**/node_modules",
+    "**/.git",
     "target",
     "outputs",
 ])

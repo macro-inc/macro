@@ -46,7 +46,7 @@ cargo_build_script(
     }),
     deps = [],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
 )
 
@@ -147,7 +147,7 @@ rust_library(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     data = select({"//bazel/rust:test": glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]), "//conditions:default": []}),
     rustc_env = _RUSTC_ENV,
@@ -252,7 +252,7 @@ rust_binary(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     rustc_env = _RUSTC_ENV | {
         "CARGO_BIN_NAME": "brain-migrations",
@@ -295,12 +295,12 @@ rust_test(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV,
@@ -365,12 +365,12 @@ rust_test(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
@@ -438,12 +438,12 @@ rust_test(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
@@ -511,12 +511,12 @@ rust_test(
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_agent_git",
-        "//:files_packages_starter_agent",
+        "//packages:files_starter_agent",
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
