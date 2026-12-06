@@ -18,14 +18,16 @@ use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PauseReason, RuntimeMajor,
 };
 use crate::domain::release_rollout::RolloutBatch;
+use crate::domain::runtime_release::RuntimeRelease;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
-use crate::domain::runtime_update::RuntimeUpdateOutcome;
+use crate::domain::runtime_update::{BundleIdentity, RunningRuntime, RuntimeUpdateOutcome};
 
 /// The hosts the control plane drives; the fakes treat every computer as
 /// on one (`ready` stands in).
 const DRIVEN: &[HostId] = &[HostId::new(Uuid::from_u128(1))];
 const OLD_SHA: &str = "1111111111111111111111111111111111111111";
 const NEW_SHA: &str = "2222222222222222222222222222222222222222";
+const THIRD_SHA: &str = "3333333333333333333333333333333333333333";
 const DIGEST: &str = "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c";
 
 /// Presigns nothing: a URL of the shape S3 presigns.
@@ -58,6 +60,23 @@ fn version(text: &str) -> Version {
 
 fn computer(n: u128) -> ComputerId {
     ComputerId::new_from_uuid(Uuid::from_u128(n))
+}
+
+/// What a computer on release `text` runs: that release's bundle.
+fn on(text: &str) -> Option<RunningRuntime> {
+    let commit = match text {
+        "1.0.0" => OLD_SHA,
+        "1.1.0" => NEW_SHA,
+        "1.2.0" => THIRD_SHA,
+        other => panic!("no bundle for {other}"),
+    };
+    Some(RunningRuntime {
+        bundle: BundleIdentity {
+            commit: commit.to_owned(),
+            digest: DIGEST.to_owned(),
+        },
+        release: Some(version(text)),
+    })
 }
 
 fn stable() -> ChannelName {
@@ -156,10 +175,13 @@ fn finish(
                     .unwrap()
                     .entry(update.computer)
                     .or_default()
-                    .version = update
-                    .rollout
-                    .as_ref()
-                    .map(|rollout| rollout.version.clone());
+                    .running = Some(RunningRuntime {
+                    bundle: BundleIdentity::of(&update.bundle),
+                    release: update
+                        .rollout
+                        .as_ref()
+                        .map(|rollout| rollout.version.clone()),
+                });
             }
         }
     }
@@ -369,8 +391,8 @@ async fn batches_start_only_after_the_previous_one_applied() {
     );
     rollout.pass(DRIVEN).await.unwrap();
     assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.1.0"))
+        rollout.channels.computers.lock().unwrap()[&computer(1)].running,
+        on("1.1.0")
     );
     assert_eq!(
         running(&rollout),
@@ -493,8 +515,8 @@ async fn an_incompatible_computer_is_skipped_and_the_rest_promote() {
     assert_eq!(updates(&rollout).len(), 2);
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
     let computers = rollout.channels.computers.lock().unwrap();
-    assert_eq!(computers[&computer(1)].version, None);
-    assert_eq!(computers[&computer(2)].version, Some(version("1.1.0")));
+    assert_eq!(computers[&computer(1)].running, None);
+    assert_eq!(computers[&computer(2)].running, on("1.1.0"));
 }
 
 #[tokio::test]
@@ -569,7 +591,7 @@ async fn a_computer_whose_image_changed_gets_the_release_again() {
         .unwrap()
         .get_mut(&computer(1))
         .unwrap()
-        .version = None;
+        .running = None;
 
     // Its applied update is history; the target rolls to it again.
     rollout.pass(DRIVEN).await.unwrap();
@@ -853,8 +875,8 @@ async fn a_release_that_applied_after_a_rollback_is_rolled_back_on_its_computer(
         now(),
     );
     assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.1.0")),
+        rollout.channels.computers.lock().unwrap()[&computer(1)].running,
+        on("1.1.0"),
         "what the computer runs is recorded with B's outcome"
     );
 
@@ -1012,14 +1034,14 @@ async fn an_update_superseded_by_another_release_is_not_recorded_again() {
         .unwrap()
         .get_mut(&computer(1))
         .unwrap()
-        .version = Some(version("1.2.0"));
+        .running = on("1.2.0");
 
     rollout.pass(DRIVEN).await.unwrap();
 
     // It runs 1.2.0, so the channel rolls its 1.1.0 to it again.
     assert_eq!(
-        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
-        Some(version("1.2.0"))
+        rollout.channels.computers.lock().unwrap()[&computer(1)].running,
+        on("1.2.0")
     );
     assert_eq!(running(&rollout), vec![computer(1)]);
     assert_eq!(updates(&rollout).last().unwrap().bundle.version, NEW_SHA);
@@ -1056,4 +1078,303 @@ async fn the_fake_like_postgres_starts_nothing_on_a_held_computer() {
             .unwrap()
             .is_some()
     );
+}
+
+#[tokio::test]
+async fn a_channel_that_follows_the_newest_release_rolls_each_one_as_it_is_released() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+
+    // No target yet: the newest release of major 1 becomes the candidate.
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(updates(&rollout)[0].bundle.version, NEW_SHA);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+    assert_eq!(channel(&rollout).candidate, None);
+
+    // A newer release, and one of another major and a prerelease, which it
+    // never follows.
+    publish(&rollout.catalog, "1.2.0", THIRD_SHA);
+    publish(&rollout.catalog, "1.3.0-rc.1", OLD_SHA);
+    publish(&rollout.catalog, "2.0.0", OLD_SHA);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.2.0")));
+    assert_eq!(running(&rollout), vec![computer(1)]);
+}
+
+#[tokio::test]
+async fn a_channel_that_does_not_follow_keeps_its_target() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    rollout
+        .channels
+        .set_target(&stable(), None, &version("1.0.0"), now())
+        .await
+        .unwrap();
+
+    rollout.pass(DRIVEN).await.unwrap();
+
+    assert_eq!(channel(&rollout).target, Some(version("1.0.0")));
+    assert_eq!(channel(&rollout).candidate, None);
+}
+
+#[tokio::test]
+async fn a_paused_channel_that_follows_does_not_take_a_newer_release() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    rollout
+        .channels
+        .pause(&stable(), &PauseReason::try_new("held").unwrap(), now())
+        .await
+        .unwrap();
+
+    rollout.pass(DRIVEN).await.unwrap();
+
+    assert_eq!(channel(&rollout).candidate, None);
+    assert!(updates(&rollout).is_empty());
+}
+
+#[tokio::test]
+async fn the_channel_span_names_the_release_it_followed() {
+    use opentelemetry::trace::TracerProvider;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    {
+        let _default = tracing::subscriber::set_default(subscriber);
+        rollout.pass(DRIVEN).await.unwrap();
+    }
+
+    provider.force_flush().unwrap();
+    let spans = exporter.get_finished_spans().unwrap();
+    let channel_span = spans
+        .iter()
+        .find(|span| span.name == "computer.release_rollout.channel")
+        .unwrap();
+    let field = |key: &str| {
+        channel_span
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == key)
+            .map(|attribute| attribute.value.to_string())
+    };
+    assert_eq!(field("followed").as_deref(), Some("1.1.0"));
+    assert_eq!(field("candidate").as_deref(), Some("1.1.0"));
+}
+
+/// Whether `computer`'s guest is running a runtime command.
+fn set_guest_busy(rollout: &Rollout, computer: ComputerId, busy: bool) {
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer)
+        .unwrap()
+        .guest_busy = busy;
+}
+
+/// The race of a new computer's first install with a pass: while its guest
+/// installs the release, the pass starts nothing on it and counts nothing
+/// for it; once the install recorded the release, there is nothing to do.
+#[tokio::test]
+async fn a_computer_installing_its_first_runtime_sits_the_rollout_out() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1), computer(2)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+
+    // A new computer whose guest is installing 1.1.0, not yet recorded.
+    let new = computer(3);
+    rollout.channels.add_computer(new);
+    set_ready(&rollout, new, true);
+    set_guest_busy(&rollout, new, true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert!(running(&rollout).is_empty());
+    assert_eq!(updates(&rollout).len(), 2);
+
+    // The install lands and records the release: nothing to roll.
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&new)
+        .unwrap()
+        .running = on("1.1.0");
+    set_guest_busy(&rollout, new, false);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(updates(&rollout).len(), 2);
+    assert_eq!(channel(&rollout).pause, None);
+}
+
+/// A guest busy with another update (an operator's) holds back a computer
+/// the rollout has not started, but never the rollout's own update.
+#[tokio::test]
+async fn a_busy_guest_holds_back_only_a_computer_the_rollout_has_not_started() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    set_guest_busy(&rollout, computer(2), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    // The rollout's own update keeps its computer busy; it still counts,
+    // and its batch waits for it.
+    set_guest_busy(&rollout, computer(1), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_ne!(channel(&rollout).target, Some(version("1.1.0")));
+
+    set_guest_busy(&rollout, computer(1), false);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    set_guest_busy(&rollout, computer(2), false);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+}
+
+/// A computer refused while it already ran the release (an update that
+/// raced its first install) is done: no retry after the backoff.
+#[tokio::test]
+async fn a_refusal_of_a_computer_already_on_the_release_is_not_retried() {
+    let (rollout, clock) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+    // The guest refused, then its install recorded the release.
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Refused,
+        now(),
+    );
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer(1))
+        .unwrap()
+        .running = on("1.1.0");
+
+    clock.advance(Duration::hours(2));
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(updates(&rollout).len(), 1);
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+}
+
+/// What a computer runs is its bundle: one an operator's update put there
+/// that is the release's bundle counts as on the release, and one recorded
+/// under the release's name with another bundle does not.
+#[tokio::test]
+async fn a_computer_is_on_a_release_by_its_bundle() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    let mut operators = on("1.1.0").unwrap();
+    operators.release = None;
+    let mut renamed = on("1.0.0").unwrap();
+    renamed.release = Some(version("1.1.0"));
+    {
+        let mut computers = rollout.channels.computers.lock().unwrap();
+        computers.get_mut(&computer(1)).unwrap().running = Some(operators);
+        computers.get_mut(&computer(2)).unwrap().running = Some(renamed);
+    }
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+
+    assert_eq!(running(&rollout), vec![computer(2)]);
+}
+
+/// Whether `computer`'s daemon is disconnected.
+fn set_daemon_disconnected(rollout: &Rollout, computer: ComputerId, disconnected: bool) {
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer)
+        .unwrap()
+        .daemon_disconnected = disconnected;
+}
+
+/// A running computer whose daemon is gone gets no update (it would sit
+/// unsettled to its deadline) and blocks nothing; once the daemon is back,
+/// the rollout updates it.
+#[tokio::test]
+async fn a_computer_whose_daemon_is_disconnected_sits_the_rollout_out() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    promote(&rollout, "1.1.0").await;
+    set_daemon_disconnected(&rollout, computer(2), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass(DRIVEN).await.unwrap();
+    assert!(running(&rollout).is_empty());
+    assert_eq!(updates(&rollout).len(), 1);
+
+    set_daemon_disconnected(&rollout, computer(2), false);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+}
+
+/// The rollout's own update on a computer whose daemon then drops still
+/// counts: its batch waits for its outcome.
+#[tokio::test]
+async fn a_daemon_dropping_mid_update_keeps_the_rollouts_update_counted() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+
+    set_daemon_disconnected(&rollout, computer(1), true);
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_ne!(channel(&rollout).target, Some(version("1.1.0")));
 }

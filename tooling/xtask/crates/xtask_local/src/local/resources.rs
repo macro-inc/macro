@@ -23,7 +23,8 @@ pub const DOC_STORAGE_BUCKET: &str = "doc-storage";
 pub const EMAIL_ATTACHMENTS_BUCKET: &str = "macro-email-attachments";
 /// The bucket of teammate runtime releases the harness's rollout reads and
 /// presigns bundles from; its LocalStack origin is the stack's
-/// `TeammateRuntimeBucketUrl`.
+/// `TeammateRuntimeBucketUrl`. A `--computers docker` run publishes the
+/// worktree's runtime to it (`teammate_runtime.rs`).
 pub const TEAMMATE_RUNTIME_BUCKET: &str = "local-teammate-runtime";
 
 /// The queue doc-storage ObjectCreated events publish to — referenced by the
@@ -55,6 +56,9 @@ pub const MCP_OAUTH_KMS_ALIAS: &str = "alias/macro-local-mcp-oauth";
 /// Key the agent harness encrypts agent browser residential proxy
 /// credentials with, directly rather than through a data key.
 pub const AGENT_BROWSER_PROXY_KMS_ALIAS: &str = "alias/macro-local-agent-browser-proxy";
+
+/// Local key for link-bound IMAP/SMTP mailbox credentials.
+pub const IMAP_CREDENTIAL_KMS_ALIAS: &str = "alias/macro-local-imap-credentials";
 
 /// Key the authentication service encrypts Microsoft refresh tokens' data
 /// keys with.
@@ -353,6 +357,10 @@ pub const BUCKETS: &[Bucket] = &[
         // The patch behind each agent session's Changes pane.
         name: "agent-session-changes",
         env_key: "AGENT_SESSION_CHANGES_BUCKET",
+    },
+    Bucket {
+        name: TEAMMATE_RUNTIME_BUCKET,
+        env_key: "TEAMMATE_RUNTIME_BUCKET",
     },
     Bucket {
         // The patch behind each pull request's Changes pane, shared with the

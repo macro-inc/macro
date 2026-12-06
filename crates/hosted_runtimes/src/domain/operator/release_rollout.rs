@@ -15,7 +15,7 @@ use crate::domain::release_rollout::{
     BUNDLE_URL_LIFETIME, MAX_IN_FLIGHT, RolloutPlan, RolloutScope, RolloutStart, plan_rollout,
 };
 use crate::domain::runtime_release::RuntimeRelease;
-use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdates};
+use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::service::{Clock, ComputerError};
 
 /// Rolls each release channel's runtime release out to its computers.
@@ -69,6 +69,7 @@ where
                 major = channel.major.get(),
                 target = Empty,
                 candidate = Empty,
+                followed = Empty,
                 paused = channel.pause.is_some(),
                 batch = Empty,
                 computers = Empty,
@@ -78,6 +79,8 @@ where
                 excluded = Empty,
                 deferred = Empty,
                 unstarted = Empty,
+                guest_busy = Empty,
+                daemon_disconnected = Empty,
                 idle = Empty,
                 locked_elsewhere = Empty,
                 changed = Empty,
@@ -99,6 +102,7 @@ where
         if listed.pause.is_some() {
             return self.page_once(&listed, PauseSource::Found).await;
         }
+        let listed = self.follow_newest(listed).await?;
         let Some(version) = rolling(&listed) else {
             return Ok(());
         };
@@ -121,6 +125,7 @@ where
                     &listed.name,
                     listed.settings.is_default,
                     &version,
+                    &release.identity(),
                     listed.resumed_at,
                     hosts,
                 )
@@ -161,7 +166,7 @@ where
             return Ok(());
         }
 
-        let plan = self.plan(&channel, &version, hosts).await?;
+        let plan = self.plan(&channel, &release, hosts).await?;
         record_counts(&plan);
         if self.settle(&channel, &plan).await? {
             return Ok(());
@@ -175,7 +180,7 @@ where
                 .map(|start| RolloutStart {
                     computer: start.computer,
                     batch: start.batch,
-                    bundle: bundle(&release, url.clone()),
+                    bundle: release.bundle(url.clone()),
                     after: start.after,
                 })
                 .collect();
@@ -207,12 +212,47 @@ where
         Ok(())
     }
 
+    /// A channel that follows the newest release of its major takes that
+    /// release as its candidate once it is newer than what the channel rolls
+    /// (its candidate, or with none its target), so it rolls in the
+    /// channel's batches like a promoted one. Returns the channel as it now
+    /// is. Only an unpaused channel follows: a pause holds what it rolls.
+    async fn follow_newest(
+        &self,
+        channel: ReleaseChannel,
+    ) -> Result<ReleaseChannel, ComputerError> {
+        if !channel.settings.follow_newest {
+            return Ok(channel);
+        }
+        let Some(newest) = self
+            .catalog
+            .newest_in_major(u64::from(channel.major.get()))
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(channel);
+        };
+        let newest = newest.version();
+        if rolling(&channel).is_some_and(|current| current >= *newest) {
+            return Ok(channel);
+        }
+        let followed = self
+            .channels
+            .set_candidate(&channel.name, newest, self.clock.now())
+            .await
+            .map_err(internal)?;
+        record_releases(&followed);
+        tracing::Span::current().record("followed", newest.to_string());
+        tracing::info!(channel = %channel.name, version = %newest, "release channel follows the newest release of its major");
+        Ok(followed)
+    }
+
     /// Read the channel's computers and the rollout's updates and plan the
     /// pass.
     async fn plan(
         &self,
         channel: &ReleaseChannel,
-        version: &Version,
+        release: &RuntimeRelease,
         hosts: &[HostId],
     ) -> Result<RolloutPlan, ComputerError> {
         let computers = self
@@ -222,12 +262,12 @@ where
             .map_err(internal)?;
         let attempts = self
             .updates
-            .rollout_attempts(&channel.name, version)
+            .rollout_attempts(&channel.name, release.version())
             .await
             .map_err(internal)?;
         Ok(plan_rollout(
             channel,
-            version,
+            release,
             &computers,
             &attempts,
             self.clock.now(),
@@ -328,6 +368,8 @@ fn record_counts(plan: &RolloutPlan) {
     span.record("excluded", plan.counts.excluded);
     span.record("deferred", plan.counts.deferred);
     span.record("unstarted", plan.counts.unstarted);
+    span.record("guest_busy", plan.counts.guest_busy);
+    span.record("daemon_disconnected", plan.counts.daemon_disconnected);
 }
 
 /// Record the channel's target and candidate on its span.
@@ -353,15 +395,6 @@ enum PauseSource {
     /// The pass found it paused (by an operator's CLI, or by a pass that
     /// stopped before paging).
     Found,
-}
-
-/// `release`'s bundle, downloaded from `url`.
-fn bundle(release: &RuntimeRelease, url: String) -> RuntimeBundle {
-    RuntimeBundle {
-        version: release.source_sha().to_owned(),
-        digest: release.digest().to_owned(),
-        url,
-    }
 }
 
 #[cfg(test)]

@@ -164,7 +164,11 @@ test('a reaction answers; a failed run that already replied is not answered twic
   expect(reacted.rescued).toEqual([]);
 
   const failed = await turn({
-    woke: { kind: 'failed', error: 'timed out after 300000ms' },
+    woke: {
+      kind: 'failed',
+      reason: 'timed_out',
+      error: 'timed out after 300000ms',
+    },
     send: (mine) =>
       mine.record({ kind: 'post', channelId: 'dm1', messageId: 'p1' }),
   });
@@ -239,8 +243,9 @@ test('a wake folder with no receipt yet, perhaps one being written, is never swe
 /** A reply run whose wake ended out of AI credits, as `budgeted` ends it. */
 const outOfCredits: Woke = {
   kind: 'failed',
+  reason: 'credits',
   error:
-    'out of AI credits: provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits to keep going."}}',
+    'provider_error: 403 {"error":{"message":"out_of_ai_credits: Add credits to keep going."}}',
 };
 const nothingSent = async () => undefined;
 
@@ -353,7 +358,7 @@ test('no paused line for a message nobody asked the agent directly, for another 
   });
   expect(overheard.attributes['chat.turn.paused']).toBe('no_person');
   const failed = await turn({
-    woke: { kind: 'failed', error: 'timed out after 5ms' },
+    woke: { kind: 'failed', reason: 'timed_out', error: 'timed out after 5ms' },
     send: nothingSent,
     posted,
   });

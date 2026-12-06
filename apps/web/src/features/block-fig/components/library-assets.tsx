@@ -7,6 +7,7 @@
 import type { PublishedAsset } from '@core/fig-engine/library-types';
 import BookOpen from '@icon/system/regular/book-open.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
+import { Skeleton } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { type AssetGroup, LIBRARY_ASSET_MIME } from '../core/libraries';
 import { AssetSwatch, AssetThumbnail } from './asset-thumbnail';
@@ -54,7 +55,9 @@ export function LibraryAssets(props: {
         >
           <Show
             when={props.groups}
-            fallback={<p class="px-3 py-1 text-ink-muted">Loading…</p>}
+            fallback={
+              <Skeleton.List label="Loading assets" count={3} class="px-1" />
+            }
           >
             {(groups) => (
               <For
