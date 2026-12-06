@@ -96,6 +96,10 @@ sfs_map = []
 sfs_delete = []
 
 [dependencies]
+async-trait = { workspace = true }
+imap_engine = { workspace = true }
+log = { workspace = true }
+mailparse = { workspace = true }
 agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
 agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
 agent_mailbox = { path = "../../crates/agent_mailbox", features = ["inbound", "outbound"] }
@@ -107,6 +111,7 @@ macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3", "
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sqs = { workspace = true }
+aws-sdk-kms = { workspace = true }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 base64 = { workspace = true }

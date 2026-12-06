@@ -12,3 +12,4 @@ pub mod domain;
 pub mod inbound;
 #[cfg(feature = "outbound")]
 pub mod outbound;
+pub mod wire;

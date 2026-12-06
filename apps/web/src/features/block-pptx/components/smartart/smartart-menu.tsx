@@ -3,11 +3,7 @@
  * Layout, Change Colors, Reset Graphic, and Convert to Shapes or Text.
  */
 
-import {
-  ContextMenuContent,
-  MenuItem,
-  SubTrigger,
-} from '@core/component/ContextMenu';
+import { MenuItem } from '@core/component/ContextMenu';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import Palette from '@icon/system/regular/palette.svg';
@@ -15,33 +11,10 @@ import PlusSquare from '@icon/system/regular/plus-square.svg';
 import Swap from '@icon/system/regular/swap.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import TreeStructure from '@icon/system/regular/tree-structure.svg';
-import { ContextMenu } from '@kobalte/core/context-menu';
-import { For, type JSX } from 'solid-js';
+import { For } from 'solid-js';
 import { colorGroups, shortId } from '../../core/smartart';
 import type { SmartArtState } from '../../primitives/create-smart-art';
-
-function Sub(props: {
-  text: string;
-  icon?: JSX.Element;
-  disabled?: boolean;
-  class?: string;
-  children: JSX.Element;
-}) {
-  return (
-    <ContextMenu.Sub overlap gutter={2}>
-      <SubTrigger
-        text={props.text}
-        icon={props.icon}
-        disabled={props.disabled}
-      />
-      <ContextMenu.Portal>
-        <ContextMenuContent submenu class={props.class ?? 'w-56'}>
-          {props.children}
-        </ContextMenuContent>
-      </ContextMenu.Portal>
-    </ContextMenu.Sub>
-  );
-}
+import { MenuSub } from '../menu';
 
 const ADD = [
   { position: 'after', text: 'Add Shape After' },
@@ -63,7 +36,7 @@ export function SmartArtMenuItems(props: {
   const catalog = () => s().catalog();
   return (
     <>
-      <Sub
+      <MenuSub
         text="Add Shape"
         icon={<PlusSquare class="size-4" />}
         disabled={ro() || !supported()}
@@ -84,8 +57,8 @@ export function SmartArtMenuItems(props: {
             />
           )}
         </For>
-      </Sub>
-      <Sub
+      </MenuSub>
+      <MenuSub
         text="Change Layout"
         icon={<TreeStructure class="size-4" />}
         disabled={ro()}
@@ -103,12 +76,12 @@ export function SmartArtMenuItems(props: {
             />
           )}
         </For>
-      </Sub>
-      <Sub
+      </MenuSub>
+      <MenuSub
         text="Change Colors"
         icon={<Palette class="size-4" />}
         disabled={ro()}
-        class="max-h-[60vh] w-64 overflow-y-auto"
+        class="max-h-[60vh] overflow-y-auto"
       >
         <For each={colorGroups(catalog())}>
           {(group) => (
@@ -132,7 +105,7 @@ export function SmartArtMenuItems(props: {
             </>
           )}
         </For>
-      </Sub>
+      </MenuSub>
       <MenuItem
         text="Reset Graphic"
         icon={ArrowCounterClockwise}

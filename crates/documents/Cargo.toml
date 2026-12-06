@@ -209,7 +209,7 @@ macro_tower_layers = { path = "../macro_tower_layers", optional = true }
 messages = { path = "../messages", optional = true, features = ["ports"] }
 model_file_type = { path = "../model_file_type", optional = true }
 ai_engine = { path = "../ai_engine", optional = true }
-docx_engine = { path = "../docx_engine", optional = true }
+docx_engine = { path = "../docx_engine", optional = true, features = ["loro"] }
 fig_engine = { path = "../fig_engine", optional = true }
 pptx_engine = { path = "../pptx_engine", optional = true, features = ["embedded-fonts", "schema"] }
 psd_engine = { path = "../psd_engine", optional = true }

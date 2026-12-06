@@ -16,7 +16,9 @@ Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`. The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `theme=<name>` (`Macro Light`, `Macro Dark`) to draw in a theme.
-Test-only `window.pptxFixture`:
+The editor renders under a `<Suspense>`, as split-layout mounts the
+block in the app, so a resource read that would suspend the whole block shows
+up here too: read resources through `createSettledResource`. Test-only `window.pptxFixture`:
 
 - `saved()` / `saves()`: bytes and count of saves;
 - `engine()`: the open `PresentationEngine` (outline, render, apply…);
@@ -37,10 +39,18 @@ the slide show in both themes; a violation fails it unless `KNOWN` lists it
 with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
 (Tab, F6, focus return) and the screen-reader names and announcements.
 
-They cover rendering (thumbnails, native charts, real-world decks), typing
-with undo and autosave, dragging and resizing, inserting text boxes, adding
+They cover the slide show staying full screen as it resizes, builds, and
+advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
+with undo and autosave, selecting text by click, double-click, triple-click,
+drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
+resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
-local changes, and read-only viewing. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+local changes, and read-only viewing. `pptx-ribbon-layout.browser.e2e.ts`
+opens every ribbon tab, contextual ones included, at the widths of a 1440px
+window at 100%, 140% and 200% zoom and a narrow split, and fails on a caption
+spilling out of its button, an icon drawn 0px wide, overlapping controls, or a
+control cut off at the row's start; it also checks that groups drop their
+captions to icons, rightmost first, when a tab doesn't fit. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
