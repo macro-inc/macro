@@ -363,6 +363,7 @@ def deck_charts_office_2016() -> Deck:
     s = d.slide(title="Box & whisker, treemap and sunburst")
     for (fixture, x) in (("boxWhisker", 0.2), ("treemap", 3.4), ("sunburst", 6.6)):
         add_chartex(d, s, fixture, x, 1.6, 3.2, 4.5)
+    return d
 
 
 def deck_text_substitute_fonts() -> Deck:
