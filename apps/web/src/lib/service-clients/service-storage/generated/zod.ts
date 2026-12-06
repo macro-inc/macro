@@ -32356,6 +32356,8 @@ export const copyPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreeone = 0;
 
+export const copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
+
 export const copyPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const copyPresentationBodyOperationsItemSlideMinThreetwo = 0;
@@ -34194,10 +34196,31 @@ export const copyPresentationBody = zod
                                   .describe(
                                     "The name's cell (absent for a name the chart holds itself)."
                                   ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    copyPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
+                                  ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
                                 values: zod
                                   .string()
                                   .describe(
-                                    'The values: one row or column, as long as the categories.'
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
                                   ),
                               })
                               .describe(
@@ -36412,6 +36435,8 @@ export const editPresentationBodyOperationsItemShapeMinThreefour = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreeone = 0;
 
+export const editPresentationBodyOperationsItemRangesSeriesItemSeriesMin = 0;
+
 export const editPresentationBodyOperationsItemShapeMinThreefive = 0;
 
 export const editPresentationBodyOperationsItemSlideMinThreetwo = 0;
@@ -38246,10 +38271,31 @@ export const editPresentationBody = zod
                                   .describe(
                                     "The name's cell (absent for a name the chart holds itself)."
                                   ),
+                                series: zod
+                                  .number()
+                                  .min(
+                                    editPresentationBodyOperationsItemRangesSeriesItemSeriesMin
+                                  )
+                                  .nullish()
+                                  .describe(
+                                    "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position."
+                                  ),
+                                sizes: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A bubble series' sizes, as long as its values."
+                                  ),
                                 values: zod
                                   .string()
                                   .describe(
-                                    'The values: one row or column, as long as the categories.'
+                                    'The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories.'
+                                  ),
+                                x: zod
+                                  .string()
+                                  .nullish()
+                                  .describe(
+                                    "A scatter or bubble series' x values, as long as its values."
                                   ),
                               })
                               .describe(
@@ -40214,6 +40260,88 @@ export const savePresentationFileResponse = zod
     version: zod.number().describe("The new version's id."),
   })
   .describe('The version a save was stored as.');
+
+/**
+ * @summary Render slides of a PowerPoint deck as PNGs with the caller's view access,
+with the same engine as the editor, and keep them as the caller's files.
+One or two slides get an image each; three to eight share sheets of up to
+four in two columns.
+ */
+export const renderPresentationParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+export const renderPresentationBody = zod
+  .object({
+    slides: zod
+      .array(zod.number().min(1).describe('A 1-based slide number.'))
+      .nullish()
+      .describe(
+        '1-based slide numbers to render, at most 8 shown; omit for the first 8.'
+      ),
+  })
+  .describe('Which slides to render.');
+
+export const renderPresentationResponseImagesItemHeightMin = 0;
+
+export const renderPresentationResponseImagesItemSlidesItemMin = 0;
+
+export const renderPresentationResponseImagesItemWidthMin = 0;
+
+export const renderPresentationResponseOmittedItemMin = 0;
+
+export const renderPresentationResponseSlideCountMin = 0;
+
+export const renderPresentationResponse = zod
+  .object({
+    images: zod
+      .array(
+        zod
+          .object({
+            fileId: zod
+              .string()
+              .describe(
+                'Static file id of the PNG; read it through\n`GET \/documents\/{document_id}\/presentation\/renders\/{file_id}`.'
+              ),
+            height: zod
+              .number()
+              .min(renderPresentationResponseImagesItemHeightMin)
+              .describe('Height in pixels.'),
+            slides: zod
+              .array(
+                zod
+                  .number()
+                  .min(renderPresentationResponseImagesItemSlidesItemMin)
+              )
+              .describe(
+                '1-based slides it shows, left to right, top to bottom, in a grid of\ntwo columns when there are several.'
+              ),
+            width: zod
+              .number()
+              .min(renderPresentationResponseImagesItemWidthMin)
+              .describe('Width in pixels.'),
+          })
+          .describe('A stored PNG of one or more slides.')
+      )
+      .describe('The images, in slide order.'),
+    omitted: zod
+      .array(zod.number().min(renderPresentationResponseOmittedItemMin))
+      .describe('Slides asked for but not rendered, over the limit of 8.'),
+    slideCount: zod
+      .number()
+      .min(renderPresentationResponseSlideCountMin)
+      .describe('Slides in the deck.'),
+  })
+  .describe("Slides rendered as at most two PNGs, kept as the caller's files.");
+
+/**
+ * @summary Read a PNG rendered from this deck (by RenderPresentation, EditPresentation
+or the render route) with the caller's view access to the deck.
+ */
+export const getPresentationRenderParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+  file_id: zod.string().describe('Static file id of the render'),
+});
 
 /**
  * @summary Fetches the document pdf processing result for a given document id

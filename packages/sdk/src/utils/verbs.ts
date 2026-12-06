@@ -235,7 +235,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
   },
   search: { searched: 'unifiedSearch' },
   storage: {
-    generated: 'renderCanvas',
+    generated: 'renderCanvas renderPresentation',
     rejected: 'declineCall',
     read: `
       getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup

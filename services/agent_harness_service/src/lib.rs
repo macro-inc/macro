@@ -1912,7 +1912,10 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
                 harnessd: harnessd.clone(),
             },
-            computers::release_rollout(&config, &pool).await?,
+            computers::Rollouts {
+                release: computers::release_rollout(&config, &pool).await?,
+                images: computers::image_convergence(&config, &pool).await,
+            },
             hosted_runtimes::outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,

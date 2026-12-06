@@ -1,10 +1,10 @@
 {
   "schema": "pptx_engine corpus manifest v1",
   "totals": {
-    "files": 55,
-    "generated": 37,
+    "files": 56,
+    "generated": 38,
     "wild": 18,
-    "bytes": 15673661
+    "bytes": 15708974
   },
   "files": [
     {
@@ -92,6 +92,41 @@
         "column-chart",
         "line-chart",
         "pie-chart"
+      ]
+    },
+    {
+      "path": "generated/charts-office-2016.pptx",
+      "kind": "generated",
+      "sha256": "3f204df021b621fb3de347d2e218ebb2f0bf51cde321ad4dc2675dd468854a3d",
+      "bytes": 35313,
+      "slides": 2,
+      "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
+      "provenance": "Synthetic deck written by scripts/generate_corpus.py from code-generated content (no third-party material); same license as this repository.",
+      "description": "Office 2016 charts (chartEx parts) with the text box Excel writes as their fallback, so the engine draws them natively; the data comes from the spreadsheet engine's Office 2016 fixtures.",
+      "features": [
+        "4:3",
+        "alternate-content",
+        "autofit",
+        "box-whisker-chart",
+        "chart",
+        "chartex",
+        "funnel-chart",
+        "histogram-chart",
+        "pareto-chart",
+        "sunburst-chart",
+        "treemap-chart",
+        "waterfall-chart"
+      ],
+      "curated_features": [
+        "box-whisker-chart",
+        "chart",
+        "chartex",
+        "funnel-chart",
+        "histogram-chart",
+        "pareto-chart",
+        "sunburst-chart",
+        "treemap-chart",
+        "waterfall-chart"
       ]
     },
     {

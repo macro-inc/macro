@@ -17,6 +17,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { type Accessor, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { PresentationFonts } from '../context/pptx-editor-context';
+import { scriptFamilies } from '../core/font-scripts';
 import {
   COMMON_FONTS,
   type FontEntry,
@@ -46,6 +47,17 @@ const STYLES = [
 
 const key = (family: string) => family.trim().toLowerCase();
 
+/**
+ * Google families that look like the engine's bundled faces, for previews:
+ * the Liberation faces are metric-compatible with these.
+ */
+const PREVIEW_STAND_INS: Record<string, string> = {
+  'liberation sans': 'Arimo',
+  'liberation sans narrow': 'Arimo',
+  'liberation serif': 'Tinos',
+  'liberation mono': 'Cousine',
+};
+
 export interface PptxFontSourceControls extends PptxFontSource {
   /** Loads the fonts the deck names that Google (or a substitute) has. */
   loadDeckFonts: () => Promise<void>;
@@ -64,6 +76,8 @@ export function createPptxFontSource(
     previewPrefix: 'pptx-preview',
   });
   const [deckFamilies, setDeckFamilies] = createSignal<string[]>([]);
+  /** Every character the deck's text uses: which script subsets to fetch. */
+  const [deckText, setDeckText] = createSignal('');
   const [resolutions, setResolutions] = createSignal<
     Record<string, FontResolution>
   >({});
@@ -72,7 +86,11 @@ export function createPptxFontSource(
   /** Re-reads the deck's families and how they, and the listed ones, draw. */
   const refresh = async () => {
     if (!fonts) return;
-    const families = await fonts.families();
+    const [families, text] = await Promise.all([
+      fonts.families(),
+      fonts.characters(),
+    ]);
+    setDeckText(text);
     const asked = [
       ...new Set([...families, ...options.recentFamilies(), ...COMMON_FONTS]),
     ];
@@ -107,8 +125,10 @@ export function createPptxFontSource(
     if (!target) return false;
     const before = google.fileCount();
     const name = target;
+    // The subsets the deck's text needs (Latin always), not only Latin.
+    const text = deckText();
     const loaded = await Promise.all(
-      STYLES.map((style) => google.ensure(name, style))
+      STYLES.map((style) => google.ensure(name, style, text))
     );
     return loaded.some(Boolean) && google.fileCount() > before;
   };
@@ -205,13 +225,30 @@ export function createPptxFontSource(
         // Offline or refused: the engine draws its substitute.
       }
     },
+    preview: async (family) => {
+      if (!canDownload) return undefined;
+      await google.loadCatalog();
+      // The face the deck draws it with: its own, or the substitute's.
+      const shown = entry(family);
+      // An embedded font's bytes live in the engine, not in the browser:
+      // Google's same-named family would show a face the deck doesn't use.
+      if (shown.status === 'embedded') return undefined;
+      const face = shown.substitute ?? family;
+      const target = PREVIEW_STAND_INS[key(face)] ?? face;
+      return google.has(target) ? google.preview(target, family) : undefined;
+    },
     loadDeckFonts: async () => {
       try {
         await Promise.all([
           refresh(),
           canDownload ? google.loadCatalog() : undefined,
         ]);
-        await loadAll(deckFamilies(), 'deck');
+        // Plus fonts for scripts the named families and the bundled faces
+        // lack (Japanese, Thai...), which the engine falls back to.
+        await loadAll(
+          [...deckFamilies(), ...scriptFamilies(deckText())],
+          'deck'
+        );
       } catch {
         // The engine stopped or the network failed: substitutes stay.
       }

@@ -398,6 +398,13 @@ impl PptxDocument {
         to_json(&self.pres().font_families())
     }
 
+    /// Every character the document's text uses, each once (a string), so a
+    /// host can load just the parts of a font it needs.
+    #[wasm_bindgen(js_name = textCharacters)]
+    pub fn text_characters(&mut self) -> String {
+        self.pres().text_characters()
+    }
+
     /// How each family (JSON array of names) is drawn: JSON array of
     /// `{family, kind: "exact" | "embedded" | "substitute" | "fallback",
     /// drawnWith?}`, where substitutes and fallbacks name the family drawn.

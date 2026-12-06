@@ -63,10 +63,36 @@ impl AsyncTool<()> for BoomTool {
     }
 }
 
+/// A tool that shows the model a transient image.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(title = "picture_tool", description = "Returns a picture.")]
+struct PictureTool {}
+
+impl ToolAnnotated for PictureTool {
+    const ANNOTATIONS: ToolAnnotations = ToolAnnotations::read_only("Picture");
+}
+
+#[async_trait]
+impl AsyncTool<()> for PictureTool {
+    type Output = serde_json::Value;
+
+    async fn call(
+        &self,
+        _service_context: ServiceContext<()>,
+        _request_context: RequestContext,
+    ) -> ToolResult<Self::Output> {
+        Ok(json!({
+            "slides": [1],
+            "transientModelMedia": [crate::transient_media::TransientImage::png(b"\x89PNG\r\n\x1a\n")],
+        }))
+    }
+}
+
 fn toolset() -> AsyncToolCollection<()> {
     AsyncToolCollection::<()>::new()
         .add_tool::<EchoTool, ()>()
         .add_tool::<BoomTool, ()>()
+        .add_tool::<PictureTool, ()>()
 }
 
 /// `echo_tool` registered as a user-executed (deferred) tool instead.
@@ -158,6 +184,28 @@ async fn try_tool_call_opens_an_execute_tool_span_with_arguments_and_result() {
         Some(r#"{"echo":"a"}"#)
     );
     assert_eq!(span.status, Status::Unset);
+}
+
+#[tokio::test]
+async fn transient_image_pixels_are_not_recorded_as_the_result() {
+    let (exporter, provider, _guard) = otel_test_pipeline();
+
+    let result = toolset()
+        .try_tool_call((), request_context(), "picture_tool", &json!({}))
+        .await
+        .expect("dispatch")
+        .expect("tool success");
+    assert!(
+        result
+            .get(crate::transient_media::TRANSIENT_MEDIA_KEY)
+            .is_some()
+    );
+
+    let spans = finished(&exporter, &provider);
+    let span = tool_spans(&spans)[0];
+    let recorded: serde_json::Value =
+        serde_json::from_str(&string_attribute(span, attr::TOOL_CALL_RESULT).unwrap()).unwrap();
+    assert_eq!(recorded, json!({ "slides": [1], "imagesShownOnce": 1 }));
 }
 
 #[tokio::test]

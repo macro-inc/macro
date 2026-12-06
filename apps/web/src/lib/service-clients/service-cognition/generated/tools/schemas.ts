@@ -9091,6 +9091,11 @@ export const EditPresentation = z.object({
                           .object({
                             name: z.union([z.string(), z.null()]).optional(),
                             values: z.string(),
+                            x: z.union([z.string(), z.null()]).optional(),
+                            sizes: z.union([z.string(), z.null()]).optional(),
+                            series: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
                           })
                           .strict()
                       ),
@@ -10233,7 +10238,7 @@ export const EditPresentation = z.object({
     .optional(),
 });
 
-export const PresentationEditOutcome = z.object({
+export const EditPresentationResponse = z.object({
   documentId: z.string(),
   created: z.array(
     z.object({
@@ -10244,6 +10249,23 @@ export const PresentationEditOutcome = z.object({
   ),
   structureChanged: z.boolean(),
   changedSlides: z.string(),
+  preview: z
+    .union([
+      z.object({
+        slideCount: z.number().int().gte(0),
+        images: z.array(
+          z.object({
+            fileId: z.string(),
+            slides: z.array(z.number().int().gte(0)),
+            width: z.number().int().gte(0),
+            height: z.number().int().gte(0),
+          })
+        ),
+        omitted: z.array(z.number().int().gte(0)),
+      }),
+      z.null(),
+    ])
+    .optional(),
 });
 
 export const EditSpreadsheet = z.object({
@@ -21993,6 +22015,25 @@ export const CanvasRender = z.object({
   modelMedia: z.array(
     z.object({ type: z.string(), mediaType: z.string(), data: z.string() })
   ),
+});
+
+export const RenderPresentation = z.object({
+  documentId: z.string(),
+  slides: z.union([z.array(z.number().int().gte(0)), z.null()]).optional(),
+});
+
+export const RenderPresentationResponse = z.object({
+  documentId: z.string(),
+  slideCount: z.number().int().gte(0),
+  images: z.array(
+    z.object({
+      fileId: z.string(),
+      slides: z.array(z.number().int().gte(0)),
+      width: z.number().int().gte(0),
+      height: z.number().int().gte(0),
+    })
+  ),
+  omitted: z.array(z.number().int().gte(0)),
 });
 
 export const ResolveComment = z.object({
