@@ -20,7 +20,7 @@ use tui_input::Input;
 
 use super::input::handle_text_input;
 use super::ui;
-use crate::herdr::wire::{AgentState, FromPane, PermissionChoice, ToPane};
+use crate::herdr::wire::{AgentState, FromPane, ToPane};
 
 #[cfg(test)]
 mod test;
@@ -173,7 +173,7 @@ impl Transcript {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PendingPermission {
     pub(crate) title: Option<String>,
-    pub(crate) options: Vec<PermissionChoice>,
+    pub(crate) options: Vec<agent_client_protocol::schema::v1::PermissionOption>,
 }
 
 /// Everything the window renders.

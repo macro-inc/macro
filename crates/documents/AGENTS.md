@@ -1,8 +1,8 @@
 # documents
 
-Document lifecycle, content storage, AI document tools, SDK routes, and file-type
-services (Canvas, spreadsheets, presentations, Word, Illustrator, Photoshop).
-`src/lib.rs` maps each module's feature gates; `ai_tools` pulls in `outbound`.
+Document lifecycle/content storage, AI document tools and SDK routes, and
+file-type services (Canvas, spreadsheets, presentations, Word, Illustrator,
+Photoshop). `src/lib.rs` maps Cargo gates; `ai_tools` pulls in `outbound`.
 
 ## Checks
 

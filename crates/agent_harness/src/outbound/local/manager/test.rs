@@ -1,5 +1,4 @@
 use super::*;
-use crate::outbound::daytona::AnthropicApiKey;
 use crate::testing::helpers::egress::test_egress;
 
 /// One container per session, so a resume finds exactly one and `docker ps`
@@ -24,21 +23,13 @@ fn a_sidecar_is_dialed_by_container_name() {
 }
 
 /// Same environment Daytona injects, so the readiness recipe is exercised
-/// against what a deployed sandbox sees: the Anthropic key that activates the
-/// one model provider `container/opencode.json` enables, plus the egress
-/// variables the clone and every outbound call go through. No GitHub
-/// credential - the proxy holds that one.
+/// against what a deployed sandbox sees: the egress variables the clone, the
+/// model and every outbound call go through. No GitHub credential and no
+/// provider key - the proxy holds those.
 #[test]
-fn sandbox_env_carries_the_model_key_and_egress() {
-    let env = sandbox_env(
-        &AnthropicApiKey::new("test-anthropic-key".to_owned()),
-        test_egress(),
-    );
+fn sandbox_env_carries_only_the_egress() {
+    let env = sandbox_env(test_egress());
 
-    assert!(env.contains(&(
-        "ANTHROPIC_API_KEY".to_owned(),
-        "test-anthropic-key".to_owned()
-    )));
     assert!(
         !env.iter()
             .any(|(key, _)| key == "GITHUB_TOKEN" || key == "REPO_URL")

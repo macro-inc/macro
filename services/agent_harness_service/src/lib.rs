@@ -105,8 +105,7 @@ use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter
 use agent_harness::outbound::containers::HarnessContainers;
 use agent_harness::outbound::cursor::{CursorContainerManager, PgCursorApiKeys, PostgresJournal};
 use agent_harness::outbound::daytona::{
-    AnthropicApiKey as AnthropicApiKeySecret, DaytonaApiKey as DaytonaApiKeySecret,
-    DaytonaContainerManager, DaytonaSettings, Snapshot,
+    DaytonaApiKey as DaytonaApiKeySecret, DaytonaContainerManager, DaytonaSettings, Snapshot,
 };
 use agent_harness::outbound::egress::EgressProvisioner;
 use agent_harness::outbound::forward::RedisCommandForwarder;
@@ -155,7 +154,7 @@ use coding_agent::PgCodingAgentSource;
 use config::{Config, Environment};
 use connection_gateway_client::ConnectionGatewayClient;
 use containers::{InMemRuntime, RoutedContainers};
-use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
+use cursor_api_key::cipher::CursorApiKeyCipher;
 use cursor_cloud_agents::api::cursor_api_base_url;
 use entity_registry::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
@@ -511,16 +510,8 @@ pub async fn run() -> anyhow::Result<()> {
     // Containers: the sandbox provider (local Docker when a developer has
     // opted in, Daytona otherwise) plus Cursor cloud agents for the `@cursor`
     // bot, routed per session.
-    // The Anthropic key rides into every sandbox's environment; without it the
-    // runtime has no model provider at all (`container/opencode.json` enables
-    // only `anthropic`), so managed sessions would advertise no models and
-    // fail every prompt.
-    if config.anthropic_api_key.trim().is_empty() {
-        tracing::warn!(
-            "ANTHROPIC_API_KEY is unset: managed sandboxes have no model provider; external agent sessions are unaffected"
-        );
-    }
-    let anthropic_api_key = AnthropicApiKeySecret::new(config.anthropic_api_key.clone());
+    // A sandbox's model calls go through the egress's Anthropic gateway on
+    // its session token; no provider key enters a sandbox.
     let sandbox = if config.dev_dangerous_local_containers {
         if !matches!(config.environment, Environment::Local) {
             anyhow::bail!("DEV_DANGEROUS_LOCAL_CONTAINERS is only allowed when ENVIRONMENT=local");
@@ -535,7 +526,6 @@ pub async fn run() -> anyhow::Result<()> {
             docker_binary: config.local_container_docker_binary.clone(),
             image: config.local_container_image.clone(),
             network: network.to_owned(),
-            anthropic_api_key: anthropic_api_key.clone(),
         }))
     } else {
         // Credential-less boot is deliberate: external sessions need no
@@ -551,7 +541,6 @@ pub async fn run() -> anyhow::Result<()> {
                 api_url: config.daytona_api_url.clone(),
                 api_key: DaytonaApiKeySecret::new(config.daytona_api_key.clone()),
                 snapshot: Snapshot::new(config.daytona_snapshot.clone()),
-                anthropic_api_key,
             },
             pending_commands.clone(),
         ))
@@ -888,7 +877,7 @@ pub async fn run() -> anyhow::Result<()> {
         &secrets,
         tool_context.clone(),
         pool.clone(),
-        aws_sdk_kms::Client::new(&aws_config),
+        Arc::new(macro_kms::AwsKms::new(&aws_config)),
         macro_auth::middleware::decode_jwt::JwtValidationArgs::new_with_secret_manager(
             config.environment,
             &secrets,
@@ -1205,9 +1194,7 @@ pub async fn run() -> anyhow::Result<()> {
     // harness whose IAM role grants more than it uses.
     let cursor_keys = PgCursorApiKeys::new(
         pool.clone(),
-        KmsCursorApiKeyCipher::new(AwsKmsCiphertexts::decrypting(aws_sdk_kms::Client::new(
-            &aws_config,
-        ))),
+        CursorApiKeyCipher::reader(macro_kms::AwsKms::new(&aws_config)),
     );
     // Which repositories a session may work on is the owner's question, not
     // the deployment's: the same App credentials the egress proxy mints tokens
@@ -1270,10 +1257,10 @@ pub async fn run() -> anyhow::Result<()> {
     let codex_connections: Option<Arc<dyn codex_connection::domain::ConnectionService>> = config
         .codex_oauth_kms_key_id()
         .map(|key| {
-            let cipher = codex_connection::outbound::cipher::EnvelopeCipher::new(
-                aws_sdk_kms::Client::new(&aws_config),
-                key,
-            )?;
+            let cipher = codex_connection::outbound::cipher::KmsStateCipher::writer(
+                macro_kms::AwsKms::new(&aws_config),
+                key.parse::<macro_kms::KmsKeyId>()?,
+            );
             let repository = codex_connection::outbound::postgres::PostgresRepository::new(
                 pool.clone(),
                 Arc::new(cipher),
@@ -1709,7 +1696,7 @@ pub async fn run() -> anyhow::Result<()> {
     // its round on every replica, drained at shutdown.
     let browser_proxies = Arc::new(browser_proxies::service(
         &pool,
-        aws_sdk_kms::Client::new(&aws_config),
+        macro_kms::AwsKms::new(&aws_config),
         &config,
     )?);
     let captcha = captcha_gateway::CaptchaGateway::new(
@@ -1922,6 +1909,7 @@ pub async fn run() -> anyhow::Result<()> {
                 service_shutdown.clone(),
             )
             .await,
+            hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
             &computer_tasks,
             service_shutdown.clone(),
         );

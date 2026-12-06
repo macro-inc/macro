@@ -131,7 +131,8 @@ export async function handlePullRequestUpdated(
       queryClient,
       entity.id,
       () => isCurrentQueryAccount(account),
-      entity.foreignEntityId
+      entity.foreignEntityId,
+      true
     ),
     ...mergeabilityQueries.map((query) =>
       invalidateActivePrQuery(queryClient, query.queryKey, () =>

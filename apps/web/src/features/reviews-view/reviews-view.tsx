@@ -12,6 +12,7 @@ import { ListHeaderSearch } from '@app/components/view-shell/ListHeader';
 import { ViewCreateMenu } from '@app/features/command/view-create-menu';
 import {
   createSearchParams,
+  type SplitNavigateOptions,
   SplitRouter,
   useNavigate,
   useParams,
@@ -209,11 +210,11 @@ function ReviewsRoot() {
   const searchForTab = (tab: ReviewsScope) => ({
     [reviewsTabSearch.namespace]: reviewsTabSearchCodec.serialize({ tab }),
   });
-  const openList = () => {
+  const openList = (options?: Pick<SplitNavigateOptions, 'replace'>) => {
     fireAndForget(
       navigate(
         { route: reviewsSplitRoute, params: {} },
-        { search: searchForTab(scope()) }
+        { search: searchForTab(scope()), ...options }
       ),
       'reviews-view'
     );
@@ -547,8 +548,9 @@ function ReviewsRoot() {
             </ViewShell.Aside>
             <CollectionPanes
               hasDetail={!!params.foreignEntityId}
-              returnToList={openList}
               list={list()}
+              onBack={() => openList({ replace: true })}
+              returnToList={() => openList({ replace: true })}
             >
               <Suspense
                 fallback={

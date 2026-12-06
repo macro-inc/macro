@@ -5,6 +5,7 @@ use std::sync::{
 
 use chrono::{DateTime, TimeZone, Utc};
 use entity_access::domain::models::EntityType;
+use macro_kms::{KmsCiphertext, KmsKeyArn, SchemeVersion, SealedDirect};
 use macro_user_id::cowlike::CowLike;
 
 use super::*;
@@ -70,25 +71,28 @@ impl ProxyCredentialsCipher for PlainCipher {
         &self,
         _: Uuid,
         credentials: &ProxyCredentials,
-    ) -> Result<EncryptedProxyCredentials, FakeError> {
-        Ok(EncryptedProxyCredentials {
-            ciphertext: format!(
-                "{}\n{}",
-                credentials.username.expose(),
-                credentials.password.expose()
-            )
-            .into_bytes(),
-            kms_key_id: "test-key".to_owned(),
-            encryption_version: 1,
+    ) -> Result<SealedDirect, FakeError> {
+        Ok(SealedDirect {
+            ciphertext: KmsCiphertext::for_tests(
+                format!(
+                    "{}\n{}",
+                    credentials.username.expose(),
+                    credentials.password.expose()
+                )
+                .into_bytes(),
+            ),
+            kms_key_id: KmsKeyArn::new("test-key".to_owned()).unwrap(),
+            version: SchemeVersion::new(1),
         })
     }
 
     async fn decrypt(
         &self,
         _: Uuid,
-        encrypted: &EncryptedProxyCredentials,
+        encrypted: &SealedDirect,
     ) -> Result<ProxyCredentials, FakeError> {
-        let text = String::from_utf8(encrypted.ciphertext.clone()).map_err(|_| FakeError)?;
+        let text =
+            String::from_utf8(encrypted.ciphertext.as_bytes().to_vec()).map_err(|_| FakeError)?;
         let (username, password) = text.split_once('\n').ok_or(FakeError)?;
         Ok(ProxyCredentials {
             username: ProxySecret::new(username.to_owned()),
@@ -1052,10 +1056,10 @@ async fn a_failing_step_doesnt_stop_the_rest_of_the_round() {
                 host: "broken.gate.example".parse().unwrap(),
                 port: std::num::NonZeroU16::new(8000).unwrap(),
                 country: ProxyCountry::US,
-                credentials: EncryptedProxyCredentials {
-                    ciphertext: b"undecryptable".to_vec(),
-                    kms_key_id: "test-key".to_owned(),
-                    encryption_version: 1,
+                credentials: SealedDirect {
+                    ciphertext: KmsCiphertext::for_tests(b"undecryptable".to_vec()),
+                    kms_key_id: KmsKeyArn::new("test-key".to_owned()).unwrap(),
+                    version: SchemeVersion::new(1),
                 },
                 expires_at: None,
             },
