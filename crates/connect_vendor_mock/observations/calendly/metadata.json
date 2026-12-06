@@ -1,0 +1,34 @@
+{
+  "mcp_url": "https://mcp.calendly.com",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer resource_metadata=\"https://mcp.calendly.com/.well-known/oauth-protected-resource\"",
+  "protected_resource": {
+    "resource": "https://mcp.calendly.com/",
+    "authorization_servers": [
+      "https://calendly.com/"
+    ],
+    "scopes_supported": [
+      "mcp:notetaker:read",
+      "mcp:scheduling:read",
+      "mcp:scheduling:write"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://calendly.com/",
+    "authorization_endpoint": "https://calendly.com/oauth/authorize",
+    "token_endpoint": "https://calendly.com/oauth/token",
+    "registration_endpoint": "https://calendly.com/oauth/register",
+    "response_types_supported": [
+      "code"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "none"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ]
+  }
+}

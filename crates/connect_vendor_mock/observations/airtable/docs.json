@@ -1,0 +1,56 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Airtable",
+    "access_token_lifetime_seconds": 3600,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "60 days (refresh_expires_in in token response); refreshing within the window can continue indefinitely",
+    "rotation_reuse_grace": "unknown duration; a refresh soon after another may return HTTP 409 conflict",
+    "token_response_quirks": [
+      "token_type is \"Bearer \" with an intentional trailing space",
+      "returns refresh_expires_in alongside expires_in",
+      "scope is space-delimited",
+      "refresh invalidates the previous access AND refresh token"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": "invalid_grant",
+        "error_description": "..."
+      }
+    },
+    "scope_quirks": [
+      "401 (not 400) when error is invalid_client",
+      "refresh may pass scope only as a subset of existing scopes",
+      "MCP scopes: data.records:read/write, schema.bases:read/write, data.recordComments:read/write, workspacesAndBases:read",
+      "user picks bases/workspaces at consent"
+    ],
+    "dcr_quirks": [
+      "MCP server supports DCR; orgs may instead register an app manually (client secret optional)",
+      "with client_secret, token requests need Authorization header; without it that header is forbidden and client_id goes in body"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [],
+      "body_example": {
+        "error": {
+          "type": "RATE_LIMIT_REACHED",
+          "message": "Rate limit exceeded. Please try again later"
+        }
+      },
+      "notes": "5 req/s per base, 50 req/s per user (PAT traffic); wait 30 s. Keep refresh requests <10/s per token. MCP-specific limits undocumented."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "Unused refresh token for 60 days = revoked; frequent invalid refresh requests may revoke; users manage at airtable.com/?integrations=thirdParty",
+    "sources": [
+      "https://airtable.com/developers/web/api/oauth-reference",
+      "https://airtable.com/developers/web/api/rate-limits",
+      "https://airtable.com/developers/web/api/errors",
+      "https://airtable.com/developers/agents/mcp/getting-started.md"
+    ]
+  }
+}

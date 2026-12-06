@@ -1,0 +1,81 @@
+# Google Drive: an API connector (no MCP server), OAuth at Google's shared server.
+app = "google_drive"
+sources = [
+  "crates/connect_vendor_mock/observations/google_drive/metadata.json",
+  "crates/connect_vendor_mock/observations/google_drive/token_error.json",
+  "crates/connect_vendor_mock/observations/google_drive/docs.json",
+  "https://developers.google.com/identity/protocols/oauth2",
+  "https://developers.google.com/identity/protocols/oauth2/web-server",
+  "https://developers.google.com/workspace/drive/api/guides/limits",
+  "https://developers.google.com/workspace/drive/api/guides/handle-errors",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/google_drive/metadata.json"
+# No MCP server, so nothing is challenged: Connect is given Google's endpoints
+# in the registry. challenge_on is required and unused here; it is set as
+# Google's MCP servers behave.
+challenge_on = "tools_call"
+api_only = true
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic"]
+
+[token]
+response_format = "json"
+# The docs give no fixed lifetime; 3920 is expires_in in their sample response.
+access_token_lifetime_seconds = 3920
+# A refresh response has no refresh_token. One is issued on the first
+# authorization with access_type=offline, and again only with prompt=consent
+# (the registry sets both) or after a revoke.
+refresh = "static"
+# 7 days while the consent screen is External and in Testing. Otherwise there
+# is no fixed lifetime: a refresh token dies after 6 months unused, or as the
+# oldest past 100 per account per client.
+refresh_token_lifetime_seconds = 604800
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "The OAuth client was not found." }
+
+# The docs' example, verbatim: the reauthentication-policy case.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_subtype = "invalid_rapt" }
+
+[scopes]
+# Granular consent: the user may grant a subset; the response's scope says which.
+granted = "user_may_narrow"
+
+# Drive's per-user quota, 325,000 units a minute (1,000,000 per project); the
+# mock counts a request as one unit. The docs' example is the 403
+# userRateLimitExceeded below; they also list 403 and 429 rateLimitExceeded,
+# and no Retry-After.
+[api.rate_limit]
+requests = 325000
+window_seconds = 60
+status = 403
+headers = {}
+
+[api.rate_limit.body.error]
+code = 403
+message = "User Rate Limit Exceeded"
+errors = [
+  { domain = "usageLimits", reason = "userRateLimitExceeded", message = "User Rate Limit Exceeded" },
+]
+
+# The body is from Drive's error guide.
+[api.expired_token]
+status = 401
+# www_authenticate: undocumented.
+
+[api.expired_token.body.error]
+code = 401
+message = "Invalid Credentials"
+errors = [
+  { domain = "global", reason = "authError", message = "Invalid Credentials", locationType = "header", location = "Authorization" },
+]

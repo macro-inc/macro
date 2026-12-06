@@ -1,0 +1,84 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.name, c.status, c.allowed_redirect_origins, c.billing_email AS \"billing_email?\", c.created_at, c.self_serve, c.email_verified_at AS \"email_verified_at?\", (SELECT count(*) FROM customer_api_keys k WHERE k.customer_id = c.id AND k.revoked_at IS NULL) AS \"active_keys!\", (SELECT count(*) FROM usage_users u WHERE u.customer_id = c.id AND u.period = $2) AS \"active_users!\", (SELECT coalesce(sum(d.count), 0)::bigint FROM usage_daily d WHERE d.customer_id = c.id AND d.day >= $2 AND d.day < $3) AS \"requests!\" FROM customers c WHERE $1::uuid IS NULL OR c.id = $1 ORDER BY c.created_at, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "allowed_redirect_origins",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "billing_email?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "self_serve",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "email_verified_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "active_keys!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "active_users!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "requests!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e14a2ebbf3893a63472ed1060e3af46fc72c8db673c1f7b6bf679a4de1fb6498"
+}

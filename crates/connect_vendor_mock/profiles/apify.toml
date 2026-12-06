@@ -1,0 +1,57 @@
+# Apify: MCP at mcp.apify.com, OAuth at console-backend.apify.com.
+app = "apify"
+sources = [
+  "crates/connect_vendor_mock/observations/apify/metadata.json",
+  "crates/connect_vendor_mock/observations/apify/token_error.json",
+  "crates/connect_vendor_mock/observations/apify/docs.json",
+  "https://docs.apify.com/platform/integrations/mcp",
+  "https://docs.apify.com/api/v2",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/apify/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none", "private_key_jwt"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# The metadata advertises the refresh_token grant; whether the token rotates
+# is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "Invalid refresh token" }
+
+# token.extra_fields: the server is an OpenID provider and signs id_tokens;
+# the token response is undocumented.
+
+[scopes]
+granted = "as_requested"
+
+# The MCP server's limit: 30 requests a second per user. The status and body
+# are from the Apify API's docs, whose example message elides the number.
+[api.rate_limit]
+requests = 30
+window_seconds = 1
+status = 429
+# X-RateLimit-Limit is documented for the API; its value is not recorded.
+headers = {}
+body = { error = { type = "rate-limit-exceeded", message = "You have exceeded the rate limit of 30 requests per second" } }
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

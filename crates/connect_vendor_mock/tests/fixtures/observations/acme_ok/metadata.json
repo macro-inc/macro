@@ -1,0 +1,26 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "mcp_url": "https://mcp.acme-ok.example/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer resource_metadata=\"https://mcp.acme-ok.example/.well-known/oauth-protected-resource\"",
+  "protected_resource": {
+    "resource": "https://mcp.acme-ok.example",
+    "authorization_servers": [
+      "https://mcp.acme-ok.example"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://mcp.acme-ok.example",
+    "authorization_endpoint": "https://acme-ok.example/oauth/v2_user/authorize",
+    "token_endpoint": "https://acme-ok.example/api/oauth.v2.user.access",
+    "response_types_supported": [
+      "code"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ]
+  }
+}

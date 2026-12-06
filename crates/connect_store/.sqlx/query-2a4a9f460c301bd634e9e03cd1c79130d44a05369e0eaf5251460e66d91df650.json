@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM customers) AS \"customers!\", (SELECT count(DISTINCT (customer_id, external_user_id)) FROM connections) AS \"users!\", (SELECT count(*) FROM connections) AS \"connections!\", (SELECT count(*) FROM connections WHERE status = 'needs_reauth') AS \"needs_reauth!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "customers!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "users!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "connections!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "needs_reauth!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2a4a9f460c301bd634e9e03cd1c79130d44a05369e0eaf5251460e66d91df650"
+}

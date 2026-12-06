@@ -13,3 +13,18 @@ description = "The Secrets Manager secret name in ExternalSecret manifests"
 targetRules = ["generic-api-key"]
 regexTarget = "line"
 regexes = ['''^\s*key: observability/prod$''']
+
+# Macro Connect's tests use RFC 6749's example access and refresh tokens and
+# made-up keys. Only the generic rule, only in Connect's test files, and only
+# these values; anything else in those files is still reported.
+[[allowlists]]
+description = "Example tokens in Macro Connect's tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^(crates/connect_[a-z_]+|services/connect_service)/.*test\.rs$''']
+regexes = [
+  '''^2YotnFZFEjr1zCsicMWpAA$''',
+  '''^tGzv3JOkF0XG5Qx2TlKWIA$''',
+  '''^ck_3fQ9xW7Lr2mVtB8nKj5HdYc1ZsEa6GuP0oNiTqMvRy4$''',
+  '''^grn_pasted-key-2$''',
+]

@@ -1,0 +1,10 @@
+id = "figma"
+name = "Figma"
+description = "Read design context, screenshots, variables, and Code Connect mappings from Figma files."
+access = ["mcp"]
+mcp_url = "https://mcp.figma.com/mcp"
+client_registration = "dcr"
+scopes = ["mcp:connect"]
+pipedream_app_slugs = ["figma"]
+status = "pending"
+probed = 2026-11-03

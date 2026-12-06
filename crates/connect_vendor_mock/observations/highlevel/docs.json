@@ -1,0 +1,43 @@
+{
+  "note": "Vendor documentation facts for HighLevel's REST API v2 and Marketplace OAuth, gathered 2026-12-04, and consent observations from 2026-11-12; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "HighLevel",
+    "access_token_lifetime_seconds": 86399,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "one year, or until it is used",
+    "rotation_reuse_grace": "none: a refresh token is single use, and each refresh answers with a new one",
+    "token_response_quirks": [
+      "authorization at marketplace.leadconnectorhq.com/oauth/chooselocation, token at services.leadconnectorhq.com/oauth/token, form post with client_id and client_secret",
+      "the response carries userType (Company or Location), companyId, locationId and userId beside the tokens",
+      "access tokens are JWTs: payload authClass (Company for an agency user's consent, Location for a sub-account user's), authClassId (the company or location id), oauthMeta.client (the Marketplace app id)",
+      "a Company token gets a sub-account's Location token from POST /oauth/locationToken (companyId, locationId), for sub-accounts the app is installed on (GET /oauth/installedLocations)",
+      "every API request needs a Version header: 2021-07-28, and 2021-04-15 for /conversations endpoints"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": "unknown for /oauth/token; token_error.json is the MCP token endpoint's"
+    },
+    "scope_quirks": [
+      "the sub-account chooser refuses some scopes HighLevel lists ('Invalid scope(s): ...'): emails/templates.readonly, emails/templates.write, emails/campaigns.readonly, emails/campaigns.write, emails/stats.readonly, files.readonly, socialplanner/comments.readonly, socialplanner/comments.write (2026-11-12, connect@ on dev)",
+      "An agency with no sub-account shows 'No Data' in the chooser; consent needs a sub-account.",
+      "a token without a scope gets HTTP 401, the same status as a dead token: {\"statusCode\":401,\"message\":\"This authClass type is not allowed to access this scope.\"} (the message continues)"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [],
+      "body_example": null,
+      "notes": "API v2: 100 requests per 10 seconds burst and 200,000 per day, per Marketplace app per location"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "undocumented: no revocation endpoint",
+    "sources": [
+      "https://marketplace.gohighlevel.com/docs/Authorization/OAuth2.0/",
+      "https://marketplace.gohighlevel.com/docs/ghl/oauth/get-location-access-token",
+      "https://marketplace.gohighlevel.com/docs/oauth/Faqs/index.html"
+    ]
+  }
+}

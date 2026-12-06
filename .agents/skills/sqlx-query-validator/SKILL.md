@@ -71,6 +71,8 @@ just prepare_db
 
 If it fails, inspect the error. Fix in-scope query/cache issues and rerun `just prepare_db`. If it still fails for environmental reasons, stop and report the failure clearly.
 
+For `crates/connect_store`, prepare with its own command (its `AGENTS.md`), never `prepare_db`.
+
 ## Performance
 
 This skill does not check query cost. The author writes and measures each

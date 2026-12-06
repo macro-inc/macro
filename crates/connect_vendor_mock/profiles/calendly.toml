@@ -1,0 +1,75 @@
+# Calendly: MCP at mcp.calendly.com, OAuth at calendly.com.
+app = "calendly"
+sources = [
+  "crates/connect_vendor_mock/observations/calendly/metadata.json",
+  "crates/connect_vendor_mock/observations/calendly/token_error.json",
+  "crates/connect_vendor_mock/observations/calendly/docs.json",
+  "https://developer.calendly.com/calendly-mcp-server",
+  "https://developer.calendly.com/docs/authentication/refresh-token-rotation-guide",
+  "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token",
+  "https://developer.calendly.com/api-docs/overview/rate-limits",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/calendly/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+# Public clients only: no secret, PKCE S256.
+token_endpoint_auth_methods = ["none"]
+# dcr_required_fields, dcr_clients_expire: undocumented. A bad registration
+# answers invalid_client_metadata with an errors object per field.
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 7200
+refresh = "rotating"
+# No grace since rotation became enforced (2026-08-31): a refresh token works once.
+rotation_grace_seconds = 0
+# refresh_token_lifetime_seconds: none; a refresh token lasts until it is used.
+# The docs call scope optional; their example carries one.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "The provided authorization grant is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client." }
+
+# The token endpoint's own limit, 8 requests per user per minute. Status and
+# code are documented; the body is the RFC 6749 shape, not recorded.
+[token.errors.temporarily_unavailable]
+status = 429
+body = { error = "temporarily_unavailable" }
+
+# Documented API URLs of the user and their organization; these are synthetic.
+# The docs also list created_at, without recording its format.
+[token.extra_fields]
+owner = "https://api.calendly.com/users/MOCK-USER-0001"
+organization = "https://api.calendly.com/organizations/MOCK-ORG-0001"
+
+[scopes]
+granted = "as_requested"
+# The docs name two MCP scopes, attached server-side; the recorded metadata
+# lists a third, mcp:notetaker:read. Which ones a grant gets is not recorded,
+# so none are added here.
+
+# 50 a minute per user on the free plan (500 on paid plans).
+[api.rate_limit]
+requests = 50
+window_seconds = 60
+status = 429
+# body: undocumented.
+
+[api.rate_limit.headers]
+X-RateLimit-Limit = "50"
+X-RateLimit-Remaining = "0"
+X-RateLimit-Reset = "{seconds}"
+
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer realm="mcp", resource_metadata="https://mcp.calendly.com/.well-known/oauth-protected-resource"'

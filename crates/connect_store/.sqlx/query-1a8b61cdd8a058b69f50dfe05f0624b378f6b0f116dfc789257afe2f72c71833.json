@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH attempts AS ( SELECT attempt FROM funnel_events WHERE app_id = $1 AND ($2::uuid IS NULL OR customer_id = $2) GROUP BY attempt HAVING min(at) >= $3 AND min(at) < $4 ) SELECT e.attempt, e.customer_id, e.external_user_id, e.step, e.detail AS \"detail?\", e.workspace_id AS \"workspace_id?\", e.connection_id AS \"connection_id?\", e.at, EXISTS (SELECT 1 FROM connections c WHERE c.id = e.connection_id AND c.status = 'active') AS \"connected_now!\" FROM funnel_events e JOIN attempts USING (attempt) WHERE e.app_id = $1 ORDER BY e.at, e.id LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempt",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "step",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "detail?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "workspace_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "connection_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "connected_now!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "1a8b61cdd8a058b69f50dfe05f0624b378f6b0f116dfc789257afe2f72c71833"
+}

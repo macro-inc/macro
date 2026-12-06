@@ -1,0 +1,78 @@
+# GitHub: MCP at api.githubcopilot.com, OAuth app flow at github.com/login/oauth.
+app = "github"
+sources = [
+  "crates/connect_vendor_mock/observations/github/metadata.json",
+  "crates/connect_vendor_mock/observations/github/token_error.json",
+  "crates/connect_vendor_mock/observations/github/docs.json",
+  "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps",
+  "https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors",
+  "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens",
+  "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+  "https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api",
+  "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/github/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+# Unpublished in the metadata. The web-flow doc (authorizing-oauth-apps) takes
+# client_id and client_secret as parameters of the POST; docs.json does not
+# record that fact.
+# client_secret_basic too: the metadata names no method, Connect then sends
+# Basic, and GitHub took it through Connect on dev 2026-11-04 (STATUS.md).
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic"]
+
+[token]
+# access_token=...&scope=repo%2Cgist&token_type=bearer unless asked for JSON.
+response_format = "form_unless_accept_json"
+# access_token_lifetime_seconds: none. An OAuth app's token does not expire
+# unless the app opts in to expiring tokens (8 hours, with a single-use
+# refresh token good for 6 months).
+# The metadata advertises the refresh_token grant for those apps.
+refresh = "none"
+scope_in_response = "comma_separated"
+# The docs show 200 with an error only for device-flow polling and state no
+# status for web-flow errors; 200 is this endpoint's documented behaviour.
+error_style = "error_with200"
+
+# Recorded: a refresh request without client credentials is a 404 from the
+# OAuth app endpoint, not an OAuth error.
+[token.errors.invalid_client]
+status = 404
+body = { error = "Not Found" }
+
+# From the docs: a wrong or expired code. Their example also has an error_uri,
+# elided in docs.json.
+[token.errors.invalid_grant]
+status = 200
+body = { error = "bad_verification_code", error_description = "The code passed is incorrect or expired." }
+
+[token.extra_fields]
+token_type = "bearer"
+
+[scopes]
+# Users can reduce the scopes during and after the flow.
+granted = "user_may_narrow"
+
+# The primary limit: 5000 requests an hour per user. The docs give 403 or 429.
+[api.rate_limit]
+requests = 5000
+window_seconds = 3600
+status = 403
+# body: undocumented.
+
+# x-ratelimit-reset and x-ratelimit-resource are documented too; their values
+# are not recorded.
+[api.rate_limit.headers]
+x-ratelimit-limit = "5000"
+x-ratelimit-remaining = "0"
+x-ratelimit-used = "5000"
+retry-after = "{seconds}"
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to a revoked one is not recorded.
+[api.expired_token]
+status = 401

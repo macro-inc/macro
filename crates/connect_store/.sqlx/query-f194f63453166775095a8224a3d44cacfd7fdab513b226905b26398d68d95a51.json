@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT redirect_uri, client_id, secret_ciphertext AS \"secret_ciphertext?\", secret_nonce AS \"secret_nonce?\", secret_encrypted_data_key AS \"secret_encrypted_data_key?\", secret_kms_key_id AS \"secret_kms_key_id?\", secret_encryption_version AS \"secret_encryption_version?\" FROM oauth_clients WHERE issuer = $1 AND redirect_uri = $2 AND scopes = $3 AND replaced_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "redirect_uri",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "client_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_ciphertext?",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "secret_nonce?",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "secret_encrypted_data_key?",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "secret_kms_key_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "secret_encryption_version?",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "f194f63453166775095a8224a3d44cacfd7fdab513b226905b26398d68d95a51"
+}

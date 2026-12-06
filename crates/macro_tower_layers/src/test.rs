@@ -501,6 +501,16 @@ async fn request_span_keeps_credential_and_personal_path_params_out_of_url_path(
             "/teammates/macro%7Cfake-agent%40agents.example.com/people/fake-0123456789ab",
             "/teammates/{agent_user_id}/people/{person_key}",
         ),
+        (
+            "/v1/users/{external_user_id}/mcp/{app_id}",
+            "/v1/users/fake-user%40example.com/mcp/github",
+            "/v1/users/{external_user_id}/mcp/github",
+        ),
+        (
+            "/v1/slack/home/{link}",
+            "/v1/slack/home/fake-home-link",
+            "/v1/slack/home/{link}",
+        ),
         // Other path params stay searchable.
         (
             "/documents/{id}/session/{session_code}",

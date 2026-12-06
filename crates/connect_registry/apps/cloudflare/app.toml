@@ -1,0 +1,16 @@
+id = "cloudflare"
+name = "Cloudflare"
+description = "Manage Workers, DNS, and other Cloudflare resources."
+access = ["mcp"]
+mcp_url = "https://mcp.cloudflare.com/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://mcp.cloudflare.com/token"
+revocation = "rfc7009"
+# workers-oauth-provider (the revocation URL is its token URL): revoking kills that consent's chain only
+revokes = "token"
+# Cloudflare MCP (github.com/cloudflare/mcp src/auth/oauth-handler.ts) calls workers-oauth-provider completeAuthorization without revokeExistingGrants, whose default revokes the same user's older grants to the same client (1.2.4 dist completeAuthorization)
+consent_revokes = "client_grants"
+pipedream_app_slugs = ["cloudflare_api_key"]
+status = "live"
+probed = 2026-11-10

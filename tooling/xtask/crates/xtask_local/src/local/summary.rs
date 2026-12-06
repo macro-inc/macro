@@ -176,6 +176,17 @@ pub fn print(
     if let Some(url) = shared_app_url {
         row("shared app", url.to_string());
     }
+    // `CONNECT_LOCAL=true`: Connect is a host process the developer starts.
+    if super::connect_local::enabled(mode, &env.merged) {
+        row(
+            "connect",
+            format!(
+                "{} (in another terminal; http://localhost:{})",
+                super::connect_local::start_command(instance),
+                instance.port(Port::Connect)
+            ),
+        );
+    }
     // The frontend and mailpit rows come from the caller (they differ by
     // flow); the rest of the endpoint list is shared with `status-local`.
     for (label, url, _port) in endpoint_rows(instance) {

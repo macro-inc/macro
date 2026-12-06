@@ -1,0 +1,38 @@
+# macro-connect path prefix -> this repository's prefix, for rewriting paths
+# in the imported living docs. Longest prefix wins; a prefix matches whole
+# path segments. Whoever moves a file the records name updates this table and
+# re-runs the records import.
+AGENTS.md                      connect/AGENTS.md
+CLAUDE.md                      connect/AGENTS.md
+STATUS.md                      connect/STATUS.md
+docker-compose.yml             connect/docker-compose.yml
+docs                           connect/docs
+submissions                    connect/submissions
+tasks                          connect/tasks
+audits                         connect/audits
+tooling/dispatch.sh            connect/tasks/dispatch.sh
+tooling/builder-brief.md       connect/tasks/builder-brief.md
+tooling                        connect/tooling
+registry                       crates/connect_registry
+tests/connect_integration      crates/connect_integration
+tests/vendor_profiles          crates/connect_vendor_mock/profiles
+tests/vendor_observations      crates/connect_vendor_mock/observations
+# The crate split moved the service's code out of services/connect_service.
+services/connect_api/migrations                  crates/connect_store/migrations
+services/connect_api/pages                       crates/connect_site/pages
+services/connect_api/src/site.rs                 crates/connect_site/src/render.rs
+services/connect_api/src/domain/oauth.rs         crates/connect_connections/src/domain/oauth/
+services/connect_api/src/outbound/oauth          crates/connect_connections/src/outbound/oauth
+services/connect_api/src/mcp/headers.rs          crates/connect_gateway/src/inbound/proxy/headers.rs
+services/connect_api/src/mcp/api_connector       crates/connect_api_connectors/src/domain
+services/connect_api/src/vendor_mocks.rs         crates/connect_server/src/vendor_mocks.rs
+services/connect_api/src/oauth_test.rs           crates/connect_server/src/oauth_test.rs
+services/connect_api/src/vendor_mock_test.rs     crates/connect_server/src/vendor_mock_test.rs
+services/connect_api/src/fuzz_test.rs            crates/connect_server/src/fuzz_test.rs
+services/connect_api           services/connect_service
+services                       services
+crates                         crates
+infra                          infra/stacks/macro-connect
+.agents/skills                 .agents/skills
+.github/workflows/nightly.yml  .github/workflows/connect_nightly.yml
+.github/workflows/ci.yml       .github/workflows/connect_tests.yml

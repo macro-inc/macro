@@ -1,0 +1,53 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Granola",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "docs say only that an issued token lasts until it expires"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "access = personal + public notes in active workspace; no cross-workspace",
+      "Basic plan limited to last 30 days; some tools paid-only",
+      "Enterprise admins choose scopes; can disable transcripts or writes (read-only)",
+      "Enterprise-Managed Authorization scope value: mcp"
+    ],
+    "dcr_quirks": [
+      "uses DCR; no client ID/secret entry",
+      "CIMD URL used only for Enterprise-Managed Authorization (custom clients publish HTTPS metadata with private_key_jwt + jwks_uri)",
+      "no API key/service account for MCP"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "varies by plan and tool; averages about 100 req/min across tools; error codes undocumented"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "sign_out tool; logout at mcp-auth.granola.ai/api/logout; normal disconnect keeps session; removed EMA members' tokens stay valid until expiry",
+    "sources": [
+      "https://docs.granola.ai/help-center/sharing/integrations/mcp.md",
+      "https://docs.granola.ai/help-center/sharing/integrations/personal-api"
+    ],
+    "api_key": {
+      "gathered": "2026-11-22",
+      "api": "REST API at https://public-api.granola.ai/v1; takes only a user's API key (Authorization: Bearer grn_...), never an OAuth token",
+      "where_users_create_keys": "Granola: Settings, Connectors, API keys, Generate API key",
+      "plans": "Business or Enterprise",
+      "key_prefix": "grn_",
+      "list_notes": "GET /v1/notes?page_size=N answers {notes, hasMore, cursor}",
+      "refused_key": "401 {code: INVALID_API_KEY, message: Invalid API key format} (api_key.json)"
+    }
+  }
+}

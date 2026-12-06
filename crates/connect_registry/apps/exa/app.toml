@@ -1,0 +1,14 @@
+id = "exa"
+name = "Exa"
+description = "Search the web and fetch page content."
+access = ["mcp"]
+mcp_url = "https://mcp.exa.ai/mcp"
+client_registration = "cimd"
+scopes = ["mcp:tools"]
+revocation_url = "https://auth.exa.ai/api/oauth/revoke"
+revocation = "rfc7009"
+# Exa: undocumented; RFC 7009 per-token assumed
+revokes = "token"
+pipedream_app_slugs = ["exa"]
+status = "live"
+probed = 2026-10-31

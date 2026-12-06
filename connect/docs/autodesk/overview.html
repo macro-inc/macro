@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autodesk in Connect</title>
+<style>
+  :root {
+    --bg: #f6f5f1;
+    --surface: #ffffff;
+    --ink: #1c1d1f;
+    --muted: #5d6168;
+    --line: #dcdad3;
+    --line-strong: #8b8f97;
+    --code-bg: #eeece6;
+    --macro: #2f5fd0;
+    --macro-bg: #e9effc;
+    --connect: #0f7a6c;
+    --connect-bg: #e3f4f0;
+    --vendor: #8a5a00;
+    --vendor-bg: #fbf0d9;
+    --warn: #b3261e;
+    --warn-bg: #fbe9e7;
+    --ok: #1f7a3d;
+    --ok-bg: #e4f4e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141516;
+      --surface: #1d1f21;
+      --ink: #ececea;
+      --muted: #a2a6ad;
+      --line: #33363a;
+      --line-strong: #7b8088;
+      --code-bg: #26292c;
+      --macro: #8fb0ff;
+      --macro-bg: #1c2740;
+      --connect: #5fd0bf;
+      --connect-bg: #12302c;
+      --vendor: #e9b862;
+      --vendor-bg: #33290f;
+      --warn: #ff8a80;
+      --warn-bg: #3a1c1a;
+      --ok: #7ad197;
+      --ok-bg: #16301f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141516;
+    --surface: #1d1f21;
+    --ink: #ececea;
+    --muted: #a2a6ad;
+    --line: #33363a;
+    --line-strong: #7b8088;
+    --code-bg: #26292c;
+    --macro: #8fb0ff;
+    --macro-bg: #1c2740;
+    --connect: #5fd0bf;
+    --connect-bg: #12302c;
+    --vendor: #e9b862;
+    --vendor-bg: #33290f;
+    --warn: #ff8a80;
+    --warn-bg: #3a1c1a;
+    --ok: #7ad197;
+    --ok-bg: #16301f;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 44px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  a { color: var(--macro); }
+  .lede { color: var(--muted); max-width: 64ch; }
+  code {
+    font: 0.86em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .chip, .tag {
+    display: inline-block; font-size: 12.5px; font-weight: 600; line-height: 1.3;
+    padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap;
+  }
+  .chip { background: var(--surface); border-color: var(--line); color: var(--muted); }
+  .tag.done { background: var(--ok-bg); color: var(--ok); }
+  .tag.part { background: var(--vendor-bg); color: var(--vendor); }
+  .tag.todo { background: var(--code-bg); color: var(--muted); }
+  .tag.block { background: var(--warn-bg); color: var(--warn); }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px; margin: 0 0 14px;
+  }
+  .card > :last-child { margin-bottom: 0; }
+  .card .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .card .head h3 { margin: 0; }
+  .where { color: var(--muted); font-size: 14px; }
+  .scroll { overflow-x: auto; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  th { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+  td:first-child { font-weight: 600; }
+  .wide { min-width: 620px; }
+  figure { margin: 0 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  figure svg { display: block; width: 100%; height: auto; max-width: 520px; margin: 0 auto; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 32px; margin: 8px 0; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 1px; width: 22px; height: 22px;
+    border-radius: 50%; background: var(--ink); color: var(--bg);
+    font-size: 12.5px; font-weight: 700; line-height: 22px; text-align: center;
+  }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .two .card { margin: 0; }
+  @media (max-width: 640px) { .two { grid-template-columns: 1fr; } h1 { font-size: 24px; } }
+  footer { margin-top: 40px; color: var(--muted); font-size: 14px; }
+
+  /* diagram */
+  .box { stroke-width: 1.2; }
+  .b-macro { fill: var(--macro-bg); stroke: var(--macro); }
+  .b-connect { fill: var(--connect-bg); stroke: var(--connect); }
+  .b-vendor { fill: var(--vendor-bg); stroke: var(--vendor); }
+  .b-warn { fill: var(--warn-bg); stroke: var(--warn); }
+  .t { fill: var(--ink); font: 600 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .s { fill: var(--muted); font: 10px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .lane { fill: var(--muted); font: 700 10px system-ui, sans-serif; letter-spacing: 0.08em; }
+  .wire { fill: none; stroke: var(--line-strong); stroke-width: 1.4; }
+  .head-fill { fill: var(--line-strong); }
+  .num { fill: var(--ink); }
+  .numt { fill: var(--bg); font: 700 10px system-ui, sans-serif; text-anchor: middle; }
+  .rule { stroke: var(--line); stroke-width: 1; stroke-dasharray: 4 4; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Autodesk in Connect, and a Fusion importer for Macro</h1>
+<p class="lede">Autodesk becomes two Macro Connect catalog entries, and Macro gets a small importer that copies the latest version of each Fusion file in as a file document. Macro holds no Autodesk credentials: it asks Connect for the user's token.</p>
+<ul class="chips">
+  <li class="chip">As of 2026-12-03</li>
+  <li class="chip">Nothing merged or deployed</li>
+  <li class="chip">Not yet run against real Autodesk</li>
+</ul>
+
+<h2>What changed, and why</h2>
+<p>Macro PR 12033 (closed) built Autodesk into Macro from first principles and never ran against a real account. This replaces it with the two patterns that already exist: a Connect API connector, and an import source on Macro's shared import flow.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th></th><th>PR 12033 (closed)</th><th>Now</th></tr></thead>
+  <tbody>
+    <tr><td>Autodesk sign-in</td><td>Its own OAuth flow inside Macro</td><td>Connect's, on Connect's APS app</td></tr>
+    <tr><td>Tokens</td><td>Its own encrypted grant store</td><td>Held by Connect; Macro gets one through <code>/token</code> per call</td></tr>
+    <tr><td>Tracking</td><td>Its own ledger tables and lease</td><td>The import ledger every source uses (<code>crates/import</code>)</td></tr>
+    <tr><td>Running</td><td>Its own sync loop, version history</td><td>Plan, review, write, once per ask; latest version only</td></tr>
+    <tr><td>New flags</td><td></td><td>None</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>How it works</h2>
+<figure>
+<svg viewBox="0 0 440 770" role="img" aria-labelledby="dt dd">
+  <title id="dt">The import path and the two MCP paths</title>
+  <desc id="dd">A Macro user asks the agent to import Fusion files. The import tool's reader calls Autodesk through the connectors service, which gets the user's token from Connect, reads the tree from APS Data Management, asks OSS for a signed download URL, fetches it without credentials, and writes a file document. Separately, agents reach Connect's own MCP over APS, and Autodesk's Fusion Data MCP, which is blocked.</desc>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head-fill" d="M0 0 L10 5 L0 10 z"/>
+    </marker>
+  </defs>
+
+  <text class="lane" x="14" y="16">MACRO</text>
+  <text class="lane" x="234" y="16">CONNECT AND AUTODESK</text>
+
+  <!-- left column -->
+  <rect class="box b-macro" x="14" y="28" width="192" height="54" rx="8"/>
+  <text class="t" x="26" y="50">User asks the agent</text>
+  <text class="s" x="26" y="67">“Import my Fusion files”</text>
+
+  <rect class="box b-macro" x="14" y="108" width="192" height="54" rx="8"/>
+  <text class="t" x="26" y="130">ImportFromFusion tool</text>
+  <text class="s" x="26" y="147">crates/import: plan, review, write</text>
+
+  <rect class="box b-macro" x="14" y="188" width="192" height="54" rx="8"/>
+  <text class="t" x="26" y="210">import_fusion reader</text>
+  <text class="s" x="26" y="227">FusionConnections port</text>
+
+  <rect class="box b-macro" x="14" y="268" width="192" height="54" rx="8"/>
+  <text class="t" x="26" y="290">ApiConnectionsService</text>
+  <text class="s" x="26" y="307">connectors, app “autodesk”</text>
+
+  <rect class="box b-macro" x="14" y="508" width="192" height="54" rx="8"/>
+  <text class="t" x="26" y="530">create_file</text>
+  <text class="s" x="26" y="547">one .f3d document per item</text>
+
+  <!-- right column -->
+  <rect class="box b-connect" x="234" y="268" width="192" height="54" rx="8"/>
+  <text class="t" x="246" y="290">Connect: GET …/token</text>
+  <text class="s" x="246" y="307">refreshes, exports the token</text>
+
+  <rect class="box b-vendor" x="234" y="348" width="192" height="54" rx="8"/>
+  <text class="t" x="246" y="370">APS Data Management</text>
+  <text class="s" x="246" y="387">hubs, projects, folders, tip version</text>
+
+  <rect class="box b-vendor" x="234" y="428" width="192" height="54" rx="8"/>
+  <text class="t" x="246" y="450">APS OSS signeds3download</text>
+  <text class="s" x="246" y="467">answers a signed S3 URL</text>
+
+  <rect class="box b-vendor" x="234" y="508" width="192" height="54" rx="8"/>
+  <text class="t" x="246" y="530">Signed S3 URL</text>
+  <text class="s" x="246" y="547">GET, no credentials, 100 MiB cap</text>
+
+  <!-- wires -->
+  <path class="wire" d="M110 82 V106" marker-end="url(#ah)"/>
+  <path class="wire" d="M110 162 V186" marker-end="url(#ah)"/>
+  <path class="wire" d="M110 242 V266" marker-end="url(#ah)"/>
+  <path class="wire" d="M206 295 H232" marker-end="url(#ah)"/>
+  <path class="wire" d="M170 322 V375 H232" marker-end="url(#ah)"/>
+  <path class="wire" d="M130 322 V455 H232" marker-end="url(#ah)"/>
+  <path class="wire" d="M90 322 V490 H220 V535 H232" marker-end="url(#ah)"/>
+  <path class="wire" d="M50 322 V506" marker-end="url(#ah)"/>
+
+  <circle class="num" cx="220" cy="283" r="8"/><text class="numt" x="220" y="286.5">1</text>
+  <circle class="num" cx="170" cy="350" r="8"/><text class="numt" x="170" y="353.5">2</text>
+  <circle class="num" cx="130" cy="400" r="8"/><text class="numt" x="130" y="403.5">3</text>
+  <circle class="num" cx="90" cy="440" r="8"/><text class="numt" x="90" y="443.5">4</text>
+  <circle class="num" cx="50" cy="470" r="8"/><text class="numt" x="50" y="473.5">5</text>
+
+  <!-- MCP paths -->
+  <line class="rule" x1="14" y1="592" x2="426" y2="592"/>
+  <text class="lane" x="14" y="612">AGENTS’ MCP PATHS (NOT USED BY THE IMPORT)</text>
+
+  <rect class="box b-macro" x="14" y="624" width="110" height="50" rx="8"/>
+  <text class="t" x="24" y="645">Macro agent</text>
+  <text class="s" x="24" y="661">app autodesk</text>
+  <rect class="box b-connect" x="150" y="624" width="140" height="50" rx="8"/>
+  <text class="t" x="160" y="645">Connect’s own MCP</text>
+  <text class="s" x="160" y="661">6 read tools over APS</text>
+  <rect class="box b-vendor" x="316" y="624" width="110" height="50" rx="8"/>
+  <text class="t" x="326" y="645">APS</text>
+  <text class="s" x="326" y="661">scope data:read</text>
+  <path class="wire" d="M124 649 H148" marker-end="url(#ah)"/>
+  <path class="wire" d="M290 649 H314" marker-end="url(#ah)"/>
+
+  <rect class="box b-macro" x="14" y="700" width="110" height="50" rx="8"/>
+  <text class="t" x="24" y="721">Macro agent</text>
+  <text class="s" x="24" y="737">autodesk_fusion</text>
+  <rect class="box b-connect" x="150" y="700" width="140" height="50" rx="8"/>
+  <text class="t" x="160" y="721">Connect gateway</text>
+  <text class="s" x="160" y="737">CIMD at /mcpauth</text>
+  <rect class="box b-warn" x="316" y="700" width="110" height="50" rx="8"/>
+  <text class="t" x="326" y="721">Fusion MCP</text>
+  <text class="s" x="326" y="737">403 AUTH-001</text>
+  <path class="wire" d="M124 725 H148" marker-end="url(#ah)"/>
+  <path class="wire" d="M290 725 H314" marker-end="url(#ah)"/>
+</svg>
+<figcaption>Blue is Macro, green is Connect, amber is Autodesk. Numbers match the steps below. Calls 4 and 5 are made by the reader and the import's write; they are drawn from one box to keep the picture small.</figcaption>
+</figure>
+
+<ol class="steps">
+  <li><strong>Token.</strong> For each Autodesk call, Macro's connectors service asks Connect for the user's access token (<code>GET /v1/users/{user}/connections/autodesk/token</code>). Connect refreshes it when due. APS access tokens last 60 minutes; refresh tokens are single-use and last 15 days.</li>
+  <li><strong>Tree.</strong> With that token Macro reads Autodesk's Data Management API itself: hubs, each hub's projects, each project's top folders, each folder's contents, recursively. An item's latest version is its tip, carried in the page's <code>included</code>.</li>
+  <li><strong>Download URL.</strong> For each file, <code>signeds3download</code> answers JSON with a signed S3 URL (or several, for a chunked object). The answer is text, so Macro's string-bodied API port needs no change.</li>
+  <li><strong>Bytes.</strong> The reader fetches the signed URL with a plain client: no Autodesk credentials, HTTPS only, no redirects, 100 MiB at most. The URL is a secret and is never logged.</li>
+  <li><strong>Document.</strong> <code>WorkspaceWriter::create_file</code> makes a file document in the folder that mirrors the Fusion folder. <code>f3d</code> is a 3D file type no block previews, so it opens to “No preview available”.</li>
+</ol>
+<p>Nothing is written before the user approves the plan on the review card. A second import skips files already imported (same item id).</p>
+<p><strong>Who reaches it.</strong> Macro routes an app to Connect only for users on the <code>macro-connect</code> flag (<code>counted_source</code> in <code>crates/connectors/src/domain/resolve.rs</code>). Autodesk exists only in Connect, so today only that cohort can connect it or import. The importer itself has no flag.</p>
+
+<h2>Implementation</h2>
+
+<div class="card">
+  <div class="head"><h3>Connect PR: two catalog entries</h3><span class="tag part">mostly written, uncommitted</span></div>
+  <p class="where">macro-connect, one branch. Two entries because Fusion's MCP and APS sign in at different authorization servers, and Connect exports one token per app id.</p>
+  <ul>
+    <li><code>registry/apps/autodesk/app.toml</code>: <code>connector = "api"</code>, <code>own_app</code>, access <code>mcp</code> and <code>api</code>, scope <code>data:read</code>, <code>[api]</code> with APS's v2 authorize and token URLs, <code>token_request = "form_post"</code>, <code>serves_mcp = true</code>, RFC 7009 revoke of the refresh token. Status <code>pending</code>.</li>
+    <li><code>registry/apps/autodesk_fusion/app.toml</code>: Autodesk's own MCP at <code>developer.api.autodesk.com/fusion/mcp</code>, <code>cimd</code>, scopes <code>mcp:read</code> and <code>offline_access</code>. Status <code>pending</code>. Committed (<code>99704be</code>).</li>
+    <li><code>services/connect_api/src/outbound/autodesk.rs</code>: <code>AutodeskApi</code>, the thin HTTP edge. <code>get(token, segments, query)</code> percent-encodes each path segment on its own and retries transient failures; <code>fetch_signed(url, limit)</code> streams a signed URL with no <code>Authorization</code> header; <code>with_base_url</code> points it at the vendor mock. Answers come back as <code>ApsAnswer</code> or <code>ApsError</code>, uninterpreted.</li>
+    <li><code>services/connect_api/src/mcp/api_connector/autodesk.rs</code>: the decisions, as pure functions over JSON: <code>next_page</code>, <code>tip</code>, <code>entry</code>, <code>file_type</code>, <code>storage_location</code>, <code>item</code>, <code>signed</code>, <code>fetchable</code>, <code>refusal</code>. <code>tools()</code>, <code>has_tool()</code> and <code>call()</code> as the other connectors have. Registered as <code>Connector::Autodesk</code> in <code>api_connector.rs</code> and as <code>AppState.autodesk</code> in <code>main.rs</code>.</li>
+    <li><code>crates/connect_vendor_mock/src/server/aps.rs</code>: the mock's APS, one hub, project, folder and Fusion design, with a signed URL that points back at the mock.</li>
+    <li>Still to write: the mock's profile (<code>tests/vendor_profiles/autodesk.toml</code>), the live check's <code>READ_TOOLS</code> entry (<code>list_hubs</code>), <code>submissions/autodesk.md</code>, the catalog rows and the decision line.</li>
+    <li>No Pulumi change: a <code>pending</code> app that is not previewed needs no credentials (<code>infra/index.ts</code> collects only live and previewed own apps).</li>
+  </ul>
+  <div class="scroll">
+  <table class="wide">
+    <thead><tr><th>Tool (all read-only)</th><th>APS call</th><th>Returns</th></tr></thead>
+    <tbody>
+      <tr><td><code>list_hubs</code></td><td><code>GET /project/v1/hubs</code></td><td>id, name, type, region</td></tr>
+      <tr><td><code>list_projects</code></td><td><code>GET /project/v1/hubs/{hub}/projects</code>, following <code>links.next</code>, 20 pages at most</td><td>id, name</td></tr>
+      <tr><td><code>list_folder_contents</code></td><td>No folder: <code>…/projects/{project}/topFolders</code>. With one: <code>GET /data/v1/projects/{project}/folders/{folder}/contents</code>, 50 a page, one page per call</td><td>folders and items, each item with its tip; <code>next_page</code></td></tr>
+      <tr><td><code>get_item</code></td><td><code>GET /data/v1/projects/{project}/items/{item}</code></td><td>name, version, file type, size, storage URN</td></tr>
+      <tr><td><code>get_download_url</code></td><td>the item, then <code>GET /oss/v2/buckets/{bucket}/objects/{object}/signeds3download?minutesExpiration=10</code></td><td>a 10-minute URL, or the chunk URLs in byte order</td></tr>
+      <tr><td><code>download_file</code></td><td>the same, then the signed URL</td><td>name, file type, base64 content; 10 MB at most</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><h3>Macro PR 1: file types</h3><span class="tag done">committed</span></div>
+  <p class="where">macro, <code>d12ae86ab7</code>. <code>crates/model_file_type</code>, the web's <code>fileTypeMap.ts</code>, regenerated specs and SDK.</p>
+  <p><code>f3d</code>, <code>f3z</code>, <code>step</code>, <code>stp</code>, <code>iges</code> and <code>igs</code> join the <code>ThreeD</code> association. No block accepts it, so these open to the existing no-preview view. No viewer, no editor.</p>
+</div>
+
+<div class="card">
+  <div class="head"><h3>Macro PR 2: the importer</h3><span class="tag part">started</span></div>
+  <p class="where">macro, stacked on PR 1. Shaped like the Attio import (<code>63350ee6ba</code>).</p>
+  <ul>
+    <li><code>crates/import_fusion</code> (domain written, with tests): <code>Inventory</code> of <code>Folder</code>s and <code>FusionFile</code>s; <code>StorageObject::parse</code> for the storage URN; <code>download_parts</code>, which turns a <code>signeds3download</code> answer into URLs in byte order and refuses a size over the cap, an unknown status, and chunks that leave gaps; <code>SignedUrl</code>, HTTPS only, redacted in <code>Debug</code>; <code>FusionError</code>, which holds no provider text. Ports: <code>FusionConnections</code> (<code>connected</code>, <code>read</code>, <code>download</code>) and <code>SignedDownload</code>.</li>
+    <li><code>crates/import_fusion</code> outbound (to write): the APS client over <code>import_tracker</code>'s <code>Connections::new(service, "autodesk", …)</code>, which is <code>ApiConnectionsService</code> with pacing and 429 retries.</li>
+    <li><code>crates/import</code> (started): <code>ImportSource::Fusion</code> with <code>connector() == "autodesk"</code> and <code>rollout_flag() == None</code>; <code>ImportKind::FusionFolder</code> and <code>FusionFile</code>. To write: <code>fusion_workspace.rs</code> and its <code>plan.rs</code> (one Macro folder per hub, project and folder; one staged file per item whose type Macro knows; the rest counted as skipped), the <code>ImportFromFusion</code> tool, <code>with_fusion</code> on the service.</li>
+    <li><code>WorkspaceWriter::create_file(name, FileType, bytes)</code> (to write), implemented in <code>crates/ai_tools</code> over <code>DocumentCreator::create_file</code>.</li>
+    <li>Three migrations in Attio's shape (to write): widen the source and kind checks <code>NOT VALID</code>, add the team object key index concurrently, validate.</li>
+    <li>Wiring in <code>services/agent_harness_service</code>, and an “Autodesk Fusion” row in the web's connector-import catalog with <code>appSlug: 'autodesk'</code> and no flag (to write).</li>
+  </ul>
+  <p>The app id <code>autodesk</code> is the whole contract between the two repositories.</p>
+</div>
+
+<h2>Limits</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th></th><th>Value</th><th>Where</th></tr></thead>
+  <tbody>
+    <tr><td>File size, Macro import</td><td>100 MiB; refused before fetching when the size is known, cut off while streaming otherwise</td><td><code>import_fusion</code> <code>MAX_DOWNLOAD_BYTES</code></td></tr>
+    <tr><td>File size, Connect <code>download_file</code></td><td>10 MB; larger files get a link through <code>get_download_url</code></td><td>connector <code>MAX_DOWNLOAD_BYTES</code></td></tr>
+    <tr><td>Signed URL lifetime</td><td>10 minutes</td><td><code>minutesExpiration=10</code></td></tr>
+    <tr><td>Page size</td><td>50 entries; 20 project pages</td><td>connector <code>PAGE_LIMIT</code>, <code>MAX_PROJECT_PAGES</code></td></tr>
+    <tr><td>Versions</td><td>Latest only. No history, no later sync</td><td>by design</td></tr>
+    <tr><td>Scope</td><td><code>data:read</code>. Nothing is written to Autodesk</td><td><code>app.toml</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Error handling</h2>
+<div class="two">
+  <div class="card">
+    <h3>Connect's tools</h3>
+    <ul>
+      <li>401: the gateway refreshes the token and calls again.</li>
+      <li>403, 404: a short message with Autodesk's own detail, 200 characters at most.</li>
+      <li>429: says how long to wait, from <code>Retry-After</code>. Not retried.</li>
+      <li>5xx and no answer: retried, then “try again”.</li>
+      <li>A version with no stored file (a Fusion drawing): “no downloadable file”.</li>
+      <li>A signed URL that is not HTTPS: refused.</li>
+      <li>A 401 on the signed URL is the signature's, so no refresh.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Macro's importer</h3>
+    <ul>
+      <li>No connection: <code>NotConnected</code>; the agent asks the user to connect Autodesk.</li>
+      <li>401: <code>NeedsReauth</code>. 403: <code>Forbidden</code>. 404: <code>NotFound</code>.</li>
+      <li>429: retried by the shared pacing, then <code>RateLimited</code>. 5xx: <code>Unavailable</code>.</li>
+      <li>Garbage or an unexpected shape: <code>Decode</code>, with fixed text.</li>
+      <li>No stored file, or too large: the file is skipped and reported; the import goes on.</li>
+      <li>Unknown file type: counted as skipped, never imported.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Tested, and not</h2>
+<div class="two">
+  <div class="card">
+    <h3>Tested, without a network</h3>
+    <ul>
+      <li>Connect: the connector's decisions on fixture JSON (paging, tip, URN, file type, chunk order, status mapping, which URLs are fetched), and tool calls against a fake APS.</li>
+      <li>Connect: registry validity for both entries.</li>
+      <li>Macro: <code>import_fusion</code>'s URN parsing and <code>download_parts</code>.</li>
+      <li>To come with the code: Connect's local stack check against the mock; Macro's plan and write against fake ports, with every failure path.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Not tested</h3>
+    <ul>
+      <li>Anything against real Autodesk. Fixtures are written from Autodesk's documentation, not recorded.</li>
+      <li>A real consent on the APS app, and a real refresh.</li>
+      <li>The Fusion Data MCP, past the 403.</li>
+      <li>Macro's importer against the vendor mock: it needs two small hooks the briefs don't have (see the runbook).</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Open items</h2>
+<div class="card">
+  <div class="head"><h3>Autodesk account</h3><span class="tag block">blocked on a person</span></div>
+  <p>Sign-up for connect@ meets an hCaptcha image challenge on every route, which our rules leave to a person. Without the account there is no APS app, so no client id or secret, and nothing has run against real Autodesk. After sign-up: create the APS app with the three callback URLs, put its credentials in Pulumi's <code>ownAppCredentials.autodesk</code>, preview on dev, live check.</p>
+</div>
+<div class="card">
+  <div class="head"><h3>Fusion MCP allowlist</h3><span class="tag block">waiting on Autodesk</span></div>
+  <p>Autodesk's authorization server admits exact CIMD client ids. Connect's dev and prod ids get 403 <code>AUTH-001</code>; Claude's gets through. Autodesk was mailed on 2026-12-03 to admit ours. The importer does not depend on this.</p>
+</div>
+<div class="card">
+  <div class="head"><h3>Who can use a Connect-only app</h3><span class="tag todo">Eric's decision, 19:00Z</span></div>
+  <p>As built, Autodesk reaches only users on the <code>macro-connect</code> flag, because that is how Macro routes any app to Connect. Whether apps that exist only in Connect should reach everyone is open. Either answer adds no flag and does not change these PRs.</p>
+</div>
+<div class="card">
+  <div class="head"><h3>Two hooks for a fully local run</h3><span class="tag todo">not in the briefs</span></div>
+  <p>Macro calls Autodesk's host directly, so a local run against the vendor mock needs an override for the APS base URL in <code>import_fusion</code>, and its signed-URL check to accept the mock's origin. Without them, the Macro half is proved by tests and by a real account.</p>
+</div>
+
+<footer>
+  <p>How to run it all on one machine: <a href="local-e2e.md">local-e2e.md</a>, beside this page.</p>
+</footer>
+
+</main>
+</body>
+</html>

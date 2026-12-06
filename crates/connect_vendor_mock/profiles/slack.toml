@@ -1,0 +1,85 @@
+# Slack: Connect's API connector over the Web API on its own app, through
+# Slack's combined install (oauth.v2.access): the user's token for the
+# connection, and a bot (team:read) for the user's App Home. The recorded
+# metadata names the user-token endpoints, which the mock serves the
+# install's answers at: the harness points Connect at the mock's endpoints.
+app = "slack"
+sources = [
+  "crates/connect_vendor_mock/observations/slack/metadata.json",
+  "crates/connect_vendor_mock/observations/slack/token_error.json",
+  "crates/connect_vendor_mock/observations/slack/docs.json",
+  "https://docs.slack.dev/authentication/using-token-rotation",
+  "https://docs.slack.dev/reference/methods/oauth.v2.access",
+  "https://docs.slack.dev/apis/web-api/rate-limits",
+  "https://docs.slack.dev/reference/methods/auth.test",
+  "https://docs.slack.dev/apis/web-api/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/slack/metadata.json"
+# No MCP server in the path: Connect serves the tools over the Web API.
+challenge_on = "initialize"
+api_only = true
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post"]
+
+[token]
+response_format = "json"
+# Token rotation is off on Connect's app A0CE0UU5P8F (apps.manifest.export,
+# 2026-11-11): tokens are long-lived, with no expires_in and no refresh token.
+# Turning rotation on cannot be undone.
+refresh = "none"
+scope_in_response = "comma_separated"
+error_style = "ok_false"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+# oauth.v2.access puts the user's id, scope and token under authed_user
+# ("token_type": "user") and the bot's token at the top ("token_type": "bot",
+# team, bot_user_id, the bot's scope) (docs.json token_response_quirks). The
+# bot's scope is the app's, team:read. Every response has ok. The mock's API
+# does not accept the bot token.
+grant_under = "authed_user"
+
+# Recorded: Slack's answer to a bad refresh token.
+[token.errors.invalid_grant]
+status = 200
+body = { ok = false, error = "invalid_refresh_token" }
+
+# From the docs.
+[token.errors.invalid_client]
+status = 200
+body = { ok = false, error = "invalid_client_id" }
+
+# Its extra fields: ids and the bot token are synthetic.
+[token.extra_fields]
+ok = true
+authed_user = { id = "U0MOCK00001", token_type = "user" }
+token_type = "bot"
+access_token = "xoxb-mock-bot"
+scope = "team:read"
+bot_user_id = "U0MOCK00002"
+team = { id = "T0MOCK00001", name = "mock-workspace" }
+
+[scopes]
+granted = "as_requested"
+# The install takes the user's scopes as user_scope; scope is the bot's.
+requested_in = "user_scope"
+
+# Slack limits each method per workspace by tier: Tier 1 is 1 a minute, Tier 2
+# 20, Tier 3 50, Tier 4 100. Which tier an MCP tool falls in is undocumented;
+# this is Tier 2, the strictest that allows a second call.
+[api.rate_limit]
+requests = 20
+window_seconds = 60
+status = 429
+headers = { Retry-After = "{seconds}" }
+# body: undocumented beyond the error code ratelimited.
+
+# The Web API answers a dead token with HTTP 200 and ok: false (docs; auth.test
+# lists invalid_auth, token_revoked, token_expired).
+[api.expired_token]
+status = 200
+body = { ok = false, error = "invalid_auth" }

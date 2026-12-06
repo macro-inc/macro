@@ -1,0 +1,10 @@
+id = "discord"
+name = "Discord"
+description = "Search and read messages in servers and DMs, list channels, and read mentions."
+access = ["mcp"]
+mcp_url = "https://mcp.discord.com/mcp"
+client_registration = "own_app"
+scopes = ["identify", "guilds", "guilds.members.read", "connections", "personal.relationships.read", "personal.dm_channels.read", "personal.dm_channels.messages.read", "personal.dm_channels.messages.search", "personal.guilds.channels.read", "personal.guilds.channels.messages.read", "personal.guilds.messages.search", "personal.mentions.read"]
+pipedream_app_slugs = ["discord"]
+status = "pending"
+probed = 2026-11-03

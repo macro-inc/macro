@@ -132,6 +132,9 @@ pub enum Port {
     /// The CapSolver emulator's control API, where a test scripts CAPTCHA
     /// outcomes.
     CapsolverEmulator = 8484,
+    /// A local Macro Connect for this stack, a host process that
+    /// `cargo x connect-for-stack` starts (not a container of the stack).
+    Connect = 8485,
 }
 
 impl Port {
@@ -155,12 +158,14 @@ impl Port {
         Port::iter()
     }
 
-    /// Whether anything still listens on this port. Retired variants keep their
-    /// offset, but something else on their port doesn't stop a stack starting.
+    /// Whether the stack itself listens on this port. Retired variants keep
+    /// their offset, but something else on their port doesn't stop a stack
+    /// starting. Connect's port is held by a separate host process that may
+    /// outlive a stack restart; it must not move the stack to another window.
     pub fn is_bound(self) -> bool {
         !matches!(
             self,
-            Port::AgentProxy | Port::DocCognition | Port::PreviewControl
+            Port::AgentProxy | Port::DocCognition | Port::PreviewControl | Port::Connect
         )
     }
 }

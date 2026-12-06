@@ -1,0 +1,37 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-14 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "PayPal",
+    "access_token_lifetime_seconds": null,
+    "access_token_lifetime_observed": "3600: the first dev grant (2026-11-14 10:19Z) expired one hour after consent, per Connect's connection record",
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "no scopes_supported in AS metadata; the consent asks for openid, address, email, invoicing, reporting search read, paypalattributes, checkout payment-resources readwrite, disputes read on PayPal's own Log in with PayPal client"
+    ],
+    "dcr_quirks": [
+      "DCR (RFC 7591) at registration_endpoint; Connect's dev and prod callbacks accepted (201, 2026-11-14)",
+      "authorize redirects to www.paypal.com/connect (Log in with PayPal) with PayPal's own client and mcp.paypal.com/callback"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "undocumented for the remote MCP server"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": null,
+      "body_example": null
+    },
+    "sources": [
+      "https://developer.paypal.com/tools/mcp-server/"
+    ]
+  }
+}

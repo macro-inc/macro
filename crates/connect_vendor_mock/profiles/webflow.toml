@@ -1,0 +1,68 @@
+# Webflow: MCP and OAuth at mcp.webflow.com.
+app = "webflow"
+sources = [
+  "crates/connect_vendor_mock/observations/webflow/metadata.json",
+  "crates/connect_vendor_mock/observations/webflow/token_error.json",
+  "crates/connect_vendor_mock/observations/webflow/docs.json",
+  "https://developers.webflow.com/mcp/reference/how-it-works",
+  "https://developers.webflow.com/data/reference/rate-limits",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/webflow/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# The MCP doc says "token-based authentication with automatic refresh" and
+# the metadata advertises the refresh_token grant; whether the token rotates
+# is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# crates/connect_registry/apps/webflow/app.toml consent_revokes = "client_grants": live on
+# dev 2026-11-18 a second consent ended the first one's token.
+workers_oauth_provider = true
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The docs' example body. They state no status: RFC 6749's 400, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# The user authorizes specific sites at consent, not scopes.
+granted = "as_requested"
+
+# The Data API's limit, from its REST docs: 60 requests a minute on Starter
+# and Basic site plans (120 on CMS, eCommerce and Business; custom on
+# Enterprise). Undocumented for MCP.
+[api.rate_limit]
+requests = 60
+window_seconds = 60
+status = 429
+# The docs' example also has externalReference, null, which TOML cannot say.
+body = { message = "Too Many Requests", code = "too_many_requests", details = [] }
+
+# Retry-After is "typically 60".
+[api.rate_limit.headers]
+Retry-After = "{seconds}"
+X-RateLimit-Limit = "60"
+X-RateLimit-Remaining = "0"
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

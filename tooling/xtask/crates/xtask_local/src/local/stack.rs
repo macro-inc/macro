@@ -545,6 +545,9 @@ fn remount(
     if sidecars.agent_mailbox_fake_vendor {
         up.arg(super::agent_mailbox_fake_vendor::SERVICE);
     }
+    if sidecars.connect_local {
+        up.arg(super::connect_local::SERVICE);
+    }
     stage.run("Remounting Rust services", &mut up)?;
     write_state(
         instance,

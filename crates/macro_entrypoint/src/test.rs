@@ -464,3 +464,16 @@ fn dependency_suppression_overrides_enabled_logs_without_hiding_service_logs() {
         .build();
     assert_eq!(entrypoint.suppressed_targets, &["russh"]);
 }
+
+#[test]
+fn metrics_export_is_on_unless_turned_off_and_survives_local_options() {
+    assert!(MacroEntrypoint::new(Environment::Production).export_metrics);
+    let entrypoint = MacroEntrypoint::new(Environment::Production).without_metrics();
+    assert!(!entrypoint.export_metrics);
+    let local = MacroEntrypoint::new(Environment::Local)
+        .without_metrics()
+        .local()
+        .tree_tracing(None)
+        .build();
+    assert!(!local.export_metrics);
+}

@@ -1,0 +1,23 @@
+id = "datadog_us5"
+name = "Datadog (US5)"
+description = "Query metrics, logs, traces, monitors, and incidents."
+access = ["mcp"]
+mcp_url = "https://mcp.us5.datadoghq.com/v1/mcp"
+client_registration = "dcr"
+scopes = []
+pipedream_app_slugs = []
+status = "live"
+# Now the US5 site of `datadog`. Its connections keep working; new ones pick
+# US5 there.
+superseded_by = "datadog"
+probed = 2026-11-04
+
+[org_setup]
+summary = "A Datadog admin has to allow Macro Connect once for your organization. Until then Datadog refuses sign-in with \"Mismatching redirect URI\". This entry is for organizations on Datadog's US5 site, us5.datadoghq.com."
+steps = [
+  "Sign in to Datadog as an organization admin and open Organization Settings, then MCP Server.",
+  "Under MCP OAuth Redirect URLs, enter the URL below and select Add URL.",
+]
+settings_url = "https://us5.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls"
+required = true
+allowlist = "callback"

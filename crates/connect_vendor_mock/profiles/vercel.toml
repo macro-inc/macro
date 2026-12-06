@@ -1,0 +1,54 @@
+# Vercel: MCP at mcp.vercel.com, OAuth at vercel.com.
+app = "vercel"
+sources = [
+  "crates/connect_vendor_mock/observations/vercel/metadata.json",
+  "crates/connect_vendor_mock/observations/vercel/token_error.json",
+  "crates/connect_vendor_mock/observations/vercel/docs.json",
+  "https://vercel.com/docs/mcp/vercel-mcp",
+  "https://vercel.com/docs/sign-in-with-vercel",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/vercel/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "client_secret_jwt", "private_key_jwt", "urn:vercel:params:oauth:client-assertion-type:oidc-bearer", "none"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+# "Each Refresh Token is single use and automatically rotated on exchange,
+# invalidating the previous token": no grace.
+refresh = "rotating"
+rotation_grace_seconds = 0
+# 30 days.
+refresh_token_lifetime_seconds = 2592000
+# A refresh token comes only with offline_access, which Connect asks for when
+# the app has no scopes and the server lists it.
+refresh_requires_scope = "offline_access"
+# The docs say scope is space-separated.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded: 400, not 401, for an unknown client.
+[token.errors.invalid_client]
+status = 400
+body = { error = "invalid_client", error_description = "App not found." }
+
+# The docs give no token-endpoint error bodies: the RFC shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: limits are per REST endpoint; none is documented for the MCP
+# server, and no rate-limit headers are documented.
+
+# The expired-token response is undocumented. 401 is what the metadata
+# observation records for a request without a valid token.
+[api.expired_token]
+status = 401

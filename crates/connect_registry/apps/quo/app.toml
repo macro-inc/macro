@@ -1,0 +1,15 @@
+id = "quo"
+name = "Quo"
+description = "Read and send messages and calls from your business phone numbers."
+access = ["mcp"]
+mcp_url = "https://mcp.quo.com/mcp"
+client_registration = "dcr"
+scopes = []
+revocation_url = "https://mcp.quo.com/token"
+revocation = "rfc7009"
+# workers-oauth-provider (the revocation URL is its token URL): revoking kills that consent's chain only
+revokes = "token"
+# No consent_revokes: workers-oauth-provider fingerprint, but live on dev 2026-11-18 two consents of the same Quo user to the same DCR client both kept working (direct call with the first token: 200)
+pipedream_app_slugs = ["openphone"]
+status = "live"
+probed = 2026-11-10

@@ -1,0 +1,56 @@
+# Klaviyo: MCP and its OAuth server both at mcp.klaviyo.com, in front of
+# Klaviyo's own OAuth (www.klaviyo.com/oauth).
+app = "klaviyo"
+sources = [
+  "crates/connect_vendor_mock/observations/klaviyo/metadata.json",
+  "crates/connect_vendor_mock/observations/klaviyo/token_error.json",
+  "crates/connect_vendor_mock/observations/klaviyo/docs.json",
+  "https://developers.klaviyo.com/en/docs/set_up_oauth",
+  "https://developers.klaviyo.com/en/docs/rate_limits_and_error_handling",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/klaviyo/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented for mcp.klaviyo.com/token (the
+# REST API's own OAuth documents an hour).
+# The metadata advertises the refresh_token grant; whether the MCP server's
+# refresh token rotates is undocumented (the REST API doc contradicts itself),
+# so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented for the MCP server.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: an unknown client is answered about the client (token_error.json),
+# which is the default.
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The REST API OAuth doc: a bad refresh token is 400 invalid_grant; no body
+# example beyond the code.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: the MCP server's own limits are undocumented. The REST API
+# tiers run XS 1/s burst, 15/min steady to XL 350/s, 3500/min; a 429 carries
+# Retry-After in seconds.
+
+# The docs are silent for the MCP server. 401 is what the metadata observation
+# records for a request without a valid token.
+[api.expired_token]
+status = 401

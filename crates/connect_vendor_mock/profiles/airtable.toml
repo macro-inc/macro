@@ -1,0 +1,71 @@
+# Airtable: MCP at mcp.airtable.com, OAuth at airtable.com/oauth2/v1.
+app = "airtable"
+sources = [
+  "crates/connect_vendor_mock/observations/airtable/metadata.json",
+  "crates/connect_vendor_mock/observations/airtable/token_error.json",
+  "crates/connect_vendor_mock/observations/airtable/docs.json",
+  "https://airtable.com/developers/web/api/oauth-reference",
+  "https://airtable.com/developers/web/api/rate-limits",
+  "https://airtable.com/developers/web/api/errors",
+  "https://airtable.com/developers/agents/mcp/getting-started.md",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/airtable/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+# A client with a secret must use the Authorization header; one without is
+# forbidden that header and sends client_id in the body.
+token_endpoint_auth_methods = ["client_secret_basic", "none"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+# A refresh invalidates the previous access token and refresh token.
+refresh = "rotating"
+# rotation_grace_seconds: undocumented. The docs say only that a refresh soon
+# after another may answer HTTP 409.
+# 60 days, sent as refresh_expires_in; a refresh token unused that long is revoked.
+refresh_token_lifetime_seconds = 5184000
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded: 401, not 400, for invalid_client, as the docs also say.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Invalid client credentials." }
+
+# Status and code from the docs, whose example elides the description: the
+# body is the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[token.extra_fields]
+# The trailing space is Airtable's, and documented as intentional.
+# Airtable's docs show "Bearer " with a trailing space, but Connect requires
+# exactly Bearer and Airtable passed the live check on dev 2026-11-10, so its
+# MCP token endpoint sends "Bearer": observation over docs.
+token_type = "Bearer"
+refresh_expires_in = 5184000
+
+[scopes]
+# The user picks bases and workspaces at consent, not scopes.
+granted = "as_requested"
+
+# Airtable's API limit, 5 requests a second per base; limits specific to the
+# MCP server are undocumented. The docs also ask for a 30 second wait after a
+# 429, which this window does not model.
+[api.rate_limit]
+requests = 5
+window_seconds = 1
+status = 429
+headers = {}
+body = { error = { type = "RATE_LIMIT_REACHED", message = "Rate limit exceeded. Please try again later" } }
+
+# 401 is documented; its WWW-Authenticate and body are undocumented.
+[api.expired_token]
+status = 401

@@ -1,0 +1,76 @@
+# HighLevel: Connect's API connector over HighLevel's REST API v2 on its own
+# Marketplace app. The metadata is the registry's [api] endpoints: HighLevel
+# publishes none for Marketplace apps (metadata.json's note).
+app = "highlevel"
+sources = [
+  "crates/connect_vendor_mock/observations/highlevel/metadata.json",
+  "crates/connect_vendor_mock/observations/highlevel/token_error.json",
+  "crates/connect_vendor_mock/observations/highlevel/docs.json",
+  "https://marketplace.gohighlevel.com/docs/Authorization/OAuth2.0/",
+  "https://marketplace.gohighlevel.com/docs/ghl/oauth/get-location-access-token",
+  "https://marketplace.gohighlevel.com/docs/oauth/Faqs/index.html",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/highlevel/metadata.json"
+# No MCP server in the path: Connect serves the tools over the REST API.
+# challenge_on is required and unused here.
+challenge_on = "initialize"
+api_only = true
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 86399
+# Refresh tokens are single use: each refresh answers with a new one, and the
+# old one dies (no grace).
+refresh = "rotating"
+# One year, or until used.
+refresh_token_lifetime_seconds = 31536000
+# Whether the response carries scope is undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded at HighLevel's MCP token endpoint on the same host, the answer to a
+# refresh from an unknown client with an unknown token (token_error.json);
+# /oauth/token's is not recorded.
+unknown_client_refresh = "invalid_grant"
+
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+# The response's account fields (docs.json token_response_quirks); ids are
+# synthetic. A sub-account user's consent: a Location token.
+[token.extra_fields]
+userType = "Location"
+companyId = "mock-company-1"
+locationId = "mock-location-1"
+userId = "mock-user-1"
+
+# Access tokens are JWTs; the connector reads which company or sub-account a
+# token is for from its payload (docs.json token_response_quirks). Ids are
+# synthetic, and agree with extra_fields.
+[token.jwt_claims]
+authClass = "Location"
+authClassId = "mock-location-1"
+oauthMeta = { client = "mock-app-1" }
+
+[scopes]
+granted = "as_requested"
+
+# The lowest documented tier: 100 requests per 10 seconds per app per
+# location (a day's 200,000 is the other). Headers and body: undocumented.
+[api.rate_limit]
+requests = 100
+window_seconds = 10
+status = 429
+headers = {}
+
+# Documented: a dead token gets 401. The body is undocumented, and so is a
+# challenge. A token without a scope also gets 401, with a message naming the
+# scope (docs.json scope_quirks), which the mock never sends.
+[api.expired_token]
+status = 401

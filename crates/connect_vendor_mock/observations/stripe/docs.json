@@ -1,0 +1,45 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Stripe",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown for MCP",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "MCP token details undocumented"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "consent grants one or more live accounts or sandboxes with per-environment permissions",
+      "admins can disable MCP access per live/sandbox",
+      "OAuth not supported for acting on connected accounts (agent API key + Stripe-Account header instead)",
+      "some writes need Human confirmation in Dashboard; approval expires after 24 h"
+    ],
+    "dcr_quirks": [
+      "OAuth per MCP authorization spec; DCR/CIMD specifics not in official docs",
+      "from Dec 2026, non-agent secret/restricted keys get 401 with OAuth discovery challenge"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Stripe-Rate-Limited-Reason"
+      ],
+      "body_example": null,
+      "notes": "Stripe API: global 100 rps live / 25 sandbox, 25 rps per endpoint, 50 concurrent live; header values global-rate, endpoint-rate, global-concurrency, endpoint-concurrency, resource-specific. 429 without header = lock_timeout. MCP-specific limits undocumented."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "OAuth discovery challenge (exact value undocumented)",
+      "body_example": null
+    },
+    "revocation": "Dashboard user settings > OAuth sessions > Revoke access; admins via Team and security (Revoke all); scoped to current account/environment",
+    "sources": [
+      "https://docs.stripe.com/mcp",
+      "https://docs.stripe.com/rate-limits"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+# Synthetic profile for connect_vendor_mock's own tests: no real vendor.
+app = "acme_cimd"
+sources = [
+  "https://docs.acme-cimd.example/oauth",
+  "crates/connect_vendor_mock/tests/fixtures/observations/acme_cimd/metadata.json",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/tests/fixtures/observations/acme_cimd/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 600
+refresh = "static"
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+[token.errors]
+
+[scopes]
+granted = "as_requested"
+
+[api.expired_token]
+status = 401
+body = "invalid token"

@@ -1,0 +1,13 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "error": {
+      "message": "Unsupported grant_type: 'refresh_token'. Supported types: authorization_code, client_credentials",
+      "type": "OAuthException",
+      "code": 100,
+      "fbtrace_id": "Ap9hlv9Uw6sqAwFj2tiyVyd"
+    }
+  }
+}

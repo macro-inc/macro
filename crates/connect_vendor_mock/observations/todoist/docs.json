@@ -1,0 +1,58 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Todoist",
+    "access_token_lifetime_seconds": 3600,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "60 s: reusing a consumed refresh token returns the same replacement access token without refresh_token; after 60 s replay revokes all user's tokens for the app",
+    "token_response_quirks": [
+      "fields access_token, token_type Bearer, expires_in 3600, refresh_token, scope",
+      "legacy apps: expires_in 315360000 and no refresh_token"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "error": "invalid_grant"
+      }
+    },
+    "scope_quirks": [
+      "scopes task:add, data:read, data:read_write, data:delete, project:delete, backups:read",
+      "authorize docs say comma-separated, DCR docs say space-separated",
+      "DCR default scope data:read_write; refresh with unsought scope -> invalid_scope"
+    ],
+    "dcr_quirks": [
+      "POST https://api.todoist.com/oauth/register, no auth; 201 with client_id prefixed tdd_, client_secret, client_secret_expires_at 0",
+      "redirect_uris required, up to 10 HTTPS (localhost ok)",
+      "auth methods client_secret_post/basic/none",
+      "CIMD supported: must use none + PKCE",
+      "DCR and CIMD fetches rate-limited per caller"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": "error object with error_extra.retry_after",
+      "notes": "numeric limits not read from official page"
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "Bearer error=\"invalid_token\", ...",
+      "body_example": {
+        "error_tag": "UNAUTHORIZED",
+        "error_code": 477,
+        "error": "Unauthorized",
+        "http_code": 401,
+        "error_extra": {
+          "retry_after": "...",
+          "event_id": "..."
+        }
+      }
+    },
+    "revocation": "RFC 7009 POST https://api.todoist.com/api/v1/revoke; legacy DELETE /api/v1/access_tokens",
+    "sources": [
+      "https://developer.todoist.com/api/v1/"
+    ]
+  }
+}

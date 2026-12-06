@@ -1,0 +1,31 @@
+id = "jira"
+name = "Jira"
+description = "Search, create, and update Jira issues through Atlassian's server."
+access = ["mcp", "api"]
+mcp_url = "https://mcp.atlassian.com/v2/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://auth.atlassian.com/oauth/revoke"
+revocation = "rfc7009"
+# Atlassian: undocumented (listed only in auth.atlassian.com OIDC discovery); RFC 7009 per-token assumed
+revokes = "token"
+pipedream_app_slugs = ["jira"]
+status = "live"
+probed = 2026-10-31
+
+[api]
+authorization_url = "https://auth.atlassian.com/authorize"
+token_url = "https://auth.atlassian.com/oauth/token"
+scopes = ["read:jira-work", "read:jira-user", "offline_access"]
+token_request = "json_post"
+authorize_params = { audience = "api.atlassian.com", prompt = "consent" }
+
+[org_setup]
+summary = "An Atlassian organization admin has to allow Macro Connect once. Until then Atlassian's consent page says \"Access to this domain is restricted\"."
+steps = [
+  "In Atlassian Administration, select your organization, then Connectors, then Atlassian MCP server.",
+  "On the Domains tab, select Add domain and enter the URL below.",
+]
+settings_url = "https://support.atlassian.com/security-and-access-policies/docs/control-atlassian-rovo-mcp-server-settings/"
+required = true
+allowlist = "host"

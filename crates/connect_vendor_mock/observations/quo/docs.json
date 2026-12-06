@@ -1,0 +1,15 @@
+{"note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.", "facts": {
+  "vendor": "Quo, formerly OpenPhone (mcp.quo.com)",
+  "access_token_lifetime_seconds": null,
+  "refresh_token": "rotating",
+  "refresh_token_lifetime": "unknown",
+  "rotation_reuse_grace": "unknown; docs say only to save each rotated refresh token atomically",
+  "token_response_quirks": ["token exchange, refresh and revocation all at https://mcp.quo.com/token", "code exchange must send the original PKCE verifier and the exact registered redirect URI"],
+  "token_error_shape": {"http_status": null, "body_example": {"error": "invalid_grant"}},
+  "scope_quirks": ["no named scopes; access limited to what the authorizing account can see", "connections authorized before 2026-10-16 lack permissions Sona tools need; user must disconnect and reauthorize"],
+  "dcr_quirks": ["RFC 7591 at https://mcp.quo.com/register; at most 5 redirect URIs", "redirect URIs absolute HTTPS (HTTP allowed for localhost/127.0.0.1), no userinfo or fragment", "client_name <= 120 chars, shown on consent", "public clients may use token_endpoint_auth_method none", "PKCE S256 only; plain rejected", "AS metadata at /.well-known/oauth-authorization-server; protected-resource metadata also published"],
+  "rate_limits": {"status": 429, "headers": [], "body_example": null, "notes": "REST API (API-key) limit 10 req/s per key, 429 with standard error envelope {title,message,docs,trace,errors}; no headers documented. MCP limits not numeric: Sona call/conversation caps only."},
+  "expired_token_response": {"http_status": null, "www_authenticate": "unknown", "body_example": null},
+  "revocation": "token endpoint listed for revocation; no procedure given. Disconnect via MCP client UI.",
+  "sources": ["https://www.quo.com/docs/mcp/overview", "https://www.quo.com/docs/mcp/connect.md", "https://www.quo.com/docs/mcp/tools.md", "https://www.quo.com/docs/2026-03-30/rate-limits.md", "https://www.quo.com/docs/2026-03-30/errors.md"]
+}}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE connect_sessions SET tenant = $2 WHERE token = $1 AND expires_at > now() AND used_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "65fcacbce2c8a07c055087c19af489e61c82df6f678f46d588f2c29a722f9d18"
+}

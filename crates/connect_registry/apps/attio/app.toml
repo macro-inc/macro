@@ -1,0 +1,14 @@
+id = "attio"
+name = "Attio"
+description = "Search and update CRM records, lists, and notes."
+access = ["mcp"]
+mcp_url = "https://mcp.attio.com/mcp"
+client_registration = "dcr"
+scopes = []
+revocation_url = "https://app.attio.com/oidc/revoke"
+revocation = "rfc7009"
+# Attio: undocumented; RFC 7009 per-token assumed
+revokes = "token"
+pipedream_app_slugs = ["attio"]
+status = "live"
+probed = 2026-11-10

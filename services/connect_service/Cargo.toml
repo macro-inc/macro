@@ -1,0 +1,20 @@
+[package]
+name = "connect_service"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "connect_api"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+connect_registry = { path = "../../crates/connect_registry" }
+connect_server = { path = "../../crates/connect_server" }
+macro_entrypoint = { path = "../../crates/macro_entrypoint" }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio-util = { workspace = true, features = ["rt"] }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }

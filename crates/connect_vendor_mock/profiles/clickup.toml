@@ -1,0 +1,68 @@
+# ClickUp: MCP and OAuth at mcp.clickup.com.
+app = "clickup"
+sources = [
+  "crates/connect_vendor_mock/observations/clickup/metadata.json",
+  "crates/connect_vendor_mock/observations/clickup/token_error.json",
+  "crates/connect_vendor_mock/observations/clickup/docs.json",
+  "https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server",
+  "https://developer.clickup.com/docs/authentication",
+  "https://developer.clickup.com/docs/rate-limits",
+  "https://developer.clickup.com/docs/common_errors",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/clickup/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["none"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: none; the docs say access tokens do not
+# expire, for now.
+# The recorded grant_types_supported is authorization_code alone, and the docs
+# mention no refresh tokens.
+refresh = "none"
+# scope: undocumented. ClickUp has no scopes; the user authorizes Workspaces.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_request"
+
+# Recorded: what the unknown-client refresh request got.
+[token.errors.invalid_request]
+status = 400
+body = { error = "invalid_request", error_description = "Missing or invalid required parameters: must be strings, not arrays" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# The MCP server's limit on the Free plan: 100 tool calls per Workspace per
+# client in a rolling 24 hours (initialize and tools/list are free).
+[api.rate_limit]
+requests = 100
+window_seconds = 86400
+status = 429
+# body: the docs name error RATE_LIMIT_EXCEEDED with retryAfter, without the
+# exact shape.
+
+# X-RateLimit-Reset is documented too, as a Unix timestamp, which a header
+# value here cannot express.
+[api.rate_limit.headers]
+X-RateLimit-Limit = "100"
+X-RateLimit-Remaining = "0"
+
+# The docs give no status, only "Token not found" codes (OAUTH_019, 021, 025,
+# 077) for a revoked token. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

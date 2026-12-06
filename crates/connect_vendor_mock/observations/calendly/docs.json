@@ -1,0 +1,55 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Calendly",
+    "access_token_lifetime_seconds": 7200,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "does not expire until used (single-use)",
+    "rotation_reuse_grace": "none once enforced (deadline 2026-08-31); legacy apps had a temporary grace period that ends",
+    "token_response_quirks": [
+      "extra fields created_at, owner, organization (API URLs)",
+      "scope optional; example \"default\"",
+      "MCP AS token endpoint is https://calendly.com/oauth/token (API docs use auth.calendly.com/oauth/token)"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": "invalid_grant",
+        "error_description": "..."
+      }
+    },
+    "scope_quirks": [
+      "MCP scopes only mcp:scheduling:read and mcp:scheduling:write",
+      "scopes attached server-side; omit scope in DCR request"
+    ],
+    "dcr_quirks": [
+      "public clients only: token_endpoint_auth_method must be none, no secret, PKCE S256",
+      "no static client_id without DCR, no PATs",
+      "redirect_uris exact HTTPS, no wildcards/userinfo/spaces; localhost per environment",
+      "failures: error invalid_client_metadata + errors object per field",
+      "registration heavily rate-limited (no numbers)"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset"
+      ],
+      "body_example": null,
+      "notes": "500/user/min paid, 50 free; token endpoint 8/user/min returns 429 error temporarily_unavailable. Reset is seconds (typ. 60)."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "Bearer realm=\"mcp\", resource_metadata=\"https://mcp.calendly.com/.well-known/oauth-protected-resource\"",
+      "body_example": null
+    },
+    "revocation": "reused refresh token -> 400/401 invalid_grant; introspection endpoint exists",
+    "sources": [
+      "https://developer.calendly.com/calendly-mcp-server",
+      "https://developer.calendly.com/docs/authentication/refresh-token-rotation-guide",
+      "https://developer.calendly.com/api-docs/calendly-o-auth/o-auth/post-oauth-refresh-token",
+      "https://developer.calendly.com/api-docs/overview/rate-limits"
+    ]
+  }
+}

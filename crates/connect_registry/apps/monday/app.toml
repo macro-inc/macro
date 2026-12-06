@@ -1,0 +1,14 @@
+id = "monday"
+name = "monday.com"
+description = "Read and update boards, items, and updates."
+access = ["mcp"]
+mcp_url = "https://mcp.monday.com/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://auth.monday.com/oauth_ms/oauth/revoke"
+revocation = "rfc7009"
+# monday: revokes "the access token or refresh token" sent (developer.monday.com/apps/docs/migrating-to-the-new-oauth-flow)
+revokes = "token"
+pipedream_app_slugs = ["monday"]
+status = "live"
+probed = 2026-11-10

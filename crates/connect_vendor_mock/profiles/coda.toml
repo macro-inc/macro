@@ -1,0 +1,57 @@
+# Coda (Superhuman Docs): MCP at docs.superhuman.com, OAuth at id.superhuman.com.
+app = "coda"
+sources = [
+  "crates/connect_vendor_mock/observations/coda/metadata.json",
+  "crates/connect_vendor_mock/observations/coda/token_error.json",
+  "crates/connect_vendor_mock/observations/coda/docs.json",
+  "https://superhuman.com/docs/features/docs-mcp",
+  "https://id.superhuman.com/.well-known/oauth-authorization-server",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/coda/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_post"]
+# Observed 2026-11-12 (docs.json): registration answers grant_types
+# ["authorization_code"] whatever is asked, and refresh tokens come anyway.
+registered_grant_types = ["authorization_code"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# Observed 2026-11-12: expires_in 300.
+access_token_lifetime_seconds = 300
+# Observed 2026-11-12: each refresh returns a new refresh token. The old
+# token's grace is untested, so none is claimed.
+refresh = "rotating"
+# Observed 2026-11-12: refresh_token_expires_in 15552000 (180 days).
+refresh_token_lifetime_seconds = 15552000
+# Observed 2026-11-12: a refresh token comes only with offline_access, which
+# the AS metadata does not list; crates/connect_registry/apps/coda asks for it.
+refresh_requires_scope = "offline_access"
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded: an unknown client is a 404 in Superhuman's own error shape.
+[token.errors.invalid_client]
+status = 404
+body = { status = 404, error = "Not Found", message = "Invalid client" }
+
+# Undocumented and not recorded: the RFC 6749 shape.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: "rate limits do apply, they are high", no numbers.
+
+# The expired-token response is undocumented for MCP OAuth tokens. 401 is what
+# the metadata observation records for a request without a valid token.
+[api.expired_token]
+status = 401

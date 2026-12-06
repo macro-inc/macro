@@ -1,0 +1,27 @@
+id = "granola"
+name = "Granola"
+description = "Search meeting notes and transcripts."
+access = ["mcp", "api"]
+mcp_url = "https://mcp.granola.ai/mcp"
+client_registration = "cimd"
+# Granola skips its screens when the browser has a session, so one person's
+# connect can silently land on another's Granola account. It ignores prompt=consent.
+authorize_params = { prompt = "login" }
+scopes = []
+revocation_url = "https://mcp-auth.granola.ai/oauth2/revoke"
+revocation = "rfc7009"
+# Granola: undocumented; RFC 7009 per-token assumed
+revokes = "token"
+pipedream_app_slugs = ["granola"]
+status = "live"
+probed = 2026-10-31
+
+# Granola's REST API (public-api.granola.ai) takes only keys the user creates,
+# and refuses Granola's own OAuth tokens (connect/docs/research/README.md, 2026-11-22).
+# Connect asks for one during connect and exports it for API calls.
+[api_key]
+label = "Granola API key"
+help = "In Granola: Settings, Connectors, API keys, Generate API key. Keys need a Business or Enterprise plan."
+settings_url = "https://docs.granola.ai/help-center/sharing/integrations/personal-api"
+check_url = "https://public-api.granola.ai/v1/notes?page_size=1"
+prefix = "grn_"

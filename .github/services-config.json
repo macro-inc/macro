@@ -336,6 +336,17 @@
       "deploy_binaries": [
         "whatsapp_session_service"
       ]
+    },
+    "macro-connect": {
+      "deploy_enabled": false,
+      "source_paths": [
+        "services/connect_service/**",
+        "crates/connect_*/**"
+      ],
+      "stack_path": "infra/stacks/macro-connect/**",
+      "deploy_binaries": [
+        "connect_api"
+      ]
     }
   }
 }

@@ -1,0 +1,50 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-14 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "HubSpot (remote MCP server at mcp.hubspot.com over an MCP connector app)",
+    "access_token_lifetime_seconds": 1800,
+    "access_token_lifetime": "The quickstart's sample token response has expires_in 1800: 'The access token will expire after the number of seconds given in the expires_in field of the response, currently 30 minutes.'",
+    "refresh_token": "issued with the code exchange; rotation not documented",
+    "refresh_token_lifetime": "Not documented. The MCP guide: 'If the refresh token has also expired or been invalidated, you'll need to re-run the full OAuth authorization flow.'",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "The quickstart's sample lists granted scopes as a JSON array named scopes, not an RFC 6749 scope string"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "status": "BAD_REFRESH_TOKEN",
+        "message": "missing or invalid refresh token",
+        "error": "invalid_request",
+        "error_description": "missing or invalid refresh token"
+      },
+      "notes": "From the recorded token_error.json: HubSpot judged the refresh token before the client."
+    },
+    "scope_quirks": [
+      "Metadata lists no scopes; the MCP connector's consent shows one required scope (account info) and 92 optional ones, with All, View-only and None presets",
+      "Connect asks for none, so the consent's optional scopes are the user's choice",
+      "2026-11-14 on dev: the View-only preset failed to install ('Something went wrong when installing this app', naming marketing.aeo.read); None installed"
+    ],
+    "consent_quirks": [
+      "The connector is unverified until HubSpot reviews it: the consent shows 'You're connecting an unverified app' and asks the user to type 'I accept the risk'",
+      "The account picker sends the user to a regional host (mcp-na2.hubspot.com/oauth/<portal>/authorize/user)"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "MCP server limits undocumented"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "unknown for the MCP grant",
+    "sources": [
+      "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/oauth-quickstart-guide",
+      "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server",
+      "submissions/hubspot.md (Connect's consent on dev, 2026-11-14)"
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.external_user_id, c.app_id, c.status, c.scopes, c.created_at, c.updated_at, g.access_token_expires_at AS \"access_token_expires_at?\", c.reauth_reason AS \"reauth_reason?\", c.oauth_issuer AS \"oauth_issuer?\", a.status AS \"api_status?\" FROM connections c LEFT JOIN grants g ON g.connection_id = c.id LEFT JOIN connections a ON a.customer_id = c.customer_id AND a.external_user_id = c.external_user_id AND a.app_id = c.app_id || ':api' WHERE c.customer_id = $1 AND c.app_id NOT LIKE '%:api' AND ($2::timestamptz IS NULL OR (c.created_at, c.id) < ($2, $3)) AND ($4::text IS NULL OR c.app_id = $4) AND ($5::text IS NULL OR c.status = $5) ORDER BY c.created_at DESC, c.id DESC LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "scopes",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "access_token_expires_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "reauth_reason?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "oauth_issuer?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "api_status?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "f17aec2af67e28bac3d21a150548468b81051fb0e896ef1fa2a84babadbe990d"
+}

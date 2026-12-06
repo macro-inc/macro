@@ -13,9 +13,10 @@ use url::Url;
 use zeroize::{Zeroize as _, Zeroizing};
 
 use wire::{
-    CatalogEntry, ConnectSessionRequest, ConnectSessionResponse, Connection, ConnectionsPage,
-    ConnectionsQuery, ConnectionsSummary, DeleteResponse, ErrorResponse, ListedConnection,
-    ListedUser, TokenResponse, UsersPage, UsersQuery,
+    Account, ApiKey, CatalogEntry, CatalogQuery, ConnectSessionRequest, ConnectSessionResponse,
+    Connection, ConnectionsPage, ConnectionsQuery, ConnectionsSummary, CreateKeyRequest,
+    CreatedApiKey, DeleteResponse, ErrorResponse, ListedConnection, ListedUser, TokenResponse,
+    UpdateAccountRequest, Usage, UsersPage, UsersQuery,
 };
 
 /// A failure a Connect customer can act on.
@@ -130,6 +131,46 @@ impl ConnectClient {
         self.request(Method::GET, &["v1", "catalog"], None).await
     }
 
+    /// List catalog apps matching the filters, pending ones included on request.
+    #[tracing::instrument(
+        name = "connect.client.search_catalog",
+        skip_all,
+        fields(app_id, outcome),
+        err
+    )]
+    pub async fn search_catalog(&self, query: &CatalogQuery) -> Result<Vec<CatalogEntry>, Error> {
+        let mut url = self.route(&["v1", "catalog"]);
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("status", query.status.as_str());
+            if let Some(access) = &query.access {
+                pairs.append_pair("access", access);
+            }
+            if let Some(registration) = query.client_registration {
+                pairs.append_pair("client_registration", registration.as_str());
+            }
+        }
+        self.request_at(Method::GET, url, None).await
+    }
+
+    /// Read one catalog app, whatever its status; `None` when there is no such app.
+    #[tracing::instrument(
+        name = "connect.client.catalog_entry",
+        skip(self),
+        fields(outcome),
+        err
+    )]
+    pub async fn catalog_entry(&self, app_id: &str) -> Result<Option<CatalogEntry>, Error> {
+        match self
+            .request(Method::GET, &["v1", "catalog", app_id], None)
+            .await
+        {
+            Ok(entry) => Ok(Some(entry)),
+            Err(Error::NotConnected) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Fetch an official SVG icon from Connect's public catalog.
     pub async fn catalog_icon(&self, app_id: &str) -> Result<Vec<u8>, Error> {
         let mut headers = HeaderMap::new();
@@ -165,7 +206,7 @@ impl ConnectClient {
         let body = ConnectSessionRequest {
             external_user_id: external_user_id.to_owned(),
             app_id: app_id.to_owned(),
-            redirect_url: redirect_url.to_owned(),
+            redirect_url: Some(redirect_url.to_owned()),
         };
         self.request(Method::POST, &["v1", "connect-sessions"], Some(&body))
             .await
@@ -315,7 +356,8 @@ impl ConnectClient {
         }
     }
 
-    /// Delete a user's app connection locally. The vendor grant is not revoked.
+    /// Delete a user's app connection, and revoke its vendor grant where the
+    /// vendor allows it and no other live connection of the user's shares it.
     #[tracing::instrument(name = "connect.client.delete_connection", skip_all, fields(app_id = %app_id, outcome), err)]
     pub async fn delete_connection(
         &self,
@@ -352,6 +394,66 @@ impl ConnectClient {
         .await
     }
 
+    /// Read this customer's account.
+    #[tracing::instrument(name = "connect.client.account", skip_all, fields(outcome), err)]
+    pub async fn account(&self) -> Result<Account, Error> {
+        self.request(Method::GET, &["v1", "account"], None).await
+    }
+
+    /// Change this customer's name, redirect origins, or account email.
+    /// A field left `None` stays as it is.
+    #[tracing::instrument(name = "connect.client.update_account", skip_all, fields(outcome), err)]
+    pub async fn update_account(&self, changes: &UpdateAccountRequest) -> Result<Account, Error> {
+        self.send(Method::PATCH, self.route(&["v1", "account"]), Some(changes))
+            .await
+    }
+
+    /// List this customer's API keys, newest first, revoked ones included.
+    #[tracing::instrument(
+        name = "connect.client.list_keys",
+        skip_all,
+        fields(count, outcome),
+        err
+    )]
+    pub async fn list_keys(&self) -> Result<Vec<ApiKey>, Error> {
+        let keys: Vec<ApiKey> = self
+            .request(Method::GET, &["v1", "account", "keys"], None)
+            .await?;
+        Span::current().record("count", keys.len());
+        Ok(keys)
+    }
+
+    /// Create an API key. Its secret is in the response and nowhere else.
+    #[tracing::instrument(name = "connect.client.create_key", skip_all, fields(outcome), err)]
+    pub async fn create_key(&self, name: Option<&str>) -> Result<CreatedApiKey, Error> {
+        let body = CreateKeyRequest {
+            name: name.map(str::to_owned),
+        };
+        self.send(
+            Method::POST,
+            self.route(&["v1", "account", "keys"]),
+            Some(&body),
+        )
+        .await
+    }
+
+    /// Revoke one of this customer's API keys, the client's own included.
+    /// Fails with [`Error::NotConnected`] when the key isn't this customer's,
+    /// and with a 409 `last_key` [`Error::Api`] when no other key is active.
+    #[tracing::instrument(name = "connect.client.revoke_key", skip_all, fields(outcome), err)]
+    pub async fn revoke_key(&self, key_id: &str) -> Result<ApiKey, Error> {
+        self.request(Method::DELETE, &["v1", "account", "keys", key_id], None)
+            .await
+    }
+
+    /// Read this customer's usage for a UTC month, `YYYY-MM`; the current
+    /// month when `None`.
+    #[tracing::instrument(name = "connect.client.usage", skip_all, fields(outcome), err)]
+    pub async fn usage(&self, period: Option<&str>) -> Result<Usage, Error> {
+        let url = self.period_route(&["v1", "account", "usage"], period);
+        self.request_at(Method::GET, url, None).await
+    }
+
     /// Return the gateway address and credential without making a network call.
     #[tracing::instrument(name = "connect.client.mcp_upstream", skip_all, fields(app_id = %app_id, outcome = "ready"))]
     pub fn mcp_upstream(&self, external_user_id: &str, app_id: &str) -> McpUpstream {
@@ -371,6 +473,14 @@ impl ConnectClient {
         url
     }
 
+    fn period_route(&self, parts: &[&str], period: Option<&str>) -> Url {
+        let mut url = self.route(parts);
+        if let Some(period) = period {
+            url.query_pairs_mut().append_pair("period", period);
+        }
+        url
+    }
+
     async fn request<T: serde::de::DeserializeOwned>(
         &self,
         method: Method,
@@ -385,6 +495,15 @@ impl ConnectClient {
         method: Method,
         url: Url,
         body: Option<&ConnectSessionRequest>,
+    ) -> Result<T, Error> {
+        self.send(method, url, body).await
+    }
+
+    async fn send<T: serde::de::DeserializeOwned, B: serde::Serialize>(
+        &self,
+        method: Method,
+        url: Url,
+        body: Option<&B>,
     ) -> Result<T, Error> {
         let mut headers = HeaderMap::new();
         inject_trace_headers(&mut headers);

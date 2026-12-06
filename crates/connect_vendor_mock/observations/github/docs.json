@@ -1,0 +1,56 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "GitHub",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "none",
+    "refresh_token_lifetime": "OAuth app gho_ tokens: no expiry stated unless expiring tokens opted in. GitHub App user tokens (and opted-in OAuth apps): access 28800s (8h), refresh_token_expires_in 15897600 (6 months), single-use rotating (ghu_/ghr_)",
+    "rotation_reuse_grace": "none documented: once used, old refresh token and old access token stop working",
+    "token_response_quirks": [
+      "default form-encoded: access_token=...&scope=repo%2Cgist&token_type=bearer",
+      "Accept: application/json -> JSON; application/xml -> XML",
+      "scope comma-separated; GitHub App refresh scope always empty string",
+      "200-with-error documented for device flow polling only; status for web-flow errors not stated"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "error": "bad_verification_code",
+        "error_description": "The code passed is incorrect or expired.",
+        "error_uri": "..."
+      }
+    },
+    "scope_quirks": [
+      "users can edit/reduce scopes during and after flow; granted scope may be fewer than requested",
+      "X-OAuth-Scopes: granted scopes (e.g. 'repo, user'); X-Accepted-OAuth-Scopes: what endpoint checks",
+      "refresh cannot change scopes; bad_refresh_token on invalid/expired refresh"
+    ],
+    "rate_limits": {
+      "status": 403,
+      "headers": [
+        "x-ratelimit-limit",
+        "x-ratelimit-remaining",
+        "x-ratelimit-used",
+        "x-ratelimit-reset",
+        "x-ratelimit-resource",
+        "retry-after"
+      ],
+      "body_example": "unknown",
+      "notes": "403 or 429. Primary 5000/h per user (15000 for GHEC-owned apps). Secondary: 100 concurrent, 900 points/min REST, ~80 creates/min, 500/h; 2000 OAuth token requests/h. Wait retry-after, else until reset, else >=1 min."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": "unknown"
+    },
+    "revocation": "unknown (not read)",
+    "sources": [
+      "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps",
+      "https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors",
+      "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens",
+      "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+      "https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api",
+      "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps"
+    ]
+  }
+}

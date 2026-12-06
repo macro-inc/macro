@@ -1,0 +1,14 @@
+id = "posthog"
+name = "PostHog"
+description = "Query product analytics, insights, feature flags, and errors."
+access = ["mcp"]
+mcp_url = "https://mcp.posthog.com/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://oauth.posthog.com/oauth/revoke/"
+revocation = "rfc7009"
+# PostHog: django-oauth-toolkit RevokeTokenView, one consent's tokens per call (PostHog/posthog posthog/api/oauth/views.py)
+revokes = "token"
+pipedream_app_slugs = ["posthog"]
+status = "live"
+probed = 2026-10-31

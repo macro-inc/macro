@@ -1,0 +1,10 @@
+id = "asana"
+name = "Asana"
+description = "Search, read, create, and update tasks, projects, and comments."
+access = ["mcp"]
+mcp_url = "https://mcp.asana.com/v2/mcp"
+client_registration = "own_app"
+scopes = []
+pipedream_app_slugs = ["asana"]
+status = "pending"
+probed = 2026-11-03

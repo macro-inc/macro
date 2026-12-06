@@ -1,0 +1,23 @@
+id = "linear"
+name = "Linear"
+description = "Find, create, and update issues, projects, and comments."
+access = ["mcp", "api"]
+mcp_url = "https://mcp.linear.app/mcp"
+client_registration = "own_app"
+scopes = ["read", "write"]
+revocation_url = "https://api.linear.app/oauth/revoke"
+revocation = "bearer"
+# Linear: revoke scope undocumented; a new consent "replaces its current access and refresh credentials", so there is one chain per install anyway (linear.app/developers/oauth-2-0-authentication)
+revokes = "token"
+# The grant is Linear's API OAuth's (serves_mcp), so it revokes there.
+pipedream_app_slugs = ["linear"]
+status = "live"
+probed = 2026-10-31
+
+[api]
+authorization_url = "https://linear.app/oauth/authorize"
+token_url = "https://api.linear.app/oauth/token"
+scopes = ["read", "write"]
+scope_separator = ","
+token_request = "form_post"
+serves_mcp = true

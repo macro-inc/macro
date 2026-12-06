@@ -1,0 +1,10 @@
+id = "float"
+name = "Float"
+description = "Read team capacity, schedules, projects, and budgets."
+access = ["mcp"]
+mcp_url = "https://mcp.float.com/mcp"
+client_registration = "cimd"
+scopes = ["basic"]
+pipedream_app_slugs = ["float"]
+status = "live"
+probed = 2026-11-13

@@ -1,0 +1,53 @@
+[package]
+name = "connect_gateway"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["inbound", "outbound"]
+inbound = [
+  "outbound",
+  "dep:async-stream",
+  "dep:async-trait",
+  "dep:axum",
+  "dep:connect_client",
+  "dep:futures",
+  "dep:utoipa",
+  "connect_core/inbound",
+]
+outbound = [
+  "dep:macro_tower_layers",
+  "dep:reqwest",
+  "connect_core/outbound",
+]
+# The retry body limit, for the whole-app gateway tests.
+test-support = ["inbound"]
+
+[dependencies]
+async-stream = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
+bytes = { workspace = true }
+connect_client = { path = "../connect_client", optional = true }
+connect_core = { path = "../connect_core", default-features = false }
+connect_registry = { path = "../connect_registry" }
+futures = { workspace = true, optional = true }
+macro_tower_layers = { path = "../macro_tower_layers", optional = true }
+reqwest = { workspace = true, optional = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+http-body-util = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }

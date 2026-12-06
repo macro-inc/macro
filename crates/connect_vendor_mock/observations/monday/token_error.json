@@ -1,0 +1,10 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 401,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "error": "invalid_client",
+    "error_description": "Missing client_id or client_secret",
+    "request_id": "02bf9fe2-c48e-9124-94b5-3c84af027d0f"
+  }
+}

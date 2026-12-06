@@ -1,0 +1,15 @@
+id = "netlify"
+name = "Netlify"
+description = "Manage sites, deploys, and environment settings."
+access = ["mcp"]
+mcp_url = "https://netlify-mcp.netlify.app/mcp"
+client_registration = "dcr"
+scopes = []
+# Netlify's token answers don't name it, but its server's code does: a refresh
+# token lasts seven days and every refresh issues a new one; access tokens
+# last 48 hours. Unused for a week, a grant would die without an early refresh.
+# https://github.com/netlify/netlify-mcp/blob/main/netlify/functions/mcp-server/auth-flow.ts
+refresh_token_expires_in = 604800
+pipedream_app_slugs = ["netlify"]
+status = "live"
+probed = 2026-10-31

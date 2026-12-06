@@ -1,0 +1,40 @@
+# Synthetic profile for connect_vendor_mock's own tests: no real vendor.
+app = "acme_ok"
+sources = [
+  "https://docs.acme-ok.example/oauth",
+  "crates/connect_vendor_mock/tests/fixtures/observations/acme_ok/metadata.json",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/tests/fixtures/observations/acme_ok/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_post"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 43200
+refresh = "rotating"
+scope_in_response = "comma_separated"
+error_style = "ok_false"
+
+[token.errors.invalid_grant]
+status = 200
+body = { ok = false, error = "invalid_refresh_token" }
+
+[token.errors.bad_client_secret]
+status = 200
+body = { ok = false, error = "bad_client_secret" }
+
+[token.extra_fields]
+ok = true
+authed_user = { id = "U0MOCK" }
+
+[scopes]
+granted = "as_requested"
+
+[api.expired_token]
+status = 200
+body = { ok = false, error = "token_expired" }
