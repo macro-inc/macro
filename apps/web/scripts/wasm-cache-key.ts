@@ -20,7 +20,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 type LockPackage = {
@@ -172,9 +172,15 @@ function git(directory: string, args: string[]): string {
   return result.stdout;
 }
 
-/** The package names declared by the closure's workspace crates. */
+/**
+ * The package names declared by the closure's workspace crates. A family root
+ * (`crates/<group>/<name>`, holding files its layer crates embed) has no
+ * manifest: its files are hashed, but it names no package.
+ */
 function crateNames(root: string, directories: string[]): string[] {
-  return directories.map((directory) => {
+  return directories
+    .filter((directory) => existsSync(join(root, directory, 'Cargo.toml')))
+    .map((directory) => {
     const manifest = readFileSync(join(root, directory, 'Cargo.toml'), 'utf8');
     let section = '';
     for (const line of manifest.split('\n')) {

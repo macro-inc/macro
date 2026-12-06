@@ -211,6 +211,23 @@ describe('wasmCacheKey', () => {
     for (const other of changed) expect(other).not.toBe(base);
   });
 
+  it('hashes a family root the closure lists without reading a manifest there', () => {
+    // A hexagonal family root holds files its layer crates embed and has no
+    // Cargo.toml of its own; the closure map lists it beside the layer crate.
+    const family = {
+      '.github/workspace-dep-closures.json': JSON.stringify({
+        closures: { engine: ['crates/fam', 'crates/fam/core', 'crates/server'] },
+        wasm_closures: { engine: ['crates/fam', 'crates/fam/core'] },
+      }),
+      'crates/fam/catalog.toml': 'entries = 1\n',
+      'crates/fam/core/Cargo.toml': '[package]\nname = "engine"\nversion = "0.1.0"\n',
+      'crates/fam/core/src/lib.rs': 'pub fn draw() {}\n',
+    };
+    const base = key(family);
+    expect(base).toMatch(/^[0-9a-f]{32}$/);
+    expect(key({ ...family, 'crates/fam/catalog.toml': 'entries = 2\n' })).not.toBe(base);
+  });
+
   it('gives every checkout of the same sources one key', () => {
     const first = workspace(BASE_FILES);
     const second = workspace(BASE_FILES);
