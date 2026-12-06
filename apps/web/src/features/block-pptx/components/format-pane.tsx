@@ -254,7 +254,6 @@ export function FormatPane(props: {
   const anyPicture = createMemo(() =>
     shapes().some((s) => s.kind === 'picture')
   );
-  const line = () => shared(shapes(), (s) => s.line);
   const lineValue = <K extends 'color' | 'width' | 'dash' | 'head' | 'tail'>(
     key: K
   ) => shared(shapes(), (s) => s.line?.[key]);
@@ -370,14 +369,15 @@ export function FormatPane(props: {
             ]}
             onChange={(k) =>
               fireAndForget(
-                c.setLine(
-                  k === 'none'
-                    ? { none: true }
-                    : {
-                        color: line()?.color?.replace('#', '') ?? 'tx1',
-                        width: line()?.width ?? 0.75,
-                      }
-                ),
+                k === 'none'
+                  ? c.setLine({ none: true })
+                  : // Each shape keeps a color it has; one without gets tx1.
+                    c.setLineEach((s) => ({
+                      color:
+                        (!s.line?.none && s.line?.color?.replace('#', '')) ||
+                        'tx1',
+                      width: s.line?.width ?? 0.75,
+                    })),
                 'pptx-editor'
               )
             }
