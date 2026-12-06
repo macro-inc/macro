@@ -21,7 +21,9 @@ shared app GraphQL provider.
 - `views`, `projects`, and `time` (`enable-time-tracking`) are separate sidebar
   sections with independent route restoration keys.
 - Filter Assignee uses `features/soup/assignee-picker.tsx`: roster and agents,
-  selected outsiders kept, `Me` as `@viewer`, and `Unassigned`.
+  selected outsiders kept, `Me` as `@viewer`, and `Unassigned`. A picked agent
+  filters the Agent property, people Assignees
+  (`next-soup/filters/assignee-filter.ts`).
 
 ## Gotchas
 

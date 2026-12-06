@@ -89,9 +89,11 @@ export function createSearchFiltersController(binding?: {
   const taskPriority = createMemo(() =>
     taskProperty(SYSTEM_PROPERTY_IDS.PRIORITY)
   );
-  const taskAssignees = createMemo(() =>
-    taskProperty(SYSTEM_PROPERTY_IDS.ASSIGNEES)
-  );
+  // The assignee filter lists agents too; a picked agent filters on Agent.
+  const taskAssignees = createMemo(() => [
+    ...taskProperty(SYSTEM_PROPERTY_IDS.ASSIGNEES),
+    ...taskProperty(SYSTEM_PROPERTY_IDS.AGENT),
+  ]);
   const taskCreatedBy = createMemo(() => withoutNil(include().documentOwnerId));
   const tags = createMemo<PropertyFilter[]>(() => include().tagFilters ?? []);
   const tagMode = createMemo<TagFilterMode>(
