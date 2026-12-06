@@ -95,7 +95,10 @@ export function PipelineShare(props: {
 export function PipelineDatabaseEditor(props: {
   pipeline: Pipeline;
   actions?: JSX.Element;
-  onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
+  onOpenRecord?(
+    record: { type: 'company' | 'contact'; id: string },
+    event?: MouseEvent | KeyboardEvent
+  ): void;
 }) {
   return (
     <div
@@ -123,7 +126,10 @@ const viewFailure = (failure: DatabaseOpFailure) =>
 function PipelineRecords(props: {
   pipeline: Pipeline;
   actions?: JSX.Element;
-  onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
+  onOpenRecord?(
+    record: { type: 'company' | 'contact'; id: string },
+    event?: MouseEvent | KeyboardEvent
+  ): void;
 }) {
   const deps = { storage: storageServiceClient, client: useQueryClient() };
   const openProjectMention = createDatabaseProjectNavigation();
@@ -236,11 +242,11 @@ function PipelineRecords(props: {
             )}
             onOpenProjectMention={openProjectMention}
             onProjectReferencesChanged={refreshReferencedProjects}
-            onOpenTitleMention={(id, entityType) => {
+            onOpenTitleMention={(id, entityType, event) => {
               if (entityType === 'COMPANY')
-                props.onOpenRecord?.({ type: 'company', id });
+                props.onOpenRecord?.({ type: 'company', id }, event);
               else if (entityType === 'CONTACT')
-                props.onOpenRecord?.({ type: 'contact', id });
+                props.onOpenRecord?.({ type: 'contact', id }, event);
             }}
             renderToolbar={(actions) => (
               <PipelineToolbar

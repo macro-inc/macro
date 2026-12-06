@@ -141,7 +141,11 @@ export type DatabaseRecordsViewProps = {
   /** A Projects cell was written: projects open elsewhere read their rows again. */
   onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
-  onOpenTitleMention?: (id: string, type: DatabaseEntityType) => void;
+  onOpenTitleMention?: (
+    id: string,
+    type: DatabaseEntityType,
+    event?: MouseEvent | KeyboardEvent
+  ) => void;
   renderRelationCell?: (props: RelationCellProps) => JSX.Element;
   relationTables?: DatabaseRelationTargets;
   columnCasts?: DatabaseColumnCastsSource;
@@ -392,6 +396,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             renderMentionPicker={props.renderMentionPicker}
             renderMentionValue={props.renderMentionValue}
             onOpenMention={opener()}
+            shiftOpensMention={isTitle() && !!props.onOpenTitleMention}
             onMention={(mention) =>
               writeValue(row(), column(), mention.id, undefined, {
                 dataType: 'ENTITY',

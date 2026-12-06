@@ -2753,4 +2753,141 @@ describe('database table view', () => {
     );
     await createdRecord;
   });
+
+  it('forwards Shift-click on a pipeline title mention even after another cell was clicked, while keeping Shift-click range selection on ordinary databases', () => {
+    const companyColumn: DatabaseViewColumn = {
+      ...columns[0],
+      id: 'company',
+      name: 'Company',
+      dataType: 'ENTITY',
+      specificEntityType: 'COMPANY',
+      isMultiSelect: false,
+    };
+    const stageColumn: DatabaseViewColumn = {
+      ...columns[1],
+      id: 'notes',
+      name: 'Notes',
+      dataType: 'STRING',
+    };
+    const onOpenTitleMention = vi.fn();
+    const pipelineFixture = createFakeRowsSource({
+      columns: [companyColumn, stageColumn],
+      table: {
+        version: 1,
+        rows: [
+          { rowId: 'r1', cells: { company: 'co-1', notes: 'Warm' } },
+          { rowId: 'r2', cells: { company: 'co-2', notes: 'Qualified' } },
+        ],
+      },
+      view: allRecords,
+    });
+    render(() => (
+      <DatabaseRecordsView
+        name="Deals"
+        source={pipelineFixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        onOpenTitleMention={onOpenTitleMention}
+        renderMentionValue={(id) => (
+          <span>{id === 'co-1' ? 'Acme' : 'Beta'}</span>
+        )}
+        boardPositions={unplacedCards}
+      />
+    ));
+    const acme = screen.getByRole('button', { name: 'Company: Acme' });
+    const beta = screen.getByRole('button', { name: 'Company: Beta' });
+    // First click sets the table selection anchor.
+    acme.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+    );
+    document.dispatchEvent(
+      new MouseEvent('pointerup', { bubbles: true, button: 0 })
+    );
+    fireEvent.click(acme);
+    expect(onOpenTitleMention).toHaveBeenLastCalledWith(
+      'co-1',
+      'COMPANY',
+      expect.any(MouseEvent)
+    );
+    // Subsequent Shift-click on another title mention still opens it instead of being swallowed by cell range selection.
+    beta.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        shiftKey: true,
+      })
+    );
+    document.dispatchEvent(
+      new MouseEvent('pointerup', { bubbles: true, button: 0 })
+    );
+    fireEvent.click(beta, { shiftKey: true });
+    expect(onOpenTitleMention).toHaveBeenLastCalledWith(
+      'co-2',
+      'COMPANY',
+      expect.objectContaining({ shiftKey: true })
+    );
+    expect(onOpenTitleMention).toHaveBeenCalledTimes(2);
+    cleanup();
+
+    // A non-CRM database without onOpenTitleMention keeps Shift-click range selection unchanged.
+    const docColumn: DatabaseViewColumn = {
+      ...columns[0],
+      id: 'doc',
+      name: 'Document',
+      dataType: 'ENTITY',
+      specificEntityType: 'DOCUMENT',
+      isMultiSelect: false,
+    };
+    const onOpenDocumentMention = vi.fn();
+    const docFixture = createFakeRowsSource({
+      columns: [docColumn, stageColumn],
+      table: {
+        version: 1,
+        rows: [
+          { rowId: 'd1', cells: { doc: 'doc-1', notes: 'One' } },
+          { rowId: 'd2', cells: { doc: 'doc-2', notes: 'Two' } },
+        ],
+      },
+      view: allRecords,
+    });
+    render(() => (
+      <DatabaseRecordsView
+        name="Docs"
+        source={docFixture.source}
+        canEdit
+        view={allRecords}
+        stored={false}
+        onOpenDocumentMention={onOpenDocumentMention}
+        renderMentionValue={(id) => (
+          <span>{id === 'doc-1' ? 'Spec' : 'Plan'}</span>
+        )}
+        boardPositions={unplacedCards}
+      />
+    ));
+    const spec = screen.getByRole('button', { name: 'Document: Spec' });
+    const plan = screen.getByRole('button', { name: 'Document: Plan' });
+    expect(spec.hasAttribute('data-cell-shift-open')).toBe(false);
+    spec.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, button: 0 })
+    );
+    document.dispatchEvent(
+      new MouseEvent('pointerup', { bubbles: true, button: 0 })
+    );
+    fireEvent.click(spec);
+    expect(onOpenDocumentMention).toHaveBeenCalledTimes(1);
+    plan.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        shiftKey: true,
+      })
+    );
+    document.dispatchEvent(
+      new MouseEvent('pointerup', { bubbles: true, button: 0 })
+    );
+    fireEvent.click(plan, { shiftKey: true });
+    // Shift-click extended the cell range and did not open the second document.
+    expect(onOpenDocumentMention).toHaveBeenCalledTimes(1);
+  });
 });
