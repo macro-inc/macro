@@ -1,0 +1,12 @@
+---
+source: crates/connect_admin/src/inbound/admin/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Too many attempts | Macro Connect</title>
+<link rel="stylesheet" href="/admin/style.css?v=17efd9d1b023">
+<p>Too many attempts. Try again later.</p>
+</html>

@@ -7,10 +7,9 @@ use html_escape::{encode_double_quoted_attribute as attribute, encode_text as te
 
 use crate::render as site;
 
-const INTRO: &str = r#"<span class="label">Catalog</span>
-<h1>Every tool, and how it connects</h1>
-<p class="lede intro">The tools Macro Connect reaches, through the vendor's own MCP server unless the entry says otherwise. The same list as JSON is at <a href="/v1/catalog?status=all">/v1/catalog?status=all</a>.</p>
-"#;
+/// The page's heading and introduction. A plain file, not an askama
+/// template, so its trailing newline is kept.
+const INTRO: &str = include_str!("../../templates/catalog_intro.html");
 
 fn auth_label(entry: &CatalogEntry) -> &'static str {
     if entry.customer_app {

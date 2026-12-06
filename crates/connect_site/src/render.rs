@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use askama::Template;
 use html_escape::{encode_double_quoted_attribute as attribute, encode_text as text};
 use sha2::{Digest as _, Sha256};
 
@@ -49,17 +50,75 @@ const DESCRIPTION: &str = "First-party access to your users' tools: each vendor'
 const AGENTS_LINK: &str =
     r#"<link rel="alternate" type="text/plain" href="/llms.txt" title="Instructions for agents">"#;
 
+/// What the pages' templates escape values with, the same bytes as
+/// `html_escape`'s calls: `text` for element text, `attr` for a
+/// double-quoted attribute. A value with neither is escaped by askama's own
+/// escaper. Other crates' templates use these too.
+pub mod filters {
+    use std::fmt::Display;
+
+    use askama::{Result, Values, filters::Safe};
+
+    /// `value` as element text: `&`, `<` and `>` escaped.
+    pub fn text(value: impl Display, _: &dyn Values) -> Result<Safe<String>> {
+        Ok(Safe(
+            html_escape::encode_text(&value.to_string()).into_owned(),
+        ))
+    }
+
+    /// `value` inside a double-quoted attribute: `"` escaped too.
+    pub fn attr(value: impl Display, _: &dyn Values) -> Result<Safe<String>> {
+        Ok(Safe(
+            html_escape::encode_double_quoted_attribute(&value.to_string()).into_owned(),
+        ))
+    }
+}
+
+/// Renders `template`. Every value Connect's pages render is a string or a
+/// number and every filter they use is infallible, so this never fails in
+/// practice; if it did, the page would be empty rather than the process down.
+pub fn render_template(template: &impl Template) -> String {
+    template.render().unwrap_or_default()
+}
+
+#[derive(Template)]
+#[template(path = "head.html")]
+struct Head<'a> {
+    title: &'a str,
+    description: &'a str,
+    extra: &'a str,
+    stylesheet: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "page.html")]
+struct Chrome<'a> {
+    head: &'a str,
+    key: &'a str,
+    body: &'a str,
+    script: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "bare.html")]
+struct Bare<'a> {
+    head: &'a str,
+    body: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "onward.html")]
+struct Onward<'a> {
+    url: &'a str,
+}
+
 fn head(title: &str, extra: &str) -> String {
-    format!(
-        r##"<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><meta name="description" content="{description}"><meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">{extra}{stylesheet}</head>
-<body>
-"##,
-        title = text(title),
-        description = attribute(DESCRIPTION),
-        stylesheet = *STYLESHEET,
-    )
+    render_template(&Head {
+        title,
+        description: DESCRIPTION,
+        extra,
+        stylesheet: &STYLESHEET,
+    })
 }
 
 /// A page of the site: `body` between the navigation and the footer.
@@ -81,18 +140,12 @@ fn chrome(title: &str, body: &str, signup: bool, head_extra: &str, script: &str)
     } else {
         ""
     };
-    format!(
-        r#"{head}<header class="top"><div class="wrap"><a class="mark" href="/">Macro Connect</a><nav><a href="/catalog">Catalog</a><a href="/#agents">Agents</a><a href="/openapi.json">API</a>{key}</nav></div></header>
-<main>
-{body}
-</main>
-<footer class="foot"><div class="wrap"><span>Macro Connect is operated by Coparse, Inc. dba Macro. Questions: support@macro.com</span><nav><a href="/catalog">Catalog</a><a href="/llms.txt">llms.txt</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
-{script}
-</body>
-</html>
-"#,
-        head = head(title, head_extra),
-    )
+    render_template(&Chrome {
+        head: &head(title, head_extra),
+        key,
+        body,
+        script,
+    })
 }
 
 /// A long-form page: a policy, or the Slack listing page.
@@ -104,25 +157,15 @@ pub fn prose(title: &str, body: &str, signup: bool) -> String {
     )
 }
 
-/// The connect flow's footer: Connect's own policies, which cover what a user
-/// grants on the way to a vendor.
-const FLOW_FOOT: &str = r#"<footer class="foot"><div class="wrap"><span>Macro Connect</span><nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>"#;
-
 /// A page of a connect flow, which a customer's user sees on the way to a
 /// vendor: one column and no navigation, because nothing on the site is
 /// theirs to browse, only Connect's policies in the footer.
 pub fn bare(title: &str, body: &str) -> String {
-    format!(
-        r#"{head}<header class="top"><div class="wrap"><span class="mark">Macro Connect</span></div></header>
-<main><div class="wrap"><div class="card wide">
-{body}
-</div></div></main>
-{FLOW_FOOT}
-</body>
-</html>
-"#,
-        head = head(title, ""),
-    )
+    bare_with_head(&head(title, ""), body)
+}
+
+fn bare_with_head(head: &str, body: &str) -> String {
+    render_template(&Bare { head, body })
 }
 
 /// Where a submitted connect form goes on to the vendor. Browsers hold a form's
@@ -130,20 +173,13 @@ pub fn bare(title: &str, body: &str) -> String {
 /// user just typed, so the form is answered with this page instead of a
 /// redirect: it navigates on by itself, and its link does if that's blocked.
 pub fn onward(url: &str) -> String {
-    let url = attribute(url);
-    format!(
-        r#"{head}<header class="top"><div class="wrap"><span class="mark">Macro Connect</span></div></header>
-<main><div class="wrap"><div class="card wide">
-<span class="label dim">Macro Connect</span><h1>On to the sign-in</h1><p><a class="btn" href="{url}">Continue</a></p>
-</div></div></main>
-{FLOW_FOOT}
-</body>
-</html>
-"#,
-        head = head(
-            "Continue | Macro Connect",
-            &format!(r#"<meta http-equiv="refresh" content="0;url={url}">"#)
-        ),
+    let refresh = format!(
+        r#"<meta http-equiv="refresh" content="0;url={}">"#,
+        attribute(url)
+    );
+    bare_with_head(
+        &head("Continue | Macro Connect", &refresh),
+        &render_template(&Onward { url }),
     )
 }
 

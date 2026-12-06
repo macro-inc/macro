@@ -1,0 +1,16 @@
+---
+source: crates/connect_admin/src/inbound/admin/test.rs
+expression: page
+---
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin sign in | Macro Connect</title>
+<link rel="stylesheet" href="/admin/style.css?v=17efd9d1b023">
+<h1>Macro Connect admin</h1>
+<form method="post" action="/admin/login">
+<label>Macro email <input name="email" type="email" autocomplete="email" required></label>
+<button>Email me a code</button>
+</form>
+</html>

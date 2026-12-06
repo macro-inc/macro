@@ -1,0 +1,117 @@
+---
+source: crates/connect_site/src/render/test.rs
+expression: page
+---
+# Macro Connect
+
+> First-party access to your users' tools: each vendor's own MCP server, over
+> the vendor's own OAuth. One API key, plain HTTP, JSON answers. This file is
+> everything an agent needs to go from nothing to calling a user's tools.
+
+Base URL: https://connect.example
+Whole API (OpenAPI 3): https://connect.example/openapi.json
+Catalog (JSON, no key needed): https://connect.example/v1/catalog
+
+
+## 1. Get a key
+
+One call. An email address is the only input.
+
+    curl -d email=you@example.com https://connect.example/v1/signup
+
+JSON works too: `--json '{"email":"you@example.com"}'`. A `+` in the address
+is fine either way. Optional fields: `name`
+(the account's display name; the email when left out) and `redirect_origins`
+(see step 2).
+
+The answer is `201` with `{"secret": "ck_...", "account": {...}, "key": {...}}`.
+`secret` is the API key. It is shown this once; Connect keeps only its hash.
+Send it on every later call as `Authorization: Bearer <secret>`.
+
+Errors are `{"error": "<code>"}`: `invalid_billing_email` (400), `signup_limit`
+(429: too many signups from this address, this email, or today; wait and
+retry, don't loop).
+
+Use an address a person reads: anything about the account goes there. Make
+one account and keep its key; don't sign up again per run.
+
+Then the address is mailed a link that works once, for 24 hours. Until a
+person follows it, `account.email_verified` is `false` and connect sessions,
+token export and the MCP gateway answer `403 {"error": "email_unverified"}`;
+the account routes work. That step needs the person who reads the mail: an
+agent tells them to look for "Confirm your email for Macro Connect". No mail:
+
+    curl -X POST https://connect.example/v1/account/email/verification \
+      -H "Authorization: Bearer $KEY"
+
+`202` sends a new link; `429 verification_limit` after three in an hour;
+`409 email_verified` once confirmed. Changing `billing_email` needs a new
+confirmation, mailed to the new address.
+
+A person can do the same at https://connect.example/signup.
+
+
+
+## 2. Connect a user to an app
+
+    curl https://connect.example/v1/connect-sessions \
+      -H "Authorization: Bearer $KEY" \
+      --json '{"external_user_id": "user-1", "app_id": "todoist"}'
+
+`external_user_id` is your own name for the user, any stable string. `app_id`
+is an `id` from the catalog. The answer is `{"connect_url": "...",
+"expires_at": "..."}`. The user opens `connect_url` in a browser within 10
+minutes and approves on the vendor's own consent screen. That step needs the
+user: an agent hands them the link.
+
+Afterwards the user lands on Connect's own "connected" page. To land them on
+your page instead, add `"redirect_url": "https://your.app/done"`; it gets
+`?status=connected|error&app_id=...` (and `reason` on error). Its origin must
+first be on the account's list:
+
+    curl -X PATCH https://connect.example/v1/account \
+      -H "Authorization: Bearer $KEY" \
+      --json '{"redirect_origins": ["https://your.app"]}'
+
+Check the result: `GET /v1/users/user-1/connections`.
+
+## 3. Call the user's tools
+
+Each connected app is an MCP server (streamable HTTP) at:
+
+    https://connect.example/v1/users/user-1/mcp/todoist
+
+with the same `Authorization: Bearer $KEY`. Speak MCP to it: `initialize`,
+`tools/list`, `tools/call`. Connect refreshes the grant.
+
+Where the catalog lists `"api"` in an app's `access`, the user's access token
+for the vendor's regular API is at
+`GET /v1/users/user-1/connections/<app_id>/token`.
+
+## Which apps work with a new account
+
+`GET /v1/catalog` lists live apps. Each has `client_registration` and
+`access`:
+
+- `cimd` or `dcr`, with `access` of just `["mcp"]` (todoist, sentry, vercel,
+  and most of the catalog): works with a new account as is.
+- `own_app`, or `"api"` in `access` (notion, github, the Google apps): an
+  account that signed itself up brings its own OAuth client for that app
+  first, or the session answers `409 own_client_required`. Register an OAuth app with the vendor, with redirect
+  URI `https://connect.example/v1/oauth/callback`, then:
+
+      curl -X PUT https://connect.example/v1/account/clients/<app_id> \
+        -H "Authorization: Bearer $KEY" \
+        --json '{"client_id": "...", "client_secret": "..."}'
+
+## The account
+
+- `GET /v1/account`: the account. `PATCH` changes `name`, `billing_email`,
+  `redirect_origins`.
+- `POST /v1/account/keys`, `DELETE /v1/account/keys/{id}`: more keys, and
+  revoking one.
+- `GET /v1/account/usage`: what was used.
+- `DELETE /v1/users/{user}/connections/{app_id}`: disconnect, which deletes
+  the stored tokens.
+
+Terms: https://connect.example/terms. Privacy: https://connect.example/privacy.

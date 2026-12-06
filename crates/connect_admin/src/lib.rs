@@ -2,6 +2,8 @@
 //! and the two factors (an operator key and a TOTP code) every operator
 //! request proves.
 
+#![deny(missing_docs)]
+
 pub mod domain;
 #[cfg(feature = "inbound")]
 pub mod inbound;
