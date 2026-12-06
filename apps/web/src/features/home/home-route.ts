@@ -7,6 +7,7 @@ import {
 import type { channelsSearch } from '@app/features/channels-view/channels-route';
 import type { DriveSearchParams } from '@app/features/drive-view/primitives/drive-search';
 import { URL_PARAMS as CHANNEL_URL_PARAMS } from '@block-channel/constants';
+import { markdownCommentRoute } from '@block-md/markdown-route';
 import type { PreviewBlockTarget } from '@components/app/previewTarget';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { isBlockAlias, resolveBlockAlias } from '@core/constant/allBlocks';
@@ -115,11 +116,15 @@ export function homePreviewLegacyTarget(
     );
   }
   const target = homePreviewTarget(params, search);
-  return {
+  const content: SplitContent = {
     type: params.blockType,
     id: params.previewId,
     ...(target.params ? { params: target.params } : {}),
   };
+  const commentRoute = markdownCommentRoute(content);
+  return commentRoute
+    ? { ...content, entryMetadata: { search: commentRoute } }
+    : content;
 }
 
 /** Calendar view content for touch surfaces, from the inline calendar route's period and search. */

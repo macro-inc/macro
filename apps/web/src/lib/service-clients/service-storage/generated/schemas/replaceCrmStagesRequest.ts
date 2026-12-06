@@ -7,7 +7,7 @@
 import type { CrmStageInput } from './crmStageInput';
 
 /**
- * Request body for `PUT /crm/stages`: the whole stage set in order.
+ * Request body for `PUT /crm/stages`: the whole list in order.
  */
 export interface ReplaceCrmStagesRequest {
   /** Stages first to last. */

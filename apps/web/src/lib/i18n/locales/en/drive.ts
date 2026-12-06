@@ -121,6 +121,7 @@ export default {
 
   // Search & filters
   searchDrivePlaceholder: 'Search Drive',
+  searchFolders: 'Search folders',
   searchFolderPlaceholder: 'Search in {{name}}',
   searchTrashPlaceholder: 'Search Trash',
   searchStarredPlaceholder: 'Search Starred',
@@ -269,10 +270,16 @@ export default {
   emptyFilterTitle: 'No files match these filters',
   emptyFilterDescription: 'Try clearing or broadening your active filters.',
   loadingFiles: 'Loading files',
-  loadingTrash: 'Loading Trash…',
+  loadingFile: 'Loading file',
+  loadingFolders: 'Loading folders',
+  loadingTags: 'Loading tags',
+  loadingTrash: 'Loading Trash',
   loadingMore: 'Loading more…',
   loadFailed: 'Drive items couldn’t be loaded.',
   tryAgain: 'Try again',
   loadMore: 'Load more',
+  loadMoreInSection: 'Load more in {{section}}',
+  tryAgainInSection: 'Try again loading {{section}}',
+  sharedSectionLoadFailed: 'This section couldn’t be loaded.',
   folderEmpty: 'Empty folder',
 };

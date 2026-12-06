@@ -8,6 +8,7 @@ import {
 } from '@property/identifiers';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
+import { ResultAsync } from 'neverthrow';
 import {
   type CalendarTaskItem,
   taskPropertyOf,
@@ -25,9 +26,18 @@ export interface CalendarTaskActions {
   canComplete: (task: CalendarTaskItem) => boolean;
   /**
    * Completes the task as swiping a row in the Tasks list does; the write
-   * shows at once and a refused one says so.
+   * shows at once and a refused one says so, then calls `onRefused`.
    */
-  complete: (task: CalendarTaskItem, surface: CalendarTaskSurface) => void;
+  complete: (
+    task: CalendarTaskItem,
+    surface: CalendarTaskSurface,
+    onRefused?: () => void
+  ) => void;
+}
+
+async function reportRefusal(saved: Promise<void>, onRefused?: () => void) {
+  const result = await ResultAsync.fromPromise(saved, (error) => error);
+  if (result.isErr()) onRefused?.();
 }
 
 export function useCalendarTaskActions(): CalendarTaskActions {
@@ -57,13 +67,13 @@ export function useCalendarTaskActions(): CalendarTaskActions {
     },
     canComplete: (task) =>
       !task.completed && statusProperty(task) !== undefined,
-    complete: (task, surface) => {
+    complete: (task, surface, onRefused) => {
       const property = statusProperty(task);
       if (task.completed || !property) return;
       const interaction = beginInteraction('calendar.task.complete', {
         attributes: { 'calendar.tasks.surface': surface },
       });
-      saveProperties.mutate({
+      const saved = saveProperties.mutateAsync({
         properties: [
           {
             entityId: task.id,
@@ -77,6 +87,7 @@ export function useCalendarTaskActions(): CalendarTaskActions {
         ],
       });
       interaction.end();
+      fireAndForget(reportRefusal(saved, onRefused), 'calendar.task.complete');
     },
   };
 }

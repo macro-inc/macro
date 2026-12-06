@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const recordingPill = (page: Page) =>
-  page.locator('[data-call-recording-indicator]');
+  page.locator('[data-call-recording-pill], [data-call-recording-indicator]');
 const join = (page: Page) =>
   page.getByRole('dialog', NOTICE).getByRole('button', { name: 'Join' });
 const disconnect = (page: Page) =>

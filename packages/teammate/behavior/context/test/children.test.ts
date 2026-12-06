@@ -6,6 +6,7 @@ import { timedOut } from '../shell.ts';
 const parent = {
   PATH: '/run/current-system/sw/bin',
   HOME: '/home/macro/agent',
+  USER: 'macro',
   LANG: 'C.UTF-8',
   TZ: 'UTC',
   DISPLAY: ':1',
@@ -27,6 +28,7 @@ describe('childEnvironment', () => {
     expect(childEnvironment(parent)).toEqual({
       PATH: '/run/current-system/sw/bin',
       HOME: '/home/macro/agent',
+      USER: 'macro',
       LANG: 'C.UTF-8',
       TZ: 'UTC',
       DISPLAY: ':1',

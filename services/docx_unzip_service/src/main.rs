@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use aws_lambda_events::event::s3::S3Event;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use config::Config;
-use documents::outbound::pg_document_repo::PgDocumentRepo;
-use entity_registry::OwnerGrantPolicy;
+use documents_outbound::pg_document_repo::PgDocumentRepo;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use handler::handler;
 use lambda_runtime::{

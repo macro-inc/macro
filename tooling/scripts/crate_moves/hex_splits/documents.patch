@@ -1,0 +1,4166 @@
+diff --git a/crates/ai/agent_tools/src/build_context.rs b/crates/ai/agent_tools/src/build_context.rs
+index 784d12ec4ad..be3fd7b3356 100644
+--- a/crates/ai/agent_tools/src/build_context.rs
++++ b/crates/ai/agent_tools/src/build_context.rs
+@@ -387,6 +387,7 @@ pub async fn build_tool_service_context_from_env(
+         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone())));
+     let document_repo = PgDocumentRepo::new(pool.clone(), owned_entity_registrar.clone());
+     let cloudfront_config = CloudFrontConfig {
++        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
+         distribution_url: env
+             .document_storage_service_cloudfront_distribution_url
+             .to_string(),
+@@ -450,7 +451,9 @@ pub async fn build_tool_service_context_from_env(
+     let document_service = documents::domain::service::DocumentServiceImpl {
+         repo: document_repo,
+         cloudfront_config,
+-        sync_service_client: sync_client.as_ref().clone(),
++        sync_service_client: documents::outbound::clients::SyncServiceDocuments::new(
++            sync_client.as_ref().clone(),
++        ),
+         upload_url_service: s3_upload_adapter,
+         task_properties_service,
+         connection_service: NoOpConnectionService,
+diff --git a/crates/ai/agent_tools/src/tool_context.rs b/crates/ai/agent_tools/src/tool_context.rs
+index 110dafc38b4..75cdc334049 100644
+--- a/crates/ai/agent_tools/src/tool_context.rs
++++ b/crates/ai/agent_tools/src/tool_context.rs
+@@ -1289,7 +1289,7 @@ pub type ToolDocumentService = documents::domain::service::DocumentServiceImpl<
+     ToolEntityAccessManagementService,
+     ToolForeignEntityService,
+     ToolEventBroker,
+-    sync_service_client::SyncServiceClient,
++    documents::outbound::clients::SyncServiceDocuments,
+ >;
+ 
+ /// Type alias for the entity access service implementation
+diff --git a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
+index 1fbe5758eb4..1ed19e53992 100644
+--- a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
++++ b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
+@@ -57,13 +57,16 @@ pub(super) async fn host(pool: &PgPool) -> Host {
+     let document_service = documents::domain::service::DocumentServiceImpl::new(
+         documents::outbound::pg_document_repo::PgDocumentRepo::new(pool.clone(), registrar.clone()),
+         documents::domain::models::CloudFrontConfig {
++            signing_mode: std::sync::Arc::new(
++                documents::outbound::signing_mode::CloudFrontSigningMode,
++            ),
+             distribution_url: http.uri(),
+             signer_public_key_id: "test".into(),
+             signer_private_key: "test".into(),
+             presigned_url_expiry_seconds: 60,
+             browser_cache_expiry_seconds: 60,
+         },
+-        sync.clone(),
++        documents::outbound::clients::SyncServiceDocuments::new(sync.clone()),
+         documents::outbound::s3_upload_url::S3UploadUrlAdapter::new(
+             aws_sdk_s3::Client::from_conf(s3_config),
+             "test",
+@@ -95,8 +98,8 @@ pub(super) async fn host(pool: &PgPool) -> Host {
+     documents.creator = documents::domain::create::DocumentCreator::new(
+         documents.service.clone(),
+         documents::outbound::markdown_init::LexicalSyncMarkdownInitializer::new(
+-            lexical.clone(),
+-            sync,
++            documents::outbound::clients::LexicalDocuments::new(lexical.clone()),
++            documents::outbound::clients::SyncServiceDocuments::new(sync),
+         ),
+         documents::outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
+         documents::domain::ports::mentions::NoOpDocumentMentionTracker,
+diff --git a/crates/documents/AGENTS.md b/crates/documents/AGENTS.md
+index 50cb3a7d2c5..73b1e178512 100644
+--- a/crates/documents/AGENTS.md
++++ b/crates/documents/AGENTS.md
+@@ -22,7 +22,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`document_sync_router/core`](document_sync_router/core/AGENTS.md) (package `document_sync_router_core`) | Part of `document_sync_router`: the domain: models, ports and services. No I/O. |
+ | [`document_sync_router/inbound`](document_sync_router/inbound/AGENTS.md) (package `document_sync_router_inbound`) | Part of `document_sync_router`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`document_sync_router/outbound`](document_sync_router/outbound/AGENTS.md) (package `document_sync_router_outbound`) | Part of `document_sync_router`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+-| [`documents`](documents/AGENTS.md) | The core of the Documents feature: document CRUD, content storage, AI editing/tools, and file-type-specific services (spreadsheets, presentations, word docs … |
++| [`documents`](documents/AGENTS.md) | Compatibility facade over `documents_core` and optional inbound/outbound adapters, preserving existing document imports and features. |
+ | [`documents/core`](documents/core/AGENTS.md) (package `documents_core`) | Part of `documents`: the domain: models, ports and services. No I/O. |
+ | [`documents/inbound`](documents/inbound/AGENTS.md) (package `documents_inbound`) | Part of `documents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`documents/outbound`](documents/outbound/AGENTS.md) (package `documents_outbound`) | Part of `documents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+diff --git a/crates/documents/collab_surface/outbound/src/surface_init.rs b/crates/documents/collab_surface/outbound/src/surface_init.rs
+index eb6b8d371b7..0d6fb823a34 100644
+--- a/crates/documents/collab_surface/outbound/src/surface_init.rs
++++ b/crates/documents/collab_surface/outbound/src/surface_init.rs
+@@ -1,7 +1,7 @@
+ //! Sync-service session initializer backed by lexical-service and
+ //! sync-service HTTP clients.
+ //!
+-//! Mirrors `crates/documents/documents/src/outbound/markdown_init.rs`, with one
++//! Mirrors `crates/documents/documents/outbound/src/markdown_init.rs`, with one
+ //! deliberate difference: initialization here is awaited by the caller (with
+ //! the same bounded retry) instead of being spawned fire-and-forget, so
+ //! surface creation can report `ready` truthfully.
+diff --git a/crates/documents/documents/AGENTS.md b/crates/documents/documents/AGENTS.md
+index 4d5d16adaea..43af72257bf 100644
+--- a/crates/documents/documents/AGENTS.md
++++ b/crates/documents/documents/AGENTS.md
+@@ -57,7 +57,7 @@ word docs, Illustrator/Photoshop files).
+   as token actor). `edits` answers 409 `revision_conflict` and 422
+   `edit_rejected` when nothing committed, 502 `edit_failed` when it may have;
+   `render` stores the PNG through the `CanvasImageStore` port (DSS adapter:
+-  `outbound/canvas_images.rs`).
++  `outbound/src/canvas_images.rs`).
+ - `inbound/src/axum_router/spreadsheet.rs`: SDK spreadsheets over the
+   spreadsheet tools' `SpreadsheetService`: `POST /create_spreadsheet` and
+   `POST /{id}/spreadsheet/read|calculate|edits`. Their tokens name the
+@@ -65,7 +65,7 @@ word docs, Illustrator/Photoshop files).
+   agent (`SpreadsheetCaller::Agent`). Worker 400/413 map to 400, 409 to a
+   revision conflict, and anything else to 502 (an edit may have saved).
+   `POST /{id}/spreadsheet/ai-edit` runs `SpreadsheetAiEditService`
+-  (`domain/spreadsheet/instructions.rs`): admission, the worker's writer model,
++  (`core/src/spreadsheet/instructions.rs`): admission, the worker's writer model,
+   and metering of its usage for every outcome; 422 refused, 409 conflict, 500
+   failed unsaved, 502 may have saved.
+ - `axum_router/presentation.rs`, `word_document.rs`, `design_files.rs`: the
+@@ -106,6 +106,15 @@ word docs, Illustrator/Photoshop files).
+ 
+ ## Boundaries
+ 
++- `documents_core` owns models, ports, receipts-based policy and orchestration;
++  other split families are reached through their actual core contracts.
++- `documents_inbound` owns `DocumentRejection<E>` and HTTP mapping. Helpers
++  and service ports keep the original domain errors.
++- `documents_outbound::clients` wraps existing sync/lexical handles for the
++  document ports; wrap clients before constructing services or initializers.
++- `CloudFrontConfig.signing_mode` is supplied by the host. The outbound mode
++  adapter reads local-AWS configuration per call; timestamps and batch
++  signing retain their existing behavior.
+ - Depends on (feature-gated): `entity_access`/`entity_registry` (permissions),
+   `illustrator_engine`/`ai_toolset`/`ai_billing`/`ai_usage` (AI tools), `pptx_engine`/
+   `psd_engine` (file formats), `lexical_client` (sync-service calls),
+@@ -148,16 +157,17 @@ word docs, Illustrator/Photoshop files).
+   `core/src/released_attachments/orphans.rs`; see
+   [Orphaned email attachment scan](#orphaned-email-attachment-scan).
+ 
+-Appearance writes use `activity::AppearanceUpdate` in the repository transaction;
++Appearance writes use `activity_core::AppearanceUpdate` in the repository transaction;
+ realtime appearance events do not re-ingest history.
+ 
+ ## Checks
+ 
+-- `cargo test -p documents --all-features` (`SQLX_OFFLINE` unset; needs a
+-  migrated local MacroDB for `outbound`/`document_create_adapters` tests).
+-- Point `REDIS_URL` at the local Redis endpoint for editing-session tests;
+-  the default is `redis://127.0.0.1:6379`.
+-- `just -f crates/documents/documents/justfile check` for an all-features `cargo check`.
++- Run `cargo test -p documents_core --all-features` for domain policy/service cases.
++- Run `cargo test -p documents_inbound --all-features` for HTTP/tool boundaries.
++- Run `cargo test -p documents_outbound --all-features` with `SQLX_OFFLINE`
++  unset and a separately owned migrated MacroDB and Redis endpoint.
++- Check the facade's defaults, minimal feature sets and backfill binaries;
++  `just -f crates/documents/documents/justfile check` checks each layer.
+ 
+ ## Gotchas
+ 
+@@ -167,11 +177,11 @@ realtime appearance events do not re-ingest history.
+   standalone.
+ - The markdown backfill binary defaults to dry-run; the `_apply`/prod `just`
+   recipes require a typed confirmation before writing.
+-- `domain/released_attachments.rs` trashes email attachments whose mail is
++- `core/src/released_attachments.rs` trashes email attachments whose mail is
+   gone, draining `released_email_attachment_documents` (filled by a trigger
+   when a statement deletes a document's `document_email` rows) in batches of
+   500, at most 20 batches per round. Its repository
+-  (`outbound/pg_released_attachments.rs`) restates
++  (`outbound/src/pg_released_attachments.rs`) restates
+   `PgDocumentRepo::soft_delete_document`'s writes set-based; change the two
+   together, and keep its adoption checks (folder, grant or sharing change, an
+   `edited` activity from `edit_document`, a second version without PDF
+diff --git a/crates/documents/documents/core/AGENTS.md b/crates/documents/documents/core/AGENTS.md
+index f4960aa5c50..0ae09385f17 100644
+--- a/crates/documents/documents/core/AGENTS.md
++++ b/crates/documents/documents/core/AGENTS.md
+@@ -2,13 +2,22 @@
+ 
+ ## What it is
+ 
+-Part of `documents` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Document models, receipts-based access policy, lifecycle services, content
++workflows and their ports. The facade reexports this crate as `domain`.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
+-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
++- Other split families are consumed through their core modules; preserve
++  the same nominal receipts, billing admission errors and event types.
++- `DocumentUrlSigningMode` supplies the per-call signing decision; the host
++  wires its adapter through `CloudFrontConfig`. Existing clocks stay here.
++- `ai_tools` implies the existing `axum` compatibility feature for token
++  encoding and schema derives; this core feature has no HTTP framework
++  dependency. Keep its payload pure when changing feature wiring.
++- Service tests use their owning port mocks, never real HTTP clients.
+ 
+ ## Checks
+ 
+-- `cargo check -p documents_core --all-features --tests`
++- `cargo test -p documents_core --all-features`
++- Check minimal model, `ports`, `service`, `schema` and AI feature sets
++  individually when changing dependency/feature ownership.
+diff --git a/crates/documents/documents/core/Cargo.toml b/crates/documents/documents/core/Cargo.toml
+index aa218665609..b83827cc08d 100644
+--- a/crates/documents/documents/core/Cargo.toml
++++ b/crates/documents/documents/core/Cargo.toml
+@@ -7,15 +7,16 @@ version = "0.1.0"
+ [features]
+ purge = ["ports", "outbound"]
+ ai_tools = [
+-  "dep:ai_billing",
++  "axum",
++  "dep:ai_billing_core",
+   "dep:base64",
+   "dep:illustrator_engine",
+-  "dep:ai_usage",
++  "dep:ai_usage_core",
+   "dep:docx_engine",
+   "dep:fig_engine",
+   "dep:async-trait",
+   "dep:loro",
+-  "dep:messages",
++  "dep:messages_core",
+   "dep:pptx_engine",
+   "dep:psd_engine",
+   "dep:schemars",
+@@ -29,8 +30,6 @@ axum = [
+   "dep:base64",
+   "dep:jsonwebtoken",
+   "dep:utoipa",
+-  "entity_access/axum",
+-  "messages?/inbound",
+   "schema",
+ ]
+ backfill_binary = ["outbound", "ports"]
+@@ -45,50 +44,49 @@ default = [
+ document_create = ["dep:base64", "dep:sha2", "ports"]
+ document_create_adapters = ["document_create"]
+ inbound = ["axum", "document_create_adapters", "ports"]
+-outbound = ["activity/outbound", "dep:base64", "ports"]
+-ports = ["dep:shared_entity_registry", "dep:tokio", "dep:tokio-retry"]
++outbound = ["activity_core/outbound", "dep:base64", "ports"]
++ports = ["dep:shared_entity_registry", "dep:tokio", "dep:tokio-retry", "entity_access_core/ports"]
+ schema = ["dep:utoipa", "macro_user_id/schema", "pptx_engine?/openapi"]
+ service = [
+-  "dep:entity_access_management",
+-  "dep:foreign_entity",
+-  "dep:github_pull_requests",
++  "dep:entity_access_management_core",
++  "dep:foreign_entity_core",
++  "dep:github_pull_requests_core",
+   "ports",
+ ]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ agent_correlation = { workspace = true }
+-ai_billing = { workspace = true, optional = true }
+-ai_usage = { workspace = true, optional = true }
++ai_billing_core = { workspace = true, default-features = false, optional = true }
++ai_usage_core = { workspace = true, default-features = false, optional = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+ base64 = { workspace = true, optional = true }
+ bot_id = { workspace = true }
+ chrono = { workspace = true }
+ cloudfront_sign = { workspace = true }
+-connection = { workspace = true, features = ["ports"] }
++connection_core = { workspace = true, default-features = false, features = ["ports"] }
+ document_id = { workspace = true }
+ document_sub_type = { workspace = true, default-features = true }
+ docx_engine = { workspace = true, optional = true }
+-entity_access = { workspace = true, default-features = true }
+-entity_access_management = { workspace = true, features = ["outbound", "ports"], optional = true }
++entity_access_core = { workspace = true, default-features = false }
++entity_access_management_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ entity_kind = { workspace = true }
+ entity_mutation = { workspace = true }
+ fig_engine = { workspace = true, default-features = true, optional = true }
+-foreign_entity = { workspace = true, features = ["ports"], optional = true }
++foreign_entity_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
+ futures = { workspace = true }
+-github_pull_requests = { workspace = true, optional = true }
++github_pull_requests_core = { workspace = true, default-features = false, optional = true }
+ illustrator_engine = { workspace = true, optional = true }
+ jsonwebtoken = { workspace = true, optional = true }
+ loro = { workspace = true, optional = true }
+-macro_aws_config = { workspace = true, features = ["s3"] }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_sync_service_jwt = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+-messages = { workspace = true, optional = true, features = ["ports"] }
++messages_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ model_owner = { workspace = true }
+ permissions_types = { workspace = true }
+ pptx_engine = { workspace = true, default-features = true, optional = true, features = ["embedded-fonts", "schema"] }
+@@ -113,9 +111,8 @@ uuid = { workspace = true }
+ [dev-dependencies]
+ bot_id = { workspace = true, features = ["test-utils"] }
+ channel_sender = { workspace = true }
+-macro_event_broker = { workspace = true, default-features = true }
+-messages = { workspace = true, features = ["ports", "test-utils"] }
++macro_event_broker_core = { workspace = true, default-features = true }
++messages_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
+ mockall = { workspace = true }
+ serde_json = { workspace = true }
+-sync_service_client = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+diff --git a/crates/documents/documents/core/src/activity.rs b/crates/documents/documents/core/src/activity.rs
+index 9946c6ef3b8..c53530839f0 100644
+--- a/crates/documents/documents/core/src/activity.rs
++++ b/crates/documents/documents/core/src/activity.rs
+@@ -5,7 +5,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     Activity, ActivitySource, Actor, Attribution, CommonAction, EntityType, Ingest, event_time,
+ };
+ use chrono::{DateTime, Utc};
+diff --git a/crates/documents/documents/core/src/activity/test.rs b/crates/documents/documents/core/src/activity/test.rs
+index 6496a4105a4..75f3e6041d9 100644
+--- a/crates/documents/documents/core/src/activity/test.rs
++++ b/crates/documents/documents/core/src/activity/test.rs
+@@ -1,11 +1,11 @@
+-use ::activity::{Action, activity_id};
++use ::activity_core::{Action, activity_id};
+ use chrono::{TimeZone as _, Utc};
+ use entity_kind::EntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use shared_types::document::FileType;
+ use uuid::Uuid;
+ 
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ 
+ use super::*;
+ use crate::events::{
+diff --git a/crates/documents/documents/core/src/ai_edit.rs b/crates/documents/documents/core/src/ai_edit.rs
+index 46974113f88..2e357ee3d08 100644
+--- a/crates/documents/documents/core/src/ai_edit.rs
++++ b/crates/documents/documents/core/src/ai_edit.rs
+@@ -5,8 +5,8 @@ use super::ai_editing::{AiEditError, AiEditRequest, AiEditingService};
+ use super::models::DocumentError;
+ use super::permission_token::encode_receipt_permission_token;
+ use super::ports::editing::{EditMode, EditingWorkerService, EditorName};
+-use ai_billing::domain::admission::AiAdmissionError;
+-use entity_access::domain::models::{
++use ai_billing_core::admission::AiAdmissionError;
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType, RequiredPermission,
+ };
+ use macro_sync_service_jwt::DocumentPermissionToken;
+diff --git a/crates/documents/documents/core/src/ai_edit/test.rs b/crates/documents/documents/core/src/ai_edit/test.rs
+index ad6aa497aff..ed861c3e834 100644
+--- a/crates/documents/documents/core/src/ai_edit/test.rs
++++ b/crates/documents/documents/core/src/ai_edit/test.rs
+@@ -1,11 +1,11 @@
+ use super::*;
+ use crate::permission_token::decode_permission_token;
+ use crate::ports::editing::{EditResult, MockEditingWorkerService};
+-use ai_billing::domain::DenyReason;
+-use ai_billing::domain::admission::{AdmissionFuture, AiAdmissionService};
+-use ai_usage::AiFeature;
++use ai_billing_core::DenyReason;
++use ai_billing_core::admission::{AdmissionFuture, AiAdmissionService};
++use ai_usage_core::AiFeature;
+ use bot_id::MACRO_AI_BOT_ID;
+-use entity_access::domain::models::{BotReceiptScope, Entity, EntityPermission};
++use entity_access_core::models::{BotReceiptScope, Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+ use std::sync::Arc;
+@@ -68,7 +68,7 @@ fn ai_editing(
+     AiEditingService::new(
+         Arc::new(worker),
+         admission,
+-        Arc::new(ai_usage::NoOpUsageRecorder),
++        Arc::new(ai_usage_core::NoOpUsageRecorder),
+     )
+ }
+ 
+@@ -102,7 +102,7 @@ async fn instructions_run_editdocuments_pipeline_and_return_the_revision() {
+     let edited = edit_with_instructions(
+         &ai_editing(
+             worker,
+-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+         ),
+         SECRET,
+         edit_receipt(DOCUMENT),
+@@ -128,7 +128,7 @@ async fn instructions_refuse_documents_that_are_not_markdown_and_empty_instructi
+     worker.expect_edit().never();
+     let editing = ai_editing(
+         worker,
+-        Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++        Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+     );
+ 
+     let not_markdown = edit_with_instructions(
+@@ -211,7 +211,7 @@ async fn a_clarification_is_a_refused_edit() {
+     let error = edit_with_instructions(
+         &ai_editing(
+             worker,
+-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+         ),
+         SECRET,
+         edit_receipt(DOCUMENT),
+@@ -245,7 +245,7 @@ async fn a_clarification_after_applied_ops_keeps_what_changed() {
+     let edited = edit_with_instructions(
+         &ai_editing(
+             worker,
+-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+         ),
+         SECRET,
+         edit_receipt(DOCUMENT),
+@@ -279,7 +279,7 @@ async fn a_worker_failure_is_a_failed_edit_distinct_from_a_refusal() {
+     let error = edit_with_instructions(
+         &ai_editing(
+             worker,
+-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+         ),
+         SECRET,
+         edit_receipt(DOCUMENT),
+@@ -304,7 +304,7 @@ async fn instructions_refuse_an_edit_receipt_for_another_document() {
+     let error = edit_with_instructions(
+         &ai_editing(
+             worker,
+-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+         ),
+         SECRET,
+         edit_receipt("019fd3b9-0000-7000-8000-000000000000"),
+@@ -369,7 +369,7 @@ async fn bot_instructions_carry_the_user_and_bot_in_the_token_and_the_bot_name_o
+     let edited = edit_with_instructions(
+         &ai_editing(
+             worker,
+-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
++            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+         ),
+         SECRET,
+         receipt,
+diff --git a/crates/documents/documents/core/src/ai_editing.rs b/crates/documents/documents/core/src/ai_editing.rs
+index eee4276f752..0ed7e658656 100644
+--- a/crates/documents/documents/core/src/ai_editing.rs
++++ b/crates/documents/documents/core/src/ai_editing.rs
+@@ -1,9 +1,9 @@
+ //! Permission-scoped AI editing, admission, and existing per-model metering.
+ 
+ use super::ports::editing::{EditMode, EditResult, EditingWorkerService, EditorName};
+-use ai_billing::domain::admission::{AiAdmissionError, AiAdmissionService};
+-use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use ai_billing_core::admission::{AiAdmissionError, AiAdmissionService};
++use ai_usage_core::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_sync_service_jwt::DocumentPermissionToken;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::sync::Arc;
+diff --git a/crates/documents/documents/core/src/ai_editing/test.rs b/crates/documents/documents/core/src/ai_editing/test.rs
+index 4590ebe6d3c..4034b22bf5d 100644
+--- a/crates/documents/documents/core/src/ai_editing/test.rs
++++ b/crates/documents/documents/core/src/ai_editing/test.rs
+@@ -1,8 +1,8 @@
+ use super::*;
+ use crate::ports::editing::{EditUsage, MockEditingWorkerService};
+-use ai_billing::domain::{DenyReason, admission::AdmissionFuture};
+-use ai_usage::{UsageAmount, UsageEvent};
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType};
++use ai_billing_core::{DenyReason, admission::AdmissionFuture};
++use ai_usage_core::{UsageAmount, UsageEvent};
++use entity_access_core::models::{Entity, EntityPermission, EntityType};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use std::sync::{
+     Mutex,
+diff --git a/crates/documents/documents/core/src/canvas.rs b/crates/documents/documents/core/src/canvas.rs
+index 27d8cd1745b..4059dde8d95 100644
+--- a/crates/documents/documents/core/src/canvas.rs
++++ b/crates/documents/documents/core/src/canvas.rs
+@@ -7,9 +7,9 @@ use super::{
+         editing::{EditUsage, EditingWorkerService, EditorName},
+     },
+ };
+-use ai_billing::domain::admission::{AiAdmissionError, AiAdmissionService};
+-use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
+-use entity_access::domain::models::{
++use ai_billing_core::admission::{AiAdmissionError, AiAdmissionService};
++use ai_usage_core::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, RequiredPermission, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/documents/documents/core/src/canvas/test.rs b/crates/documents/documents/core/src/canvas/test.rs
+index 31dc6922e6f..41d4c6a403b 100644
+--- a/crates/documents/documents/core/src/canvas/test.rs
++++ b/crates/documents/documents/core/src/canvas/test.rs
+@@ -1,11 +1,11 @@
+ use super::*;
+ use crate::ports::editing::MockEditingWorkerService;
+-use ai_billing::domain::{
++use ai_billing_core::{
+     DenyReason,
+     admission::{AdmissionFuture, AiAdmissionError},
+ };
+-use ai_usage::UsageEvent;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use ai_usage_core::UsageEvent;
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use std::sync::Mutex;
+ 
+ const DOCUMENT: &str = "019fd3b9-3c6c-7c05-89c2-a27f0121813b";
+diff --git a/crates/documents/documents/core/src/comments.rs b/crates/documents/documents/core/src/comments.rs
+index 76048b6c8b6..7da0024c771 100644
+--- a/crates/documents/documents/core/src/comments.rs
++++ b/crates/documents/documents/core/src/comments.rs
+@@ -7,9 +7,9 @@ mod test;
+ use std::{collections::HashMap, sync::Arc};
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use futures::{StreamExt, stream};
+-use messages::domain::{
++use messages_core::{
+     api::MessageReader,
+     discussions::{live_roots, with_replies},
+     models::{Message, MessageThread, ThreadAnchor},
+@@ -155,7 +155,7 @@ pub struct DocumentDiscussion {
+ #[async_trait::async_trait]
+ pub trait DocumentComments: Send + Sync + 'static {
+     /// Every live discussion on the document, oldest first, capped at
+-    /// [`messages::domain::discussions::MAX_DISCUSSIONS`].
++    /// [`messages_core::discussions::MAX_DISCUSSIONS`].
+     async fn discussions(
+         &self,
+         receipt: EntityAccessReceipt<ViewAccessLevel>,
+diff --git a/crates/documents/documents/core/src/comments/test.rs b/crates/documents/documents/core/src/comments/test.rs
+index 6dc00e7b4f7..4aff2ccc1e3 100644
+--- a/crates/documents/documents/core/src/comments/test.rs
++++ b/crates/documents/documents/core/src/comments/test.rs
+@@ -1,9 +1,9 @@
+ use super::*;
+ use channel_sender::ChannelSender;
+ use chrono::TimeZone;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType};
++use entity_access_core::models::{Entity, EntityPermission, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::{
++use messages_core::{
+     api::MockMessageReader,
+     discussions::{MAX_DISCUSSIONS, PAGE_SIZE},
+     models::{
+@@ -44,7 +44,7 @@ fn id(n: u128) -> Uuid {
+ 
+ fn message(n: u128, root: Option<u128>, content: &str) -> Message {
+     Message {
+-        kind: messages::domain::models::MessageKind::Message,
++        kind: messages_core::models::MessageKind::Message,
+         id: id(n),
+         parent: MessageParent::parse("document", DOCUMENT).unwrap(),
+         thread_id: root.map(id),
+diff --git a/crates/documents/documents/core/src/create/test.rs b/crates/documents/documents/core/src/create/test.rs
+index 613282ddb75..1945842ee10 100644
+--- a/crates/documents/documents/core/src/create/test.rs
++++ b/crates/documents/documents/core/src/create/test.rs
+@@ -118,7 +118,7 @@ impl DocumentCreationService for FakeCreationService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(crate::content::DocumentContentLocation::SyncService),
+         )
+         .await
+     }
+diff --git a/crates/documents/documents/core/src/create/upload.rs b/crates/documents/documents/core/src/create/upload.rs
+index 14cfd67360b..8fe8eab3492 100644
+--- a/crates/documents/documents/core/src/create/upload.rs
++++ b/crates/documents/documents/core/src/create/upload.rs
+@@ -3,7 +3,7 @@
+ use std::str::FromStr;
+ use std::time::Duration;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType,
+ };
+ use model_owner::CreationPrincipal;
+diff --git a/crates/documents/documents/core/src/create/upload/test.rs b/crates/documents/documents/core/src/create/upload/test.rs
+index fcacd98e846..b8dbbe732a9 100644
+--- a/crates/documents/documents/core/src/create/upload/test.rs
++++ b/crates/documents/documents/core/src/create/upload/test.rs
+@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
+ use tokio::sync::Notify;
+ 
+ use bot_id::{BotId, NonSystemBotId};
+-use entity_access::domain::models::{BotReceiptScope, Entity, EntityPermission};
++use entity_access_core::models::{BotReceiptScope, Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use shared_types::document::response::DocumentResponseMetadata;
+@@ -140,7 +140,7 @@ impl DocumentCreationService for RecordingService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(crate::content::DocumentContentLocation::SyncService),
+         )
+         .await
+     }
+diff --git a/crates/documents/documents/core/src/design.rs b/crates/documents/documents/core/src/design.rs
+index cdcda26e823..7da5164ab59 100644
+--- a/crates/documents/documents/core/src/design.rs
++++ b/crates/documents/documents/core/src/design.rs
+@@ -11,7 +11,7 @@ mod describe;
+ pub use describe::describe;
+ 
+ use anyhow::Context;
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use std::sync::Arc;
+ 
+ /// Largest stored design the tools open (decoding holds it in memory).
+diff --git a/crates/documents/documents/core/src/design/test.rs b/crates/documents/documents/core/src/design/test.rs
+index 55d8ddf7ce5..444f45062b5 100644
+--- a/crates/documents/documents/core/src/design/test.rs
++++ b/crates/documents/documents/core/src/design/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ 
+diff --git a/crates/documents/documents/core/src/docx_export.rs b/crates/documents/documents/core/src/docx_export.rs
+index e43acd835d5..86c25eae48d 100644
+--- a/crates/documents/documents/core/src/docx_export.rs
++++ b/crates/documents/documents/core/src/docx_export.rs
+@@ -1,6 +1,6 @@
+ //! Export an uploaded Word document only after its extracted parts are ready.
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+ use shared_types::document::BomPart;
+ use std::future::Future;
+ 
+diff --git a/crates/documents/documents/core/src/docx_export/test.rs b/crates/documents/documents/core/src/docx_export/test.rs
+index d2db2d35dad..e54401514a3 100644
+--- a/crates/documents/documents/core/src/docx_export/test.rs
++++ b/crates/documents/documents/core/src/docx_export/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission};
++use entity_access_core::models::{Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ 
+diff --git a/crates/documents/documents/core/src/entity_mutation.rs b/crates/documents/documents/core/src/entity_mutation.rs
+index e79af8a6251..92e101db8ec 100644
+--- a/crates/documents/documents/core/src/entity_mutation.rs
++++ b/crates/documents/documents/core/src/entity_mutation.rs
+@@ -4,7 +4,7 @@
+ //! document service's own methods, preconditions, and errors, so the
+ //! composition layer routes without translating.
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use entity_kind::{Entity, EntityType};
+@@ -18,10 +18,10 @@ use permissions_types::share_permission::UpdateSharePermissionRequestV2;
+ use shared_types::document::DocumentBasic;
+ 
+ use crate::ports::sync::DocumentSyncPort;
+-use connection::domain::ports::ConnectionService;
+-use entity_access_management::domain::ports::EntityAccessManagementService;
+-use foreign_entity::domain::ports::ForeignEntityService;
+-use macro_event_broker::MacroEventBroker;
++use connection_core::ports::ConnectionService;
++use entity_access_management_core::ports::EntityAccessManagementService;
++use foreign_entity_core::ports::ForeignEntityService;
++use macro_event_broker_core::MacroEventBroker;
+ 
+ use super::{
+     models::{DocumentError, EditDocumentServiceArgs},
+diff --git a/crates/documents/documents/core/src/events.rs b/crates/documents/documents/core/src/events.rs
+index 3d0dfc80f0b..cc289eb1aea 100644
+--- a/crates/documents/documents/core/src/events.rs
++++ b/crates/documents/documents/core/src/events.rs
+@@ -7,10 +7,10 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use activity::Actor;
++use activity_core::Actor;
+ use chrono::{DateTime, Utc};
+ use document_sub_type::DocumentSubType;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroDocumentsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+diff --git a/crates/documents/documents/core/src/events/test.rs b/crates/documents/documents/core/src/events/test.rs
+index a91a5ac74e5..32842aad418 100644
+--- a/crates/documents/documents/core/src/events/test.rs
++++ b/crates/documents/documents/core/src/events/test.rs
+@@ -1,4 +1,4 @@
+-use macro_event_broker::{Event, MacroEvent as _, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent as _, TopicEvent};
+ use model_owner::Owner;
+ use serde_json::{Value, json};
+ use shared_types::document::FileType;
+diff --git a/crates/documents/documents/core/src/illustrator.rs b/crates/documents/documents/core/src/illustrator.rs
+index f11a30ccde2..23c376cffff 100644
+--- a/crates/documents/documents/core/src/illustrator.rs
++++ b/crates/documents/documents/core/src/illustrator.rs
+@@ -5,7 +5,7 @@
+ //! [`IllustratorFiles`]. Tools read documents but do not write them.
+ 
+ use anyhow::Context;
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use std::sync::Arc;
+ 
+ /// Largest stored document the tools open (reading holds it in memory).
+diff --git a/crates/documents/documents/core/src/illustrator/test.rs b/crates/documents/documents/core/src/illustrator/test.rs
+index 00f144c2998..4df135ee477 100644
+--- a/crates/documents/documents/core/src/illustrator/test.rs
++++ b/crates/documents/documents/core/src/illustrator/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use illustrator_engine::edit::{History, NewNode, Op, Position};
+ use illustrator_engine::geom::Point;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/documents/documents/core/src/markdown_body.rs b/crates/documents/documents/core/src/markdown_body.rs
+index 4549c3a69bb..a5ad6ef4e19 100644
+--- a/crates/documents/documents/core/src/markdown_body.rs
++++ b/crates/documents/documents/core/src/markdown_body.rs
+@@ -5,7 +5,7 @@
+ use super::ai_edit::{ensure_markdown, worker_token};
+ use super::models::DocumentError;
+ use super::ports::editing::{EditingWorkerService, MarkdownWrite};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use shared_types::document::DocumentBasic;
+ 
+diff --git a/crates/documents/documents/core/src/markdown_body/test.rs b/crates/documents/documents/core/src/markdown_body/test.rs
+index 173e6926610..8a311e0c429 100644
+--- a/crates/documents/documents/core/src/markdown_body/test.rs
++++ b/crates/documents/documents/core/src/markdown_body/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::permission_token::decode_permission_token;
+ use crate::ports::editing::MockEditingWorkerService;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType};
++use entity_access_core::models::{Entity, EntityPermission, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+ 
+diff --git a/crates/documents/documents/core/src/models.rs b/crates/documents/documents/core/src/models.rs
+index 2dd4b391562..d6e49bb58b0 100644
+--- a/crates/documents/documents/core/src/models.rs
++++ b/crates/documents/documents/core/src/models.rs
+@@ -447,8 +447,16 @@ impl EmailImportRepoOutcome {
+     }
+ }
+ 
++/// Whether a document URL needs a signature for the current request.
++pub trait DocumentUrlSigningMode: Send + Sync {
++    /// Read the current signing mode without caching environment configuration.
++    fn should_sign_urls(&self) -> bool;
++}
++
+ /// Configuration for CloudFront presigned URL generation.
+ pub struct CloudFrontConfig {
++    /// Supplies the signing mode at each URL construction.
++    pub signing_mode: std::sync::Arc<dyn DocumentUrlSigningMode>,
+     /// The CloudFront distribution URL.
+     pub distribution_url: String,
+     /// The public key ID for the CloudFront signer.
+diff --git a/crates/documents/documents/core/src/permission_token.rs b/crates/documents/documents/core/src/permission_token.rs
+index a8593e6c1c8..98648026836 100644
+--- a/crates/documents/documents/core/src/permission_token.rs
++++ b/crates/documents/documents/core/src/permission_token.rs
+@@ -5,7 +5,7 @@
+ mod test;
+ 
+ use crate::models::DocumentError;
+-use entity_access::domain::models::{EntityAccessAuth, EntityAccessReceipt, RequiredPermission};
++use entity_access_core::models::{EntityAccessAuth, EntityAccessReceipt, RequiredPermission};
+ use macro_sync_service_jwt::{DocumentPermissionToken, ISSUER, TOKEN_TTL_SECS};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::CreationPrincipal;
+diff --git a/crates/documents/documents/core/src/photoshop.rs b/crates/documents/documents/core/src/photoshop.rs
+index 095c89bec37..2a6bf30d68d 100644
+--- a/crates/documents/documents/core/src/photoshop.rs
++++ b/crates/documents/documents/core/src/photoshop.rs
+@@ -5,7 +5,7 @@
+ //! [`PhotoshopFiles`]. Tools read documents but do not write them.
+ 
+ use anyhow::Context;
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use psd_engine::PsdError;
+ use psd_engine::document::{self, OpenOptions};
+ use std::fmt::Write as _;
+diff --git a/crates/documents/documents/core/src/photoshop/test.rs b/crates/documents/documents/core/src/photoshop/test.rs
+index 16b69cc2d46..26fe41bbcb6 100644
+--- a/crates/documents/documents/core/src/photoshop/test.rs
++++ b/crates/documents/documents/core/src/photoshop/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use psd_engine::edit::{History, NewLayer, Op, Position};
+diff --git a/crates/documents/documents/core/src/ports.rs b/crates/documents/documents/core/src/ports.rs
+index 3a2357a6be5..a1b4850016c 100644
+--- a/crates/documents/documents/core/src/ports.rs
++++ b/crates/documents/documents/core/src/ports.rs
+@@ -15,11 +15,11 @@ use std::collections::HashMap;
+ use std::future::Future;
+ 
+ use document_id::DocumentId;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, BotAccessScope, EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole,
+     OwnerAccessLevel, ViewAccessLevel,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::{CreationPrincipal, Owner};
+ use permissions_types::share_permission::SharePermissionV2;
+@@ -56,7 +56,7 @@ pub trait DocumentRepo: Send + Sync + 'static {
+     fn set_appearance(
+         &self,
+         document_id: &str,
+-        update: &activity::AppearanceUpdate,
++        update: &activity_core::AppearanceUpdate,
+     ) -> impl Future<Output = Result<Option<entity_kind::EntityAppearance>, Self::Err>> + Send;
+ 
+     /// The error type returned by repository operations.
+@@ -758,7 +758,7 @@ pub trait EditingActivityStore: Send + Sync {
+     /// the inactivity window without producing another activity.
+     fn refresh_editing_sessions(
+         &self,
+-        activities: &[activity::Activity],
++        activities: &[activity_core::Activity],
+         source_event_id: uuid::Uuid,
+         idle: std::time::Duration,
+     ) -> impl Future<Output = Result<Vec<bool>, rootcause::Report>> + Send;
+diff --git a/crates/documents/documents/core/src/ports/test.rs b/crates/documents/documents/core/src/ports/test.rs
+index 29f53fa0220..20ea2f94041 100644
+--- a/crates/documents/documents/core/src/ports/test.rs
++++ b/crates/documents/documents/core/src/ports/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, BotId, CallChannelInfo, EntityAccessAuth, EntityPermission, RequiredPermission,
+     TeamRole, UserTeamInfo,
+ };
+@@ -27,7 +27,7 @@ impl EntityAccessService for EditorsOnly {
+         EntityAccessReceipt::try_new_authenticated_user(
+             MacroUserIdStr::try_from(user_id.as_ref().to_string())
+                 .expect("test user id should be valid"),
+-            entity_access::domain::models::Entity {
++            entity_access_core::models::Entity {
+                 entity_id: entity_id.to_string(),
+                 entity_type,
+             },
+diff --git a/crates/documents/documents/core/src/presentation.rs b/crates/documents/documents/core/src/presentation.rs
+index f6abfbf5163..11db89f4e88 100644
+--- a/crates/documents/documents/core/src/presentation.rs
++++ b/crates/documents/documents/core/src/presentation.rs
+@@ -9,7 +9,7 @@ mod describe;
+ pub use describe::describe;
+ 
+ use anyhow::Context;
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+ use pptx_engine::font::FontDb;
+ use pptx_engine::{EditOp, Presentation};
+ use schemars::JsonSchema;
+diff --git a/crates/documents/documents/core/src/presentation/test.rs b/crates/documents/documents/core/src/presentation/test.rs
+index 1fae44954c5..36310e4be1d 100644
+--- a/crates/documents/documents/core/src/presentation/test.rs
++++ b/crates/documents/documents/core/src/presentation/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use pptx_engine::inspect::ShapeKindName;
+diff --git a/crates/documents/documents/core/src/purge.rs b/crates/documents/documents/core/src/purge.rs
+index 579d0fa131f..060dd04888c 100644
+--- a/crates/documents/documents/core/src/purge.rs
++++ b/crates/documents/documents/core/src/purge.rs
+@@ -5,7 +5,7 @@ use super::{
+     events::{DocumentMacroEvent, DocumentPurgedMetadata},
+     models::DocumentError,
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use model_owner::Owner;
+ use rootcause::{Report, prelude::*};
+ use shared_entity_registry::{OwnedPurgeOutcome, PurgeOwnedEntity};
+diff --git a/crates/documents/documents/core/src/purge/test.rs b/crates/documents/documents/core/src/purge/test.rs
+index a4328c7c0ab..0e1a84f951e 100644
+--- a/crates/documents/documents/core/src/purge/test.rs
++++ b/crates/documents/documents/core/src/purge/test.rs
+@@ -3,7 +3,7 @@ use std::sync::{
+     atomic::{AtomicBool, Ordering},
+ };
+ 
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use model_owner::Owner;
+ use shared_entity_registry::{OwnedPurgeOutcome, PurgeOwnedEntity};
+ use tokio::task::JoinHandle;
+diff --git a/crates/documents/documents/core/src/released_attachments.rs b/crates/documents/documents/core/src/released_attachments.rs
+index b1a960630ff..cddf91f7be0 100644
+--- a/crates/documents/documents/core/src/released_attachments.rs
++++ b/crates/documents/documents/core/src/released_attachments.rs
+@@ -21,7 +21,7 @@
+ //! lists drop the trashed ones and nothing else reacts per document.
+ 
+ use super::events::{DocumentMacroEvent, EmailAttachmentsReleasedMetadata};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use std::future::Future;
+ 
+ pub mod orphans;
+diff --git a/crates/documents/documents/core/src/released_attachments/test.rs b/crates/documents/documents/core/src/released_attachments/test.rs
+index 8e079e7545c..8f045dcbfd9 100644
+--- a/crates/documents/documents/core/src/released_attachments/test.rs
++++ b/crates/documents/documents/core/src/released_attachments/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use macro_event_broker::{EventBrokerError, MacroEvent};
++use macro_event_broker_core::{EventBrokerError, MacroEvent};
+ use std::collections::VecDeque;
+ use std::sync::{Arc, Mutex};
+ 
+diff --git a/crates/documents/documents/core/src/service.rs b/crates/documents/documents/core/src/service.rs
+index 0ae8d1ec556..1bef5e127ff 100644
+--- a/crates/documents/documents/core/src/service.rs
++++ b/crates/documents/documents/core/src/service.rs
+@@ -7,7 +7,7 @@ mod lifecycle;
+ mod tests;
+ 
+ use crate::ports::sync::DocumentSyncPort;
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use entity_kind::EntityType;
+ use permissions_types::share_permission::team_share::{
+     AuthorizedTeamShareCommand, TeamShareLevel, TeamSharePolicyError, TeamShareRequest,
+@@ -24,21 +24,21 @@ use std::str::FromStr;
+ use std::time::{SystemTime, UNIX_EPOCH};
+ use unicode_segmentation::UnicodeSegmentation;
+ 
+-use activity::{Actor, AppearanceUpdate, Attribution};
++use activity_core::{Actor, AppearanceUpdate, Attribution};
+ use anyhow::anyhow;
+ use chrono::Utc;
+ use cloudfront_sign::{SignedOptions, get_signed_url};
+-use connection::domain::models::{InvalidationEvent, InvalidationReason};
+-use connection::domain::ports::ConnectionService;
++use connection_core::models::{InvalidationEvent, InvalidationReason};
++use connection_core::ports::ConnectionService;
+ use document_sub_type::DocumentSubType;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotReceiptScope, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, MemberTeamRole,
+     OwnerAccessLevel, ViewAccessLevel,
+ };
+-use foreign_entity::domain::models::{ForeignEntity, SourceId};
+-use foreign_entity::domain::ports::ForeignEntityService;
+-use github_pull_requests::domain::models::GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE;
+-use macro_event_broker::MacroEventBroker;
++use foreign_entity_core::models::{ForeignEntity, SourceId};
++use foreign_entity_core::ports::ForeignEntityService;
++use github_pull_requests_core::models::GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::{CreationPrincipal, Owner};
+ use s3_key::{
+@@ -442,7 +442,7 @@ impl<
+         let constructed_url = self.cloudfront_url_for_key(key);
+         let options = self.get_signed_options();
+ 
+-        let signed_url = if !macro_aws_config::is_local_aws() {
++        let signed_url = if self.cloudfront_config.signing_mode.should_sign_urls() {
+             get_signed_url(&constructed_url, &options)?
+         } else {
+             constructed_url
+@@ -1256,7 +1256,7 @@ impl<
+         };
+ 
+         let access_level = match entity_access_receipt.entity_permission() {
+-            entity_access::domain::models::EntityPermission::AccessLevel { access_level } => {
++            entity_access_core::models::EntityPermission::AccessLevel { access_level } => {
+                 access_level
+             }
+             _ => unreachable!(),
+@@ -1837,7 +1837,7 @@ impl<
+ 
+         // Team sharing was authorized against the persisted owner above. Project moves and
+         // the remaining permission fields keep requiring effective Owner access.
+-        if let entity_access::domain::models::EntityPermission::AccessLevel { access_level } =
++        if let entity_access_core::models::EntityPermission::AccessLevel { access_level } =
+             entity_access_receipt.entity_permission()
+         {
+             if args.project_id.is_some()
+@@ -2358,7 +2358,7 @@ impl<
+     )]
+     async fn update_task_status(
+         &self,
+-        entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
++        entity_access_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
+         credited_user: Option<MacroUserIdStr<'static>>,
+         source: Option<PropertyChangeSource>,
+         status: &str,
+diff --git a/crates/documents/documents/core/src/service/tests.rs b/crates/documents/documents/core/src/service/tests.rs
+index 7ff1373a0cd..d22d102598e 100644
+--- a/crates/documents/documents/core/src/service/tests.rs
++++ b/crates/documents/documents/core/src/service/tests.rs
+@@ -1,10 +1,10 @@
+ use document_id::DocumentId;
+-use entity_access::domain::models::MemberTeamRole;
+-use foreign_entity::domain::models::{
++use entity_access_core::models::MemberTeamRole;
++use foreign_entity_core::models::{
+     CreateForeignEntity, ForeignEntity, ForeignEntityError, PatchForeignEntity, SourceId,
+ };
+-use foreign_entity::domain::ports::{ForeignEntityListQuery, ForeignEntityService};
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use foreign_entity_core::ports::{ForeignEntityListQuery, ForeignEntityService};
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use macro_user_id::cowlike::CowLike;
+ use shared_types::document::{DocumentMetadata, FileType};
+ use std::sync::{Arc, Mutex};
+@@ -46,8 +46,17 @@ fn make_mock_repo() -> MockDocumentRepo {
+     MockDocumentRepo::new()
+ }
+ 
++struct TestSigningMode;
++
++impl crate::models::DocumentUrlSigningMode for TestSigningMode {
++    fn should_sign_urls(&self) -> bool {
++        true
++    }
++}
++
+ fn test_cloudfront_config() -> CloudFrontConfig {
+     CloudFrontConfig {
++        signing_mode: Arc::new(TestSigningMode),
+         distribution_url: "https://cdn.example.test".to_string(),
+         signer_public_key_id: "test-key-id".to_string(),
+         signer_private_key: "test-private-key".to_string(),
+@@ -95,14 +104,14 @@ fn member_team_receipt(team_id: &str, user_id: &str) -> EntityAccessReceipt<Memb
+     EntityAccessReceipt::dangerously_assert_authenticated_user(user_id, team_id, EntityType::Team)
+ }
+ 
+-fn bot_id() -> entity_access::domain::models::BotId {
+-    entity_access::domain::models::BotId::new_from_uuid(uuid::uuid!(
++fn bot_id() -> entity_access_core::models::BotId {
++    entity_access_core::models::BotId::new_from_uuid(uuid::uuid!(
+         "00000000-0000-0000-0000-000000000123"
+     ))
+ }
+ 
+-fn bot_receipt_scope() -> entity_access::domain::models::BotReceiptScope {
+-    entity_access::domain::models::BotReceiptScope::Team {
++fn bot_receipt_scope() -> entity_access_core::models::BotReceiptScope {
++    entity_access_core::models::BotReceiptScope::Team {
+         team_id: uuid::uuid!("00000000-0000-0000-0000-000000000456"),
+     }
+ }
+@@ -198,7 +207,7 @@ impl ConnectionService for TestConnectionService {
+     async fn send_invalidation_event<'a, T: std::fmt::Debug + serde::Serialize + Send>(
+         &self,
+         _invalidation_event: InvalidationEvent<'a, T>,
+-    ) -> Result<(), connection::domain::models::ConnectionError> {
++    ) -> Result<(), connection_core::models::ConnectionError> {
+         *self.invalidations.lock().unwrap() += 1;
+         Ok(())
+     }
+@@ -208,7 +217,7 @@ impl ConnectionService for TestConnectionService {
+         _users: &[macro_user_id::user_id::MacroUserIdStr<'a>],
+         _message_type: &str,
+         _message: serde_json::Value,
+-    ) -> Result<(), connection::domain::models::ConnectionError> {
++    ) -> Result<(), connection_core::models::ConnectionError> {
+         Ok(())
+     }
+ }
+@@ -225,7 +234,7 @@ impl EntityAccessManagementService for TestEntityAccessManagementService {
+         _entity_id: &uuid::Uuid,
+         _entity_type: EntityType,
+         project_id: &uuid::Uuid,
+-    ) -> Result<(), entity_access_management::domain::models::EntityAccessManagementError> {
++    ) -> Result<(), entity_access_management_core::models::EntityAccessManagementError> {
+         self.added_to_projects.lock().unwrap().push(*project_id);
+         Ok(())
+     }
+@@ -235,7 +244,7 @@ impl EntityAccessManagementService for TestEntityAccessManagementService {
+         _entity_id: &uuid::Uuid,
+         _entity_type: EntityType,
+         old_project_id: &uuid::Uuid,
+-    ) -> Result<(), entity_access_management::domain::models::EntityAccessManagementError> {
++    ) -> Result<(), entity_access_management_core::models::EntityAccessManagementError> {
+         self.removed_from_projects
+             .lock()
+             .unwrap()
+@@ -248,7 +257,7 @@ impl EntityAccessManagementService for TestEntityAccessManagementService {
+         _project_id: &uuid::Uuid,
+         _old_project_id: Option<&uuid::Uuid>,
+         _new_project_id: Option<&uuid::Uuid>,
+-    ) -> Result<(), entity_access_management::domain::models::EntityAccessManagementError> {
++    ) -> Result<(), entity_access_management_core::models::EntityAccessManagementError> {
+         Ok(())
+     }
+ }
+@@ -401,7 +410,7 @@ type TestDocumentService = DocumentServiceImpl<
+     TestEntityAccessManagementService,
+     TestForeignEntityService,
+     TestEventBroker,
+-    sync_service_client::SyncServiceClient,
++    crate::ports::sync::MockDocumentSyncPort,
+ >;
+ 
+ fn make_test_service(repo: MockDocumentRepo) -> TestDocumentService {
+@@ -425,10 +434,7 @@ fn make_test_service_with_foreign_entity_service(
+     DocumentServiceImpl::new(
+         repo,
+         test_cloudfront_config(),
+-        sync_service_client::SyncServiceClient::new(
+-            "test-sync-key".to_string(),
+-            "http://sync-service.test".to_string(),
+-        ),
++        crate::ports::sync::MockDocumentSyncPort::new(),
+         TestUploadUrlPort,
+         TestTaskPropertiesPort,
+         TestConnectionService::default(),
+@@ -446,10 +452,7 @@ fn make_test_service_with_entity_access(
+     let service = DocumentServiceImpl::new(
+         repo,
+         test_cloudfront_config(),
+-        sync_service_client::SyncServiceClient::new(
+-            "test-sync-key".to_string(),
+-            "http://sync-service.test".to_string(),
+-        ),
++        crate::ports::sync::MockDocumentSyncPort::new(),
+         TestUploadUrlPort,
+         TestTaskPropertiesPort,
+         TestConnectionService::default(),
+@@ -474,10 +477,7 @@ fn make_test_service_with_configured_event_broker(
+     let service = DocumentServiceImpl::new(
+         repo,
+         test_cloudfront_config(),
+-        sync_service_client::SyncServiceClient::new(
+-            "test-sync-key".to_string(),
+-            "http://sync-service.test".to_string(),
+-        ),
++        crate::ports::sync::MockDocumentSyncPort::new(),
+         TestUploadUrlPort,
+         TestTaskPropertiesPort,
+         TestConnectionService::default(),
+@@ -1560,7 +1560,7 @@ fn team_edit_args(
+ }
+ 
+ fn team_policy_receipts() -> Vec<EntityAccessReceipt<EditAccessLevel>> {
+-    use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++    use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+     let entity = Entity {
+         entity_id: "doc-1".to_string(),
+         entity_type: EntityType::Document,
+@@ -1648,7 +1648,7 @@ async fn team_policy_rejects_editors_inherited_owners_and_identityless_receipts(
+ }
+ 
+ fn owner_bot_edit_receipt() -> EntityAccessReceipt<EditAccessLevel> {
+-    use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++    use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+     EntityAccessReceipt::try_new_bot(
+         bot_id().into_storage_id(),
+         BotReceiptScope::User {
+@@ -2304,10 +2304,7 @@ async fn bot_owned_copy_reads_the_source_owner_key_and_writes_the_bot_key() {
+         let service = DocumentServiceImpl::new(
+             repo,
+             test_cloudfront_config(),
+-            sync_service_client::SyncServiceClient::new(
+-                "test-sync-key".to_string(),
+-                "http://sync-service.test".to_string(),
+-            ),
++            crate::ports::sync::MockDocumentSyncPort::new(),
+             uploads.clone(),
+             TestTaskPropertiesPort,
+             TestConnectionService::default(),
+@@ -2869,10 +2866,7 @@ async fn default_task_properties_assign_the_acting_user_and_never_a_team_bot() {
+         let service = DocumentServiceImpl::new(
+             make_mock_repo(),
+             test_cloudfront_config(),
+-            sync_service_client::SyncServiceClient::new(
+-                "test-sync-key".to_string(),
+-                "http://sync-service.test".to_string(),
+-            ),
++            crate::ports::sync::MockDocumentSyncPort::new(),
+             TestUploadUrlPort,
+             task_properties.clone(),
+             TestConnectionService::default(),
+@@ -2920,10 +2914,7 @@ async fn creation_assigns_empty_pinned_fields_without_clearing_provided_values()
+     let service = DocumentServiceImpl::new(
+         make_mock_repo(),
+         test_cloudfront_config(),
+-        sync_service_client::SyncServiceClient::new(
+-            "test-sync-key".to_string(),
+-            "http://sync-service.test".to_string(),
+-        ),
++        crate::ports::sync::MockDocumentSyncPort::new(),
+         TestUploadUrlPort,
+         task_properties.clone(),
+         TestConnectionService::default(),
+@@ -3043,10 +3034,7 @@ async fn reimport_email_document(
+     let service = DocumentServiceImpl::new(
+         repo,
+         test_cloudfront_config(),
+-        sync_service_client::SyncServiceClient::new(
+-            "test-sync-key".to_string(),
+-            "http://sync-service.test".to_string(),
+-        ),
++        crate::ports::sync::MockDocumentSyncPort::new(),
+         uploads.clone(),
+         TestTaskPropertiesPort,
+         TestConnectionService::default(),
+diff --git a/crates/documents/documents/core/src/service/tests/sync_content.rs b/crates/documents/documents/core/src/service/tests/sync_content.rs
+index 442421e475d..6f9ca9cd189 100644
+--- a/crates/documents/documents/core/src/service/tests/sync_content.rs
++++ b/crates/documents/documents/core/src/service/tests/sync_content.rs
+@@ -20,7 +20,7 @@ async fn notifications_resolve_the_stored_type_and_preserve_attribution() {
+                 &DocumentId::parse("doc-1").unwrap(),
+                 vec![crate::events::DocumentSyncEditor {
+                     agent_correlation_id: None,
+-                    actor: activity::Actor::try_from(actor.to_owned()).unwrap(),
++                    actor: activity_core::Actor::try_from(actor.to_owned()).unwrap(),
+                     on_behalf_of: Some(
+                         macro_user_id::user_id::MacroUserIdStr::try_from(user.to_owned()).unwrap(),
+                     ),
+@@ -84,7 +84,7 @@ async fn a_batch_of_editors_still_publishes_only_one_search_event() {
+         .into_iter()
+         .map(|actor| crate::events::DocumentSyncEditor {
+             agent_correlation_id: None,
+-            actor: activity::Actor::try_from(actor.to_owned()).unwrap(),
++            actor: activity_core::Actor::try_from(actor.to_owned()).unwrap(),
+             on_behalf_of: None,
+         })
+         .collect();
+diff --git a/crates/documents/documents/core/src/spreadsheet.rs b/crates/documents/documents/core/src/spreadsheet.rs
+index d136c983477..d2e4453dff2 100644
+--- a/crates/documents/documents/core/src/spreadsheet.rs
++++ b/crates/documents/documents/core/src/spreadsheet.rs
+@@ -10,7 +10,7 @@ use super::{
+     permission_token::{encode_permission_token, encode_receipt_permission_token},
+     ports::{DocumentService, editing::EditingWorkerService},
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, RequiredPermission, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/documents/documents/core/src/spreadsheet/instructions.rs b/crates/documents/documents/core/src/spreadsheet/instructions.rs
+index 2c220b8b4fa..b90b96e00e5 100644
+--- a/crates/documents/documents/core/src/spreadsheet/instructions.rs
++++ b/crates/documents/documents/core/src/spreadsheet/instructions.rs
+@@ -8,9 +8,9 @@ use crate::{
+     permission_token::encode_receipt_permission_token,
+     ports::editing::{EditUsage, EditingWorkerService},
+ };
+-use ai_billing::domain::admission::{AiAdmissionError, AiAdmissionService};
+-use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use ai_billing_core::admission::{AiAdmissionError, AiAdmissionService};
++use ai_usage_core::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use std::sync::Arc;
+ 
+diff --git a/crates/documents/documents/core/src/spreadsheet/instructions/test.rs b/crates/documents/documents/core/src/spreadsheet/instructions/test.rs
+index b8e122c17e5..ffd858d846e 100644
+--- a/crates/documents/documents/core/src/spreadsheet/instructions/test.rs
++++ b/crates/documents/documents/core/src/spreadsheet/instructions/test.rs
+@@ -1,8 +1,8 @@
+ use super::*;
+ use crate::{ports::editing::MockEditingWorkerService, spreadsheet::MockSpreadsheetDocumentLookup};
+-use ai_billing::domain::admission::AdmissionFuture;
+-use ai_usage::UsageEvent;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType};
++use ai_billing_core::admission::AdmissionFuture;
++use ai_usage_core::UsageEvent;
++use entity_access_core::models::{Entity, EntityPermission, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::sync::Mutex;
+ 
+diff --git a/crates/documents/documents/core/src/spreadsheet/test.rs b/crates/documents/documents/core/src/spreadsheet/test.rs
+index c1d291dcd94..c5a66b7f2ec 100644
+--- a/crates/documents/documents/core/src/spreadsheet/test.rs
++++ b/crates/documents/documents/core/src/spreadsheet/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::ports::editing::MockEditingWorkerService;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ 
+ const DOCUMENT: &str = "019fd3b9-3c6c-7c05-89c2-a27f0121813b";
+@@ -452,7 +452,7 @@ fn indented_cells_read_back_with_their_level() {
+ async fn sdk_edits_name_the_receipts_user_and_bot() {
+     let receipt = EntityAccessReceipt::<EditAccessLevel>::try_new_bot(
+         bot_id::MACRO_AI_BOT_ID.into_storage_id(),
+-        entity_access::domain::models::BotReceiptScope::User {
++        entity_access_core::models::BotReceiptScope::User {
+             acting_user: user(),
+         },
+         Entity {
+diff --git a/crates/documents/documents/core/src/text.rs b/crates/documents/documents/core/src/text.rs
+index 85a7c142271..d33fab13e0c 100644
+--- a/crates/documents/documents/core/src/text.rs
++++ b/crates/documents/documents/core/src/text.rs
+@@ -1,6 +1,6 @@
+ //! Text read policy for live Markdown and extracted file content.
+ use super::{models::DocumentError, ports::DocumentService};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+ use shared_types::document::DocumentBasic;
+ use std::future::Future;
+ 
+diff --git a/crates/documents/documents/core/src/text_comment.rs b/crates/documents/documents/core/src/text_comment.rs
+index 94f74e805ed..551a20cf07a 100644
+--- a/crates/documents/documents/core/src/text_comment.rs
++++ b/crates/documents/documents/core/src/text_comment.rs
+@@ -1,9 +1,9 @@
+ //! Start a comment thread anchored to a quoted passage of a markdown or Word
+ //! document: the CommentOnText tool and `POST /documents/{id}/comments/text`.
+ 
+-use entity_access::domain::models::{EntityAccessAuth, EntityAccessReceipt, EntityType};
++use entity_access_core::models::{EntityAccessAuth, EntityAccessReceipt, EntityType};
+ use macro_sync_service_jwt::DocumentPermissionToken;
+-use messages::domain::{
++use messages_core::{
+     api::MessageCommands,
+     models::{
+         Message, MessageAttribution, NewThreadAnchor, PostMessage, PostMessageNotificationPolicy,
+diff --git a/crates/documents/documents/core/src/text_comment/test.rs b/crates/documents/documents/core/src/text_comment/test.rs
+index 4b4808a0cb1..74928d04c36 100644
+--- a/crates/documents/documents/core/src/text_comment/test.rs
++++ b/crates/documents/documents/core/src/text_comment/test.rs
+@@ -3,9 +3,9 @@ use crate::permission_token::decode_permission_token;
+ use crate::ports::editing::MockEditingWorkerService;
+ use channel_sender::ChannelSender;
+ use chrono::{TimeZone, Utc};
+-use entity_access::domain::models::{Entity, EntityPermission};
++use entity_access_core::models::{Entity, EntityPermission};
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::{api::MockMessageCommands, models::MessageParent};
++use messages_core::{api::MockMessageCommands, models::MessageParent};
+ use model_owner::Owner;
+ 
+ const DOCUMENT: &str = "019fd3b9-3c6c-7c05-89c2-a27f0121813b";
+@@ -63,7 +63,7 @@ fn posted(input: &PostMessage) -> Message {
+         deleted_at: None,
+         attachments: vec![],
+         reactions: vec![],
+-        kind: messages::domain::models::MessageKind::Message,
++        kind: messages_core::models::MessageKind::Message,
+     }
+ }
+ 
+diff --git a/crates/documents/documents/core/src/word_document.rs b/crates/documents/documents/core/src/word_document.rs
+index 57da166a41c..0c70427d0fa 100644
+--- a/crates/documents/documents/core/src/word_document.rs
++++ b/crates/documents/documents/core/src/word_document.rs
+@@ -16,7 +16,7 @@ use super::{
+     ports::{DocumentService, editing::EditingWorkerService, markdown::SyncInitializeSnapshotPort},
+ };
+ use anyhow::Context;
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use std::sync::Arc;
+diff --git a/crates/documents/documents/core/src/word_document/test.rs b/crates/documents/documents/core/src/word_document/test.rs
+index bdfff5569be..98f8b7f379f 100644
+--- a/crates/documents/documents/core/src/word_document/test.rs
++++ b/crates/documents/documents/core/src/word_document/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::ports::editing::MockEditingWorkerService;
+-use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
++use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
+ use std::collections::VecDeque;
+ use std::sync::Mutex;
+ 
+diff --git a/crates/documents/documents/inbound/AGENTS.md b/crates/documents/documents/inbound/AGENTS.md
+index 35301be31f7..00487ab5c01 100644
+--- a/crates/documents/documents/inbound/AGENTS.md
++++ b/crates/documents/documents/inbound/AGENTS.md
+@@ -2,13 +2,20 @@
+ 
+ ## What it is
+ 
+-Part of `documents` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++Document HTTP handlers, AI tools and attachment entry points over the core.
+ 
+ ## Boundaries
+ 
+-- Depends on: `documents_core`.
+-- Used by: the `documents` facade and composition roots.
++- `axum_router::DocumentRejection<E>` owns HTTP responses for core errors;
++  keep existing status/body/logging behavior and delegate admission HTTP
++  mapping to its original `ai_admission` owner.
++- `axum_router` remains a public module for the storage OpenAPI paths.
++- `test_claims` decodes real JWTs only for tests; core claims stay private.
++- Wrap existing HTTP client handles with `documents_outbound::clients`
++  where a core port is required.
+ 
+ ## Checks
+ 
+-- `cargo check -p documents_inbound --all-features --tests`
++- `cargo test -p documents_inbound --all-features`
++- Verify generated storage schemas after changing DTO documentation or
++  OpenAPI definitions.
+diff --git a/crates/documents/documents/inbound/src/axum_router.rs b/crates/documents/documents/inbound/src/axum_router.rs
+index cafaa3700a4..555b9cbd2a7 100644
+--- a/crates/documents/documents/inbound/src/axum_router.rs
++++ b/crates/documents/documents/inbound/src/axum_router.rs
+@@ -158,9 +158,19 @@ struct CodedErrorResponse {
+     message: &'static str,
+ }
+ 
+-impl IntoResponse for DocumentError {
++/// An adapter-owned HTTP response for an unchanged domain error.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct DocumentRejection<E = DocumentError>(
++    /// The original domain error.
++    #[from]
++    pub E,
++);
++
++impl IntoResponse for DocumentRejection<DocumentError> {
+     fn into_response(self) -> axum::response::Response {
+-        if let DocumentError::EmailAttachmentNotFound = &self {
++        let domain_error = self.0;
++        if let DocumentError::EmailAttachmentNotFound = &domain_error {
+             return (
+                 StatusCode::NOT_FOUND,
+                 Json(CodedErrorResponse {
+@@ -171,7 +181,7 @@ impl IntoResponse for DocumentError {
+                 .into_response();
+         }
+ 
+-        if let DocumentError::NameTooLong { max } = &self {
++        if let DocumentError::NameTooLong { max } = &domain_error {
+             return (
+                 StatusCode::UNPROCESSABLE_ENTITY,
+                 Json(NameTooLongErrorResponse {
+@@ -183,7 +193,7 @@ impl IntoResponse for DocumentError {
+                 .into_response();
+         }
+ 
+-        let status_code = match &self {
++        let status_code = match &domain_error {
+             DocumentError::NotFound(_) | DocumentError::EmailAttachmentNotFound => {
+                 StatusCode::NOT_FOUND
+             }
+@@ -198,10 +208,10 @@ impl IntoResponse for DocumentError {
+         };
+ 
+         if status_code.is_server_error() {
+-            tracing::error!(error=?self, "internal server error");
++            tracing::error!(error=?domain_error, "internal server error");
+         }
+ 
+-        let message = self.to_string();
++        let message = domain_error.to_string();
+         (
+             status_code,
+             Json(ErrorResponse {
+@@ -274,7 +284,7 @@ pub struct DocumentRouterState<T, Svc, Auth> {
+         documents_core::word_document::WordDocumentService<
+             T,
+             DefaultEditingWorker,
+-            sync_service_client::SyncServiceClient,
++            documents_outbound::clients::SyncServiceDocuments,
+         >,
+     >,
+     /// The design tool's Figma reader.
+diff --git a/crates/documents/documents/inbound/src/axum_router/ai_edit.rs b/crates/documents/documents/inbound/src/axum_router/ai_edit.rs
+index d61d913858f..6a599ea1ca8 100644
+--- a/crates/documents/documents/inbound/src/axum_router/ai_edit.rs
++++ b/crates/documents/documents/inbound/src/axum_router/ai_edit.rs
+@@ -1,6 +1,7 @@
+ //! Edit a markdown document by natural-language instructions, through the
+ //! same AI pipeline as the EditDocument tool.
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Extension, Json,
+     extract::{State, rejection::JsonRejection},
+@@ -66,10 +67,11 @@ pub struct DocumentAiEditFailed {
+     pub message: String,
+ }
+ 
+-impl IntoResponse for DocumentAiEditError {
++impl IntoResponse for DocumentRejection<DocumentAiEditError> {
+     fn into_response(self) -> Response {
+-        match self {
+-            DocumentAiEditError::Document(error) => error.into_response(),
++        let domain_error = self.0;
++        match domain_error {
++            DocumentAiEditError::Document(error) => DocumentRejection(error).into_response(),
+             DocumentAiEditError::Admission(error) => error.into_response(),
+             DocumentAiEditError::Refused(reason) => (
+                 StatusCode::UNPROCESSABLE_ENTITY,
+@@ -132,17 +134,21 @@ pub async fn ai_edit_handler<
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+     body: Result<Json<DocumentAiEditRequest>, JsonRejection>,
+-) -> Result<Json<DocumentAiEdited>, DocumentAiEditError> {
+-    let Json(request) =
+-        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+-    edit_with_instructions(
+-        state.ai_editing.as_ref(),
+-        &state.document_permission_jwt_secret,
+-        access.entity_access_receipt,
+-        &document,
+-        &request.instructions,
+-        request.fast,
+-    )
+-    .await
+-    .map(Json)
++) -> Result<Json<DocumentAiEdited>, DocumentRejection<DocumentAiEditError>> {
++    let result: Result<_, DocumentAiEditError> = async {
++        let Json(request) =
++            body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
++        edit_with_instructions(
++            state.ai_editing.as_ref(),
++            &state.document_permission_jwt_secret,
++            access.entity_access_receipt,
++            &document,
++            &request.instructions,
++            request.fast,
++        )
++        .await
++        .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/appearance.rs b/crates/documents/documents/inbound/src/axum_router/appearance.rs
+index 00ae7214dd7..af7581144a2 100644
+--- a/crates/documents/documents/inbound/src/axum_router/appearance.rs
++++ b/crates/documents/documents/inbound/src/axum_router/appearance.rs
+@@ -1,5 +1,6 @@
+ //! Document presentation updates use the same checked edit receipt as metadata edits.
+ 
++use crate::axum_router::DocumentRejection;
+ use axum::{Json, extract::State};
+ use entity_access::{
+     domain::ports::EntityAccessService, inbound::axum_extractors::DocumentAccessExtractor,
+@@ -30,10 +31,14 @@ pub async fn set_appearance<
+     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     Json(appearance): Json<EntityAppearance>,
+-) -> Result<Json<EntityAppearance>, DocumentError> {
+-    state
+-        .service
+-        .set_appearance(access.entity_access_receipt, appearance)
+-        .await
+-        .map(Json)
++) -> Result<Json<EntityAppearance>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        state
++            .service
++            .set_appearance(access.entity_access_receipt, appearance)
++            .await
++            .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/canvas.rs b/crates/documents/documents/inbound/src/axum_router/canvas.rs
+index b87d3ad9db4..686f573f035 100644
+--- a/crates/documents/documents/inbound/src/axum_router/canvas.rs
++++ b/crates/documents/documents/inbound/src/axum_router/canvas.rs
+@@ -6,6 +6,7 @@
+ //! which drops the in-flight worker request, and the worker aborts on its
+ //! request signal. Steps already acknowledged stay.
+ use super::{CanvasRouteDeps, DocumentRouterState};
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Json,
+     extract::{State, rejection::JsonRejection},
+@@ -243,8 +244,8 @@ async fn canvas_service<T: DocumentService, A: RequiredPermission>(
+     jwt_secret: &str,
+     receipt: &EntityAccessReceipt<A>,
+ ) -> Result<(CanvasCaller, CanvasService<T, super::DefaultEditingWorker>), Response> {
+-    let caller =
+-        CanvasCaller::of(receipt).ok_or_else(|| DocumentError::Unauthorized.into_response())?;
++    let caller = CanvasCaller::of(receipt)
++        .ok_or_else(|| DocumentRejection(DocumentError::Unauthorized).into_response())?;
+     let service = CanvasService::new(
+         service.clone(),
+         canvas.worker.clone(),
+diff --git a/crates/documents/documents/inbound/src/axum_router/comment_on_text.rs b/crates/documents/documents/inbound/src/axum_router/comment_on_text.rs
+index 1c234c09abc..ab29efd3868 100644
+--- a/crates/documents/documents/inbound/src/axum_router/comment_on_text.rs
++++ b/crates/documents/documents/inbound/src/axum_router/comment_on_text.rs
+@@ -1,6 +1,7 @@
+ //! Start a comment thread on a quoted passage of a document, as the
+ //! CommentOnText tool does.
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Extension, Json,
+     extract::{State, rejection::JsonRejection},
+@@ -108,7 +109,7 @@ impl IntoResponse for CommentOnTextError {
+                 }),
+             )
+                 .into_response(),
+-            TextCommentError::Document(error) => error.into_response(),
++            TextCommentError::Document(error) => DocumentRejection(error).into_response(),
+             TextCommentError::Anchor(error) => {
+                 tracing::error!(error = ?error, "could not anchor comment to text");
+                 message(
+diff --git a/crates/documents/documents/inbound/src/axum_router/create_document.rs b/crates/documents/documents/inbound/src/axum_router/create_document.rs
+index 390a4508136..aa950b72147 100644
+--- a/crates/documents/documents/inbound/src/axum_router/create_document.rs
++++ b/crates/documents/documents/inbound/src/axum_router/create_document.rs
+@@ -1,5 +1,6 @@
+ //! Handlers for `POST /documents` and the internal `POST /internal/documents`.
+ 
++use crate::axum_router::DocumentRejection;
+ use std::str::FromStr;
+ 
+ use axum::{Json, extract::State};
+@@ -85,36 +86,40 @@ pub async fn create_document_internal_handler<
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     caller: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateDocumentRequest, Svc, Auth>,
+-) -> Result<Json<CreateDocumentResponse>, DocumentError> {
+-    let req = project.into_inner();
+-    let is_internal = caller.authorization.caller == UserOrInternalCaller::Internal;
+-    let user = caller.authorization.user.macro_user_id;
++) -> Result<Json<CreateDocumentResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let req = project.into_inner();
++        let is_internal = caller.authorization.caller == UserOrInternalCaller::Internal;
++        let user = caller.authorization.user.macro_user_id;
+ 
+-    let response_data = match req.email_attachment_id {
+-        Some(email_attachment_id) if is_internal => {
+-            state
+-                .service
+-                .import_email_attachment(ImportEmailAttachmentRepoArgs {
+-                    email_attachment_id,
+-                    owner: user,
+-                    document: new_document(req),
+-                })
+-                .await?
+-        }
+-        Some(_) => return Err(DocumentError::Unauthorized),
+-        None => {
+-            let job_id = req.job_id.clone();
+-            state
+-                .service
+-                .create_document(&CreationPrincipal::User(user), new_document(req), job_id)
+-                .await?
+-        }
+-    };
++        let response_data = match req.email_attachment_id {
++            Some(email_attachment_id) if is_internal => {
++                state
++                    .service
++                    .import_email_attachment(ImportEmailAttachmentRepoArgs {
++                        email_attachment_id,
++                        owner: user,
++                        document: new_document(req),
++                    })
++                    .await?
++            }
++            Some(_) => return Err(DocumentError::Unauthorized),
++            None => {
++                let job_id = req.job_id.clone();
++                state
++                    .service
++                    .create_document(&CreationPrincipal::User(user), new_document(req), job_id)
++                    .await?
++            }
++        };
+ 
+-    Ok(Json(CreateDocumentResponse {
+-        error: false,
+-        data: response_data,
+-    }))
++        Ok(Json(CreateDocumentResponse {
++            error: false,
++            data: response_data,
++        }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ fn new_document(req: CreateDocumentRequest) -> NewDocument {
+diff --git a/crates/documents/documents/inbound/src/axum_router/design_files.rs b/crates/documents/documents/inbound/src/axum_router/design_files.rs
+index dee246ca58a..19127b76cba 100644
+--- a/crates/documents/documents/inbound/src/axum_router/design_files.rs
++++ b/crates/documents/documents/inbound/src/axum_router/design_files.rs
+@@ -4,6 +4,7 @@
+ //! tools. These files are read here, never written.
+ 
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{Extension, Json, extract::State};
+ use axum_extra::extract::Query;
+ use documents_core::{
+@@ -94,16 +95,20 @@ pub async fn read_design_handler<
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+     Query(query): Query<DesignReadQuery>,
+-) -> Result<Json<DesignFileDescription>, DocumentError> {
+-    ensure_file_type(&document, &[FileType::Fig], "a Figma (.fig) design")?;
+-    let pages: Option<Vec<usize>> =
+-        (!query.pages.is_empty()).then(|| query.pages.iter().map(|&page| page as usize).collect());
+-    let content = state
+-        .designs
+-        .read(access.entity_access_receipt, pages.as_deref())
+-        .await
+-        .map_err(read_error)?;
+-    Ok(Json(DesignFileDescription { content }))
++) -> Result<Json<DesignFileDescription>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        ensure_file_type(&document, &[FileType::Fig], "a Figma (.fig) design")?;
++        let pages: Option<Vec<usize>> = (!query.pages.is_empty())
++            .then(|| query.pages.iter().map(|&page| page as usize).collect());
++        let content = state
++            .designs
++            .read(access.entity_access_receipt, pages.as_deref())
++            .await
++            .map_err(read_error)?;
++        Ok(Json(DesignFileDescription { content }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Read a Photoshop (.psd or .psb) document as text with the caller's view
+@@ -135,18 +140,22 @@ pub async fn read_photoshop_document_handler<
+     // Request-local metadata from validate_document_exists_middleware, not a shared service.
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+-) -> Result<Json<DesignFileDescription>, DocumentError> {
+-    ensure_file_type(
+-        &document,
+-        &[FileType::Psd, FileType::Psb],
+-        "a Photoshop (.psd or .psb) document",
+-    )?;
+-    let content = state
+-        .photoshop_documents
+-        .read(access.entity_access_receipt)
+-        .await
+-        .map_err(read_error)?;
+-    Ok(Json(DesignFileDescription { content }))
++) -> Result<Json<DesignFileDescription>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        ensure_file_type(
++            &document,
++            &[FileType::Psd, FileType::Psb],
++            "a Photoshop (.psd or .psb) document",
++        )?;
++        let content = state
++            .photoshop_documents
++            .read(access.entity_access_receipt)
++            .await
++            .map_err(read_error)?;
++        Ok(Json(DesignFileDescription { content }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Read an Illustrator (.ai) document as text with the caller's view access:
+@@ -178,12 +187,16 @@ pub async fn read_illustrator_document_handler<
+     // Request-local metadata from validate_document_exists_middleware, not a shared service.
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+-) -> Result<Json<DesignFileDescription>, DocumentError> {
+-    ensure_file_type(&document, &[FileType::Ai], "an Illustrator (.ai) document")?;
+-    let content = state
+-        .illustrator_documents
+-        .read(access.entity_access_receipt)
+-        .await
+-        .map_err(read_error)?;
+-    Ok(Json(DesignFileDescription { content }))
++) -> Result<Json<DesignFileDescription>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        ensure_file_type(&document, &[FileType::Ai], "an Illustrator (.ai) document")?;
++        let content = state
++            .illustrator_documents
++            .read(access.entity_access_receipt)
++            .await
++            .map_err(read_error)?;
++        Ok(Json(DesignFileDescription { content }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/get_document_by_team_slug.rs b/crates/documents/documents/inbound/src/axum_router/get_document_by_team_slug.rs
+index 008d33e65dd..f41f543c8f2 100644
+--- a/crates/documents/documents/inbound/src/axum_router/get_document_by_team_slug.rs
++++ b/crates/documents/documents/inbound/src/axum_router/get_document_by_team_slug.rs
+@@ -1,5 +1,6 @@
+ //! Handler for `GET /documents/slug/{slug}`.
+ 
++use crate::axum_router::DocumentRejection;
+ use std::marker::PhantomData;
+ 
+ use axum::{
+@@ -72,7 +73,7 @@ where
+             .service
+             .get_document_by_team_slug(team.entity_access_receipt, &slug)
+             .await
+-            .map_err(IntoResponse::into_response)?;
++            .map_err(|error| DocumentRejection(error).into_response())?;
+         let entity_access_receipt = state
+             .access_service
+             .generate_entity_access_receipt::<Level>(
+@@ -123,14 +124,18 @@ pub async fn get_document_by_team_slug_handler<
+ >(
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     access: DocumentTeamSlugAccessExtractor<ViewAccessLevel, T, Svc, Auth>,
+-) -> Result<Json<GetDocumentResponse>, DocumentError> {
+-    let response_data = state
+-        .service
+-        .get_document(access.entity_access_receipt)
+-        .await?;
++) -> Result<Json<GetDocumentResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let response_data = state
++            .service
++            .get_document(access.entity_access_receipt)
++            .await?;
+ 
+-    Ok(Json(GetDocumentResponse {
+-        error: false,
+-        data: response_data,
+-    }))
++        Ok(Json(GetDocumentResponse {
++            error: false,
++            data: response_data,
++        }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/get_github_pull_request_tasks.rs b/crates/documents/documents/inbound/src/axum_router/get_github_pull_request_tasks.rs
+index b1190dddb62..6cf2891b3f1 100644
+--- a/crates/documents/documents/inbound/src/axum_router/get_github_pull_request_tasks.rs
++++ b/crates/documents/documents/inbound/src/axum_router/get_github_pull_request_tasks.rs
+@@ -1,5 +1,6 @@
+ //! Handler for `POST /documents/github_prs/tasks`.
+ 
++use crate::axum_router::DocumentRejection;
+ use axum::{Json, extract::State};
+ use entity_access::domain::ports::EntityAccessService;
+ use macro_authorization::{ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService};
+@@ -36,12 +37,16 @@ pub async fn get_github_pull_request_tasks_handler<
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     caller: MacroAuthorizationExtractor<Auth, ActingUser>,
+     Json(request): Json<GithubPullRequestTasksRequest>,
+-) -> Result<Json<GithubPullRequestTasksResponse>, DocumentError> {
+-    let user_id = caller.authorization.user.macro_user_id;
+-    Ok(Json(
+-        state
+-            .service
+-            .get_github_pull_request_tasks(user_id.as_ref(), request.github_keys)
+-            .await?,
+-    ))
++) -> Result<Json<GithubPullRequestTasksResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let user_id = caller.authorization.user.macro_user_id;
++        Ok(Json(
++            state
++                .service
++                .get_github_pull_request_tasks(user_id.as_ref(), request.github_keys)
++                .await?,
++        ))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/get_text.rs b/crates/documents/documents/inbound/src/axum_router/get_text.rs
+index a706dfbfec9..15efca963dd 100644
+--- a/crates/documents/documents/inbound/src/axum_router/get_text.rs
++++ b/crates/documents/documents/inbound/src/axum_router/get_text.rs
+@@ -1,5 +1,6 @@
+ //! Authenticated document text; native Markdown reads collaborative storage.
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{Extension, Json, extract::State};
+ use documents_core::{
+     models::DocumentError,
+@@ -38,13 +39,17 @@ pub async fn get_text_handler<
+     // Request-local metadata from validate_document_exists_middleware, not a shared service.
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+-) -> Result<Json<DocumentTextContent>, DocumentError> {
+-    read_text(
+-        state.service.as_ref(),
+-        state.lexical_client.as_ref(),
+-        access.entity_access_receipt,
+-        &document,
+-    )
+-    .await
+-    .map(Json)
++) -> Result<Json<DocumentTextContent>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        read_text(
++            state.service.as_ref(),
++            &documents_outbound::clients::LexicalDocuments::new(state.lexical_client.clone()),
++            access.entity_access_receipt,
++            &document,
++        )
++        .await
++        .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/markdown_body.rs b/crates/documents/documents/inbound/src/axum_router/markdown_body.rs
+index 3ff4ca5c913..d852dc5f92f 100644
+--- a/crates/documents/documents/inbound/src/axum_router/markdown_body.rs
++++ b/crates/documents/documents/inbound/src/axum_router/markdown_body.rs
+@@ -1,6 +1,7 @@
+ //! Read a markdown document's body with its revision, and replace it only at
+ //! that revision.
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Extension, Json,
+     extract::{State, rejection::JsonRejection},
+@@ -58,10 +59,13 @@ pub struct DocumentMarkdownFailure {
+     pub message: String,
+ }
+ 
+-impl IntoResponse for DocumentMarkdownError {
++impl IntoResponse for DocumentRejection<DocumentMarkdownError> {
+     fn into_response(self) -> Response {
+-        let (status, error, message) = match self {
+-            DocumentMarkdownError::Document(error) => return error.into_response(),
++        let domain_error = self.0;
++        let (status, error, message) = match domain_error {
++            DocumentMarkdownError::Document(error) => {
++                return DocumentRejection(error).into_response();
++            }
+             DocumentMarkdownError::Conflict => (
+                 StatusCode::CONFLICT,
+                 DocumentMarkdownFailureCode::RevisionConflict,
+@@ -122,15 +126,19 @@ pub async fn get_markdown_handler<
+     // Request-local metadata from validate_document_exists_middleware, not a shared service.
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+-) -> Result<Json<DocumentMarkdown>, DocumentMarkdownError> {
+-    read_markdown(
+-        state.editing_worker.as_ref(),
+-        &state.document_permission_jwt_secret,
+-        access.entity_access_receipt,
+-        &document,
+-    )
+-    .await
+-    .map(Json)
++) -> Result<Json<DocumentMarkdown>, DocumentRejection<DocumentMarkdownError>> {
++    let result: Result<_, DocumentMarkdownError> = async {
++        read_markdown(
++            state.editing_worker.as_ref(),
++            &state.document_permission_jwt_secret,
++            access.entity_access_receipt,
++            &document,
++        )
++        .await
++        .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Replace a markdown document's or task's body, only if the document is still
+@@ -164,17 +172,21 @@ pub async fn write_markdown_handler<
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+     body: Result<Json<WriteDocumentMarkdownRequest>, JsonRejection>,
+-) -> Result<Json<DocumentMarkdownWritten>, DocumentMarkdownError> {
+-    let Json(request) =
+-        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+-    write_markdown(
+-        state.editing_worker.as_ref(),
+-        &state.document_permission_jwt_secret,
+-        access.entity_access_receipt,
+-        &document,
+-        &request.expected_revision,
+-        &request.markdown,
+-    )
+-    .await
+-    .map(Json)
++) -> Result<Json<DocumentMarkdownWritten>, DocumentRejection<DocumentMarkdownError>> {
++    let result: Result<_, DocumentMarkdownError> = async {
++        let Json(request) =
++            body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
++        write_markdown(
++            state.editing_worker.as_ref(),
++            &state.document_permission_jwt_secret,
++            access.entity_access_receipt,
++            &document,
++            &request.expected_revision,
++            &request.markdown,
++        )
++        .await
++        .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/presentation.rs b/crates/documents/documents/inbound/src/axum_router/presentation.rs
+index aff8ff48c97..bd7f2fa4c3c 100644
+--- a/crates/documents/documents/inbound/src/axum_router/presentation.rs
++++ b/crates/documents/documents/inbound/src/axum_router/presentation.rs
+@@ -3,6 +3,7 @@
+ //! and access checks as the ReadPresentation and EditPresentation tools.
+ 
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Extension, Json,
+     extract::{State, rejection::JsonRejection},
+@@ -118,16 +119,20 @@ pub async fn read_presentation_handler<
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+     Query(query): Query<PresentationReadQuery>,
+-) -> Result<Json<PresentationDescription>, DocumentError> {
+-    ensure_presentation(&document)?;
+-    let slides: Option<Vec<usize>> = (!query.slides.is_empty())
+-        .then(|| query.slides.iter().map(|&slide| slide as usize).collect());
+-    let content = state
+-        .presentations
+-        .read(access.entity_access_receipt, slides.as_deref())
+-        .await
+-        .map_err(presentation_error)?;
+-    Ok(Json(PresentationDescription { content }))
++) -> Result<Json<PresentationDescription>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        ensure_presentation(&document)?;
++        let slides: Option<Vec<usize>> = (!query.slides.is_empty())
++            .then(|| query.slides.iter().map(|&slide| slide as usize).collect());
++        let content = state
++            .presentations
++            .read(access.entity_access_receipt, slides.as_deref())
++            .await
++            .map_err(presentation_error)?;
++        Ok(Json(PresentationDescription { content }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Apply a batch of edit operations to a PowerPoint deck atomically with the
+@@ -165,17 +170,21 @@ pub async fn edit_presentation_handler<
+     // ast-grep-ignore: rust-no-axum-extension-param
+     Extension(document): Extension<DocumentBasic>,
+     body: Result<Json<PresentationEditRequest>, JsonRejection>,
+-) -> Result<Json<PresentationEditOutcome>, DocumentError> {
+-    let Json(request) =
+-        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+-    ensure_presentation(&document)?;
+-    tracing::Span::current().record("operations", request.operations.len());
+-    state
+-        .presentations
+-        .edit(access.entity_access_receipt, &request.operations)
+-        .await
+-        .map(Json)
+-        .map_err(presentation_error)
++) -> Result<Json<PresentationEditOutcome>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let Json(request) =
++            body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
++        ensure_presentation(&document)?;
++        tracing::Span::current().record("operations", request.operations.len());
++        state
++            .presentations
++            .edit(access.entity_access_receipt, &request.operations)
++            .await
++            .map(Json)
++            .map_err(presentation_error)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Create an edited copy of a PowerPoint deck as a new presentation, leaving
+diff --git a/crates/documents/documents/inbound/src/axum_router/skill_description.rs b/crates/documents/documents/inbound/src/axum_router/skill_description.rs
+index 22f7286897d..e5a75605b85 100644
+--- a/crates/documents/documents/inbound/src/axum_router/skill_description.rs
++++ b/crates/documents/documents/inbound/src/axum_router/skill_description.rs
+@@ -1,5 +1,6 @@
+ //! Handlers for `GET`/`PUT /documents/{document_id}/skill_description`.
+ 
++use crate::axum_router::DocumentRejection;
+ use axum::{Json, extract::State};
+ use entity_access::domain::ports::EntityAccessService;
+ use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+@@ -36,17 +37,21 @@ pub async fn get_skill_description_handler<
+ >(
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+-) -> Result<Json<SkillDescriptionBody>, DocumentError> {
+-    let document_id = access.entity_access_receipt.entity().entity_id.clone();
+-    let mut descriptions = state
+-        .service
+-        .skill_descriptions(std::slice::from_ref(&document_id))
+-        .await?;
+-    Ok(Json(SkillDescriptionBody {
+-        description: descriptions
+-            .remove(&document_id)
+-            .map(|description| description.as_str().to_owned()),
+-    }))
++) -> Result<Json<SkillDescriptionBody>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let document_id = access.entity_access_receipt.entity().entity_id.clone();
++        let mut descriptions = state
++            .service
++            .skill_descriptions(std::slice::from_ref(&document_id))
++            .await?;
++        Ok(Json(SkillDescriptionBody {
++            description: descriptions
++                .remove(&document_id)
++                .map(|description| description.as_str().to_owned()),
++        }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Sets when to use a skill: one line starting "Use when", at most 300
+@@ -77,14 +82,18 @@ pub async fn set_skill_description_handler<
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+     Json(request): Json<SetSkillDescriptionRequest>,
+-) -> Result<Json<SkillDescriptionBody>, DocumentError> {
+-    let description = SkillDescription::parse(&request.description)?;
+-    let stored = description.as_str().to_owned();
+-    state
+-        .service
+-        .set_skill_description(access.entity_access_receipt, description)
+-        .await?;
+-    Ok(Json(SkillDescriptionBody {
+-        description: Some(stored),
+-    }))
++) -> Result<Json<SkillDescriptionBody>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let description = SkillDescription::parse(&request.description)?;
++        let stored = description.as_str().to_owned();
++        state
++            .service
++            .set_skill_description(access.entity_access_receipt, description)
++            .await?;
++        Ok(Json(SkillDescriptionBody {
++            description: Some(stored),
++        }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs b/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs
+index cc67f4bfd63..ae3c652e33c 100644
+--- a/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs
++++ b/crates/documents/documents/inbound/src/axum_router/spreadsheet.rs
+@@ -6,6 +6,7 @@ use super::ai_edit::{
+     DocumentAiEditFailed, DocumentAiEditFailedCode, DocumentAiEditRefused,
+     DocumentAiEditRefusedCode,
+ };
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Json,
+     extract::{State, rejection::JsonRejection},
+@@ -90,10 +91,11 @@ pub struct EditSpreadsheetRequest {
+     pub operations: Vec<SpreadsheetOperation>,
+ }
+ 
+-impl IntoResponse for SpreadsheetError {
++impl IntoResponse for DocumentRejection<SpreadsheetError> {
+     fn into_response(self) -> Response {
+-        let (status, message) = match self {
+-            SpreadsheetError::Document(error) => return error.into_response(),
++        let domain_error = self.0;
++        let (status, message) = match domain_error {
++            SpreadsheetError::Document(error) => return DocumentRejection(error).into_response(),
+             SpreadsheetError::NotSpreadsheet => (
+                 StatusCode::BAD_REQUEST,
+                 SpreadsheetError::NotSpreadsheet.to_string(),
+@@ -127,10 +129,11 @@ pub struct SpreadsheetAiEditRequest {
+     pub instructions: String,
+ }
+ 
+-impl IntoResponse for SpreadsheetAiEditError {
++impl IntoResponse for DocumentRejection<SpreadsheetAiEditError> {
+     fn into_response(self) -> Response {
+-        match self {
+-            SpreadsheetAiEditError::Spreadsheet(error) => error.into_response(),
++        let domain_error = self.0;
++        match domain_error {
++            SpreadsheetAiEditError::Spreadsheet(error) => DocumentRejection(error).into_response(),
+             SpreadsheetAiEditError::Admission(error) => error.into_response(),
+             SpreadsheetAiEditError::Refused(reason) => (
+                 StatusCode::UNPROCESSABLE_ENTITY,
+@@ -246,21 +249,25 @@ pub async fn read_spreadsheet_handler<
+     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     request: Result<Json<ReadSpreadsheetRequest>, JsonRejection>,
+-) -> Result<Json<SpreadsheetResponse>, SpreadsheetError> {
+-    let request = body(request)?;
+-    state
+-        .spreadsheet
+-        .read(
+-            access.entity_access_receipt,
+-            SpreadsheetCaller::Receipt,
+-            SpreadsheetRequest::Read {
+-                sheet_id: request.sheet_id,
+-                ranges: request.ranges,
+-                include_styles: request.include_styles,
+-            },
+-        )
+-        .await
+-        .map(Json)
++) -> Result<Json<SpreadsheetResponse>, DocumentRejection<SpreadsheetError>> {
++    let result: Result<_, SpreadsheetError> = async {
++        let request = body(request)?;
++        state
++            .spreadsheet
++            .read(
++                access.entity_access_receipt,
++                SpreadsheetCaller::Receipt,
++                SpreadsheetRequest::Read {
++                    sheet_id: request.sheet_id,
++                    ranges: request.ranges,
++                    include_styles: request.include_styles,
++                },
++            )
++            .await
++            .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Evaluate scratch formulas against a native spreadsheet with view access,
+@@ -289,21 +296,25 @@ pub async fn calculate_spreadsheet_handler<
+     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     request: Result<Json<CalculateSpreadsheetRequest>, JsonRejection>,
+-) -> Result<Json<SpreadsheetResponse>, SpreadsheetError> {
+-    let request = body(request)?;
+-    state
+-        .spreadsheet
+-        .read(
+-            access.entity_access_receipt,
+-            SpreadsheetCaller::Receipt,
+-            SpreadsheetRequest::Calculate {
+-                sheet_id: request.sheet_id,
+-                formulas: request.formulas,
+-                overrides: request.overrides,
+-            },
+-        )
+-        .await
+-        .map(Json)
++) -> Result<Json<SpreadsheetResponse>, DocumentRejection<SpreadsheetError>> {
++    let result: Result<_, SpreadsheetError> = async {
++        let request = body(request)?;
++        state
++            .spreadsheet
++            .read(
++                access.entity_access_receipt,
++                SpreadsheetCaller::Receipt,
++                SpreadsheetRequest::Calculate {
++                    sheet_id: request.sheet_id,
++                    formulas: request.formulas,
++                    overrides: request.overrides,
++                },
++            )
++            .await
++            .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Apply one atomic batch of operations to a native spreadsheet with edit
+@@ -334,18 +345,22 @@ pub async fn edit_spreadsheet_handler<
+     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     request: Result<Json<EditSpreadsheetRequest>, JsonRejection>,
+-) -> Result<Json<SpreadsheetResponse>, SpreadsheetError> {
+-    let request = body(request)?;
+-    state
+-        .spreadsheet
+-        .edit(
+-            access.entity_access_receipt,
+-            SpreadsheetCaller::Receipt,
+-            request.expected_revision,
+-            request.operations,
+-        )
+-        .await
+-        .map(Json)
++) -> Result<Json<SpreadsheetResponse>, DocumentRejection<SpreadsheetError>> {
++    let result: Result<_, SpreadsheetError> = async {
++        let request = body(request)?;
++        state
++            .spreadsheet
++            .edit(
++                access.entity_access_receipt,
++                SpreadsheetCaller::Receipt,
++                request.expected_revision,
++                request.operations,
++            )
++            .await
++            .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Edit a native spreadsheet by instructions with the caller's edit access:
+@@ -384,11 +399,15 @@ pub async fn ai_edit_spreadsheet_handler<
+     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     request: Result<Json<SpreadsheetAiEditRequest>, JsonRejection>,
+-) -> Result<Json<SpreadsheetAiEdited>, SpreadsheetAiEditError> {
+-    let request = body(request)?;
+-    state
+-        .spreadsheet_ai_edit
+-        .edit(access.entity_access_receipt, &request.instructions)
+-        .await
+-        .map(Json)
++) -> Result<Json<SpreadsheetAiEdited>, DocumentRejection<SpreadsheetAiEditError>> {
++    let result: Result<_, SpreadsheetAiEditError> = async {
++        let request = body(request)?;
++        state
++            .spreadsheet_ai_edit
++            .edit(access.entity_access_receipt, &request.instructions)
++            .await
++            .map(Json)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs b/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs
+index d007fce8a4c..b19995ab614 100644
+--- a/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs
++++ b/crates/documents/documents/inbound/src/axum_router/task_duplicates.rs
+@@ -1,5 +1,6 @@
+ //! Task duplicate detection endpoints.
+ 
++use crate::axum_router::DocumentRejection;
+ use std::sync::Arc;
+ 
+ use axum::{
+@@ -118,30 +119,34 @@ pub async fn task_similarity_search_handler<
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     optional_team: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Svc, Auth>,
+     Json(request): Json<TaskSimilaritySearchRequest>,
+-) -> Result<Json<TaskSimilaritySearchResponse>, DocumentError> {
+-    // Search the user's whole team, not just their own tasks: a duplicate is a
+-    // duplicate no matter which teammate filed it. Users without a team fall
+-    // back to owner-only scope.
+-    let team_id = optional_team
+-        .entity_access_receipt
+-        .map(|team| macro_uuid::string_to_uuid(&team.entity().entity_id).unwrap());
+-    // The composer renders the draft body with lexical-core's
+-    // `markdownToEmbeddingText`, so we trust it as embedding-format here rather
+-    // than round-tripping through lexical-service on this latency-sensitive path.
+-    let markdown = EmbeddingMarkdown::from_client_trusted(request.markdown.unwrap_or_default());
+-
+-    let results = state
+-        .task_dedup_service
+-        .similarity_search(
+-            user.authorization.user.macro_user_id.as_ref(),
+-            team_id,
+-            &request.task_name,
+-            &markdown,
+-        )
+-        .await
+-        .map_err(task_dedup_error)?;
+-
+-    Ok(Json(TaskSimilaritySearchResponse { results }))
++) -> Result<Json<TaskSimilaritySearchResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        // Search the user's whole team, not just their own tasks: a duplicate is a
++        // duplicate no matter which teammate filed it. Users without a team fall
++        // back to owner-only scope.
++        let team_id = optional_team
++            .entity_access_receipt
++            .map(|team| macro_uuid::string_to_uuid(&team.entity().entity_id).unwrap());
++        // The composer renders the draft body with lexical-core's
++        // `markdownToEmbeddingText`, so we trust it as embedding-format here rather
++        // than round-tripping through lexical-service on this latency-sensitive path.
++        let markdown = EmbeddingMarkdown::from_client_trusted(request.markdown.unwrap_or_default());
++
++        let results = state
++            .task_dedup_service
++            .similarity_search(
++                user.authorization.user.macro_user_id.as_ref(),
++                team_id,
++                &request.task_name,
++                &markdown,
++            )
++            .await
++            .map_err(task_dedup_error)?;
++
++        Ok(Json(TaskSimilaritySearchResponse { results }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Handler for `POST /documents/{document_id}/duplicates/dismiss`.
+@@ -185,23 +190,27 @@ pub async fn delete_this_duplicate_task_handler<
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     doc: Extension<DocumentBasic>,
+     Path((document_id, match_id)): Path<(String, Uuid)>,
+-) -> Result<Json<GenericSuccessResponse>, DocumentError> {
+-    state
+-        .task_dedup_service
+-        .ensure_match_contains(&document_id, match_id)
+-        .await
+-        .map_err(task_dedup_error)?;
+-    state
+-        .service
+-        .delete_document(access.entity_access_receipt, doc.project_id.clone())
+-        .await?;
+-    state
+-        .task_dedup_service
+-        .dismiss_match_by_id(match_id)
+-        .await
+-        .map_err(task_dedup_error)?;
+-
+-    Ok(Json(GenericSuccessResponse { success: true }))
++) -> Result<Json<GenericSuccessResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        state
++            .task_dedup_service
++            .ensure_match_contains(&document_id, match_id)
++            .await
++            .map_err(task_dedup_error)?;
++        state
++            .service
++            .delete_document(access.entity_access_receipt, doc.project_id.clone())
++            .await?;
++        state
++            .task_dedup_service
++            .dismiss_match_by_id(match_id)
++            .await
++            .map_err(task_dedup_error)?;
++
++        Ok(Json(GenericSuccessResponse { success: true }))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Spawn duplicate detection for a newly created task.
+diff --git a/crates/documents/documents/inbound/src/axum_router/team_share.rs b/crates/documents/documents/inbound/src/axum_router/team_share.rs
+index c8135ebc313..b47596bcf1f 100644
+--- a/crates/documents/documents/inbound/src/axum_router/team_share.rs
++++ b/crates/documents/documents/inbound/src/axum_router/team_share.rs
+@@ -1,5 +1,6 @@
+ //! Handlers for `GET`/`PUT /documents/{document_id}/team_share`.
+ 
++use crate::axum_router::DocumentRejection;
+ use axum::{Json, extract::State};
+ use entity_access::domain::ports::EntityAccessService;
+ use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+@@ -38,13 +39,17 @@ pub async fn get_team_share_handler<
+ >(
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+-) -> Result<Json<DocumentTeamShareResponse>, DocumentError> {
+-    let response = state
+-        .service
+-        .get_team_share(access.entity_access_receipt)
+-        .await?;
++) -> Result<Json<DocumentTeamShareResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let response = state
++            .service
++            .get_team_share(access.entity_access_receipt)
++            .await?;
+ 
+-    Ok(Json(response))
++        Ok(Json(response))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Sets explicit team sharing. Requires a verified acting identity matching
+@@ -78,11 +83,15 @@ pub async fn set_team_share_handler<
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+     Json(request): Json<SetDocumentTeamShareRequest>,
+-) -> Result<Json<DocumentTeamShareResponse>, DocumentError> {
+-    let response = state
+-        .service
+-        .set_team_share(access.entity_access_receipt, request.share_with_team)
+-        .await?;
++) -> Result<Json<DocumentTeamShareResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let response = state
++            .service
++            .set_team_share(access.entity_access_receipt, request.share_with_team)
++            .await?;
+ 
+-    Ok(Json(response))
++        Ok(Json(response))
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/axum_router/tests.rs b/crates/documents/documents/inbound/src/axum_router/tests.rs
+index cd540d1582c..1ddb73ceddb 100644
+--- a/crates/documents/documents/inbound/src/axum_router/tests.rs
++++ b/crates/documents/documents/inbound/src/axum_router/tests.rs
+@@ -50,7 +50,7 @@ use tower::ServiceExt;
+ use uuid::Uuid;
+ 
+ use super::{
+-    DocumentRouterState, content_uploaded::content_uploaded_handler,
++    DocumentRejection, DocumentRouterState, content_uploaded::content_uploaded_handler,
+     create_document::create_document_internal_handler, documents_router,
+ };
+ 
+@@ -63,7 +63,7 @@ mod upload_file;
+ #[cfg(feature = "ai_tools")]
+ mod word_document;
+ use documents_core::{
+-    content::DocumentContent,
++    content::{DocumentContent, DocumentContentLocation},
+     create::DocumentCreator,
+     events::InteractionReason,
+     models::{
+@@ -648,7 +648,7 @@ impl DocumentCreationService for FakeDocumentService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(DocumentContentLocation::SyncService),
+         )
+         .await
+     }
+@@ -1141,11 +1141,11 @@ fn test_state(
+     let creator = DocumentCreator::new(
+         document_service.clone(),
+         LexicalSyncMarkdownInitializer::new(
+-            lexical_client.as_ref().clone(),
+-            SyncServiceClient::new(
++            documents_outbound::clients::LexicalDocuments::new(lexical_client.as_ref().clone()),
++            documents_outbound::clients::SyncServiceDocuments::new(SyncServiceClient::new(
+                 "unused-internal-key".to_string(),
+                 "http://localhost/sync".to_string(),
+-            ),
++            )),
+         ),
+         ReqwestDocumentBytesUploader::default(),
+         LexicalCommsMentionTracker::new(pool.clone(), lexical_client.clone()),
+@@ -1211,9 +1211,11 @@ fn test_state(
+                     "http://localhost/unused-editing-worker".to_string(),
+                 ),
+             ),
+-            Arc::new(SyncServiceClient::new(
+-                "unused-internal-key".to_string(),
+-                "http://localhost/sync".to_string(),
++            Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
++                Arc::new(SyncServiceClient::new(
++                    "unused-internal-key".to_string(),
++                    "http://localhost/sync".to_string(),
++                )),
+             )),
+             Arc::new(documents_core::word_document::NoWordDocumentFiles),
+             "unused-jwt-secret".to_string(),
+@@ -2295,8 +2297,9 @@ async fn canvas_ai_edit_refuses_when_the_editor_applied_nothing_and_asked_back()
+ 
+ #[tokio::test]
+ async fn missing_email_attachment_is_a_coded_not_found() {
+-    let response =
+-        axum::response::IntoResponse::into_response(DocumentError::EmailAttachmentNotFound);
++    let response = axum::response::IntoResponse::into_response(DocumentRejection(
++        DocumentError::EmailAttachmentNotFound,
++    ));
+     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+     let bytes = response.into_body().collect().await.unwrap().to_bytes();
+     let body: Value = serde_json::from_slice(&bytes).unwrap();
+diff --git a/crates/documents/documents/inbound/src/axum_router/tests/word_document.rs b/crates/documents/documents/inbound/src/axum_router/tests/word_document.rs
+index 15d074d1a26..e9e11bc5b2d 100644
+--- a/crates/documents/documents/inbound/src/axum_router/tests/word_document.rs
++++ b/crates/documents/documents/inbound/src/axum_router/tests/word_document.rs
+@@ -55,7 +55,9 @@ async fn word_router(
+     state.word_documents = Arc::new(WordDocumentService::new(
+         documents,
+         Arc::new(ReqwestEditingWorkerClient::from_url(url.clone())),
+-        Arc::new(SyncServiceClient::new("internal-key".to_string(), url)),
++        Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
++            Arc::new(SyncServiceClient::new("internal-key".to_string(), url)),
++        )),
+         Arc::new(NoWordDocumentFiles),
+         SECRET.to_string(),
+     ));
+diff --git a/crates/documents/documents/inbound/src/axum_router/word_document.rs b/crates/documents/documents/inbound/src/axum_router/word_document.rs
+index 73c0da6633a..445ed5dd731 100644
+--- a/crates/documents/documents/inbound/src/axum_router/word_document.rs
++++ b/crates/documents/documents/inbound/src/axum_router/word_document.rs
+@@ -4,6 +4,7 @@
+ //! tools. Edits land in the live copy, so open editors see them at once.
+ 
+ use super::DocumentRouterState;
++use crate::axum_router::DocumentRejection;
+ use axum::{
+     Json,
+     extract::{Query, State, rejection::JsonRejection},
+@@ -107,20 +108,24 @@ pub async fn read_word_document_handler<
+     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     Query(query): Query<WordDocumentReadQuery>,
+-) -> Result<Json<WordDocumentResponse>, DocumentError> {
+-    let (user, actor) = caller(&access.entity_access_receipt)?;
+-    state
+-        .word_documents
+-        .read(
+-            access.entity_access_receipt,
+-            &user,
+-            actor.as_deref(),
+-            query.start,
+-            query.count,
+-        )
+-        .await
+-        .map(Json)
+-        .map_err(word_document_error)
++) -> Result<Json<WordDocumentResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let (user, actor) = caller(&access.entity_access_receipt)?;
++        state
++            .word_documents
++            .read(
++                access.entity_access_receipt,
++                &user,
++                actor.as_deref(),
++                query.start,
++                query.count,
++            )
++            .await
++            .map(Json)
++            .map_err(word_document_error)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+ 
+ /// Apply a batch of edits to an uploaded Word document's live copy
+@@ -155,24 +160,28 @@ pub async fn edit_word_document_handler<
+     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+     State(state): State<DocumentRouterState<T, Svc, Auth>>,
+     body: Result<Json<WordDocumentEditRequest>, JsonRejection>,
+-) -> Result<Json<WordDocumentResponse>, DocumentError> {
+-    let Json(request) =
+-        body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
+-    tracing::Span::current().record("operations", request.operations.len());
+-    let (user, actor) = caller(&access.entity_access_receipt)?;
+-    state
+-        .word_documents
+-        .edit(
+-            access.entity_access_receipt,
+-            &user,
+-            actor.as_deref(),
+-            request.operations,
+-            WordEditOptions {
+-                track_changes: request.track_changes,
+-                author: request.author,
+-            },
+-        )
+-        .await
+-        .map(Json)
+-        .map_err(word_document_error)
++) -> Result<Json<WordDocumentResponse>, DocumentRejection<DocumentError>> {
++    let result: Result<_, DocumentError> = async {
++        let Json(request) =
++            body.map_err(|rejection| DocumentError::BadRequest(rejection.body_text()))?;
++        tracing::Span::current().record("operations", request.operations.len());
++        let (user, actor) = caller(&access.entity_access_receipt)?;
++        state
++            .word_documents
++            .edit(
++                access.entity_access_receipt,
++                &user,
++                actor.as_deref(),
++                request.operations,
++                WordEditOptions {
++                    track_changes: request.track_changes,
++                    author: request.author,
++                },
++            )
++            .await
++            .map(Json)
++            .map_err(word_document_error)
++    }
++    .await;
++    result.map_err(DocumentRejection)
+ }
+diff --git a/crates/documents/documents/inbound/src/lib.rs b/crates/documents/documents/inbound/src/lib.rs
+index d2e7b32aaf4..b63bb8a9245 100644
+--- a/crates/documents/documents/inbound/src/lib.rs
++++ b/crates/documents/documents/inbound/src/lib.rs
+@@ -11,3 +11,6 @@ pub mod toolset;
+ 
+ #[cfg(feature = "attachment")]
+ pub mod attachment;
++
++#[cfg(all(test, feature = "ai_tools"))]
++mod test_claims;
+diff --git a/crates/documents/documents/inbound/src/test_claims.rs b/crates/documents/documents/inbound/src/test_claims.rs
+new file mode 100644
+index 00000000000..06097138543
+--- /dev/null
++++ b/crates/documents/documents/inbound/src/test_claims.rs
+@@ -0,0 +1,21 @@
++//! Observations of real minted JWTs used only by inbound tests.
++
++use macro_sync_service_jwt::DocumentPermissionToken;
++use macro_user_id::user_id::MacroUserIdStr;
++use permissions_types::share_permission::access_level::AccessLevel;
++
++#[derive(serde::Deserialize)]
++pub(crate) struct MintedClaims {
++    #[serde(default)]
++    pub(crate) user_id: Option<MacroUserIdStr<'static>>,
++    pub(crate) access_level: AccessLevel,
++    #[serde(default)]
++    pub(crate) actor: Option<String>,
++}
++
++pub(crate) fn decode_permission_token(
++    token: &DocumentPermissionToken,
++    jwt_secret: &str,
++) -> Result<MintedClaims, impl std::fmt::Debug> {
++    macro_sync_service_jwt::decode(token.as_str(), jwt_secret)
++}
+diff --git a/crates/documents/documents/inbound/src/toolset.rs b/crates/documents/documents/inbound/src/toolset.rs
+index 776119e5373..6df9b462640 100644
+--- a/crates/documents/documents/inbound/src/toolset.rs
++++ b/crates/documents/documents/inbound/src/toolset.rs
+@@ -115,8 +115,13 @@ pub struct DocumentToolContext<
+     /// Hosts without a file store keep the default, which cannot seed a
+     /// document nobody has opened yet; wire one with
+     /// [`Self::with_word_document_files`].
+-    pub word_documents:
+-        Arc<documents_core::word_document::WordDocumentService<DSvc, EDSvc, SyncServiceClient>>,
++    pub word_documents: Arc<
++        documents_core::word_document::WordDocumentService<
++            DSvc,
++            EDSvc,
++            documents_outbound::clients::SyncServiceDocuments,
++        >,
++    >,
+ 
+     /// Reading and editing PowerPoint presentations. Hosts without a file
+     /// store keep the default, whose calls fail with a clear message; wire
+@@ -218,8 +223,10 @@ impl<
+         let creator = DocumentCreator::new(
+             service.clone(),
+             LexicalSyncMarkdownInitializer::detached(
+-                lexical_client.as_ref().clone(),
+-                sync_service_client.as_ref().clone(),
++                documents_outbound::clients::LexicalDocuments::new(lexical_client.as_ref().clone()),
++                documents_outbound::clients::SyncServiceDocuments::new(
++                    sync_service_client.as_ref().clone(),
++                ),
+             ),
+             ReqwestDocumentBytesUploader::default(),
+             NoOpDocumentMentionTracker,
+@@ -237,7 +244,9 @@ impl<
+         let word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
+             service.clone(),
+             editing.clone(),
+-            sync_service_client.clone(),
++            std::sync::Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
++                sync_service_client.clone(),
++            )),
+             Arc::new(documents_core::word_document::NoWordDocumentFiles),
+             document_permission_jwt_secret.clone(),
+         ));
+@@ -296,7 +305,9 @@ impl<
+         self.word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
+             self.service.clone(),
+             self.editing.clone(),
+-            self.sync_service_client.clone(),
++            std::sync::Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
++                self.sync_service_client.clone(),
++            )),
+             files,
+             self.document_permission_jwt_secret.clone(),
+         ));
+diff --git a/crates/documents/documents/inbound/src/toolset/comment_test.rs b/crates/documents/documents/inbound/src/toolset/comment_test.rs
+index f32d939cb71..aab27208f2c 100644
+--- a/crates/documents/documents/inbound/src/toolset/comment_test.rs
++++ b/crates/documents/documents/inbound/src/toolset/comment_test.rs
+@@ -19,7 +19,7 @@ use permissions_types::share_permission::access_level::AccessLevel;
+ use sync_service_client::SyncServiceClient;
+ use uuid::Uuid;
+ 
+-use documents_core::permission_token::decode_permission_token;
++use crate::test_claims::decode_permission_token;
+ 
+ use super::{
+     DocumentToolContext,
+diff --git a/crates/documents/documents/inbound/src/toolset/edit_document/test.rs b/crates/documents/documents/inbound/src/toolset/edit_document/test.rs
+index 9d3b8420281..739ca0603bf 100644
+--- a/crates/documents/documents/inbound/src/toolset/edit_document/test.rs
++++ b/crates/documents/documents/inbound/src/toolset/edit_document/test.rs
+@@ -2,14 +2,14 @@ use super::*;
+ 
+ use std::sync::{Arc, Mutex};
+ 
+-use documents_core::content::DocumentContent;
++use crate::test_claims::decode_permission_token;
++use documents_core::content::{DocumentContent, DocumentContentLocation};
+ use documents_core::events::InteractionReason;
+ use documents_core::models::{
+     CreateTaskRequest, DocumentError, DocumentTeamShareResponse, EditDocumentServiceArgs,
+     GithubPullRequestsResponse, ImportEmailAttachmentRepoArgs, LocationQueryParams, NewDocument,
+     TaskBranchName,
+ };
+-use documents_core::permission_token::decode_permission_token;
+ use documents_core::ports::editing::{
+     CommentMarkPlacement, EditMode, EditResult, EditingWorkerService, EditorName,
+ };
+@@ -405,7 +405,7 @@ impl DocumentCreationService for FakeDocumentService {
+     ) -> Result<(), DocumentError> {
+         self.set_document_content(
+             document_id,
+-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
++            DocumentContent::ready(DocumentContentLocation::SyncService),
+         )
+         .await
+     }
+diff --git a/crates/documents/documents/justfile b/crates/documents/documents/justfile
+index 2ce85246392..bee2d226f18 100644
+--- a/crates/documents/documents/justfile
++++ b/crates/documents/documents/justfile
+@@ -6,7 +6,10 @@ prepare_db:
+     just sqlx::prepare_db {{ DATABASE_URL }}
+ 
+ check:
+-  cargo check --all-features
++  cargo check -p documents_core --all-features
++  cargo check -p documents_inbound --all-features
++  cargo check -p documents_outbound --all-features
++  cargo check -p documents --all-features
+ 
+ # Dry-run markdown lifecycle backfill against dev DB/sync-service.
+ # Extra script flags can be passed directly after the recipe name, for example:
+diff --git a/crates/documents/documents/outbound/AGENTS.md b/crates/documents/documents/outbound/AGENTS.md
+index f45548cfcca..8e1b0f24676 100644
+--- a/crates/documents/documents/outbound/AGENTS.md
++++ b/crates/documents/documents/outbound/AGENTS.md
+@@ -2,13 +2,22 @@
+ 
+ ## What it is
+ 
+-Part of `documents` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
++Document PostgreSQL, storage, editing-worker, sync and lexical adapters.
+ 
+ ## Boundaries
+ 
+-- Depends on: `documents_core`.
+-- Used by: the `documents` facade and composition roots.
++- `clients` owns the sync/lexical wrappers that implement core ports;
++  wrappers share the existing client handles and configuration.
++- `pg_document_repo::sql_types` owns private permission codecs. Convert
++  storage values back to public enums before domain policy/comparisons;
++  keep SQL/cache strings and existing string/text-array binds unchanged.
++- `signing_mode` delegates the existing local-AWS lookup for every URL.
++- Markdown initializer tests use local port mocks; the live Markdown test
++  still exercises the real lexical HTTP adapter through wiremock.
+ 
+ ## Checks
+ 
+-- `cargo check -p documents_outbound --all-features --tests`
++- `cargo test -p documents_outbound --all-features` with `SQLX_OFFLINE`
++  unset and separately owned migrated MacroDB and Redis resources.
++- Fixtures remain in the facade directory; keep relative fixture and
++  embedded snapshot paths valid when moving source.
+diff --git a/crates/documents/documents/outbound/src/clients.rs b/crates/documents/documents/outbound/src/clients.rs
+new file mode 100644
+index 00000000000..f006902f31d
+--- /dev/null
++++ b/crates/documents/documents/outbound/src/clients.rs
+@@ -0,0 +1,46 @@
++//! Owned adapters for the existing document service client handles.
++
++use std::ops::Deref;
++use std::sync::Arc;
++use sync_service_client::SyncServiceClient;
++
++/// A sync-service handle implementing document-owned storage ports.
++#[derive(Clone)]
++pub struct SyncServiceDocuments(Arc<SyncServiceClient>);
++
++impl SyncServiceDocuments {
++    /// Wrap an existing handle, preserving its client and configuration.
++    pub fn new(client: impl Into<Arc<SyncServiceClient>>) -> Self {
++        Self(client.into())
++    }
++}
++
++impl Deref for SyncServiceDocuments {
++    type Target = SyncServiceClient;
++
++    fn deref(&self) -> &Self::Target {
++        &self.0
++    }
++}
++
++/// A lexical-service handle implementing document-owned content ports.
++#[cfg(any(feature = "markdown_init", feature = "axum"))]
++#[derive(Clone)]
++pub struct LexicalDocuments(Arc<lexical_client::LexicalClient>);
++
++#[cfg(any(feature = "markdown_init", feature = "axum"))]
++impl LexicalDocuments {
++    /// Wrap an existing handle, preserving its client and configuration.
++    pub fn new(client: impl Into<Arc<lexical_client::LexicalClient>>) -> Self {
++        Self(client.into())
++    }
++}
++
++#[cfg(any(feature = "markdown_init", feature = "axum"))]
++impl Deref for LexicalDocuments {
++    type Target = lexical_client::LexicalClient;
++
++    fn deref(&self) -> &Self::Target {
++        &self.0
++    }
++}
+diff --git a/crates/documents/documents/outbound/src/document_purge.rs b/crates/documents/documents/outbound/src/document_purge.rs
+index edb794ad8d9..1c600bd7d05 100644
+--- a/crates/documents/documents/outbound/src/document_purge.rs
++++ b/crates/documents/documents/outbound/src/document_purge.rs
+@@ -1,6 +1,6 @@
+ //! Adapters preserving the established permanent document cleanup behavior.
+ 
+-use super::super::domain::{
++use documents_core::{
+     models::DocumentError,
+     purge::{
+         DocumentPurgeQueue, DocumentPurgeRepository, DocxPartReferences, PurgeTarget, PurgedRows,
+diff --git a/crates/documents/documents/outbound/src/document_purge/test.rs b/crates/documents/documents/outbound/src/document_purge/test.rs
+index 5a08cf7a45c..73f8056a9df 100644
+--- a/crates/documents/documents/outbound/src/document_purge/test.rs
++++ b/crates/documents/documents/outbound/src/document_purge/test.rs
+@@ -17,12 +17,13 @@ use documents_core::{
+ 
+ const DOCX: &str = "93000000-0000-0000-0000-000000000011";
+ 
++#[derive(Clone)]
+ struct CapturingQueue {
+     pool: PgPool,
+-    documents: Mutex<Vec<(String, Owner)>>,
++    documents: Arc<Mutex<Vec<(String, Owner)>>>,
+ }
+ 
+-impl DocumentPurgeQueue for Arc<CapturingQueue> {
++impl DocumentPurgeQueue for CapturingQueue {
+     async fn enqueue(&self, document_id: String, owner: Owner) -> Result<(), DocumentError> {
+         let stored = macro_db_client::document::get_deleted_document_info(&self.pool, &document_id)
+             .await
+@@ -33,12 +34,13 @@ impl DocumentPurgeQueue for Arc<CapturingQueue> {
+     }
+ }
+ 
++#[derive(Clone)]
+ struct RecordingPartReferences {
+     pool: PgPool,
+-    released: Mutex<Vec<Vec<String>>>,
++    released: Arc<Mutex<Vec<Vec<String>>>>,
+ }
+ 
+-impl DocxPartReferences for Arc<RecordingPartReferences> {
++impl DocxPartReferences for RecordingPartReferences {
+     async fn release(&self, mut shas: Vec<String>) -> Result<(), DocumentError> {
+         let deleted = macro_db_client::document::get_deleted_document_info(&self.pool, DOCX).await;
+         assert!(matches!(deleted, Err(sqlx::Error::RowNotFound)));
+@@ -49,25 +51,25 @@ impl DocxPartReferences for Arc<RecordingPartReferences> {
+ }
+ 
+ struct Fixture {
+-    queue: Arc<CapturingQueue>,
+-    part_references: Arc<RecordingPartReferences>,
++    queue: CapturingQueue,
++    part_references: RecordingPartReferences,
+     purger: DocumentPurger<
+         LegacyDocumentPurgeRepository,
+-        Arc<CapturingQueue>,
+-        Arc<RecordingPartReferences>,
++        CapturingQueue,
++        RecordingPartReferences,
+         NoopMacroEventBroker,
+     >,
+ }
+ 
+ fn fixture(pool: &PgPool) -> Fixture {
+-    let queue = Arc::new(CapturingQueue {
++    let queue = CapturingQueue {
+         pool: pool.clone(),
+-        documents: Mutex::default(),
+-    });
+-    let part_references = Arc::new(RecordingPartReferences {
++        documents: Arc::default(),
++    };
++    let part_references = RecordingPartReferences {
+         pool: pool.clone(),
+-        released: Mutex::default(),
+-    });
++        released: Arc::default(),
++    };
+     let purger = DocumentPurger::new(
+         LegacyDocumentPurgeRepository::new(pool.clone()),
+         queue.clone(),
+diff --git a/crates/documents/documents/outbound/src/document_sync.rs b/crates/documents/documents/outbound/src/document_sync.rs
+index 5218a2788d8..d970ce51b5f 100644
+--- a/crates/documents/documents/outbound/src/document_sync.rs
++++ b/crates/documents/documents/outbound/src/document_sync.rs
+@@ -9,7 +9,7 @@ use documents_core::ports::sync::DocumentSyncPort;
+ const SPREADSHEET_GOLDEN_SNAPSHOT: &[u8] =
+     include_bytes!("../../../../../static_assets/spreadsheet-golden.1.bin");
+ 
+-impl DocumentSyncPort for SyncServiceClient {
++impl DocumentSyncPort for crate::clients::SyncServiceDocuments {
+     async fn delete_document(&self, document_id: &str) -> anyhow::Result<()> {
+         SyncServiceClient::delete(self, document_id).await
+     }
+diff --git a/crates/documents/documents/outbound/src/lib.rs b/crates/documents/documents/outbound/src/lib.rs
+index 9683368f262..aa5029626c2 100644
+--- a/crates/documents/documents/outbound/src/lib.rs
++++ b/crates/documents/documents/outbound/src/lib.rs
+@@ -40,3 +40,9 @@ pub mod document_purge;
+ 
+ #[cfg(feature = "axum")]
+ pub mod markdown_text;
++
++/// Runtime signing-mode adapter.
++pub mod signing_mode;
++
++/// Owned document port adapters for existing client handles.
++pub mod clients;
+diff --git a/crates/documents/documents/outbound/src/markdown_init.rs b/crates/documents/documents/outbound/src/markdown_init.rs
+index 4a80b7107d8..df0ae9ef82e 100644
+--- a/crates/documents/documents/outbound/src/markdown_init.rs
++++ b/crates/documents/documents/outbound/src/markdown_init.rs
+@@ -23,7 +23,7 @@ use documents_core::ports::markdown::{
+     MarkdownSnapshot, SyncInitializeSnapshotPort,
+ };
+ 
+-impl LexicalSnapshotPort for LexicalClient {
++impl LexicalSnapshotPort for crate::clients::LexicalDocuments {
+     async fn markdown_to_loro_snapshot(
+         &self,
+         markdown: &str,
+@@ -116,7 +116,7 @@ impl LexicalSnapshotPort for LexicalClient {
+     }
+ }
+ 
+-impl SyncInitializeSnapshotPort for SyncServiceClient {
++impl SyncInitializeSnapshotPort for crate::clients::SyncServiceDocuments {
+     fn initialize_from_snapshot(
+         &self,
+         document_id: &str,
+@@ -142,7 +142,10 @@ enum SyncInitialization {
+ /// Generic over the two port traits so tests can substitute mocks; defaults
+ /// preserve the production wiring with the real HTTP clients.
+ #[derive(Clone)]
+-pub struct LexicalSyncMarkdownInitializer<L = LexicalClient, S = SyncServiceClient> {
++pub struct LexicalSyncMarkdownInitializer<
++    L = crate::clients::LexicalDocuments,
++    S = crate::clients::SyncServiceDocuments,
++> {
+     lexical_client: L,
+     sync_service_client: Arc<S>,
+     sync_initialization: SyncInitialization,
+@@ -287,9 +290,32 @@ fn is_snapshot_already_exists(error: &anyhow::Error) -> bool {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use documents_core::ports::markdown::{
+-        MockLexicalSnapshotPort, MockSyncInitializeSnapshotPort,
+-    };
++    mockall::mock! {
++        pub LexicalSnapshotPort {}
++        impl documents_core::ports::markdown::LexicalSnapshotPort for LexicalSnapshotPort {
++            fn markdown_to_loro_snapshot(
++                &self,
++                markdown: &str,
++                options: MarkdownInitializationOptions,
++            ) -> impl Future<Output = anyhow::Result<Vec<u8>>> + Send;
++
++            fn notion_to_loro_snapshot(
++                &self,
++                notion: &NotionMarkdown,
++            ) -> impl Future<Output = anyhow::Result<MarkdownSnapshot>> + Send;
++        }
++    }
++
++    mockall::mock! {
++        pub SyncInitializeSnapshotPort {}
++        impl documents_core::ports::markdown::SyncInitializeSnapshotPort for SyncInitializeSnapshotPort {
++            fn initialize_from_snapshot(
++                &self,
++                document_id: &str,
++                snapshot: &[u8],
++            ) -> impl Future<Output = anyhow::Result<()>> + Send;
++        }
++    }
+ 
+     #[tokio::test]
+     async fn empty_markdown_skips_lexical_and_fires_sync_with_golden() {
+diff --git a/crates/documents/documents/outbound/src/markdown_text.rs b/crates/documents/documents/outbound/src/markdown_text.rs
+index 89a45aee9ab..e640bd82980 100644
+--- a/crates/documents/documents/outbound/src/markdown_text.rs
++++ b/crates/documents/documents/outbound/src/markdown_text.rs
+@@ -1,11 +1,10 @@
+ //! Live document Markdown, in the lossless format agents read and write back.
+ use documents_core::{models::DocumentError, text::LiveMarkdownReader};
+-use lexical_client::LexicalClient;
+ 
+ #[cfg(test)]
+ mod test;
+ 
+-impl LiveMarkdownReader for LexicalClient {
++impl LiveMarkdownReader for crate::clients::LexicalDocuments {
+     async fn markdown(&self, document_id: &str) -> Result<String, DocumentError> {
+         self.get_agent_markdown(document_id)
+             .await
+diff --git a/crates/documents/documents/outbound/src/markdown_text/test.rs b/crates/documents/documents/outbound/src/markdown_text/test.rs
+index 7b9f291d359..7138611ec47 100644
+--- a/crates/documents/documents/outbound/src/markdown_text/test.rs
++++ b/crates/documents/documents/outbound/src/markdown_text/test.rs
+@@ -14,7 +14,10 @@ async fn live_markdown_is_read_in_the_lossless_internal_format() {
+         .expect(1)
+         .mount(&server)
+         .await;
+-    let client = LexicalClient::new("test-key".to_owned(), server.uri());
++    let client = crate::clients::LexicalDocuments::new(lexical_client::LexicalClient::new(
++        "test-key".to_owned(),
++        server.uri(),
++    ));
+ 
+     assert_eq!(
+         client.markdown("doc-1").await.unwrap(),
+diff --git a/crates/documents/documents/outbound/src/pg_document_repo.rs b/crates/documents/documents/outbound/src/pg_document_repo.rs
+index 4edf77eaff4..0d014fd55d0 100644
+--- a/crates/documents/documents/outbound/src/pg_document_repo.rs
++++ b/crates/documents/documents/outbound/src/pg_document_repo.rs
+@@ -11,13 +11,15 @@ mod edit;
+ mod legacy_upgrade;
+ mod markdown_backfill;
+ mod share;
++mod sql_types;
+ 
++use self::sql_types::LinkShare;
+ use document_sub_type::DocumentSubType;
+ use entity_registry::BotFacts;
+ use entity_registry_db_utils::{NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use model_owner::Owner;
+-use permissions_types::share_permission::{LinkShare, SharePermissionV2, TeamLinkShareDefault};
++use permissions_types::share_permission::{SharePermissionV2, TeamLinkShareDefault};
+ use shared_types::document::{DocumentBasic, DocumentMetadata};
+ use sqlx::PgPool;
+ 
+@@ -34,6 +36,10 @@ use documents_core::ports::DocumentRepo;
+ 
+ pub use markdown_backfill::PgMarkdownBackfillRepo;
+ 
++fn map_sqlx_error(error: sqlx::Error) -> DocumentError {
++    DocumentError::Internal(error.into())
++}
++
+ /// PostgreSQL-backed document repository.
+ #[derive(Clone)]
+ pub struct PgDocumentRepo<B> {
+@@ -54,7 +60,10 @@ impl<B: BotFacts + 'static> PgDocumentRepo<B> {
+         &self,
+         document_id: String,
+     ) -> Result<EmailImportRepoOutcome, DocumentError> {
+-        let metadata = self.get_document_metadata(&document_id).await?;
++        let metadata = self
++            .get_document_metadata(&document_id)
++            .await
++            .map_err(map_sqlx_error)?;
+         Ok(EmailImportRepoOutcome::Reused(metadata))
+     }
+ 
+@@ -64,12 +73,14 @@ impl<B: BotFacts + 'static> PgDocumentRepo<B> {
+     ) -> Result<EmailImportRepoOutcome, DocumentError> {
+         let existing_id =
+             create::find_document_id_for_email_attachment(&self.pool, email_attachment_id)
+-                .await?
++                .await
++                .map_err(map_sqlx_error)?
+                 .ok_or_else(|| {
+                     sqlx::Error::Protocol(
+                         "email attachment already linked but document is missing".into(),
+                     )
+-                })?;
++                })
++                .map_err(map_sqlx_error)?;
+         self.reused_email_document(existing_id).await
+     }
+ 
+@@ -88,22 +99,22 @@ impl<B: BotFacts + 'static> PgDocumentRepo<B> {
+         document_id: &str,
+         email_attachment_id: uuid::Uuid,
+     ) -> Result<Option<EmailImportRepoOutcome>, DocumentError> {
+-        let mut transaction = self.pool.begin().await?;
++        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
+         match create::link_live_document_email(&mut transaction, document_id, email_attachment_id)
+             .await
+         {
+             Ok(true) => {
+-                transaction.commit().await?;
++                transaction.commit().await.map_err(map_sqlx_error)?;
+                 self.reused_email_document(document_id.to_string())
+                     .await
+                     .map(Some)
+             }
+             Ok(false) => {
+-                transaction.rollback().await?;
++                transaction.rollback().await.map_err(map_sqlx_error)?;
+                 Ok(None)
+             }
+             Err(sqlx::Error::Database(ref db_err)) if db_err.is_unique_violation() => {
+-                transaction.rollback().await?;
++                transaction.rollback().await.map_err(map_sqlx_error)?;
+                 self.reused_linked_email_attachment(email_attachment_id)
+                     .await
+                     .map(Some)
+@@ -573,7 +584,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+ 
+         Ok(row.map(|row| OwnerTeam {
+             team_id: row.team_id,
+-            default_link_share: TeamLinkShareDefault(row.default_link_share),
++            default_link_share: TeamLinkShareDefault(row.default_link_share.map(Into::into)),
+         }))
+     }
+ 
+@@ -583,11 +594,11 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+         args: CreateDocumentRepoArgs,
+         share_permission: SharePermissionV2,
+     ) -> Result<DocumentMetadata, DocumentError> {
+-        let mut transaction = self.pool.begin().await?;
++        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
+         let metadata =
+             create::insert_new_document(&mut transaction, &self.registrar, args, &share_permission)
+                 .await?;
+-        transaction.commit().await?;
++        transaction.commit().await.map_err(map_sqlx_error)?;
+         Ok(metadata)
+     }
+ 
+@@ -609,7 +620,9 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+         // this sha already exists. The advisory lock is only required when a
+         // concurrent import might insert the first document for (owner, sha).
+         if let Some(existing_id) =
+-            create::find_document_id_for_email_attachment(&self.pool, email_attachment_id).await?
++            create::find_document_id_for_email_attachment(&self.pool, email_attachment_id)
++                .await
++                .map_err(map_sqlx_error)?
+         {
+             return self.reused_email_document(existing_id).await;
+         }
+@@ -620,7 +633,8 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+         // which looks again and creates a new one if none is left.
+         if let Some(existing_id) = self
+             .find_reusable_email_document_by_sha(&owner_principal, &document.sha)
+-            .await?
++            .await
++            .map_err(map_sqlx_error)?
+             && let Some(outcome) = self
+                 .link_existing_email_document(&existing_id, email_attachment_id)
+                 .await?
+@@ -628,7 +642,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+             return Ok(outcome);
+         }
+ 
+-        let mut transaction = self.pool.begin().await?;
++        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
+ 
+         if let Some(existing_id) = create::reuse_email_document(
+             &mut transaction,
+@@ -639,7 +653,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+         .await
+         .map_err(create::email_link_error)?
+         {
+-            transaction.commit().await?;
++            transaction.commit().await.map_err(map_sqlx_error)?;
+             return self.reused_email_document(existing_id).await;
+         }
+ 
+@@ -660,7 +674,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+         {
+             Ok(()) => {}
+             Err(sqlx::Error::Database(ref db_err)) if db_err.is_unique_violation() => {
+-                transaction.rollback().await?;
++                transaction.rollback().await.map_err(map_sqlx_error)?;
+                 return self
+                     .reused_linked_email_attachment(email_attachment_id)
+                     .await;
+@@ -668,7 +682,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+             Err(e) => return Err(create::email_link_error(e)),
+         }
+ 
+-        transaction.commit().await?;
++        transaction.commit().await.map_err(map_sqlx_error)?;
+         Ok(EmailImportRepoOutcome::Created(metadata))
+     }
+ 
+@@ -676,7 +690,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+     async fn edit_document(&self, args: EditDocumentRepoArgs) -> Result<(), DocumentError> {
+         use share_permission_db_utils::team_share;
+ 
+-        let mut transaction = self.pool.begin().await?;
++        let mut transaction = self.pool.begin().await.map_err(map_sqlx_error)?;
+         if let Some(command) = &args.team_share {
+             if command.expected().entity.entity_type != EntityType::Document
+                 || command.expected().entity.entity_id != args.document_id
+@@ -713,14 +727,17 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+             && !agent_correlation::context::may_share()
+         {
+             let (owner, from) =
+-                edit::get_document_owner_and_folder(&mut transaction, &args.document_id).await?;
++                edit::get_document_owner_and_folder(&mut transaction, &args.document_id)
++                    .await
++                    .map_err(map_sqlx_error)?;
+             entity_access_db_utils::project_grants::refuse_unregistered_filing(
+                 &mut transaction,
+                 &owner,
+                 from.as_deref(),
+                 args.project_id.as_deref(),
+             )
+-            .await?;
++            .await
++            .map_err(map_sqlx_error)?;
+         }
+         edit::update_document_metadata(
+             &mut transaction,
+@@ -729,7 +746,8 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+             args.project_id.as_deref(),
+             file_type_db,
+         )
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         if let Some(document_uuid) = document_uuid {
+             entity_access_db_utils::project_grants::refuse_filing_in(
+                 &mut transaction,
+@@ -737,19 +755,24 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+                 entity_kind::EntityType::Document,
+                 args.project_id.as_deref(),
+             )
+-            .await?;
++            .await
++            .map_err(map_sqlx_error)?;
+         }
+ 
+         if let Some(ref share_permission) = args.share_permission {
+             edit::update_share_permission(&mut transaction, &args.document_id, share_permission)
+-                .await?;
++                .await
++                .map_err(map_sqlx_error)?;
+         }
+ 
+         if args.revoke_non_owner_user_access {
+             let owner = Owner::from_principal_str(
+-                &edit::get_document_owner(&mut transaction, &args.document_id).await?,
++                &edit::get_document_owner(&mut transaction, &args.document_id)
++                    .await
++                    .map_err(map_sqlx_error)?,
+             )
+-            .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
++            .map_err(|e| sqlx::Error::Decode(Box::new(e)))
++            .map_err(map_sqlx_error)?;
+             let owner_principal = owner.principal_id();
+ 
+             // SAFETY: document IDs are UUID strings.
+@@ -761,10 +784,11 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
+                 EntityType::Document,
+                 &owner_principal,
+             )
+-            .await?;
++            .await
++            .map_err(map_sqlx_error)?;
+         }
+ 
+-        transaction.commit().await?;
++        transaction.commit().await.map_err(map_sqlx_error)?;
+         Ok(())
+     }
+ 
+diff --git a/crates/documents/documents/outbound/src/pg_document_repo/create.rs b/crates/documents/documents/outbound/src/pg_document_repo/create.rs
+index 3932041f8b9..f85368287b1 100644
+--- a/crates/documents/documents/outbound/src/pg_document_repo/create.rs
++++ b/crates/documents/documents/outbound/src/pg_document_repo/create.rs
+@@ -53,7 +53,7 @@ pub async fn insert_document_row(
+         Err(sqlx::Error::Database(ref db_err)) if db_err.is_unique_violation() => Err(
+             DocumentError::Conflict("document with ID already exists".to_string()),
+         ),
+-        Err(e) => Err(e.into()),
++        Err(e) => Err(super::map_sqlx_error(e)),
+     }
+ }
+ 
+@@ -171,7 +171,9 @@ pub async fn set_share_permission(
+     share_permission: &SharePermissionV2,
+ ) -> Result<(), sqlx::Error> {
+     let link_share = share_permission.link_share.map(|value| value.to_string());
+-    let link_share_access_level = share_permission.link_share_access_level;
++    let link_share_access_level = share_permission
++        .link_share_access_level
++        .map(super::sql_types::AccessLevel::from);
+ 
+     let share_permission_row = sqlx::query!(
+         r#"
+@@ -394,7 +396,7 @@ pub fn email_link_error(error: sqlx::Error) -> DocumentError {
+         {
+             DocumentError::EmailAttachmentNotFound
+         }
+-        _ => error.into(),
++        _ => super::map_sqlx_error(error),
+     }
+ }
+ 
+@@ -469,7 +471,8 @@ pub async fn insert_new_document<B: BotFacts>(
+             &proj_id.to_string(),
+         )
+         .fetch_optional(&mut **transaction)
+-        .await?
++        .await
++        .map_err(super::map_sqlx_error)?
+     } else {
+         None
+     };
+@@ -487,21 +490,31 @@ pub async fn insert_new_document<B: BotFacts>(
+     .await?;
+ 
+     let sub_type: Option<DocumentSubType> =
+-        set_document_sub_type(transaction, &document_id, requested_sub_type).await?;
++        set_document_sub_type(transaction, &document_id, requested_sub_type)
++            .await
++            .map_err(super::map_sqlx_error)?;
+ 
+     if sub_type == Some(DocumentSubType::Task)
+         && let Some(team_id) = team_id.as_ref()
+     {
+-        allocate_team_task_number(transaction, team_id, &document_id).await?;
++        allocate_team_task_number(transaction, team_id, &document_id)
++            .await
++            .map_err(super::map_sqlx_error)?;
+     }
+ 
+     let document_version =
+-        set_document_version(transaction, &document_id, file_type, sha, created_at).await?;
++        set_document_version(transaction, &document_id, file_type, sha, created_at)
++            .await
++            .map_err(super::map_sqlx_error)?;
+ 
+-    set_share_permission(transaction, &document_id, share_permission).await?;
++    set_share_permission(transaction, &document_id, share_permission)
++        .await
++        .map_err(super::map_sqlx_error)?;
+ 
+     if !skip_history {
+-        insert_history(transaction, &document_id, owner.as_user(), created_at).await?;
++        insert_history(transaction, &document_id, owner.as_user(), created_at)
++            .await
++            .map_err(super::map_sqlx_error)?;
+     }
+ 
+     registrar
+@@ -519,7 +532,8 @@ pub async fn insert_new_document<B: BotFacts>(
+             entity_kind::EntityType::Document,
+             project_id,
+         )
+-        .await?;
++        .await
++        .map_err(super::map_sqlx_error)?;
+     }
+ 
+     if share_with_team {
+diff --git a/crates/documents/documents/outbound/src/pg_document_repo/edit.rs b/crates/documents/documents/outbound/src/pg_document_repo/edit.rs
+index 8fea68d4740..4321ae11258 100644
+--- a/crates/documents/documents/outbound/src/pg_document_repo/edit.rs
++++ b/crates/documents/documents/outbound/src/pg_document_repo/edit.rs
+@@ -148,11 +148,11 @@ async fn update_share_permission_row(
+             .push(r#", "linkShare" = "#)
+             .push_bind(link_share.map(|value| value.to_string()))
+             .push(r#", "linkShareAccessLevel" = "#)
+-            .push_bind(access_level);
++            .push_bind(access_level.map(super::sql_types::AccessLevel::from));
+     } else if let Some(access_level) = share_permission.link_share_access_level {
+         query
+             .push(r#", "linkShareAccessLevel" = "#)
+-            .push_bind(access_level);
++            .push_bind(access_level.map(super::sql_types::AccessLevel::from));
+     }
+ 
+     query
+diff --git a/crates/documents/documents/outbound/src/pg_document_repo/share.rs b/crates/documents/documents/outbound/src/pg_document_repo/share.rs
+index 9f3dac89821..752167a303a 100644
+--- a/crates/documents/documents/outbound/src/pg_document_repo/share.rs
++++ b/crates/documents/documents/outbound/src/pg_document_repo/share.rs
+@@ -11,14 +11,6 @@ use documents_core::models::{DocumentError, DocumentTeamShare};
+ #[cfg(test)]
+ mod test;
+ 
+-// Existing repository operations retain their SQLx error type; conditional edits
+-// expose domain errors so authorization conflicts reach callers without becoming 500s.
+-impl From<sqlx::Error> for DocumentError {
+-    fn from(error: sqlx::Error) -> Self {
+-        Self::Internal(error.into())
+-    }
+-}
+-
+ pub(super) fn map_team_share_error(error: rootcause::Report<TeamShareError>) -> DocumentError {
+     match error.current_context() {
+         TeamShareError::NotFound => DocumentError::NotFound("team-share document".to_string()),
+@@ -40,7 +32,7 @@ pub async fn get_team_share_facts(
+     document_id: &str,
+ ) -> Result<TeamShareFacts, DocumentError> {
+     let entity = EntityType::Document.with_entity_str(document_id);
+-    let mut transaction = pool.begin().await?;
++    let mut transaction = pool.begin().await.map_err(super::map_sqlx_error)?;
+     let mut facts = team_share::load_facts(&mut transaction, &entity)
+         .await
+         .map_err(map_team_share_error)?;
+@@ -52,7 +44,7 @@ pub async fn get_team_share_facts(
+             .await
+             .map_err(map_team_share_error)?;
+     }
+-    transaction.commit().await?;
++    transaction.commit().await.map_err(super::map_sqlx_error)?;
+     Ok(facts)
+ }
+ 
+@@ -76,7 +68,8 @@ async fn legacy_grant(
+         EntityType::Document,
+         team_id,
+     )
+-    .await?;
++    .await
++    .map_err(super::map_sqlx_error)?;
+     Ok(level
+         .and_then(|level| TeamShareLevel::try_from(level).ok())
+         .map(|level| TeamShareGrant { team_id, level }))
+@@ -111,11 +104,11 @@ pub async fn set_team_share(
+             "team-share command must target a document".to_string(),
+         ));
+     }
+-    let mut transaction = pool.begin().await?;
++    let mut transaction = pool.begin().await.map_err(super::map_sqlx_error)?;
+     team_share::apply(&mut transaction, &command)
+         .await
+         .map_err(map_team_share_error)?;
+-    transaction.commit().await?;
++    transaction.commit().await.map_err(super::map_sqlx_error)?;
+     Ok(DocumentTeamShare {
+         team_id: command.expected().owner_team_id,
+         shared_with_team: command.target().is_some(),
+diff --git a/crates/documents/documents/outbound/src/pg_document_repo/sql_types.rs b/crates/documents/documents/outbound/src/pg_document_repo/sql_types.rs
+new file mode 100644
+index 00000000000..a2e9a5be1ce
+--- /dev/null
++++ b/crates/documents/documents/outbound/src/pg_document_repo/sql_types.rs
+@@ -0,0 +1,82 @@
++//! Adapter-private codecs for the existing public permission enums.
++
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++use std::str::FromStr;
++
++use permissions_types::share_permission::LinkShare as DomainLinkShare;
++use sqlx::{Decode, Postgres, Type};
++
++#[derive(Debug, Clone, Copy)]
++pub(crate) enum LinkShare {
++    Public,
++    Team,
++}
++
++impl Type<Postgres> for LinkShare {
++    fn type_info() -> sqlx::postgres::PgTypeInfo {
++        <String as Type<Postgres>>::type_info()
++    }
++
++    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
++        <String as Type<Postgres>>::compatible(ty)
++    }
++}
++
++impl<'row> Decode<'row, Postgres> for LinkShare {
++    fn decode(value: sqlx::postgres::PgValueRef<'row>) -> Result<Self, sqlx::error::BoxDynError> {
++        let value = <String as Decode<Postgres>>::decode(value)?;
++        DomainLinkShare::from_str(&value)
++            .map(Self::from)
++            .map_err(Into::into)
++    }
++}
++
++impl From<LinkShare> for DomainLinkShare {
++    fn from(value: LinkShare) -> Self {
++        match value {
++            LinkShare::Public => Self::Public,
++            LinkShare::Team => Self::Team,
++        }
++    }
++}
++
++impl From<DomainLinkShare> for LinkShare {
++    fn from(value: DomainLinkShare) -> Self {
++        match value {
++            DomainLinkShare::Public => Self::Public,
++            DomainLinkShare::Team => Self::Team,
++        }
++    }
++}
+diff --git a/crates/documents/documents/outbound/src/pg_document_repo/tests.rs b/crates/documents/documents/outbound/src/pg_document_repo/tests.rs
+index d2339dc9d68..50f3105a0ce 100644
+--- a/crates/documents/documents/outbound/src/pg_document_repo/tests.rs
++++ b/crates/documents/documents/outbound/src/pg_document_repo/tests.rs
+@@ -173,22 +173,33 @@ async fn team_edit_exact_levels_omission_and_legacy_preservation(pool: Pool<Post
+         let facts = repo.get_team_share_facts(TEST_DOCUMENT_ID).await.unwrap();
+         assert_eq!(facts.revision, revision);
+         assert_eq!(AccessLevel::from(facts.current.unwrap().level), level);
+-        let persisted = sqlx::query_scalar!(
+-            r#"SELECT sp.team_share_access_level AS "level: AccessLevel"
++        let persisted = {
++            use super::sql_types::AccessLevel;
++            sqlx::query_scalar!(
++                r#"SELECT sp.team_share_access_level AS "level: AccessLevel"
+                FROM "SharePermission" sp JOIN "DocumentPermission" dp ON dp."sharePermissionId" = sp.id
+-               WHERE dp."documentId" = $1"#, TEST_DOCUMENT_ID,
+-        ).fetch_one(&pool).await.unwrap();
++               WHERE dp."documentId" = $1"#,
++                TEST_DOCUMENT_ID,
++            )
++            .fetch_one(&pool)
++            .await
++            .unwrap()
++        }
++        .map(AccessLevel::from);
+         assert_eq!(persisted, Some(level));
+-        let direct = sqlx::query_scalar!(
+-            r#"SELECT access_level AS "level: AccessLevel" FROM entity_access
++        let direct = AccessLevel::from({
++            use super::sql_types::AccessLevel;
++            sqlx::query_scalar!(
++                r#"SELECT access_level AS "level: AccessLevel" FROM entity_access
+                WHERE entity_id = $1 AND entity_type = 'document' AND source_type = 'team'
+                AND source_id = $2 AND granted_from_project_id IS NULL"#,
+-            uuid::Uuid::parse_str(TEST_DOCUMENT_ID).unwrap(),
+-            TEST_TEAM_ID.to_string(),
+-        )
+-        .fetch_one(&pool)
+-        .await
+-        .unwrap();
++                uuid::Uuid::parse_str(TEST_DOCUMENT_ID).unwrap(),
++                TEST_TEAM_ID.to_string(),
++            )
++            .fetch_one(&pool)
++            .await
++            .unwrap()
++        });
+         assert_eq!(direct, level);
+         set_legacy_team_share(&repo, TEST_DOCUMENT_ID, true)
+             .await
+@@ -419,14 +430,17 @@ async fn creation_team_consent_is_explicit_and_uses_owner_membership(pool: Pool<
+             .team_id,
+         SECOND_TEAM_ID
+     );
+-    let level = sqlx::query_scalar!(
+-        r#"SELECT access_level AS "level: AccessLevel" FROM entity_access
++    let level = AccessLevel::from({
++        use super::sql_types::AccessLevel;
++        sqlx::query_scalar!(
++            r#"SELECT access_level AS "level: AccessLevel" FROM entity_access
+         WHERE entity_id = $1 AND source_type = 'team' AND granted_from_project_id IS NULL"#,
+-        uuid::Uuid::parse_str(&document.document_id).unwrap(),
+-    )
+-    .fetch_one(&pool)
+-    .await
+-    .unwrap();
++            uuid::Uuid::parse_str(&document.document_id).unwrap(),
++        )
++        .fetch_one(&pool)
++        .await
++        .unwrap()
++    });
+     assert_eq!(level, AccessLevel::Edit);
+ }
+ 
+@@ -462,8 +476,10 @@ async fn team_bot_task_does_not_manage_the_sponsor_owner_grant_as_a_share(pool:
+     assert_eq!(facts.current, None);
+     assert_eq!(facts.revision, 0);
+     assert_eq!(
+-        sqlx::query_scalar!(
+-            r#"
++        AccessLevel::from({
++            use super::sql_types::AccessLevel;
++            sqlx::query_scalar!(
++                r#"
+             SELECT access_level AS "level: AccessLevel"
+             FROM entity_access
+             WHERE entity_id = $1
+@@ -471,12 +487,13 @@ async fn team_bot_task_does_not_manage_the_sponsor_owner_grant_as_a_share(pool:
+               AND source_id = $2
+               AND granted_from_project_id IS NULL
+             "#,
+-            uuid::Uuid::parse_str(&document.document_id).unwrap(),
+-            TEST_TEAM_ID.to_string(),
+-        )
+-        .fetch_one(&pool)
+-        .await
+-        .unwrap(),
++                uuid::Uuid::parse_str(&document.document_id).unwrap(),
++                TEST_TEAM_ID.to_string(),
++            )
++            .fetch_one(&pool)
++            .await
++            .unwrap()
++        }),
+         AccessLevel::Owner
+     );
+ }
+@@ -731,12 +748,20 @@ struct SharePermissionColumns {
+     team_share_team_id: Option<uuid::Uuid>,
+ }
+ 
++struct StoredSharePermissionColumns {
++    link_share: Option<String>,
++    link_share_access_level: Option<String>,
++    team_share_access_level: Option<super::sql_types::AccessLevel>,
++    team_share_team_id: Option<uuid::Uuid>,
++}
++
+ async fn share_permission_columns(
+     pool: &Pool<Postgres>,
+     document_id: &str,
+ ) -> SharePermissionColumns {
+-    sqlx::query_as!(
+-        SharePermissionColumns,
++    use super::sql_types::AccessLevel;
++    let row = sqlx::query_as!(
++        StoredSharePermissionColumns,
+         r#"
+         SELECT
+             sp."linkShare" as "link_share?",
+@@ -751,7 +776,15 @@ async fn share_permission_columns(
+     )
+     .fetch_one(pool)
+     .await
+-    .unwrap()
++    .unwrap();
++    SharePermissionColumns {
++        link_share: row.link_share,
++        link_share_access_level: row.link_share_access_level,
++        team_share_access_level: row
++            .team_share_access_level
++            .map(permissions_types::share_permission::access_level::AccessLevel::from),
++        team_share_team_id: row.team_share_team_id,
++    }
+ }
+ 
+ async fn insert_non_owner_user_access(pool: &Pool<Postgres>) {
+@@ -1756,7 +1789,7 @@ async fn insert_untracked_team_grant(pool: &Pool<Postgres>, level: AccessLevel)
+            VALUES ($1, 'document', $2, 'team', $3)"#,
+         uuid::Uuid::parse_str(TEST_DOCUMENT_ID).unwrap(),
+         TEST_TEAM_ID.to_string(),
+-        level as _,
++        super::sql_types::AccessLevel::from(level) as _,
+     )
+     .execute(pool)
+     .await
+diff --git a/crates/documents/documents/outbound/src/signing_mode.rs b/crates/documents/documents/outbound/src/signing_mode.rs
+new file mode 100644
+index 00000000000..87a26e655ae
+--- /dev/null
++++ b/crates/documents/documents/outbound/src/signing_mode.rs
+@@ -0,0 +1,12 @@
++//! Runtime configuration for document URL signing.
++
++use documents_core::models::DocumentUrlSigningMode;
++
++/// Reads the existing local-AWS configuration for every URL request.
++pub struct CloudFrontSigningMode;
++
++impl DocumentUrlSigningMode for CloudFrontSigningMode {
++    fn should_sign_urls(&self) -> bool {
++        !macro_aws_config::is_local_aws()
++    }
++}
+diff --git a/crates/documents/documents/outbound/src/sync_service_probe.rs b/crates/documents/documents/outbound/src/sync_service_probe.rs
+index d287c0ef7ef..e10e2eb644d 100644
+--- a/crates/documents/documents/outbound/src/sync_service_probe.rs
++++ b/crates/documents/documents/outbound/src/sync_service_probe.rs
+@@ -3,7 +3,7 @@
+ use documents_core::markdown_backfill::SyncServiceProbe;
+ 
+ /// Implements [`SyncServiceProbe`] by delegating to the HTTP sync-service client.
+-impl SyncServiceProbe for sync_service_client::SyncServiceClient {
++impl SyncServiceProbe for crate::clients::SyncServiceDocuments {
+     #[tracing::instrument(err, skip(self))]
+     async fn exists(&self, document_id: &str) -> anyhow::Result<bool> {
+         sync_service_client::SyncServiceClient::exists(self, document_id).await
+diff --git a/crates/documents/documents/src/bin/backfill_markdown_content_location.rs b/crates/documents/documents/src/bin/backfill_markdown_content_location.rs
+index 5b1ecba0a1f..259df62cc4e 100644
+--- a/crates/documents/documents/src/bin/backfill_markdown_content_location.rs
++++ b/crates/documents/documents/src/bin/backfill_markdown_content_location.rs
+@@ -133,8 +133,12 @@ async fn main() -> anyhow::Result<()> {
+         sync_service_url,
+     )?;
+ 
+-    let service =
+-        MarkdownBackfillService::new(repo, sync_probe, object_reader, markdown_initializer);
++    let service = MarkdownBackfillService::new(
++        repo,
++        documents::outbound::clients::SyncServiceDocuments::new(sync_probe),
++        object_reader,
++        markdown_initializer,
++    );
+     let report = service.run(options.clone()).await?;
+ 
+     tracing::info!(
+@@ -176,8 +180,14 @@ fn build_markdown_initializer(
+ 
+     Ok(OptionalMarkdownInitializer::Enabled(
+         LexicalSyncMarkdownInitializer::new(
+-            LexicalClient::new(internal_api_secret_key, lexical_service_url),
+-            SyncServiceClient::new(sync_service_auth_key, sync_service_url),
++            documents::outbound::clients::LexicalDocuments::new(LexicalClient::new(
++                internal_api_secret_key,
++                lexical_service_url,
++            )),
++            documents::outbound::clients::SyncServiceDocuments::new(SyncServiceClient::new(
++                sync_service_auth_key,
++                sync_service_url,
++            )),
+         ),
+     ))
+ }
+diff --git a/docs/design/property-target-entity-types.md b/docs/design/property-target-entity-types.md
+index a3ede8a2ae5..0c96a08cce0 100644
+--- a/docs/design/property-target-entity-types.md
++++ b/docs/design/property-target-entity-types.md
+@@ -210,8 +210,8 @@ Review at least:
+ - `crates/databases/properties/inbound/src/toolset/set_entity_property.rs`
+ - `crates/ai/agent_tools/src/tool_context.rs`
+ - `services/document_storage_service/src/api/context.rs`
+-- `crates/documents/documents/src/domain/ports/mod.rs`
+-- `crates/documents/documents/src/domain/service.rs`
++- `crates/documents/documents/core/src/ports.rs`
++- `crates/documents/documents/core/src/service.rs`
+ 
+ Do not blindly replace every Task occurrence: task relationship values, filters, system-property initialization, and internal repository keys remain Task in this phase.
+ 
+diff --git a/docs/design/sdk-content-editing.md b/docs/design/sdk-content-editing.md
+index 91cb6c93360..9de7fef8ce1 100644
+--- a/docs/design/sdk-content-editing.md
++++ b/docs/design/sdk-content-editing.md
+@@ -36,7 +36,7 @@ Every direct edit tool has the same two layers:
+    100 methods that validate arguments and append plain-data `DocumentOp`s, and
+    `CanvasEditor` (`src/canvas/editor.ts`) for `CanvasOp`. Spreadsheets
+    (`packages/spreadsheet/src/ai-types.ts`), Word
+-   (`crates/documents/documents/src/domain/word_document/models.rs`) and PowerPoint
++   (`crates/documents/documents/core/src/word_document/models.rs`) and PowerPoint
+    (`pptx_engine::EditOp`) have no model on the server: their tools take op
+    arrays, written by the calling agent.
+ 2. **An engine that commits the ops**, on the server:
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index acd4e9d0ba0..8a664acf315 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -173,7 +173,7 @@ Postgres repo.
+   (`crates/graphql/graphql_entity_mutation`) are generic. Initiatives still use a
+   hand-written delete route; don't copy that.
+ - **Owned content:** purge owned documents through the documents domain
+-  (`crates/documents/documents/src/domain/purge.rs`). Initiatives first reimplemented the
++  (`crates/documents/documents/core/src/purge.rs`). Initiatives first reimplemented the
+   purge in the service with raw SQL and queue messages, and lost the content
+   cleanup when the purge failed after the row was deleted. Owned collab surfaces
+   are retired through `OwnedSurfaceService`.
+diff --git a/services/agent_harness_service/src/cognition/api/context/test.rs b/services/agent_harness_service/src/cognition/api/context/test.rs
+index 994aa8f4eb8..ada55cd920d 100644
+--- a/services/agent_harness_service/src/cognition/api/context/test.rs
++++ b/services/agent_harness_service/src/cognition/api/context/test.rs
+@@ -336,6 +336,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
+         owned_entity_registrar.clone(),
+     );
+     let cloudfront_config = documents::domain::models::CloudFrontConfig {
++        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
+         distribution_url: "https://test.cloudfront.net".to_string(),
+         signer_public_key_id: "test-key-id".to_string(),
+         signer_private_key: "test-private-key".to_string(),
+@@ -368,7 +369,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
+     let document_service = documents::domain::service::DocumentServiceImpl::new(
+         document_repo,
+         cloudfront_config,
+-        sync_service_client.as_ref().clone(),
++        documents::outbound::clients::SyncServiceDocuments::new(
++            sync_service_client.as_ref().clone(),
++        ),
+         s3_upload_adapter,
+         task_properties_service,
+         agent_tools::NoOpConnectionService,
+diff --git a/services/agent_harness_service/src/cognition/server.rs b/services/agent_harness_service/src/cognition/server.rs
+index be6eb48eefc..28a33293825 100644
+--- a/services/agent_harness_service/src/cognition/server.rs
++++ b/services/agent_harness_service/src/cognition/server.rs
+@@ -319,6 +319,7 @@ pub async fn build(
+     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
+ 
+     let cloudfront_config = CloudFrontConfig {
++        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
+         distribution_url: config
+             .document_storage_service_cloudfront_distribution_url
+             .to_string(),
+@@ -357,7 +358,7 @@ pub async fn build(
+     let document_service = DocumentServiceImpl::new(
+         document_repo,
+         cloudfront_config,
+-        sync_service_client.clone(),
++        documents::outbound::clients::SyncServiceDocuments::new(sync_service_client.clone()),
+         s3_upload_adapter,
+         task_properties_service,
+         NoOpConnectionService,
+diff --git a/services/document_storage_service/src/api/context.rs b/services/document_storage_service/src/api/context.rs
+index db37a036a2e..08a100da8dd 100644
+--- a/services/document_storage_service/src/api/context.rs
++++ b/services/document_storage_service/src/api/context.rs
+@@ -479,7 +479,7 @@ pub(crate) type DocumentService = DocumentServiceImpl<
+     EntityAccessManagementService,
+     ForeignEntityServiceImpl<PgForeignEntityRepo>,
+     DssEventBroker,
+-    sync_service_client::SyncServiceClient,
++    documents_hex::outbound::clients::SyncServiceDocuments,
+ >;
+ 
+ /// Permanent document purge wired into DSS.
+diff --git a/services/document_storage_service/src/api/instructions/create_instructions.rs b/services/document_storage_service/src/api/instructions/create_instructions.rs
+index a60c4292a54..4711bfb2223 100644
+--- a/services/document_storage_service/src/api/instructions/create_instructions.rs
++++ b/services/document_storage_service/src/api/instructions/create_instructions.rs
+@@ -30,39 +30,48 @@ use shared_types::response::GenericErrorResponse;
+ pub async fn create_instructions_handler(
+     State(ctx): State<ApiContext>,
+     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+-) -> Result<Json<CreateInstructionsDocumentResponse>, DocumentError> {
+-    let user_id = user_context.authorization.user.macro_user_id.clone();
++) -> Result<
++    Json<CreateInstructionsDocumentResponse>,
++    documents_hex::inbound::axum_router::DocumentRejection,
++> {
++    let result: Result<_, DocumentError> = async {
++        let user_id = user_context.authorization.user.macro_user_id.clone();
+ 
+-    if get_instructions_document(&ctx.db, user_id.clone())
+-        .await
+-        .map_err(DocumentError::Internal)?
+-        .is_some()
+-    {
+-        return Err(DocumentError::Conflict(
+-            "User already has an instructions document".to_string(),
+-        ));
+-    }
++        if get_instructions_document(&ctx.db, user_id.clone())
++            .await
++            .map_err(DocumentError::Internal)?
++            .is_some()
++        {
++            return Err(DocumentError::Conflict(
++                "User already has an instructions document".to_string(),
++            ));
++        }
+ 
+-    let created = ctx
+-        .documents_state
+-        .creator
+-        .create_markdown_text(
+-            &CreationPrincipal::User(user_id.clone()),
+-            NewMarkdownTextDocument::empty_note(NewDocumentMetadata::new(INSTRUCTIONS_FILE_NAME)),
+-        )
+-        .await?;
+-    let document_id = created.document_id().to_string();
++        let created = ctx
++            .documents_state
++            .creator
++            .create_markdown_text(
++                &CreationPrincipal::User(user_id.clone()),
++                NewMarkdownTextDocument::empty_note(NewDocumentMetadata::new(
++                    INSTRUCTIONS_FILE_NAME,
++                )),
++            )
++            .await?;
++        let document_id = created.document_id().to_string();
+ 
+-    match insert_instructions_document_with_stale_cleanup(&ctx, user_id, &document_id).await {
+-        Ok(()) => Ok(Json(CreateInstructionsDocumentResponse { document_id })),
+-        Err(error) => {
+-            ctx.documents_state
+-                .service
+-                .cleanup_created_document(&document_id)
+-                .await;
+-            Err(error)
++        match insert_instructions_document_with_stale_cleanup(&ctx, user_id, &document_id).await {
++            Ok(()) => Ok(Json(CreateInstructionsDocumentResponse { document_id })),
++            Err(error) => {
++                ctx.documents_state
++                    .service
++                    .cleanup_created_document(&document_id)
++                    .await;
++                Err(error)
++            }
+         }
+     }
++    .await;
++    result.map_err(documents_hex::inbound::axum_router::DocumentRejection)
+ }
+ 
+ async fn insert_instructions_document_with_stale_cleanup(
+diff --git a/services/document_storage_service/src/server.rs b/services/document_storage_service/src/server.rs
+index 482f1a11569..10f11fcbf4c 100644
+--- a/services/document_storage_service/src/server.rs
++++ b/services/document_storage_service/src/server.rs
+@@ -627,6 +627,9 @@ async fn run_server() -> anyhow::Result<()> {
+         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(db.clone())));
+     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
+     let cloudfront_config = CloudFrontConfig {
++        signing_mode: std::sync::Arc::new(
++            documents_hex::outbound::signing_mode::CloudFrontSigningMode,
++        ),
+         distribution_url: config
+             .document_storage_service_cloudfront_distribution_url
+             .as_ref()
+@@ -650,8 +653,12 @@ async fn run_server() -> anyhow::Result<()> {
+     );
+     let markdown_initializer =
+         documents_hex::outbound::markdown_init::LexicalSyncMarkdownInitializer::detached(
+-            lexical_client.as_ref().clone(),
+-            sync_service_client.as_ref().clone(),
++            documents_hex::outbound::clients::LexicalDocuments::new(
++                lexical_client.as_ref().clone(),
++            ),
++            documents_hex::outbound::clients::SyncServiceDocuments::new(
++                sync_service_client.as_ref().clone(),
++            ),
+         );
+ 
+     let connection_gateway = Arc::new(ConnectionGatewayImpl::new(conn_gateway_client.clone()));
+@@ -719,7 +726,9 @@ async fn run_server() -> anyhow::Result<()> {
+     let document_service = Arc::new(DocumentServiceImpl::new(
+         document_repo,
+         cloudfront_config,
+-        sync_service_client.as_ref().clone(),
++        documents_hex::outbound::clients::SyncServiceDocuments::new(
++            sync_service_client.as_ref().clone(),
++        ),
+         s3_upload_adapter,
+         TaskPropertiesAdapter {
+             system_properties: system_properties_service.clone(),
+@@ -1875,7 +1884,9 @@ async fn run_server() -> anyhow::Result<()> {
+         documents_hex::domain::word_document::WordDocumentService::new(
+             document_service.clone(),
+             editing_worker.clone(),
+-            sync_service_client.clone(),
++            std::sync::Arc::new(documents_hex::outbound::clients::SyncServiceDocuments::new(
++                sync_service_client.clone(),
++            )),
+             document_files.clone(),
+             config.document_permission_jwt.as_ref().to_string(),
+         ),
+diff --git a/services/document_upload_finalizer_handler/src/runtime.rs b/services/document_upload_finalizer_handler/src/runtime.rs
+index b4562645c5a..00518ed7e38 100644
+--- a/services/document_upload_finalizer_handler/src/runtime.rs
++++ b/services/document_upload_finalizer_handler/src/runtime.rs
+@@ -87,8 +87,10 @@ impl AppContext {
+     /// Handle one normalized object-created event.
+     pub async fn handle_object_created(&self, event: ObjectCreated) -> Result<(), anyhow::Error> {
+         let markdown_initializer = LexicalSyncMarkdownInitializer::new(
+-            self.lexical_client.clone(),
+-            self.sync_service_client.clone(),
++            documents::outbound::clients::LexicalDocuments::new(self.lexical_client.clone()),
++            documents::outbound::clients::SyncServiceDocuments::new(
++                self.sync_service_client.clone(),
++            ),
+         );
+ 
+         self.finalizer

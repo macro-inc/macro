@@ -35,7 +35,7 @@ function TimeZoneChoices() {
     <>
       <Input
         variant="value"
-        aria-label={t('calendar.timeZone')}
+        aria-label={t('calendar.composerTimeZone')}
         placeholder={t('common.search')}
         value={search()}
         onInput={(event) => setSearch(event.currentTarget.value)}
@@ -66,7 +66,7 @@ export function MobileComposerTimeZone() {
   return (
     <PhoneMenu
       menu="time-zone"
-      title={t('calendar.timeZone')}
+      title={t('calendar.composerTimeZone')}
       value={label()}
       icon={<GlobeIcon class="size-4" />}
       disabled={model.timeZoneIsDisabled()}

@@ -1,0 +1,40 @@
+[package]
+edition = "2024"
+name = "calendar_events_core"
+publish = false
+version = "0.1.0"
+
+[features]
+# Exposes fixture helpers to the adapter crates' tests.
+test-utils = []
+outlook = ["dep:tokio"]
+ai_tools = ["dep:schemars", "dep:specta"]
+dispatch = ["dep:tokio"]
+dispatch-sqs = ["dispatch"]
+gateway-refresh = ["postgres"]
+postgres = ["dep:tokio"]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+calendar_event_id = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+email_utils = { workspace = true }
+futures = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true, optional = true, features = ["chrono", "uuid"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, optional = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_user_id = { workspace = true }
+tokio = { workspace = true }

@@ -18,6 +18,7 @@ import { paneRoute } from '@app/routes/app-route';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { openShareModal } from '@core/component/TopBar/shareModal';
 import { isFeatureEnabled } from '@core/constant/featureFlags';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fetchAccessRequestState } from '@queries/access-requests/requests';
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
 import { expect, it, vi } from 'vitest';
@@ -35,7 +36,11 @@ vi.mock('@block-channel/utils/link', () => ({
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   itemToBlockName: (value: { fileType: string }) => value.fileType,
+  isBlockAlias: (type: string) => type === 'task',
   resolveBlockAlias: (type: string) => (type === 'task' ? 'md' : type),
+}));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: vi.fn(() => false),
 }));
 vi.mock('@core/constant/featureFlags', () => ({
   isFeatureEnabled: vi.fn(),
@@ -255,6 +260,52 @@ it.each([
     expect(open).not.toHaveBeenCalled();
   }
 );
+
+it('on touch, opens a document comment notification with the comment in the document route', async () => {
+  vi.mocked(isTouchDevice).mockReturnValue(true);
+  const commentId = '019f862a-84b6-7f00-8000-000000000042';
+  const open = vi.fn();
+  const getBlockHandle = vi.fn();
+  const layout = {
+    getSplitByContent: vi.fn(() => undefined as unknown),
+    openWithSplit: open,
+    getOrchestrator: () => ({ getBlockHandle }),
+  };
+  const notification = {
+    entity_id: 'task-doc',
+    notification_metadata: {
+      tag: 'commented_on_document',
+      content: { fileType: 'md', commentId, threadId: commentId },
+    },
+  } as UnifiedNotification;
+  try {
+    const result = await openNotification(
+      notification,
+      layout as unknown as SplitManager
+    );
+    expect(result.isOk()).toBe(true);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      {
+        type: 'md',
+        id: 'task-doc',
+        entryMetadata: {
+          search: {
+            'markdown-detail': {
+              documentId: ['task-doc'],
+              commentId: [commentId],
+              seek: [expect.any(String)],
+            },
+          },
+        },
+      },
+      expect.anything()
+    );
+    // The page has no handle to take the comment while it opens.
+    expect(getBlockHandle).not.toHaveBeenCalled();
+  } finally {
+    vi.mocked(isTouchDevice).mockReturnValue(false);
+  }
+});
 
 it('opens a project notification at the exact discussion through the project route the router reuses', async () => {
   vi.mocked(isFeatureEnabled).mockReturnValue(true);

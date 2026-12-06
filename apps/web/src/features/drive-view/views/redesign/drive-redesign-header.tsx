@@ -10,6 +10,7 @@ import { createFolderDropTargets } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -22,7 +23,7 @@ import SortAscIcon from '@icon/system/regular/sort-ascending.svg';
 import SortDescIcon from '@icon/system/regular/sort-descending.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
-import { Button, ButtonGroup, Dropdown, Tabs } from '@ui';
+import { Button, ButtonGroup, cn, Dropdown, Tabs } from '@ui';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import {
   type RedesignBreadcrumbSegment,
@@ -41,6 +42,9 @@ import {
 } from '../shared/use-drive-display-items';
 import { DriveDesktopFilterBar } from './drive-filter-bar';
 
+/** What the header gives up, in order, when its actions would overflow it. */
+const HEADER_COLLAPSE_ORDER = ['viewOptions', 'rootTabs'] as const;
+
 export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;
 }) {
@@ -55,6 +59,15 @@ export function DriveRedesignHeader(props: {
 
   let focusSearchFn: (() => void) | undefined;
   const [filterMenuOpen, setFilterMenuOpen] = createSignal(false);
+  // A narrow pane (the desktop window has no minimum width) hides List, Grid
+  // and Sort, then the Browse and All files tabs, rather than push New and
+  // Search past the header's edge. Each comes back once there is room.
+  const [headerActions, setHeaderActions] = createSignal<HTMLDivElement>();
+  const collapsed = createLabelCollapse(
+    headerActions,
+    () => HEADER_COLLAPSE_ORDER,
+    { watchContent: true }
+  );
 
   onCleanup(
     registerFocusSearch(() => {
@@ -172,6 +185,7 @@ export function DriveRedesignHeader(props: {
   return (
     <>
       <ListHeader
+        actionsRef={setHeaderActions}
         title={
           <div class="flex min-w-0 items-center gap-2.5">
             <Show
@@ -188,16 +202,20 @@ export function DriveRedesignHeader(props: {
                     {viewTitle()}
                   </ViewSwitchTrigger>
                   <Show when={showRootTabs()}>
-                    <Tabs<DriveRootBrowseMode>
-                      aria-label={t('drive.rootModeLabel')}
-                      size="md"
-                      value={preferences.rootMode()}
-                      onChange={preferences.setRootMode}
-                      options={[
-                        { value: 'browse', label: t('drive.browseMode') },
-                        { value: 'all', label: t('drive.allFilesMode') },
-                      ]}
-                    />
+                    <div
+                      class={cn('contents', collapsed('rootTabs') && 'hidden')}
+                    >
+                      <Tabs<DriveRootBrowseMode>
+                        aria-label={t('drive.rootModeLabel')}
+                        size="md"
+                        value={preferences.rootMode()}
+                        onChange={preferences.setRootMode}
+                        options={[
+                          { value: 'browse', label: t('drive.browseMode') },
+                          { value: 'all', label: t('drive.allFilesMode') },
+                        ]}
+                      />
+                    </div>
                   </Show>
                 </>
               }
@@ -315,88 +333,91 @@ export function DriveRedesignHeader(props: {
           </div>
         }
       >
-        <Show when={showViewModeControls()}>
-          <HeaderActionGroup label={t('drive.viewModeLabel')} size="md">
-            <ButtonGroup.Button
-              size="icon-md"
-              aria-label={t('drive.viewList')}
-              tooltip={t('drive.viewList')}
-              aria-pressed={activeViewMode() === 'list'}
-              onClick={() => preferences.setViewMode('list')}
-            >
-              <ListIcon class="size-4" aria-hidden="true" />
-            </ButtonGroup.Button>
-            <ButtonGroup.Button
-              size="icon-md"
-              aria-label={t('drive.viewGrid')}
-              tooltip={t('drive.viewGrid')}
-              aria-pressed={activeViewMode() === 'grid'}
-              onClick={() => preferences.setViewMode('grid')}
-            >
-              <SquaresFourIcon class="size-4" aria-hidden="true" />
-            </ButtonGroup.Button>
+        {/* A wrapper the header's row keeps, so hiding the group never adds or removes a child. */}
+        <div class={cn('contents', collapsed('viewOptions') && 'hidden')}>
+          <Show when={showViewModeControls()}>
+            <HeaderActionGroup label={t('drive.viewModeLabel')} size="md">
+              <ButtonGroup.Button
+                size="icon-md"
+                aria-label={t('drive.viewList')}
+                tooltip={t('drive.viewList')}
+                aria-pressed={activeViewMode() === 'list'}
+                onClick={() => preferences.setViewMode('list')}
+              >
+                <ListIcon class="size-4" aria-hidden="true" />
+              </ButtonGroup.Button>
+              <ButtonGroup.Button
+                size="icon-md"
+                aria-label={t('drive.viewGrid')}
+                tooltip={t('drive.viewGrid')}
+                aria-pressed={activeViewMode() === 'grid'}
+                onClick={() => preferences.setViewMode('grid')}
+              >
+                <SquaresFourIcon class="size-4" aria-hidden="true" />
+              </ButtonGroup.Button>
 
-            <Show when={showSortMenu()}>
-              <Dropdown placement="bottom-end">
-                <Dropdown.Trigger
-                  as={ButtonGroup.Button}
-                  size="icon-md"
-                  aria-label={t('drive.sortBy')}
-                  tooltip={t('drive.sortBy')}
-                >
-                  {currentSortDirectionIcon()}
-                </Dropdown.Trigger>
-                <Dropdown.Content class="min-w-48">
-                  <Dropdown.Group>
-                    <Dropdown.GroupLabel>
-                      {t('drive.sortBy')}
-                    </Dropdown.GroupLabel>
-                    <Dropdown.RadioGroup
-                      value={state.value().sort}
-                      onChange={(value) => state.setSort(value as DriveSort)}
-                    >
-                      <For each={DRIVE_SORT_OPTIONS}>
-                        {(option) => (
-                          <Dropdown.RadioItem value={option.id} closeOnSelect>
-                            <span class="flex-1">{option.label}</span>
-                            <Dropdown.ItemIndicator>
-                              <CheckIcon class="size-3.5 text-accent" />
-                            </Dropdown.ItemIndicator>
-                          </Dropdown.RadioItem>
-                        )}
-                      </For>
-                    </Dropdown.RadioGroup>
-                  </Dropdown.Group>
-                  <Dropdown.Separator />
-                  <Dropdown.Group>
-                    <Dropdown.GroupLabel>
-                      {t('drive.displayOptions')}
-                    </Dropdown.GroupLabel>
-                    <Dropdown.Item
-                      onSelect={() => preferences.toggleSortDirection()}
-                    >
-                      <span class="flex-1">
-                        {preferences.sortDirection() === 'asc'
-                          ? t('drive.sortDirectionAsc')
-                          : t('drive.sortDirectionDesc')}
-                      </span>
-                      {currentSortDirectionIcon()}
-                    </Dropdown.Item>
-                    <Dropdown.CheckboxItem
-                      checked={preferences.foldersFirst()}
-                      onChange={preferences.setFoldersFirst}
-                    >
-                      <span class="flex-1">{t('drive.foldersFirst')}</span>
-                      <Dropdown.ItemIndicator>
-                        <CheckIcon class="size-3.5 text-accent" />
-                      </Dropdown.ItemIndicator>
-                    </Dropdown.CheckboxItem>
-                  </Dropdown.Group>
-                </Dropdown.Content>
-              </Dropdown>
-            </Show>
-          </HeaderActionGroup>
-        </Show>
+              <Show when={showSortMenu()}>
+                <Dropdown placement="bottom-end">
+                  <Dropdown.Trigger
+                    as={ButtonGroup.Button}
+                    size="icon-md"
+                    aria-label={t('drive.sortBy')}
+                    tooltip={t('drive.sortBy')}
+                  >
+                    {currentSortDirectionIcon()}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content class="min-w-48">
+                    <Dropdown.Group>
+                      <Dropdown.GroupLabel>
+                        {t('drive.sortBy')}
+                      </Dropdown.GroupLabel>
+                      <Dropdown.RadioGroup
+                        value={state.value().sort}
+                        onChange={(value) => state.setSort(value as DriveSort)}
+                      >
+                        <For each={DRIVE_SORT_OPTIONS}>
+                          {(option) => (
+                            <Dropdown.RadioItem value={option.id} closeOnSelect>
+                              <span class="flex-1">{option.label}</span>
+                              <Dropdown.ItemIndicator>
+                                <CheckIcon class="size-3.5 text-accent" />
+                              </Dropdown.ItemIndicator>
+                            </Dropdown.RadioItem>
+                          )}
+                        </For>
+                      </Dropdown.RadioGroup>
+                    </Dropdown.Group>
+                    <Dropdown.Separator />
+                    <Dropdown.Group>
+                      <Dropdown.GroupLabel>
+                        {t('drive.displayOptions')}
+                      </Dropdown.GroupLabel>
+                      <Dropdown.Item
+                        onSelect={() => preferences.toggleSortDirection()}
+                      >
+                        <span class="flex-1">
+                          {preferences.sortDirection() === 'asc'
+                            ? t('drive.sortDirectionAsc')
+                            : t('drive.sortDirectionDesc')}
+                        </span>
+                        {currentSortDirectionIcon()}
+                      </Dropdown.Item>
+                      <Dropdown.CheckboxItem
+                        checked={preferences.foldersFirst()}
+                        onChange={preferences.setFoldersFirst}
+                      >
+                        <span class="flex-1">{t('drive.foldersFirst')}</span>
+                        <Dropdown.ItemIndicator>
+                          <CheckIcon class="size-3.5 text-accent" />
+                        </Dropdown.ItemIndicator>
+                      </Dropdown.CheckboxItem>
+                    </Dropdown.Group>
+                  </Dropdown.Content>
+                </Dropdown>
+              </Show>
+            </HeaderActionGroup>
+          </Show>
+        </div>
 
         <Show when={!isTrash()}>
           <DriveRedesignCreateMenu

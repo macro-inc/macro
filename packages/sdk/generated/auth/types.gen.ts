@@ -773,6 +773,10 @@ export type DenyReason = 'allowance_exhausted' | 'free_allowance_exhausted' | 'o
 export type EmailConnectionProviders = {
     gmail: boolean;
     /**
+     * Whether the user may connect a mailbox with IMAP and SMTP.
+     */
+    imap: boolean;
+    /**
      * Whether this user may start a new Outlook connection: the deployment
      * switch and their `enable-outlook` flag.
      */
@@ -939,7 +943,7 @@ export type ErrorResponse = {
  * Why a computer gave up, in terms the team may see. The full error
  * stays in the logs and the operator page.
  */
-export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started';
 
 export type GenerateEmailLinkRequest = {
     /**
@@ -1699,6 +1703,14 @@ export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
 };
 
+/**
+ * The owner's time zone, as the agent reads it: calendar settings' answer
+ * without the owner's own prompt switch.
+ */
+export type OwnerTimeZone = {
+    timeZone?: null | ResolvedTimeZone;
+};
+
 export type PasswordRequest = {
     /**
      * The email to login with
@@ -2032,11 +2044,11 @@ export type PurchaseBody = {
 };
 
 /**
- * Why a purchase was refused, as a stable code the buy and add-agent dialogs
- * show their own way. One vocabulary for `/team/computers` and
- * `/team_agents`.
+ * Why a computer's purchase or release was refused, as a stable code the
+ * buy, add-agent and remove-agent paths handle their own way. One
+ * vocabulary for `/team/computers` and `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress' | 'computer_busy';
 
 /**
  * Where a purchase stands when its request returns.
@@ -2159,6 +2171,20 @@ export type ResendFusionauthVerifyUserEmailRequest = {
      * The email address to resend the verification email to
      */
     email: string;
+};
+
+/**
+ * The one answer to "what is this person's time zone", for every reader.
+ */
+export type ResolvedTimeZone = {
+    /**
+     * Where it came from.
+     */
+    source: TimeZoneSource;
+    /**
+     * The IANA zone.
+     */
+    timeZone: string;
 };
 
 /**
@@ -2546,10 +2572,22 @@ export type Team = {
      * bookkeeping (no seat counts, no subscription backfill, no paying check).
      */
     enterprise: boolean;
+    /**
+     * The team identifier.
+     */
     id: string;
     language?: null | Language;
+    /**
+     * The team display name.
+     */
     name: string;
+    /**
+     * The team owner.
+     */
     owner_id: string;
+    /**
+     * The team slug.
+     */
     slug: string;
 };
 
@@ -2614,12 +2652,37 @@ export type TeamAgentActivity = {
      * What the agent is doing, in at most eight words.
      */
     line: string;
+    /**
+     * Until when the agent listens to its computer's sound, while a
+     * listening session runs: every viewer shows it listening until then.
+     * An agent that stops reporting stops showing as listening on its own.
+     */
+    listeningUntil?: string | null;
 };
 
 /**
  * Whether the agent is at work or waiting.
  */
 export type TeamAgentActivityKind = 'working' | 'idle';
+
+/**
+ * A changed line, pushed to the people viewing one of the agent's 1:1
+ * direct messages: realtime message `team_agent_activity`.
+ */
+export type TeamAgentActivityPush = {
+    /**
+     * The new line.
+     */
+    activity: TeamAgentActivity;
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
 
 /**
  * One UTC day of an agent's costs.
@@ -2842,9 +2905,70 @@ export type TeamAgentMailboxSetup = {
 };
 
 /**
+ * What the agent cost lately, as it reads it of itself.
+ */
+export type TeamAgentOwnCosts = {
+    /**
+     * Always `usd`.
+     */
+    currency: CostCurrency;
+    /**
+     * Each of the last 30 UTC days, oldest first; a day without usage is
+     * zero.
+     */
+    days: Array<TeamAgentCostDay>;
+    /**
+     * The last 30 UTC days, today included.
+     */
+    last30Days: TeamAgentSpend;
+    /**
+     * The last 7 UTC days, today included.
+     */
+    last7Days: TeamAgentSpend;
+    /**
+     * Today, UTC.
+     */
+    today: TeamAgentSpend;
+};
+
+/**
+ * Model spend over a run of UTC days ending today.
+ */
+export type TeamAgentSpend = {
+    /**
+     * The part of `model_cost_cents` counted against the AI allowance, as
+     * billing counts it (`count_usage`).
+     */
+    countedCostCents: number;
+    /**
+     * Every model call the agent made, in cents at provider cost.
+     */
+    modelCostCents: number;
+    /**
+     * The first UTC day counted; the last is today.
+     */
+    since: string;
+};
+
+/**
  * Where an agent teammate is, from its computer.
  */
 export type TeamAgentStatus = 'provisioning' | 'starting' | 'running' | 'paused' | 'unhealthy' | 'failed' | 'released';
+
+/**
+ * Pushed to the people viewing one of the agent's 1:1 direct messages:
+ * realtime message `team_agent_tasks_changed`.
+ */
+export type TeamAgentTasksChangedPush = {
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
 
 /**
  * A team's agents.
@@ -3006,6 +3130,11 @@ export type TeamWithMembers = {
 };
 
 /**
+ * Where a person's time zone came from.
+ */
+export type TimeZoneSource = 'setting' | 'primaryCalendar';
+
+/**
  * Response for the toggle auto-join domain endpoint.
  */
 export type ToggleAutoJoinDomainResponse = {
@@ -3110,6 +3239,11 @@ export type UpdateTeamAgent = {
      */
     name?: string | null;
     portrait?: null | AgentPortrait;
+    /**
+     * The call voice, `aura-2-<name>-<language>`, checked as at invite; the
+     * agent's next call speaks with it.
+     */
+    voice?: string | null;
 };
 
 /**
@@ -5768,6 +5902,55 @@ export type CreateTeamAgentResponses = {
 
 export type CreateTeamAgentResponse = CreateTeamAgentResponses[keyof CreateTeamAgentResponses];
 
+export type UpdateOwnTeamAgentData = {
+    body: UpdateTeamAgent;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me';
+};
+
+export type UpdateOwnTeamAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Saved for Macro, but the agent's repository did not take it; saving again finishes
+     */
+    502: ErrorResponse;
+};
+
+export type UpdateOwnTeamAgentError = UpdateOwnTeamAgentErrors[keyof UpdateOwnTeamAgentErrors];
+
+export type UpdateOwnTeamAgentResponses = {
+    200: TeamAgent;
+};
+
+export type UpdateOwnTeamAgentResponse = UpdateOwnTeamAgentResponses[keyof UpdateOwnTeamAgentResponses];
+
+export type GetOwnTeamAgentCostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/costs';
+};
+
+export type GetOwnTeamAgentCostsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOwnTeamAgentCostsError = GetOwnTeamAgentCostsErrors[keyof GetOwnTeamAgentCostsErrors];
+
+export type GetOwnTeamAgentCostsResponses = {
+    200: TeamAgentOwnCosts;
+};
+
+export type GetOwnTeamAgentCostsResponse = GetOwnTeamAgentCostsResponses[keyof GetOwnTeamAgentCostsResponses];
+
 export type ReportTeamAgentOnlineData = {
     body?: never;
     path?: never;
@@ -5789,6 +5972,28 @@ export type ReportTeamAgentOnlineResponses = {
 };
 
 export type ReportTeamAgentOnlineResponse = ReportTeamAgentOnlineResponses[keyof ReportTeamAgentOnlineResponses];
+
+export type GetTeamAgentOwnerTimeZoneData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/owner_time_zone';
+};
+
+export type GetTeamAgentOwnerTimeZoneErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentOwnerTimeZoneError = GetTeamAgentOwnerTimeZoneErrors[keyof GetTeamAgentOwnerTimeZoneErrors];
+
+export type GetTeamAgentOwnerTimeZoneResponses = {
+    200: OwnerTimeZone;
+};
+
+export type GetTeamAgentOwnerTimeZoneResponse = GetTeamAgentOwnerTimeZoneResponses[keyof GetTeamAgentOwnerTimeZoneResponses];
 
 export type DeleteTeamAgentData = {
     body?: never;

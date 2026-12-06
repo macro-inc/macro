@@ -3,6 +3,7 @@ export default {
   backToMacro: 'Back to Macro',
   brandLabel: 'Macro Scheduling',
   brandProduct: 'Scheduling',
+  language: 'Language',
   schedulingByMacro: 'Scheduling by Macro',
   pageLoading: 'Loading booking page…',
   pageUnavailable: 'This booking page is unavailable.',
@@ -43,6 +44,7 @@ export default {
   detailsShared: 'Your details are shared with the meeting hosts.',
   requestRejected:
     'The request was not accepted. Check your details and refresh availability before trying again.',
+  timeTaken: 'That time is no longer available. Choose another time.',
   finishingTitle: 'Finishing your booking',
   finishingHint: 'This takes a moment. Keep this page open.',
   slowTitle: 'Still finishing your booking',

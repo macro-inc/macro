@@ -128,7 +128,7 @@ export const sandbox = async () => {
       merges.push(row);
       await disk.append(`${live}/state/memory/merges.md`, `${row}\n`);
     },
-    restart: undefined,
+    restartPending: undefined,
     pollMs: 1,
     ciTimeoutMs: 200,
     lockWaitMs: 1000,

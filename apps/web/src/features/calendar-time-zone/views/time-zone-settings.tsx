@@ -1,8 +1,8 @@
 import { TimezoneSelect } from '@app/components/timezone-select/TimezoneSelect';
 import { timezoneOptions } from '@app/components/timezone-select/timezone-options';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { formatLocale, t } from '@app/lib/i18n';
 import { Button, ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Match, Switch } from 'solid-js';
 import {
   SettingsCard,
@@ -35,7 +35,7 @@ export function DesktopTimeZoneSettings(props: {
                 size="sm"
                 onClick={() => props.timeZone.retry()}
               >
-                {t('common.retry')}
+                {t('calendar.retry')}
               </Button>
             </Match>
             <Match when={props.timeZone.settings()}>
@@ -52,7 +52,9 @@ export function DesktopTimeZoneSettings(props: {
               )}
             </Match>
             <Match when={props.timeZone.pending}>
-              <ListSkeleton.Bar class="h-8 w-64 rounded-full" />
+              <Skeleton.Root label="Loading time zone" class="inline-flex">
+                <Skeleton.Box radius="full" class="h-8 w-64" />
+              </Skeleton.Root>
             </Match>
           </Switch>
         </SettingsRow>

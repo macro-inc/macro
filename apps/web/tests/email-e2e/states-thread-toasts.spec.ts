@@ -1,6 +1,8 @@
 // The notices an open thread raises when it is marked not done (and that
-// undone) or unread and read again, each when the request succeeds and when
-// the service refuses it.
+// undone), each when the request succeeds and when the service refuses it;
+// and marking it unread and read again, which says nothing when it goes
+// through (the thread's unread mark and envelope show it) and raises a
+// notice when the service refuses it.
 
 import type { Page } from '@playwright/test';
 import { loadAppSteadily, READ_MARKS } from './harness/drafts';
@@ -20,6 +22,7 @@ import {
   deliverEach,
   held,
   openFromList,
+  row,
 } from './harness/ways-thread';
 import { saw } from './ledger/record';
 
@@ -94,8 +97,8 @@ test.describe("the notices of an open thread's header", () => {
     { refused: true, queued: true },
   ]) {
     const result = refused
-      ? 'refusal from the title menu'
-      : 'success from the envelope';
+      ? 'the refusal from the title menu'
+      : 'the unread mark from the envelope';
     const delay = queued ? ' when queued behind its opening read' : '';
     test(`marking unread shows ${result} after the inline thread closes${delay}`, async ({
       page,
@@ -128,29 +131,25 @@ test.describe("the notices of an open thread's header", () => {
       await expect(
         page.getByRole('heading', { name: 'Question', level: 1 })
       ).toHaveCount(0);
-      const success = notice(page, 'Marked as unread');
-      let prematureSuccess = false;
       if (openingRead) {
         expect(unread.held()).toBe(0);
-        prematureSuccess = await success.isVisible();
         await openingRead.release();
       }
       await expect.poll(unread.held).toBeGreaterThan(0);
-      if (openingRead) prematureSuccess ||= await success.isVisible();
 
+      // A mark that goes through says nothing: the row's unread mark shows it.
       const outcome = refused
         ? notice(page, 'Failed to mark as unread')
-        : success;
+        : row(page, ids.Question).getByRole('img', { name: 'Unread' });
       await Promise.all([expect(outcome).toBeVisible(), unread.release()]);
       await expect.poll(read).toBe(refused);
-      expect(prematureSuccess).toBe(false);
-      saw('STL-076');
+      if (refused) saw('STL-076');
     });
   }
 });
 
 // The thread in the desktop reading pane, which stays open once marked
-// unread (the inline thread closes; a phone hides these success notices).
+// unread (the inline thread closes).
 // Gmail only, as above.
 test.describe('the read notices of a thread in the reading pane', () => {
   test.use({ provider: 'GMAIL' });
@@ -174,8 +173,8 @@ test.describe('the read notices of a thread in the reading pane', () => {
   };
 
   // When this fails, u in the thread of the reading pane (which keeps its
-  // keys to itself and stays open) marks it unread without saying so, or a
-  // refused mark unread is not reported.
+  // keys to itself and stays open) leaves its envelope offering Mark as
+  // unread, or a refused mark unread is not reported.
   test('marking unread with u, then marking another thread unread refused', async ({
     page,
     mailbox,
@@ -194,8 +193,10 @@ test.describe('the read notices of a thread in the reading pane', () => {
     };
 
     await unreadWithU('Minutes');
-    await expect(notice(page, 'Marked as unread')).toBeVisible();
-    saw('STL-076');
+    await expect(
+      header.getByRole('button', { name: 'Mark as read' })
+    ).toBeVisible();
+    saw('STL-072', 'F-069');
     await expect
       .poll(async () => (await held(mailbox, 'Minutes'))?.read)
       .toBe(false);
@@ -211,9 +212,9 @@ test.describe('the read notices of a thread in the reading pane', () => {
   });
 
   // When this fails, the reading pane's envelope does not offer Mark as
-  // read once its thread is unread, or marks it read again without saying
-  // so, or a refused mark read is not reported.
-  test('marking read again says so, and says when it is refused', async ({
+  // read once its thread is unread, or does not offer Mark as unread once
+  // it is read again, or a refused mark read is not reported.
+  test('marking read again shows on the envelope, and says when it is refused', async ({
     page,
     mailbox,
   }) => {
@@ -230,18 +231,16 @@ test.describe('the read notices of a thread in the reading pane', () => {
     const unreadWithU = async () => {
       await page.getByRole('heading', { name: 'Minutes', level: 1 }).click();
       await page.keyboard.press('u');
-      const unreadNotice = notice(page, 'Marked as unread');
-      await expect(unreadNotice).toBeVisible();
-      await unreadNotice.getByRole('button', { name: 'Close' }).click();
-      await expect(unreadNotice).toHaveCount(0);
       await expect.poll(readAtProvider).toBe(false);
     };
     const read = header.getByRole('button', { name: 'Mark as read' });
     await unreadWithU();
     await expect(read).toBeVisible();
     await read.click();
-    await expect(notice(page, 'Marked as read')).toBeVisible();
-    saw('STL-077');
+    await expect(
+      header.getByRole('button', { name: 'Mark as unread' })
+    ).toBeVisible();
+    saw('STL-072', 'F-068');
     await expect.poll(readAtProvider).toBe(true);
     await expect.poll(seenInFlight).toBe(0);
 

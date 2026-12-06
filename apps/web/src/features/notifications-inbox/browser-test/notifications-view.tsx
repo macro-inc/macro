@@ -70,6 +70,12 @@ declare global {
     __inboxSeen: string[];
     /** Each claim another pane was brought up for, in order. */
     __inboxActivated: string[];
+    /** Each place sent to a view that already shows its item, in order. */
+    __inboxLocated: { id: string; params: Record<string, unknown> }[];
+    /** Each open a row's menu asked for, in order. */
+    __inboxMenuOpened: { id: string; newSplit: boolean; newTab: boolean }[];
+    /** The notification each Copy Link copied, in order. */
+    __inboxCopied: string[];
     /** Presses the app rail button of the view the split shows. */
     __pressRail: () => boolean;
   }
@@ -79,6 +85,9 @@ window.__inboxOpened = [];
 window.__inboxShown = [];
 window.__inboxSeen = [];
 window.__inboxActivated = [];
+window.__inboxLocated = [];
+window.__inboxMenuOpened = [];
+window.__inboxCopied = [];
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.test',
@@ -158,6 +167,9 @@ const dmRow = (
 const LINKS = new URLSearchParams(location.search).has('links');
 // `?project`: the list ends with a comment on a project's discussion.
 const PROJECT = new URLSearchParams(location.search).has('project');
+// `?sharing`: the list ends with a notice that the viewer's CRM email sharing
+// changed, which has no inline preview.
+const SHARING = new URLSearchParams(location.search).has('sharing');
 // `?three`: the first stack holds three notifications instead of two.
 const THREE = new URLSearchParams(location.search).has('three');
 // `?notices`: notices show, a clear hides the rows it takes, and Ctrl+Z
@@ -294,6 +306,44 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
   },
 });
 
+const SHARING_TEAM = 'team-1';
+
+const sharingRow = (at: number): NotificationInboxRow => ({
+  id: 'crm-sharing',
+  type: 'email_sharing_changed',
+  alsoListedAs: ['email'],
+  revision: 'rev',
+  latestAt: at,
+  actions: [{ kind: 'open' }],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'team',
+      id: SHARING_TEAM,
+      name: 'Example team',
+      ownerId: idOf('Leo'),
+    },
+    notifications: [
+      {
+        id: 'crm-sharing-1',
+        entity_type: 'team',
+        entity_id: SHARING_TEAM,
+        created_at: new Date(at).toISOString(),
+        notification_event_type: 'crm_email_sharing_changed',
+        notification_metadata: {
+          tag: 'crm_email_sharing_changed',
+          content: {
+            teamId: SHARING_TEAM,
+            reason: 'stopped_by_admin',
+            trashedContacts: 1,
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
 // A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
   ...PREVIEW_ROWS,
@@ -319,6 +369,7 @@ const ROWS: NotificationInboxRow[] = [
       ]
     : []),
   ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
+  ...(SHARING ? [sharingRow(NOW - (PEOPLE.length + 3) * 1_000)] : []),
 ];
 
 const reaction = (
@@ -454,6 +505,18 @@ const inboxContext: NotificationsInboxContext = {
     answerJoinRequest: async () => {},
   },
   createFeed: createFixtureFeed,
+  createRowMenu: () => ({
+    canAppendSplit: () => true,
+    isOpenInSplit: () => false,
+    canOpenInNewTab: () => true,
+    hasLink: () => true,
+    copyLink: async (notification) => {
+      window.__inboxCopied.push(notification.id);
+      return true;
+    },
+    markEmailRead: async () => {},
+    notificationItems: () => [],
+  }),
   userName: (userId) =>
     [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
@@ -579,6 +642,15 @@ function Fixture() {
       listReturns,
       registerOpenViews: () => () => {},
       findOpenView: () => undefined,
+      returnFocus: () => {},
+      getOrchestrator: () => ({
+        hasBlockHandle: () => true,
+        getBlockHandle: async (id: string) => ({
+          goToLocationFromParams: async (params: Record<string, unknown>) => {
+            window.__inboxLocated.push({ id, params });
+          },
+        }),
+      }),
       splits: () => [],
       getVisibleSplitCount: () => 1,
     } as unknown as SplitManager,
@@ -594,7 +666,14 @@ function Fixture() {
             <NotificationsInboxProvider value={inboxContext}>
               <SplitRouter.Scope pane={NOTIFICATIONS_PANE}>
                 <NotificationsView
-                  onOpen={(row) => window.__inboxOpened.push(row.id)}
+                  onOpen={(row, { newSplit, newTab, notification }) => {
+                    window.__inboxOpened.push(row.id);
+                    window.__inboxMenuOpened.push({
+                      id: notification?.id ?? row.id,
+                      newSplit,
+                      newTab: newTab === true,
+                    });
+                  }}
                   onOpenSettings={() => {}}
                   shownRow={{
                     shown,

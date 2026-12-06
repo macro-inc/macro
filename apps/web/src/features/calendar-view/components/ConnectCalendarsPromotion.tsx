@@ -136,7 +136,7 @@ export function ConnectCalendarsPromotion(props: { class?: string }) {
           headline={headline()}
           pitch={pitch()}
           class={props.class}
-          dismissLabel={`Dismiss ${headline().toLowerCase()}`}
+          dismissLabel={accountCase()?.copy.dismissLabel ?? COPY.dismissLabel}
           action={action()}
         />
       )}

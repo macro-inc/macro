@@ -27,14 +27,17 @@ ignores:
   - apps/web/src/features/templates/template-date-editor.tsx
   - apps/web/src/features/templates/template-delete-action.tsx
   - apps/web/src/features/agent-creator/agent-creator-view.tsx
+  - apps/web/src/features/agent-cards/card-actions.tsx
   - apps/web/src/features/agent-screen/route-views.tsx
   - apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx
+  - apps/web/src/features/agent-requests/agent-request.tsx
   - apps/web/src/features/agents-view/model-selector.tsx
   - apps/web/src/features/block-agent/component/Block.tsx
   - apps/web/src/features/calendar/CalendarComposerEditor.tsx
   - apps/web/src/features/calendar/availability/time-settings.tsx
   - apps/web/src/features/calendar-view/components/Page.tsx
   - apps/web/src/features/calendar-view/views/calendar-utility-view.tsx
+  - apps/web/src/features/calendar-view/session-details.tsx
   - apps/web/src/features/calendar-view/calendar-view-skeleton.tsx
   - apps/web/src/features/calendar-time-zone/time-zone-settings.tsx
   - apps/web/src/features/block-ai/ai-block.tsx
@@ -54,6 +57,8 @@ ignores:
   - apps/web/src/features/block-pdf/component/Block.tsx
   - apps/web/src/features/block-pptx/pptx-block.tsx
   - apps/web/src/features/block-project/component/Block.tsx
+  - apps/web/src/features/block-pr/pr-page.tsx
+  - apps/web/src/features/block-pr/pr-checks-dialog.tsx
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
@@ -69,7 +74,6 @@ ignores:
   - apps/web/src/features/meetings/incoming-meeting-invitations.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/new-project-task.tsx
-  - apps/web/src/features/projects/project-top-bar.tsx
   - apps/web/src/features/task-composer/compose-task.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/project-title-menu.tsx
@@ -200,7 +204,6 @@ ignores:
   - apps/web/src/features/external-view/route-views.tsx
   - apps/web/src/features/home/components/HomeList.tsx
   - apps/web/src/features/home/components/HomeListLayout.tsx
-  - apps/web/src/features/home/components/HomeListSkeleton.tsx
   - apps/web/src/features/home/components/HomeTabs.tsx
   - apps/web/src/features/home/home-view.tsx
   - apps/web/src/features/meetings/components/meeting-copy-button.tsx
@@ -208,6 +211,7 @@ ignores:
   - apps/web/src/features/next-soup/route-views.tsx
   - apps/web/src/features/next-soup/soup-view/FolderDropZone.tsx
   - apps/web/src/features/next-soup/soup-view/filters-bar/soup-filters-bar.tsx
+  - apps/web/src/features/next-soup/soup-view/soup-list-skeleton.tsx
   - apps/web/src/features/next-soup/soup-view/soup-view.tsx
   - apps/web/src/features/next-soup/soup-view/views/inbox/InboxCard.tsx
   - apps/web/src/features/next-soup/soup-view/views/inbox/InboxListEntity.tsx

@@ -4,12 +4,13 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { state as makeState } from '../../../context/state.ts';
 import { created, type Digest } from '../../jobs/digest.ts';
 import { ringMs } from '../arbiter.ts';
-import type { BrainNeeds } from '../brain.ts';
+import { type BrainNeeds, rejoinedNote } from '../brain.ts';
 import { callsPaths } from '../config.ts';
 import { eventLog } from '../events.ts';
 import {
   type Appraisal,
   aloneMs,
+  backLine,
   greeting,
   type JoinInput,
   type JoinPorts,
@@ -17,6 +18,7 @@ import {
   type LeaveSignal,
   leaveReason,
   nobodyMs,
+  rejoinExit,
   type SessionNeeds,
   seat,
   uninvitedGreeting,
@@ -142,7 +144,8 @@ const harness = (
     readonly playout?: Promise<void>;
     readonly monotonic?: () => number;
     readonly agentsOnly?: boolean;
-    readonly preferences?: string;
+    /** The agent's `config/behavior.json`. */
+    readonly behavior?: string;
     readonly messages?: () => readonly ChannelMessage[];
     readonly jobs?: ReadonlyMap<string, Digest>;
     /** Told each line the voice says. */
@@ -233,7 +236,11 @@ const harness = (
         hungUp.push(id);
       },
     },
-    preferences: async () => options.preferences,
+    behavior: {
+      read: async (path) =>
+        path === '/agent/config/behavior.json' ? options.behavior : undefined,
+      root: '/agent',
+    },
     calledByAgent: async () => {
       counts.calledByAgent++;
     },
@@ -555,8 +562,8 @@ test('hanging up tells another agent on the call that it is done', async () => {
   expect(h.counts.byes).toBe(1);
 });
 
-test('told not to greet, it joins a call it was rung for in silence; preferences it cannot read are logged and it greets', async () => {
-  const quiet = harness({ preferences: '{ "greetOnJoin": false }' });
+test('told not to greet in config/behavior.json, it joins a call it was rung for in silence; settings it cannot read are logged and it greets', async () => {
+  const quiet = harness({ behavior: '{ "greetOnJoin": false }' });
   const over = quiet.run({ callId: 'call-1' });
   await quiet.settle();
   await quiet.settle();
@@ -565,12 +572,12 @@ test('told not to greet, it joins a call it was rung for in silence; preferences
   quiet.signals.get('SIGINT')?.();
   await over;
 
-  const garbled = harness({ preferences: '{ "greetOnJoin": "no" }' });
+  const garbled = harness({ behavior: '{ "greetOnJoin": "no" }' });
   const again = garbled.run({ callId: 'call-2' });
   await garbled.settle();
   await garbled.settle();
   expect(garbled.said.map(({ line }) => line)).toEqual(["Hi, it's Agent."]);
-  expect(garbled.types()).toContain('call.preferences_invalid');
+  expect(garbled.types()).toContain('call.settings_invalid');
   garbled.signals.get('SIGINT')?.();
   await again;
 });
@@ -593,7 +600,7 @@ test("the brain gets the call's conversation as it starts, and each message post
       return posted;
     },
   });
-  const over = h.run({ callId: 'call-1' });
+  void h.run({ callId: 'call-1' });
   await h.settle();
   expect(await h.captured.brain?.recent?.()).toContain(
     'Wolf: Did you see my doc?'
@@ -804,4 +811,67 @@ test('a join by hand has no call id until the room: its events start there', asy
   h.signals.get('SIGTERM')?.();
   await over;
   expect(h.appraised[0]?.channelId).toBeUndefined();
+});
+
+test('its voice changed with a person on the call: it leaves to come straight back, not hung up, and the call is recorded when it ends', async () => {
+  const h = harness();
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.humans.push('macro|ann@example.com');
+  expect(h.captured.brain?.onVoiceChanged?.()).toBe(true);
+  expect(await over).toMatchObject({ code: rejoinExit, why: 'new voice' });
+  expect(h.hungUp).toEqual([]);
+  expect(h.appraised).toEqual([]);
+  expect(h.types()).toContain('call.voice_rejoin');
+});
+
+test('its voice changed with only agents on the call: it stays, and the new voice is for the next call', async () => {
+  const h = harness({ agentsOnly: true });
+  const over = h.run({ callId: 'call-1' });
+  await h.settle();
+  expect(h.captured.brain?.onVoiceChanged?.()).toBe(false);
+  expect(h.types()).toContain('call.voice_next_call');
+  h.signals.get('SIGINT')?.();
+  expect(await over).toMatchObject({ code: 0, why: 'SIGINT' });
+});
+
+test('a voice switch keeps the whole call: what was said before the rejoin is in the record the call ends with', async () => {
+  const h = harness();
+  const first = h.run({ callId: 'call-1' });
+  await h.settle();
+  h.humans.push('macro|ann@example.com');
+  h.captured.handlers?.joined('a', 'Ann');
+  h.captured.session?.emit('turn.heard', {
+    who: 'a',
+    text: 'can you sound calmer',
+    forAgent: true,
+  });
+  h.captured.session?.emit('brain.text', { turn: 1, text: 'Switching now.' });
+  expect(h.captured.brain?.onVoiceChanged?.()).toBe(true);
+  expect(await first).toMatchObject({ code: rejoinExit });
+  expect(h.kept).toEqual([]);
+
+  const second = h.run({ callId: 'call-1', rejoined: true });
+  await h.settle();
+  h.captured.session?.emit('brain.text', { turn: 1, text: 'Better?' });
+  h.signals.get('SIGINT')?.();
+  await second;
+  expect(h.kept.map(({ events }) => events.map(({ text }) => text))).toEqual([
+    ['can you sound calmer', 'Switching now.', 'Better?'],
+  ]);
+  expect(h.appraised.length).toBe(1);
+  // Read once: a later join of the call starts from nothing.
+  expect(
+    [...h.files.keys()].filter((path) => path.endsWith('carried.json'))
+  ).toEqual([]);
+});
+
+test('back on the call with its new voice: it says so instead of hello, and the brain knows it is the same call', async () => {
+  const h = harness();
+  const over = h.run({ callId: 'call-1', rejoined: true });
+  await h.settle();
+  expect(h.said).toEqual([{ line: backLine, options: undefined }]);
+  expect(h.captured.brain?.note).toBe(rejoinedNote);
+  h.signals.get('SIGINT')?.();
+  await over;
 });

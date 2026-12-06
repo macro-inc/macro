@@ -1,0 +1,15 @@
+id: tsx-no-loading-text
+valid:
+  - |
+    <Skeleton.List label="Loading emails" />
+  - |
+    <Button loading={saving()}>Saving…</Button>
+  - |
+    <p>Loading your settings is quick</p>
+invalid:
+  - |
+    <p class="text-ink-muted">Loading…</p>
+  - |
+    <Show when={ready()} fallback={<div>Opening presentation...</div>}>{x}</Show>
+  - |
+    const fallback = 'Fetching events…';

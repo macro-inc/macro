@@ -94,6 +94,13 @@ the harness list.
   cut with an ellipsis, and drops to its dot, with the line as its tooltip,
   in a narrow header. On touch, where the header has no chip, the line sits
   under the agent's name in the title.
+- **Listening:** while the agent runs a listening session (it hears its
+  computer's sound), a "Listening" badge with a microphone sits at the top
+  left of the picture, whoever drives; the DM header chip and the phone's
+  status line show a red microphone and "Listening · <line>", and the
+  teammate sidebar's head reads "Online · Listening". It comes with the
+  status line (`state.activity.listeningUntil`, `TeamAgentActivity.listeningUntil`)
+  and goes away by itself at that time, or when the session ends.
 - A hidden tab says so to the server (a heartbeat). After two minutes hidden
   the socket is closed ("Closed while this tab was hidden"), and it reconnects
   as soon as the tab is shown again.

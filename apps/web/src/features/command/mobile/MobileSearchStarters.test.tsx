@@ -19,6 +19,7 @@ import {
   createMobileSearchSuggestions,
   MobileSearchStarters,
 } from './MobileSearchStarters';
+import { SEARCH_DATE_SPANS } from './search-starters';
 
 const suggest = (initial: string) => {
   const [query, setQuery] = createSignal(initial);
@@ -59,6 +60,64 @@ it('offers spans and a picked date for a date operator', () => {
     // A whole date operator at the end offers nothing more.
     setQuery('launch newer_than:7d');
     expect(suggestions.typesDate()).toBe(false);
+    dispose();
+  });
+});
+
+it('walks the rows from the field with a keyboard, ArrowUp first to the last row', () => {
+  createRoot((dispose) => {
+    const { query, setQuery, suggestions } = suggest('launch tag:');
+    const key = (key: string, init: KeyboardEventInit = {}) =>
+      suggestions.takeKey(new KeyboardEvent('keydown', { key, ...init }));
+    const count = suggestions.rows().length;
+    expect(count).toBeGreaterThan(0);
+    expect(suggestions.active()).toBe(-1);
+    // With none highlighted, Enter is the field's: it runs the search.
+    expect(key('Enter')).toBe(false);
+
+    expect(key('ArrowUp')).toBe(true);
+    expect(suggestions.active()).toBe(count - 1);
+    expect(key('ArrowUp', { shiftKey: true })).toBe(false);
+    expect(key('Enter', { shiftKey: true })).toBe(false);
+    expect(suggestions.active()).toBe(count - 1);
+
+    for (let step = 0; step < count; step++) key('ArrowUp');
+    expect(suggestions.active()).toBe(-1);
+    expect(key('ArrowDown')).toBe(true);
+    expect(suggestions.active()).toBe(0);
+
+    // An edit starts the rows over with none highlighted.
+    setQuery('launch tag:Q');
+    expect(suggestions.active()).toBe(-1);
+    // Even one that brings the same text back.
+    key('ArrowUp');
+    setQuery('launch tag:Qx');
+    setQuery('launch tag:Q');
+    expect(suggestions.active()).toBe(-1);
+    key('ArrowUp');
+    suggestions.clearHighlight();
+    expect(suggestions.active()).toBe(-1);
+    // A composing input method's keys are its own.
+    expect(key('ArrowUp', { isComposing: true })).toBe(false);
+    key('ArrowUp');
+    expect(key('Enter')).toBe(true);
+    expect(query()).toBe('launch tag:"Q3 launch" ');
+    expect(key('ArrowUp')).toBe(false);
+    dispose();
+  });
+});
+
+it('walks a date operator spans after its rows and Tab takes the highlighted one', () => {
+  createRoot((dispose) => {
+    const { query, suggestions } = suggest('launch newer_than:');
+    const key = (key: string) =>
+      suggestions.takeKey(new KeyboardEvent('keydown', { key }));
+    expect(key('ArrowUp')).toBe(true);
+    expect(suggestions.active()).toBe(
+      suggestions.rows().length + SEARCH_DATE_SPANS.length - 1
+    );
+    expect(key('Tab')).toBe(true);
+    expect(query()).toBe('launch newer_than:1y ');
     dispose();
   });
 });

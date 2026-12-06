@@ -38,22 +38,24 @@ changes, so a mailbox linked in place (native OAuth) shows without a reload.
 Keep owner-scoped email privacy controls, excluded-thread lists, and email mentions
 available after CRM viewing access is revoked. The context always supplies the plain
 email mention; privacy settings and the thread menu never require CRM record data.
-Run the root CRM browser config for its immediate fixtures; the archive and privacy
+Run the root CRM browser config for its immediate fixtures. It builds the
+database-sql wasm the board fixture runs, and loads the board once before the
+tests so a cold dev server doesn't eat into their waits. The archive and privacy
 suites have separate configs and fixture servers in their own directories.
 
 ```text
 crm/
-  core/         Domain types, permissions, stage resolution, CSV and view validation
+  core/         Domain types, permissions, CSV and view validation
   context/      Explicit source/action contracts and scoped providers
   queries/      CRM query factories, cache updates, transport decoding
-  primitives/   Reactive workflows: board, filters, stages, views, import, export
+  primitives/   Reactive workflows: board, stages, views, import, export
   components/   Props-driven presentation and column definitions
   views/        Screens composed from context, primitives, and components
   tests/        Cross-layer CSV integration coverage
   crm.tsx       Company workspace composition
   crm-company.tsx / crm-contact.tsx / crm-settings.tsx
   crm-create.tsx / crm-link.tsx
-  crm-actions.ts / crm-hide-action.ts / crm-action-items.ts / crm-user-action.tsx
+  crm-hide-action.ts / crm-action-items.ts / crm-user-action.tsx
   crm-merge.tsx  Merge entry points; crm-merge-dialog.tsx is the dialog the app layout mounts
   crm-search.ts / crm-tool-renderers.tsx
   crm-route.ts  Route params, record and item trails, and legacy pipeline link decoding
@@ -133,7 +135,7 @@ chosen direction; loaded rows reorder with the same comparator (`compareSoupName
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
 loaded rows. The Soup list registers Enter on the whole split and leaves it to
 any focused button or link outside its rows, so a column header, the sidebar,
-the header's menus and search, Filter, Sort and Group, Close settings, Retry,
+the header's menus and search, Sort, Close settings, Retry,
 the opt-in banner and the selection toolbar answer Enter themselves. After a
 mouse click a column header focuses the list again (`host.focus()`),
 so Enter opens the highlighted row; a sidebar view picked with the mouse does
@@ -149,8 +151,8 @@ tab's own search (`crmContactSearch` on People, else `crmCompanySearch`).
 A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
 the box then falls back to the search service until the workspace remounts, so a
 web release that goes live before its backend still searches.
-CRM supplies row/header/empty state slots, filter choices, grouping policy, and
-its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
+CRM supplies row/header/empty state slots, filter context, and its own
+collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
 
 A record's top bar holds Ask Macro, then Share with Copy link, each its own
@@ -159,7 +161,7 @@ Recent emails, the newest five threads of the Emails list, sits above the
 discussion. `RecordLayout` opens the details panel beside the record in a pane
 960px or wider and leaves it closed elsewhere; a pane that narrows below 960px
 closes it until it widens again. A visible record's Archive sits at the foot of
-Record details in that panel.
+Record details in that panel, and an archived record's Restore takes its place.
 Archived identities group one Archived chip with a flat secondary Restore button;
 on phones the group wraps beneath the name. Keep identity actions and metadata at
 the compact property scale: 24px visible height, 12px text and 12px icons.
@@ -171,7 +173,9 @@ The chip owns hover/focus/tap explanation; Restore does not trigger that explana
 `RecordVisibilityAction` handles confirmation, pending, cancellation and retry.
 Only admins/owners can change visibility. Company archive cascades to all people
 and disables email syncing; company restore explicitly confirms restoring every
-person, including individually archived people, while email syncing stays off.
+person, including individually archived people. Restore resumes email sync unless
+a company domain or its parent is explicitly team-blocked, and queues earlier
+mail using existing personal consent. Company and person email lists refresh in place.
 A person under an archived company routes to that company before restoration.
 Both information panels take their order from `RECORD_PANEL_ORDER`
 (`core/record.ts`): Record details, Properties, the company-only Lists and Email
@@ -185,10 +189,10 @@ panel's own item rows, like a document's References: icon and title in 12px
 text, 32px tall, starting at the section's text edge, with no list metadata,
 and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
-like the Lists section's. A company's Properties pin Stage, Owner and Revenue
-before the team's custom properties; a contact's list only custom properties (a
-phone number), since the built-in CRM properties are company-only. Both use the
-shared `EntityPropertiesSection` and the same edit rule.
+like the Lists section's. Companies and contacts list only the team's custom
+properties (a phone number); a company's deal stage, owner and revenue live on
+its pipeline entries. Both use the shared `EntityPropertiesSection` and the same
+edit rule.
 
 Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email
@@ -225,9 +229,12 @@ CRM access.
 The company is one split pill, like a task's Project: its name opens the
 company as an entity link does. It goes to the split already showing that
 company, opens a new split with Shift (without selecting), and otherwise opens
-in place, after the contact in the breadcrumb trail. `CrmRoute.open` takes
-`followLink` for this; records opened from lists still open where asked, even
-when another split shows them. The caret opens the picker, with Remove company
+in place, after the contact in the breadcrumb trail. `CrmRoute.open` reuses and
+focuses a split already showing any opened record — from Companies, People,
+pipelines, or links between records — without carrying the source split's list
+tab onto it; modified opens (such as Shift-click) decline inline handling so
+split navigation brings up and focuses an open split or opens a new split
+beside the list. The caret opens the picker, with Remove company
 at its foot. A contact without a company shows the
 empty property (Company in the header, No company in Record details), which
 offers Add company. The picker switches only for a personal-provider primary

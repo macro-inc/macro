@@ -35,11 +35,16 @@ afterEach(() => {
   dispose = undefined;
 });
 
-function setup(url: string) {
+function setup(url: string, consumeSplitBelowIntent?: () => boolean) {
   return createRoot((disposeRoot) => {
     dispose = disposeRoot;
 
-    return createRoutedSplitLayoutWithRouter(createMockOrchestrator(), url);
+    return createRoutedSplitLayoutWithRouter(
+      createMockOrchestrator(),
+      url,
+      false,
+      consumeSplitBelowIntent
+    );
   });
 }
 
@@ -69,5 +74,52 @@ describe('opening a split beside another', () => {
       active!.id,
       expect.any(String),
     ]);
+  });
+});
+
+describe('opening a second shell view where it fits', () => {
+  // Room for a split below Search, not for a column beside it.
+  const area = { width: 600, height: 800, gutter: 6 };
+  const search = { type: 'component', id: 'search' } as const;
+
+  it('opens it below on an Option+Shift click when only a split below fits', async () => {
+    const { manager, router } = setup('/home', () => true);
+    manager.openWithSplit(search);
+    await router.settled();
+    manager.setTileArea(area);
+    expect(manager.splits().map((split) => split.content.id)).toEqual([
+      'search',
+    ]);
+
+    const result = manager.openWithSplit(search, {
+      preferNewSplit: true,
+      duplicateWhenRoom: true,
+    });
+    await router.settled();
+
+    expect(result.status).toBe('opened');
+    expect(layoutShape(router.layout()!)).toEqual({
+      axis: 'column',
+      children: ['pane', 'pane'],
+    });
+  });
+
+  it('brings up the open one when no new column fits', async () => {
+    const { manager, router } = setup('/home', () => false);
+    manager.openWithSplit(search);
+    await router.settled();
+    manager.setTileArea(area);
+    expect(manager.splits().map((split) => split.content.id)).toEqual([
+      'search',
+    ]);
+
+    const result = manager.openWithSplit(search, {
+      preferNewSplit: true,
+      duplicateWhenRoom: true,
+    });
+    await router.settled();
+
+    expect(result.status).toBe('reused');
+    expect(manager.splits()).toHaveLength(1);
   });
 });

@@ -1,3 +1,4 @@
+import type { CalendarSessionDayItem } from '@app/features/calendar/core/calendar-session';
 import type { CalendarTaskDayItem } from '@app/features/calendar/core/calendar-task';
 import type { AgendaDayGroup } from '@app/features/calendar/primitives/agenda-window';
 import type { CalendarEvent } from '@app/features/calendar/types';
@@ -6,8 +7,11 @@ import { addDays, startOfDay } from 'date-fns';
 import { type Accessor, createMemo } from 'solid-js';
 import { createStore } from 'solid-js/store';
 
-/** An Agenda day lists its events and the tasks due on it. */
-export type AgendaItem = CalendarEvent | CalendarTaskDayItem<CalendarTaskItem>;
+/** An Agenda day lists its events, the tasks due on it, and the time planned and logged on tasks. */
+export type AgendaItem =
+  | CalendarEvent
+  | CalendarTaskDayItem<CalendarTaskItem>
+  | CalendarSessionDayItem;
 
 export interface AgendaWindowGroups {
   groups: AgendaDayGroup<AgendaItem>[];

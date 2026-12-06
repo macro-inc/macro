@@ -6,13 +6,13 @@ area: "soup"
 crates:
   - "web"
 paths:
-  - "apps/web/AGENTS.md"
   - "apps/web/src/lib/queries/notification/graphql/shared-notification-query.ts"
   - "apps/web/src/lib/queries/notification/tests/shared-notification-query.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.ts"
+  - "docs/agent-guide/soup-live-updates.md"
   - "postmortems/2026/2026-12-04-pr13044-read-mounted-queries-again-after-a-socket-break.md"
 severity: user-facing
 source: written

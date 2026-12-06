@@ -82,7 +82,10 @@ not answer (offline, or a gateway returning 502 or 504) the banner, the username
 row and a notice above the list read "Can't reach Macro. Check your connection.";
 when the service answers 503 they read "Passwords is temporarily unavailable.
 Try again in a minute." Either notice's Retry reloads the list and the selected
-username. Missing provider username slots read as
+username. The list follows changes other people make (new, renamed, moved,
+shared or deleted items and folders) without a reload; a star, move, share,
+delete or folder change made offline shows at once and waits in the app's
+queue. Saves and values always need a connection. Missing provider username slots read as
 empty without requiring a re-import. Any signed-in team member with
 access can reveal and copy the password, notes and verification code; there is
 no separate re-sign-in step. Revealed values and codes clear on Lock
@@ -127,8 +130,8 @@ with Import…, which opens the import dialog (a full-screen sheet on phones).
 An empty vault (All, no search) shows "No passwords yet" with New login and
 Import buttons; Import opens the same dialog.
 Drop or choose a 1Password `.1pux` or CSV, or a Bitwarden unencrypted JSON,
-CSV or `.zip` export (its attachments are counted, not imported). The file is parsed on the device: `crates/password_import`
-compiled to wasm (`crates/password_import_wasm`, built by
+CSV or `.zip` export (its attachments are counted, not imported). The file is parsed on the device: `crates/passwords/import/password_import`
+compiled to wasm (`crates/passwords/import/password_import_wasm`, built by
 `just ensure-password-import-wasm`) runs in a worker started for that file and
 terminated after it answers; the raw file is never uploaded or stored. An
 unreadable or encrypted file shows the reason in place.

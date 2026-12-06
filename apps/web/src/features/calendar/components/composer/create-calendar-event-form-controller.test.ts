@@ -1,6 +1,7 @@
+import { TZDateMini } from '@date-fns/tz';
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   type CreateCalendarEventFormControllerOptions,
   createCalendarEventFormController,
@@ -8,7 +9,7 @@ import {
 import {
   defaultEditorInitialValues,
   type EventEditorInitialValues,
-  PAST_EVENT_GUESTS_WARNING,
+  pastEventGuestsWarning,
   type SelectedEventEditorGuest,
 } from './event-form-model';
 
@@ -47,7 +48,12 @@ function controllerFor(
   options?: Partial<
     Pick<
       CreateCalendarEventFormControllerOptions,
-      'isEdit' | 'calendarOptions' | 'defaultCalendarId'
+      | 'isEdit'
+      | 'calendarOptions'
+      | 'defaultCalendarId'
+      | 'recurrenceTimeZone'
+      | 'clockInRecurrenceTimeZone'
+      | 'clockTimeZone'
     >
   >
 ) {
@@ -126,6 +132,39 @@ describe('calendar account selection', () => {
   });
 });
 
+describe('title submission', () => {
+  it('saves a typed title on one line', () => {
+    const controller = controllerFor({
+      ...timedRange(24),
+      calendarId: 'calendar-1',
+    });
+    controller.setField('title', 'Lunch \n\n with Sam\r\nand Ana\u2028today');
+    expect(controller.submitValues()?.title).toBe(
+      'Lunch with Sam and Ana today'
+    );
+  });
+
+  it('saves the title a new event was given on one line', () => {
+    const controller = controllerFor({
+      title: '\nPlan the launch \n',
+      ...timedRange(24),
+      calendarId: 'calendar-1',
+    });
+    expect(controller.submitValues()?.title).toBe('Plan the launch');
+  });
+
+  it("keeps an edited event's untouched title as its calendar has it", () => {
+    const controller = controllerFor(
+      { title: 'Board\nmeeting', ...timedRange(24), calendarId: 'calendar-1' },
+      { isEdit: true }
+    );
+    controller.setField('location', 'Room 4');
+    expect(controller.submitValues()?.title).toBe('Board\nmeeting');
+    controller.setField('title', 'Board\nmeeting moved');
+    expect(controller.submitValues()?.title).toBe('Board meeting moved');
+  });
+});
+
 describe('recurrence submission', () => {
   const originalRule =
     'RRULE:FREQ=WEEKLY;WKST=SU;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR';
@@ -144,6 +183,30 @@ describe('recurrence submission', () => {
     ]);
     controller.changeRecurrenceChoice('weekdays');
     expect(controller.submitValues()?.recurrenceLines).toEqual([originalRule]);
+  });
+
+  // An agent's Tokyo series, shown on Tokyo's clock on a Los Angeles device.
+  it('keeps an edited rule’s end date in its zone when the clock is already there', () => {
+    const device = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    onTestFinished(() => {
+      if (device === undefined) delete process.env.TZ;
+      else process.env.TZ = device;
+    });
+    const controller = controllerFor(
+      {
+        title: 'Standup',
+        start: '2030-03-04T10:00',
+        end: '2030-03-04T10:30',
+        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20300310T145959Z'],
+      },
+      { recurrenceTimeZone: 'Asia/Tokyo', clockInRecurrenceTimeZone: true }
+    );
+    expect(controller.recurrenceChoice()).toBe('custom');
+    controller.setCustomConfig((config) => ({ ...config, interval: 2 }));
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;UNTIL=20300310T145959Z',
+    ]);
   });
 
   it('still submits recurrence removal', () => {
@@ -237,6 +300,84 @@ describe('recurrence submission', () => {
   });
 });
 
+/** Runs the rest of the test on a device in `timeZone`. */
+function onDeviceIn(timeZone: string) {
+  const device = process.env.TZ;
+  process.env.TZ = timeZone;
+  onTestFinished(() => {
+    if (device === undefined) delete process.env.TZ;
+    else process.env.TZ = device;
+  });
+}
+
+// Class web-cal-form-device-zone: when this fails, the event form reads the
+// times of an event in another zone on the device's clock, refusing a valid
+// time or saving another moment than the one shown.
+describe('a form whose clock is in another zone than the device’s', () => {
+  const inNewYork = { clockTimeZone: () => 'America/New_York' };
+
+  it('saves a time the device skips but the event’s zone keeps', () => {
+    // London skips 01:00–02:00 on March 31, 2030; New York does not.
+    onDeviceIn('Europe/London');
+    const controller = controllerFor(
+      {
+        title: 'Standup',
+        start: '2030-03-31T01:30',
+        end: '2030-03-31T02:00',
+      },
+      inNewYork
+    );
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+    expect(controller.submitValues()?.time).toEqual({
+      kind: 'timed',
+      startsAt: '2030-03-31T05:30:00.000Z',
+      endsAt: '2030-03-31T06:00:00.000Z',
+      timeZone: 'America/New_York',
+    });
+  });
+
+  it('refuses a time the event’s zone skips', () => {
+    // New York skips 02:00–03:00 on March 10, 2030; London does not.
+    onDeviceIn('Europe/London');
+    const controller = controllerFor(
+      {
+        title: 'Standup',
+        start: '2030-03-10T02:30',
+        end: '2030-03-10T03:30',
+      },
+      inNewYork
+    );
+    expect(controller.dateRangeError()).toBe(
+      'These times do not form a valid range in the selected time zone.'
+    );
+    expect(controller.canSave()).toBe(false);
+  });
+
+  it('warns about guests once the event ended in its own zone', () => {
+    // An hour ago in Kiritimati is tomorrow on a New York device's clock.
+    onDeviceIn('America/New_York');
+    const clockInKiritimati = (hoursFromNow: number) =>
+      format(
+        TZDateMini.tz(
+          'Pacific/Kiritimati',
+          new Date(Date.now() + hoursFromNow * HOUR_MS)
+        ),
+        DATETIME_VALUE
+      );
+    const controller = controllerFor(
+      {
+        title: 'Retro',
+        start: clockInKiritimati(-2),
+        end: clockInKiritimati(-1),
+        guests: 'guest@example.com',
+      },
+      { clockTimeZone: () => 'Pacific/Kiritimati' }
+    );
+    expect(controller.pastEventWarning()).toBe(pastEventGuestsWarning());
+  });
+});
+
 describe('pastEventWarning', () => {
   it('warns when a new event with guests already ended', () => {
     const controller = controllerFor({
@@ -244,7 +385,7 @@ describe('pastEventWarning', () => {
       title: 'Retro',
       guests: 'guest@example.com',
     });
-    expect(controller.pastEventWarning()).toBe(PAST_EVENT_GUESTS_WARNING);
+    expect(controller.pastEventWarning()).toBe(pastEventGuestsWarning());
   });
 
   it('warns once a guest is added to a past event', () => {
@@ -252,7 +393,7 @@ describe('pastEventWarning', () => {
     expect(controller.pastEventWarning()).toBeUndefined();
 
     controller.setSelectedGuests([guest('guest@example.com')]);
-    expect(controller.pastEventWarning()).toBe(PAST_EVENT_GUESTS_WARNING);
+    expect(controller.pastEventWarning()).toBe(pastEventGuestsWarning());
   });
 
   it('stays quiet for an upcoming event with guests', () => {
@@ -294,7 +435,7 @@ describe('pastEventWarning', () => {
       guest('guest@example.com'),
       guest('late@example.com'),
     ]);
-    expect(controller.pastEventWarning()).toBe(PAST_EVENT_GUESTS_WARNING);
+    expect(controller.pastEventWarning()).toBe(pastEventGuestsWarning());
   });
 
   it('warns when an event with guests is moved into the past', () => {
@@ -305,7 +446,7 @@ describe('pastEventWarning', () => {
     const past = timedRange(-3);
     controller.setStart(past.start);
     controller.setField('end', past.end);
-    expect(controller.pastEventWarning()).toBe(PAST_EVENT_GUESTS_WARNING);
+    expect(controller.pastEventWarning()).toBe(pastEventGuestsWarning());
   });
 
   it('warns for an all-day event on a day that has passed', () => {
@@ -317,7 +458,7 @@ describe('pastEventWarning', () => {
       end: yesterday,
       guests: 'guest@example.com',
     });
-    expect(past.pastEventWarning()).toBe(PAST_EVENT_GUESTS_WARNING);
+    expect(past.pastEventWarning()).toBe(pastEventGuestsWarning());
 
     const ongoing = controllerFor({
       allDay: true,

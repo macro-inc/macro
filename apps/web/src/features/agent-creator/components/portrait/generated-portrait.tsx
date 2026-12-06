@@ -1,13 +1,14 @@
 // From the agents view's New agent dialog (#12978, by Jacob).
+import {
+  type AgentPortrait,
+  portraitFaceMarkup,
+} from '@macro-inc/agent-portrait';
 import { createUniqueId } from 'solid-js';
-import type { AgentPortrait } from '../../core/agent-portrait';
-import { PortraitBackgroundShapes } from './portrait-background';
-
-const EYE_COLOR = '#0E1116';
 
 /**
  * The picture of an agent that has none of its own: a soft two-tone gradient
- * with a pair of eyes.
+ * with a pair of eyes, drawn by the shared portrait markup, so it is the face
+ * the stored picture and the agent itself draw.
  */
 export function GeneratedPortrait(props: {
   portrait: AgentPortrait;
@@ -25,59 +26,7 @@ export function GeneratedPortrait(props: {
       data-portrait-palette={portrait().palette.name}
       data-portrait-background={portrait().background}
       data-portrait-eye-tilt={portrait().eyeTilt}
-    >
-      <defs>
-        <clipPath id={`${id}-clip`}>
-          <circle cx="20" cy="20" r="20" />
-        </clipPath>
-        <linearGradient id={`${id}-fill`} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stop-color={portrait().palette.dark} />
-          <stop offset="0.5" stop-color={portrait().palette.mid} />
-          <stop offset="1" stop-color={portrait().palette.light} />
-        </linearGradient>
-        <radialGradient id={`${id}-rim`} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0.7" stop-color="#000" stop-opacity="0" />
-          <stop offset="1" stop-color="#000" stop-opacity="0.2" />
-        </radialGradient>
-        <filter id={`${id}-glow`} x="-50%" y="-100%" width="200%" height="300%">
-          <feGaussianBlur stdDeviation="3.2" />
-        </filter>
-      </defs>
-      <g clip-path={`url(#${id}-clip)`}>
-        <rect width="40" height="40" fill={`url(#${id}-fill)`} />
-        <PortraitBackgroundShapes
-          background={portrait().background}
-          palette={portrait().palette}
-        />
-        <ellipse
-          cx="19"
-          cy="8"
-          rx="12"
-          ry="6"
-          fill="#fff"
-          opacity="0.2"
-          filter={`url(#${id}-glow)`}
-        />
-        <rect width="40" height="40" fill={`url(#${id}-rim)`} />
-        <rect
-          x="13"
-          y="15.5"
-          width="4"
-          height="7"
-          rx="2"
-          fill={EYE_COLOR}
-          transform={`rotate(${portrait().eyeTilt} 15 19)`}
-        />
-        <rect
-          x="23"
-          y="15.5"
-          width="4"
-          height="7"
-          rx="2"
-          fill={EYE_COLOR}
-          transform={`rotate(${portrait().eyeTilt} 25 19)`}
-        />
-      </g>
-    </svg>
+      innerHTML={portraitFaceMarkup(portrait(), id)}
+    />
   );
 }

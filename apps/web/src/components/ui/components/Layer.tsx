@@ -8,7 +8,7 @@ type LayerProps = {
   offset?: number;
 };
 
-const LayerContext = createContext<Accessor<LayerDepth>>((): LayerDepth => 0);
+const LayerContext = createContext<Accessor<LayerDepth>>();
 
 function clampDepth(depth: number): LayerDepth {
   return Math.min(4, Math.max(0, depth)) as LayerDepth;
@@ -18,7 +18,7 @@ function clampDepth(depth: number): LayerDepth {
 export function Layer(props: LayerProps) {
   const parentDepth = useContext(LayerContext);
   const depth = () =>
-    clampDepth((props.depth ?? parentDepth()) + (props.offset ?? 0));
+    clampDepth((props.depth ?? parentDepth?.() ?? 0) + (props.offset ?? 0));
 
   return (
     <LayerContext.Provider value={depth}>
@@ -26,5 +26,18 @@ export function Layer(props: LayerProps) {
         {props.children}
       </div>
     </LayerContext.Provider>
+  );
+}
+
+/** Float above the logical opener, retaining the normal menu fallback without a Layer. */
+export function MenuLayer(props: Pick<LayerProps, 'children' | 'depth'>) {
+  const parentDepth = useContext(LayerContext);
+  return (
+    <Layer
+      depth={props.depth ?? (parentDepth ? undefined : 2)}
+      offset={props.depth === undefined && parentDepth ? 1 : 0}
+    >
+      {props.children}
+    </Layer>
   );
 }

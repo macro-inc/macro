@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "graphql_registered_work"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+async-graphql = { workspace = true }
+futures = { workspace = true }
+graphql_common = { workspace = true }
+graphql_soup = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

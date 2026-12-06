@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT 1 FROM email_draft_reply_writes\n            WHERE replying_to_id = $1 AND finished_at IS NULL AND started_at > $2\n        ) AS \"running!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "running!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "52e97fe7c7225ca2d7e6d9c9ba8d36a4b6a081d5f2d688d7c27f6dead0bb2370"
+}

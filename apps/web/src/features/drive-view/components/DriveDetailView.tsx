@@ -1,10 +1,10 @@
 import {
   EntityDetail,
   entityDetailBlockType,
+  entityDetailHostsSplitHeader,
   entityDetailOpensMarkdown,
 } from '@app/components/entity-detail/EntityDetail';
 import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
-import { EntityDetailBreadcrumbSkeleton } from '@app/components/entity-detail/EntityDetailBreadcrumbSkeleton';
 import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
 import {
   type EntityDetailNavigationEntry,
@@ -18,6 +18,8 @@ import { SidePanel } from '@components/app/side-panel';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
+import { UnavailableFileMenu } from '@core/component/views/shared/unavailable-file-menu';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { useOptionalDriveView } from '../context/drive-context';
 import { driveLocationBreadcrumbs } from '../core/breadcrumbs';
@@ -25,6 +27,7 @@ import { useDriveDetailNavigation } from '../drive-detail-navigation';
 import { FileDetailBreadcrumbItem } from '../views/FileDetailBreadcrumbItem';
 import { DetailErrorBoundary, MarkdownDetail } from '../views/MarkdownDetail';
 import { DriveBreadcrumbsOutlet } from './DriveBreadcrumbs';
+import { FileDetailUnavailableHeader } from './FileDetail';
 
 function DriveDetailAncestorBreadcrumbs(props: { orderOffset: number }) {
   const navigationStack = useDriveDetailNavigation();
@@ -87,7 +90,7 @@ function DriveDetailTopBar() {
       <ViewShell.TopBarTitle>
         <DriveBreadcrumbsOutlet
           aria-label="File location"
-          fallback={<EntityDetailBreadcrumbSkeleton />}
+          fallback={<Skeleton.Breadcrumb label="Loading location" />}
         />
       </ViewShell.TopBarTitle>
       <ViewShell.TopBarActions>
@@ -224,6 +227,38 @@ function StackEntityDetail(props: {
   );
 }
 
+/** The breadcrumb of a file that can't be shown: its name and its menu. */
+export function DriveUnavailableBreadcrumb(props: {
+  entry: EntityDetailNavigationEntry;
+  order: number;
+  onDelete: () => void;
+}) {
+  return (
+    // Only the entry's own file view, not one nested in a block.
+    <Show
+      when={
+        entityDetailHostsSplitHeader(props.entry.data) &&
+        entityDetailBlockType(props.entry.data)
+      }
+    >
+      {(entityKind) => (
+        <EntityDetailBreadcrumbItem
+          entry={props.entry}
+          order={props.order}
+          setsSplitDisplayName
+          fileMenu={
+            <UnavailableFileMenu
+              documentId={props.entry.data.id}
+              entityKind={entityKind()}
+              onDelete={props.onDelete}
+            />
+          }
+        />
+      )}
+    </Show>
+  );
+}
+
 export function DriveDetailView() {
   const drive = useOptionalDriveView();
   const navigationStack = useDriveDetailNavigation();
@@ -234,6 +269,8 @@ export function DriveDetailView() {
           drive.sidebar.folders()
         ).length
       : 0;
+  const activeOrder = () =>
+    breadcrumbOrderOffset() + navigationStack.entries().length - 1;
   const activeHasBlockHeader = () => {
     const target = navigationStack.active()?.data;
     return target !== undefined && hasBlockHeader(target);
@@ -256,14 +293,17 @@ export function DriveDetailView() {
                 entityType={entry().data.type}
                 entityId={entry().data.id}
               >
-                <StackEntityDetail
-                  entry={entry()}
-                  order={
-                    breadcrumbOrderOffset() +
-                    navigationStack.entries().length -
-                    1
-                  }
-                />
+                <FileDetailUnavailableHeader
+                  value={() => (
+                    <DriveUnavailableBreadcrumb
+                      entry={entry()}
+                      order={activeOrder()}
+                      onDelete={navigationStack.pop}
+                    />
+                  )}
+                >
+                  <StackEntityDetail entry={entry()} order={activeOrder()} />
+                </FileDetailUnavailableHeader>
               </DetailErrorBoundary>
             )}
           </Show>

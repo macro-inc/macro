@@ -69,7 +69,6 @@ export function useRoutineRowMenuActions(
           },
         ],
       }),
-    onKept: () => toast.success(t('subRoutines.kept')),
   });
   const share = (row: RoutineRow) =>
     openShareRoutineDialog({ routineId: row.id, name: row.name }, owner);
@@ -93,7 +92,6 @@ export function useRoutineRowMenuActions(
           const count = created();
           return count > 0 ? t('subRoutines.deleteNote', { count }) : undefined;
         },
-        onFinish: () => toast.success(t('entityActions.toastDeleted')),
         onError: () => toast.failure(t('entityActions.toastDeleteFailed')),
       },
       owner

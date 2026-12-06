@@ -24,11 +24,13 @@ import {
 } from './reconcile';
 import { fetchMessageThread, getThreadRepliesQueryKey } from './thread-replies';
 import {
+  findTopLevelMessageSnapshotInMessageTimeline,
   getMessageTimelineQueryKey,
   getMessageTimelineQueryKeyPrefix,
   insertActivitiesIntoMessageTimeline,
   invalidateMessageTimeline,
   type MessageTimelineData,
+  restoreTopLevelMessageInMessageTimeline,
   setMessageTimelineData,
 } from './timeline';
 import { handleCommsTyping } from './typing';
@@ -167,6 +169,17 @@ export function applyMessage(
       insertMessageIntoTargetCaches(parent, target, item);
     }
   } else {
+    // The unread jump fetches a root by id when its notification arrives
+    // before this event. Place its copy by time in every other root view
+    // that has that time loaded; a view that has the root already keeps it.
+    const fetchedRoot =
+      change === 'posted' && target.kind !== 'thread_reply'
+        ? findTopLevelMessageSnapshotInMessageTimeline(parent, message.id)
+        : undefined;
+    if (fetchedRoot && !fetchedRoot.message.deleted_at)
+      setMessageTimelineData(parent, (data) =>
+        restoreTopLevelMessageInMessageTimeline(data, fetchedRoot)
+      );
     patchTargetMessage(parent, target, normalized);
   }
   softInvalidateTargetCaches(parent, target);

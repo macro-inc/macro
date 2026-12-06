@@ -135,7 +135,7 @@ export function useCalendarOpenTasks() {
       const current = context();
       const id = userId();
       if (!current) return { tasks: [] };
-      if (query.isLoading) {
+      if (query.isPending) {
         return previous.userId === id ? previous : { userId: id, tasks: [] };
       }
       return {

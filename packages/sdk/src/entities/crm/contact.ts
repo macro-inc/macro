@@ -61,9 +61,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
 
   /**
    * The properties service identifies CRM contacts as `CONTACT`. A contact
-   * takes the team's custom properties, such as a phone number; Stage, Owner
-   * and Revenue are company-only, and the LinkedIn profile is the contact's
-   * own field ({@link linkedinUrl}).
+   * takes the team's custom properties, such as a phone number; a deal's
+   * Stage, Owner and Revenue live on pipeline entries, and the LinkedIn profile
+   * is the contact's own field ({@link linkedinUrl}).
    */
   protected readonly propertyEntityType = 'CONTACT';
 

@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
-import CircleNotchIcon from '@icon/system/regular/circle-notch.svg';
 import { Button, cn, ToggleSwitch, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { canToggleRoutine } from '../core/routine-menu';
@@ -90,10 +90,7 @@ function RoutineByline(props: {
         }
       >
         <Match when={props.row.status === 'Running'}>
-          <CircleNotchIcon
-            aria-hidden="true"
-            class="size-3 shrink-0 animate-spin text-blue motion-reduce:animate-none"
-          />
+          <Spinner size="sm" decorative class="size-3 text-blue" />
           <span class="min-w-0 flex-1 truncate text-ink-muted">
             {props.stopPending
               ? t('routinesList.stopping')

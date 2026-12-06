@@ -6,9 +6,8 @@ import {
   createTargetNavigation,
   followMessageLink,
 } from '@core/messages/follow-message-link';
-import { buildSimpleEntityUrl } from '@core/util/url';
 import { createMemo, createSignal } from 'solid-js';
-import { projectRouteId } from './core/route';
+import { projectCommentUrl } from './project-content';
 
 /** Projects use the same unanchored discussion and composer as task detail. */
 export function ProjectDiscussion(props: {
@@ -56,16 +55,7 @@ export function ProjectDiscussion(props: {
         targetCleared={clearedTarget() === targetRequest()}
         onClearTarget={() => setClearedTarget(targetRequest())}
         children={props.children}
-        buildLink={(message) =>
-          buildSimpleEntityUrl({
-            type: 'component',
-            id: projectRouteId({
-              id: props.projectId,
-              section: 'overview',
-              discussionId: message.id,
-            }),
-          })
-        }
+        buildLink={(message) => projectCommentUrl(props.projectId, message.id)}
       />
     </div>
   );
