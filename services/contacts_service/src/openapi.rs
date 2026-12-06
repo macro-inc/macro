@@ -1,4 +1,4 @@
-use contacts::inbound::http::ApiDoc;
+use contacts_inbound::http::ApiDoc;
 use utoipa::OpenApi;
 
 fn main() {

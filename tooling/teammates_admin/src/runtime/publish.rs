@@ -3,7 +3,7 @@
 //! it. Straight against the runtime bucket with CI's key (`NIX_CACHE_URL`,
 //! the AWS credentials of the process), never through a control plane:
 //! releases are build artifacts every environment reads. The use case is
-//! `hosted_runtimes::domain::runtime_publish`.
+//! `hosted_runtimes_core::runtime_publish`.
 //!
 //! Without `--bundle` it only plans, before the build: `build=false` in
 //! `GITHUB_OUTPUT` when the newest release already has this derivation.
@@ -12,11 +12,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use hosted_runtimes::domain::runtime_publish::{
+use hosted_runtimes_core::runtime_publish::{
     BuiltBundle, BundleManifest, DrvPath, PackageVersion, Plan, Published, Publisher,
     ReleaseSource, Sha256Hex, SourceHistory, SourceSha,
 };
-use hosted_runtimes::outbound::runtime_release_bucket::S3ReleaseBucket;
+use hosted_runtimes_outbound::runtime_release_bucket::S3ReleaseBucket;
 use macro_env_var::{env_vars, maybe_env_vars};
 
 env_vars! {

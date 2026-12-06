@@ -346,6 +346,8 @@ fn the_hello_reports_the_machine() {
                 Capability::ScreenRelease,
                 Capability::ScreenIdentify,
                 Capability::ClipboardCheck,
+                Capability::BrowserLease,
+                Capability::BrowserNone,
             ]
             .into(),
             image: None,
@@ -596,10 +598,13 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         },
     };
     let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
+    let browser = crate::guest::browser::test::browser(directory.path());
     let commands = Commands::new(
         transaction,
         agent_environment(directory.path(), FakeUnit::default()),
         agent_home(directory.path(), FakeHomeManager::default()),
+        browser.network.clone(),
+        std::sync::Arc::clone(&browser.events),
         StateDirectory::new(state.clone()),
     );
     let daemon = Daemon::new(

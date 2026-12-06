@@ -588,7 +588,7 @@ with a higher independent sequence. RSVP carries the displayed responding addres
 the calendar domain verifies inbox ownership before passing only that address to
 Google. Optimistic responses and rollback ownership are scoped to that attendee.
 
-The parser compatibility corpus is in `crates/email/fixtures/calendar`. `ical` 0.11
+The parser compatibility corpus is in `crates/email/email/fixtures/calendar`. `ical` 0.11
 handles folded properties, parameters, and embedded VTIMEZONE syntax. `chrono-tz`
 resolves unambiguous IANA times, and the Windows zone IDs that Outlook writes map to
 IANA through the CLDR table in `calendar_invitation_parser/windows_zones.rs`. Custom
@@ -821,7 +821,7 @@ A program (`macro_authorization::is_program_run`) never reads one of Macro's
 own sign-in emails: a sign-in code or verification link would let it sign in
 as the user. Every email-service response, and the storage service's REST
 `/items` and `/search` responses, pass `rewrite_program_json` with
-`models_email::sign_in_email::hide_sign_in_emails`, which replaces the
+`email_types::sign_in_email::hide_sign_in_emails`, which replaces the
 subject, snippet, body, headers and search highlights of any message or
 thread from a sign-in sender. `GET /email/messages/{id}/eml` refuses such a
 message, and GraphQL refuses programs. A person reads the email whole.

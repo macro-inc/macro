@@ -153,9 +153,12 @@ The reference column and table are protected against removal or type changes. Se
 Teams migrated from the legacy CRM have a team-shared **Sales** pipeline with
 their visible companies and copied Stage, Owner and Revenue values, including
 closed and unstaged companies. Hidden companies are excluded. The migration is
-a one-time copy, and companies no longer have those properties. A second copy
-put the Stage, Owner and Revenue companies still held in a **Company deals**
-pipeline per team. The pipeline can be renamed, customized or trashed normally.
+a one-time copy. A second copy records remaining visible-company values in an
+existing matching entry in any live team-shared company pipeline, or appends to
+**Company deals** when none matches. Uncopied legacy values remain readable; archived values stay
+private on the company until restore copies them transactionally. Pipeline rows
+and their other cells are not hidden when a Company reference becomes inaccessible.
+The pipeline can be renamed, customized or trashed normally.
 
 Pipeline primary columns use the shared database column protections: their header
 must disable deletion and type changes. Renaming and reordering remain allowed.

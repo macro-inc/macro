@@ -27,14 +27,14 @@ flowchart LR
 
 | Piece | Where |
 | --- | --- |
-| Domain service, port, models | `crates/agent_mailbox/src/domain` |
-| Provider adapter, Postgres | `crates/agent_mailbox/src/outbound` |
-| Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
+| Domain service, port, models | `crates/ai/teammates/agent_mailbox/core` |
+| Provider adapter, Postgres | `crates/ai/teammates/agent_mailbox/outbound` |
+| Routes and wire bodies | `crates/ai/teammates/agent_mailbox/inbound` (`src/wire.rs`) |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
-| Read-only callers | `team_agents::outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
-| Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
-| Channel card snapshots | `crates/agent_mailbox/src/domain/snapshots.rs`, table `agent_mail_snapshots`: the agent's `POST /email/agent-mailbox/me/snapshots` stores a capped snapshot (subject, from, to, date, a 280-character excerpt, attachment count) read from its own mailbox; channel participants read it at `GET /email/agent-mailbox/snapshots/{snapshotId}` |
+| Read-only callers | `team_agents_outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
+| Fake provider | `crates/testing/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
+| Channel card snapshots | `crates/ai/teammates/agent_mailbox/core/src/snapshots.rs`, table `agent_mail_snapshots`: the agent's `POST /email/agent-mailbox/me/snapshots` stores a capped snapshot (subject, from, to, date, a 280-character excerpt, attachment count) read from its own mailbox; channel participants read it at `GET /email/agent-mailbox/snapshots/{snapshotId}` |
 
 ## Decisions
 
@@ -188,8 +188,8 @@ provider webhook (message.received, signed)
   other (`expectation_matched` on `agent_mailbox.mail_arrived`). Received mail the provider rates a high injection risk (or sends
   without a verdict, or with one the adapter does not know) is never silent:
   the agent hears of it and its computer wakes like any other, and the teammate's
-  code (no model turn) DMs the owner that it was screened out and why, by
-  message id only. Medium risk wakes the agent, whose guidance is to tell its
+  code (no model turn) DMs the owner that it was screened out and why, never
+  what it says nor its id. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
 - **A run woken by mail is held in code** (`agent/guards/mail-wake.ts`, a
   seatbelt rather than a sandbox: it reads tool calls for known shapes). It
@@ -212,12 +212,13 @@ provider webhook (message.received, signed)
   goes in the guard's `deniedFunctions` too.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
-  under the wake, like its chat posts; a turn that sent no email and posted
-  nothing in the owner's DM ends with the teammate's code DMing the owner the
-  agent's own last sentence on the message (`mailbox.turn.told_owner`).
+  under the wake, like its chat posts and approval cards; a turn that sent no
+  email and neither posted nor asked an approval card in the owner's DM ends
+  with the teammate's code DMing the owner the agent's own last sentence on
+  the message, its message id taken out (`mailbox.turn.told_owner`).
 - **The agent hears of it in the same transaction.** Recording mail the agent
   hears of (a wake or a high risk) emits its `mail.received` teammate event
-  (`crates/teammate_events`, dedupe key `mail.received:<mailbox>:<message>`)
+  (`crates/ai/teammates/teammate_events`, dedupe key `mail.received:<mailbox>:<message>`)
   first, which asks for the computer's wake (a hibernated one is restored),
   then writes the row; a repeat rolls both back. The event's head row lock is
   held to commit, so an agent's arrivals get event ids in commit order and
@@ -337,7 +338,7 @@ webhook in the provider and registering again.
 | `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
-Send caps are constants in `crates/agent_mailbox/src/domain/service.rs`:
+Send caps are constants in `crates/ai/teammates/agent_mailbox/core/src/service.rs`:
 `SENDS_PER_HOUR` (10, also the provider's guardrail), `SENDS_PER_DAY` (40)
 and `MAX_QUEUED_SENDS` (100).
 
