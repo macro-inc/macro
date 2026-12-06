@@ -221,6 +221,9 @@ export function createPptxFontSource(
       await google.loadCatalog();
       // The face the deck draws it with: its own, or the substitute's.
       const shown = entry(family);
+      // An embedded font's bytes live in the engine, not in the browser:
+      // Google's same-named family would show a face the deck doesn't use.
+      if (shown.status === 'embedded') return undefined;
       const face = shown.substitute ?? family;
       const target = PREVIEW_STAND_INS[key(face)] ?? face;
       return google.has(target) ? google.preview(target, family) : undefined;

@@ -18,10 +18,12 @@ const catalog = async () =>
 /** An engine whose fonts are exactly the ones registered with it. */
 function fakeEngine(deck: string[]) {
   const registered: string[] = [];
+  const embedded: string[] = [];
   const fonts: PresentationFonts = {
     families: async () => deck,
     resolve: async (families) =>
       families.map((family): FontResolution => {
+        if (embedded.includes(family)) return { family, kind: 'embedded' };
         if (registered.includes(family)) return { family, kind: 'exact' };
         if (family === 'Calibri')
           return { family, kind: 'substitute', drawnWith: 'Carlito' };
@@ -42,7 +44,7 @@ function fakeEngine(deck: string[]) {
       return 1;
     },
   };
-  return { fonts, registered };
+  return { fonts, registered, embedded };
 }
 
 /** Google, answering each family's stylesheet with one Latin file. */
@@ -141,5 +143,14 @@ describe('the presentation font source', () => {
     // A family with nothing to show it in fetches nothing.
     expect(await source.preview?.('Nowhere Sans')).toBeUndefined();
     expect(google.stylesheets).toHaveLength(1);
+  });
+
+  it('shows no preview for a font the deck embeds', async () => {
+    const { source, engine, google } = setup(['Lobster']);
+    engine.embedded.push('Lobster');
+    await source.loadDeckFonts();
+    google.stylesheets.length = 0;
+    expect(await source.preview?.('Lobster')).toBeUndefined();
+    expect(google.stylesheets).toEqual([]);
   });
 });
