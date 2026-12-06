@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT upgrade.id, upgrade.image, upgrade.state AS \"state: UpgradeState\",\n                   count(computer.computer_id) AS \"computers!\",\n                   count(computer.computer_id) FILTER (\n                       WHERE computer.state IN\n                           ('upgraded', 'skipped', 'rolled_back', 'rollback_failed', 'failed')\n                   ) AS \"finished!\"\n            FROM image_upgrade upgrade\n            LEFT JOIN image_upgrade_computer computer ON computer.upgrade_id = upgrade.id\n            WHERE upgrade.finished_at IS NULL\n            GROUP BY upgrade.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "image",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "state: UpgradeState",
+        "type_info": {
+          "Custom": {
+            "name": "image_upgrade_state",
+            "kind": {
+              "Enum": [
+                "staging",
+                "rolling",
+                "paused",
+                "done",
+                "failed"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "computers!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "finished!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "fb0337590c926767cfe65bfcd88eba1af60cc15041f7174c09361b2aba62851d"
+}
