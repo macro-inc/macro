@@ -574,6 +574,11 @@ export async function getFontFamilies(docKey: string): Promise<string[]> {
   return (await request({ kind: 'fontFamilies', docKey }, 'families')).families;
 }
 
+/** Every character a presentation's text uses, each once. */
+export async function getTextCharacters(docKey: string): Promise<string> {
+  return (await request({ kind: 'textCharacters', docKey }, 'text')).text;
+}
+
 /** How each of `families` is drawn in a presentation (its embedded fonts included). */
 export async function getFontResolution(
   docKey: string,
