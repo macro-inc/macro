@@ -40,11 +40,14 @@ import {
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
+  CollabChange,
   CollabEntries,
+  CollabFormat,
   EditResult,
-  EntryChange,
   FindOptions,
 } from '@core/pptx-engine/types';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { TextDrift } from '@macro-inc/collaboration/office/text-drift';
 import type { Span } from '@macro-inc/observability';
 import { type LoroDoc, UndoManager } from 'loro-crdt';
 import type {
@@ -54,10 +57,19 @@ import type {
   StoredPresentation,
 } from '../context/pptx-editor-context';
 import {
-  changesFromEvent,
+  changeId,
+  changeValue,
+  collectTouched,
+  configurePresentationText,
+  currentChanges,
+  emptyTouched,
   LOCAL_EDIT_ORIGIN,
+  mergeTouched,
   PPTX_CONTAINERS,
+  presentationFormat,
   readEntries,
+  removal,
+  type Touched,
   writeEntryChanges,
 } from '../core/collab-entries';
 import {
@@ -151,12 +163,18 @@ export async function openWorkerPresentation(
   };
 }
 
-/** Every shared-map entry of a presentation file (bytes are transferred). */
-async function fileEntries(bytes: ArrayBuffer): Promise<EntryChange[]> {
+/**
+ * Every shared-map entry of a presentation file in the layout `format`
+ * names (bytes are transferred).
+ */
+async function fileEntries(
+  bytes: ArrayBuffer,
+  format: CollabFormat
+): Promise<CollabChange[]> {
   const key = newKey();
   try {
     await openPresentation(key, bytes);
-    return await enableCollab(key, peerSeed());
+    return await enableCollab(key, peerSeed(), format);
   } finally {
     closePresentation(key);
   }
@@ -164,14 +182,15 @@ async function fileEntries(bytes: ArrayBuffer): Promise<EntryChange[]> {
 
 /**
  * The shared maps of a new collaborative presentation, from a stored
- * version, which they are then known to hold.
+ * version, which they are then known to hold, in the layout `format` names.
  */
 export async function buildPresentationSeed(
   stored: StoredPresentation,
-  createDoc: () => LoroDoc
+  createDoc: () => LoroDoc,
+  format: CollabFormat = 1
 ): Promise<Uint8Array> {
   const doc = createDoc();
-  writeEntryChanges(doc, await fileEntries(stored.bytes), 'pptx-seed');
+  writeEntryChanges(doc, await fileEntries(stored.bytes, format), 'pptx-seed');
   recordStoredVersion(doc, stored.version);
   return doc.export({ mode: 'snapshot' });
 }
@@ -182,20 +201,26 @@ export async function buildPresentationSeed(
  */
 async function fileDelta(
   base: ArrayBuffer,
-  next: ArrayBuffer
-): Promise<EntryChange[]> {
-  const index = (changes: EntryChange[]) =>
-    new Map(changes.map((c) => [`${c.container}\u0000${c.key}`, c]));
-  const before = index(await fileEntries(base));
-  const after = index(await fileEntries(next));
-  const delta: EntryChange[] = [];
-  for (const [id, change] of after)
-    if (before.get(id)?.value !== change.value) delta.push(change);
+  next: ArrayBuffer,
+  format: CollabFormat
+): Promise<CollabChange[]> {
+  const index = (changes: CollabChange[]) =>
+    new Map(changes.map((c) => [changeId(c), c]));
+  const before = index(await fileEntries(base, format));
+  const after = index(await fileEntries(next, format));
+  const delta: CollabChange[] = [];
+  for (const [id, change] of after) {
+    const old = before.get(id);
+    if (!old || changeValue(old) !== changeValue(change)) delta.push(change);
+  }
   for (const [id, change] of before)
-    if (!after.has(id))
-      delta.push({ container: change.container, key: change.key, value: null });
+    if (!after.has(id)) delta.push(removal(change));
   return delta;
 }
+
+/** The layout a shared document is in (format 1 until it says otherwise). */
+const roomFormat = (doc: LoroDoc): CollabFormat =>
+  presentationFormat(doc) === 2 ? 2 : 1;
 
 export interface CollaborativeEngineOptions {
   /** The latest stored version, as this editor opened it. */
@@ -249,8 +274,15 @@ export async function openCollaborativePresentation(
   >();
   let tail: Promise<unknown> = Promise.resolve();
   let openGroup: string | undefined;
-  /** Keys changed in the document since they were last given to the engine. */
-  let pending = new Map<string, { container: string; key: string }>();
+  /** What changed in the document since it was last given to the engine. */
+  let pending: Touched = emptyTouched();
+  /**
+   * Shared-text changes from elsewhere, so a local edit made while they
+   * arrive is rebased past them.
+   */
+  const drift = new TextDrift();
+  /** Shared texts replaced whole while a local edit runs, else null. */
+  let replacedInFlight: Set<string> | null = null;
   let capturing = false;
   let closed = false;
 
@@ -273,53 +305,49 @@ export async function openCollaborativePresentation(
   }
 
   /**
-   * Gives the engine the document's current values of every key changed
-   * since the last call. Values are read now, not from the events: a local
-   * edit written after a remote event must win in the engine as it does in
-   * the document.
+   * Gives the engine the document's current values of everything changed
+   * since the last call (shared texts whole, so it needs no deltas).
    */
   async function flushPending(): Promise<EditResult | null> {
-    if (pending.size === 0 || closed) return null;
-    const changes: EntryChange[] = [...pending.values()].map(
-      ({ container, key: entry }) => {
-        const value = doc.getMap(container).get(entry);
-        return {
-          container,
-          key: entry,
-          value: typeof value === 'string' ? value : null,
-        };
-      }
-    );
+    // The engine gets the texts whole: the deltas that led there are moot.
+    drift.take();
+    if ((pending.entries.size === 0 && pending.texts.size === 0) || closed)
+      return null;
     const sent = pending;
-    pending = new Map();
+    pending = emptyTouched();
     try {
-      return await applyCollabChanges(key, changes);
+      return await applyCollabChanges(key, currentChanges(doc, sent));
     } catch (error) {
-      // Keep them for the next flush, behind anything queued since.
-      for (const [id, entry] of sent)
-        if (!pending.has(id)) pending.set(id, entry);
+      // Keep them for the next flush, with anything queued since.
+      mergeTouched(pending, sent);
       throw error;
     }
   }
 
+  configurePresentationText(doc);
   const unsubscribe = doc.subscribe((batch) => {
     if (batch.by === 'local' && batch.origin === LOCAL_EDIT_ORIGIN) return;
-    const changes = changesFromEvent(doc, batch);
-    if (changes.length === 0) return;
-    for (const c of changes)
-      pending.set(`${c.container}\u0000${c.key}`, {
-        container: c.container,
-        key: c.key,
-      });
+    const touched = emptyTouched();
+    collectTouched(batch.events, touched);
+    if (touched.entries.size === 0 && touched.texts.size === 0) return;
+    mergeTouched(pending, touched);
+    drift.remote(touched.deltas);
+    for (const text of touched.replaced) replacedInFlight?.add(text);
     // Undo and redo flush their own changes and report the result.
     if (capturing) return;
-    void serial(async () => {
-      const result = await flushPending();
-      if (result) notify(result);
-    }).catch((error: unknown) => {
-      console.error('[pptx] remote change could not be applied', error);
-    });
+    flushSoon();
   });
+
+  /** Gives the engine what is pending once the calls before have run. */
+  function flushSoon() {
+    fireAndForget(
+      serial(async () => {
+        const result = await flushPending();
+        if (result) notify(result);
+      }),
+      'pptx-collab'
+    );
+  }
 
   function closeGroup() {
     if (openGroup === undefined) return;
@@ -360,7 +388,11 @@ export async function openCollaborativePresentation(
         return;
       }
       const base = await options.fetchVersion(held);
-      const delta = await fileDelta(base, latest.bytes.slice(0));
+      const delta = await fileDelta(
+        base,
+        latest.bytes.slice(0),
+        roomFormat(doc)
+      );
       // Another peer brought a version in meanwhile: this delta's base is
       // stale, and writing it could undo their newer edits.
       if (storedVersion(doc) !== held) continue;
@@ -395,9 +427,17 @@ export async function openCollaborativePresentation(
     ...readers(key),
     apply: (ops, group) =>
       serial(async () => {
-        // Remote changes queued before this edit reach the engine first.
-        const earlier = await flushPending();
-        if (earlier) notify(earlier);
+        // Remote changes queued before this edit reach the engine first,
+        // and any arriving while those are applied: the edit is made against
+        // the document as it is. From the last check on nothing runs in
+        // between until changes arriving are caught as in flight.
+        do {
+          const earlier = await flushPending();
+          if (earlier) notify(earlier);
+        } while (
+          !closed &&
+          (pending.entries.size > 0 || pending.texts.size > 0)
+        );
         if (group !== openGroup) {
           closeGroup();
           if (group !== undefined) {
@@ -405,9 +445,36 @@ export async function openCollaborativePresentation(
             openGroup = group;
           }
         }
-        const outcome = await applyEdits(key, ops, group);
+        drift.begin();
+        const replaced = new Set<string>();
+        replacedInFlight = replaced;
+        let outcome: Awaited<ReturnType<typeof applyEdits>>;
+        try {
+          outcome = await applyEdits(key, ops, group);
+        } catch (error) {
+          drift.abort();
+          throw error;
+        } finally {
+          replacedInFlight = null;
+        }
+        // Other people's typing that reached the document while the engine
+        // ran: this edit's deltas are rebased past it. Those texts are
+        // pending, so the engine gets them whole (merged) next. An edit to
+        // a text replaced meanwhile (or one that no longer fits) is dropped,
+        // and the engine gets that text again.
+        const seen = drift.finish();
         if (outcome.changes?.length)
-          writeEntryChanges(doc, outcome.changes, LOCAL_EDIT_ORIGIN);
+          writeEntryChanges(doc, outcome.changes, LOCAL_EDIT_ORIGIN, {
+            adjust: (text, delta) =>
+              replaced.has(text)
+                ? null
+                : TextDrift.rebase(delta, seen.get(text)),
+            onUnwritten: (text) => {
+              pending.texts.add(text);
+              // After this edit (the queue runs in order).
+              flushSoon();
+            },
+          });
         return { result: outcome.result, history: history() };
       }),
     breakGroup: () =>

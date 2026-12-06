@@ -9,9 +9,10 @@
 import type {
   CellRef,
   ClipboardPayload,
+  CollabChange,
+  CollabFormat,
   DeckOutline,
   EditResult,
-  EntryChange,
   FindOptions,
   FontResolution,
   LinkRegion,
@@ -34,9 +35,12 @@ export type PptxRequest =
   | (Base & { kind: 'open'; bytes: ArrayBuffer })
   /** Opens shared collaborative entries (`CollabEntries` JSON). */
   | (Base & { kind: 'openEntries'; entries: string; seed: number })
-  /** Starts collaborative editing of an opened file; answers every entry. */
-  | (Base & { kind: 'enableCollab'; seed: number })
-  /** Applies shared-map changes (`EntryChange[]` JSON) made elsewhere. */
+  /**
+   * Starts collaborative editing of an opened file in the layout `format`
+   * names; answers every entry.
+   */
+  | (Base & { kind: 'enableCollab'; seed: number; format: CollabFormat })
+  /** Applies shared-map changes (`CollabChange[]` JSON) made elsewhere. */
   | (Base & { kind: 'applyCollab'; changes: string })
   | (Base & { kind: 'close' })
   | (Base & { kind: 'outline' })
@@ -179,9 +183,9 @@ type PptxAnswer =
       result: EditResult | null;
       history: HistoryState;
       /** For a collaborative presentation, the shared-map changes owed. */
-      changes?: EntryChange[];
+      changes?: CollabChange[];
     }
-  | { id: number; ok: true; kind: 'collab'; changes: EntryChange[] }
+  | { id: number; ok: true; kind: 'collab'; changes: CollabChange[] }
   | { id: number; ok: true; kind: 'save'; bytes: ArrayBuffer }
   | {
       id: number;

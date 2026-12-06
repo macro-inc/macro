@@ -202,7 +202,10 @@ like Loro's JavaScript text). Each shared text keeps the XML it was read from
 and the hash of its content, and writes that XML back while the content is
 unchanged, so the corpus test also checks that format 2 saves the same bytes
 as format 1. The engine reads both formats and refuses newer ones; it writes
-format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
+web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
+new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
+`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
 
 ### Fonts
 
