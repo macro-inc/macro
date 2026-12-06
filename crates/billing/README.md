@@ -20,6 +20,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`ai_usage/core`](ai_usage/core/AGENTS.md) (package `ai_usage_core`) | Part of `ai_usage`: the domain: models, ports and services. No I/O. |
 | [`ai_usage/inbound`](ai_usage/inbound/AGENTS.md) (package `ai_usage_inbound`) | Part of `ai_usage`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`ai_usage/outbound`](ai_usage/outbound/AGENTS.md) (package `ai_usage_outbound`) | Part of `ai_usage`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`metering_core`](metering_core/AGENTS.md) | Pure metering decisions shared by AI callers: admission, call accounting and meters over ai_billing and ai_usage. |
 | [`referral`](referral/) | Part of the billing feature (referrals). |
 | [`referral/core`](referral/core/) (package `referral_core`) | Part of `referral`: the domain: models, ports and services. No I/O. |
 | [`referral/inbound`](referral/inbound/) (package `referral_inbound`) | Part of `referral`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
