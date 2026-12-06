@@ -29,7 +29,8 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 - **Browser suites (repo root):** `just test-functional` (built bundle),
   `just test-email-rendering`, `just email-e2e-browser`,
   `just test-channels-e2e <instance>`, `just test-database-browser`.
-  Run `just test-calendar-details-browser` from `apps/web`. Feature suites:
+  Run `just test-calendar-details-browser` and `just test-pptx-browser` in
+  `apps/web`. Feature suites:
   `src/features/<name>/browser-test/playwright.config.ts`.
 - **Nix hashes:** Refresh `nix-support/node_modules-hashes.json` (Linux and
   Darwin) when manifests, `bun.lock`, or patches change.

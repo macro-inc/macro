@@ -221,7 +221,10 @@ test('markers open legacy comments; Previous and Next walk the deck', async ({
   const at = await screen(page, 600, 450);
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await page.getByRole('menuitem', { name: 'New Comment' }).click();
-  await page.getByTestId('pptx-comment-draft').fill('From the menu');
+  // The composer keeps focus once the menu has closed.
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-comment-draft')).toBeFocused();
+  await page.keyboard.type('From the menu');
   await page.getByTestId('pptx-comment-post').click();
   await expect(threads).toHaveCount(3);
   await page.getByTestId('pptx-review-show-comments').click();
@@ -234,6 +237,13 @@ test('underlines misspellings and fixes them from the right-click menu', async (
   await open(page);
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-textbox').click();
+  // The tool is armed: a click on the slide places the box.
+  const stageBox = await page.getByTestId('pptx-stage').boundingBox();
+  if (!stageBox) throw new Error('The stage is not visible.');
+  await page.mouse.click(
+    stageBox.x + stageBox.width * 0.1,
+    stageBox.y + stageBox.height * 0.86
+  );
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.type('Teh quartely report is ready');
   await page.keyboard.press('Escape');
