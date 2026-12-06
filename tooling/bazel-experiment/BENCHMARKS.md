@@ -13,6 +13,8 @@ tooling/bazel-experiment/bench run @current             # today's tooling, canon
 tooling/bazel-experiment/bench run @bazel               # the Bazel side
 tooling/bazel-experiment/bench run 'build.stack.*'      # both tools
 tooling/bazel-experiment/bench run current:check.fast --runs 5
+nix develop --command python3 tooling/bazel-experiment/kache_runs.py \
+  > tooling/bazel-experiment/results/kache-runs.jsonl  # per-run kache hits and costs
 python3 tooling/bazel-experiment/summarize.py > tooling/bazel-experiment/results/SUMMARY.md
 ```
 
@@ -29,11 +31,19 @@ last 40 log lines.
 - **CPU** is `wait4()` on the measured shell: every descendant it reaped. A
   Bazel build runs in a server the client doesn't reap, so Bazel lines also
   carry `bazel_server_cpu_s`, the CPU every process under the Bazel output root
-  used during the run.
+  used during the run. `run_local`'s build and services run in processes the
+  measured shell never reaps, so its CPU column (about 2 s) counts only the
+  client.
 - **Max RSS** is the largest single process, not the sum.
 - **Edits** append a unique private constant to a file, so no cache can
   already hold the result, and restore the file's bytes afterwards (also after
   a crash: the next `bench run` restores pending edits).
+- **Patches** replace one snippet for a whole scenario (the `*.fixedinput`
+  scenarios, below) and are restored the same way.
+- **kache numbers** come from kache's own event log: `kache_runs.py` buckets
+  its per-rustc events into each run's time window (hits, misses, and the time
+  spent hashing, looking up, restoring and storing) into
+  `results/kache-runs.jsonl`. `summarize.py` shows the hit rate.
 
 ## Scenarios
 
@@ -50,6 +60,9 @@ features from xtask's `inventory.rs`.
 | `warm` | nothing changed since the previous run |
 | `incremental` | one edit applied before the run, reverted after |
 | `fresh-worktree` | a new `git worktree add` of the same commit; shared caches warm |
+
+Scenario names ending in `.fixedinput` repeat a scenario with
+`code_mode_assets`' stale build input fixed for the run (see below).
 
 Edited files, picked from the workspace graph with `pick_crates.py`
 (`results/crate-picks.json` has the counts):
@@ -86,12 +99,62 @@ Edited files, picked from the workspace graph with `pick_crates.py`
 - Fresh-worktree builds enter the new worktree's own dev shell (part of the
   time). The outer shell's `NIX_LDFLAGS` carries this worktree's path as an
   rpath, which reaches link lines.
+- A stack leaves root-owned files in its worktree (Wrangler state under
+  `services/*/.wrangler`, Caddy data), which `destroy_local` keeps and a plain
+  `rm -rf` can't delete. The fresh-worktree cleanup hands them back with an
+  `alpine:3` container before removing the worktree.
 - The kache store is shared, ~99 GiB of a 100 GiB limit and evicting, and other
   sessions build at the same time. "Warm kache" therefore means "as warm as it
   was". The `kache stats --last-build` report is stored on cold cached runs.
 - solaris has 96 threads and runs other agents' builds, so load stays high
   (often 80–110 on the 1-minute average). Each line records load and CPU
   pressure. Compare medians at similar load, and read single runs with care.
+- The harness disables core dumps for everything it runs: an aborted Vitest
+  run otherwise writes ~9 GB of cores into `apps/web` inside the measured time.
+
+## What shapes today's numbers
+
+Found while measuring; each changes what a number means.
+
+- **A no-op Cargo build is not a no-op.** `crates/code_mode_assets/build.rs`
+  lists `packages/sdk/bun.lock` among its generator inputs, but that file no
+  longer exists (the SDK is a Bun workspace member and uses the root
+  lockfile). Cargo reruns a build script whose `rerun-if-changed` path is
+  missing, so every `cargo build` or `cargo check` that includes it reruns the
+  Bun/TypeDoc generator (minutes under load) and recompiles the crate and the
+  7 above it in the stack, among them `document_storage_service` and
+  `agent_harness_service`. It
+  inflates `build.stack.noop`, the incremental builds, every `run_local`
+  start, `just rust-check` and `just clippy`. The `*.fixedinput` scenarios
+  patch the entry to an existing file for the run, to show the cost without
+  it; the head-to-head table shows both. The fix is one line in `build.rs`.
+- **`nix develop` copies the tree.** On an unchanged commit it enters in
+  about 6 s. With any tracked file changed, or on the first entry after a new
+  commit, it first copies the tracked tree into the Nix store: 60–80 s here.
+  `run_local`'s own Nix calls (computers, teammate runtime) pay the same.
+  `env.devshell` and `env.devshell.dirty` measure both; a developer editing
+  code is in the second case.
+- **kache under load.** With the store over its size limit and evicting, and
+  the machine loaded, a hit costs about a second (hash, look up, restore) and
+  a store tens of seconds. The first cached cold build was slower than the
+  uncached one despite a 94% hit rate. `results/kache-runs.jsonl` has the
+  breakdown per run.
+- **The full Vitest suite doesn't run unsharded.** `bun run test` in
+  `apps/web` aborts: Vitest's main process reaches Node's ~4 GB heap limit
+  partway through. CI splits the suite into 3 shards
+  (`.github/workflows/web-app-tests.yml`), so `test.web.vitest.shards` runs
+  those 3 one after another; `test.web.vitest` is kept as the failing
+  measurement it is.
+- **`just rust-check` and `just clippy` redo a little work every time.**
+  Their `sync_service` step passes different flags from the workspace step
+  (`RUSTFLAGS` in `rust-check`, clippy `-A` arguments in `clippy`, both in
+  `tooling/just/rust.just`), and every warm run recompiles `sync_service`
+  (with `sync_router` and `sync_service_bebop_schema` under clippy), about
+  10 s.
+- **The first `bun install` reads a cold page cache** (minutes here, seconds
+  after); `env.bun_install.noop` has a warm-up run.
+- **The Cargo package cache is shared** with other sessions, so a check can
+  wait on its lock ("Blocking waiting for file lock on package cache").
 
 ## Bazel side
 
