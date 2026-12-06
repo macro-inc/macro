@@ -22,9 +22,10 @@ export function ComposerRow(
     <div class={cn('flex min-w-0 items-start gap-2 py-0.5', props.class)}>
       <span
         aria-hidden={props.heading ? undefined : 'true'}
+        // An empty column keeps the width but adds no height to the row.
         class={cn(
           'grid w-5 shrink-0 place-items-center text-ink-muted',
-          props.heading ? 'h-8' : 'h-9'
+          props.icon && (props.heading ? 'h-8' : 'h-9')
         )}
       >
         {props.icon}
