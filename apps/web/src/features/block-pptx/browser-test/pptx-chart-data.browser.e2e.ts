@@ -301,6 +301,56 @@ test("edits a bubble chart's sizes in the grid", async ({ page }) => {
     .toBe(9);
 });
 
+test('undoing a deleted series in the grid brings back its plot', async ({
+  page,
+}) => {
+  await page.goto(`/?deck=${encodeURIComponent(CHARTS)}&autosave=0`);
+  await expect(page.getByTestId('pptx-editor')).toBeVisible();
+  await page.getByTestId('pptx-tab-insert').click();
+  await page.getByTestId('pptx-insert-chart').click();
+  await page.getByTestId('pptx-chart-column-clustered').click();
+  await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
+  await page.getByTestId('pptx-chart-data-close').click();
+  const chart = async () =>
+    (await outline(page)).slides[0].shapes.findLast((s) => s.kind === 'chart')
+      ?.chart;
+  // Series 2 (column C) becomes a line: a column + line combination.
+  await page.getByTestId('pptx-tab-chart-design').click();
+  await page.getByTestId('pptx-chart-combo-open').click();
+  await page.getByTestId('pptx-chart-combo-1-line').click();
+  const plotOf = async (name: string) => {
+    const c = await chart();
+    const series = c?.series.find((s) => s.name === name);
+    return series && c?.plots[series.plot]?.kind;
+  };
+  await expect.poll(() => plotOf('Series 2')).toBe('line');
+  await page.keyboard.press('Escape');
+
+  await page.getByTestId('pptx-chart-edit-data').click();
+  await expect(page.getByRole('grid')).toBeFocused();
+  await headerMenu(page, 'columnheader', 'C', /^Delete /);
+  await expect
+    .poll(async () => (await chart())?.series.map((s) => s.name))
+    .toEqual(['Series 1', 'Series 3']);
+
+  // The grid's Undo restores the series as it was: a line, not a copy of
+  // a column series.
+  await page.getByRole('grid').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect
+    .poll(async () => (await chart())?.series.map((s) => s.name))
+    .toEqual(['Series 1', 'Series 2', 'Series 3']);
+  expect(await plotOf('Series 2')).toBe('line');
+  expect(await plotOf('Series 1')).toBe('column');
+
+  // Redo in the reopened grid deletes it again.
+  await expect(page.getByRole('grid')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect
+    .poll(async () => (await chart())?.series.map((s) => s.name))
+    .toEqual(['Series 1', 'Series 3']);
+});
+
 /** Right-clicks the middle of a chart on the current slide. */
 async function rightClickChart(
   page: Page,
