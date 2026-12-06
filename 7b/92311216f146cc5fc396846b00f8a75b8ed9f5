@@ -1,0 +1,33 @@
+crates/connect_store/src/slack_home_store.rs
+  s_30572580766a73::t_35ad3cf78cc351 46,51-55,60,64-65,79-80,86-87,94-95,98-99,108,114,121,125-126,138-139,146
+crates/connect_store/.sqlx/query-05e8cc10d49ade9c70b5352690f5cb2fc097268b3a520736312af9b5bb4bdb3c.json
+  s_30572580766a73::t_455948f91ebc48 1-15
+crates/connect_store/.sqlx/query-5e89dbf7890dfced9903cf3303d36803787b323949118faa72c8b080cc28882e.json
+  s_30572580766a73::t_21151d1a15a616 1-15
+crates/connect_store/.sqlx/query-7a0897939d0a0eff2617fa6e8b4499406f9f7f9b6691cb96ff6c337a2bfd144d.json
+  s_30572580766a73::t_e78b57a3335528 1-22
+crates/connect_store/.sqlx/query-84530737d09efaed3c026d4012f6a5947274b3290522c0c73e6850befb9b4826.json
+  s_30572580766a73::t_8916d5c85455f5 1-35
+crates/connect_store/.sqlx/query-b1fd52fecaa9eb9a2b633c5174a9c5e256e4c236e0e495bab8a1aef4403dd5a6.json
+  s_30572580766a73::t_2879315961e322 1-41
+crates/connect_store/.sqlx/query-cc7f20ec9aaa184fd6a2c3920205402cda0dd2f88c5b9a73661e5f6b403dc2ce.json
+  s_30572580766a73::t_366a8c8738cb49 1-26
+crates/connect_store/.sqlx/query-f36771695086445bfb5b2e223c6d153277022c0f36059d8d8f8bb4c8d3f8bc10.json
+  s_30572580766a73::t_40bef5b4748148 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7b92311216f146cc5fc396846b00f8a75b8ed9f5",
+  "prompts": {},
+  "sessions": {
+    "s_30572580766a73": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff416c9b-04a3-4101-aaca-afaea8d6af89",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
