@@ -1,10 +1,17 @@
 import {
   $convertFromMarkdownString,
   $convertToMarkdownString,
+  type ElementTransformer,
   type MultilineElementTransformer,
+  type TextMatchTransformer,
   type Transformer,
 } from '@lexical/markdown';
-import { $getEditor, $isParagraphNode, type ElementNode } from 'lexical';
+import {
+  $createLineBreakNode,
+  $getEditor,
+  $isElementNode,
+  $isTextNode,
+} from 'lexical';
 import {
   $createDetailsNode,
   $createDetailsSummaryNode,
@@ -17,10 +24,30 @@ import { $editorTransformers } from './editorTransformers';
 
 const REG_EXP_DETAILS_START = /^\s*<details(\s[^>]*)?>(.*)$/i;
 const REG_EXP_DETAILS_END = /^(.*?)<\/details>\s*$/i;
-const REG_EXP_DETAILS_TAG = /<(\/?)details(?:\s[^>]*)?>/gi;
+// Skip inline code spans and escaped angle brackets while scanning for tags.
+const REG_EXP_DETAILS_TAG =
+  /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\\<|<(\/?)details(?:\s[^>]*)?>/gi;
+const REG_EXP_DETAILS_END_SUFFIX = /^(?:\s*<\/details>)*\s*$/i;
 const REG_EXP_SUMMARY = /^\s*<summary(?:\s[^>]*)?>([\s\S]*?)<\/summary>/i;
 const REG_EXP_OPEN_ATTRIBUTE = /(?:^|\s)open(?:\s|=|$)/i;
 const REG_EXP_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+// Lexical decodes numeric entities in Markdown text. Escape delimiter text
+// before the block exporter introduces the real tags for nested toggles.
+const ESCAPE_DETAILS_TEXT: TextMatchTransformer = {
+  type: 'text-match',
+  dependencies: [],
+  regExp: /(?!)/,
+  export: (node, _children, format) => {
+    if (!$isTextNode(node) || node.hasFormat('code')) return null;
+    const text = node.getTextContent();
+    const escaped = text.replace(
+      /<(?=\/?(?:details|summary)(?:\s|>))/gi,
+      '&#60;'
+    );
+    return escaped === text ? null : format(node, escaped);
+  },
+};
 
 /** A line's text up to the `</details>` that closes the outermost section. */
 function consumeDetailsLine(
@@ -29,22 +56,20 @@ function consumeDetailsLine(
 ): { closed: boolean; depth: number; text: string } {
   let depth = startingDepth;
   for (const match of line.matchAll(REG_EXP_DETAILS_TAG)) {
-    depth += match[1] === '/' ? -1 : 1;
+    if (match[2] === undefined) continue;
+    if (
+      match[2] === '/' &&
+      !REG_EXP_DETAILS_END_SUFFIX.test(
+        line.slice(match.index + match[0].length)
+      )
+    )
+      continue;
+    depth += match[2] === '/' ? -1 : 1;
     if (depth === 0) {
       return { closed: true, depth, text: line.slice(0, match.index) };
     }
   }
   return { closed: false, depth, text: line };
-}
-
-/** Moves a lone paragraph's children up so the summary reads as one line. */
-function $unwrapSingleParagraph(node: ElementNode) {
-  const children = node.getChildren();
-  if (children.length !== 1) return;
-  const [paragraph] = children;
-  if (!$isParagraphNode(paragraph)) return;
-  node.append(...paragraph.getChildren());
-  paragraph.remove();
 }
 
 function $createDetails(
@@ -57,16 +82,23 @@ function $createDetails(
   details.append(summary);
 
   const summaryMatch = content.match(REG_EXP_SUMMARY);
-  const summaryMarkdown = summaryMatch?.[1]?.trim() ?? '';
   const body = summaryMatch ? content.slice(summaryMatch[0].length) : content;
 
   // GitHub labels a section without a summary "Details".
   $convertFromMarkdownString(
-    summaryMatch ? summaryMarkdown : 'Details',
-    transformers,
-    summary
+    summaryMatch?.[1] ?? 'Details',
+    transformers.filter(
+      ({ type }) => type === 'text-format' || type === 'text-match'
+    ),
+    summary,
+    true
   );
-  $unwrapSingleParagraph(summary);
+  const lines = summary.getChildren();
+  for (const [index, line] of lines.entries()) {
+    if (index > 0) summary.append($createLineBreakNode());
+    if ($isElementNode(line)) summary.append(...line.getChildren());
+    line.remove();
+  }
 
   const bodyMarkdown = body.trim();
   if (bodyMarkdown) {
@@ -138,18 +170,26 @@ export function createDetailsTransformer(
       return null;
     },
     replace: () => false,
-    export: (node, exportChildren) => {
+    export: (node) => {
       if (!$isDetailsNode(node)) return null;
       const summaryNode = node.getFirstChild();
-      const summary = $isDetailsSummaryNode(summaryNode)
-        ? exportChildren(summaryNode)
-        : '';
-      // The body export starts with the summary, a block without its own
-      // transformer that exports as its text.
-      let body = $convertToMarkdownString(transformers(), node);
-      if (summary && body.startsWith(summary)) {
-        body = body.slice(summary.length);
-      }
+      let summary = '';
+      const captureSummary: ElementTransformer = {
+        type: 'element',
+        dependencies: [],
+        regExp: /(?!)/,
+        replace: () => false,
+        export: (child, exportChildren) => {
+          if (!$isDetailsSummaryNode(child) || !child.is(summaryNode))
+            return null;
+          summary = exportChildren(child);
+          return '';
+        },
+      };
+      const body = $convertToMarkdownString(
+        [captureSummary, ESCAPE_DETAILS_TEXT, ...transformers()],
+        node
+      );
       const open = node.isOpen() ? ' open' : '';
       return `<details${open}>\n<summary>${summary}</summary>\n\n${body.trim()}\n\n</details>`;
     },

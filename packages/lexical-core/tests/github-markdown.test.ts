@@ -5,6 +5,7 @@ import {
   $convertToMarkdownString,
 } from '@lexical/markdown';
 import {
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
@@ -273,6 +274,71 @@ describe('GitHub details sections', () => {
     expect(
       editor.read(() => collect($getRoot(), $isDetailsNode)[0]?.isOpen())
     ).toBe(true);
+  });
+
+  it('round trips heading-like multiline titles and literal delimiter text', () => {
+    const { editor, transformers } = importMarkdown(
+      '<details open>\n<summary>Title</summary>\n\nBody\n\n</details>'
+    );
+    editor.update(
+      () => {
+        const [details] = collect($getRoot(), $isDetailsNode);
+        const summary = details?.getFirstChild();
+        if (!$isDetailsSummaryNode(summary))
+          throw new Error('Expected a title');
+        summary
+          .clear()
+          .append(
+            $createTextNode('# Quarter plans'),
+            $createLineBreakNode(),
+            $createTextNode('Second line').toggleFormat('bold')
+          );
+        details.append(
+          $createParagraphNode().append(
+            $createTextNode('Literal </details> mark').toggleFormat('italic')
+          )
+        );
+        details.append(
+          $createParagraphNode().append(
+            $createTextNode('</details>').toggleFormat('code')
+          )
+        );
+        details.append(
+          $createParagraphNode().append($createTextNode('Last body line'))
+        );
+      },
+      { discrete: true }
+    );
+
+    const markdown = editor
+      .getEditorState()
+      .read(() => $convertToMarkdownString(transformers));
+    const restored = importMarkdown(markdown).editor;
+    restored.read(() => {
+      const [details] = collect($getRoot(), $isDetailsNode);
+      expect(
+        details?.getChildren().map((node) => node.getTextContent())
+      ).toEqual([
+        '# Quarter plans\nSecond line',
+        'Body',
+        'Literal </details> mark',
+        '</details>',
+        'Last body line',
+      ]);
+      expect(
+        collect(details!, $isTextNode).map((text) => [
+          text.getTextContent(),
+          text.hasFormat('bold'),
+          text.hasFormat('italic'),
+          text.hasFormat('code'),
+        ])
+      ).toContainEqual(['Literal </details> mark', false, true, false]);
+    });
+    expect(
+      restored
+        .getEditorState()
+        .read(() => $convertToMarkdownString(transformers))
+    ).toBe(markdown);
   });
 
   it('normalizes missing and stray summaries and lifts blocks out of titles', () => {
