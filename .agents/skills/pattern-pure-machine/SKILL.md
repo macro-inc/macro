@@ -14,7 +14,7 @@ simulated with proptest.
 
 ## Role model
 
-`agent_harness`: `core/src/service/worker.rs`, the session command worker. The machine is in
+`crates/ai/sessions/agent_harness`: `core/src/service/worker.rs`, the session command worker. The machine is in
 `worker.rs`, its tests in `worker/test.rs`, and its shell is `run_session_worker` in
 `service/queue.rs`. Copy its shape: a `Phase` enum, an exhaustive `(phase, input)` match,
 `next_deadline()` plus `Input::Tick` for time, an `invariants()` check, and a proptest world
@@ -72,7 +72,7 @@ in `Context`.
 
 ## Rules
 
-- CS-74 in [`rust/architecture.md`](../../rules/rust/architecture.md). Add every new machine
+- CS-75 in [`rust/architecture.md`](../../rules/rust/architecture.md). Add every new machine
   file to the `files:` list of ast-grep `rust-pure-machine`.
 - CS-13 (one flat enum, not nested options), CS-49 (sibling `test.rs`), CS-68 (no
   `#[non_exhaustive]`), CS-22 and CS-55 (tracing).
