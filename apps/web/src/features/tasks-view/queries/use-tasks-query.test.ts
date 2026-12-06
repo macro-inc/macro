@@ -726,6 +726,7 @@ it.each([
       __typename: 'GraphqlTaskDependencyState',
       id: 'search-first',
       isBlocked: true,
+      completionPolicyEnabled: false,
       openBlockerIds: ['blocker'],
       visibleBlockerIds: ['blocker'],
       properties: [
@@ -1035,6 +1036,7 @@ it('applies view facets to canonical search properties without reordering surviv
     __typename: 'GraphqlTaskDependencyState' as const,
     id,
     isBlocked: false,
+    completionPolicyEnabled: false,
     openBlockerIds: [],
     visibleBlockerIds: [],
     properties: [

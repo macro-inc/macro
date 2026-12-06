@@ -35,6 +35,8 @@ pub struct GraphqlTaskDependencyState {
     pub id: ID,
     /// Whether any existing blocker is unfinished.
     pub is_blocked: bool,
+    /// Whether the task owner's completion policy rejects blocked completion.
+    pub completion_policy_enabled: bool,
     /// Unfinished blockers that the viewer can read.
     pub open_blocker_ids: Vec<ID>,
     /// Prerequisite IDs confirmed readable within the read budget, independent of status.
@@ -61,6 +63,7 @@ impl GraphqlTaskDependencyState {
         Self {
             id: ID(value.facts.task_id.to_string()),
             is_blocked: visibility.is_blocked,
+            completion_policy_enabled: value.facts.completion_policy_enabled,
             open_blocker_ids: visibility
                 .open_blocker_ids
                 .into_iter()

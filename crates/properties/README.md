@@ -172,13 +172,19 @@ normalized affected states. Status and lifecycle events refresh related tasks
 through independently authorized, batched realtime patches.
 
 A task remains blocked until every non-deleted prerequisite has Status Completed
-or Canceled. Team owners and admins opt into
-`team.prevent_completing_blocked_tasks` (default false) in Settings → Tasks.
-Completion admission is an atomic storage invariant shared by GraphQL, REST,
-tools, and legacy direct Status writers. User-owned legacy tasks use their
-`team_task` team when present;
-tasks without a team have enforcement off. Unavailable blocker details require
-their own access receipt and are not exposed by dependency-state reads.
+or Canceled. Settings → Blocks → Tasks shows personal completion policy and,
+for team members, a separate team policy. Both default false. Owners and admins
+edit team policy; members read it. Users always control their personal policy.
+`resolve_task_access_scope(task_id)` reads canonical ownership and effective
+team-wide access. `resolve_task_completion_policy(task_id)` uses the owner's
+team policy only when both an owner team and team-wide access exist, regardless
+of recipient teams. Private and individually shared tasks use the owner's
+personal setting, including tasks owned by team members. Teamless owners keep
+personal policy for every sharing scope. Task numbering and membership alone do
+not establish team-wide access. Completion admission is an atomic storage
+invariant shared by GraphQL, REST, tools, and legacy direct Status writers.
+Dependency reads expose the resolved policy to status controls. Unavailable
+blocker details require their own access receipt and remain hidden.
 
 There is no `property.updated` event because no endpoint currently edits a
 property definition. A future definition-edit operation can add that event as a

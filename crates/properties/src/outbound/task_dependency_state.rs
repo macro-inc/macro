@@ -67,8 +67,10 @@ impl TaskDependencyStateRepository for PgTaskDependencyStateRepository {
                 ARRAY(SELECT dependent_task_id FROM task_dependency_edges
                     WHERE blocker_task_id = requested.task_id ORDER BY dependent_task_id) AS "dependent_ids!",
                 ARRAY(SELECT blocker_id FROM task_open_blockers(ARRAY[requested.task_id])
-                    ORDER BY blocker_id) AS "open_blocker_ids!"
-               FROM unnest($1::uuid[]) requested(task_id)"#,
+                    ORDER BY blocker_id) AS "open_blocker_ids!",
+                policy.enabled AS "completion_policy_enabled!"
+               FROM unnest($1::uuid[]) requested(task_id)
+               CROSS JOIN LATERAL resolve_task_completion_policy(requested.task_id) policy"#,
             task_ids
         ).fetch_all(&mut *transaction).await?;
         transaction.commit().await?;

@@ -3381,6 +3381,12 @@ async fn run_server() -> anyhow::Result<()> {
         sync_service_client: sync_service_client.clone(),
         system_properties_service: system_properties_service.clone(),
         properties_service: properties_service.clone(),
+        task_settings_state: properties::inbound::task_settings::TaskSettingsRouterState {
+            service: Arc::new(properties::domain::task_settings::TaskSettingsService::new(
+                properties::outbound::task_settings::PgTaskSettingsRepository::new(db.clone()),
+            )),
+            authorization: authorization_state.clone(),
+        },
         task_dependency_repository,
         opensearch_client: Arc::new(opensearch_client),
         passwords_state,

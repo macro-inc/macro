@@ -16,7 +16,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
 - Never commit generated `../sdk-docs`, `../sdk-mcp` or `crates/code_mode_assets`.
 - `CallRecord.sharePermissions()` reads the owner's saved policy, not inferred
   metadata grants; it returns user/channel handles.
-- Human-session-only routes stay in the coverage exclusions.
+- Human-session-only routes and web-only task policy controls stay in coverage exclusions.
 
 ## Checks
 - `bun test`, `bun run check`, `bun run coverage`, `bun run lint`; after a

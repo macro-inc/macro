@@ -314,6 +314,15 @@ export type MergeTagRequest = {
 };
 
 /**
+ * Setting write scoped to the controller the user last viewed.
+ */
+export type PatchTaskSettingsRequest = {
+    prevent_completing_blocked_tasks: boolean;
+    scope: TaskSettingsScope;
+    team_id?: string | null;
+};
+
+/**
  * Request to share one of the caller's personal labels with their team.
  */
 export type PromoteTagRequest = {
@@ -674,6 +683,30 @@ export type TagSetResponse = {
     options: Array<PropertyOptionResponse>;
     scope: TagScope;
 };
+
+/**
+ * A policy and the caller's edit capability.
+ */
+export type TaskCompletionSettings = {
+    can_edit: boolean;
+    prevent_completing_blocked_tasks: boolean;
+    scope: TaskSettingsScope;
+    team_id?: string | null;
+    team_name?: string | null;
+};
+
+/**
+ * Both policies available to the authenticated user.
+ */
+export type TaskSettings = {
+    personal: TaskCompletionSettings;
+    team?: null | TaskCompletionSettings;
+};
+
+/**
+ * The account or team that controls one completion policy.
+ */
+export type TaskSettingsScope = 'personal' | 'team';
 
 /**
  * Request to update a property option in place. Omitted fields keep their current value.
@@ -1459,3 +1492,42 @@ export type PromoteTagResponses = {
 };
 
 export type PromoteTagResponse = PromoteTagResponses[keyof PromoteTagResponses];
+
+export type GetTaskSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/properties/task_settings';
+};
+
+export type GetTaskSettingsErrors = {
+    401: unknown;
+    404: unknown;
+    500: unknown;
+};
+
+export type GetTaskSettingsResponses = {
+    200: TaskSettings;
+};
+
+export type GetTaskSettingsResponse = GetTaskSettingsResponses[keyof GetTaskSettingsResponses];
+
+export type PatchTaskSettingsData = {
+    body: PatchTaskSettingsRequest;
+    path?: never;
+    query?: never;
+    url: '/properties/task_settings';
+};
+
+export type PatchTaskSettingsErrors = {
+    401: unknown;
+    403: unknown;
+    409: unknown;
+    500: unknown;
+};
+
+export type PatchTaskSettingsResponses = {
+    200: TaskSettings;
+};
+
+export type PatchTaskSettingsResponse = PatchTaskSettingsResponses[keyof PatchTaskSettingsResponses];

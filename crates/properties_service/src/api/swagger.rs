@@ -44,6 +44,8 @@ use utoipa::OpenApi;
         properties::inbound::axum_router::entities::bulk_update_entity_property_options,
         properties::inbound::axum_router::entities::bulk_update_entities_property_options,
         properties::inbound::axum_router::entities::delete_entity_property,
+        properties::inbound::task_settings::get_task_settings,
+        properties::inbound::task_settings::patch_task_settings,
     ),
     components(
         schemas(
@@ -85,6 +87,10 @@ use utoipa::OpenApi;
             PromoteTagRequest,
             MergeTagRequest,
             TagPromotionConflictResponse,
+            properties::domain::task_settings::TaskSettings,
+            properties::domain::task_settings::TaskCompletionSettings,
+            properties::domain::task_settings::TaskSettingsScope,
+            properties::inbound::task_settings::PatchTaskSettingsRequest,
         )
     ),
     tags(

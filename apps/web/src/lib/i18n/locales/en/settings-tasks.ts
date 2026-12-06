@@ -1,8 +1,12 @@
 export default {
   completion: 'Completion',
-  teamScope: 'Applies to tasks owned by your team.',
+  personal: 'Personal',
+  team: 'Team',
+  teamScope: "Applies to team members' tasks with any team-wide sharing.",
+  personalScope:
+    'Applies to your private tasks and individual shares. If you have no team, it applies to all your tasks.',
   preventCompletingBlockedTasks: 'Prevent completing blocked tasks',
   adminsOnly: 'Only team owners and admins can change this setting.',
-  noTeam: 'Join a team to configure task completion.',
-  loadFailed: 'Could not load team task settings.',
+  saveFailed: 'Could not update task completion settings.',
+  loadFailed: 'Could not load task completion settings.',
 };

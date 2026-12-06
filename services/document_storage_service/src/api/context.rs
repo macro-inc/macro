@@ -346,6 +346,13 @@ pub(crate) type PropertiesService = PropertiesServiceImpl<
 pub(crate) type PropertiesHandlerState =
     PropertiesRouterState<PropertiesService, EntityAccessService, AuthorizationService>;
 
+/// Standalone task settings router with its own properties-domain service.
+pub(crate) type TaskSettingsHandlerState =
+    properties::inbound::task_settings::TaskSettingsRouterState<
+        properties::outbound::task_settings::PgTaskSettingsRepository,
+        AuthorizationService,
+    >;
+
 /// Type alias for the entity access service.
 pub(crate) type EntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 
@@ -1179,6 +1186,8 @@ pub(crate) struct ApiContext {
     pub sync_sessions: sync_router::session::SyncSessionFactory,
     pub system_properties_service: Arc<SystemPropertiesService>,
     pub properties_service: Arc<PropertiesService>,
+    /// Authenticated task completion settings, independent of the generic properties service.
+    pub task_settings_state: TaskSettingsHandlerState,
     /// Dependency storage shared by request-scoped loaders and realtime fanout.
     pub task_dependency_repository:
         properties::outbound::task_dependency_state::PgTaskDependencyStateRepository,

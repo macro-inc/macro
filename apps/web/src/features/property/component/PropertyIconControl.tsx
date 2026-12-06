@@ -21,7 +21,6 @@ export function PropertyIconControl(props: {
   completed?: boolean;
   blocked?: boolean;
   taskId?: string;
-  ownerId?: string;
 }) {
   const isStatus = () =>
     props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
@@ -91,7 +90,6 @@ export function PropertyIconControl(props: {
             </Property.Tooltip>
             <Property.PopoverEditor
               taskId={isStatus() ? props.taskId : undefined}
-              ownerId={props.ownerId}
             />
           </>
         );

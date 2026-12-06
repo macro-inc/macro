@@ -11,6 +11,7 @@ fn inaccessible_blocker_status_is_only_reflected_in_the_aggregate() {
         blocker_ids: vec![blocker_id],
         dependent_ids: vec![],
         open_blocker_ids: vec![blocker_id],
+        completion_policy_enabled: false,
     };
 
     let pending = facts.visible_state(&[]);
@@ -41,6 +42,7 @@ fn mixed_visibility_redacts_only_individual_private_facts() {
         blocker_ids: vec![visible_id, hidden_id],
         dependent_ids: vec![],
         open_blocker_ids: vec![visible_id, hidden_id],
+        completion_policy_enabled: false,
     };
 
     let pending = facts.visible_state(std::slice::from_ref(&receipt));
@@ -77,6 +79,7 @@ fn unrelated_or_non_document_receipts_do_not_disclose_blocker_facts() {
         blocker_ids: vec![blocker_id],
         dependent_ids: vec![],
         open_blocker_ids: vec![blocker_id],
+        completion_policy_enabled: false,
     };
     let state = facts.visible_state(&receipts);
     assert!(state.is_blocked);

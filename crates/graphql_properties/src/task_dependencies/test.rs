@@ -181,6 +181,7 @@ async fn readable_task_exposes_only_authorized_open_ids_without_narrowing_aggreg
                 task_id: task,
                 blocker_ids: vec![public, private],
                 open_blocker_ids: open.clone(),
+                completion_policy_enabled: true,
                 ..Default::default()
             },
             blocker_receipts: visible
@@ -201,12 +202,13 @@ async fn readable_task_exposes_only_authorized_open_ids_without_narrowing_aggreg
                 reader,
             ))
             .finish();
-        let response = schema.execute(format!(r#"{{ states(ids:["{task}","{private}"]) {{ id isBlocked openBlockerIds visibleBlockerIds }} }}"#)).await;
+        let response = schema.execute(format!(r#"{{ states(ids:["{task}","{private}"]) {{ id isBlocked completionPolicyEnabled openBlockerIds visibleBlockerIds }} }}"#)).await;
         assert!(response.errors.is_empty(), "{:?}", response.errors);
         let data = response.data.into_json().unwrap();
         let states = data["states"].as_array().unwrap();
         assert_eq!(states.len(), 1);
         assert_eq!(states[0]["isBlocked"], !open.is_empty());
+        assert_eq!(states[0]["completionPolicyEnabled"], true);
         assert_eq!(
             states[0]["visibleBlockerIds"]
                 .as_array()

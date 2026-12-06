@@ -290,7 +290,10 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/properties",
             properties::inbound::axum_router::router()
-                .with_state(PropertiesHandlerState::from_ref(&state)),
+                .with_state(PropertiesHandlerState::from_ref(&state))
+                .merge(properties::inbound::task_settings::router(
+                    state.task_settings_state.clone(),
+                )),
         )
         .nest(
             "/search",

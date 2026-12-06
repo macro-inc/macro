@@ -11,7 +11,7 @@ export function TaskPropertyControl(props: {
   entity: Pick<
     TaskEntityWithProperties,
     'id' | 'properties' | 'subType' | 'isBlocked'
-  > & { ownerId?: string };
+  >;
   property: 'status' | 'priority';
   /** False shows the value without offering to change it. */
   canEdit?: boolean;
@@ -52,7 +52,6 @@ export function TaskPropertyControl(props: {
       completed={props.entity.subType.is_completed}
       blocked={props.entity.isBlocked}
       taskId={props.property === 'status' ? props.entity.id : undefined}
-      ownerId={props.entity.ownerId}
       onSave={(property, apiValues) =>
         save.mutateAsync({
           properties: [

@@ -656,11 +656,13 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
     sqlx::query!("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'owner@example.com', 'owner@example.com', 'cus_placeholder')", user).execute(&pool).await?;
     sqlx::query!("INSERT INTO \"User\" (id, email, macro_user_id) VALUES ('macro|owner@example.com', 'owner@example.com', $1)", user).execute(&pool).await?;
     sqlx::query!("INSERT INTO team (id, name, owner_id, prevent_completing_blocked_tasks) VALUES ($1, 'Test team', 'macro|owner@example.com', TRUE)", team).execute(&pool).await?;
+    sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, 'macro|owner@example.com', 'owner')", team).execute(&pool).await?;
     let a = uuid::Uuid::now_v7();
     let b = uuid::Uuid::now_v7();
     for task in [a, b] {
         sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Test task', 'macro|owner@example.com')", task.to_string()).execute(&pool).await?;
         sqlx::query!("INSERT INTO entity (id, entity_type, owner_type, owner_id) VALUES ($1, 'document', 'team', $2)", task, team.to_string()).execute(&pool).await?;
+        sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, team.to_string()).execute(&pool).await?;
         for definition in [
             SystemPropertyKey::DEPENDS_ON_UUID,
             SystemPropertyKey::BLOCKING_UUID,
@@ -701,6 +703,50 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
             serde_json::json!({"type": "SelectOption", "value": [StatusOption::Completed.uuid()]})
         )
     );
+    // Private tasks follow personal policy even when their owner belongs to a team.
+    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+        .await?;
+    sqlx::query!("DELETE FROM entity_access WHERE entity_id = ANY($1) AND entity_type = 'document' AND source_type = 'team'", &[a, b]).execute(&pool).await?;
+    repo.update_task_status(&a.to_string(), StatusOption::Completed)
+        .await?;
+    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+        .await?;
+    sqlx::query!("UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = 'macro|owner@example.com'").execute(&pool).await?;
+    assert!(matches!(
+        repo.update_task_status(&a.to_string(), StatusOption::Completed)
+            .await,
+        Err(SystemPropertyError::TaskCompletionBlocked)
+    ));
+    repo.update_task_status(&b.to_string(), StatusOption::Canceled)
+        .await?;
+    repo.update_task_status(&a.to_string(), StatusOption::Completed)
+        .await?;
+    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+        .await?;
+    repo.update_task_status(&b.to_string(), StatusOption::InProgress)
+        .await?;
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) SELECT task, 'document', $2, 'team', 'view' FROM unnest($1::uuid[]) task", &[a, b], team.to_string()).execute(&pool).await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = FALSE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    repo.update_task_status(&a.to_string(), StatusOption::Completed)
+        .await?;
+    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+        .await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    assert!(matches!(
+        repo.update_task_status(&a.to_string(), StatusOption::Completed)
+            .await,
+        Err(SystemPropertyError::TaskCompletionBlocked)
+    ));
     Ok(())
 }
 

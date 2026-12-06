@@ -20,10 +20,10 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
   extend the comparison test (documents
   `pg_access_repo/test/documents_access.rs`, threads
   `queries/thread_access/test/batch.rs`, CRM imports `test/import_access.rs`).
+- Authorize and lock writes outside read-only `resolve_task_access_scope`.
 - A failed chunk of a batched thread check marks only its own threads failed
   (`Unavailable`/`Internal`); never answer them from the statements that ran.
-- Spans never record a user id; new checks that fetch source ids go through
-  `user_source_ids` so spans get `source_id_count`.
+- Omit user ids from spans; use `user_source_ids` for `source_id_count`.
 - `get_user_source_ids` and channel rosters are cached ~10 s per process; callers reacting
   to their own access change read uncached `get_current_*`. Route new errors
   through `anyhow_access_error` (it handles `Arc<sqlx::Error>`).

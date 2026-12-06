@@ -28,6 +28,8 @@ pub mod tag_promotion_queries;
 mod tag_promotion_test;
 pub mod task_dependency_queries;
 pub mod task_property_queries;
+/// Personal and team task completion settings.
+pub mod task_settings;
 #[cfg(test)]
 pub mod test;
 pub mod whole_day_dates;

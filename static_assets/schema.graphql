@@ -13141,6 +13141,10 @@ type GraphqlTaskDependencyState {
 	"""
 	isBlocked: Boolean!
 	"""
+	Whether the task owner's completion policy rejects blocked completion.
+	"""
+	completionPolicyEnabled: Boolean!
+	"""
 	Unfinished blockers that the viewer can read.
 	"""
 	openBlockerIds: [ID!]!

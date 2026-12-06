@@ -22,3 +22,6 @@ pub mod database_option_writer;
 
 /// Authorized batched reads of task dependency state.
 pub mod task_dependency_state;
+
+/// Personal and team task completion settings.
+pub mod task_settings;

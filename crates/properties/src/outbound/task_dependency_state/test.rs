@@ -14,11 +14,13 @@ async fn seed(pool: &PgPool) -> anyhow::Result<(Uuid, Uuid, Uuid)> {
     )
     .execute(pool)
     .await?;
+    sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, 'macro|owner@example.com', 'owner')", team).execute(pool).await?;
     let a = Uuid::now_v7();
     let b = Uuid::now_v7();
     for task in [a, b] {
         sqlx::query!("INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Test task', 'macro|owner@example.com')", task.to_string()).execute(pool).await?;
         sqlx::query!("INSERT INTO entity (id, entity_type, owner_type, owner_id) VALUES ($1, 'document', 'team', $2)", task, team.to_string()).execute(pool).await?;
+        sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, team.to_string()).execute(pool).await?;
         for definition in [
             SystemPropertyKey::DEPENDS_ON_UUID,
             SystemPropertyKey::BLOCKING_UUID,
@@ -285,5 +287,225 @@ async fn neighbors_do_not_truncate_historical_adjacency(pool: PgPool) -> anyhow:
     let mut expected = endpoints;
     expected.sort();
     assert_eq!(actual, expected);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn owner_policy_uses_private_and_team_shared_scope(pool: PgPool) -> anyhow::Result<()> {
+    let (team, task, _) = seed(&pool).await?;
+    let repository = PgTaskDependencyStateRepository::new(pool.clone());
+    let owner = "macro|owner@example.com";
+    sqlx::query!(
+        "UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND entity_type = 'document'",
+        task
+    )
+    .execute(&pool)
+    .await?;
+    assert!(repository.load(&[task]).await?[0].completion_policy_enabled);
+    let blocked = set_status(&pool, task, StatusOption::Completed)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        blocked.as_database_error().unwrap().constraint(),
+        Some("task_completion_blocked")
+    );
+
+    // Membership and task numbering do not make a private task team-shared.
+    sqlx::query!(
+        "INSERT INTO team_task (team_id, document_id, task_num) VALUES ($1, $2, 1)",
+        team,
+        task.to_string()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE \"User\" SET prevent_completing_blocked_tasks = FALSE WHERE id = $1",
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    assert!(!repository.load(&[task]).await?[0].completion_policy_enabled);
+    set_status(&pool, task, StatusOption::Completed).await?;
+    set_status(&pool, task, StatusOption::InProgress).await?;
+
+    let recipient = Uuid::now_v7();
+    let recipient_owner = "macro|recipient@example.com";
+    let recipient_user = Uuid::now_v7();
+    sqlx::query!("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'recipient@example.com', 'recipient@example.com', 'cus_recipient')", recipient_user).execute(&pool).await?;
+    sqlx::query!(
+        "INSERT INTO \"User\" (id, email, macro_user_id) VALUES ($1, 'recipient@example.com', $2)",
+        recipient_owner,
+        recipient_user
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Recipient team', $2)",
+        recipient,
+        recipient_owner
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'view')", task, recipient.to_string())
+        .execute(&pool).await?;
+    assert!(repository.load(&[task]).await?[0].completion_policy_enabled);
+    let blocked = set_status(&pool, task, StatusOption::Completed)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        blocked.as_database_error().unwrap().constraint(),
+        Some("task_completion_blocked")
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_settings_guard_member_writes_and_scope_changes(pool: PgPool) -> anyhow::Result<()> {
+    use crate::domain::task_settings::{TaskSettingsError, TaskSettingsScope, TaskSettingsService};
+    use crate::outbound::task_settings::PgTaskSettingsRepository;
+
+    let owner = "macro|settings-owner@example.com";
+    let member = "macro|settings-member@example.com";
+    let owner_id = Uuid::now_v7();
+    let member_id = Uuid::now_v7();
+    let team = Uuid::now_v7();
+    for (user, id) in [(owner, owner_id), (member, member_id)] {
+        sqlx::query!("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $3)", id, user, id.to_string()).execute(&pool).await?;
+        sqlx::query!(
+            "INSERT INTO \"User\" (id, email, macro_user_id) VALUES ($1, $1, $2)",
+            user,
+            id
+        )
+        .execute(&pool)
+        .await?;
+    }
+    let service = TaskSettingsService::new(PgTaskSettingsRepository::new(pool.clone()));
+    let personal = service.read(member, false).await?;
+    assert_eq!(personal.personal.scope, TaskSettingsScope::Personal);
+    assert!(personal.team.is_none());
+    assert!(personal.personal.can_edit);
+    service
+        .patch(member, false, TaskSettingsScope::Personal, None, true)
+        .await?;
+
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Settings team', $2)",
+        team,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner')",
+        team,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        team,
+        member
+    )
+    .execute(&pool)
+    .await?;
+    let settings = service.read(member, false).await?;
+    assert!(settings.personal.prevent_completing_blocked_tasks);
+    assert!(settings.personal.can_edit);
+    let member_team = settings.team.as_ref().unwrap();
+    assert_eq!(member_team.team_id, Some(team));
+    assert_eq!(member_team.team_name.as_deref(), Some("Settings team"));
+    assert!(!member_team.can_edit);
+    service
+        .patch(member, false, TaskSettingsScope::Personal, None, false)
+        .await?;
+    assert!(
+        !service
+            .read(member, false)
+            .await?
+            .personal
+            .prevent_completing_blocked_tasks
+    );
+    assert!(matches!(
+        service
+            .patch(member, false, TaskSettingsScope::Team, Some(team), true)
+            .await,
+        Err(TaskSettingsError::Forbidden)
+    ));
+    assert!(matches!(
+        service
+            .patch(member, true, TaskSettingsScope::Personal, None, true)
+            .await,
+        Err(TaskSettingsError::Forbidden)
+    ));
+    assert!(!service.read(member, true).await?.personal.can_edit);
+    assert!(matches!(
+        service
+            .patch(owner, true, TaskSettingsScope::Team, Some(team), true)
+            .await,
+        Err(TaskSettingsError::Forbidden)
+    ));
+    assert!(matches!(
+        service
+            .patch(
+                owner,
+                false,
+                TaskSettingsScope::Team,
+                Some(Uuid::now_v7()),
+                true
+            )
+            .await,
+        Err(TaskSettingsError::Conflict)
+    ));
+
+    service
+        .patch(owner, false, TaskSettingsScope::Team, Some(team), true)
+        .await?;
+    assert!(
+        service
+            .read(member, false)
+            .await?
+            .team
+            .unwrap()
+            .prevent_completing_blocked_tasks
+    );
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'admin' WHERE team_id = $1 AND user_id = $2",
+        team,
+        member
+    )
+    .execute(&pool)
+    .await?;
+    assert!(service.read(member, false).await?.team.unwrap().can_edit);
+    service
+        .patch(member, false, TaskSettingsScope::Team, Some(team), false)
+        .await?;
+    sqlx::query!(
+        "DELETE FROM team_user WHERE team_id = $1 AND user_id = $2",
+        team,
+        member
+    )
+    .execute(&pool)
+    .await?;
+    assert!(matches!(
+        service
+            .patch(member, false, TaskSettingsScope::Team, Some(team), true)
+            .await,
+        Err(TaskSettingsError::Conflict)
+    ));
+    assert!(service.read(member, false).await?.team.is_none());
+    assert!(service.read(member, false).await?.personal.can_edit);
     Ok(())
 }

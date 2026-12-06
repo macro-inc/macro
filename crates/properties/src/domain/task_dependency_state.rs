@@ -16,6 +16,8 @@ pub struct TaskDependencyState {
     pub dependent_ids: Vec<Uuid>,
     /// Existing, non-deleted blockers that have not completed.
     pub open_blocker_ids: Vec<Uuid>,
+    /// Whether the task owner's resolved completion policy rejects blocked completion.
+    pub completion_policy_enabled: bool,
 }
 
 /// Viewer-specific blocker facts with the primary task's full aggregate state.

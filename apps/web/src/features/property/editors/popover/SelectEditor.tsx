@@ -8,10 +8,7 @@ import {
   usePropertyOptionsQuery,
 } from '@queries/properties/options';
 import { usablePropertyOptions } from '@queries/properties/options-data';
-import { useDocumentMetadataQuery } from '@queries/storage/document-metadata';
-import { useCurrentTeamQuery } from '@queries/team/teams';
 import { onMount, Show } from 'solid-js';
-import { validate as validateUuid } from 'uuid';
 import { SYSTEM_PROPERTY_IDS } from '../../constants';
 import { useProperty } from '../../core/context';
 import { PropertyEmptyIcon } from '../../extractors/PropertyEmpty';
@@ -31,25 +28,23 @@ import { EditorPopover } from './EditorPopover';
  * on close (matches existing modal UX — single-select closes-on-pick,
  * multi-select stays open until Done/click-out/ESC).
  */
-export function SelectEditor(props: { taskId?: string; ownerId?: string }) {
+export function SelectEditor(props: { taskId?: string }) {
   const ctx = useProperty();
   return (
     <Show when={ctx.editorOpen() && isSelectProperty(ctx.property())}>
-      <SelectEditorBody taskId={props.taskId} ownerId={props.ownerId} />
+      <SelectEditorBody taskId={props.taskId} />
     </Show>
   );
 }
 
-function SelectEditorBody(props: { taskId?: string; ownerId?: string }) {
+function SelectEditorBody(props: { taskId?: string }) {
   const ctx = useProperty();
   const property = ctx.property() as SelectProperty;
   const flow = useFlow();
   const isTaskStatus = () =>
     !!props.taskId &&
     property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
-  const facts = isTaskStatus()
-    ? useTaskStatusFacts(props.taskId!, props.ownerId)
-    : undefined;
+  const facts = isTaskStatus() ? useTaskStatusFacts(props.taskId!) : undefined;
   const completionDisabled = () => facts?.preventCompletion() ?? false;
 
   const optionsQuery = usePropertyOptionsQuery(
@@ -181,23 +176,12 @@ function SelectEditorBody(props: { taskId?: string; ownerId?: string }) {
   );
 }
 
-function useTaskStatusFacts(taskId: string, ownerId?: string) {
+function useTaskStatusFacts(taskId: string) {
   const dependency = createTaskDependencyQuery(() => taskId);
-  const metadata = useDocumentMetadataQuery(() => taskId);
-  const team = useCurrentTeamQuery();
-  const policyTeamId = () => {
-    const document = metadata.isSuccess ? metadata.data : undefined;
-    const owner = ownerId ?? document?.owner;
-    // Only an explicit team owner proves which readable team's policy applies.
-    return owner && validateUuid(owner) ? owner : undefined;
-  };
   return {
-    blocked: () => dependency.data?.taskDependencies?.isBlocked,
-    // Unknown owner or unreadable policy remains subject to server admission.
+    // Unknown policy remains subject to authoritative server admission.
     preventCompletion: () =>
       dependency.data?.taskDependencies?.isBlocked === true &&
-      team.isSuccess &&
-      policyTeamId() === team.data?.team.id &&
-      team.data?.team.prevent_completing_blocked_tasks === true,
+      dependency.data.taskDependencies.completionPolicyEnabled === true,
   };
 }
