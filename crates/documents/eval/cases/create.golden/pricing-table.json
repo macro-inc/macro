@@ -1,0 +1,29 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"setSlideLayout\",\n      \"slide\": 256,\n      \"layout\": \"Title Only\"\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    },
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"deleteShape\",\n      \"slide\": 256,\n      \"shape\": 3\n    },\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 2,\n      \"text\": \"Plans and pricing\"\n    },\n    {\n      \"op\": \"addShape\",\n      \"slide\": 256,\n      \"shape\": {\n        \"kind\": \"table\",\n        \"cells\": [\n          [\n            \"Plan\",\n            \"Price per month\",\n            \"Seats\"\n          ],\n          [\n            \"Basic\",\n            \"$10\",\n            \"1\"\n          ],\n          [\n            \"Pro\",\n            \"$25\",\n            \"5\"\n          ],\n          [\n            \"Team\",\n            \"$60\",\n            \"20\"\n          ]\n        ]\n      },\n      \"x\": 66,\n      \"y\": 160,\n      \"w\": 828,\n      \"h\": 240\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    },
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"formatCells\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"from\": {\n        \"row\": 0,\n        \"col\": 0\n      },\n      \"to\": {\n        \"row\": 3,\n        \"col\": 2\n      },\n      \"anchor\": \"middle\"\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 0,\n        \"col\": 0\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 0,\n        \"col\": 1\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 0,\n        \"col\": 2\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 1,\n        \"col\": 0\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 1,\n        \"col\": 1\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 1,\n        \"col\": 2\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 2,\n        \"col\": 0\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 2,\n        \"col\": 1\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 2,\n        \"col\": 2\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 3,\n        \"col\": 0\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 3,\n        \"col\": 1\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    },\n    {\n      \"op\": \"formatText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"cell\": {\n        \"row\": 3,\n        \"col\": 2\n      },\n      \"props\": {\n        \"size\": 24\n      }\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}

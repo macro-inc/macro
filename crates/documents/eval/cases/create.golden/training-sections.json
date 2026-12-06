@@ -1,0 +1,13 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 2,\n      \"text\": \"Warehouse Onboarding\"\n    },\n    {\n      \"op\": \"setText\",\n      \"slide\": 256,\n      \"shape\": 3,\n      \"text\": \"Training for new warehouse staff\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Title and Content\",\n      \"title\": \"Agenda\",\n      \"body\": \"Safety\\nEquipment\\nQ&A\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Section Header\",\n      \"title\": \"Safety\",\n      \"body\": \"Keeping yourself and your team safe\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Section Header\",\n      \"title\": \"Equipment\",\n      \"body\": \"Using warehouse equipment correctly\"\n    },\n    {\n      \"op\": \"addSlide\",\n      \"layout\": \"Section Header\",\n      \"title\": \"Q&A\",\n      \"body\": \"Your questions answered\"\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}

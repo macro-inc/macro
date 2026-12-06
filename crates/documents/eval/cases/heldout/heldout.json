@@ -1,0 +1,243 @@
+{
+  "cases": [
+    {
+      "id": "heldout/fix-title-typo",
+      "deck": "wild/dallasfed-fiscal-policy.pptx",
+      "instruction": "The title on slide 7 is misspelled. Fix it.",
+      "checks": [
+        {
+          "kind": "text",
+          "slide": 7,
+          "shape": {
+            "placeholder": "title"
+          },
+          "equals": "Categorize"
+        },
+        {
+          "kind": "unchanged",
+          "except_slides": [
+            7
+          ]
+        }
+      ],
+      "tags": [
+        "text",
+        "wild"
+      ]
+    },
+    {
+      "id": "heldout/pie-to-bar",
+      "deck": "wild/alexandria-fy2014-proposed-budget.pptx",
+      "instruction": "Make the revenue chart on slide 8 a bar chart instead of a pie.",
+      "checks": [
+        {
+          "kind": "chart_type",
+          "slide": 8,
+          "shape": {
+            "chart": true
+          },
+          "equals": "bar"
+        },
+        {
+          "kind": "unchanged",
+          "except_slides": [
+            8
+          ]
+        }
+      ],
+      "tags": [
+        "chart",
+        "wild"
+      ]
+    },
+    {
+      "id": "heldout/revenue-notes",
+      "deck": "wild/alexandria-fy2014-proposed-budget.pptx",
+      "instruction": "Add a speaker note to the Revenue Overview slide: real property is 61% of revenue.",
+      "checks": [
+        {
+          "kind": "notes",
+          "slide": 8,
+          "contains": "61%"
+        },
+        {
+          "kind": "unchanged",
+          "except_slides": [
+            8
+          ]
+        }
+      ],
+      "tags": [
+        "notes",
+        "wild"
+      ]
+    },
+    {
+      "id": "heldout/subtitle-date",
+      "deck": "wild/mesa-2012-strategic-budget-review.pptx",
+      "instruction": "The presentation date on the title slide should be February 16, 2012.",
+      "checks": [
+        {
+          "kind": "text",
+          "slide": 1,
+          "shape": {
+            "placeholder": "subTitle"
+          },
+          "contains": "February 16, 2012"
+        },
+        {
+          "kind": "text",
+          "slide": 1,
+          "shape": {
+            "placeholder": "subTitle"
+          },
+          "not_contains": "February 9"
+        },
+        {
+          "kind": "text",
+          "slide": 1,
+          "shape": {
+            "placeholder": "subTitle"
+          },
+          "contains": "Strategic Budget Review"
+        },
+        {
+          "kind": "unchanged",
+          "except_slides": [
+            1
+          ]
+        }
+      ],
+      "tags": [
+        "text",
+        "wild"
+      ]
+    },
+    {
+      "id": "heldout/balance-sheet-cells",
+      "deck": "generated/tables-financial-statement.pptx",
+      "instruction": "On the balance sheet, Dec 31, 2024 cash should be 212,915 and total current assets 354,485.",
+      "checks": [
+        {
+          "kind": "table_cell",
+          "slide": 2,
+          "shape": {
+            "name": "Table 2"
+          },
+          "row": 2,
+          "col": 1,
+          "equals": "212,915"
+        },
+        {
+          "kind": "table_cell",
+          "slide": 2,
+          "shape": {
+            "name": "Table 2"
+          },
+          "row": 5,
+          "col": 1,
+          "equals": "354,485"
+        },
+        {
+          "kind": "table_cell",
+          "slide": 2,
+          "shape": {
+            "name": "Table 2"
+          },
+          "row": 2,
+          "col": 2,
+          "equals": "185,230"
+        },
+        {
+          "kind": "unchanged",
+          "except_slides": [
+            2
+          ]
+        }
+      ],
+      "tags": [
+        "table"
+      ]
+    },
+    {
+      "id": "heldout/drop-numbering-slide",
+      "deck": "generated/text-bullets-numbering.pptx",
+      "instruction": "Remove the slide about automatic numbering schemes.",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 3
+        },
+        {
+          "kind": "slide_titles",
+          "equals": [
+            "Bullet characters, fonts, colors and sizes",
+            "Five levels inherited from the master",
+            "Five levels with a custom list style and numbering"
+          ]
+        }
+      ],
+      "tags": [
+        "structure"
+      ]
+    },
+    {
+      "id": "heldout/italic-slide-title",
+      "deck": "wild/dallasfed-fiscal-policy.pptx",
+      "instruction": "Make the title of slide 4 italic.",
+      "checks": [
+        {
+          "kind": "run_prop",
+          "slide": 4,
+          "shape": {
+            "placeholder": "title"
+          },
+          "prop": "italic",
+          "equals": true
+        },
+        {
+          "kind": "text",
+          "slide": 4,
+          "shape": {
+            "placeholder": "title"
+          },
+          "equals": "Fiscal Policy"
+        },
+        {
+          "kind": "unchanged",
+          "except_slides": [
+            4
+          ]
+        }
+      ],
+      "tags": [
+        "format",
+        "wild"
+      ]
+    },
+    {
+      "id": "heldout/closing-slide",
+      "deck": "wild/mesa-2012-strategic-budget-review.pptx",
+      "instruction": "Add a final slide titled 'Questions?' at the end of the deck.",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 23
+        },
+        {
+          "kind": "slide_text",
+          "slide": 23,
+          "contains": "Questions?"
+        },
+        {
+          "kind": "unchanged",
+          "allow_new_slides": true
+        }
+      ],
+      "tags": [
+        "structure",
+        "wild"
+      ]
+    }
+  ]
+}

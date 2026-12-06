@@ -1,0 +1,5 @@
+{
+  "model": "anthropic/claude-sonnet-5-5",
+  "calls": [],
+  "reply": "The chart on slide 4, \"Revenue and operating margin\", is a clustered column chart. It covers five quarters, Q3 FY23 through Q3 FY24.\n\n- **Revenue ($M):** It rises every quarter, from 118.2 to 121.0, 124.9, 128.3 and 132.4.\n- **Operating margin:** This is plotted on a secondary axis, according to the note under the chart. It climbs from 21.7% to 22.1%, 23.6%, 24.4% and 25.5%.\n\nRevenue and margin both grew steadily over the period. The highlights text beside the chart says the same: growth for a fifth consecutive quarter, with margin expansion from pricing."
+}

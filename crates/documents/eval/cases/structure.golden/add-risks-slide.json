@@ -1,0 +1,21 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"slide\": 257,\n      \"op\": \"duplicateSlide\"\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    },
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"op\": \"setText\",\n      \"shape\": 2,\n      \"slide\": 264,\n      \"text\": \"Risks\"\n    },\n    {\n      \"shape\": 3,\n      \"slide\": 264,\n      \"text\": \"Supply chain\\nFX exposure\\nCustomer concentration\",\n      \"op\": \"setText\"\n    },\n    {\n      \"props\": {\n        \"bullet\": {\n          \"kind\": \"inherit\"\n        }\n      },\n      \"op\": \"formatParagraphs\",\n      \"shape\": 3,\n      \"slide\": 264\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}

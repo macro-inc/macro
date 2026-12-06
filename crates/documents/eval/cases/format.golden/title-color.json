@@ -1,0 +1,13 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ExecuteCode",
+      "input": {
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-00000000e7a1",
+        "source": "// Applies the recorded edit to the deck.\nexport async function main({macro}: CodeContext) {\n  const deck = macro.documents.presentation(macro.documents.byId(\"019fd3b9-3c6c-7c05-89c2-a27f01218140\"));\n  const edited = await deck.applyEdits([\n    {\n      \"slide\": 259,\n      \"props\": {\n        \"color\": \"C00000\"\n      },\n      \"op\": \"formatText\",\n      \"shape\": 2\n    }\n  ]);\n  return {data: edited};\n}\n"
+      }
+    }
+  ]
+}

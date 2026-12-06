@@ -1,0 +1,386 @@
+{
+  "cases": [
+    {
+      "id": "create/outline-deck",
+      "deck": "blank",
+      "instruction": "Make a 5-slide deck introducing our new travel and expense policy from this outline:\n1. New Travel & Expense Policy (effective January 2027)\n2. Why we're changing it: travel costs rose 18% last year; approvals were inconsistent across teams\n3. What changes: daily meal cap of $75; pre-approval for any trip over $500; receipts within 7 days\n4. How to submit: file in the expense app, attach receipts, your manager approves within 2 business days\n5. Questions: ask the finance team in the #finance channel",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 5
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "Travel"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 3,
+          "contains": "$75"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 3,
+          "contains": "$500"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 4,
+          "contains": "2 business days"
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        },
+        {
+          "kind": "no_drawn_chrome"
+        }
+      ],
+      "tags": [
+        "create"
+      ],
+      "budget": {
+        "max_tool_calls": 16
+      }
+    },
+    {
+      "id": "create/numbered-footer",
+      "deck": "blank",
+      "instruction": "Make a 4-slide deck for the quarterly all-hands with slide numbers and the footer 'Internal' on every slide: a title slide 'Q4 All-Hands', then slides on Wins (closed 3 enterprise deals; launched the mobile app), Priorities (hire 10 engineers; cut support response time to 4 hours), and Next steps (team leads share plans by Friday).",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 4
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "All-Hands"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 3,
+          "contains": "4 hours"
+        },
+        {
+          "kind": "header_footer",
+          "slide_number": true,
+          "footer": "Internal"
+        },
+        {
+          "kind": "no_drawn_chrome",
+          "footer": "Internal"
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        }
+      ],
+      "tags": [
+        "create"
+      ],
+      "budget": {
+        "max_tool_calls": 14
+      }
+    },
+    {
+      "id": "create/chart-from-data",
+      "deck": "blank",
+      "instruction": "Make a short deck: a title slide 'Q3 Sales Review', then a slide with a column chart of Q3 sales by region (in $K): North 120, South 95, East 140, West 80.",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 2
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "Q3 Sales Review"
+        },
+        {
+          "kind": "chart_type",
+          "slide": 2,
+          "shape": {
+            "chart": true
+          },
+          "equals": "column"
+        },
+        {
+          "kind": "chart_series",
+          "slide": 2,
+          "shape": {
+            "chart": true
+          },
+          "series": "*",
+          "values": [
+            120,
+            95,
+            140,
+            80
+          ],
+          "categories": [
+            "North",
+            "South",
+            "East",
+            "West"
+          ]
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        }
+      ],
+      "tags": [
+        "create",
+        "chart"
+      ],
+      "budget": {
+        "max_tool_calls": 16
+      }
+    },
+    {
+      "id": "create/pricing-table",
+      "deck": "blank",
+      "instruction": "Make a one-slide presentation comparing our plans in a table: Basic costs $10 a month for 1 seat, Pro $25 for 5 seats, Team $60 for 20 seats. Title it 'Plans and pricing'.",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 1
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "Plans and pricing"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "$25"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "20"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "Team"
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        }
+      ],
+      "tags": [
+        "create",
+        "table"
+      ],
+      "budget": {
+        "max_tool_calls": 16
+      }
+    },
+    {
+      "id": "create/training-sections",
+      "deck": "blank",
+      "instruction": "Create a training deck for new warehouse staff: a title slide 'Warehouse Onboarding', an agenda slide, then a section header slide for each of Safety, Equipment, and Q&A, in that order.",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 5
+        },
+        {
+          "kind": "layout",
+          "slide": 3,
+          "equals": "Section Header"
+        },
+        {
+          "kind": "layout",
+          "slide": 4,
+          "equals": "Section Header"
+        },
+        {
+          "kind": "layout",
+          "slide": 5,
+          "equals": "Section Header"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 3,
+          "contains": "Safety"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 4,
+          "contains": "Equipment"
+        },
+        {
+          "kind": "slide_text",
+          "slide": 5,
+          "contains": "Q&A"
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        }
+      ],
+      "tags": [
+        "create",
+        "layout"
+      ],
+      "budget": {
+        "max_tool_calls": 16
+      }
+    },
+    {
+      "id": "create/split-bullets",
+      "deck": "blank",
+      "instruction": "Turn these into a deck titled 'Launch checklist', no more than 4 bullets per slide: confirm pricing page; update docs site; record demo video; brief support team; prepare FAQ; schedule social posts; email existing customers; update in-app banner; notify partners; set up launch dashboard; plan retro; thank the team.",
+      "checks": [
+        {
+          "kind": "slide_count_range",
+          "min": 4,
+          "max": 5
+        },
+        {
+          "kind": "slide_text",
+          "slide": 1,
+          "contains": "Launch checklist"
+        },
+        {
+          "kind": "no_overflow"
+        },
+        {
+          "kind": "inside_slide"
+        },
+        {
+          "kind": "no_overlap"
+        },
+        {
+          "kind": "contrast"
+        }
+      ],
+      "tags": [
+        "create"
+      ],
+      "budget": {
+        "max_tool_calls": 16
+      }
+    },
+    {
+      "id": "create/add-chart-slide",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a slide after slide 4 with a bar chart of headcount by department: Engineering 120, Sales 80, Support 45, G&A 20. Make it match the rest of the deck.",
+      "checks": [
+        {
+          "kind": "slide_count",
+          "equals": 9
+        },
+        {
+          "kind": "chart_type",
+          "slide": 5,
+          "shape": {
+            "chart": true
+          },
+          "equals": "bar"
+        },
+        {
+          "kind": "chart_series",
+          "slide": 5,
+          "shape": {
+            "chart": true
+          },
+          "series": "*",
+          "values": [
+            120,
+            80,
+            45,
+            20
+          ],
+          "categories": [
+            "Engineering",
+            "Sales",
+            "Support",
+            "G&A"
+          ]
+        },
+        {
+          "kind": "unchanged",
+          "allow_new_slides": true
+        },
+        {
+          "kind": "no_overflow",
+          "slides": [
+            5
+          ]
+        },
+        {
+          "kind": "inside_slide",
+          "slides": [
+            5
+          ]
+        },
+        {
+          "kind": "no_overlap",
+          "slides": [
+            5
+          ]
+        },
+        {
+          "kind": "contrast",
+          "slides": [
+            5
+          ]
+        }
+      ],
+      "tags": [
+        "create",
+        "chart"
+      ],
+      "budget": {
+        "max_tool_calls": 16
+      }
+    }
+  ]
+}
