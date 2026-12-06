@@ -14,10 +14,11 @@ Calendar invitations offer translation only while **View original email** is ope
 closing that disclosure restores the original body and removes its header action.
 
 Press Translate: a spinner indicates work, and long emails fill in batch by
-batch. Images, links, layout, and quote structure remain intact. The accented
-**Show original** button remains visible until pressed. Translation changes only
-the displayed text; replies, forwards, and stored email still use the original.
-A failed batch restores the original body and shows a toast.
+batch. Prose and link labels translate; images, link destinations, and layout
+stay original. Signatures and quoted history are excluded even when expanded.
+The accented **Show original** button restores saved content. Replies, forwards,
+and stored email remain unchanged. An invalid block stays original while valid
+neighbours translate; a failed request restores the body and shows a toast.
 
 Verify HTML, plain-text, and Macro-authored messages at desktop and 390px touch
 widths. Check an image and a link before and after translating and restoring.

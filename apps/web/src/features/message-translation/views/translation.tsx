@@ -1,4 +1,7 @@
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import {
+  StaticLexical,
+  StaticMarkdown,
+} from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { onElementConnect } from '@core/util/onElementConnect';
 import type { EditorState } from 'lexical';
@@ -69,16 +72,30 @@ export function ScopedTranslationMarkdown(
   props: ComponentProps<typeof StaticMarkdown>
 ) {
   const context = useMarkdownTranslation();
+  if (!context) return <StaticMarkdown {...props} />;
   onCleanup(() => context?.setStateRef(undefined));
   return (
-    <StaticMarkdown
-      {...props}
-      setStateRef={(state, key) => {
-        context?.setStateRef(state);
-        props.setStateRef?.(state, key);
-      }}
-      renderText={context?.source.renderText ?? props.renderText}
-    />
+    <>
+      <div hidden={context?.source.translatedState() !== undefined}>
+        <StaticMarkdown
+          {...props}
+          setStateRef={(state, key) => {
+            context?.setStateRef(state);
+            props.setStateRef?.(state, key);
+          }}
+        />
+      </div>
+      <Show when={context?.source.translatedState()}>
+        {(state) => (
+          <StaticLexical
+            serializedState={state()}
+            theme={props.theme}
+            singleLine={props.singleLine}
+            promptBlocks={props.promptBlocks}
+          />
+        )}
+      </Show>
+    </>
   );
 }
 

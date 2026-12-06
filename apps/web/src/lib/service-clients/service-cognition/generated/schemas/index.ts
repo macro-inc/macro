@@ -427,7 +427,6 @@ export * from './translationMessageOneOf';
 export * from './translationMessageOneOfThree';
 export * from './translationMessageOneOfThreeType';
 export * from './translationMessageOneOfType';
-export * from './translationPiece';
 export * from './updateChannelSharePermission';
 export * from './updateChannelSharePermissionAccessLevel';
 export * from './updateConnectorRequest';

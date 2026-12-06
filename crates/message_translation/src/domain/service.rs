@@ -1,4 +1,9 @@
-use std::{collections::HashMap, future::Future, str::FromStr, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    future::Future,
+    str::FromStr,
+    sync::Arc,
+};
 
 use ai_billing::AiAdmissionService;
 use ai_usage::AiFeature;
@@ -10,12 +15,12 @@ use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::validation::{restored_piece, valid_result};
+use super::validation::{source_contains, valid_result};
 
 /// Provider model pinned for consistent cache and pricing.
 pub const MODEL: &str = "google/gemini-4-hydrogen";
 /// Change this when translation instructions or payload format change.
-pub const PROMPT_VERSION: &str = "3";
+pub const PROMPT_VERSION: &str = "4";
 // Keep aligned with the budget in apps/web/src/features/message-translation/AGENTS.md.
 const MAX_BATCH_CHARACTERS: usize = 12_000;
 const MAX_CONCURRENT_MODEL_CALLS: usize = 4;
@@ -53,24 +58,14 @@ impl TranslationMessage {
     }
 }
 
-/// A paragraph or sentence whose protected text is represented by numbered tokens.
-#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TranslationPiece {
-    /// Prose and ordered tokens such as `⟦0⟧`; never markup.
-    pub text: String,
-    /// Original protected values; empty strings mark formatting boundaries.
-    pub placeholders: Vec<String>,
-}
-
-/// Message-scoped batch request. The server verifies every reconstructed piece.
+/// Message-scoped batch request. Each block has one keyed paragraph root.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TranslateRequest {
-    /// Source message, authorized afresh even when every piece is cached.
+    /// Source message, authorized afresh even when every block is cached.
     pub message: TranslationMessage,
-    /// Paragraph/sentence pieces in display order.
-    pub pieces: Vec<TranslationPiece>,
+    /// Keyed HTML paragraphs in display order.
+    pub blocks: Vec<String>,
     /// App locale code, such as `fr` or `zh-Hant`.
     pub target_language: String,
 }
@@ -112,7 +107,7 @@ pub trait TranslationModel: Send + Sync {
 /// Failures exposed without source, prompt, or response content.
 #[derive(Debug, thiserror::Error)]
 pub enum TranslationError {
-    /// Invalid bounds, placeholder structure, source membership, or locale.
+    /// Invalid bounds, block structure, source membership, or locale.
     #[error("invalid translation request")]
     InvalidRequest,
     /// Missing, deleted, or inaccessible source message.
@@ -127,15 +122,12 @@ pub enum TranslationError {
     /// Provider failure.
     #[error("translation provider failed")]
     Provider,
-    /// Provider returned invalid IDs or placeholders twice.
-    #[error("translation provider returned an invalid result")]
-    InvalidResult,
     /// Cache unavailable.
     #[error("translation cache unavailable")]
     Cache,
 }
 
-/// Authorized translation with per-piece caching and one model call per missed batch.
+/// Authorized translation with per-block caching and one model call per missed batch.
 pub struct TranslationService<C, M> {
     cache: C,
     model: M,
@@ -145,7 +137,7 @@ pub struct TranslationService<C, M> {
 }
 
 #[derive(Serialize)]
-struct ModelPiece<'a> {
+struct ModelBlock<'a> {
     id: usize,
     text: &'a str,
 }
@@ -178,7 +170,8 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
     #[tracing::instrument(name = "translate.segments", skip_all, err, fields(
         message_type = request.message.kind(),
         message_id = %request.message.id(),
-        segment_count = request.pieces.len() as i64,
+        block_count = request.blocks.len() as i64,
+        failed_blocks = tracing::field::Empty,
         character_count = tracing::field::Empty,
         target_language = tracing::field::Empty,
         model = MODEL,
@@ -194,12 +187,12 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         let language = Language::from_str(&request.target_language)
             .map_err(|_| TranslationError::InvalidRequest)?;
         let characters = request
-            .pieces
+            .blocks
             .iter()
-            .map(|piece| piece.text.chars().count())
+            .map(|block| block.chars().count())
             .sum::<usize>();
         let batch =
-            serde_json::to_string(&request.pieces).map_err(|_| TranslationError::InvalidRequest)?;
+            serde_json::to_string(&request.blocks).map_err(|_| TranslationError::InvalidRequest)?;
         if batch.encode_utf16().count() > MAX_BATCH_CHARACTERS {
             return Err(TranslationError::InvalidRequest);
         }
@@ -208,10 +201,11 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             .iter()
             .map(|text| super::validation::normalized_text(text))
             .collect::<Vec<_>>();
-        for piece in &request.pieces {
-            let restored = restored_piece(piece).ok_or(TranslationError::InvalidRequest)?;
-            let restored = super::validation::normalized_text(&restored);
-            if restored.is_empty() || !sources.iter().any(|source| source.contains(&restored)) {
+        let mut keys = HashSet::new();
+        for block in &request.blocks {
+            let block_keys =
+                source_contains(block, &sources).ok_or(TranslationError::InvalidRequest)?;
+            if block_keys.into_iter().any(|key| !keys.insert(key)) {
                 return Err(TranslationError::InvalidRequest);
             }
         }
@@ -221,11 +215,12 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         let mut hits = 0_u64;
         let mut retries = 0_u8;
         let mut misses = Vec::new();
-        let mut results = vec![String::new(); request.pieces.len()];
+        let mut results = request.blocks.clone();
+        let mut failures = 0_usize;
         let mut seen = HashMap::new();
-        let mut originals = Vec::with_capacity(request.pieces.len());
-        for (index, piece) in request.pieces.iter().enumerate() {
-            let key = cache_key(&request.message, piece, language)?;
+        let mut originals = Vec::with_capacity(request.blocks.len());
+        for (index, block) in request.blocks.iter().enumerate() {
+            let key = cache_key(&request.message, block, language)?;
             if let Some(&original) = seen.get(&key) {
                 originals.push(original);
                 continue;
@@ -237,7 +232,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                 .get(&key)
                 .await
                 .map_err(|_| TranslationError::Cache)?
-                && valid_result(piece, &value)
+                .and_then(|value| valid_result(block, &value))
             {
                 results[index] = value;
                 hits += 1;
@@ -262,9 +257,9 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             );
             let input = misses
                 .iter()
-                .map(|(index, _)| ModelPiece {
+                .map(|(index, _)| ModelBlock {
                     id: *index,
-                    text: &request.pieces[*index].text,
+                    text: &request.blocks[*index],
                 })
                 .collect::<Vec<_>>();
             let input =
@@ -284,7 +279,6 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                     let valid = batch.len() == misses.len()
                         && batch.into_iter().all(|item| {
                             misses.iter().any(|(id, _)| *id == item.id)
-                                && valid_result(&request.pieces[item.id], &item.text)
                                 && by_id.insert(item.id, item.text).is_none()
                         });
                     if valid {
@@ -297,17 +291,22 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                     span.record("retries", retries as i64);
                 }
             }
-            let mut translated = translated.ok_or(TranslationError::InvalidResult)?;
-            // No result enters the cache until every item in the batch validates.
+            // A malformed envelope leaves every block original. An invalid individual
+            // block does not discard its valid siblings or enter the cache.
             for (index, key) in misses {
-                let value = translated
-                    .remove(&index)
-                    .ok_or(TranslationError::InvalidResult)?;
-                self.cache
-                    .put(&key, &value)
-                    .await
-                    .map_err(|_| TranslationError::Cache)?;
-                results[index] = value;
+                let clean = translated
+                    .as_mut()
+                    .and_then(|batch| batch.remove(&index))
+                    .and_then(|value| valid_result(&request.blocks[index], &value));
+                if let Some(value) = clean {
+                    self.cache
+                        .put(&key, &value)
+                        .await
+                        .map_err(|_| TranslationError::Cache)?;
+                    results[index] = value;
+                } else {
+                    failures += 1;
+                }
             }
         }
         for (index, original) in originals.into_iter().enumerate() {
@@ -315,16 +314,17 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                 results[index] = results[original].clone();
             }
         }
+        span.record("failed_blocks", failures as i64);
         Ok(results)
     }
 }
 
 fn cache_key(
     message: &TranslationMessage,
-    piece: &TranslationPiece,
+    block: &str,
     language: Language,
 ) -> Result<String, TranslationError> {
-    let piece = serde_json::to_string(piece).map_err(|_| TranslationError::InvalidRequest)?;
+    let block = serde_json::to_string(block).map_err(|_| TranslationError::InvalidRequest)?;
     let id = message.id().to_string();
     let mut digest = Sha256::new();
     for part in [
@@ -333,7 +333,7 @@ fn cache_key(
         message.kind(),
         &id,
         language.as_str(),
-        &piece,
+        &block,
     ] {
         digest.update((part.len() as u64).to_be_bytes());
         digest.update(part.as_bytes());

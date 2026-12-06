@@ -2748,17 +2748,17 @@ export type TrackImportOutcome = 'staged' | 'recorded_imported' | 'already_impor
 export type TrackImportStatus = 'staged' | 'imported';
 
 /**
- * Message-scoped batch request. The server verifies every reconstructed piece.
+ * Message-scoped batch request. Each block has one keyed paragraph root.
  */
 export type TranslateRequest = {
     /**
-     * Source message, authorized afresh even when every piece is cached.
+     * Keyed HTML paragraphs in display order.
+     */
+    blocks: Array<string>;
+    /**
+     * Source message, authorized afresh even when every block is cached.
      */
     message: TranslationMessage;
-    /**
-     * Paragraph/sentence pieces in display order.
-     */
-    pieces: Array<TranslationPiece>;
     /**
      * App locale code, such as `fr` or `zh-Hant`.
      */
@@ -2790,20 +2790,6 @@ export type TranslationMessage = {
      */
     id: string;
     type: 'email';
-};
-
-/**
- * A paragraph or sentence whose protected text is represented by numbered tokens.
- */
-export type TranslationPiece = {
-    /**
-     * Original protected values; empty strings mark formatting boundaries.
-     */
-    placeholders: Array<string>;
-    /**
-     * Prose and ordered tokens such as `⟦0⟧`; never markup.
-     */
-    text: string;
 };
 
 export type UpdateChannelSharePermission = {

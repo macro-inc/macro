@@ -301,8 +301,6 @@ type ElementNodeComponent<T extends ElementNode = ElementNode> = ParentProps &
 
 type StaticRenderOptions = {
   lazy: boolean;
-  /** Display-only text replacement; never changes the parsed editor state. */
-  renderText?: (text: string, key: string) => string;
 };
 
 type TypedRenderableEntity<T extends LexicalNode> = {
@@ -372,11 +370,10 @@ function eraseRenderableElement<T extends ElementNode>(
 const Text: TypedRenderableEntity<TextNode> = {
   guard: (node: LexicalNode): node is TextNode =>
     node.__type === 'text' || node.__type === 'unlinked-text',
-  render: (props, options) => {
+  render: (props) => {
     return (
       <span class={getTextClassName(props.node, props.theme)}>
-        {options.renderText?.(props.node.__text, props.node.__key) ??
-          props.node.__text}
+        {props.node.__text}
       </span>
     );
   },
@@ -1184,7 +1181,7 @@ function Render(
         ...props,
         theme: props.theme,
       },
-      { lazy: props.lazy, renderText: props.renderText }
+      { lazy: props.lazy }
     );
   }
 
@@ -1199,11 +1196,10 @@ function Render(
           children: elemNode.getChildren(),
           theme: props.theme,
           lazy: props.lazy,
-          renderText: props.renderText,
         }),
         theme: props.theme,
       },
-      { lazy: props.lazy, renderText: props.renderText }
+      { lazy: props.lazy }
     );
   }
 
@@ -1218,12 +1214,7 @@ function MapRender(
   } & StaticRenderOptions
 ) {
   return props.children.map((child) => (
-    <Render
-      node={child}
-      theme={props.theme}
-      lazy={props.lazy}
-      renderText={props.renderText}
-    />
+    <Render node={child} theme={props.theme} lazy={props.lazy} />
   ));
 }
 
@@ -1262,7 +1253,6 @@ function Document(
             children={props.rootNode.getChildren()}
             theme={props.theme}
             lazy={props.lazy}
-            renderText={props.renderText}
           />
         </PromptBlocksContext.Provider>
       </div>
@@ -1277,7 +1267,12 @@ const context = createContext<{
 }>({ editor: null, theme: () => baseTheme, lazy: () => true });
 
 /** Render a saved Lexical tree directly, preserving formats absent from Markdown. */
-export function StaticLexical(props: { serializedState: string }) {
+export function StaticLexical(props: {
+  serializedState: string;
+  theme?: EditorThemeClasses;
+  singleLine?: boolean;
+  promptBlocks?: boolean;
+}) {
   const inherited = useContext(context);
   const editor =
     inherited.editor ?? newStaticRenderingEditor({ theme: inherited.theme() });
@@ -1286,7 +1281,9 @@ export function StaticLexical(props: { serializedState: string }) {
     return state.read(() =>
       Document({
         rootNode: $getRoot(),
-        theme: inherited.theme(),
+        theme: props.theme ?? inherited.theme(),
+        singleLine: props.singleLine,
+        promptBlocks: props.promptBlocks,
         lazy: false,
       })
     );
@@ -1322,8 +1319,6 @@ export function StaticMarkdown(props: {
   lazy?: boolean;
   /** Disable preview interactions while exposing a plain-text equivalent to assistive technology. */
   inert?: boolean;
-  /** Replace only displayed text runs, retaining all AST structure and decorators. */
-  renderText?: (text: string, key: string) => string;
   /** Render prompt blocks as runnable cards (default); email bodies show them as code. */
   promptBlocks?: boolean;
 }) {
@@ -1443,7 +1438,6 @@ export function StaticMarkdown(props: {
         lazy: lazy(),
         rootRef: props.rootRef,
         inert: props.inert,
-        renderText: props.renderText,
         promptBlocks: props.promptBlocks,
         accessibleText,
       });

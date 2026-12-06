@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { createSolidMachine } from '@macro-inc/machine/solid';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
-import { pieceCharacters, segmentBatches } from '../core/segments';
+import { blockBatches } from '../core/segments';
 import type {
   TranslationError,
   TranslationMessage,
@@ -54,10 +54,10 @@ export function createTranslation(options: TranslationOptions) {
           attributes: {
             'translation.surface': options.surface,
             'translation.target_language': language,
-            'translation.segment_count': target?.pieces.length ?? 0,
+            'translation.block_count': target?.blocks.length ?? 0,
             'translation.character_count':
-              target?.pieces.reduce(
-                (sum, piece) => sum + pieceCharacters(piece),
+              target?.blocks.reduce(
+                (sum, block) => sum + block.html.length,
                 0
               ) ?? 0,
             'translation.message_type': message?.type ?? options.surface,
@@ -66,6 +66,10 @@ export function createTranslation(options: TranslationOptions) {
         }
       );
       if (message) operation.span.setAttr('message.id', message.id);
+      for (const [id, counts] of Object.entries(target?.exclusions ?? {})) {
+        operation.span.setAttr(`translation.excluded.${id}.skip`, counts.skip);
+        operation.span.setAttr(`translation.excluded.${id}.atom`, counts.atom);
+      }
       return operation;
     };
 
@@ -96,25 +100,44 @@ export function createTranslation(options: TranslationOptions) {
           };
           const load = async () => {
             const completed: string[] = [];
-            for (const batch of segmentBatches(target.pieces)) {
+            let failedBlocks = 0;
+            for (const batch of blockBatches(
+              target.blocks.map((block) => block.html)
+            )) {
+              const batchSpan = operation.span.span('message.translate.batch');
+              batchSpan.setAttr('translation.block_count', batch.length);
               let result: Awaited<
                 ReturnType<TranslationCapabilities['translate']>
               >;
               try {
-                result = await operation.run(() =>
+                result = await batchSpan.run(() =>
                   options.translate(message, batch, language, controller.signal)
                 );
               } catch {
                 if (current) fail({ kind: 'unavailable' });
+                batchSpan.error('Translation request failed');
+                batchSpan.end();
                 return;
               }
-              if (!current) return;
+              if (!current) {
+                batchSpan.end();
+                return;
+              }
               if (result.isErr()) {
+                batchSpan.error('Translation request failed');
+                batchSpan.end();
                 fail(result.error);
                 return;
               }
               completed.push(...result.value);
-              target.apply(completed);
+              const totalFailures = target.apply(completed);
+              batchSpan.setAttr(
+                'translation.failed_blocks',
+                totalFailures - failedBlocks
+              );
+              failedBlocks = totalFailures;
+              operation.span.setAttr('translation.failed_blocks', failedBlocks);
+              batchSpan.end();
             }
             settled = true;
             dispatch({ t: 'completed', translations: completed });
@@ -146,7 +169,7 @@ export function createTranslation(options: TranslationOptions) {
       visible: () =>
         !!scope &&
         !!message &&
-        !!target?.pieces.length &&
+        !!target?.blocks.length &&
         (machine.state().t !== 'original' || differentLanguage),
       pending: () => machine.matches('loading') !== undefined,
       translated: () => machine.matches('translated') !== undefined,
@@ -154,7 +177,7 @@ export function createTranslation(options: TranslationOptions) {
         if (
           !scope ||
           !message ||
-          !target?.pieces.length ||
+          !target?.blocks.length ||
           machine.state().t === 'loading'
         )
           return Promise.resolve();

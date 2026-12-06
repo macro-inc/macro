@@ -162,9 +162,6 @@ impl From<TranslationError> for TranslationFailure {
             TranslationError::Admission(error) => {
                 Self(admission_status(error), "ai_admission_denied")
             }
-            TranslationError::InvalidResult => {
-                Self(StatusCode::BAD_GATEWAY, "invalid_model_response")
-            }
             TranslationError::Provider => {
                 Self(StatusCode::BAD_GATEWAY, "translation_provider_failed")
             }

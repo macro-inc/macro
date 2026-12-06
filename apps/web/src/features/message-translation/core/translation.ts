@@ -1,25 +1,23 @@
 import type { TranslationMessage } from '@service-cognition/generated/schemas/translationMessage';
-import type { TranslationPiece } from '@service-cognition/generated/schemas/translationPiece';
 import type { Result } from 'neverthrow';
+import type { ExclusionCounts, TranslationBlock } from './blocks';
 
-export type { TranslationMessage, TranslationPiece };
+export type { TranslationMessage };
 
-/** A snapshot of the text currently rendered by one message body. */
+/** A snapshot of one rendered message, never its persisted content. */
 export type TranslationTarget = {
-  pieces: readonly TranslationPiece[];
-  /** Applies a partial batch without changing markup, attributes, or resources. */
-  apply: (translations: readonly (string | undefined)[]) => void;
+  blocks: readonly TranslationBlock[];
+  exclusions: ExclusionCounts;
+  /** Apply independent blocks and return the count that kept their original content. */
+  apply: (translations: readonly (string | undefined)[]) => number;
   restore: () => void;
 };
-
 export type TranslationError = {
   kind: 'request' | 'invalid-response' | 'unavailable';
 };
-
-/** Transport is injected so the controller never depends on an app client. */
 export type TranslateSegments = (
   message: TranslationMessage,
-  pieces: TranslationPiece[],
+  blocks: string[],
   language: string,
   signal: AbortSignal
 ) => Promise<Result<string[], TranslationError>>;

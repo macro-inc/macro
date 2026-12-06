@@ -8815,19 +8815,19 @@
       },
       "TranslateRequest": {
         "type": "object",
-        "description": "Message-scoped batch request. The server verifies every reconstructed piece.",
-        "required": ["message", "pieces", "targetLanguage"],
+        "description": "Message-scoped batch request. Each block has one keyed paragraph root.",
+        "required": ["message", "blocks", "targetLanguage"],
         "properties": {
-          "message": {
-            "$ref": "#/components/schemas/TranslationMessage",
-            "description": "Source message, authorized afresh even when every piece is cached."
-          },
-          "pieces": {
+          "blocks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TranslationPiece"
+              "type": "string"
             },
-            "description": "Paragraph/sentence pieces in display order."
+            "description": "Keyed HTML paragraphs in display order."
+          },
+          "message": {
+            "$ref": "#/components/schemas/TranslationMessage",
+            "description": "Source message, authorized afresh even when every block is cached."
           },
           "targetLanguage": {
             "type": "string",
@@ -8883,25 +8883,6 @@
           }
         ],
         "description": "The message whose currently accessible content is being translated."
-      },
-      "TranslationPiece": {
-        "type": "object",
-        "description": "A paragraph or sentence whose protected text is represented by numbered tokens.",
-        "required": ["text", "placeholders"],
-        "properties": {
-          "placeholders": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Original protected values; empty strings mark formatting boundaries."
-          },
-          "text": {
-            "type": "string",
-            "description": "Prose and ordered tokens such as `⟦0⟧`; never markup."
-          }
-        },
-        "additionalProperties": false
       },
       "UpdateChannelSharePermission": {
         "type": "object",

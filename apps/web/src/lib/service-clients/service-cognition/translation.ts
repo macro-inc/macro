@@ -3,7 +3,7 @@ import { fetchWithToken } from '@core/util/fetchWithToken';
 import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { TranslateRequest } from './generated/schemas/translateRequest';
 
-/** Display-only translation; the server validates and caches each text segment. */
+/** Display-only translation; the server validates and caches each keyed block. */
 export function translateSegments(
   request: TranslateRequest,
   init: Pick<SafeFetchInit, 'signal'>

@@ -5,16 +5,15 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { TranslationMessage } from './translationMessage';
-import type { TranslationPiece } from './translationPiece';
 
 /**
- * Message-scoped batch request. The server verifies every reconstructed piece.
+ * Message-scoped batch request. Each block has one keyed paragraph root.
  */
 export interface TranslateRequest {
-  /** Source message, authorized afresh even when every piece is cached. */
+  /** Keyed HTML paragraphs in display order. */
+  blocks: string[];
+  /** Source message, authorized afresh even when every block is cached. */
   message: TranslationMessage;
-  /** Paragraph/sentence pieces in display order. */
-  pieces: TranslationPiece[];
   /** App locale code, such as `fr` or `zh-Hant`. */
   targetLanguage: string;
 }

@@ -10,12 +10,12 @@ target is the viewer's interface language. The button appears only when the
 language stored with the message is known and differs from that target. Short or
 uncertain text remains unknown; the browser never runs language detection.
 
-Press Translate and wait for the spinner. Only prose changes, in place. Mentions,
-link destinations and labels, inline/fenced code, emoji, and attachments remain
-unchanged. The button stays accented with **Show original** while translated;
-press it to restore the exact original. Editing, copying the stored message, and
-replies still use the original content. Translation is local to the view, not a
-message edit. A failure restores the original and shows a toast.
+Press Translate and wait for the spinner. Prose and link labels translate in
+place; inline formatting can move with the grammar. Mentions, link destinations,
+code, equations, and attachments come from the original message. The button stays
+accented with **Show original**; press it to restore the exact original. Editing,
+copying stored content, and replies still use the original. A malformed block
+stays original while valid blocks translate; a failed request restores the body.
 
 Verify a main timeline message, a thread parent, and a thread reply on desktop
 and at 390px with touch emulation. Check long text, mixed formatting, keyboard

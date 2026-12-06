@@ -1,30 +1,24 @@
 import { translateSegments as requestTranslation } from '@service-cognition/translation';
 import { err, ok } from 'neverthrow';
 import { z } from 'zod';
-import { validTranslation } from '../core/segments';
 import type { TranslateSegments } from '../core/translation';
 
 const TranslationResponse = z.array(z.string());
 
 export const translateSegments: TranslateSegments = async (
   message,
-  pieces,
+  blocks,
   language,
   signal
 ) => {
   const result = await requestTranslation(
-    { message, pieces, targetLanguage: language },
+    { message, blocks, targetLanguage: language },
     { signal }
   );
   if (result.isErr()) return err({ kind: 'request' });
   const parsed = TranslationResponse.safeParse(result.value);
-  if (!parsed.success || parsed.data.length !== pieces.length) {
+  if (!parsed.success || parsed.data.length !== blocks.length)
     return err({ kind: 'invalid-response' });
-  }
-  if (
-    !parsed.data.every((value, index) => validTranslation(pieces[index], value))
-  ) {
-    return err({ kind: 'invalid-response' });
-  }
+  // Each target validates its own block keys and keeps only that block's original on failure.
   return ok(parsed.data);
 };
