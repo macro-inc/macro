@@ -1,4 +1,5 @@
-//! Composer requests for sessions on a bot's own runtime.
+//! Requests for sessions on a bot's own runtime: the composer's, an
+//! agent's dispatch and a routine's run.
 //!
 //! Composition-root adapter: the request goes out on the agent-trigger topic
 //! the same way a mention does, the runtime creates the session under the id
@@ -10,12 +11,13 @@ use std::time::Duration;
 use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::{AgentSession, SessionSource};
 use agent_session::domain::ports::{
-    AgentSessionRepo, ExternalSessionRequester, RequestedExternalSession,
+    AgentSessionRepo, ExternalSessionRequester, OfflineRuntime, RequestedExternalSession,
 };
 use agent_trigger::domain::broker_events::{AgentSessionMacroEvent, AgentSessionRequestedEvent};
 use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
 use macro_event_broker::MacroEventBroker;
 use model_owner::Owner;
+use tokio::time::Instant;
 use tracing::{Instrument as _, Span, field::Empty};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -109,6 +111,9 @@ where
     Sessions: AgentSessionRepo,
 {
     async fn ask(&self, request: RequestedExternalSession) -> Result<AgentSession, Refusal> {
+        // The caller's whole budget, from the moment it asked: a slow
+        // publish or a slow read comes out of it, never on top of it.
+        let deadline = Instant::now() + request.answer_within;
         let session_id = request.session_id;
         // A caller-named id that already holds a session is taken, whoever's
         // it is: answering with it would hand a retry or a racing create a
@@ -129,7 +134,7 @@ where
         // the caller for nothing.
         if let Some(runtime) = &runtime {
             Span::current().record("connected", runtime.connected);
-            if !runtime.connected {
+            if !runtime.connected && request.offline == OfflineRuntime::Refuse {
                 return Err(Refusal {
                     outcome: Outcome::Offline,
                     error: AgentSessionError::RuntimeUnavailable(
@@ -143,75 +148,97 @@ where
         let runtime_user = runtime.map(|runtime| runtime.user);
         let event = AgentSessionMacroEvent::requested_event(AgentSessionRequestedEvent {
             bot_id: request.bot_id,
-            repo_url: request.repo_url,
+            repo_url: request.repo_url.clone(),
             session_id,
             owner: request.owner.as_ref().to_owned(),
-            origin: request.origin,
+            origin: request.origin.clone(),
             // The requester's first prompt follows through the session's
             // control path once it exists; nothing composes it with this event.
             context: None,
             runtime_user,
         });
-        self.broker
-            .send_event(&event)
-            .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?
-            .await
-            .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?
-            .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
+        let published = async {
+            self.broker
+                .send_event(&event)
+                .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?
+                .await
+                .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?
+                .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))
+        };
+        match tokio::time::timeout_at(deadline, published).await {
+            Ok(published) => published?,
+            // The request may still have gone out; the caller can no longer
+            // wait for it.
+            Err(_) => return Err(timed_out(&request, "the publish was not acknowledged")),
+        }
 
         // The runtime creates the row; there is no other signal to wait on.
-        let deadline = tokio::time::Instant::now() + request.answer_within;
         loop {
-            match self.sessions.get(session_id).await {
-                Ok(session) => {
-                    // The id is the caller's, so the row may be a session
-                    // someone else already holds. Never touch or return it.
-                    if session.bot_id != request.bot_id
-                        || session.owner_id != Owner::User(request.owner.clone())
-                    {
-                        return Err(taken(session_id));
-                    }
-                    if request.model.is_none() && request.source == SessionSource::User {
-                        return Ok(session);
-                    }
-                    // The runtime created the row on the persona's default.
-                    // The choice goes on the row now, ahead of the first
-                    // prompt - which the caller cannot send before this
-                    // answers - so the session binds on it, exactly as it
-                    // would on the persona's own.
-                    if let Some(model) = &request.model {
-                        self.sessions.set_model(session_id, model).await?;
-                    }
-                    // The runtime does not know who started it either.
-                    if request.source != SessionSource::User {
-                        self.sessions
-                            .set_origin(session_id, request.source, request.visibility)
-                            .await?;
-                    }
-                    return Ok(self.sessions.get(session_id).await?);
-                }
-                Err(error) => {
-                    if tokio::time::Instant::now() >= deadline {
-                        // Warn: the caller has waited the whole timeout and
-                        // gets an error, and nothing else records why.
-                        tracing::warn!(
-                            %session_id,
-                            bot_id = %request.bot_id,
-                            waited_secs = request.answer_within.as_secs(),
-                            last_error = %error,
-                            "no runtime created the requested session in time"
-                        );
-                        return Err(Refusal {
-                            outcome: Outcome::TimedOut,
-                            error: AgentSessionError::RuntimeUnavailable(
-                                "this agent's machine did not open the session; make sure macrod is running and up to date",
-                            ),
-                        });
-                    }
-                }
+            let error = match tokio::time::timeout_at(deadline, self.sessions.get(session_id)).await
+            {
+                Ok(Ok(session)) => return self.claim(&request, session).await,
+                Ok(Err(error)) => error.to_string(),
+                Err(_) => "the last read did not finish".to_owned(),
+            };
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(timed_out(&request, &error));
             }
-            tokio::time::sleep(POLL_INTERVAL).await;
+            tokio::time::sleep_until(deadline.min(now + POLL_INTERVAL)).await;
         }
+    }
+
+    /// The session the runtime created for `request`, with the caller's
+    /// model and origin on it.
+    async fn claim(
+        &self,
+        request: &RequestedExternalSession,
+        session: AgentSession,
+    ) -> Result<AgentSession, Refusal> {
+        let session_id = request.session_id;
+        // The id is the caller's, so the row may be a session someone else
+        // already holds. Never touch or return it.
+        if session.bot_id != request.bot_id
+            || session.owner_id != Owner::User(request.owner.clone())
+        {
+            return Err(taken(session_id));
+        }
+        if request.model.is_none() && request.source == SessionSource::User {
+            return Ok(session);
+        }
+        // The runtime created the row on the persona's default. The choice
+        // goes on the row now, ahead of the first prompt - which the caller
+        // cannot send before this answers - so the session binds on it,
+        // exactly as it would on the persona's own.
+        if let Some(model) = &request.model {
+            self.sessions.set_model(session_id, model).await?;
+        }
+        // The runtime does not know who started it either.
+        if request.source != SessionSource::User {
+            self.sessions
+                .set_origin(session_id, request.source, request.visibility)
+                .await?;
+        }
+        Ok(self.sessions.get(session_id).await?)
+    }
+}
+
+/// The caller's deadline passed before the runtime created the session.
+fn timed_out(request: &RequestedExternalSession, last_error: &str) -> Refusal {
+    // Warn: the caller has waited its whole budget and gets an error, and
+    // nothing else records why.
+    tracing::warn!(
+        session_id = %request.session_id,
+        bot_id = %request.bot_id,
+        waited_secs = request.answer_within.as_secs(),
+        last_error,
+        "no runtime created the requested session in time"
+    );
+    Refusal {
+        outcome: Outcome::TimedOut,
+        error: AgentSessionError::RuntimeUnavailable(
+            "this agent's machine did not open the session; make sure macrod is running and up to date",
+        ),
     }
 }
 

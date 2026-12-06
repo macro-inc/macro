@@ -46,13 +46,15 @@ to the catch-all 500.
 
 ## Fix
 
-The request reads the bot's harness presence by the same rule as the harness
-list and refuses at once, without publishing, when the harness is offline. A
-connected but silent runtime is waited on for the caller's own deadline: 25 s
-for a routine, under the route's 30 s (checked at compile time), and still
-180 s for the composer. Status and stop answer 404 `session_not_found` for a
-session that was never made, and the runner treats stopping one as done. The
-wait has its own span with the session, bot, presence and outcome.
+A routine's run reads the bot's harness presence by the same rule as the
+harness list and is refused at once, without publishing, when the harness is
+offline. A connected but silent runtime gets 25 s from the request, publish
+included, under the route's 30 s (checked at compile time). The composer, an
+agent's dispatch and a draft keep asking an offline-looking daemon, which
+replays missed requests when it reconnects, and keep their 180 s. Status and
+stop answer 404 `session_not_found` for a session that was never made, and
+the runner treats stopping one as done. The wait has its own span with the
+session, bot, presence and outcome.
 
 ## How it was found
 
@@ -61,10 +63,12 @@ Production alerts on the routine prepare route's 504s and the status and stop
 
 ## Prevention
 
-Broker tests cover an offline harness (refused at once, nothing published), a
-connected one, a silent one (refused at the caller's deadline) and an unbound
-bot. Route, client and runner tests pin the 404 and the runner's stop. A
-compile-time assertion keeps the routine deadline under the route's timeout.
+Broker tests cover an offline harness (a routine is refused at once with
+nothing published; someone waiting is still asked), a connected one, a silent
+one and a slow publish (both refused at the caller's deadline) and an unbound
+bot. A service test pins which callers refuse. Route, client and runner tests
+pin the 404 and the runner's stop. A compile-time assertion keeps the routine
+deadline under the route's timeout.
 
 ## Prior art
 

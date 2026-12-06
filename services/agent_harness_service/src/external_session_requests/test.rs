@@ -20,6 +20,8 @@ const HARNESS_OWNER: &str = "macro|harness-owner@example.com";
 struct Topic {
     published: Arc<Mutex<Vec<String>>>,
     runtime: Option<(InMemoryAgentSessionRepo, AgentSession)>,
+    /// How long the topic takes to acknowledge a publish.
+    acknowledge_after: Duration,
 }
 
 impl MacroEventBroker for Topic {
@@ -34,7 +36,11 @@ impl MacroEventBroker for Topic {
         if let Some((sessions, session)) = &self.runtime {
             sessions.insert_session(session.clone());
         }
-        Ok(tokio::spawn(async { Ok(()) }))
+        let acknowledge_after = self.acknowledge_after;
+        Ok(tokio::spawn(async move {
+            tokio::time::sleep(acknowledge_after).await;
+            Ok(())
+        }))
     }
 }
 
@@ -118,6 +124,7 @@ impl Fixture {
             visibility: SessionVisibility::Unlisted,
             origin: Default::default(),
             answer_within: Duration::from_secs(1),
+            offline: OfflineRuntime::Refuse,
         }
     }
 
@@ -222,4 +229,45 @@ async fn a_bot_without_a_harness_is_still_asked(pool: PgPool) {
     let published = topic.published.lock().unwrap();
     assert_eq!(published.len(), 1);
     assert!(!published[0].contains("runtime_user"));
+}
+
+/// Someone waiting on the answer is not refused over an offline machine: a
+/// daemon that reconnects replays the requests it missed.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_offline_harness_is_still_asked_when_someone_waits(pool: PgPool) {
+    let fx = Fixture::new(pool).await;
+    let request = RequestedExternalSession {
+        source: SessionSource::User,
+        offline: OfflineRuntime::Ask,
+        ..fx.request()
+    };
+    let topic = Topic {
+        runtime: Some((fx.sessions.clone(), fx.created(&request))),
+        ..Default::default()
+    };
+
+    let session = fx.requests(&topic).request(request.clone()).await.unwrap();
+
+    assert_eq!(session.id, request.session_id);
+    assert_eq!(topic.published.lock().unwrap().len(), 1);
+}
+
+/// A slow publish comes out of the caller's deadline, not on top of it, so
+/// a routine is still refused before its route cuts it off.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_slow_publish_counts_against_the_callers_deadline(pool: PgPool) {
+    let fx = Fixture::new(pool).await;
+    fx.connect().await;
+    let topic = Topic {
+        acknowledge_after: Duration::from_secs(5),
+        ..Default::default()
+    };
+    let started = std::time::Instant::now();
+
+    let error = fx.requests(&topic).request(fx.request()).await.unwrap_err();
+
+    assert!(matches!(error, AgentSessionError::RuntimeUnavailable(_)));
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_secs(1), "{waited:?}");
+    assert!(waited < Duration::from_secs(3), "{waited:?}");
 }

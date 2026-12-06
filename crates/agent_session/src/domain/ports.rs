@@ -138,16 +138,31 @@ pub struct RequestedExternalSession {
     pub visibility: SessionVisibility,
     /// What opened the session, told to the runtime on the event.
     pub origin: trigger_context::TriggerOrigin,
-    /// How long the runtime gets to create the session before the request
-    /// is refused: [`COMPOSER_ANSWER_TIMEOUT`] for a person, less for a
-    /// caller that must answer inside its own deadline.
+    /// How long the runtime gets to create the session, counted from the
+    /// request: the publish and every read count against it.
+    /// [`RUNTIME_ANSWER_TIMEOUT`] when someone is waiting on the answer,
+    /// less for a caller that must answer inside its own deadline.
     pub answer_within: std::time::Duration,
+    /// What to do when the bot's harness is offline.
+    pub offline: OfflineRuntime,
 }
 
-/// How long a person starting a session from the composer waits for the
-/// agent's runtime to create it. A daemon that is up answers well inside
-/// this; one too old to know the request never will.
-pub const COMPOSER_ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+/// What a request does when the bot's harness is offline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfflineRuntime {
+    /// Ask anyway: a daemon that reconnects within the wait replays the
+    /// requests it missed, and someone is waiting on the answer.
+    Ask,
+    /// Refuse at once, without asking: nobody is watching, and waiting
+    /// only holds the caller until its own deadline cuts it off.
+    Refuse,
+}
+
+/// How long a request someone is waiting on (the composer, an agent's
+/// dispatch, a draft) gives the agent's runtime to create the session. A
+/// daemon that is up answers well inside this; one too old to know the
+/// request never will.
+pub const RUNTIME_ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Validate the base branch supported by external repository provisioning.
 /// External runtimes currently create every new worktree from origin/main.
@@ -167,9 +182,10 @@ pub fn external_repository(
 /// session it creates.
 pub trait ExternalSessionRequester: Send + Sync + 'static {
     /// Ask the runtime and return the session once it exists. Fails with
-    /// [`AgentSessionError::RuntimeUnavailable`] at once when the bot's
-    /// harness is known to be offline, and when no runtime creates the
-    /// session within [`RequestedExternalSession::answer_within`].
+    /// [`AgentSessionError::RuntimeUnavailable`] when no runtime creates the
+    /// session within [`RequestedExternalSession::answer_within`], and at once
+    /// when the bot's harness is offline and the request says
+    /// [`OfflineRuntime::Refuse`].
     fn request(
         &self,
         request: RequestedExternalSession,

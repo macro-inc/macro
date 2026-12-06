@@ -360,10 +360,48 @@ async fn external_preparation_uses_requested_identity_and_model() {
                 source: SessionSource::Routine,
                 visibility: SessionVisibility::Unlisted,
                 answer_within: crate::domain::routines::ROUTINE_ANSWER_TIMEOUT,
+                offline: crate::domain::ports::OfflineRuntime::Refuse,
             }]
         );
         assert!(fx.openings.managed.lock().unwrap().is_empty());
         assert!(fx.controls.events.lock().unwrap().is_empty());
+    }
+}
+
+/// Only a routine's run is refused at once on an offline machine and held
+/// to the routine route's deadline: an agent's dispatch or a draft has
+/// someone waiting, and waits as the composer does.
+#[tokio::test]
+async fn only_a_routine_run_refuses_an_offline_machine() {
+    for (source, answer_within, offline) in [
+        (
+            SessionSource::Routine,
+            crate::domain::routines::ROUTINE_ANSWER_TIMEOUT,
+            crate::domain::ports::OfflineRuntime::Refuse,
+        ),
+        (
+            SessionSource::Agent,
+            crate::domain::ports::RUNTIME_ANSWER_TIMEOUT,
+            crate::domain::ports::OfflineRuntime::Ask,
+        ),
+        (
+            SessionSource::User,
+            crate::domain::ports::RUNTIME_ANSWER_TIMEOUT,
+            crate::domain::ports::OfflineRuntime::Ask,
+        ),
+    ] {
+        let fx = Fixture::new(false);
+        let mut command = fx.prepare();
+        command.source = source;
+        // The fake runtime answers with the routine's session; only the
+        // request matters here.
+        let _ = fx.service.prepare(command).await;
+        let requests = fx.openings.external.lock().unwrap();
+        assert_eq!(
+            (requests[0].answer_within, requests[0].offline),
+            (answer_within, offline),
+            "{source:?}"
+        );
     }
 }
 

@@ -28,7 +28,8 @@ use crate::domain::routines::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
-// Preparation refuses a silent runtime before this route cuts it off.
+// Preparing a routine's run refuses a silent runtime before this route
+// cuts it off.
 const _: () =
     assert!(crate::domain::routines::ROUTINE_ANSWER_TIMEOUT.as_secs() < REQUEST_TIMEOUT.as_secs());
 const MAX_COMMAND_BYTES: usize = 1024 * 1024;

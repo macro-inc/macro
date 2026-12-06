@@ -6,11 +6,14 @@ use model_owner::Owner;
 use super::status::action_status;
 use super::{ConnectedApps, RoutineSessions, models::*};
 use crate::domain::error::AgentSessionError;
-use crate::domain::model::{AgentMcpServer, AgentMcpServers, AgentSession, AgentSessionId};
+use crate::domain::model::{
+    AgentMcpServer, AgentMcpServers, AgentSession, AgentSessionId, SessionSource,
+};
 use crate::domain::ports::{
     AgentSessionNotificationRecipient, BotDirectory, ControlDisposition, ControlEvent,
-    ExternalSessionRequester, ManagedPersonaError, OpenManagedSession, RequestedExternalSession,
-    SelectedPersona, SessionOpener, persona_for_owner,
+    ExternalSessionRequester, ManagedPersonaError, OfflineRuntime, OpenManagedSession,
+    RUNTIME_ANSWER_TIMEOUT, RequestedExternalSession, SelectedPersona, SessionOpener,
+    persona_for_owner,
 };
 use crate::domain::service::AgentSessionService;
 
@@ -193,6 +196,15 @@ where
                     .await
             }
             SelectedPersona::External { bot_id } => {
+                // A routine's run answers through a route that gives up at
+                // 30 s, and nobody is watching it: an offline machine is
+                // refused at once. An agent's dispatch or a draft waits as
+                // the composer does.
+                let (answer_within, offline) = if command.source == SessionSource::Routine {
+                    (super::ROUTINE_ANSWER_TIMEOUT, OfflineRuntime::Refuse)
+                } else {
+                    (RUNTIME_ANSWER_TIMEOUT, OfflineRuntime::Ask)
+                };
                 self.external
                     .request(RequestedExternalSession {
                         session_id: command.session_id,
@@ -203,7 +215,8 @@ where
                         source: command.source,
                         visibility: command.visibility,
                         origin: command.origin,
-                        answer_within: super::ROUTINE_ANSWER_TIMEOUT,
+                        answer_within,
+                        offline,
                     })
                     .await
             }
