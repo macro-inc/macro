@@ -1245,9 +1245,16 @@ Layout and test hooks:
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
-  typing) starts editing; keystrokes go to a hidden textarea
+  typing) starts editing; a double-click starts it with the word under the
+  pointer selected. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
-  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`. Escape
+  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
+  text is drawn as `pptx-text-selection` polygons, one per line. While
+  editing, a click places the caret, a double-click selects a word, a
+  triple-click the paragraph, and a drag from any of them grows by characters,
+  words or paragraphs; Shift+click and Shift+arrows extend the selection, and
+  Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
+  (`core/click-count.ts`): pointer events carry no click count. Escape
   stops editing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
@@ -1400,8 +1407,8 @@ Layout and test hooks:
   Text box) switch sections. Every control shows the effective value,
   inherited from the layout, master or theme or not. **Fill & line**: fill
   and line as segmented choices, then color (`pptx-pane-fill-color`,
-  `pptx-pane-line-color`), `pptx-pane-fill-transparency`,
-  `pptx-pane-line-width`, and pickers drawing the dash or arrowhead
+  `pptx-pane-line-color`), `pptx-pane-fill-transparency`, a gradient's
+  start and end colors and `pptx-pane-fill-angle`, `pptx-pane-line-width`, and pickers drawing the dash or arrowhead
   (`pptx-pane-line-<dash|head|tail>`). **Effects**: shadow, reflection,
   glow, and soft edges, each switched on from its header and folded while
   off, with presets and values such as `pptx-pane-shadow-blur` and
@@ -1411,8 +1418,10 @@ Layout and test hooks:
   `pptx-pane-crop-<left|top|right|bottom>`, and `pptx-pane-picture-reset`).
   **Text box** (`pptx-pane-anchor`, `pptx-pane-text-direction`,
   `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings.
-  Effect and picture sliders apply while dragged, one undo step per drag;
-  fill transparency applies when the drag ends. The Animation, Selection,
+  Sliders apply while dragged, one undo step per drag. A fill edit changes
+  only its own setting on each selected shape (a new color keeps the
+  transparency; transparency keeps each shape's color), and a margin edit
+  keeps each shape's other margins. The Animation, Selection,
   Comments and Spelling panes share the same 320px shell and one slot:
   opening one replaces whichever is open, and closing it leaves the slot
   empty (`pptx-panes.browser.e2e.ts`); on phones every
@@ -1585,7 +1594,10 @@ Layout and test hooks:
   paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
   duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
   [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes, PageUp/PageDown
+  (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
+  one, or before the first with Shift+Tab, it leaves the stage), F6 and
+  Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
+  (`data-pptx-region`), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).

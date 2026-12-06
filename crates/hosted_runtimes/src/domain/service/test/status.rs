@@ -6,13 +6,13 @@ use super::*;
 
 fn status(
     phase: Phase,
-    macrod_connected: bool,
-    macrod_misses: u8,
+    daemon_connected: bool,
+    daemon_misses: u8,
     enrolled: bool,
 ) -> ComputerStatusKind {
     let mut computer = computer(ComputerId::new_from_uuid(Uuid::from_u128(7)), phase);
-    computer.state.macrod_connected = macrod_connected;
-    computer.state.macrod_misses = macrod_misses;
+    computer.state.daemon_connected = daemon_connected;
+    computer.state.daemon_misses = daemon_misses;
     if !enrolled {
         computer.enrolled_at = None;
     }
@@ -31,7 +31,7 @@ fn crashed_restarting() -> Phase {
 }
 
 #[test]
-fn a_running_computer_reads_ready_until_a_check_finds_macrod_missing() {
+fn a_running_computer_reads_ready_until_a_check_finds_its_daemon_missing() {
     assert_eq!(
         status(Phase::Running, true, 0, true),
         ComputerStatusKind::Ready
@@ -86,8 +86,8 @@ fn a_hibernated_computer_without_macrod_reads_ready_where_an_awake_one_is_unheal
         ComputerId::new_from_uuid(Uuid::from_u128(7)),
         Phase::Running,
     );
-    computer.state.macrod_connected = false;
-    computer.state.macrod_misses = crate::domain::lifecycle::MAX_MACROD_MISSES;
+    computer.state.daemon_connected = false;
+    computer.state.daemon_misses = crate::domain::lifecycle::MAX_DAEMON_MISSES;
     assert_eq!(
         computer.status(0, now()).status,
         ComputerStatusKind::Unhealthy
@@ -98,13 +98,13 @@ fn a_hibernated_computer_without_macrod_reads_ready_where_an_awake_one_is_unheal
     assert_eq!(computer.status(0, now()).status, ComputerStatusKind::Ready);
 }
 
-fn booting_with(recent_crashes: Vec<DateTime<Utc>>, macrod_misses: u8) -> ComputerStatusKind {
+fn booting_with(recent_crashes: Vec<DateTime<Utc>>, daemon_misses: u8) -> ComputerStatusKind {
     let mut computer = computer(
         ComputerId::new_from_uuid(Uuid::from_u128(7)),
         Phase::Booting,
     );
     computer.state.recent_crashes = recent_crashes;
-    computer.state.macrod_misses = macrod_misses;
+    computer.state.daemon_misses = daemon_misses;
     computer.status(0, now()).status
 }
 

@@ -124,6 +124,36 @@ test('the Text box tab shows the title’s inherited text box and paragraph valu
   );
 });
 
+test('a fill edit keeps the fill settings it does not change', async ({
+  page,
+}) => {
+  await open(page);
+  await formatTitle(page);
+  await choose(page, 'Solid');
+  await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');
+
+  const transparency = page.getByTestId('pptx-pane-fill-transparency');
+  await transparency.fill('40');
+  await transparency.press('Enter');
+  await expect
+    .poll(async () => (await title(page))?.fillAlpha)
+    .toBeCloseTo(0.6, 2);
+  // The pane reads the transparency back from the shape.
+  await expect(transparency).toHaveValue(/^40/);
+
+  await choose(page, 'Gradient');
+  await expect
+    .poll(async () => (await title(page))?.fillGradient?.colors.length)
+    .toBe(2);
+  const colors = (await title(page))?.fillGradient?.colors;
+  const angle = page.getByTestId('pptx-pane-fill-angle');
+  await angle.fill('45');
+  await angle.press('Enter');
+  await expect
+    .poll(async () => (await title(page))?.fillGradient)
+    .toEqual({ colors, angle: 45 });
+});
+
 test('the Format pane tabs stay on one row for pictures', async ({ page }) => {
   await open(page);
   const deck = await outline(page);

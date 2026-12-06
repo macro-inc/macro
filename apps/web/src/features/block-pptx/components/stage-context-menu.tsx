@@ -4,12 +4,7 @@
  * SmartArt graphic).
  */
 
-import {
-  ContextMenuContent,
-  MenuItem,
-  MenuSeparator,
-  SubTrigger,
-} from '@core/component/ContextMenu';
+import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import AlignBottom from '@icon/system/regular/align-bottom.svg';
@@ -54,6 +49,7 @@ import { For, type JSX, Match, Show, Switch } from 'solid-js';
 import type { Swatch } from '../core/palette';
 import type { AlignMode } from '../core/selection';
 import type { EditorCommands } from '../primitives/create-editor-commands';
+import { MenuSub } from './menu';
 import { type SpellingMenu, SpellingMenuItems } from './spelling-menu';
 
 /** What a right-click landed on. */
@@ -137,7 +133,7 @@ function GridAndGuides(props: {
   readonly: boolean;
 }) {
   return (
-    <Sub text="Grid and Guides" icon={<GridFour class="size-4" />}>
+    <MenuSub text="Grid and Guides" icon={<GridFour class="size-4" />}>
       <MenuItem
         text="Guides"
         icon={props.actions.shown ? CheckIcon : undefined}
@@ -165,7 +161,7 @@ function GridAndGuides(props: {
         disabled={props.readonly}
         onClick={() => props.actions.add('horizontal')}
       />
-    </Sub>
+    </MenuSub>
   );
 }
 
@@ -234,28 +230,6 @@ function LinkItems(props: { a: StageMenuActions }) {
   );
 }
 
-function Sub(props: {
-  text: string;
-  icon?: JSX.Element;
-  disabled?: boolean;
-  children: JSX.Element;
-}) {
-  return (
-    <ContextMenu.Sub overlap gutter={2}>
-      <SubTrigger
-        text={props.text}
-        icon={props.icon}
-        disabled={props.disabled}
-      />
-      <ContextMenu.Portal>
-        <ContextMenuContent submenu class="w-56">
-          {props.children}
-        </ContextMenuContent>
-      </ContextMenu.Portal>
-    </ContextMenu.Sub>
-  );
-}
-
 function ClipboardItems(props: { a: StageMenuActions; copyOnly?: boolean }) {
   return (
     <>
@@ -290,7 +264,7 @@ function ArrangeItems(props: { a: StageMenuActions }) {
   const align = (mode: AlignMode) => () => c().alignShapes(mode);
   return (
     <>
-      <Sub
+      <MenuSub
         text="Group"
         icon={<Stack class="size-4" />}
         disabled={props.a.readonly}
@@ -307,8 +281,8 @@ function ArrangeItems(props: { a: StageMenuActions }) {
           disabled={!props.a.isGroup}
           onClick={() => fireAndForget(c().ungroup(), 'pptx-editor')}
         />
-      </Sub>
-      <Sub
+      </MenuSub>
+      <MenuSub
         text="Bring to front"
         icon={<ArrowLineUp class="size-4" />}
         disabled={props.a.readonly}
@@ -323,8 +297,8 @@ function ArrangeItems(props: { a: StageMenuActions }) {
           shortcut="cmd+]"
           onClick={() => c().arrange('forward')}
         />
-      </Sub>
-      <Sub
+      </MenuSub>
+      <MenuSub
         text="Send to back"
         icon={<ArrowLineDown class="size-4" />}
         disabled={props.a.readonly}
@@ -339,8 +313,8 @@ function ArrangeItems(props: { a: StageMenuActions }) {
           shortcut="cmd+["
           onClick={() => c().arrange('backward')}
         />
-      </Sub>
-      <Sub
+      </MenuSub>
+      <MenuSub
         text="Align"
         icon={<AlignLeft class="size-4" />}
         disabled={props.a.readonly}
@@ -379,8 +353,8 @@ function ArrangeItems(props: { a: StageMenuActions }) {
           disabled={props.a.selectionCount === 2}
           onClick={align('distributeV')}
         />
-      </Sub>
-      <Sub
+      </MenuSub>
+      <MenuSub
         text="Rotate"
         icon={<ArrowClockwise class="size-4" />}
         disabled={props.a.readonly}
@@ -392,7 +366,7 @@ function ArrangeItems(props: { a: StageMenuActions }) {
         <MenuItem text="Rotate left 90°" onClick={() => c().rotate('left90')} />
         <MenuItem text="Flip vertical" onClick={() => c().rotate('flipV')} />
         <MenuItem text="Flip horizontal" onClick={() => c().rotate('flipH')} />
-      </Sub>
+      </MenuSub>
     </>
   );
 }
@@ -406,7 +380,7 @@ function ColorSub(props: {
   onPick: (value: string | null) => void;
 }) {
   return (
-    <Sub text={props.text} icon={props.icon} disabled={props.disabled}>
+    <MenuSub text={props.text} icon={props.icon} disabled={props.disabled}>
       <div class="grid grid-cols-8 gap-1 p-1.5">
         <For each={props.swatches}>
           {(s) => (
@@ -423,7 +397,7 @@ function ColorSub(props: {
       <Show when={props.noneLabel}>
         <MenuItem text={props.noneLabel} onClick={() => props.onPick(null)} />
       </Show>
-    </Sub>
+    </MenuSub>
   );
 }
 
@@ -459,7 +433,7 @@ export function StageMenuItems(props: {
             onClick={a().newSlide}
           />
           <Show when={a().layouts.length > 0}>
-            <Sub text="Layout" disabled={ro()}>
+            <MenuSub text="Layout" disabled={ro()}>
               <For each={a().layouts}>
                 {(layout) => (
                   <MenuItem
@@ -471,7 +445,7 @@ export function StageMenuItems(props: {
                   />
                 )}
               </For>
-            </Sub>
+            </MenuSub>
           </Show>
           <MenuItem
             text={a().slideHidden ? 'Unhide slide' : 'Hide slide'}
@@ -540,7 +514,7 @@ export function StageMenuItems(props: {
             disabled={ro()}
             onClick={() => a().openFormatPane('text')}
           />
-          <Sub
+          <MenuSub
             text="Bullets"
             icon={<ListBullets class="size-4" />}
             disabled={ro()}
@@ -564,8 +538,8 @@ export function StageMenuItems(props: {
                 />
               )}
             </For>
-          </Sub>
-          <Sub text="Numbering" disabled={ro()}>
+          </MenuSub>
+          <MenuSub text="Numbering" disabled={ro()}>
             <MenuItem
               text="None"
               onClick={() =>
@@ -593,7 +567,7 @@ export function StageMenuItems(props: {
                 />
               )}
             </For>
-          </Sub>
+          </MenuSub>
           <LinkItems a={a()} />
           <MenuSeparator />
           <MenuItem
@@ -606,7 +580,7 @@ export function StageMenuItems(props: {
         <Match when={props.target.kind === 'table'}>
           <ClipboardItems a={a()} />
           <MenuSeparator />
-          <Sub text="Insert" icon={<Plus class="size-4" />} disabled={ro()}>
+          <MenuSub text="Insert" icon={<Plus class="size-4" />} disabled={ro()}>
             <MenuItem
               text="Insert rows above"
               icon={Rows}
@@ -635,8 +609,12 @@ export function StageMenuItems(props: {
                 fireAndForget(c().insertColumns('right'), 'pptx-editor')
               }
             />
-          </Sub>
-          <Sub text="Delete" icon={<Trash class="size-4" />} disabled={ro()}>
+          </MenuSub>
+          <MenuSub
+            text="Delete"
+            icon={<Trash class="size-4" />}
+            disabled={ro()}
+          >
             <MenuItem
               text="Delete rows"
               onClick={() => fireAndForget(c().deleteRows(), 'pptx-editor')}
@@ -649,15 +627,15 @@ export function StageMenuItems(props: {
               text="Delete table"
               onClick={() => fireAndForget(c().deleteTable(), 'pptx-editor')}
             />
-          </Sub>
-          <Sub text="Select" icon={<TableIcon class="size-4" />}>
+          </MenuSub>
+          <MenuSub text="Select" icon={<TableIcon class="size-4" />}>
             <MenuItem text="Select row" onClick={() => a().selectRows?.()} />
             <MenuItem
               text="Select column"
               onClick={() => a().selectColumns?.()}
             />
             <MenuItem text="Select table" onClick={() => a().selectTable?.()} />
-          </Sub>
+          </MenuSub>
           <MenuItem
             text="Merge cells"
             disabled={ro() || !c().canMerge()}
@@ -677,7 +655,7 @@ export function StageMenuItems(props: {
             disabled={ro()}
             onPick={(v) => fireAndForget(c().fillCells(v), 'pptx-editor')}
           />
-          <Sub text="Borders" disabled={ro()}>
+          <MenuSub text="Borders" disabled={ro()}>
             <For
               each={
                 [
@@ -709,8 +687,8 @@ export function StageMenuItems(props: {
                 fireAndForget(c().borderCells('all', true), 'pptx-editor')
               }
             />
-          </Sub>
-          <Sub text="Align text" disabled={ro()}>
+          </MenuSub>
+          <MenuSub text="Align text" disabled={ro()}>
             <MenuItem
               text="Left"
               icon={AlignLeft}
@@ -754,7 +732,7 @@ export function StageMenuItems(props: {
                 fireAndForget(c().anchorCells('bottom'), 'pptx-editor')
               }
             />
-          </Sub>
+          </MenuSub>
           <MenuItem
             text="Distribute rows"
             disabled={ro()}

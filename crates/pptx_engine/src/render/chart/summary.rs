@@ -160,6 +160,12 @@ pub(crate) fn outline(
             .map(|(g, s)| ChartSeriesOutline {
                 name: series_name(s),
                 values: s.val.as_ref().map(|v| v.nums.clone()).unwrap_or_default(),
+                format_code: s.val.as_ref().and_then(|v| v.format.clone()),
+                point_format_codes: s
+                    .val
+                    .as_ref()
+                    .map(|v| v.point_formats.clone())
+                    .unwrap_or_default(),
                 color: series_color(g, s),
             })
             .collect(),
