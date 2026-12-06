@@ -4,7 +4,7 @@
 //! JavaScript side) and pixels as straight-alpha RGBA bytes ready for
 //! `ImageData`.
 
-use crate::collab::{Entries, EntryChange};
+use crate::collab::{CollabChange, Entries};
 use crate::edit::{CellRef, EditOp, Editor, FindOptions};
 use crate::font::FontDb;
 use crate::model::field::FieldTime;
@@ -20,9 +20,7 @@ thread_local! {
 
 fn bundled_fonts() -> FontDb {
     let mut db = FontDb::new();
-    for data in crate::font::embedded::FONTS {
-        db.register(data.to_vec());
-    }
+    crate::font::embedded::register_bundled(&mut db);
     db
 }
 
@@ -157,7 +155,8 @@ impl PptxDocument {
     }
 
     /// Entry changes the shared maps need after local edits since the last
-    /// call (JSON `EntryChange[]`).
+    /// call (JSON `CollabChange[]`: string-map entries, and in format 2
+    /// shared-text changes).
     #[wasm_bindgen(js_name = collabChanges)]
     pub fn collab_changes(&mut self) -> Result<String, JsError> {
         let changes = self.pres().collab_changes().map_err(js_err)?;
@@ -168,7 +167,7 @@ impl PptxDocument {
     /// returns the `EditResult` as JSON.
     #[wasm_bindgen(js_name = applyCollab)]
     pub fn apply_collab(&mut self, changes: &str) -> Result<String, JsError> {
-        let changes: Vec<EntryChange> = serde_json::from_str(changes).map_err(js_err)?;
+        let changes: Vec<CollabChange> = serde_json::from_str(changes).map_err(js_err)?;
         let result = self.pres().apply_collab_changes(&changes).map_err(js_err)?;
         to_json(&result)
     }
@@ -307,6 +306,13 @@ impl PptxDocument {
         self.pres().media_bytes(part).map_err(js_err)
     }
 
+    /// The bytes of an embedded package, such as a chart's workbook
+    /// (`ChartDataSource.workbook`).
+    #[wasm_bindgen(js_name = embeddedBytes)]
+    pub fn embedded_bytes(&mut self, part: &str) -> Result<Vec<u8>, JsError> {
+        self.pres().embedded_bytes(part).map_err(js_err)
+    }
+
     /// A slide's clickable areas as JSON (`LinkRegion[]`): linked text, then
     /// linked shapes.
     #[wasm_bindgen(js_name = linkRegions)]
@@ -359,6 +365,18 @@ impl PptxDocument {
     #[wasm_bindgen(js_name = canRedo)]
     pub fn can_redo(&self) -> bool {
         self.editor.can_redo()
+    }
+
+    /// The id of the step undo would revert (absent when there is none).
+    #[wasm_bindgen(js_name = undoStep)]
+    pub fn undo_step(&self) -> Option<u32> {
+        self.editor.undo_step()
+    }
+
+    /// The id of the step redo would re-apply (absent when there is none).
+    #[wasm_bindgen(js_name = redoStep)]
+    pub fn redo_step(&self) -> Option<u32> {
+        self.editor.redo_step()
     }
 
     /// Serializes the current state to `.pptx` bytes.

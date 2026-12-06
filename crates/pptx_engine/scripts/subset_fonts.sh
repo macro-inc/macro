@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerates crates/pptx_engine/fonts from system font packages
-# (fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation, fonts-dejavu-core)
-# and the Noto Arabic and Hebrew fonts (downloaded from notofonts.github.io).
+# (fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation, fonts-dejavu-core),
+# Gelasio (downloaded from its GitHub repository), and the Noto Arabic and
+# Hebrew fonts (downloaded from notofonts.github.io).
 # Requires fonttools (`pip install fonttools`) and curl.
 set -euo pipefail
 OUT="$(cd "$(dirname "$0")/../fonts" && pwd)"
@@ -16,6 +17,18 @@ for f in /usr/share/fonts/truetype/crosextra/*.ttf \
     --no-hinting --desubroutinize --name-IDs='*' --name-languages='*' \
     --output-file="$OUT/$(basename "$f")"
 done
+
+# Gelasio (Georgia's metric-compatible stand-in), bundled only in native
+# builds; browsers fetch it on demand.
+GELASIO="https://raw.githubusercontent.com/SorkinType/Gelasio/4d7a1d2c662582095982a3851e50d7f1e034255b/fonts/ttf"
+GTMP="$(mktemp -d)"
+for w in Regular Bold Italic BoldItalic; do
+  curl -sSfL -o "$GTMP/Gelasio-$w.ttf" "$GELASIO/Gelasio-$w.ttf"
+  pyftsubset "$GTMP/Gelasio-$w.ttf" --unicodes="$UNI" --layout-features='kern,liga,clig,locl,mark,mkmk,ccmp' \
+    --no-hinting --desubroutinize --name-IDs='*' --name-languages='*' \
+    --output-file="$OUT/Gelasio-$w.ttf"
+done
+rm -rf "$GTMP"
 
 # Arabic and Hebrew: their own letters (with the Arabic presentation forms and
 # the layout features shaping uses); other text falls back to the faces above.

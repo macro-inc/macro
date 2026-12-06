@@ -25,7 +25,6 @@ export const settings = (over: Partial<Settings> = {}): Settings => ({
   me: MacroUserId.parse('macro|agent@example.com'),
   name: 'Sam Rivera',
   email: 'sam@example.com',
-  timeZone: 'UTC',
   ...over,
 });
 

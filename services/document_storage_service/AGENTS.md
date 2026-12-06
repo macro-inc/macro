@@ -28,6 +28,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
   (`CredentialOrigin::Session`). Agent credential requests check channel access
   via `src/outbound/passwords_channels.rs`; `deliver_credential_requests`
   publishes their outbox to `macro.passwords` every 2 s.
+- `/agent-approvals/agent` takes only an agent's API key; card routes a session.
 - The `x-macro-crm-access` header is a cache hint; it never authorizes.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than
   boxing futures for stack room.
@@ -38,8 +39,8 @@ lives in each mounted crate; DSS only composes. Document content lives in
 - Folder duplicate/trash/restore/delete run on their own task so a dropped
   request can't stop them partway; realtime nudges follow commits on
   `event_broker_tracker` so shutdown drains them.
-- DOCX exports key on part paths and hashes; never reuse document-id-only
-  archives. Both `/search` mounts share one `search_lanes` per process.
+- DOCX exports key on part hashes, live ones on room version and `DOCX_EXPORT_REVISION`
+  (bump on new save output); never reuse id-only archives. `/search` mounts share one `search_lanes`.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 

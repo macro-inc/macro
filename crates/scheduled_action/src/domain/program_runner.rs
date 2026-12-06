@@ -6,6 +6,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
+use ai_usage::RoutineUsage;
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
@@ -137,6 +138,7 @@ where
             .await?;
         info.code_acts_as = has_code.then_some(acts_as);
         handle.run = Some(info);
+        let usage = action.usage(Some(handle.session_id));
         let program = current_code(
             self.code.as_ref(),
             self.upgrades.as_ref(),
@@ -144,6 +146,7 @@ where
             action,
             program,
             &code_context,
+            usage,
         )
         .await?;
         tracing::Span::current().record("steps", program.steps.len());
@@ -160,6 +163,10 @@ where
                         dry_run: false,
                         acts_as,
                         routine_id,
+                        run: usage.map(|usage| RoutineUsage {
+                            step: u16::try_from(index).ok(),
+                            ..usage
+                        }),
                     };
                     let outcome = match self.unusable_item(owner, step, &mut known_items).await {
                         Some(failure) => CodeOutcome {

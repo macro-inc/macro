@@ -1,6 +1,7 @@
 //! Splitting package parts into collaborative entries.
 
-use super::KEY_SEPARATOR;
+use super::text_layout::{self, SplitBody};
+use super::{KEY_SEPARATOR, Layout};
 use crate::error::Result;
 use crate::model::presentation::Presentation;
 use crate::model::shape::sp_tree;
@@ -21,6 +22,8 @@ pub(super) struct Decomposed {
     pub shapes: Option<Vec<(String, String)>>,
     /// Slides of the main part in order: `(slide id, rId)`.
     pub slides: Option<Vec<(String, String)>>,
+    /// Text bodies of a slide's shapes in format 2: `(shape key|sp id, body)`.
+    pub texts: Option<Vec<(String, SplitBody)>>,
 }
 
 /// Whether `name` is a relationships part.
@@ -133,7 +136,7 @@ fn relationship_xml(rel: &Relationship) -> String {
 }
 
 /// The entries of part `name` in its current state.
-pub(super) fn decompose(pres: &mut Presentation, name: &str) -> Result<Decomposed> {
+pub(super) fn decompose(pres: &mut Presentation, name: &str, layout: Layout) -> Result<Decomposed> {
     if is_rels_part(name) {
         let bytes = pres.pkg.read(name)?;
         let rels = Relationships::parse(&rels_source(name), &bytes)?;
@@ -172,13 +175,21 @@ pub(super) fn decompose(pres: &mut Presentation, name: &str) -> Result<Decompose
             let keys = shape_keys(&doc, &nodes);
             let mut frame = (*doc).clone();
             let mut shapes = Vec::with_capacity(nodes.len());
+            let mut texts = Vec::new();
             for (key, &node) in keys.into_iter().zip(&nodes) {
-                shapes.push((key, utf8(doc.fragment(node).to_bytes())));
+                let mut fragment = doc.fragment(node);
+                if layout == Layout::Text {
+                    for body in text_layout::split(&mut fragment) {
+                        texts.push((scoped(&key, &body.item), body));
+                    }
+                }
+                shapes.push((key, utf8(fragment.to_bytes())));
                 frame.detach(node);
             }
             return Ok(Decomposed {
                 part: Some(utf8(frame.to_bytes())),
                 shapes: Some(shapes),
+                texts: (layout == Layout::Text).then_some(texts),
                 ..Decomposed::default()
             });
         }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO imap_location_retirements (link_id, folder_id, uid_validity)\n        SELECT link_id, folder_id, uid_validity\n        FROM imap_folder_state\n        WHERE link_id = $1\n            AND folder_id = $2\n            AND uid_validity <> 0\n            AND uid_validity IS DISTINCT FROM $3\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63d18643adaebf218b9cbfdf2b32cd9adb936d7fc587055e40496dc683797530"
+}

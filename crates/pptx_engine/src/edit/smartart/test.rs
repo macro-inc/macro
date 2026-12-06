@@ -553,7 +553,7 @@ fn corpus(name: &str) -> Option<Vec<u8>> {
 #[test]
 fn galleries_list_and_preview_every_choice() {
     let catalog = crate::edit::smart_art_catalog();
-    assert_eq!(catalog.layouts.len(), 11);
+    assert_eq!(catalog.layouts.len(), 12);
     assert_eq!(catalog.colors.len(), 3 + 5 + 6 * 5);
     assert_eq!(catalog.styles.len(), 5);
     let spec = |layout: &str, colors: &str| crate::edit::SmartArtPreviewSpec {
@@ -872,4 +872,44 @@ fn shots() {
             std::fs::write(dir.join(format!("{}-{suffix}.png", info.short)), png).unwrap();
         }
     }
+}
+
+#[test]
+fn a_diagram_saved_without_its_drawing_renders_laid_out_by_the_engine() {
+    let (mut pres, id) = insert("process1", Some(&[(1, "Plan"), (1, "Build"), (1, "Ship")]));
+    let with_drawing = pres.render_slide(0, 480, fonts()).unwrap();
+    // As some producers save it: the drawing part with an empty shape tree.
+    let part = pres.slide_part(256).unwrap();
+    let doc = pres.xml(&part).unwrap();
+    let frame = crate::edit::xmlutil::find_shape(&doc, id).unwrap();
+    let name = super::parts_of(&mut pres, &part, frame)
+        .unwrap()
+        .drawing
+        .unwrap();
+    *pres.xml_mut(&name).unwrap() = XmlDoc::parse(
+        br#"<dsp:drawing xmlns:dsp="http://schemas.microsoft.com/office/drawing/2008/diagram"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/></dsp:spTree></dsp:drawing>"#,
+        "drawing",
+    )
+    .unwrap();
+    let without_drawing = pres.render_slide(0, 480, fonts()).unwrap();
+    assert_eq!(with_drawing.pixels, without_drawing.pixels);
+    // Rendering writes nothing back.
+    assert!(!super::has_shapes(&pres.xml(&name).unwrap()));
+}
+
+#[test]
+fn a_diagram_whose_drawing_part_is_missing_renders_laid_out_by_the_engine() {
+    let (mut pres, id) = insert("process1", Some(&[(1, "Plan"), (1, "Build"), (1, "Ship")]));
+    let with_drawing = pres.render_slide(0, 480, fonts()).unwrap();
+    // The relationships still name the drawing, but the package lacks it.
+    let part = pres.slide_part(256).unwrap();
+    let doc = pres.xml(&part).unwrap();
+    let frame = crate::edit::xmlutil::find_shape(&doc, id).unwrap();
+    let name = super::parts_of(&mut pres, &part, frame)
+        .unwrap()
+        .drawing
+        .unwrap();
+    pres.pkg.delete(&name);
+    let without_drawing = pres.render_slide(0, 480, fonts()).unwrap();
+    assert_eq!(with_drawing.pixels, without_drawing.pixels);
 }
