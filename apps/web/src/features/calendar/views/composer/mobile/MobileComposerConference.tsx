@@ -1,3 +1,5 @@
+import { SheetRow } from '@components/app/mobile/SheetRow';
+import { CallMark } from '../../../components/call/CalendarCallPresentation';
 import { MobileCallEditor } from '../../../components/call/CallEditor';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 
@@ -9,16 +11,26 @@ export function MobileComposerConference() {
     if (kind === 'none' || !conference) return undefined;
     return { kind, url: conference.url };
   };
+  const kind = () => model.state().conference;
   return (
-    <MobileCallEditor
-      provider={model.capabilities()?.conferenceProvider}
-      macroEnabled={model.macroCallsEnabled()}
-      value={model.state().conference}
-      original={model.controller.initialConferenceChoice()}
-      hasChoice={model.controller.conferenceHasChoice()}
-      existing={existing()}
-      disabled={model.fieldIsDisabled('conference')}
-      onChange={(choice) => model.controller.setField('conference', choice)}
-    />
+    <SheetRow
+      icon={
+        <span class="flex h-8 items-center">
+          <CallMark kind={kind() === 'none' ? undefined : kind()} />
+        </span>
+      }
+      class="items-start py-1.5"
+    >
+      <MobileCallEditor
+        provider={model.capabilities()?.conferenceProvider}
+        macroEnabled={model.macroCallsEnabled()}
+        value={model.state().conference}
+        original={model.controller.initialConferenceChoice()}
+        hasChoice={model.controller.conferenceHasChoice()}
+        existing={existing()}
+        disabled={model.fieldIsDisabled('conference')}
+        onChange={(choice) => model.controller.setField('conference', choice)}
+      />
+    </SheetRow>
   );
 }

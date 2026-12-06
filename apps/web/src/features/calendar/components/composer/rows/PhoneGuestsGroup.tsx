@@ -86,7 +86,7 @@ export function PhoneGuestsGroup() {
             </TraceFlow>
           </Show>
         </Show>
-        <SheetRow icon={<UsersIcon class="size-4" />}>
+        <SheetRow>
           <ComposerGuestRows selected={model.guests.selected} />
         </SheetRow>
         <Show
@@ -109,7 +109,7 @@ export function PhoneGuestsGroup() {
                     permissions.change(permission.key, checked)
                   }
                 >
-                  <Checkbox.Control class="text-ink-muted data-checked:border-edge-muted data-checked:bg-ink/6 peer-focus-visible:outline-edge-muted" />
+                  <Checkbox.Control />
                   <Checkbox.Label>{t(permission.label)}</Checkbox.Label>
                 </Checkbox>
               </SheetRow>

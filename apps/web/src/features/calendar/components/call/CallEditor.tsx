@@ -141,6 +141,7 @@ export function MobileCallEditor(props: CallEditorProps) {
           choice={props.value}
           call={editor.call()}
           editable
+          showMark={false}
           disabled={props.disabled}
           expanded={editor.open()}
           triggerRef={(element) => {
@@ -152,7 +153,7 @@ export function MobileCallEditor(props: CallEditorProps) {
           <div
             role="group"
             aria-label={t('calendar.conferencing')}
-            class="flex flex-col gap-1 pl-8 pt-1"
+            class="flex flex-col gap-1 pt-1"
           >
             <For each={editor.choices()}>
               {(choice) => (

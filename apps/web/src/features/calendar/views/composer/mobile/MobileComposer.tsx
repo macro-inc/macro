@@ -58,13 +58,16 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
   const optionalField = (field: ComposerOptionalField) => (
     <SheetRow
       icon={
-        field === 'description' ? (
-          <TextIcon class="size-4" />
-        ) : (
-          <LocationIcon class="size-4" />
-        )
+        // On the first line's height, as the text may wrap onto more lines.
+        <span class="flex h-8 items-center touch:h-9">
+          {field === 'description' ? (
+            <TextIcon class="size-4" />
+          ) : (
+            <LocationIcon class="size-4" />
+          )}
+        </span>
       }
-      class="items-start"
+      class="items-start py-1.5"
     >
       <ComposerTextRow field={field} resolveAppLink={props.resolveAppLink} />
     </SheetRow>
