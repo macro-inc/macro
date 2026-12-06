@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT token, customer_id, external_user_id, app_id, redirect_url, expires_at, session_traceparent AS \"session_traceparent?\", tenant AS \"tenant?\" FROM connect_sessions WHERE token = $1 AND expires_at > now() AND used_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "redirect_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "session_traceparent?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "tenant?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b0f153989962be2afc4eb76980e1e1feaf62be43d13610ff420ecea5653db407"
+}

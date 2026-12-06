@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT client_id, secret_ciphertext, secret_nonce, secret_encrypted_data_key, secret_kms_key_id, secret_encryption_version FROM customer_app_clients WHERE customer_id = $1 AND external_user_id = $2 AND app_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "secret_ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_nonce",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "secret_encrypted_data_key",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "secret_kms_key_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "secret_encryption_version",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "15248e93cdcb6d35c09012d9df20905a60f070334ce6508c34ccb389889c9d25"
+}

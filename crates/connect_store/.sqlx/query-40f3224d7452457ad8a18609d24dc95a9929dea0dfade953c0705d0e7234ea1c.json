@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO api_key_setups (session_token, ciphertext, nonce, encrypted_data_key, kms_key_id, encryption_version) SELECT token, $2, $3, $4, $5, $6 FROM connect_sessions WHERE token = $1 AND expires_at > now() AND used_at IS NULL ON CONFLICT (session_token) DO UPDATE SET ciphertext = EXCLUDED.ciphertext, nonce = EXCLUDED.nonce, encrypted_data_key = EXCLUDED.encrypted_data_key, kms_key_id = EXCLUDED.kms_key_id, encryption_version = EXCLUDED.encryption_version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "40f3224d7452457ad8a18609d24dc95a9929dea0dfade953c0705d0e7234ea1c"
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tenant, mcp_url AS \"mcp_url?\" FROM connection_tenants\nWHERE customer_id = $1 AND external_user_id = $2 AND app_id = $3\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tenant",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "mcp_url?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "9f58c0eee8d900b5a9109b534d8f045f34af054e4cffc17a4ac1c6fff36f159c"
+}

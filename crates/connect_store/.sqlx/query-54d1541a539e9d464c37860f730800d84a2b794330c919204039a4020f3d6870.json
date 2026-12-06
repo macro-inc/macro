@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.connection_id, g.ciphertext, g.nonce, g.encrypted_data_key, g.kms_key_id, g.encryption_version, g.access_token_expires_at AS \"access_token_expires_at?\", EXISTS (SELECT 1 FROM connections other WHERE other.customer_id = c.customer_id AND other.external_user_id = c.external_user_id AND other.app_id NOT IN ($3, $3 || ':api') AND other.status = 'active' AND other.oauth_client_id = c.oauth_client_id) AS \"client_shared!\", EXISTS (SELECT 1 FROM connections other WHERE other.status = 'active' AND other.oauth_issuer IS DISTINCT FROM 'connect:api_key' AND NOT (other.customer_id = c.customer_id AND other.external_user_id = c.external_user_id AND other.app_id IN ($3, $3 || ':api')) AND regexp_replace(other.app_id, ':api$', '') = ANY($4) AND (c.vendor_account IS NULL OR other.vendor_account IS NULL OR other.vendor_account = c.vendor_account)) AS \"account_shared!\", c.oauth_issuer AS \"oauth_issuer?\", c.oauth_client_id AS \"oauth_client_id?\", c.oauth_registration_kind AS \"oauth_registration_kind?\" FROM connections c JOIN grants g ON g.connection_id = c.id WHERE c.customer_id = $1 AND c.external_user_id = $2 AND c.app_id IN ($3, $3 || ':api')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "connection_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "nonce",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "encrypted_data_key",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "kms_key_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "encryption_version",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 6,
+        "name": "access_token_expires_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "client_shared!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "account_shared!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "oauth_issuer?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "oauth_client_id?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "oauth_registration_kind?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "54d1541a539e9d464c37860f730800d84a2b794330c919204039a4020f3d6870"
+}
