@@ -1,17 +1,14 @@
 import { t } from '@app/lib/i18n';
-import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
-import EyeIcon from '@icon/system/regular/eye.svg';
 import LocationIcon from '@icon/system/regular/map-pin.svg';
 import DescriptionIcon from '@icon/system/regular/text-align-left.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import BriefcaseIcon from '@macro-inc/entity-icons/svg/briefcase.svg';
 import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { focusFirstControl } from '../../../utils/composer-focus';
-import { ComposerCalendar } from '../parts/ComposerCalendar';
+import { EventComposer } from '../EventComposer';
 import { ComposerConference } from '../parts/ComposerConference';
 import { ComposerDecline } from '../parts/ComposerDecline';
 import { ComposerDeclineMessage } from '../parts/ComposerDeclineMessage';
@@ -19,8 +16,6 @@ import type { ComposerDescription } from '../parts/ComposerDescription';
 import { ComposerKind } from '../parts/ComposerKind';
 import { ComposerNotices } from '../parts/ComposerNotices';
 import { ComposerTitle } from '../parts/ComposerTitle';
-import { ComposerVisibility } from '../parts/ComposerVisibility';
-import { ComposerCalendarSummary } from '../rows/ComposerCalendarSummary';
 import { ComposerDateGroup } from '../rows/ComposerDateGroup';
 import { ComposerGuestsGroup } from '../rows/ComposerGuestsGroup';
 import { ComposerRow } from '../rows/ComposerRow';
@@ -28,10 +23,8 @@ import { ComposerSummary } from '../rows/ComposerSummary';
 import { ComposerTextRow } from '../rows/ComposerTextRow';
 import { useComposerSummaryText } from '../rows/composer-summary-text';
 import { CalendarComposerIdentity } from './CalendarComposerIdentity';
-import { ComposerBusy } from './ComposerBusy';
-import { ComposerReminderSelect } from './ComposerReminderSelect';
 
-type ComposerGroup = 'date' | 'guests' | 'calendar';
+type ComposerGroup = 'date' | 'guests';
 
 export function DesktopComposerFields(props: {
   pinned?: boolean;
@@ -47,7 +40,6 @@ export function DesktopComposerFields(props: {
   >({
     date: false,
     guests: false,
-    calendar: false,
   });
   const groupRegions: Partial<Record<ComposerGroup, HTMLElement>> = {};
   let guestSummary: HTMLButtonElement | undefined;
@@ -173,35 +165,7 @@ export function DesktopComposerFields(props: {
             </Show>
           </Match>
         </Switch>
-        <Show
-          when={openGroups.calendar}
-          fallback={
-            <ComposerCalendarSummary
-              disabled={model.formIsDisabled()}
-              onOpen={() => openGroup('calendar')}
-            />
-          }
-        >
-          <div
-            class="flex flex-col gap-2"
-            ref={(element) => (groupRegions.calendar = element)}
-          >
-            <Show when={model.showsCalendarChoice()}>
-              <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
-                <ComposerCalendar />
-              </ComposerRow>
-            </Show>
-            <ComposerRow icon={<BellIcon class="size-4.5" />}>
-              <ComposerReminderSelect />
-            </ComposerRow>
-            <ComposerRow icon={<EyeIcon class="size-4.5" />}>
-              <ComposerVisibility />
-            </ComposerRow>
-            <ComposerRow icon={<BriefcaseIcon class="size-4.5" />}>
-              <ComposerBusy />
-            </ComposerRow>
-          </div>
-        </Show>
+        <EventComposer.Calendar />
       </div>
       <ComposerNotices />
       {props.children}

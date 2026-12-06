@@ -200,36 +200,57 @@ function Description(
   );
 }
 
-/** Calendar, reminders, visibility and show-as: one summary, four rows open. */
+/** Reminders, show-as and visibility, in that order, one row each. */
+function CalendarSettingRows() {
+  return (
+    <>
+      <ComposerRow icon={<BellIcon class="size-4.5" />}>
+        <ComposerReminderSelect />
+      </ComposerRow>
+      <ComposerRow icon={<BriefcaseIcon class="size-4.5" />}>
+        <ComposerBusy />
+      </ComposerRow>
+      <ComposerRow icon={<EyeIcon class="size-4.5" />}>
+        <ComposerVisibility />
+      </ComposerRow>
+    </>
+  );
+}
+
+/**
+ * A new event's calendar and its settings: one summary, open as rows. A
+ * saved event's calendar sits by its title, so its settings always show.
+ */
 function Calendar(props: PartProps) {
   const model = useCalendarComposer();
   const group = createGroupOpen(props.defaultOpen);
   return (
     <Show
-      when={group.open()}
+      when={!model.isEdit()}
       fallback={
-        <ComposerCalendarSummary
-          disabled={model.formIsDisabled()}
-          onOpen={() => group.openByPress()}
-        />
+        <div class="flex flex-col gap-2">
+          <CalendarSettingRows />
+        </div>
       }
     >
-      <div class="flex flex-col gap-2" ref={group.regionRef}>
-        <Show when={model.showsCalendarChoice()}>
-          <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
-            <ComposerCalendar />
-          </ComposerRow>
-        </Show>
-        <ComposerRow icon={<BellIcon class="size-4.5" />}>
-          <ComposerReminderSelect />
-        </ComposerRow>
-        <ComposerRow icon={<EyeIcon class="size-4.5" />}>
-          <ComposerVisibility />
-        </ComposerRow>
-        <ComposerRow icon={<BriefcaseIcon class="size-4.5" />}>
-          <ComposerBusy />
-        </ComposerRow>
-      </div>
+      <Show
+        when={group.open()}
+        fallback={
+          <ComposerCalendarSummary
+            disabled={model.formIsDisabled()}
+            onOpen={() => group.openByPress()}
+          />
+        }
+      >
+        <div class="flex flex-col gap-2" ref={group.regionRef}>
+          <Show when={model.showsCalendarChoice()}>
+            <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
+              <ComposerCalendar />
+            </ComposerRow>
+          </Show>
+          <CalendarSettingRows />
+        </div>
+      </Show>
     </Show>
   );
 }
