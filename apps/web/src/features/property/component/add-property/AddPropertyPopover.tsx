@@ -20,6 +20,7 @@ import { useAllProperties } from '../../editor/hooks/useAllProperties';
 import { PickerRowsSkeleton } from '../../editors/picker-skeleton';
 import { usePropertySelection } from '../../hooks/usePropertySelection';
 import type { PropertyDefinitionDomain } from '../../types';
+import { useSearchInputFocus } from '../../utils/focus';
 import { PropertyDataTypeIcon } from '../../utils/PropertyDataTypeIcon';
 import { propertyTypeLabel } from '../../utils/property-data-type';
 import { CreatePropertyForm, type CreateStep } from './CreatePropertyForm';
@@ -231,14 +232,9 @@ function ChooseStep(props: {
   };
 
   let input: HTMLInputElement | undefined;
-  // Focus in the opening tap keeps the iOS keyboard; the frame after catches
-  // a menu that took focus as it mounted.
-  onMount(() => {
-    input?.focus();
-    requestAnimationFrame(() => {
-      if (document.activeElement !== input) input?.focus();
-    });
-  });
+  // The menu focuses itself shortly after it opens; take focus after it, as
+  // the property pickers do.
+  useSearchInputFocus(() => input);
 
   const pending = () => allProperties.isPending();
   const propertyRows = () =>
