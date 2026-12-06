@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import { copyEntityReferences } from '@property/utils/copy-entity-references';
@@ -18,13 +19,16 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  getOwner,
   Match,
   type Setter,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
+import { useProjectAgentGuard } from '../agent-assignee/project-agent-guard';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
 import { PickerRowsSkeleton } from '../editors/picker-skeleton';
@@ -61,6 +65,11 @@ type EntityPropertyRow =
       /** A section's heading above the row. */
       heading?: string;
     };
+
+/** Saves once the person confirms; a declined pick saves nothing. */
+async function saveOnceConfirmed(answer: Promise<boolean>, save: () => void) {
+  if (await answer) save();
+}
 
 function selectedEntityRefs(
   property: Property | PropertyDefinitionDomain
@@ -157,7 +166,18 @@ export function EntityPropertyEditor(props: {
       entity_id: entity.id,
       entity_type: entityType,
     };
-    props.onSubmit(entityRef);
+    const ask = projectAgentGuard();
+    if (!ask) {
+      props.onSubmit(entityRef);
+      return;
+    }
+    const before = localSelectedRefs();
+    fireAndForget(
+      saveOnceConfirmed(ask(before, [...before, entityRef]), () =>
+        props.onSubmit(entityRef)
+      ),
+      'property-editor'
+    );
   };
 
   const canGroupMultiValues = () => {
@@ -329,7 +349,8 @@ export function EntityPropertyEditor(props: {
     setOpenOrderFrozen(true);
     // Picking an agent for Assignees replaces the agent there.
     const replacesAgent = isAssignees() && isAgentAssigneeId(entity.id);
-    const nextRefs = localSelectedRefs().filter(
+    const savedRefs = localSelectedRefs();
+    const nextRefs = savedRefs.filter(
       (ref) =>
         ref.entity_id !== entity.id &&
         !(replacesAgent && isAgentAssigneeId(ref.entity_id))
@@ -347,15 +368,48 @@ export function EntityPropertyEditor(props: {
       }
     }
 
-    setLocalSelectedRefs(nextRefs);
-    props.onSave(
-      {
-        valueType: 'ENTITY',
-        refs: nextRefs.length > 0 ? nextRefs : null,
-      },
-      event
+    const save = () => {
+      setLocalSelectedRefs(nextRefs);
+      props.onSave(
+        {
+          valueType: 'ENTITY',
+          refs: nextRefs.length > 0 ? nextRefs : null,
+        },
+        event
+      );
+    };
+    const ask = projectAgentGuard();
+    if (!ask) {
+      save();
+      return;
+    }
+    fireAndForget(
+      saveOnceConfirmed(ask(savedRefs, nextRefs), save),
+      'property-editor'
     );
   };
+
+  // A project asks before a new agent joins it while tasks are already in
+  // it, as its Assignees menu does.
+  const editorOwner = getOwner();
+  const guardedProjectId = createMemo(() => {
+    const entity = props.outsideTeamEntity;
+    return isAssignees() && entity?.entityType === 'initiative'
+      ? entity.id
+      : undefined;
+  });
+  const projectAgentGuard = createMemo(() => {
+    const projectId = guardedProjectId();
+    if (!projectId) return undefined;
+    return untrack(() =>
+      useProjectAgentGuard({
+        projectId,
+        agentName: (id) =>
+          users()?.find((user) => user.id === id)?.name || 'Agent',
+        owner: editorOwner,
+      })
+    );
+  });
 
   const clearAllEntities = (event?: KeyboardEvent | MouseEvent) => {
     if (!showClearAllRow()) return;

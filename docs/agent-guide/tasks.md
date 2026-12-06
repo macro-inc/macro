@@ -1708,7 +1708,8 @@ the Overview **Assign to agent** pill (or the agent's own pill), the project
 list, or the Properties side panel; dismiss the picker to save. Overview shows
 the agent as **<agent> project agent**, after the people's Assignees pill. When
 the save would give a project that has live (not deleted) tasks a new agent,
-the web app asks first, from every entry point: **Add <agent> to <project>?**
+the web app asks first, from every entry point (pills, Properties, the project
+list and the property command menu): **Add <agent> to <project>?**
 says it will work on every task created in or moved into the project from now
 on, using your AI allowance, and that the N tasks already there won't be
 assigned. **Add agent** saves; **Cancel** saves nothing. It is a modal on
@@ -2002,7 +2003,8 @@ menu is a touch sheet (People, then Agents) on the task page, a task opened in
 Tasks, a project or My week, and the project page.
 The task title row and the Properties Assignees row show the people in the
 Assignees pill and the agent in its own pill after it: **<agent> works
-automatically**, the second part muted. An agent with no photo shows a plain
+automatically** in the title row, the second part muted, and the agent's whole
+name alone in the narrower Properties row. An agent with no photo shows a plain
 muted robot; Macro, Cursor and Codex keep their marks. With no agent, someone
 who can edit sees a dashed **Assign to agent** pill. Both open the menu at the
 Agents section. Lists, filters, search and grouping keep showing agents among

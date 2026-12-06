@@ -40,7 +40,15 @@ function useOpenAtAgents() {
  * part muted. It opens the Assignees menu at Agents.
  */
 export function AgentPill(
-  props: AgentPillStyle & { agentId: string; host: AgentAssigneeHost }
+  props: AgentPillStyle & {
+    agentId: string;
+    host: AgentAssigneeHost;
+    /**
+     * Shows the agent's whole name and leaves the role to screen readers,
+     * for a row too narrow for both (the Properties panel).
+     */
+    nameOnly?: boolean;
+  }
 ) {
   const display = usePropertyUserDisplay(() => props.agentId);
   const { readOnly, open } = useOpenAtAgents();
@@ -70,13 +78,23 @@ export function AgentPill(
         photoUrl={display.photoUrl()}
         class={props.iconClass}
       />
-      {/* In a narrow row the role gives way before the agent's name. */}
-      <span class="inline-flex min-w-0 items-baseline gap-1.5">
-        <span class="max-w-[min(10rem,70%)] shrink-0 truncate text-ink">
-          {display.name()}
+      <Show
+        when={!props.nameOnly}
+        fallback={
+          <span class="min-w-0 truncate text-ink">
+            {display.name()}
+            <span class="sr-only"> {role()}</span>
+          </span>
+        }
+      >
+        {/* In a narrow row the role gives way before the agent's name. */}
+        <span class="inline-flex min-w-0 items-baseline gap-1.5">
+          <span class="max-w-[min(10rem,70%)] shrink-0 truncate text-ink">
+            {display.name()}
+          </span>
+          <span class="min-w-0 truncate text-ink-muted">{role()}</span>
         </span>
-        <span class="min-w-0 truncate text-ink-muted">{role()}</span>
-      </span>
+      </Show>
       <PropertyCaret />
     </button>
   );
