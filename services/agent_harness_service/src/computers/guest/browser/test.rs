@@ -140,6 +140,7 @@ impl GuestBrowserNetwork for FakeNetwork {
 const RHYTHM: BrowserRhythm = BrowserRhythm {
     residential: Duration::from_secs(300),
     direct: Duration::from_secs(60),
+    jitter: 0.0,
 };
 
 /// The loop over `network`, against a guest that answers leases

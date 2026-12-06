@@ -37,8 +37,7 @@ tables here.
   audited) beside the internal-key runtime routes; never answer a presigned URL.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
-  first runtime, `agent.deliver`, the browser lease (`guest/browser.rs`, pushed
-  and renewed while the socket lives), commands via the runtime bus.
+  first runtime, `agent.deliver`, browser lease, commands via the runtime bus.
 
 ## Checks
 

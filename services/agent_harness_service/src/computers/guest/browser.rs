@@ -316,10 +316,13 @@ enum Pushed {
 }
 
 /// The browser network's rhythm: the protocol's, or a test's shorter one.
+/// Each wait is longer by up to `jitter` of itself, so a replica's sockets
+/// (all admitted together after a restart) don't ask the pool in step.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct BrowserRhythm {
     pub residential: Duration,
     pub direct: Duration,
+    pub jitter: f64,
 }
 
 impl Default for BrowserRhythm {
@@ -327,7 +330,16 @@ impl Default for BrowserRhythm {
         Self {
             residential: RESIDENTIAL_RENEW_EVERY,
             direct: DIRECT_ASK_EVERY,
+            jitter: 0.2,
         }
+    }
+}
+
+impl BrowserRhythm {
+    fn jittered(&self, wait: Duration) -> Duration {
+        // A random fraction from a v4 id's random bits.
+        let fraction = (Uuid::new_v4().as_u64_pair().1 >> 11) as f64 / (1u64 << 53) as f64;
+        wait + wait.mul_f64(self.jitter.clamp(0.0, 1.0) * fraction)
     }
 }
 
@@ -367,7 +379,7 @@ pub(crate) async fn keep_browser_network(
             },
             () = tokio::time::sleep_until(next) => {
                 let wait = push(&commands, network.as_ref(), computer_id, &mut pushed, rhythm).await;
-                next = Instant::now() + wait;
+                next = Instant::now() + rhythm.jittered(wait);
             }
         }
     }
@@ -389,7 +401,7 @@ async fn push(
         proxy_id = tracing::field::Empty,
         generation = tracing::field::Empty,
         valid_for_ms = tracing::field::Empty,
-        sent = false,
+        sent = tracing::field::Empty,
         outcome = tracing::field::Empty,
     );
     async {
@@ -416,6 +428,7 @@ async fn push(
             None => {
                 span.record("network", "direct");
                 if *pushed == Pushed::None {
+                    span.record("sent", false);
                     return rhythm.direct;
                 }
                 (BrowserCommand::None {}, NONE_DEADLINE)
