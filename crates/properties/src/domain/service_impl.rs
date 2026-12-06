@@ -423,6 +423,38 @@ where
         }
     }
 
+    /// The storage type of the entity `access` names and the definition of
+    /// `property_definition_id`, once the writer may write that property on
+    /// it: not a derived property or a company deal field, a definition the
+    /// writer may use, on an entity that takes generic properties.
+    async fn writable_definition(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> Result<(EntityType, PropertyDefinition), PropertiesErr>
+    where
+        anyhow::Error: From<R::Err> + From<P::Err>,
+    {
+        reject_derived_property(property_definition_id)?;
+        require_generic_property_target(access.entity_type())?;
+        let subject = self.resolve_subject(access).await?;
+        let property_definition = self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation(format!(
+                    "Property definition not found: {}",
+                    property_definition_id
+                ))
+            })?;
+        reject_company_deal_field(&property_definition)?;
+        self.require_definition_access(access.auth(), &property_definition)
+            .await?;
+        Ok((subject.storage_entity_type, property_definition))
+    }
+
     /// Resolve one canonical access receipt to its internal storage key.
     async fn resolve_subject<T: RequiredPermission>(
         &self,
@@ -857,27 +889,10 @@ where
         value: Option<SetPropertyValue>,
         source: Option<PropertyChangeSource>,
     ) -> Result<EntityPropertyWithDefinition, PropertiesErr> {
-        reject_derived_property(property_definition_id)?;
-        require_generic_property_target(access.entity_type())?;
-        let subject = self.resolve_subject(access).await?;
-        let entity_id = access.entity_id();
-        let entity_type = subject.storage_entity_type;
-
-        // Get property definition to validate it exists and for validation
-        let property_definition = self
-            .repository
-            .get_property_definition(property_definition_id)
-            .await
-            .map_err(anyhow::Error::from)?
-            .ok_or_else(|| {
-                PropertiesErr::Validation(format!(
-                    "Property definition not found: {}",
-                    property_definition_id
-                ))
-            })?;
-        reject_company_deal_field(&property_definition)?;
-        self.require_definition_access(access.auth(), &property_definition)
+        let (entity_type, property_definition) = self
+            .writable_definition(access, property_definition_id)
             .await?;
+        let entity_id = access.entity_id();
 
         // Determine the value to set (if any) and validate
         let property_value = match &value {
@@ -1036,6 +1051,44 @@ where
             value: property_value,
             options: None,
         })
+    }
+
+    #[tracing::instrument(
+        skip(self, access),
+        fields(
+            entity_id = %access.entity_id(),
+            entity_type = ?access.entity_type(),
+            property_definition_id = %property_definition_id,
+            attached = tracing::field::Empty
+        ),
+        err
+    )]
+    async fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> Result<(), PropertiesErr> {
+        let (entity_type, _) = self
+            .writable_definition(access, property_definition_id)
+            .await?;
+        if !is_property_applicable_to(property_definition_id, entity_type) {
+            return Err(PropertiesErr::Validation(
+                "This property cannot be attached to this entity type".to_string(),
+            ));
+        }
+        let attached = self
+            .repository
+            .attach_entity_property_if_absent(
+                access.entity_id(),
+                entity_type,
+                property_definition_id,
+            )
+            .await
+            .map_err(anyhow::Error::from)?;
+        // No event: attaching changes no value, and an update with no value
+        // would read as a clear to consumers such as the agent trigger.
+        tracing::Span::current().record("attached", attached);
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, fields(inherited = tracing::field::Empty), err)]

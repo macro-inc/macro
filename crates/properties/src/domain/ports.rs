@@ -291,6 +291,16 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
+    /// Attach the property to the entity without a value, only where it is not
+    /// attached yet; a stored value, null or not, is never touched. True when
+    /// it attached the property.
+    fn attach_entity_property_if_absent(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Set a value only where the entity holds none (no assignment, a null
     /// value, or an empty reference list), serialized with concurrent writers.
     /// `None`, writing nothing, where it already holds one.

@@ -184,6 +184,15 @@ impl TaskPropertiesPort for TestTaskPropertiesPort {
         Ok(())
     }
 
+    async fn attach_entity_property(
+        &self,
+        _principal: &CreationPrincipal,
+        _entity_id: &str,
+        _property_definition_id: uuid::Uuid,
+    ) -> Result<(), crate::domain::ports::TaskPropertyWriteError> {
+        Ok(())
+    }
+
     async fn copy_task_properties(
         &self,
         _from_task_id: &str,
@@ -2983,6 +2992,8 @@ struct RecordingTaskPropertiesPort {
     /// A property whose value the properties service refuses, as it refuses
     /// an agent the writer may not use.
     refuse_on: Option<uuid::Uuid>,
+    /// Properties attached without a value, where absent.
+    attaches: Arc<Mutex<Vec<uuid::Uuid>>>,
 }
 
 impl TaskPropertiesPort for RecordingTaskPropertiesPort {
@@ -3018,6 +3029,19 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
             return Err(crate::domain::ports::TaskPropertyWriteError::Refused(
                 REFUSED_AGENT.to_owned(),
             ));
+        }
+        Ok(())
+    }
+
+    async fn attach_entity_property(
+        &self,
+        _principal: &CreationPrincipal,
+        _entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> Result<(), crate::domain::ports::TaskPropertyWriteError> {
+        self.attaches.lock().unwrap().push(property_definition_id);
+        if self.fail_on == Some(property_definition_id) {
+            return Err(anyhow::anyhow!("property attach failed").into());
         }
         Ok(())
     }
@@ -3231,7 +3255,174 @@ async fn creation_assigns_empty_pinned_fields_without_clearing_provided_values()
             .into_iter()
             .map(|(_, id, value)| (id, value))
             .collect::<Vec<_>>(),
-        vec![(provided, Some(value)), (empty, None)]
+        vec![(provided, Some(value))]
+    );
+    assert_eq!(*task_properties.attaches.lock().unwrap(), vec![empty]);
+}
+
+type PublishedValue = (uuid::Uuid, Option<SetPropertyValue>);
+
+const PROJECT_PROPERTY: uuid::Uuid = uuid::Uuid::from_u128(0x00000001_0000_0000_0000_000000000014);
+
+/// Task properties as the properties service stores them, where joining a
+/// project commits the project's agent onto an empty Agent at once, as the
+/// trigger's inheritance can between a task's Project write and its pinned
+/// fields.
+#[derive(Clone)]
+struct InheritingTaskPropertiesPort {
+    project_agent: SetPropertyValue,
+    stored: Arc<Mutex<std::collections::HashMap<uuid::Uuid, Option<SetPropertyValue>>>>,
+    /// Every `entity_property.updated` the writes publish.
+    published: Arc<Mutex<Vec<PublishedValue>>>,
+}
+
+fn agent_property() -> uuid::Uuid {
+    uuid::Uuid::parse_str(AGENT_PROPERTY_ID).unwrap()
+}
+
+impl InheritingTaskPropertiesPort {
+    fn store(&self, property: uuid::Uuid, value: Option<SetPropertyValue>) {
+        self.stored.lock().unwrap().insert(property, value.clone());
+        self.published.lock().unwrap().push((property, value));
+    }
+}
+
+impl TaskPropertiesPort for InheritingTaskPropertiesPort {
+    async fn attach_task_properties(&self, _entity_ids: Vec<String>) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn update_task_status(
+        &self,
+        _access: &EntityAccessReceipt<EditAccessLevel>,
+        _credited_user: Option<&macro_user_id::user_id::MacroUserIdStr<'static>>,
+        _source: Option<&models_properties::service::property_change_source::PropertyChangeSource>,
+        _status: &str,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn set_entity_property(
+        &self,
+        _principal: &CreationPrincipal,
+        _entity_id: &str,
+        property_definition_id: uuid::Uuid,
+        value: Option<SetPropertyValue>,
+    ) -> Result<(), crate::domain::ports::TaskPropertyWriteError> {
+        let joins_project = property_definition_id == PROJECT_PROPERTY && value.is_some();
+        self.store(property_definition_id, value);
+        let agent_empty = matches!(
+            self.stored.lock().unwrap().get(&agent_property()),
+            None | Some(None)
+        );
+        if joins_project && agent_empty {
+            self.store(agent_property(), Some(self.project_agent.clone()));
+        }
+        Ok(())
+    }
+
+    async fn attach_entity_property(
+        &self,
+        _principal: &CreationPrincipal,
+        _entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> Result<(), crate::domain::ports::TaskPropertyWriteError> {
+        self.stored
+            .lock()
+            .unwrap()
+            .entry(property_definition_id)
+            .or_insert(None);
+        Ok(())
+    }
+
+    async fn copy_task_properties(
+        &self,
+        _from_task_id: &str,
+        _to_task_id: &str,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+/// A task created in a project with no agent picked, with Agent pinned (the
+/// composer pins it by default, templates pin what they captured), keeps the
+/// agent it inherits from the project: the pinned empty Agent attaches only
+/// where nothing is stored, and publishes no clear.
+#[tokio::test]
+async fn a_pinned_empty_agent_keeps_the_agent_inherited_from_the_project() {
+    let project_agent = SetPropertyValue::EntityReference {
+        reference: EntityReference {
+            entity_id: bot_id::CODEX_BOT_ID.into_storage_id().as_ref().to_string(),
+            entity_type: models_properties::EntityType::User,
+            specific_message_id: None,
+        },
+    };
+    let task_properties = InheritingTaskPropertiesPort {
+        project_agent: project_agent.clone(),
+        stored: Arc::default(),
+        published: Arc::default(),
+    };
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        task_properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let status = uuid::Uuid::parse_str(STATUS_PROPERTY_ID).unwrap();
+    crate::domain::ports::DocumentService::handle_task_properties(
+        &service,
+        &CreationPrincipal::User(test_user()),
+        "task-1",
+        &CreateTaskRequest {
+            task_name: "Task in a project".to_string(),
+            markdown: None,
+            project_id: None,
+            team_id: None,
+            property_values: Some(vec![PropertyInput {
+                property_id: PROJECT_PROPERTY.to_string(),
+                value: SetPropertyValue::EntityReference {
+                    reference: EntityReference {
+                        entity_id: "0e1e0000-0000-4000-8000-000000000001".to_string(),
+                        entity_type: models_properties::EntityType::Initiative,
+                        specific_message_id: None,
+                    },
+                },
+            }]),
+            pinned_property_definition_ids: Some(vec![
+                AGENT_PROPERTY_ID.to_string(),
+                status.to_string(),
+            ]),
+            share_with_team: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    let stored = task_properties.stored.lock().unwrap();
+    assert_eq!(
+        stored.get(&agent_property()),
+        Some(&Some(project_agent)),
+        "the task keeps the project's agent"
+    );
+    assert_eq!(
+        stored.get(&status),
+        Some(&None),
+        "an absent pin is attached"
+    );
+    let published = task_properties.published.lock().unwrap();
+    assert!(
+        !published
+            .iter()
+            .any(|(property, value)| value.is_none() && *property == agent_property()),
+        "no clear of the Agent is published: {published:?}"
     );
 }
 
@@ -4425,7 +4616,7 @@ async fn strict_task_properties_report_failed_blank_pins_and_invalid_ids() {
         )
         .await;
     assert!(matches!(result, Err(DocumentError::Internal(_))));
-    assert_eq!(properties.writes.lock().unwrap().len(), 1);
+    assert_eq!(*properties.attaches.lock().unwrap(), vec![empty]);
     request.pinned_property_definition_ids = Some(vec!["bad-id".to_string()]);
     let result =
         crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(

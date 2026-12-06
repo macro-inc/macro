@@ -469,6 +469,29 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             })
     }
 
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> Result<(), TaskPropertyWriteError> {
+        use properties::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await
+                .map_err(anyhow::Error::from)?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
+            .map_err(|error| match error {
+                properties::PropertiesErr::Validation(reason) => {
+                    TaskPropertyWriteError::Refused(reason)
+                }
+                error => TaskPropertyWriteError::Internal(error.into()),
+            })
+    }
+
     async fn copy_task_properties(
         &self,
         from_task_id: &str,
