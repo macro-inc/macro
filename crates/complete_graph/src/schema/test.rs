@@ -66,6 +66,7 @@ mod scheduled_actions;
 mod share_provenance;
 mod soup_patches;
 mod stale_client;
+mod task_create;
 mod team_activity;
 mod time_entries;
 mod work_feed;

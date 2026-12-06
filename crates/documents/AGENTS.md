@@ -32,6 +32,7 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   `link_live_document_email`, whose lock orders the link against the drain.
 - Presentation writes are conditional on the version read
   (`save_document_if_latest`); a newer version means retry or 409, never overwrite.
+- GraphQL task creates use `create_task_once` (leased per id, ready set last).
 - Wire `DocumentAudience` wherever sharing can change, so `document.updated`
   names users who lost access.
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or
@@ -39,12 +40,10 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   the transaction that writes `projectId`.
 - Imports keep source dates (`NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`); folders widen to them.
 - Content-location backfills (`src/bin/backfill_markdown_content_location.rs`,
-  `justfile` recipes) dry-run by default; a prod apply needs typed
-  confirmation.
-- The orphaned email attachment scan
-  (`src/bin/enqueue_orphaned_email_attachments.rs`) runs in production only
-  after the released-attachment drain and bounded trash expiry ship. Dry-run
-  first with an absolute `--state-file`; keep its probe outside the `OFFSET 0`
-  fence or stale statistics read every Source row.
+  `justfile` recipes) dry-run by default; a prod apply needs typed confirmation.
+- `src/bin/enqueue_orphaned_email_attachments.rs` (the orphaned email attachment
+  scan) runs in production only after the released-attachment drain and bounded
+  trash expiry ship. Dry-run first with an absolute `--state-file`; keep its
+  probe outside the `OFFSET 0` fence or stale statistics read every Source row.
 - Realtime sync is `services/sync_service`; discussion comments are the
   `messages` toolset (only the mark-placing `CommentOnText` lives here).

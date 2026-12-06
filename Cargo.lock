@@ -5430,6 +5430,7 @@ dependencies = [
  "soup-filter-projection",
  "soup_realtime",
  "sqlx",
+ "thiserror 2.0.18",
  "time_tracking",
  "tokio",
  "tokio-util",

@@ -53,6 +53,7 @@ use super::{
     create_document::create_document_internal_handler, documents_router,
 };
 
+mod create_task_once;
 #[cfg(feature = "ai_tools")]
 mod design_files;
 #[cfg(feature = "ai_tools")]
@@ -167,6 +168,12 @@ struct FakeDocumentService {
     upload_url: Mutex<Option<String>>,
     /// The file type documents report; PDF when unset.
     file_type: Mutex<Option<FileType>>,
+    /// What the id of a task create already names, if anything.
+    task: Mutex<Option<FakeTask>>,
+    /// The steps task creates took, in order.
+    task_steps: Mutex<Vec<&'static str>>,
+    /// Holds a task's property write open until a test lets it go.
+    properties_gate: Mutex<Option<Arc<PropertiesGate>>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -174,6 +181,24 @@ struct CreatedDocumentCall {
     document_name: String,
     file_type: Option<FileType>,
     project_id: Option<Uuid>,
+}
+
+/// What a task create finds under its id.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FakeTask {
+    /// The caller's task, left before its content was marked ready.
+    Pending,
+    /// The caller's finished task.
+    Ready,
+    /// Another owner's document, one that is not a task, or a deleted one.
+    Foreign,
+}
+
+/// Signals a property write reached, and holds it until released.
+#[derive(Default)]
+struct PropertiesGate {
+    entered: tokio::sync::Notify,
+    release: tokio::sync::Notify,
 }
 
 impl FakeDocumentService {
@@ -658,14 +683,32 @@ impl DocumentCreationService for FakeDocumentService {
 
     async fn existing_task(
         &self,
-        _: &CreationPrincipal,
+        principal: &CreationPrincipal,
         _: &str,
     ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
-        panic!("unexpected existing_task call")
+        let task = *self.task.lock().unwrap();
+        let mut response = create_document_response(principal.owner());
+        match task {
+            None => return Ok(None),
+            Some(FakeTask::Foreign) => {
+                return Err(DocumentError::Conflict(
+                    "document ID belongs to a different task or owner".into(),
+                ));
+            }
+            Some(FakeTask::Pending) => {}
+            Some(FakeTask::Ready) => {
+                response.document_response.document_metadata.content = DocumentContent::ready(
+                    crate::domain::content::DocumentContentLocation::SyncService,
+                );
+            }
+        }
+        Ok(Some(response))
     }
 
+    /// Always there, so a create never calls the markdown initializer, which
+    /// these tests cannot reach.
     async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
-        panic!("unexpected task_content_exists call")
+        Ok(true)
     }
 
     async fn apply_task_properties_strict(
@@ -674,7 +717,13 @@ impl DocumentCreationService for FakeDocumentService {
         _: &str,
         _: &CreateTaskRequest,
     ) -> Result<(), DocumentError> {
-        panic!("unexpected apply_task_properties_strict call")
+        self.task_steps.lock().unwrap().push("properties");
+        let gate = self.properties_gate.lock().unwrap().clone();
+        if let Some(gate) = gate {
+            gate.entered.notify_one();
+            gate.release.notified().await;
+        }
+        Ok(())
     }
 
     async fn initialize_canvas(&self, _document_id: &str) -> Result<(), DocumentError> {
@@ -709,8 +758,15 @@ impl DocumentCreationService for FakeDocumentService {
     async fn set_document_content(
         &self,
         _document_id: &str,
-        _content: DocumentContent,
+        content: DocumentContent,
     ) -> Result<(), DocumentError> {
+        let mut task = self.task.lock().unwrap();
+        if *task == Some(FakeTask::Pending)
+            && content.state == crate::domain::content::DocumentContentState::Ready
+        {
+            *task = Some(FakeTask::Ready);
+            self.task_steps.lock().unwrap().push("ready");
+        }
         Ok(())
     }
 

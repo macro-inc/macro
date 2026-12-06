@@ -55,6 +55,7 @@ pub(crate) fn primary_limits(environment: Environment) -> PoolLimits {
         // 3 tasks hold at most 60 sessions, 6 tasks in a rolling deployment
         // 120, leaving the 8 GiB dev primary room for the other dev services.
         // The email follow-up lock pool in `server.rs` adds up to 16 a task.
+        // Task create leases add up to `TASK_CREATE_LEASES`, while creates run.
         // At 100 a task it reached 330-435 sessions and ran out of memory.
         Environment::Develop => (2, 20),
         // The email end-to-end stacks of a run share one Postgres, and the
@@ -69,6 +70,11 @@ pub(crate) fn primary_limits(environment: Environment) -> PoolLimits {
         acquire_timeout: ACQUIRE_TIMEOUT,
     }
 }
+
+/// Per task, against the primary: the most GraphQL task creates in flight at
+/// once. Each holds one session for its id's lease while it runs; the pool
+/// opens them as creates need them and closes them when idle.
+pub(crate) const TASK_CREATE_LEASES: u32 = 8;
 
 /// Per task, against the read replica, set apart from the primary because the
 /// replica is shared and its sessions add up across every task.
