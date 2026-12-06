@@ -393,10 +393,9 @@ const CONDITION_FAILED: &str = r#"{"__type":"com.amazonaws.dynamodb.v20120810#Co
 /// gateway's entry and expects exactly one, so the replies are the
 /// renewal's.
 ///
-/// These adapter tests run in real time, as the workspace's other SDK tests
-/// against `wiremock` do: the SDK and the double talk over a real socket,
-/// and a paused clock would advance to the SDK's own timers while a reply
-/// is on its way.
+/// The client is built with no timeout, retries or stalled-stream check, so
+/// no SDK deadline is set for a paused clock to jump to while a reply is on
+/// its way.
 async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
     let server = wiremock::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::method("POST"))
@@ -427,6 +426,9 @@ async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
             "test", "test", None, None, "test",
         ))
         .retry_config(aws_sdk_dynamodb::config::retry::RetryConfig::disabled())
+        .stalled_stream_protection(
+            aws_sdk_dynamodb::config::StalledStreamProtectionConfig::disabled(),
+        )
         .build();
     DynamoDbGatewayRegistry {
         client: aws_sdk_dynamodb::Client::from_conf(config),
@@ -436,7 +438,7 @@ async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
     .await
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_renewal_refused_for_its_condition_reads_as_a_deleted_entry() {
     assert_eq!(
         renew_against(400, CONDITION_FAILED).await.unwrap(),
@@ -445,7 +447,7 @@ async fn a_renewal_refused_for_its_condition_reads_as_a_deleted_entry() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_renewal_dynamodb_accepts_is_held_and_any_other_refusal_is_an_error() {
     assert_eq!(renew_against(200, "{}").await.unwrap(), Recorded::Held);
     let throttled = r#"{"__type":"com.amazonaws.dynamodb.v20120810#ProvisionedThroughputExceededException","message":"slow down"}"#;
