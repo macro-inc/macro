@@ -4,6 +4,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
+import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
 import { IS_MAC } from '@core/constant/isMac';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -205,7 +206,12 @@ export function DraggableBlockMenu(props: {
   const canComment = createMemo(() => {
     const ed = editor();
     const keys = props.state.menuKeys;
-    if ((blockName && blockName !== 'md') || !ed?.hasNode(CommentNode) || !keys)
+    if (
+      !ENABLE_MARKDOWN_COMMENTS ||
+      (blockName && blockName !== 'md') ||
+      !ed?.hasNode(CommentNode) ||
+      !keys
+    )
       return false;
     return ed.getEditorState().read(() => {
       const blocks = $getMenuBlocks(keys);
