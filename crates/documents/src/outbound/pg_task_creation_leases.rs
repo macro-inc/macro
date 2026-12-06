@@ -8,9 +8,6 @@ use crate::domain::ports::create::TaskCreationLeases;
 #[cfg(test)]
 mod test;
 
-/// The most task creations one process runs at once; each holds a connection.
-const MAX_LEASES: u32 = 8;
-
 /// One transaction-scoped advisory lock per task id being created.
 #[derive(Clone)]
 pub struct PgTaskCreationLeases {
@@ -18,12 +15,12 @@ pub struct PgTaskCreationLeases {
 }
 
 impl PgTaskCreationLeases {
-    /// Leases on the database `pool` connects to. A lease holds a connection
-    /// for the whole create, so they come from their own small pool and can't
-    /// starve the queries the create itself runs.
-    pub fn new(pool: &PgPool) -> Self {
+    /// Leases on the database `pool` connects to, at most `max_leases` at
+    /// once. A lease holds a connection for the whole create, so they come
+    /// from their own pool and can't starve the queries the create itself runs.
+    pub fn new(pool: &PgPool, max_leases: u32) -> Self {
         let leases = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(pool.options().get_max_connections().min(MAX_LEASES))
+            .max_connections(max_leases)
             .acquire_timeout(std::time::Duration::from_secs(5))
             .idle_timeout(std::time::Duration::from_secs(60))
             .connect_lazy_with(pool.connect_options().as_ref().clone());

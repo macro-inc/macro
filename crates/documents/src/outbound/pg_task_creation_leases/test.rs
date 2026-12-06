@@ -7,7 +7,7 @@ use crate::domain::ports::create::TaskCreationLeases;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn one_lease_per_id_until_it_ends(pool: PgPool) {
-    let leases = PgTaskCreationLeases::new(&pool);
+    let leases = PgTaskCreationLeases::new(&pool, 4);
     let id = Uuid::now_v7();
 
     let held = leases.try_acquire(id).await.unwrap().expect("first lease");
