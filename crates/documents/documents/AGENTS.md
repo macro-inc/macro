@@ -19,8 +19,7 @@ Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
   and commit only at that revision (409 otherwise).
 - Edit routes answer 502 when a worker edit may have partly applied; never
   spawn the AI-edit worker call, so a client disconnect drops it.
-- Word rooms are written (`core/src/word_document/seed.rs`) and read through
-  `docx_engine::collab::loro`, which mirrors the web's `docx-loro.ts`.
+- Word rooms share `docx_engine::collab::loro` and the web's `docx-loro.ts`.
 - With the owner's `docx-live-export` flag on, Word readers read the room
   (`core/src/docx_live.rs`): `/export` through `DocxLiveCopy`, copies (not of an
   earlier version), `get_document_text` and email PDFs (`live_word_pdf`, via

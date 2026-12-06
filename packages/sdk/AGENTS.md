@@ -15,7 +15,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
   LiveKit out of `src/macro.ts` (`CALLS.md`).
 - `../sdk-docs`, `../sdk-mcp` and `crates/ai/code_mode/code_mode_assets` are generated at build time, never committed.
 - `CallRecord.sharePermissions()` reads the owner-only saved policy and returns user/channel handles; it does not infer grants from call-record metadata.
-- Human-session-only routes and web-only task policy controls stay in coverage exclusions.
+- Exclude human-session-only routes and web-only task policy controls from coverage.
 
 ## Checks
 - `bun test`, `bun run check`, `bun run coverage`, `bun run lint`; after a

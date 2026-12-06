@@ -5,7 +5,7 @@ import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { useItemIdentity } from '@queries/preview';
-import { InlineCheckbox } from '@ui';
+import { InlineCheckbox, Skeleton } from '@ui';
 import { createEffect, Show } from 'solid-js';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
@@ -187,7 +187,18 @@ export function PropertyEntityRow(props: {
 /** Dependency rows read the same authorized live title as task references. */
 function DependencyTaskTitle(props: { id: string }) {
   const item = useItemIdentity(() => ({ type: 'document', id: props.id }));
-  return <>{item()?.name || t('entityActions.taskUntitled')}</>;
+  return (
+    <Show
+      when={item()}
+      fallback={
+        <Skeleton.Root label={t('common.loading')} class="w-28 max-w-full">
+          <Skeleton.Line size="xs" />
+        </Skeleton.Root>
+      }
+    >
+      {(current) => <>{current().name || t('entityActions.taskUntitled')}</>}
+    </Show>
+  );
 }
 
 /** The row after the listed people for a typed address. */
