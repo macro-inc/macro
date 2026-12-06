@@ -154,23 +154,29 @@ function Guests(props: PartProps) {
   );
 }
 
-/** The call row; open, its choices menu shows. */
+/**
+ * The call row; open, its choices menu shows. With no call to add it shows
+ * only the event's own, read-only, or nothing.
+ */
 function Call(props: PartProps) {
   const model = useCalendarComposer();
   return (
-    <ComposerConference
-      provider={model.capabilities()?.conferenceProvider}
-      macroEnabled={model.macroCallsEnabled()}
-      value={model.state().conference}
-      hasChoice={model.controller.conferenceHasChoice()}
-      original={model.controller.initialConferenceChoice()}
-      keepOrRemoveOnly={model.conferenceLocked()}
-      existing={model.existingConference()}
-      wide
-      defaultOpen={props.defaultOpen}
-      onChange={(value) => model.controller.setField('conference', value)}
-      disabled={model.fieldIsDisabled('conference')}
-    />
+    <Show when={model.showsConference()}>
+      <ComposerConference
+        provider={model.capabilities()?.conferenceProvider}
+        macroEnabled={model.macroCallsEnabled()}
+        value={model.state().conference}
+        hasChoice={model.controller.conferenceHasChoice()}
+        original={model.controller.initialConferenceChoice()}
+        keepOrRemoveOnly={model.conferenceLocked()}
+        existing={model.existingConference()}
+        wide
+        defaultOpen={props.defaultOpen}
+        readOnly={!model.conferenceEditable()}
+        onChange={(value) => model.controller.setField('conference', value)}
+        disabled={model.fieldIsDisabled('conference')}
+      />
+    </Show>
   );
 }
 

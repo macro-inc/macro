@@ -16,6 +16,7 @@ import {
   eventRangeErrorField,
 } from '../components/composer/event-form-model';
 import { outOfOfficeNoticeFor } from '../components/composer/out-of-office';
+import { availableCalendarCalls } from '../core/calendar-call';
 import type { CalendarComposerOptions } from '../core/composer';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
 import { isTimedPointEvent } from '../utils/calendar-date';
@@ -68,6 +69,17 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     const original = controller.initialConferenceChoice();
     return original === 'microsoft_teams';
   };
+  /** The person can add, change or remove the event's call here. */
+  const conferenceEditable = () =>
+    !fieldIsReadOnly('conference') &&
+    (conferenceLocked() ||
+      availableCalendarCalls(
+        macroCallsEnabled(),
+        capabilities()?.conferenceProvider
+      ).length > 0);
+  // With nothing to add, the row shows only a call the event already has.
+  const showsConference = () =>
+    conferenceEditable() || state().conference !== 'none';
   // Outlook refuses to remove the meeting from an existing event, so once the
   // person turns it off only a replacement saves the draft.
   const conferenceRemovalPending = () =>
@@ -331,6 +343,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,
     conferenceLocked,
+    conferenceEditable,
+    showsConference,
     existingConference: () => options.existingConference,
     conferenceRemovalPending,
     undoConferenceRemoval,

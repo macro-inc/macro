@@ -13,6 +13,7 @@ export interface ComposerConferenceProps {
   disabled?: boolean;
   wide?: boolean;
   defaultOpen?: boolean;
+  readOnly?: boolean;
 }
 
 export function ComposerConference(props: ComposerConferenceProps) {
@@ -33,6 +34,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
       onChange={props.onChange}
       wide={props.wide}
       defaultOpen={props.defaultOpen}
+      readOnly={props.readOnly}
     />
   );
 }

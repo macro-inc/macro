@@ -28,6 +28,7 @@ import {
   calendarCallNextCheck,
 } from '../../core/calendar-call';
 import { conferenceJoinUrl } from '../../utils/conference-link';
+import { ComposerRowIconSlot } from '../composer/rows/ComposerRow';
 
 /**
  * The one call an empty row adds directly, when the event's calendar offers
@@ -238,29 +239,37 @@ export function CalendarCallSummary(props: {
       ? `${t('calendar.conferencing')}: ${title()}`
       : t('calendar.joinMeeting');
   // The row's actions lie over its end, so the text stops short of them.
+  // The mark sits inside the row's button, on its first line, so the
+  // button's hover and hit area span it.
   const content = () => (
     <span
-      class="block w-full min-w-0"
+      class="flex w-full min-w-0 items-start gap-2"
       classList={{
         'pr-8': !!actualCall() && props.editable,
         'pr-24': !!actualCall() && !props.editable,
       }}
     >
-      <CallChoiceLines
-        choice={props.choice}
-        call={props.call}
-        noneLabel={t('calendar.addMeetingLink')}
-        available={props.available}
-      />
+      <Show when={props.showMark !== false}>
+        <ComposerRowIconSlot
+          icon={
+            <CallMark
+              kind={props.choice === 'none' ? undefined : props.choice}
+            />
+          }
+        />
+      </Show>
+      <span class="block min-w-0 flex-1">
+        <CallChoiceLines
+          choice={props.choice}
+          call={props.call}
+          noneLabel={t('calendar.addMeetingLink')}
+          available={props.available}
+        />
+      </span>
     </span>
   );
   return (
-    <div class="flex min-w-0 items-start gap-2">
-      <Show when={props.showMark !== false}>
-        <span class="grid h-9 w-5 shrink-0 place-items-center">
-          <CallMark kind={props.choice === 'none' ? undefined : props.choice} />
-        </span>
-      </Show>
+    <div class="flex min-w-0 items-start">
       <div class="relative min-w-0 flex-1">
         <Show
           when={props.trigger}
@@ -271,6 +280,7 @@ export function CalendarCallSummary(props: {
               size="select"
               class={cn(
                 'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
+                props.showMark !== false && '-ml-3 w-[calc(100%+--spacing(3))]',
                 props.flush && '-ml-2.25 w-[calc(100%+--spacing(2.25))] pl-2'
               )}
               fullWidth

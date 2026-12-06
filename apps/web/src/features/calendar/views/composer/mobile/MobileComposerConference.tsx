@@ -1,8 +1,8 @@
-import { SheetRow } from '@components/app/mobile/SheetRow';
-import { CallMark } from '../../../components/call/CalendarCallPresentation';
+import { Show } from 'solid-js';
 import { MobileCallEditor } from '../../../components/call/CallEditor';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 
+/** The sheet's call row: the row's button holds its mark, edge to edge. */
 export function MobileComposerConference() {
   const model = useCalendarComposer();
   const existing = () => {
@@ -11,17 +11,8 @@ export function MobileComposerConference() {
     if (kind === 'none' || !conference) return undefined;
     return { kind, url: conference.url };
   };
-  const kind = () => model.state().conference;
   return (
-    <SheetRow
-      icon={
-        // On the first line: the row's 6px inset plus its 22px line.
-        <span class="flex h-[34px] items-center">
-          <CallMark kind={kind() === 'none' ? undefined : kind()} />
-        </span>
-      }
-      class="items-start"
-    >
+    <Show when={model.showsConference()}>
       <MobileCallEditor
         provider={model.capabilities()?.conferenceProvider}
         macroEnabled={model.macroCallsEnabled()}
@@ -30,9 +21,10 @@ export function MobileComposerConference() {
         keepOrRemoveOnly={model.conferenceLocked()}
         hasChoice={model.controller.conferenceHasChoice()}
         existing={existing()}
+        readOnly={!model.conferenceEditable()}
         disabled={model.fieldIsDisabled('conference')}
         onChange={(choice) => model.controller.setField('conference', choice)}
       />
-    </SheetRow>
+    </Show>
   );
 }

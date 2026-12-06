@@ -17,6 +17,7 @@ import {
   CalendarCallSummary,
   CallChoiceLines,
   CallMark,
+  joinCalendarCall,
   soleCalendarCall,
 } from './CalendarCallPresentation';
 
@@ -33,6 +34,11 @@ type CallEditorProps = {
   onChange: (choice: CalendarCallChoice) => void;
   /** Start with the choices open, as a gallery shows the open row. */
   defaultOpen?: boolean;
+  /**
+   * Nothing can be added or changed: the row shows the event's call to copy
+   * or join, or nothing when it has none.
+   */
+  readOnly?: boolean;
 };
 
 function createCallChoices(props: CallEditorProps) {
@@ -95,82 +101,91 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
   };
 
   return (
-    <Show when={editor.available().length}>
-      <Show
-        when={editor.direct()}
-        fallback={
-          <Dropdown
-            open={editor.open()}
-            onOpenChange={editor.changeOpen}
-            // A menu open from the start must not take the page from the rest.
-            modal={!props.defaultOpen}
-            placement="bottom-start"
-          >
+    <Show
+      when={!props.readOnly}
+      fallback={
+        <Show when={props.value !== 'none'}>
+          <CalendarCallSummary choice={props.value} call={editor.call()} />
+        </Show>
+      }
+    >
+      <Show when={editor.available().length}>
+        <Show
+          when={editor.direct()}
+          fallback={
+            <Dropdown
+              open={editor.open()}
+              onOpenChange={editor.changeOpen}
+              // A menu open from the start must not take the page from the rest.
+              modal={!props.defaultOpen}
+              placement="bottom-start"
+            >
+              <CalendarCallSummary
+                choice={props.value}
+                call={editor.call()}
+                available={editor.available()}
+                editable
+                disabled={props.disabled}
+                trigger={(content, label) => (
+                  <Dropdown.Trigger
+                    ref={(element: HTMLButtonElement) => {
+                      trigger = element;
+                    }}
+                    variant="row"
+                    size="select"
+                    class="-ml-3 h-auto min-h-9 w-[calc(100%+--spacing(3))] flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
+                    fullWidth
+                    aria-label={label()}
+                    disabled={props.disabled}
+                  >
+                    {content}
+                  </Dropdown.Trigger>
+                )}
+              />
+              <ComposerMenuContent>
+                <Dropdown.RadioGroup
+                  value={props.hasChoice === false ? undefined : props.value}
+                >
+                  <For each={editor.choices()}>
+                    {(choice) => (
+                      <Dropdown.RadioItem
+                        value={choice}
+                        closeOnSelect
+                        onSelect={() => chooseFromMenu(choice)}
+                      >
+                        <CallMark kind={choice} />
+                        <CallChoiceLines
+                          choice={choice}
+                          call={editor.call()}
+                          noneLabel={t('calendar.noMeetingLink')}
+                        />
+                        <ComposerMenuCheck />
+                      </Dropdown.RadioItem>
+                    )}
+                  </For>
+                </Dropdown.RadioGroup>
+              </ComposerMenuContent>
+            </Dropdown>
+          }
+        >
+          {(kind) => (
+            // The calendar's only call: the row adds it, with no menu to open.
             <CalendarCallSummary
-              choice={props.value}
-              call={editor.call()}
+              choice="none"
               available={editor.available()}
               editable
               disabled={props.disabled}
-              trigger={(content, label) => (
-                <Dropdown.Trigger
-                  ref={(element: HTMLButtonElement) => {
-                    trigger = element;
-                  }}
-                  variant="row"
-                  size="select"
-                  class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
-                  fullWidth
-                  aria-label={label()}
-                  disabled={props.disabled}
-                >
-                  {content}
-                </Dropdown.Trigger>
-              )}
+              triggerRef={(element) => {
+                directRow = element;
+              }}
+              onOpen={() => {
+                editor.choose(kind());
+                // The added call's row is the menu trigger now: keep focus there.
+                trigger?.focus({ preventScroll: true });
+              }}
             />
-            <ComposerMenuContent>
-              <Dropdown.RadioGroup
-                value={props.hasChoice === false ? undefined : props.value}
-              >
-                <For each={editor.choices()}>
-                  {(choice) => (
-                    <Dropdown.RadioItem
-                      value={choice}
-                      closeOnSelect
-                      onSelect={() => chooseFromMenu(choice)}
-                    >
-                      <CallMark kind={choice} />
-                      <CallChoiceLines
-                        choice={choice}
-                        call={editor.call()}
-                        noneLabel={t('calendar.noMeetingLink')}
-                      />
-                      <ComposerMenuCheck />
-                    </Dropdown.RadioItem>
-                  )}
-                </For>
-              </Dropdown.RadioGroup>
-            </ComposerMenuContent>
-          </Dropdown>
-        }
-      >
-        {(kind) => (
-          // The calendar's only call: the row adds it, with no menu to open.
-          <CalendarCallSummary
-            choice="none"
-            available={editor.available()}
-            editable
-            disabled={props.disabled}
-            triggerRef={(element) => {
-              directRow = element;
-            }}
-            onOpen={() => {
-              editor.choose(kind());
-              // The added call's row is the menu trigger now: keep focus there.
-              trigger?.focus({ preventScroll: true });
-            }}
-          />
-        )}
+          )}
+        </Show>
       </Show>
     </Show>
   );
@@ -184,87 +199,128 @@ export function MobileCallEditor(props: CallEditorProps) {
     trigger?.focus({ preventScroll: true });
   };
   return (
-    <Show when={editor.available().length}>
-      <div
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && editor.open()) {
-            event.preventDefault();
-            event.stopPropagation();
-            close();
-          }
-        }}
-      >
-        <CalendarCallSummary
-          choice={props.value}
-          call={editor.call()}
-          available={editor.available()}
-          editable
-          showMark={false}
-          disabled={props.disabled}
-          // The sheet's row: 44px, its text on the row's value column.
-          trigger={(content, label) => (
-            <Button
-              ref={(element: HTMLButtonElement) => {
-                trigger = element;
-              }}
-              variant="row"
-              size="sheet-row"
-              class="h-auto flex-col items-start justify-center gap-0 whitespace-normal px-0 py-1.5 text-left"
-              fullWidth
-              disabled={props.disabled}
-              aria-label={label()}
-              aria-expanded={editor.direct() ? undefined : editor.open()}
-              onClick={() => {
-                const kind = editor.direct();
-                // The calendar's only call: the row adds it, with no choices.
-                if (kind) editor.choose(kind);
-                else editor.changeOpen(!editor.open());
-              }}
-            >
-              {content}
-            </Button>
-          )}
-        />
-        <Show when={editor.open()}>
-          <div
-            role="group"
-            aria-label={t('calendar.conferencing')}
-            class="flex flex-col gap-1 pt-1"
-          >
-            <For each={editor.choices()}>
-              {(choice) => (
-                <Button
-                  variant="row"
-                  size="sheet-row"
-                  class="h-auto flex-col items-start justify-center gap-0 whitespace-normal px-3 py-1.5 text-left"
-                  fullWidth
-                  aria-pressed={
-                    props.hasChoice !== false && props.value === choice
-                  }
-                  onClick={() => {
-                    editor.choose(choice);
-                    trigger?.focus({ preventScroll: true });
-                  }}
-                >
-                  <span class="flex w-full min-w-0 items-center gap-3">
-                    <CallMark kind={choice} />
-                    <CallChoiceLines
-                      choice={choice}
-                      call={editor.call()}
-                      noneLabel={t('calendar.noMeetingLink')}
-                    />
-                    <Show
-                      when={props.hasChoice !== false && props.value === choice}
-                    >
-                      <CheckIcon class="size-3.5 shrink-0 text-accent" />
-                    </Show>
-                  </span>
-                </Button>
-              )}
-            </For>
-          </div>
+    <Show
+      when={!props.readOnly}
+      fallback={
+        <Show when={props.value !== 'none'}>
+          <CalendarCallSummary
+            choice={props.value}
+            call={editor.call()}
+            showMark={false}
+            trigger={(content, label) => (
+              <Button
+                variant="row"
+                size="sheet-row"
+                class="grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left"
+                fullWidth
+                aria-label={label()}
+                onClick={() => {
+                  const call = editor.call();
+                  if (call) joinCalendarCall(call);
+                }}
+              >
+                <PhoneCallMark kind={props.value} />
+                {content}
+              </Button>
+            )}
+          />
         </Show>
-      </div>
+      }
+    >
+      <Show when={editor.available().length}>
+        <div
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && editor.open()) {
+              event.preventDefault();
+              event.stopPropagation();
+              close();
+            }
+          }}
+        >
+          <CalendarCallSummary
+            choice={props.value}
+            call={editor.call()}
+            available={editor.available()}
+            editable
+            showMark={false}
+            disabled={props.disabled}
+            // The sheet's row: 44px, the mark in its icon column, so the press spans it.
+            trigger={(content, label) => (
+              <Button
+                ref={(element: HTMLButtonElement) => {
+                  trigger = element;
+                }}
+                variant="row"
+                size="sheet-row"
+                class="grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left"
+                fullWidth
+                disabled={props.disabled}
+                aria-label={label()}
+                aria-expanded={editor.direct() ? undefined : editor.open()}
+                onClick={() => {
+                  const kind = editor.direct();
+                  // The calendar's only call: the row adds it, with no choices.
+                  if (kind) editor.choose(kind);
+                  else editor.changeOpen(!editor.open());
+                }}
+              >
+                <PhoneCallMark kind={props.value} />
+                {content}
+              </Button>
+            )}
+          />
+          <Show when={editor.open()}>
+            <div
+              role="group"
+              aria-label={t('calendar.conferencing')}
+              class="flex flex-col gap-1 pt-1"
+            >
+              <For each={editor.choices()}>
+                {(choice) => (
+                  <Button
+                    variant="row"
+                    size="sheet-row"
+                    class="h-auto flex-col items-start justify-center gap-0 whitespace-normal px-3 py-1.5 text-left"
+                    fullWidth
+                    aria-pressed={
+                      props.hasChoice !== false && props.value === choice
+                    }
+                    onClick={() => {
+                      editor.choose(choice);
+                      trigger?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <span class="flex w-full min-w-0 items-center gap-3">
+                      <CallMark kind={choice} />
+                      <CallChoiceLines
+                        choice={choice}
+                        call={editor.call()}
+                        noneLabel={t('calendar.noMeetingLink')}
+                      />
+                      <Show
+                        when={
+                          props.hasChoice !== false && props.value === choice
+                        }
+                      >
+                        <CheckIcon class="size-3.5 shrink-0 text-accent" />
+                      </Show>
+                    </span>
+                  </Button>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
+      </Show>
     </Show>
+  );
+}
+
+/** A sheet row's call mark, in its 18px icon column on its first line. */
+function PhoneCallMark(props: { kind: CalendarCallChoice }) {
+  return (
+    <span class="flex h-[22px] items-center justify-center">
+      <CallMark kind={props.kind === 'none' ? undefined : props.kind} />
+    </span>
   );
 }

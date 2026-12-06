@@ -9,7 +9,6 @@ import { createStore } from 'solid-js/store';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { focusFirstControl } from '../../../utils/composer-focus';
 import { EventComposer } from '../EventComposer';
-import { ComposerConference } from '../parts/ComposerConference';
 import { ComposerDecline } from '../parts/ComposerDecline';
 import { ComposerDeclineMessage } from '../parts/ComposerDeclineMessage';
 import type { ComposerDescription } from '../parts/ComposerDescription';
@@ -33,7 +32,6 @@ export function DesktopComposerFields(props: {
   children?: JSX.Element;
 }) {
   const model = useCalendarComposer();
-  const controller = model.controller;
   // The field tree is mounted once for the entire composer session.
   const [openGroups, setOpenGroups] = createStore<
     Record<ComposerGroup, boolean>
@@ -136,20 +134,7 @@ export function DesktopComposerFields(props: {
                 />
               </Show>
             </ComposerRow>
-            <div>
-              <ComposerConference
-                provider={model.capabilities()?.conferenceProvider}
-                macroEnabled={model.macroCallsEnabled()}
-                value={model.state().conference}
-                hasChoice={controller.conferenceHasChoice()}
-                original={controller.initialConferenceChoice()}
-                keepOrRemoveOnly={model.conferenceLocked()}
-                existing={model.existingConference()}
-                wide
-                onChange={(value) => controller.setField('conference', value)}
-                disabled={model.fieldIsDisabled('conference')}
-              />
-            </div>
+            <EventComposer.Call />
             <ComposerRow icon={<LocationIcon class="size-4.5" />}>
               <ComposerTextRow field="location" />
             </ComposerRow>
