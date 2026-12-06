@@ -65,6 +65,7 @@ function accounts(signature: string, replySignature = true): MailAccountsQuery {
           isPrimary: true,
           needsReauth: false,
           draftIsSignal: true,
+          senderName: null,
           sendAs: [],
           settings: {
             signature,

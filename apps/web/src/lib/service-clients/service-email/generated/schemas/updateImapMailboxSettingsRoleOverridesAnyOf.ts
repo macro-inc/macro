@@ -9,4 +9,6 @@ import type { FolderRole } from './folderRole';
 /**
  * Empty map restores automatic folder routing.
  */
-export type UpdateFolderSettingsRoleOverrides = { [key: string]: FolderRole };
+export type UpdateImapMailboxSettingsRoleOverridesAnyOf = {
+  [key: string]: FolderRole;
+};
