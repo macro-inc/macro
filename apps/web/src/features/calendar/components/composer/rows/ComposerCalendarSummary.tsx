@@ -14,8 +14,10 @@ import { useComposerSummaryText } from './composer-summary-text';
 
 /**
  * The closed calendar group. A new event names its calendar over its
- * settings; a saved one, whose calendar sits by the title, lists its
- * reminders, show-as and visibility as icon-led items, defaults muted.
+ * settings (only the settings until its first calendar arrives, on the same
+ * button, so focus stays); a saved one, whose calendar sits by the title,
+ * lists its reminders, show-as and visibility as icon-led items, defaults
+ * muted.
  */
 export function ComposerCalendarSummary(props: {
   disabled?: boolean;
@@ -26,7 +28,7 @@ export function ComposerCalendarSummary(props: {
   const { calendarDetail, calendarItems } = useComposerSummaryText();
   return (
     <Show
-      when={model.showsCalendarChoice()}
+      when={!model.isEdit()}
       fallback={
         // The bell's column opens the group too; the button takes the keys.
         <div
@@ -67,19 +69,24 @@ export function ComposerCalendarSummary(props: {
           name="calendar"
           disabled={props.disabled}
           title={
-            <span class="flex min-h-6 items-center gap-2">
-              <CalendarSwatch
-                color={
-                  controller.selectedCalendarOption()?.color ??
-                  DEFAULT_CALENDAR_SOURCE.color
-                }
-                class="rounded-sm"
-              />
-              {controller.selectedCalendarOption()?.label ??
-                t('calendar.chooseCalendar')}
-            </span>
+            <Show
+              when={model.showsCalendarChoice()}
+              fallback={calendarDetail()}
+            >
+              <span class="flex min-h-6 items-center gap-2">
+                <CalendarSwatch
+                  color={
+                    controller.selectedCalendarOption()?.color ??
+                    DEFAULT_CALENDAR_SOURCE.color
+                  }
+                  class="rounded-sm"
+                />
+                {controller.selectedCalendarOption()?.label ??
+                  t('calendar.chooseCalendar')}
+              </span>
+            </Show>
           }
-          detail={calendarDetail()}
+          detail={model.showsCalendarChoice() ? calendarDetail() : undefined}
           onOpen={props.onOpen}
         />
       </ComposerRow>
