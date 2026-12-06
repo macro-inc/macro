@@ -3,7 +3,9 @@
 
 use ai_toolset::{RequestContext, ToolCallError, ToolResult};
 use async_trait::async_trait;
-use documents::domain::presentation::{PresentationFiles, PresentationService};
+use documents::domain::presentation::{
+    PresentationFiles, PresentationService, PresentationWrite, StoredPresentation,
+};
 use documents::domain::rendered_images::{RenderedImageStore, StoredImage};
 use documents::inbound::toolset::{EditPresentation, PresentationToolHost, SaveAsPresentation};
 use entity_access::domain::models::{
@@ -58,15 +60,49 @@ impl MemoryFiles {
 
 #[async_trait]
 impl PresentationFiles for MemoryFiles {
-    async fn read(&self, document_id: &str) -> anyhow::Result<Vec<u8>> {
-        self.latest(document_id)
-            .ok_or_else(|| anyhow::anyhow!("no presentation {document_id}"))
+    async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
+        let versions = self
+            .versions
+            .lock()
+            .map_err(|_| anyhow::anyhow!("deck store poisoned"))?;
+        let stored = versions
+            .get(document_id)
+            .ok_or_else(|| anyhow::anyhow!("no presentation {document_id}"))?;
+        let bytes = stored
+            .last()
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("no presentation {document_id}"))?;
+        Ok(StoredPresentation {
+            bytes,
+            version: version_id(stored.len()),
+        })
     }
 
-    async fn write(&self, document_id: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
-        self.put(document_id, bytes);
-        Ok(())
+    async fn write(
+        &self,
+        document_id: &str,
+        bytes: Vec<u8>,
+        expected: i64,
+    ) -> anyhow::Result<PresentationWrite> {
+        let mut versions = self
+            .versions
+            .lock()
+            .map_err(|_| anyhow::anyhow!("deck store poisoned"))?;
+        let stored = versions.entry(document_id.to_owned()).or_default();
+        let latest = version_id(stored.len());
+        if latest != expected {
+            return Ok(PresentationWrite::Conflict { latest });
+        }
+        stored.push(bytes);
+        Ok(PresentationWrite::Saved {
+            version: version_id(stored.len()),
+        })
     }
+}
+
+/// A document's version id: how many versions it has.
+fn version_id(versions: usize) -> i64 {
+    i64::try_from(versions).unwrap_or(i64::MAX)
 }
 
 /// Rendered slide images, kept for the report.
