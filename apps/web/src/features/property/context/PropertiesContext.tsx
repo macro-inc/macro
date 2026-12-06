@@ -122,10 +122,14 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
   const [retainedAssigneeIds, setRetainedAssigneeIds] = createSignal<
     readonly string[]
   >([]);
+  const valueEditorRequests = createValueEditorRequests();
   createEffect(
     on(
       () => props.entityId,
-      () => setRetainedAssigneeIds([]),
+      () => {
+        setRetainedAssigneeIds([]);
+        valueEditorRequests.cancel();
+      },
       { defer: true }
     )
   );
@@ -138,12 +142,13 @@ export function PropertiesProvider(props: PropertiesProviderProps) {
       await props.addProperty?.(definitionId);
       props.onPropertyAdded([definitionId]);
     } catch (error) {
+      if (valueEditorRequests.pending() === definitionId) {
+        valueEditorRequests.cancel();
+      }
       props.onPropertyAddFailed?.(definitionId);
       console.error('Failed to add property to entity', error);
     }
   };
-
-  const valueEditorRequests = createValueEditorRequests();
 
   const addDefinitions = (
     definitionIds: string[],

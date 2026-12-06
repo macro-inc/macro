@@ -196,9 +196,13 @@ export function Root(props: PropertyRootProps) {
     const trigger = rootElement.querySelector<HTMLElement>(
       'button:not([data-property-row-action])'
     );
-    if (!trigger || !valueEditorRequests?.claim(requested)) return;
+    if (!trigger) return;
+    // Claimed only by a chip still shown a frame later: a chip replaced
+    // meanwhile leaves the request to its replacement.
     requestAnimationFrame(() => {
-      if (trigger.isConnected) trigger.click();
+      if (trigger.isConnected && valueEditorRequests?.claim(requested)) {
+        trigger.click();
+      }
     });
   });
 

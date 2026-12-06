@@ -157,18 +157,32 @@ function LinkValueEditor() {
   const ctx = useProperty();
   const property = () => ctx.property();
   const links = () => getLinkValues(property());
-  const [text, setText] = createSignal('');
+  // One link is edited in place; several take a new one at a time.
+  const initial = property().isMultiSelect ? '' : (links()[0] ?? '');
+  const [text, setText] = createSignal(initial);
   const [error, setError] = createSignal<string>();
   const closeAndSave = useCloseAndSave();
   let input: HTMLInputElement | undefined;
   focusOnOpen(() => input);
 
   const commit = () => {
-    if (!text().trim()) {
+    const typed = text().trim();
+    if (typed === initial) {
       ctx.closeEditor();
       return;
     }
-    const next = addLinkValue(links(), text(), property().isMultiSelect);
+    if (!typed) {
+      // Only a single link gets here: emptying the field clears it.
+      if (!property().isMultiSelect) {
+        closeAndSave({ valueType: 'LINK', values: null });
+      } else ctx.closeEditor();
+      return;
+    }
+    const next = addLinkValue(
+      property().isMultiSelect ? links() : [],
+      typed,
+      property().isMultiSelect
+    );
     if (next.isErr()) {
       setError(linkValueErrorMessage(next.error));
       return;
@@ -212,7 +226,7 @@ function LinkValueEditor() {
         aria-invalid={error() ? true : undefined}
         class={INPUT_CLASS}
         placeholder={t('propertyPopover.linkPlaceholder')}
-        value={property().isMultiSelect ? text() : text() || (links()[0] ?? '')}
+        value={text()}
         onInput={(event) => {
           setText(event.currentTarget.value);
           setError(undefined);

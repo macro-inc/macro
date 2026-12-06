@@ -9,6 +9,7 @@ import type { CreatePropertyScope } from '@service-properties/generated/schemas/
 import { Button, cn, Hotkey, Tabs } from '@ui';
 import { createSignal, For, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { usePropertiesContext } from '../../context/PropertiesContext';
 import { createPropertyErrorMessage } from '../../utils/create-property-error';
 import { getPropertyDataTypeDropdownOptions } from '../../utils/display';
 import { PropertyDataTypeIcon } from '../../utils/PropertyDataTypeIcon';
@@ -51,6 +52,8 @@ export function CreatePropertyForm(props: {
   defaultOwner: CreatePropertyScope | undefined;
   onOwnerChosen: (owner: CreatePropertyScope) => void;
   onCreated: (definitionId: string) => void;
+  /** True while a create is in flight; the popover stays open until it lands. */
+  onBusy: (busy: boolean) => void;
 }) {
   const [form, setForm] = createStore<Form>({
     name: props.initialName,
@@ -68,18 +71,24 @@ export function CreatePropertyForm(props: {
   const takesOptions = () => propertyTypeTakesOptions(form.type);
   const isNumberOptions = () => form.type === 'select_number';
 
+  const ctx = usePropertiesContext();
   const mutation = useCreatePropertyDefinitionMutation();
+
+  // Options as created: the added ones and the one still being typed.
+  const optionValues = () => [...form.options, form.draftOption];
 
   const optionError = (): string | undefined => {
     if (!isNumberOptions()) return undefined;
-    const bad = form.options.some((value) => Number.isNaN(Number(value)));
+    const bad = uniqueOptionValues(optionValues()).some(
+      (value) => !Number.isFinite(Number(value))
+    );
     return bad ? t('propertyPopover.invalidNumberOption') : undefined;
   };
 
   const canCreate = () => {
     if (!form.name.trim() || mutation.isPending) return false;
     if (props.step === 'create') return true;
-    const options = uniqueOptionValues([...form.options, form.draftOption]);
+    const options = uniqueOptionValues(optionValues());
     return (
       options.length > 0 &&
       !hasDuplicateOptionValues(form.options) &&
@@ -97,9 +106,15 @@ export function CreatePropertyForm(props: {
     if (!canCreate()) return;
     const owner = scope();
     const interaction = beginInteraction('property.add.create', {
-      attributes: { 'property.type': form.type, 'property.scope': owner },
+      attributes: {
+        'property.type': form.type,
+        'property.scope': owner,
+        'entity.type': ctx.entityType,
+        ...(ctx.entityId ? { 'entity.id': ctx.entityId } : {}),
+      },
     });
     setForm('error', undefined);
+    props.onBusy(true);
     mutation.mutate(
       {
         body: {
@@ -107,18 +122,24 @@ export function CreatePropertyForm(props: {
           display_name: name,
           data_type: buildPropertyDataType(form.type, {
             multi: form.multi,
-            optionValues: [...form.options, form.draftOption],
+            optionValues: optionValues(),
           }),
         },
       },
       {
         onSuccess: (definition) => {
+          interaction.span.setAttr('property.definition_id', definition.id);
           props.onOwnerChosen(owner);
           props.onCreated(definition.id);
         },
-        onError: (error) =>
-          setForm('error', createPropertyErrorMessage(error, name)),
-        onSettled: () => interaction.end(),
+        onError: (error) => {
+          interaction.span.error(error);
+          setForm('error', createPropertyErrorMessage(error, name));
+        },
+        onSettled: () => {
+          props.onBusy(false);
+          interaction.end();
+        },
       }
     );
   };
@@ -150,6 +171,7 @@ export function CreatePropertyForm(props: {
           type="button"
           class="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-hover hover:text-ink"
           aria-label={t('propertyPopover.back')}
+          disabled={mutation.isPending}
           onClick={() =>
             props.step === 'options' ? props.onStep('create') : props.onBack()
           }

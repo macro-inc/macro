@@ -45,6 +45,9 @@ export function AddPropertyPopover(props: {
   anchor: () => HTMLElement | undefined;
   onClose: () => void;
 }) {
+  // A create in flight keeps the popover open: closing would drop the step
+  // that adds the new property to the entity.
+  const [busy, setBusy] = createSignal(false);
   // Focus goes back to the chip when the popover took it along (Escape, a
   // pick), never away from what an outside click focused.
   const close = () => {
@@ -59,13 +62,14 @@ export function AddPropertyPopover(props: {
     <Dropdown
       open={props.open}
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open && !busy()) close();
       }}
       getAnchorRect={() => props.anchor()?.getBoundingClientRect()}
       placement="bottom-start"
       fitViewport
     >
       <Dropdown.Content
+        role="dialog"
         aria-label={t('propertyPopover.dialogLabel')}
         class="flex w-80 max-h-100 flex-col overflow-hidden p-0"
         // Escape goes back a step first; the capture listener below owns it.
@@ -73,19 +77,23 @@ export function AddPropertyPopover(props: {
         onInteractOutside={(event: Event) => {
           // The chip toggles the popover itself.
           const target = event.target;
-          if (target instanceof Node && props.anchor()?.contains(target)) {
-            event.preventDefault();
-          }
+          const onAnchor =
+            target instanceof Node && props.anchor()?.contains(target);
+          if (onAnchor || busy()) event.preventDefault();
         }}
         onOpenAutoFocus={(event: Event) => event.preventDefault()}
       >
-        <AddPropertyBody onClose={close} />
+        <AddPropertyBody onClose={close} busy={busy()} onBusy={setBusy} />
       </Dropdown.Content>
     </Dropdown>
   );
 }
 
-function AddPropertyBody(props: { onClose: () => void }) {
+function AddPropertyBody(props: {
+  onClose: () => void;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+}) {
   const ctx = usePropertiesContext();
   const userId = useUserId();
   const recent = createRecentProperties(userId);
@@ -96,9 +104,14 @@ function AddPropertyBody(props: { onClose: () => void }) {
   // hotkeys, which would otherwise take it.
   const handleEscape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
-    if (event.isComposing || event.keyCode === 229) return;
+    // Escape belongs to the IME, not this popover or the app.
+    if (event.isComposing || event.keyCode === 229) {
+      event.stopImmediatePropagation();
+      return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (props.busy) return;
     const current = step();
     if (current.kind === 'options') setStep({ kind: 'create' });
     else if (current.kind === 'create') setStep({ kind: 'choose' });
@@ -133,7 +146,11 @@ function AddPropertyBody(props: { onClose: () => void }) {
             recentIds={recent.ids()}
             onPick={(property) => {
               const interaction = beginInteraction('property.add.pick', {
-                attributes: { 'property.definition_id': property.id },
+                attributes: {
+                  'property.definition_id': property.id,
+                  'entity.type': ctx.entityType,
+                  ...(ctx.entityId ? { 'entity.id': ctx.entityId } : {}),
+                },
               });
               added(property.id);
               interaction.end();
@@ -150,6 +167,7 @@ function AddPropertyBody(props: { onClose: () => void }) {
             defaultOwner={recent.owner()}
             onOwnerChosen={recent.rememberOwner}
             onCreated={added}
+            onBusy={props.onBusy}
           />
         </Match>
       </Switch>
@@ -213,7 +231,14 @@ function ChooseStep(props: {
   };
 
   let input: HTMLInputElement | undefined;
-  onMount(() => requestAnimationFrame(() => input?.focus()));
+  // Focus in the opening tap keeps the iOS keyboard; the frame after catches
+  // a menu that took focus as it mounted.
+  onMount(() => {
+    input?.focus();
+    requestAnimationFrame(() => {
+      if (document.activeElement !== input) input?.focus();
+    });
+  });
 
   const pending = () => allProperties.isPending();
   const propertyRows = () =>
@@ -265,60 +290,68 @@ function ChooseStep(props: {
           }}
         />
       </div>
+      {/* One listbox holds the results and the create row below them. */}
       <div
         id={listId}
         role="listbox"
         aria-label={t('propertyPopover.resultsLabel')}
-        class="min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-1.5"
-        style={{ 'max-height': `${VISIBLE_ROWS * 32 + 6}px` }}
+        class="flex min-h-0 flex-col"
       >
-        <For each={propertyRows()}>
-          {(row, index) => (
-            <ResultRow
-              id={rowId(index())}
-              active={activeIndex() === index()}
-              onHover={() => setActive(index())}
-              onChoose={() => choose(row)}
-            >
-              <PropertyDataTypeIcon property={row.property} class="size-4" />
-              <span class="min-w-0 flex-1 truncate">
-                {row.property.displayName}
-              </span>
-              <span class="shrink-0 text-xs text-ink-extra-muted">
-                {propertyTypeLabel(row.property)}
-              </span>
-            </ResultRow>
+        <div
+          class="min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-1.5"
+          style={{ 'max-height': `${VISIBLE_ROWS * 32 + 6}px` }}
+        >
+          <For each={propertyRows()}>
+            {(row, index) => (
+              <ResultRow
+                id={rowId(index())}
+                active={activeIndex() === index()}
+                onHover={() => setActive(index())}
+                onChoose={() => choose(row)}
+              >
+                <PropertyDataTypeIcon property={row.property} class="size-4" />
+                <span class="min-w-0 flex-1 truncate">
+                  {row.property.displayName}
+                </span>
+                <span class="shrink-0 text-xs text-ink-extra-muted">
+                  {propertyTypeLabel(row.property)}
+                </span>
+              </ResultRow>
+            )}
+          </For>
+          <Show when={pending() && propertyRows().length === 0}>
+            <PickerRowsSkeleton
+              label={t('propertyPopover.loading')}
+              count={3}
+            />
+          </Show>
+          <Show when={!pending() && rows().length === 0}>
+            <p class="px-2 py-2 text-sm text-ink-muted">
+              {t('propertyPopover.noMatches')}
+            </p>
+          </Show>
+        </div>
+        <Show when={createRow()}>
+          {(row) => (
+            <div class="border-t border-edge-muted p-1.5">
+              <ResultRow
+                id={rowId(rows().length - 1)}
+                active={activeIndex() === rows().length - 1}
+                onHover={() => setActive(rows().length - 1)}
+                onChoose={() => choose(row())}
+              >
+                <PlusIcon class="size-4 text-ink-muted" />
+                <span class="min-w-0 flex-1 truncate">
+                  {t('propertyPopover.createNamed', { name: row().name })}
+                </span>
+                <kbd class="shrink-0 font-sans text-xs text-ink-extra-muted">
+                  ↵
+                </kbd>
+              </ResultRow>
+            </div>
           )}
-        </For>
-        <Show when={pending() && propertyRows().length === 0}>
-          <PickerRowsSkeleton label={t('propertyPopover.loading')} count={3} />
-        </Show>
-        <Show when={!pending() && rows().length === 0}>
-          <p class="px-2 py-2 text-sm text-ink-muted">
-            {t('propertyPopover.noMatches')}
-          </p>
         </Show>
       </div>
-      <Show when={createRow()}>
-        {(row) => (
-          <div class="border-t border-edge-muted p-1.5">
-            <ResultRow
-              id={rowId(rows().length - 1)}
-              active={activeIndex() === rows().length - 1}
-              onHover={() => setActive(rows().length - 1)}
-              onChoose={() => choose(row())}
-            >
-              <PlusIcon class="size-4 text-ink-muted" />
-              <span class="min-w-0 flex-1 truncate">
-                {t('propertyPopover.createNamed', { name: row().name })}
-              </span>
-              <kbd class="shrink-0 font-sans text-xs text-ink-extra-muted">
-                ↵
-              </kbd>
-            </ResultRow>
-          </div>
-        )}
-      </Show>
     </>
   );
 }
