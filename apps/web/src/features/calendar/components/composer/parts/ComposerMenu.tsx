@@ -1,7 +1,7 @@
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Dropdown, MenuLayer } from '@ui';
-import { type ParentProps, Show } from 'solid-js';
+import { type JSX, type ParentProps, Show } from 'solid-js';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 
 /**
@@ -14,6 +14,8 @@ export function ComposerMenuTrigger(
     disabled?: boolean;
     field?: boolean;
     describedBy?: string;
+    /** A mark before the value, such as a calendar's color. */
+    leading?: JSX.Element;
   }>
 ) {
   return (
@@ -26,6 +28,7 @@ export function ComposerMenuTrigger(
       aria-label={props.label}
       aria-describedby={props.describedBy}
     >
+      {props.leading}
       <Show when={props.field} fallback={props.children}>
         <span class="min-w-0 flex-1 truncate text-left">{props.children}</span>
       </Show>

@@ -1,5 +1,5 @@
-import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { SheetRow } from '@components/app/mobile/SheetRow';
+import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { Button } from '@ui';
 import { createUniqueId, type JSX } from 'solid-js';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';

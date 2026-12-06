@@ -36,12 +36,13 @@ export function ComposerVisibility() {
   };
   return (
     <Dropdown placement="bottom-start">
-      <Tooltip label={reason() ?? ''} disabled={!reason()}>
+      <Tooltip label={reason() ?? ''} disabled={!reason()} class="flex">
         <ComposerMenuTrigger
           label={t('calendar.visibility')}
           disabled={model.visibilityIsDisabled()}
+          field
         >
-          <span>{label()}</span>
+          {label()}
         </ComposerMenuTrigger>
       </Tooltip>
       <ComposerMenuContent>

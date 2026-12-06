@@ -19,15 +19,14 @@ export function ComposerCalendar() {
       <ComposerMenuTrigger
         label={t('calendar.composerCalendar')}
         disabled={readOnly()}
+        field
+        leading={
+          <Show when={selected()}>
+            {(calendar) => <CalendarSwatch color={calendar().color} />}
+          </Show>
+        }
       >
-        <Show when={selected()} fallback={t('calendar.chooseCalendar')}>
-          {(calendar) => (
-            <>
-              <CalendarSwatch color={calendar().color} />
-              <span>{calendar().label}</span>
-            </>
-          )}
-        </Show>
+        {selected()?.label ?? t('calendar.chooseCalendar')}
       </ComposerMenuTrigger>
       <ComposerMenuContent>
         <Dropdown.RadioGroup
