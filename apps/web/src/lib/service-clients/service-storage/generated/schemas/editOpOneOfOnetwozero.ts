@@ -4,21 +4,24 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EditOpOneOfOnetwozeroAfter } from './editOpOneOfOnetwozeroAfter';
 import type { EditOpOneOfOnetwozeroOp } from './editOpOneOfOnetwozeroOp';
 
 /**
- * Changes a slide's layout. Placeholders are matched to the new layout's
-placeholders by type and index and take their position; placeholders
-without a match stay where they are. Content is kept, and the new
-layout's other placeholders are added empty.
+ * Pastes slides copied with `copySlides` (from this or another
+presentation), with their speaker notes. Each slide takes this deck's
+layout of the same name, else the first with the same placeholder
+types, else "Title and Content", else the first layout; theme colors
+and fonts follow this deck's theme. New slide ids are reported in the
+result, in order.
  */
 export type EditOpOneOfOnetwozero = {
-  /** Layout name (e.g. "Title Only"), as listed in the deck's layouts. */
-  layout: string;
-  op: EditOpOneOfOnetwozeroOp;
   /**
-   * Slide id.
+   * Insert after this slide (end of deck when omitted).
    * @minimum 0
    */
-  slide: number;
+  after?: EditOpOneOfOnetwozeroAfter;
+  op: EditOpOneOfOnetwozeroOp;
+  /** The clipboard payload JSON returned by `copySlides`. */
+  payload: string;
 };

@@ -348,9 +348,11 @@ as the brain has finished it (`text`, numbered, with the number of the
 other's last text it had, and whether it is done with the call), while it is
 still playing; `end` follows once it has played. An agent with only other
 agents on the call that have sent a turn switches its session to `manual`
-turn detection and answers a text at once, its audio output paused until
-the other's `end` (at most `mostHoldMs`), so it starts speaking as the other
-stops: no end-of-speech wait, no speech-to-text, no thinking in silence,
+turn detection and answers a text at once. Its TTS node holds the answer's
+frames, synthesized meanwhile, until the other's `end` (at most
+`mostHoldMs`; `heldUntil`), so it starts speaking as the other stops.
+LiveKit's own output pause can't do this: it resumes the output before a
+reply that can't be interrupted plays. That gives: no end-of-speech wait, no speech-to-text, no thinking in silence,
 and a pause between two of the other's sentences is never a turn. A text
 that answers what the agent is still playing waits until that has played.
 The other agent's voice never barges in on a reply. Who is an agent comes
