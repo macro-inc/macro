@@ -209,3 +209,94 @@ test('grid edits, formulas included, are saved into the file', async ({
   await page.locator(`[data-address="${second}"]`).dblclick();
   await expect(page.locator('textarea:focus')).toHaveValue('=2*3');
 });
+
+/** Runs a row or column header's context-menu item in the data grid. */
+async function headerMenu(
+  page: Page,
+  role: 'rowheader' | 'columnheader',
+  name: string,
+  item: RegExp
+) {
+  await page
+    .getByTestId('pptx-chart-data')
+    .getByRole(role)
+    .filter({ hasText: new RegExp(`^${name}$`) })
+    .click({ button: 'right' });
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test("inserting and deleting rows and columns moves the chart's ranges", async ({
+  page,
+}) => {
+  await openChartData(page);
+  const ranges = async () => (await firstChart(page)).chart.data?.ranges;
+  const shape = async () => {
+    const { chart } = await firstChart(page);
+    return {
+      categories: chart.categories.length,
+      series: chart.series.length,
+      ranges: chart.data?.ranges,
+    };
+  };
+  const original = await shape();
+  expect(original.ranges).toEqual({
+    categories: 'A2:A5',
+    series: [
+      { name: 'B1', values: 'B2:B5' },
+      { name: 'C1', values: 'C2:C5' },
+    ],
+  });
+
+  // A row inserted inside the data adds a category to every range.
+  await headerMenu(page, 'rowheader', '3', /^Insert .*above$/);
+  await expect.poll(ranges).toEqual({
+    categories: 'A2:A6',
+    series: [
+      { name: 'B1', values: 'B2:B6' },
+      { name: 'C1', values: 'C2:C6' },
+    ],
+  });
+  await expect
+    .poll(async () => (await shape()).categories)
+    .toBe(original.categories + 1);
+  await headerMenu(page, 'rowheader', '3', /^Delete /);
+  await expect.poll(shape).toEqual(original);
+
+  // A column inserted before the series moves them right.
+  await headerMenu(page, 'columnheader', 'B', /^Insert .*left$/);
+  await expect.poll(ranges).toEqual({
+    categories: 'A2:A5',
+    series: [
+      { name: 'C1', values: 'C2:C5' },
+      { name: 'D1', values: 'D2:D5' },
+    ],
+  });
+  await headerMenu(page, 'columnheader', 'B', /^Delete /);
+  await expect.poll(shape).toEqual(original);
+
+  // A series typed into the next column joins the chart.
+  await typeIn(page, 'D1', 'Forecast');
+  await typeIn(page, 'D2', '7');
+  await expect
+    .poll(async () => {
+      const { chart } = await firstChart(page);
+      return [chart.series.length, chart.series.at(-1)?.values[0]];
+    })
+    .toEqual([original.series + 1, 7]);
+  await expect
+    .poll(async () => (await ranges())?.series.at(-1))
+    .toEqual({ name: 'D1', values: 'D2:D5' });
+});
+
+test("edits a bubble chart's sizes in the grid", async ({ page }) => {
+  await openChartData(page, 'generated/charts-advanced.pptx', 'bubble');
+  const { chart } = await chartOfKind(page, 'bubble');
+  const sizes = chart.data?.ranges.series[0].sizes;
+  if (!sizes) throw new Error('The bubble chart reads no size cells.');
+  await typeIn(page, sizes.split(':')[0], '9');
+  await expect
+    .poll(
+      async () => (await chartOfKind(page, 'bubble')).chart.series[0].sizes?.[0]
+    )
+    .toBe(9);
+});
