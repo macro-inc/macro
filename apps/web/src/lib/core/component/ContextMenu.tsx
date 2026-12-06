@@ -8,10 +8,11 @@ import {
   addCtrlJKMenuNavigation,
   cn,
   highlightFirstMenuItemOnOpen,
-  Layer,
+  MenuLayer,
 } from '@ui';
 import { Hotkey } from '@ui/components/Hotkey';
 import { copyFromMenu } from '@ui/utils/announce-copied';
+import { createMenuStack, MenuStackProvider } from '@ui/utils/menuStack';
 import {
   type Component,
   type ComponentProps,
@@ -362,8 +363,6 @@ function MobileConditionalOverlay(
   );
 }
 
-const MENU_SURFACE_SCOPE = '[--color-surface:var(--color-menu)]';
-
 export const MENU_CONTENT_CLASS = `menu-surface flex flex-col justify-start items-start p-1.5 cursor-default select-none max-w-full max-h-[calc(100dvh-10rem)] overflow-y-auto z-modal menu-open-animation`;
 
 type MenuContentProps = ParentProps<{
@@ -371,6 +370,7 @@ type MenuContentProps = ParentProps<{
   /** Reuse the surface with click-menu dismissal and focus behavior. */
   contentComponent?: typeof ContextMenu.Content;
   submenu?: boolean;
+  depth?: ComponentProps<typeof MenuLayer>['depth'];
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   overrideStyling?: boolean;
@@ -382,6 +382,11 @@ type MenuContentProps = ParentProps<{
 }>;
 
 export function ContextMenuContent(props: ParentProps<MenuContentProps>) {
+  const stack = createMenuStack();
+  const setContentRef = (element: HTMLDivElement) => {
+    contentRef = element;
+    stack.setElement(element);
+  };
   let contentRef: HTMLDivElement | undefined;
 
   const BOTTOM_OFFSET = 48;
@@ -469,42 +474,43 @@ export function ContextMenuContent(props: ParentProps<MenuContentProps>) {
   };
 
   return (
-    <MobileConditionalOverlay mobileFullScreen={props.mobileFullScreen}>
-      <Show
-        when={props.submenu}
-        fallback={
-          <Layer depth={2}>
-            <Dynamic
-              component={props.contentComponent ?? ContextMenu.Content}
-              class={cn(
-                MENU_SURFACE_SCOPE,
-                !props.overrideStyling && MENU_CONTENT_CLASS,
-                'menu-open-animation',
-                props.class,
-                props.mobileFullScreen &&
-                  isMobile() &&
-                  'flex flex-col justify-center px-4 max-h-[80vh] shrink w-[calc(100vw-1rem)]'
-              )}
-              onOpenAutoFocus={handleOpenAutoFocus}
-              ref={contentRef}
-              onCloseAutoFocus={props.onCloseAutoFocus}
-            >
-              {props.children}
-            </Dynamic>
-          </Layer>
-        }
-      >
-        <ContextMenu.Portal>
-          <Layer depth={2}>
-            <ContextMenu.SubContent
-              class={cn(MENU_CONTENT_CLASS, props.class)}
-              ref={contentRef}
-            >
-              {props.children}
-            </ContextMenu.SubContent>
-          </Layer>
-        </ContextMenu.Portal>
-      </Show>
-    </MobileConditionalOverlay>
+    <MenuStackProvider value={stack.context}>
+      <MobileConditionalOverlay mobileFullScreen={props.mobileFullScreen}>
+        <Show
+          when={props.submenu}
+          fallback={
+            <MenuLayer depth={props.depth}>
+              <Dynamic
+                component={props.contentComponent ?? ContextMenu.Content}
+                class={cn(
+                  !props.overrideStyling && MENU_CONTENT_CLASS,
+                  'menu-open-animation',
+                  props.class,
+                  props.mobileFullScreen &&
+                    isMobile() &&
+                    'flex flex-col justify-center px-4 max-h-[80vh] shrink w-[calc(100vw-1rem)]'
+                )}
+                onOpenAutoFocus={handleOpenAutoFocus}
+                ref={setContentRef}
+                onCloseAutoFocus={props.onCloseAutoFocus}
+              >
+                {props.children}
+              </Dynamic>
+            </MenuLayer>
+          }
+        >
+          <ContextMenu.Portal mount={stack.parentMount()}>
+            <MenuLayer depth={props.depth}>
+              <ContextMenu.SubContent
+                class={cn(MENU_CONTENT_CLASS, props.class)}
+                ref={setContentRef}
+              >
+                {props.children}
+              </ContextMenu.SubContent>
+            </MenuLayer>
+          </ContextMenu.Portal>
+        </Show>
+      </MobileConditionalOverlay>
+    </MenuStackProvider>
   );
 }

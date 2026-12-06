@@ -91,10 +91,15 @@ async function openColors(
 /** Opens the picker behind the square named `label` and types `hex` in. */
 async function typeColor(page: Page, label: string, hex: string) {
   await page.getByRole('button', { name: label, exact: true }).click();
+  const close = page.getByRole('button', { name: 'Close color picker' });
+  // The popover focuses its first control after mounting. Wait for that
+  // before directing keyboard input to the hex field.
+  await expect(close).toBeFocused();
   const field = page.getByRole('textbox', { name: 'Hex color' });
   await field.fill(hex);
   await field.press('Enter');
-  await page.getByRole('button', { name: 'Close color picker' }).click();
+  await close.click();
+  await expect(close).toBeHidden();
 }
 
 /**
@@ -250,7 +255,7 @@ test.describe('calendar colors in Settings → Calendar', () => {
   test("fill the calendar's events as picked, the calendar's own over the account's", async ({
     page,
   }) => {
-    await openColors(page, '/colors.html?surface=settings');
+    const server = await openColors(page, '/colors.html?surface=settings');
     const event = page.locator('.fc-event', { hasText: 'Planning' });
     await expect(event).toHaveCSS('color', DARK_INK);
 
@@ -259,6 +264,9 @@ test.describe('calendar colors in Settings → Calendar', () => {
     await expect(event).toHaveCSS('color', LIGHT_INK);
 
     await typeColor(page, 'Color for Work (viewer@example.com)', NAVY.hex);
+    await expect
+      .poll(() => server.colorWrites)
+      .toEqual([{ calendarId: 'calendar-1', color: NAVY.hex }]);
     await expect(event).toHaveCSS('background-color', NAVY.rgb);
 
     await page

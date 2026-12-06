@@ -1,7 +1,5 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { match } from 'ts-pattern';
-import { budgetRefused } from '../../agent/budget.ts';
-import { wakeCancelled, wakeTimedOut } from '../../agent/wake.ts';
 import {
   failuresAt,
   runFailure,
@@ -36,7 +34,7 @@ export const failureHandlers = ({ version }: { readonly version: string }) =>
       // cancelled) was stopped on purpose: neither is a failure of anything.
       if (
         failure.kind === 'wake' &&
-        (budgetRefused(failure.error) || wakeCancelled(failure.error))
+        (failure.reason === 'budget' || failure.reason === 'cancelled')
       )
         return;
       await telemetryRecords({
@@ -48,7 +46,7 @@ export const failureHandlers = ({ version }: { readonly version: string }) =>
           kind: failure.kind,
           event,
           version,
-          timedOut: failure.kind === 'wake' && wakeTimedOut(failure.error),
+          timedOut: failure.kind === 'wake' && failure.reason === 'timed_out',
           at: clock.now(),
         })
       );

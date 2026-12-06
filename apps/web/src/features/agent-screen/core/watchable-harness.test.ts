@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { watchableHarnessId } from './watchable-harness';
+import { type ListedHarness, watchableHarnessId } from './watchable-harness';
 
-const HARNESSES = [
+const HARNESSES: ListedHarness[] = [
   { id: 'h-ada', team_agent_user_id: 'macro|ada@agents.test', access: 'owner' },
   { id: 'h-bo', team_agent_user_id: 'macro|bo@agents.test', access: 'none' },
 ];

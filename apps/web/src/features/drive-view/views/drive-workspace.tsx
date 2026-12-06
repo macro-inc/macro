@@ -3,9 +3,10 @@ import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { FolderDropZone } from '@app/features/next-soup/actions';
 import { SplitRouter } from '@app/lib/split-router';
 import { SplitPanel } from '@components/app/split-panel';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { createMemo, type JSX, Show, Suspense } from 'solid-js';
 import { DriveFileDropzone } from '../components/drive-file-dropzone';
+import { DriveDetailSkeleton } from '../components/file-detail-skeleton';
+import { DriveContentSkeleton } from '../components/redesign/drive-empty-state';
 import { useDriveView } from '../context/drive-context';
 import { driveLocationBreadcrumbs } from '../core/breadcrumbs';
 import { useDriveDetailNavigation } from '../drive-detail-navigation';
@@ -19,18 +20,6 @@ import { DriveHeader } from './drive-header';
 import { DriveList } from './drive-list';
 import { DriveMobileControls } from './drive-mobile-controls';
 import { DriveSidebar } from './drive-sidebar';
-
-export function DriveLoading() {
-  return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label="Loading files"
-        class="size-5 animate-spin"
-      />
-    </div>
-  );
-}
 
 function DriveBrowser() {
   const folderHierarchy = useDriveFolderHierarchyVisible();
@@ -82,7 +71,7 @@ export function DriveWorkspace(props: { tour?: JSX.Element }) {
                   <DriveHeader />
                   {props.tour}
                   <ViewShell.Content>
-                    <Suspense fallback={<DriveLoading />}>
+                    <Suspense fallback={<DriveContentSkeleton mode="list" />}>
                       <FolderDropZone folderId={state.projectId()}>
                         <DriveFileDropzone onDrop={actions.dropFiles}>
                           <DriveBrowser />
@@ -93,7 +82,7 @@ export function DriveWorkspace(props: { tour?: JSX.Element }) {
                 </MobileListLayout>
               }
             >
-              <Suspense fallback={<DriveLoading />}>
+              <Suspense fallback={<DriveDetailSkeleton />}>
                 <SplitRouter.Outlet />
               </Suspense>
             </CollectionPanes>

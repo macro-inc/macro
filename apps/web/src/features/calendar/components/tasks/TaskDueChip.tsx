@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import FlagIcon from '@icon/system/regular/flag.svg';
 import { cn } from '@ui/utils/classname';
 import type { CalendarTask } from '../../core/calendar-task';
@@ -24,6 +25,22 @@ export function TaskDueFlag(props: {
       )}
     >
       <FlagIcon class="size-full" />
+    </span>
+  );
+}
+
+/**
+ * A task's flag where a drop would set its due date, before it is set: its
+ * status, title and flag, faded by the chip around it.
+ */
+export function TaskDuePreviewChip(props: { title: string }) {
+  return (
+    <span class="flex h-full min-w-0 items-center gap-1 px-1">
+      <TaskStatusIcon completed={false} decorative class="size-3.5 shrink-0" />
+      <span class="calendar-event-title min-w-0 flex-1 truncate">
+        {props.title || t('calendar.untitledTask')}
+      </span>
+      <TaskDueFlag overdue={false} class="size-3" />
     </span>
   );
 }

@@ -153,7 +153,7 @@ test('pending prevents duplicates and company restore confirms the full cascade'
   ).toBe(false);
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(dialog).toContainText('including people archived individually');
-  await expect(dialog).toContainText('Email syncing will stay off');
+  await expect(dialog).toContainText('Email syncing resumes unless');
   await expect(dialog).not.toHaveAttribute('data-transitioning');
   await expect(
     dialog.getByRole('button', { name: 'Restore', exact: true })
@@ -168,7 +168,7 @@ test('pending prevents duplicates and company restore confirms the full cascade'
   await page.getByRole('button', { name: 'Show details', exact: true }).click();
   await expect(archiveAction(page)).toBeVisible();
   const saved = await page.evaluate(() => window.archiveFixture.snapshot());
-  expect(saved.company.emailSync).toBe(false);
+  expect(saved.company.emailSync).toBe(true);
   expect(saved.contacts.map((contact) => contact.hidden)).toEqual([
     false,
     false,
@@ -958,4 +958,33 @@ test('a failed person restore puts focus back on Restore', async ({ page }) => {
   await restore.press('Enter');
   await expect(page.getByText('Could not restore. Try again.')).toBeVisible();
   await expect(restore).toBeFocused();
+});
+
+test('company restore by keyboard reloads email eligibility without a page reload', async ({
+  page,
+}, info) => {
+  await page.goto('/?kind=company&companyArchived');
+  await page
+    .getByRole('button', { name: 'Restore', exact: true })
+    .press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Restore company?' });
+  await expect(dialog).not.toHaveAttribute('data-transitioning');
+  await dialog
+    .getByRole('button', { name: 'Restore', exact: true })
+    .press('Enter');
+  await expect(dialog).toHaveCount(0);
+  const recent = page.getByRole('region', { name: 'Recent emails' });
+  await expect(
+    recent.getByRole('button', { name: /Thread with/ }).first()
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath('restored-company-recent-emails.png'),
+  });
+  await showSection(page, 'Emails');
+  await expect(
+    page.getByRole('button', { name: /Thread with/ }).first()
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath('restored-company-emails.png'),
+  });
 });

@@ -58,6 +58,16 @@ export const limits = {
   mergedPoll: 3_000,
   gh: 30_000,
   lockPoll: 100,
+  /** How long the restart file's lock is waited for; after that the file is read and written anyway. */
+  restartLockWait: 30_000,
+} as const;
+
+/** When the agent restarts onto code that landed (`idle-restart.ts`). */
+export const restartLimits = {
+  /** No restart within this long of the last one. */
+  guard: Temporal.Duration.from({ minutes: 10 }),
+  /** Then restart even if something still runs, so a wake that never ends can't keep the old code. */
+  maxWait: Temporal.Duration.from({ minutes: 30 }),
 } as const;
 
 const cursorFile = 'tick.json';
@@ -68,6 +78,8 @@ const mergesFile = 'merges.md';
 const notesFile = 'notes.md';
 const watchesFile = 'watches.json';
 const checksFile = 'checks.json';
+const restartFile = 'restart.json';
+const restartLockFile = 'restart.lock';
 
 /** Every file the heartbeat reads or writes, or names in a prompt. */
 export const paths = ({
@@ -87,6 +99,10 @@ export const paths = ({
   watches: join(state.run(owner), watchesFile),
   /** When each stuck check was decided, for its limits: the last two days. */
   checks: join(state.run(owner), checksFile),
+  /** A landing not restarted onto yet, and when a restart was last asked for. */
+  restart: join(state.run(owner), restartFile),
+  /** Held while the restart file is read and written. */
+  restartLock: join(state.run(owner), restartLockFile),
   /** Holds the remote SHA a pull conflicted on, once the owner was told. */
   conflict: join(state.run(owner), conflictFile),
   /** The merge log: one row per merged PR or landing. */

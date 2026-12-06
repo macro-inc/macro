@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  hasAutomaticReloadHolds,
+  resetReloadForNewerBuildForTests,
+} from '@core/util/reloadForNewerBuild';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createInputCommands } from '../create-input-commands';
 import type { InputSnapshot } from '../types';
 
@@ -104,6 +108,72 @@ describe('createInputCommands', () => {
     await expect(commands.send()).rejects.toThrow('offline');
     expect(duringSend).toBe('');
     expect(value).toBe('Hello agent');
+  });
+
+  // The cleared message is only in this page until it is stored or back in
+  // the composer, including while the surface prepares the send.
+  it.each([
+    { outcome: 'is delivered', delivered: true },
+    { outcome: 'fails and its draft is back', delivered: false },
+  ])(
+    'holds automatic reloads until the message $outcome',
+    async ({ delivered }) => {
+      resetReloadForNewerBuildForTests();
+      onTestFinished(resetReloadForNewerBuildForTests);
+      let value = 'Hello';
+      let heldWhileSending = false;
+      let heldAtRestore = false;
+      const commands = createInputCommands({
+        view: () => ({ mode: 'channel', hasPendingAttachments: false }),
+        snapshot: () => ({ value, mentions: [], attachments: [] }),
+        setIsSending: vi.fn(),
+        setShowFormatRibbon: vi.fn(),
+        reset: () => {
+          value = '';
+        },
+        restoreSnapshot: (next) => {
+          heldAtRestore = hasAutomaticReloadHolds();
+          value = next.value;
+        },
+        removeTrackedAttachment: vi.fn(),
+        callbacks: {
+          onSend: async () => {
+            heldWhileSending = hasAutomaticReloadHolds();
+            if (!delivered) throw new Error('offline');
+          },
+        },
+      });
+
+      const [sent] = await Promise.allSettled([commands.send()]);
+      expect(sent.status).toBe(delivered ? 'fulfilled' : 'rejected');
+      expect(heldWhileSending).toBe(true);
+      expect(heldAtRestore).toBe(!delivered);
+      expect(value).toBe(delivered ? '' : 'Hello');
+      expect(hasAutomaticReloadHolds()).toBe(false);
+    }
+  );
+
+  // A hold nothing releases keeps the tab on this build for good.
+  it('leaves no reload hold when clearing the composer throws', async () => {
+    resetReloadForNewerBuildForTests();
+    onTestFinished(resetReloadForNewerBuildForTests);
+    const onSend = vi.fn();
+    const commands = createInputCommands({
+      view: () => ({ mode: 'channel', hasPendingAttachments: false }),
+      snapshot: () => ({ value: 'Hello', mentions: [], attachments: [] }),
+      setIsSending: vi.fn(),
+      setShowFormatRibbon: vi.fn(),
+      reset: vi.fn(),
+      clearComposer: () => {
+        throw new Error('editor');
+      },
+      removeTrackedAttachment: vi.fn(),
+      callbacks: { onSend },
+    });
+
+    await expect(commands.send()).rejects.toThrow('editor');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(hasAutomaticReloadHolds()).toBe(false);
   });
 
   it('resets before invoking onClose', () => {

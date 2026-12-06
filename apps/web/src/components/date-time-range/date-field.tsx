@@ -3,9 +3,9 @@ import { ScopedPortal } from '@core/component/ScopedPortal';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import { Popover } from '@kobalte/core/popover';
+import { MenuLayer } from '@ui';
 import { buttonClasses } from '@ui/components/Button';
 import { Calendar } from '@ui/components/Calendar';
-import { Layer } from '@ui/components/Layer';
 import { cn } from '@ui/utils/classname';
 import { createMemo, createSignal } from 'solid-js';
 import { DATE_LABEL_FORMAT, dateLabelFormatter } from './time-input';
@@ -81,7 +81,7 @@ export function DateField(props: DateFieldProps) {
       </Popover.Trigger>
 
       <ScopedPortal scope="local">
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content
             class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-3 menu-open-animation"
             on:keydown={(event: KeyboardEvent) => {
@@ -109,7 +109,7 @@ export function DateField(props: DateFieldProps) {
               }}
             />
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </ScopedPortal>
     </Popover>
   );

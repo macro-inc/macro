@@ -48,22 +48,34 @@ function openedDraft(): ScheduleDraft {
   // `?access=all`: a viewer who can open every item, of a template whose
   // kickoff hasn't passed, so everything is filled in.
   const everything = params.get('access') === 'all';
+  // `?steps=agent`: a template of its Ask AI step alone, which a draft keeps
+  // as a single agent's instructions.
+  const template =
+    params.get('steps') === 'agent' && 'steps' in TEMPLATE.task
+      ? {
+          ...TEMPLATE,
+          task: {
+            ...TEMPLATE.task,
+            steps: TEMPLATE.task.steps.filter((step) => step.type === 'agent'),
+          },
+        }
+      : TEMPLATE;
   const draft = draftFromTemplateDraft(
     templateDraftFor({
       template: everything
         ? {
-            ...TEMPLATE,
+            ...template,
             trigger:
-              TEMPLATE.trigger.type === 'multiple'
+              template.trigger.type === 'multiple'
                 ? {
-                    ...TEMPLATE.trigger,
-                    triggers: TEMPLATE.trigger.triggers.filter(
+                    ...template.trigger,
+                    triggers: template.trigger.triggers.filter(
                       (trigger) => trigger.type !== 'once'
                     ),
                   }
-                : TEMPLATE.trigger,
+                : template.trigger,
           }
-        : TEMPLATE,
+        : template,
       viewer: VIEWER,
       access: everything
         ? new Map([...ACCESS].map(([id]) => [id, true]))
@@ -137,15 +149,17 @@ function stagedDraft(stage: string | null): ScheduleDraft {
   };
 }
 
-/** Instructions as the editor shows them: mentions as chips. */
+/**
+ * Instructions as the editor shows them: mentions as chips. Read once, as
+ * the editor reads its initial value only when it mounts.
+ */
 function Instructions(props: { initialValue: string }) {
-  const parts = () =>
-    props.initialValue.split(
-      /(<m-(?:user|document)-mention>[\s\S]*?<\/m-(?:user|document)-mention>)/
-    );
+  const parts = props.initialValue.split(
+    /(<m-(?:user|document)-mention>[\s\S]*?<\/m-(?:user|document)-mention>)/
+  );
   return (
     <div class="min-h-24 rounded-xl text-[15px] leading-7 text-ink">
-      <For each={parts()}>
+      <For each={parts}>
         {(part) => {
           const tag =
             /^<m-(user|document)-mention>([\s\S]*)<\/m-\1-mention>$/.exec(part);

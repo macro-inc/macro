@@ -1,4 +1,3 @@
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { ThrownResultError } from '@core/util/result';
 import LogoIcon from '@icon/macro-logo.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
@@ -6,6 +5,7 @@ import { useUserInfo } from '@queries/auth';
 import { useJoinChannelByCodeMutation } from '@queries/channel/join-links';
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import { Button, Surface } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { Match, Switch } from 'solid-js';
 
 export function ChannelInviteAcceptance() {
@@ -59,7 +59,7 @@ export function ChannelInviteAcceptance() {
                   <UnauthenticatedView onLogin={handleLogin} />
                 </Match>
                 <Match when={joinMutation.isPending}>
-                  <LoadingBlock />
+                  <Spinner size="lg" class="text-ink-muted" />
                 </Match>
                 <Match when={errorCode() === 'NOT_FOUND'}>
                   <InvalidInviteLink />

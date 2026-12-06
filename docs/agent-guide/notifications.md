@@ -43,7 +43,7 @@ once there is more than one thing), an entity's comments, a task assignment, a
 pull request, a calendar event, an access request or grant, or an agent session.
 A top-level message that mentions you has its own row, with its thread; an
 entity's comments stay on one row even when one mentions you. The server decides
-all of this (`crates/notification_inbox/src/domain/rows.rs`), so live updates and
+all of this (`crates/notifications/notification_inbox/core/src/rows.rs`), so live updates and
 reads stack the same way. A row shows who it is from (an avatar, an initial for a
 sender known only by name such as an email's, or the kind of notification for a
 reminder), with a badge on the avatar's corner saying what kind it is, in the theme's color for
@@ -82,8 +82,9 @@ skip them.
 Click a row or press Enter to preview it beside the list, opened at the
 notification's message, thread, or comment. Links and mentions in a row's
 text are part of the row: clicking or tapping one opens the row, never the
-link, and Tab skips them. A conversation's composer takes
-focus, and Esc returns to the row; see
+link, and Tab skips them. A click on a conversation leaves the keyboard on
+the row, so `e` marks it done; Enter gives its composer focus, and Esc
+returns to the row; see
 [composer focus and Esc](channels.md#composer-focus-and-esc). The shown row and stacked
 notification live in the URL (`sN.inbox.row`, `sN.inbox.item`), so each opened
 row is a history entry and browser or split back returns to the previous one;

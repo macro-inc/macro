@@ -35,12 +35,14 @@ import type {
   PropertyDefinitionDomain,
 } from '@property/types';
 import { getEntityValues, hasValue, isDateProperty } from '@property/utils';
+import { isFrozenCompanyDealField } from '@property/utils/company-deal-fields';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useTagsQuery } from '@queries/properties/tags';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
 import { Badge, Button, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { ResultAsync } from 'neverthrow';
 import {
@@ -54,6 +56,7 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { EntityDisplayName } from '../../component/EntityDisplayName';
 import {
   type CollectionSaveOutcome,
   EntityCollectionProperty,
@@ -231,6 +234,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         placeholder.propertyDefinitionId === property.propertyDefinitionId
     );
   const canRemoveFromEntity = (property: Property) =>
+    !isFrozenCompanyDealField(props.entityType, property) &&
     !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
     !isDefaultPlaceholder(property);
 
@@ -395,7 +399,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     >
       <div class="flex flex-col gap-1 text-xs">
         <Show when={isLoading()}>
-          <SidePanel.Loading />
+          <Skeleton.Section label="Loading properties" count={4} />
         </Show>
 
         <Show
@@ -705,7 +709,10 @@ function SidePanelPropertyRow(props: {
           <PropertyNS.Root
             class="min-w-0 max-w-full flex-1 overflow-hidden"
             property={props.property}
-            canEdit={ctx.canEdit}
+            canEdit={
+              ctx.canEdit &&
+              !isFrozenCompanyDealField(ctx.entityType, props.property)
+            }
             onSave={ctx.saveHandler.saveProperty}
           >
             {(property) => (
@@ -867,7 +874,11 @@ function SinglePill(props: {
           }
         >
           <span class="shrink-0 flex items-center">{entityDisplay.icon()}</span>
-          <span class="min-w-0 truncate">{entityDisplay.name()}</span>
+          <EntityDisplayName
+            name={entityDisplay.name()}
+            loading={entityDisplay.isLoading()}
+            class="min-w-0"
+          />
         </Show>
       </Show>
       <PropertyNS.Caret />

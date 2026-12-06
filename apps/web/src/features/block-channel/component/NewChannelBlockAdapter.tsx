@@ -2,10 +2,7 @@ import {
   agentDraft,
   isAgentDraftId,
 } from '@app/features/agent-creator/primitives/agent-drafts';
-import {
-  DmScreenButton,
-  useDmScreenHarnessId,
-} from '@app/features/agent-screen/dm-screen-button';
+import { DmScreenButton } from '@app/features/agent-screen/dm-screen-button';
 import { channelsSearch } from '@app/features/channels-view/channels-route';
 import {
   ChatWithAgentIcon,
@@ -17,6 +14,7 @@ import {
 } from '@app/features/next-soup/actions';
 import { AgentDmRuntimeStatus } from '@app/features/runtime-sharing/views/AgentDmRuntimeStatus';
 import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import { useHeaderScreenHarnessId } from '@app/features/teammate-sidebar/primitives/header-screen';
 import {
   TeammateSidebarFrame,
   TeammateSidebarProvider,
@@ -181,11 +179,8 @@ function NewTop(props: { channelId: string }) {
   const channelName = useChannelBlockName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const channel = useChannel(props.channelId);
-  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
+  const screenHarnessId = useHeaderScreenHarnessId(props.channelId);
   const teammateSidebar = useTeammateSidebar();
-  // An agent teammate's computer is its sidebar's Computer pane instead.
-  const screenHarnessId = () =>
-    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
   const userId = useUserId();
   const renameAction = makeRenameAction({ userId });
   const participantsQuery = useChannelParticipantsQuery(() => props.channelId);
@@ -241,7 +236,7 @@ function NewTop(props: { channelId: string }) {
   });
 
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show when={isActivePhoneCall() && !panel.handle.canGoBack()}>
         <SplitHeaderLeft>
           <HeaderIsland class="order-first gap-0 px-1">
@@ -484,8 +479,8 @@ function ChannelBlockAdapter(props: BlockChannelProps) {
   blockHotkeyScopeSignal.set(splitPanel.splitHotkeyScope);
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
-  // An inline preview (the Notifications list's) focuses the composer when a
-  // click or Enter opened it, and hands Esc back to that list.
+  // An inline preview (the Notifications list's) focuses the composer when
+  // its host asks (Enter on the list's row), and hands Esc back to that list.
   const preview = useMaybePreviewPanel();
   const channelId = useBlockId();
   const conversationChannel = useChannel(channelId);

@@ -47,6 +47,7 @@ import {
   reportsOnline,
 } from './behavior/capabilities/chat/online.ts';
 import { stayOnline } from './behavior/capabilities/chat/presence.ts';
+import { armRestartIfPending } from './behavior/capabilities/heartbeat/live.ts';
 import {
   gitCommand,
   gitTrustOf,
@@ -267,9 +268,11 @@ const run = async (): Promise<void> => {
             log: (entry) => void base.log.event(presenceLog, entry),
           });
           // The standing schedules exist before anything fires; ones the agent changed are left alone.
-          await phase('agent.start.schedules', () =>
-            ensureSchedules(assistant.decorations.schedules)
-          );
+          await phase('agent.start.schedules', async () => {
+            await ensureSchedules(assistant.decorations.schedules);
+            // A restart still pending gets its check back, removed or paused.
+            await armRestartIfPending(assistant.decorations);
+          });
           // A new agent's first wake is to ask its owner who it is.
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
@@ -449,15 +452,24 @@ switch (command) {
       break;
     }
     const text = (await input(rest[0])).trim();
-    const executed = await execute(
-      assistant.decorations,
-      scripts.load
-    )(
-      calling(
-        scripts.script,
-        { file: owner.file, name: command },
-        text === '' ? undefined : JSON.parse(text)
-      )
+    // Under the wake whose shell ran it (`TRACEPARENT`), so its spans join
+    // that wake's trace.
+    const executed = await underParent(process.env, () =>
+      trace('agent.cli.call', async (span) => {
+        span.set('agent.cli.function', command);
+        const called = await execute(
+          assistant.decorations,
+          scripts.load
+        )(
+          calling(
+            scripts.script,
+            { file: owner.file, name: command },
+            text === '' ? undefined : JSON.parse(text)
+          )
+        );
+        span.set('agent.script_outcome', called.kind);
+        return called;
+      })
     );
     await flushBeforeExit();
     if (executed.kind === 'failed')

@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { InlineFetchedEntityTagsPill, LabelsMenuPill } from '@property/tags';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useShownThreadLabels } from '@queries/email/thread-labels';
+import { Skeleton } from '@ui';
 import { Suspense } from 'solid-js';
 import { useCalendarPreferences } from '../calendar/utils/preferences';
 import { createEmailComposeContext } from '../email-compose/compose-adapter';
@@ -34,6 +35,7 @@ import type {
   EmailThreadSource,
 } from './context/email-thread-context';
 import type { EmailThreadOrganizationStatus } from './context/email-thread-view-context';
+import { createDraftReplyAdapter } from './draft-reply-adapter';
 import { EmailThreadOperations } from './email-thread-operations';
 import { refreshOnNewMail } from './primitives/new-mail-refresh';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
@@ -74,6 +76,11 @@ export function EmailThread(props: EmailThreadProps) {
     createCommands: (snapshot) =>
       createThreadActionAdapter(source.id, snapshot),
   };
+  const draftReply = createDraftReplyAdapter({
+    threadId: source.id,
+    owned: () => source.thread()?.access_level === 'owner',
+    refresh: source.refresh,
+  });
   const viewContext = {
     copySubject: async (subject: string) => {
       try {
@@ -85,6 +92,7 @@ export function EmailThread(props: EmailThreadProps) {
       }
     },
     thread: threadContext,
+    draftReply: draftReply.capability,
     compose,
     composeHost: createEmailComposeHost(),
     rendering: {
@@ -102,17 +110,23 @@ export function EmailThread(props: EmailThreadProps) {
       renderDraftOrigin: (
         draftId: string,
         actions: { onRewrite: () => void }
-      ) => (
-        <SuggestionDraftOrigin
-          draftId={draftId}
-          thread={{ id: props.threadId(), name: props.title }}
-          onRewrite={actions.onRewrite}
-        />
-      ),
+      ) =>
+        draftReply.renderOrigin(
+          draftId,
+          () => ({ id: props.threadId(), name: props.title }),
+          actions,
+          <SuggestionDraftOrigin
+            draftId={draftId}
+            thread={{ id: props.threadId(), name: props.title }}
+            onRewrite={actions.onRewrite}
+          />
+        ),
       renderTags: () => (
         <Suspense
           fallback={
-            <span class="h-6 w-24 rounded-full bg-skeleton skeleton-shimmer" />
+            <Skeleton.Root label="Loading tags" class="inline-flex">
+              <Skeleton.Box radius="full" class="h-6 w-24" />
+            </Skeleton.Root>
           }
         >
           <InlineFetchedEntityTagsPill

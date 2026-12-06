@@ -66,7 +66,7 @@ import { useFormDetailQuery } from '@queries/storage/forms';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
 import { blockNameToItemType } from '@service-storage/client';
 import { createCallback } from '@solid-primitives/rootless';
-import { Button, cn, Tooltip } from '@ui';
+import { Button, cn, Skeleton, Tooltip } from '@ui';
 import {
   $createTextNode,
   $getNodeByKey,
@@ -275,7 +275,6 @@ function InlinePreview(props: {
                     <EntityIcon
                       targetType={props.blockName as any}
                       size="fill"
-                      class="animate-pulse"
                     />
                   }
                 >
@@ -290,7 +289,10 @@ function InlinePreview(props: {
                   data-document-name={props.documentName}
                   class="opacity-50"
                 >
-                  <Show when={props.documentName} fallback="Loading...">
+                  <Show
+                    when={props.documentName}
+                    fallback={<MentionNameSkeleton />}
+                  >
                     {(name) => name().replaceAll('\n', ' ').trim()}
                   </Show>
                   <MentionAccessories
@@ -409,7 +411,7 @@ function InlinePreview(props: {
                       blockParams={props.blockParams}
                     />
                     <Show when={props.blockName === 'task'}>
-                      <Suspense>
+                      <Suspense fallback={null}>
                         <InlineTaskProperties
                           taskId={accessibleItem().id}
                           previewProperties={documentProperties()}
@@ -1020,6 +1022,18 @@ function SystemSkillMention(props: DocumentMentionProps & { name: string }) {
   );
 }
 
+/** A mention's name before its preview loads, inline in the text. */
+function MentionNameSkeleton() {
+  return (
+    <Skeleton.Root
+      label={t('documentLoading.preview')}
+      class="inline-flex align-middle"
+    >
+      <Skeleton.Line size="sm" class="w-[8ch]" />
+    </Skeleton.Root>
+  );
+}
+
 /** Lightweight mention display that skips all backend fetches. Uses only the stored name. */
 export function DocumentMentionStatic(props: DocumentMentionProps) {
   if (props.blockName === 'skill') {
@@ -1053,7 +1067,9 @@ export function DocumentMentionStatic(props: DocumentMentionProps) {
           data-block-name={props.blockName}
           data-document-name={props.documentName}
         >
-          {(props.documentName || 'Loading...').replaceAll('\n', ' ').trim()}
+          <Show when={props.documentName} fallback={<MentionNameSkeleton />}>
+            {(name) => name().replaceAll('\n', ' ').trim()}
+          </Show>
           <MentionAccessories
             blockName={verifyBlockName(props.blockName)}
             blockParams={props.blockParams}

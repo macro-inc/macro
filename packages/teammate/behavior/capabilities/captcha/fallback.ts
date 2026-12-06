@@ -34,7 +34,8 @@ import {
   settle,
   settleMs,
 } from './page.ts';
-import { contextDestroyed, type SolveNeeds } from './solve.ts';
+import { navigatedAway } from './isolated.ts';
+import type { SolveNeeds } from './solve.ts';
 
 export type FallbackConfig = {
   /** The role whose model the run is on (`agent/roles.ts`): `vision`, as it reads screenshots. */
@@ -189,7 +190,7 @@ const readDetection = async (page: Page): Promise<Detection> => {
   try {
     return detect(await readFacts(page));
   } catch (error) {
-    if (!contextDestroyed(error)) throw error;
+    if (!navigatedAway(error)) throw error;
     await settle(page, page.url());
     return detect(await readFacts(page));
   }
@@ -376,7 +377,7 @@ const drive = async (
               try {
                 return await act(parsed.data, call, toolSignal);
               } catch (error) {
-                if (contextDestroyed(error))
+                if (navigatedAway(error))
                   return said('ok', 'The page navigated.');
                 return said('error', 'That action failed on the page.');
               }

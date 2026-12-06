@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            EXISTS (\n                SELECT\n                    1\n                FROM\n                    email_links l\n                WHERE\n                    lower(l.email_address) = lower($1)\n                    AND l.provider <> 'GMAIL'\n                    -- Another user's IMAP link is a private claim made with credentials\n                    -- for a server they chose; it neither blocks nor reveals this one.\n                    AND (l.provider <> 'IMAP'\n                        OR l.macro_id = $2\n                        OR EXISTS (\n                            SELECT\n                                1\n                            FROM\n                                macro_user_links u\n                            WHERE\n                                u.link_id = l.id\n                                AND u.primary_macro_id = $2)\n                        OR EXISTS (\n                            SELECT\n                                1\n                            FROM\n                                \"User\" account\n                            WHERE\n                                account.id = l.macro_id\n                                AND lower(account.email) = lower($1)))) AS \"conflict!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "conflict!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c7cbc727c6fbbab88f10782d588c6a063dd151f7519bf625ed9a21e3b822387b"
+}

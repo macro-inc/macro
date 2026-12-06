@@ -32,6 +32,7 @@ const ports = (browser: () => Promise<boolean>) => {
     spentToday: async () => 1.5,
     pausedForCredits: never,
     skills: never,
+    ownCapabilities: never,
     voice: async () => 'aura-2-orion-en',
   };
   return { about, asked };

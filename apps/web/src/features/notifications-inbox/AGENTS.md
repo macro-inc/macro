@@ -1,27 +1,46 @@
 # Notifications inbox
 
-The app entry `notifications-inbox.tsx` supplies the per-user storage and feed
-adapters. `core/` owns row/category semantics, `primitives/` owns reactive state,
-`components/` renders controls, and `views/` composes the inbox.
+## What it is
 
-## Filters
+The Notifications inbox filter state, category clear/undo behavior, and feed
+composition. `notifications-inbox.tsx` supplies per-user storage and feed
+adapters; `core/`, `primitives/`, `components/`, and `views/` follow the
+standard feature layering.
 
-- Store `categories: 'all' | InboxCategory[]`: all shows future kinds too; an empty array shows nothing, and explicit kinds form a union.
-- Carry Select all in `InboxScope.allKinds`; explicit selections send a type list, and None stops reads and hides cached rows.
-- Keep All/Unread independent of the category selection and its badge count.
-- Scope every clear to the selected kinds (`clearFor`), and say so: while a type filter is on, the desktop `InboxClearMenu` and touch `InboxClearDrawer` name the kinds ("Filtered to Mentions and Email") and label Clear today and Clear all as filtered; Clear by kind lists only the selected kinds, and drops out when one kind is selected.
-- Convert legacy `selectedCategories` (empty meant all) and `hiddenCategories` on read using the existing per-user storage key, and write only the new shape.
-- Reset restores all kinds without changing All/Unread; the badge counts excluded kinds and Clear is disabled for None.
-- Show Only on desktop hover or keyboard focus and always on touch; the isolated kind offers All, and Select all / None stay available above the choices.
-- Keep desktop `InboxFilterMenu` and touch `InboxFilterDrawer` on the shared groups and filter primitive.
+## Gotchas
 
-## Clear
-
-- A clear's undo, from its notice (`keepFocus` Undo) or Cmd+Z, gives the list the keyboard back as it starts, before the server answers, as a done's undo does, unless its split is no longer active or the keyboard has left the list's column (`returnToListOnUndo` in `views/notifications-view.tsx`).
+- **Category storage contract:** Store `categories: 'all' | InboxCategory[]`
+  (`'all'` includes future kinds; `[]` matches nothing and stops reads/hides
+  cached rows). Carry Select all in `InboxScope.allKinds`, keep All/Unread
+  independent, and convert legacy `selectedCategories`/`hiddenCategories` on
+  read while writing only the new shape.
+- **Filtered clears & undo focus:** Scope every clear to selected kinds
+  (`clearFor`) and label menus as filtered when a type filter is active. Clear
+  undo (notice `keepFocus` Undo or Cmd+Z) restores list keyboard focus
+  immediately (`returnToListOnUndo` in `views/notifications-view.tsx`) unless
+  the split is inactive or focus left the list column.
+- **Swipe collapse & dividers:** On touch, fold a done row (`SwipableRow`
+  `collapseRow` via `setCollapseEntity`) *before* the feed hides it so the
+  animation runs; draw row dividers inside `SwipableRow` so folded rows do not
+  leave orphan lines.
+- **Inert previews & reply quotes:** Mark preview `StaticMarkdown` instances
+  `inert` so tapping links opens the row instead of navigating away. Strip
+  `<m-reply-target>` quotes via `channelMessagePreview` (`withoutReplyQuotes`
+  in `features/notifications/notification-metadata.ts`).
+- **Keyed sender avatars:** Render changing sender/reactor avatars inside a
+  keyed `<Match>` (or reactive props), never a non-keyed `<Match>` child.
+- **Group chats:** Show the chat name/picture with the sender in the body
+  (`features/channel/group-chat-name.ts`), never the last sender as row author.
 
 ## Checks
 
-From `apps/web`, run `bun run test -- src/features/notifications-inbox`.
-Run `just check` at the repository root and `bun run check` in `apps/web`.
-Follow `docs/agent-guide/notifications.md` for signed-in desktop and touch checks:
-all/none, one/two selected kinds, Only/All, reset, Unread, and legacy storage conversion.
+From `apps/web`:
+
+- `bun run test -- src/features/notifications-inbox`
+- `bunx playwright test --config src/features/notifications-inbox/browser-test/playwright.config.ts`
+- `bun run check` (and `just check` from repo root)
+
+## Related
+
+- `docs/agent-guide/notifications.md` ·
+  `apps/web/src/features/channel-notification-stacks/AGENTS.md`

@@ -13,13 +13,12 @@ note: |-
   BTreeMap/BTreeSet), and no `extern crate std`. Add a machine's files to
   `files:` when you make one; tests are exempt.
 files:
-  - crates/agent_harness/src/domain/service/worker.rs
-  - crates/hosted_runtimes/src/domain/lifecycle.rs
-  - crates/hosted_runtimes/src/domain/lifecycle/backoff.rs
-  - crates/hosted_runtimes/src/domain/lifecycle/billing.rs
-  - crates/hosted_runtimes/src/domain/lifecycle/capacity.rs
-  - crates/hosted_runtimes/src/domain/lifecycle/event.rs
-  - services/firecracker_host/src/domain/power.rs
+  - crates/ai/sessions/agent_harness/core/src/service/worker.rs
+  - crates/ai/teammates/hosted_runtimes/core/src/lifecycle.rs
+  - crates/ai/teammates/hosted_runtimes/core/src/lifecycle/backoff.rs
+  - crates/ai/teammates/hosted_runtimes/core/src/lifecycle/capacity.rs
+  - crates/ai/teammates/hosted_runtimes/core/src/lifecycle/event.rs
+  - services/firecracker_host_service/src/domain/power.rs
 ignores:
   - '**/test.rs'
   - '**/tests.rs'

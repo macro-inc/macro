@@ -9,7 +9,6 @@ import {
   type CalendarSessionBlock,
   type CalendarSessionSpan,
   calendarSessionBlocks,
-  droppedSessionSpan,
   sessionBoundaries,
   sessionOfBlockId,
 } from '@app/features/calendar/core/calendar-session';
@@ -226,16 +225,6 @@ export function CalendarSessions(props: {
       }
     },
     change,
-    plan: (taskId, start) => {
-      if (!props.isActive()) return;
-      const span = droppedSessionSpan(start);
-      run(
-        writes.plan(
-          { taskId, startsAt: span.start, endsAt: span.end },
-          'calendar.drag'
-        )
-      );
-    },
   };
   props.onHandle({ binding, closeDetails });
   onCleanup(() => props.onHandle(undefined));

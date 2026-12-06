@@ -43,6 +43,18 @@ export function teamAgentRunState(
   );
 }
 
+/** A teammate that can't answer, as its DM, sidebar and Agents row say it. */
+export function notRunningLabel(
+  state: Exclude<TeamAgentRunState, 'running'>
+): string {
+  return match(state)
+    .with('setting_up', () => t('teamAgents.statusProvisioning'))
+    .with('setup_failed', () => t('teamAgents.statusSetupFailed'))
+    .with('offline', () => t('teamAgents.statusOffline'))
+    .with('not_running', () => t('teamAgents.statusNotRunning'))
+    .exhaustive();
+}
+
 /**
  * The setup step an agent's computer is on, in the words of computer setup
  * ("Starting up"), while it is still being set up. The agent needs no Claude

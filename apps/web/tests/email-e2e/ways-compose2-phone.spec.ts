@@ -33,20 +33,18 @@ async function write(editor: Locator, text: string) {
   await expect(editor).toContainText(text);
 }
 
-/** Saves the reply from the Draft options sheet; the service then holds it. */
-async function saveFromSheet(
+/** Leaving saved the reply without asking; the service then holds it. */
+async function savedOnLeave(
   page: Page,
   mailbox: Mailbox,
   threadId: string,
   composer: Locator,
   text: string
 ) {
-  const sheet = page.getByRole('dialog', { name: 'Draft options' });
-  await expect(
-    sheet.getByRole('button', { name: 'Delete Draft' })
-  ).toBeVisible();
-  await sheet.getByRole('button', { name: 'Save Draft' }).tap();
   await expect(composer).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Draft options' })).toHaveCount(
+    0
+  );
   // A draft keeps its body as HTML only (its body_text is empty).
   await expect
     .poll(
@@ -111,9 +109,9 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
     });
 
     // When this fails, leaving the phone's reply composer loses what was
-    // written (no Draft options sheet, or Save Draft stores nothing), or an
-    // empty reply left behind is kept as a draft nobody wrote.
-    test('leaving a written reply offers to save it as a draft, and leaving an empty one stores nothing', async ({
+    // written or asks what to do with it first, or an empty reply left
+    // behind is kept as a draft nobody wrote.
+    test('leaving a written reply saves it as a draft, and leaving an empty one stores nothing', async ({
       page,
       mailbox,
     }) => {
@@ -126,7 +124,7 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
         await write(editor, 'Kept by Go Back.');
         await composer.getByRole('button', { name: 'Go Back' }).tap();
         did('AC-096');
-        await saveFromSheet(
+        await savedOnLeave(
           page,
           mailbox,
           thread.id,
@@ -156,7 +154,7 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
     // the focused editor). Today the editor's wrapper stops every keydown,
     // so the full-screen dialog never hears it (handoff
     // phone-reply-escape-swallowed-by-editor).
-    test('known bug: phone-reply-escape-swallowed-by-editor: Escape while writing a reply offers to save it as a draft @known-bug', {
+    test('known bug: phone-reply-escape-swallowed-by-editor: Escape while writing a reply saves it as a draft @known-bug', {
       tag: '@known-bug',
     }, async ({ page, mailbox }) => {
       const { thread, composer, editor } = await phoneReply(
@@ -168,13 +166,7 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
       await expect(editor).toBeFocused();
       await page.keyboard.press('Escape');
       did('AC-096');
-      await saveFromSheet(
-        page,
-        mailbox,
-        thread.id,
-        composer,
-        'Kept by Escape.'
-      );
+      await savedOnLeave(page, mailbox, thread.id, composer, 'Kept by Escape.');
     });
 
     // When this fails, the Attach button in the header of the phone's reply
