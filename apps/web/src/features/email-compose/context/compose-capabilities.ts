@@ -179,7 +179,9 @@ export interface EmailDraftStorage {
     threadId: string;
     attachments: EmailMessage['attachments_draft'];
   }>;
-  saveDraft(input: SaveEmailDraft): Promise<DraftSaveResult>;
+  saveDraft(
+    input: SaveEmailDraft & { waitForCommit?: boolean }
+  ): Promise<DraftSaveResult>;
   /**
    * Records a discard before the composer waits for its saves, so it is not
    * lost if the page closes meanwhile; `deleteDraft` then carries it out.

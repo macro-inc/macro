@@ -461,12 +461,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
     inboxId,
     generation,
     revision,
+    waitForCommit,
   }: {
     draft: ReturnType<typeof collectDraft>;
     inboxId: string | undefined;
     generation: number;
     revision: number;
     attachments: readonly DraftFormAttachment[];
+    waitForCommit?: boolean;
   }) {
     if (generation !== identityVersion) return;
     try {
@@ -475,7 +477,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
         if (generation === identityVersion) persistence.saved(revision);
         return;
       }
-      const saved = await persistence.save({ draft: draftToSave, inboxId });
+      const saved = await persistence.save({
+        draft: draftToSave,
+        inboxId,
+        waitForCommit,
+      });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
       return saved.draftId;
@@ -541,7 +547,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
     !!operationSource?.needsReload?.() ||
     operationBlocksDiscard(currentOperation());
 
-  const autosave = createDraftAutosave({
+  const autosave = createDraftAutosave<
+    Parameters<typeof persistDraft>[0],
+    string | undefined
+  >({
     ...createDraftSaveNotice(props.notices.feedback),
     capture: () => ({
       draft: collectDraft(),
@@ -616,6 +625,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
       return persistence.confirmed(
         await autosave.save({
           draft: collectDraft(true),
+          waitForCommit: true,
           inboxId: activeInboxId(),
           generation: identityVersion,
           revision: editVersion,
@@ -1001,11 +1011,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
         if (scheduledDraftId) rememberForUndo(scheduledDraftId, currentLink.id);
         setCompleted(true);
         const threadId = currentThreadId();
-        try {
-          if (threadId) props.host?.showThread?.(threadId);
-        } catch (error) {
-          props.notices.reportError(error);
-        }
+        if (threadId) showSentThread(threadId);
       }
       return;
     }

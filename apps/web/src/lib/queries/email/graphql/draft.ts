@@ -253,7 +253,8 @@ export function optimisticDraftEntity(
  */
 export async function executeGraphqlSaveEmailDraft(
   client: Client,
-  args: GraphqlSaveEmailDraftArgs
+  args: GraphqlSaveEmailDraftArgs,
+  waitForQueue?: boolean
 ): Promise<SaveEmailDraftOutcome> {
   // Strip the client-only fields; only schema fields may reach the wire.
   const {
@@ -312,6 +313,7 @@ export async function executeGraphqlSaveEmailDraft(
       uuid: args.mutationUuid ?? String(args.draftId),
       clientMetadata: args.clientMetadata,
       authorizationEpoch: args.authorizationEpoch,
+      waitForQueue,
       identityBindings: [
         {
           localKey: `GraphqlSoupEmailMessage:${args.draftId}`,
