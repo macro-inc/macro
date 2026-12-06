@@ -59,3 +59,15 @@ fn forgetting_a_part_drops_every_variant() {
     assert!(!cache.contains(&key("a", "bordered")));
     assert_eq!(cache.bytes(), 40);
 }
+
+#[test]
+fn a_decoded_size_outlives_its_picture() {
+    let mut cache = ImageCache::with_budget(100);
+    cache.insert(key("a", ""), picture(80));
+    // Its prepared copy pushes the decoded picture out.
+    cache.insert(key("a", "true []"), picture(80));
+    assert!(!cache.contains(&key("a", "")));
+    assert_eq!(cache.size("a"), Some((20, 1)));
+    cache.forget("a");
+    assert_eq!(cache.size("a"), None);
+}
