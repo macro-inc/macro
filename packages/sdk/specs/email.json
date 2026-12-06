@@ -3502,7 +3502,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountMailSettings"
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
                 }
               }
             }
@@ -3537,7 +3537,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateFolderSettings"
+                "$ref": "#/components/schemas/UpdateImapMailboxSettings"
               }
             }
           },
@@ -3549,7 +3549,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountMailSettings"
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
                 }
               }
             }
@@ -8039,6 +8039,10 @@
             },
             "description": "Endpoints the user explicitly approved before credentials leave Macro."
           },
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Name for the From header of outgoing mail. Absent or blank leaves a\nreconnected link's saved name as it is."
+          },
           "emailAddress": {
             "type": "string",
             "format": "email",
@@ -8126,6 +8130,30 @@
             "format": "email"
           }
         }
+      },
+      "ImapMailboxSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AccountMailSettings"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SenderDisplayName",
+                    "description": "Name in the From header of outgoing mail. Absent sends from the bare address."
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The engine's server and folder settings, plus the sender name Macro keeps."
       },
       "ImapSuggestion": {
         "type": "object",
@@ -9786,6 +9814,10 @@
         "description": "Where a send stands, on outbound mail.",
         "enum": ["queued", "sending", "sent", "failed"]
       },
+      "SenderDisplayName": {
+        "type": "string",
+        "description": "A trimmed, non-empty sender name with no control or line-breaking\ncharacters, so it can never break out of a header line."
+      },
       "SentMessage": {
         "type": "object",
         "description": "A message the provider accepted for delivery.",
@@ -10208,13 +10240,16 @@
           }
         }
       },
-      "UpdateFolderSettings": {
+      "UpdateImapMailboxSettings": {
         "type": "object",
-        "description": "Replace all routing overrides atomically. A stale revision returns a conflict.",
-        "required": ["expectedRevision", "roleOverrides", "excludedFolderIds"],
+        "description": "A partial edit. Folder fields travel together: send all three to replace\nfolder routing at `expectedRevision`, or none to leave it. `displayName`\nleft out keeps the saved name; `null` or a blank string clears it.",
         "properties": {
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Sender name: a string sets it, `null` or blank clears it, absent keeps it."
+          },
           "excludedFolderIds": {
-            "type": "array",
+            "type": ["array", "null"],
             "items": {
               "type": "string"
             },
@@ -10222,12 +10257,12 @@
             "uniqueItems": true
           },
           "expectedRevision": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "format": "int64",
-            "description": "Version returned by the last settings read."
+            "description": "Version returned by the last settings read; required with folder fields."
           },
           "roleOverrides": {
-            "type": "object",
+            "type": ["object", "null"],
             "description": "Empty map restores automatic folder routing.",
             "additionalProperties": {
               "$ref": "#/components/schemas/FolderRole"
