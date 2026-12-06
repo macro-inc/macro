@@ -176,6 +176,24 @@ for (const mode of MODES) {
         .toMatch(/^A.*Z$/s);
     });
 
+    test('Ctrl+End right after typing goes past what was just typed', async ({
+      page,
+    }) => {
+      await open(page);
+      await selectTitle(page);
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('pptx-text-input')).toBeFocused();
+      const before = (await titleText(page)).text ?? '';
+      // No wait between the keys: Ctrl+End must see the typed text.
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.type('AB');
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('Z');
+      await expect
+        .poll(async () => (await titleText(page)).text)
+        .toBe(`AB${before}Z`);
+    });
+
     test('Ctrl+Enter goes on to the next placeholder', async ({ page }) => {
       await open(page);
       const slide = (await outline(page)).slides[0];
