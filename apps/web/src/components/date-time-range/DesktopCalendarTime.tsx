@@ -2,7 +2,7 @@ import { formatLocale } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { Popover, type PopoverContentOptions } from '@kobalte/core/popover';
 import { cn, Dropdown, Input, MenuLayer } from '@ui';
-import type { JSX } from 'solid-js';
+import type { JSX, ParentProps } from 'solid-js';
 import {
   createEffect,
   createUniqueId,
@@ -148,34 +148,27 @@ export function DesktopCalendarTime(props: {
         reveal();
       },
     }) ?? (
-      <div
+      <TimeOptionList
         ref={(element) => {
           list = element;
           reveal();
         }}
         id={id}
-        role="listbox"
-        aria-label={props.label}
-        class="max-h-56 overflow-y-auto py-1"
+        label={props.label}
       >
         <For each={options()}>
           {(option) => (
-            <Dropdown.ItemFrame
+            <TimeOptionItem
               id={optionDomId(option)}
-              role="option"
-              aria-selected={option.id === selectedId()}
-              data-highlighted={
-                option.id === model.state.highlightedId ? '' : undefined
-              }
-              onPointerDown={(event) => event.preventDefault()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => choose(option)}
+              selected={option.id === selectedId()}
+              highlighted={option.id === model.state.highlightedId}
+              onChoose={() => choose(option)}
             >
               {option.label}
-            </Dropdown.ItemFrame>
+            </TimeOptionItem>
           )}
         </For>
-      </div>
+      </TimeOptionList>
     );
   return (
     <Popover
@@ -241,7 +234,8 @@ export function DesktopCalendarTime(props: {
         <ScopedPortal scope="local">
           <MenuLayer>
             <Popover.Content
-              class="menu-surface z-action-menu min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] p-1 outline-none"
+              as={Dropdown.ContentFrame}
+              class="min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] outline-none"
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
               onPointerDownOutside={props.onPointerDownOutside}
@@ -264,5 +258,56 @@ export function DesktopCalendarTime(props: {
         </ScopedPortal>
       </Show>
     </Popover>
+  );
+}
+
+/** A time list in the app's menu frame; it scrolls inside the menu's padding. */
+export function TimeOptionList(
+  props: ParentProps<{
+    id: string;
+    label: string;
+    ref: (element: HTMLDivElement) => void;
+  }>
+) {
+  return (
+    <Dropdown.GroupFrame
+      ref={props.ref}
+      id={props.id}
+      role="listbox"
+      aria-label={props.label}
+      class="group/time-list max-h-56 overflow-y-auto"
+    >
+      {props.children}
+    </Dropdown.GroupFrame>
+  );
+}
+
+/**
+ * A menu row for one time. The pointer highlights the row under it, and
+ * while it is over the list the keyboard's highlight steps aside, so one row
+ * reads as highlighted, as in the app's menus; hovering never changes what
+ * the field commits.
+ */
+export function TimeOptionItem(
+  props: ParentProps<{
+    id: string;
+    selected: boolean;
+    highlighted: boolean;
+    onChoose: () => void;
+  }>
+) {
+  return (
+    <Dropdown.ItemFrame
+      id={props.id}
+      role="option"
+      aria-selected={props.selected}
+      data-highlighted={props.highlighted ? '' : undefined}
+      class="not-touch:hover:bg-ink/5 not-touch:group-hover/time-list:not-hover:data-highlighted:bg-transparent"
+      onPointerDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => props.onChoose()}
+    >
+      {props.children}
+    </Dropdown.ItemFrame>
   );
 }
