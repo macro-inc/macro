@@ -15,6 +15,7 @@ import type {
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
+import CheckIcon from '@icon/system/regular/check.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import CloudCheck from '@icon/system/regular/cloud-check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -32,6 +33,7 @@ import Rectangle from '@icon/system/regular/rectangle.svg';
 import Scissors from '@icon/system/regular/scissors.svg';
 import SelectionAll from '@icon/system/regular/selection-all.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
+import StackSimple from '@icon/system/regular/stack-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
@@ -72,7 +74,7 @@ import { GuidesOverlay } from '../components/guides';
 import { LinkDialog } from '../components/link-dialog';
 import { MasterRail } from '../components/master-rail';
 import { MediaPlayButton, MediaPlayer } from '../components/media-player';
-import { MenuContent, MenuSub } from '../components/menu';
+import { MenuContent, MenuSub, NoIcon } from '../components/menu';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
@@ -2474,17 +2476,23 @@ export function PptxEditor() {
             />
             <MenuItem
               text="Add Section"
+              icon={StackSimple}
               disabled={readonly()}
               onClick={() =>
                 fireAndForget(deckSetup.sections.add(s().id), 'pptx-editor')
               }
             />
             <MenuSeparator />
-            <MenuSub text="Layout" icon={<Layout class="size-4" />}>
+            <MenuSub
+              text="Layout"
+              icon={<Layout class="size-4" />}
+              disabled={readonly()}
+            >
               <For each={session.outline()?.layouts ?? []}>
                 {(layout) => (
                   <MenuItem
                     text={layout.name}
+                    icon={layout.name === s().layout ? CheckIcon : NoIcon}
                     disabled={readonly()}
                     onClick={() =>
                       fireAndForget(

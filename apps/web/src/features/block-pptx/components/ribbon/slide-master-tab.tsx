@@ -126,7 +126,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
         >
           {(close) => (
             <div
-              class="flex w-48 flex-col"
+              class="flex min-w-48 flex-col"
               data-testid="pptx-master-placeholder-menu"
             >
               <For each={PLACEHOLDER_CHOICES}>
@@ -241,7 +241,7 @@ function ThemeColorsMenu() {
       testId="pptx-master-theme-colors"
     >
       {(close) => (
-        <div class="flex max-h-[60vh] w-64 flex-col overflow-y-auto">
+        <div class="flex max-h-[60vh] min-w-64 flex-col overflow-y-auto">
           <For each={COLOR_SETS}>
             {(set) => (
               <PopoverItem
@@ -283,7 +283,7 @@ function ThemeFontsMenu() {
       testId="pptx-master-theme-fonts"
     >
       {(close) => (
-        <div class="flex max-h-[60vh] w-64 flex-col overflow-y-auto">
+        <div class="flex max-h-[60vh] min-w-64 flex-col overflow-y-auto">
           <For each={FONT_PAIRS}>
             {(pair) => (
               <PopoverItem
@@ -333,7 +333,7 @@ function BackgroundStylesMenu(props: { master: MasterView }) {
       testId="pptx-master-background-styles"
     >
       {(close) => (
-        <div class="flex w-64 flex-col gap-2">
+        <div class="flex min-w-64 flex-col gap-2">
           <div class="grid grid-cols-4 gap-1.5 p-1">
             <For each={Array.from({ length: 12 }, (_, i) => i + 1)}>
               {(style) => (
