@@ -169,17 +169,18 @@ fn saving_keeps_the_font_parts() {
 }
 
 #[test]
-fn compressed_embeds_are_reported_and_their_family_stays_missing() {
-    // A MicroType Express compressed EOT: header only, as far as the engine reads.
+fn compressed_embeds_are_drawn() {
+    // A MicroType Express compressed EOT, as PowerPoint writes.
+    let mtx: &[u8] =
+        include_bytes!("../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
     let mut eot = vec![0u8; 102];
-    let data = b"MTX-compressed font data";
-    let size = (eot.len() + data.len()) as u32;
+    let size = (eot.len() + mtx.len()) as u32;
     eot[0..4].copy_from_slice(&size.to_le_bytes());
-    eot[4..8].copy_from_slice(&(data.len() as u32).to_le_bytes());
+    eot[4..8].copy_from_slice(&(mtx.len() as u32).to_le_bytes());
     eot[8..12].copy_from_slice(&0x0002_0001u32.to_le_bytes());
     eot[12..16].copy_from_slice(&0x4u32.to_le_bytes());
     eot[34..36].copy_from_slice(&0x504Cu16.to_le_bytes());
-    eot.extend_from_slice(data);
+    eot.extend_from_slice(mtx);
     let bytes = deck_with_embedded_fonts(
         &[&slide("Squeezed")],
         &[("Squeezed", "regular", "font1.fntdata", &eot)],
@@ -187,12 +188,12 @@ fn compressed_embeds_are_reported_and_their_family_stays_missing() {
     let mut pres = Presentation::open(bytes).unwrap();
     assert_eq!(
         pres.embedded_fonts().unwrap()[0].status,
-        EmbeddedFontStatus::Compressed
+        EmbeddedFontStatus::Installable
     );
     let mut base = FontDb::new();
     base.register(CALADEA.to_vec());
     pres.render_slide(0, 240, &base).unwrap();
-    assert!(pres.missing_fonts(&base).iter().any(|m| m == "Squeezed"));
+    assert!(!pres.missing_fonts(&base).iter().any(|m| m == "Squeezed"));
 }
 
 #[test]
