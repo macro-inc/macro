@@ -1,0 +1,68 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5323-5332,5345-5346,5348,5351,5366
+Cargo.lock
+  h_659b58cf3b37bf 5529-5556,5602,5663
+Cargo.toml
+  h_659b58cf3b37bf 76
+crates/connect_admin/Cargo.toml
+  h_659b58cf3b37bf 1-46
+crates/connect_admin/src/domain.rs
+  h_659b58cf3b37bf 1-7
+crates/connect_admin/src/domain/operator.rs
+  h_659b58cf3b37bf 8-9,14,21
+crates/connect_admin/src/domain/ports.rs
+  h_659b58cf3b37bf 8,51-57
+crates/connect_admin/src/domain/totp.rs
+  h_659b58cf3b37bf 133
+crates/connect_admin/src/domain/totp/test.rs
+  h_659b58cf3b37bf 1-53
+crates/connect_admin/src/inbound.rs
+  h_659b58cf3b37bf 1-9
+crates/connect_admin/src/inbound/admin.rs
+  h_659b58cf3b37bf 30-34,43,45-46,48,51,57-58,65,73,201,205,743-751
+crates/connect_admin/src/inbound/admin/projections.rs
+  h_659b58cf3b37bf 7
+crates/connect_admin/src/inbound/admin/test.rs
+  h_659b58cf3b37bf 1-95
+crates/connect_admin/src/inbound/operator_auth.rs
+  h_659b58cf3b37bf 1-41
+crates/connect_admin/src/lib.rs
+  h_659b58cf3b37bf 1-9
+crates/connect_admin/src/test_support.rs
+  h_659b58cf3b37bf 1-4
+crates/connect_integration/Cargo.toml
+  h_659b58cf3b37bf 9
+crates/connect_integration/src/billing.rs
+  h_659b58cf3b37bf 15-16,84,364
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 24,57
+services/connect_service/src/accounts_test.rs
+  h_659b58cf3b37bf 37,127,337,871,875,878-881,883,885,898
+services/connect_service/src/admin_test.rs
+  h_659b58cf3b37bf 18-19,29-44,55-56,61,67,1151
+services/connect_service/src/card_test.rs
+  h_659b58cf3b37bf 31,125
+services/connect_service/src/funnel_test.rs
+  h_659b58cf3b37bf 37,238
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 18,76,198,208,437,591,603,620-623,742,880-882,887,932-933
+services/connect_service/src/outbound/admin_store.rs
+  h_659b58cf3b37bf 9
+services/connect_service/src/outbound/ses.rs
+  h_659b58cf3b37bf 11
+services/connect_service/src/signup_test.rs
+  h_659b58cf3b37bf 34,231
+services/connect_service/src/test_support.rs
+  h_659b58cf3b37bf 13-16,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "42fa24348423acac0384bbb139fd3eaf0e1a562b",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
