@@ -1,0 +1,19 @@
+.sqlx/query-8036b6ff12a0942f92884f8594ea9f7a985803f6bd3aa6582d05d715fbabb1a3.json
+  s_4b68d0dd815d40::t_e94d56ba597a3e 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c49de51ad80e7e84ca76e05fd3be496854cef9db",
+  "prompts": {},
+  "sessions": {
+    "s_4b68d0dd815d40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7f23a96-fd3d-44ba-8dc3-e8bb02fc31ab",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
