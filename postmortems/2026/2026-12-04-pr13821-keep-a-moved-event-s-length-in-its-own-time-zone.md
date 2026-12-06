@@ -7,9 +7,13 @@ crates:
   - "apps/web"
 paths:
   - "apps/web/src/components/date-time-range/time-range.ts"
+  - "apps/web/src/components/date-time-range/time-range.test.ts"
   - "apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.ts"
+  - "apps/web/src/features/calendar/components/composer/create-calendar-event-form-controller.test.ts"
   - "apps/web/src/features/calendar/primitives/create-composer-when.ts"
+  - "apps/web/src/features/calendar/primitives/create-composer-when.test.ts"
   - "apps/web/src/features/calendar/primitives/create-calendar-composer.ts"
+  - "docs/agent-guide/calendar.md"
 severity: user-facing
 source: written
 ---
@@ -41,7 +45,10 @@ helper measured another span than the one the person sees.
 
 `moveTimedRange` takes the zone its values are written in and measures the
 length and places the new end there, through a new `addClockMinutes` that
-counts minutes in that zone; the end wheel's shortest event uses it too. The event form's `setStart` passes the
+counts minutes in that zone; the end wheel's shortest event uses it too. In
+the hour a zone repeats when its clocks go back, a clock time reads as its
+first pass, so a result in the second pass is counted on the clock face
+instead and never lands before the start. The event form's `setStart` passes the
 form's clock zone (`clockTimeZone`, from #13815), and the composer's When model
 passes the composer's zone for its wheels. Without a zone the helper reads the
 device's clock, as before.
@@ -55,9 +62,10 @@ the composer's zone.
 
 `time-range.test.ts` moves a New York range on a London device across
 London's change and across New York's own; the event form controller test
-moves the start with the clock in New York; `EventComposerSplit.test.tsx`
-turns the start wheel, and the end wheel just after a start London skips, of
-a draft in the person's zone. All of them fail without the fix.
+moves the start with the clock in New York; `create-composer-when.test.ts`
+turns the start wheel, and the end wheel just after a start London skips and
+in the hour New York repeats, of a range in New York on a London device. All
+of them fail without the fix.
 
 ## Prior art
 
