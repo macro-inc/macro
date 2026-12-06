@@ -83,7 +83,7 @@ const replyTarget = z.discriminatedUnion('kind', [
 // End of the LEGACY conversation schemas.
 
 // The trigger: mirrors the Rust `TriggerContext` wire shape in
-// crates/trigger_context/src/lib.rs.
+// crates/types/models/trigger_context/src/lib.rs.
 
 const triggerPerson = z.object({
   id: z.string().min(1),
@@ -125,6 +125,11 @@ const triggerCommentAnchor = z.discriminatedUnion('type', [
     current: z
       .object({ marked_text: z.string(), surrounding_text: z.string() })
       .optional(),
+  }),
+  z.object({
+    type: z.literal('markdown_block'),
+    block_id: z.string().min(1),
+    block_type: z.string().optional(),
   }),
   z.object({
     type: z.literal('pdf_highlight'),

@@ -1,9 +1,9 @@
 //! Importing earlier messages of the owner's added chats from the phone, a
 //! page at a time.
 
-use external_chat::domain::models::BackfillState;
+use external_chat_core::models::BackfillState;
 use tracing::Instrument;
-use whatsapp_linked::domain::events::{BackfillWork, HistoryPage};
+use {whatsapp_linked_core::events::BackfillWork, whatsapp_linked_core::events::HistoryPage};
 
 use super::{AccountExit, BACKFILL_PAGE, Running, SessionError, WhatsAppSession, survive};
 

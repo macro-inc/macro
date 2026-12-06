@@ -1,0 +1,59 @@
+[package]
+edition = "2024"
+name = "event_stream_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_approval_events = { workspace = true, features = ["schema"] }
+activity_core = { workspace = true, features = ["schema"] }
+agent_mail_events = { workspace = true, features = ["schema"] }
+agent_session_core = { workspace = true, features = ["schema"] }
+agent_trigger_core = { workspace = true }
+ai_chat_core = { workspace = true }
+bots_core = { workspace = true }
+calendar_events_core = { workspace = true, features = ["schema"] }
+call_core = { workspace = true }
+channels_core = { workspace = true, features = ["schema"] }
+chrono = { workspace = true }
+databases_core = { workspace = true }
+documents_core = { workspace = true, features = ["schema"] }
+email_core = { workspace = true }
+event_access = { workspace = true }
+folder_core = { workspace = true }
+forms_core = { workspace = true }
+futures = { workspace = true }
+github_core = { workspace = true, features = ["schema"] }
+github_pull_requests_core = { workspace = true, features = ["schema"] }
+macro_event_broker_core = { workspace = true }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+messages_core = { workspace = true, features = ["broker", "schema"] }
+notification_core = { workspace = true, features = ["schema"] }
+opentelemetry = { workspace = true, features = ["metrics", "trace"] }
+password_events = { workspace = true, features = ["schema"] }
+project_core = { workspace = true, features = ["schema"] }
+properties_core = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+teams_core = { workspace = true }
+thiserror = { workspace = true }
+time_tracking_core = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-stream = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+user_events = { workspace = true, features = ["schema"] }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+model_owner = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }
+trigger_context = { workspace = true }

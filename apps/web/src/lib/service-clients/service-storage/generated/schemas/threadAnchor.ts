@@ -9,6 +9,7 @@ import type { ThreadAnchorOneOfFour } from './threadAnchorOneOfFour';
 import type { ThreadAnchorOneOfNine } from './threadAnchorOneOfNine';
 import type { ThreadAnchorOneOfOnefour } from './threadAnchorOneOfOnefour';
 import type { ThreadAnchorOneOfOneone } from './threadAnchorOneOfOneone';
+import type { ThreadAnchorOneOfOneseven } from './threadAnchorOneOfOneseven';
 import type { ThreadAnchorOneOfSeven } from './threadAnchorOneOfSeven';
 
 /**
@@ -20,4 +21,5 @@ export type ThreadAnchor =
   | ThreadAnchorOneOfSeven
   | ThreadAnchorOneOfNine
   | ThreadAnchorOneOfOneone
-  | ThreadAnchorOneOfOnefour;
+  | ThreadAnchorOneOfOnefour
+  | ThreadAnchorOneOfOneseven;

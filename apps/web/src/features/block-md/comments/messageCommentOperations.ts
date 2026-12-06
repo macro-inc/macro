@@ -4,12 +4,17 @@ import {
   type MessageCommentOperations,
   type ThreadId,
 } from '@core/comments/commentType';
-import { COMMIT_COMMENT_MARK_COMMAND } from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
+import {
+  COMMIT_COMMENT_MARK_COMMAND,
+  SELECT_BLOCK_COMMENT_COMMAND,
+} from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
 import { $getCommentMarkText } from '@macro-inc/lexical-core';
 import { createCallback } from '@solid-primitives/rootless';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { isBlockMark } from './blockComments';
 import { useDeleteNewComments } from './commentOperations';
 import {
+  useCreateBlockMessageResource,
   useCreateMarkedMessageResource,
   useCreateMessageReplyResource,
 } from './messageCommentsResource';
@@ -19,6 +24,7 @@ export function useCreateMessageComment(): MessageCommentOperations['createComme
   const analytics = useAnalytics();
   const deleteNewComments = useDeleteNewComments();
   const createMarkedMessage = useCreateMarkedMessageResource();
+  const createBlockMessage = useCreateBlockMessageResource();
   const createReply = useCreateMessageReplyResource();
   const { state } = useMarkdownDocument();
   const { comments: commentState, setCommentState } = state;
@@ -45,6 +51,21 @@ export function useCreateMessageComment(): MessageCommentOperations['createComme
       return null;
     }
     const anchorId = draft.anchorId;
+
+    // A block discussion has no mark in the document to publish or commit.
+    const blockMark = marks[anchorId];
+    if (isBlockMark(blockMark)) {
+      const response = await createBlockMessage(
+        blockMark.block,
+        message.content,
+        message.mentions,
+        message.attachments
+      );
+      setActiveThread(response.id);
+      editor?.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, anchorId);
+      deleteNewComments();
+      return response;
+    }
 
     // Read the mark now rather than when the draft was made: what the comment
     // is about is whatever it still covers as the comment is posted.

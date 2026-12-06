@@ -2,7 +2,7 @@
 //! room reads and the `docx-live-export` flag.
 
 use anyhow::Context;
-use documents::domain::word_blocks::LiveWordBlocks;
+use documents_core::word_blocks::LiveWordBlocks;
 use macro_auth::credential::INTERNAL_API_KEY_HEADER;
 use reqwest::StatusCode;
 
