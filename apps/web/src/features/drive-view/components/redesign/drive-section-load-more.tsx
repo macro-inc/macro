@@ -1,8 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Button, Spinner } from '@ui';
+import { Button } from '@ui';
 import { For, Match, Switch } from 'solid-js';
 import type { DriveSharedSection } from '../../context/drive-source';
+import { DriveLoadingMoreRows } from './drive-empty-state';
 
 /**
  * The foot of a Shared with me section that pages on its own: Load more for
@@ -19,13 +20,7 @@ export function DriveSectionLoadMore(props: {
   return (
     <Switch>
       <Match when={props.loading}>
-        <div
-          role="status"
-          class="flex items-center justify-center gap-2 py-3 text-xs text-ink-muted"
-        >
-          <Spinner size="sm" decorative />
-          <span>{t('drive.loadingMore')}</span>
-        </div>
+        <DriveLoadingMoreRows />
       </Match>
       <Match when={props.failed}>
         <div

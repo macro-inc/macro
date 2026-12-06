@@ -10,7 +10,8 @@ import {
   useRemoveConnectorMutation,
 } from '@queries/connectors';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Button, ConfirmDialog, cn, Dialog, Panel, Spinner } from '@ui';
+import { Button, ConfirmDialog, cn, Dialog, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { AgentCatalogRow, AgentConnectorRow } from './agent-connection-rows';
 
@@ -53,9 +54,11 @@ function LoadFailed(props: { message: string; onRetry: () => void }) {
 
 function Loading() {
   return (
-    <div class="flex justify-center py-3">
-      <Spinner size="sm" label={t('teamAgents.loadingConnections')} />
-    </div>
+    <Skeleton.List
+      label={t('teamAgents.loadingConnections')}
+      count={3}
+      class="divide-y divide-edge-muted rounded-lg border border-edge-muted"
+    />
   );
 }
 

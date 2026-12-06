@@ -76,6 +76,7 @@ import { MenuContent, MenuSub } from '../components/menu';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
+import { PptxStageSkeleton } from '../components/pptx-skeleton';
 import { PresenterView } from '../components/presenter-view';
 import { PrintDialog } from '../components/print-dialog';
 import { RenameLayoutDialog } from '../components/rename-layout-dialog';
@@ -2760,13 +2761,14 @@ export function PptxEditor() {
                 <Show
                   when={session.outline() && scale() > 0}
                   fallback={
-                    <div
-                      class="text-ink-muted text-sm"
-                      data-testid="pptx-loading"
-                    >
-                      {loadError()
-                        ? `This presentation could not be opened: ${loadError()}`
-                        : 'Opening presentation…'}
+                    <div data-testid="pptx-loading">
+                      <Show when={loadError()} fallback={<PptxStageSkeleton />}>
+                        {(error) => (
+                          <span class="text-ink-muted text-sm">
+                            This presentation could not be opened: {error()}
+                          </span>
+                        )}
+                      </Show>
                     </div>
                   }
                 >

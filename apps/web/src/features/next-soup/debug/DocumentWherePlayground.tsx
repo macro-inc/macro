@@ -13,7 +13,7 @@ import {
 import { fetchGraphqlSoupPage } from '@queries/soup/graphql/fetch-page';
 import { graphqlSoupEntity } from '@queries/soup/graphql/soup-entity';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
-import { Button, InlineCheckbox } from '@ui';
+import { Button, InlineCheckbox, Skeleton } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 
 type FilterTokenId =
@@ -560,7 +560,9 @@ export default function DocumentWherePlayground() {
             </div>
 
             <Show when={loading()}>
-              <div class="mb-3 text-ink-muted text-sm">Loading...</div>
+              <Skeleton.Root label="Loading results" class="mb-3">
+                <Skeleton.Text lines={2} />
+              </Skeleton.Root>
             </Show>
 
             <Show when={items().length !== entities().length}>
