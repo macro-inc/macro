@@ -8820,9 +8820,14 @@
       "crates/workspace-hack"
     ],
     "entity_templates": [
+      "crates/bot_id",
+      "crates/cowlike",
       "crates/document_sub_type",
       "crates/entity_templates",
+      "crates/macro_user_id",
+      "crates/macro_uuid",
       "crates/models_properties",
+      "crates/system_properties",
       "crates/workspace-hack"
     ],
     "event_access": [
@@ -19539,10 +19544,14 @@
       "crates/workspace-hack"
     ],
     "task_templates": [
+      "crates/bot_id",
+      "crates/cowlike",
       "crates/document_sub_type",
       "crates/entity_templates",
+      "crates/macro_user_id",
       "crates/macro_uuid",
       "crates/models_properties",
+      "crates/system_properties",
       "crates/task_templates",
       "crates/workspace-hack"
     ],

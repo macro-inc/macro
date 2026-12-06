@@ -3,11 +3,14 @@
 #[cfg(test)]
 mod test;
 
-use crate::domain::{ProjectTemplate, ProjectTemplateConfiguration, StarterAssignee};
+use crate::domain::{
+    ProjectTemplate, ProjectTemplateConfiguration, StarterAssignee, agent_id, agent_out_of_assignee,
+};
 use activity::Attribution;
 use bot_id::BotIdStr;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
+use entity_templates::configuration::split_agents_from_assignees;
 use entity_templates::dates::{TemplateDates, resolve_date};
 use initiative::domain::models::CreateInitiativeRequest;
 use models_properties::EntityType;
@@ -95,6 +98,50 @@ pub struct Snapshot {
     /// Agents left off at admission because the applier may not use them.
     #[serde(default)]
     pub skipped_agents: Vec<SkippedAgent>,
+}
+
+impl Snapshot {
+    /// Bring a plan admitted before the Agent field up to date when it is
+    /// resumed, as templates are when read
+    /// ([`ProjectTemplateConfiguration::move_agents_out_of_assignees`]): the
+    /// project's agent assignees move to its Agent value and a starter's agent
+    /// assignee becomes its own agent, so the remaining entities can still be
+    /// created.
+    fn move_agents_out_of_assignees(&mut self) {
+        let values = &mut self.project.input.property_values;
+        if let Some(index) = values
+            .iter()
+            .position(|value| value.property_definition_id == SystemPropertyKey::ASSIGNEES_UUID)
+            && let Some((people, agent)) = split_agents_from_assignees(&values[index].value)
+        {
+            match people {
+                Some(people) => values[index].value = people,
+                None => {
+                    values.remove(index);
+                }
+            }
+            if !values
+                .iter()
+                .any(|value| value.property_definition_id == SystemPropertyKey::AGENT_UUID)
+            {
+                values.push(initiative::domain::models::InitialPropertyValue {
+                    property_definition_id: SystemPropertyKey::AGENT_UUID,
+                    value: agent,
+                });
+            }
+        }
+        let project_agent = values
+            .iter()
+            .find(|value| value.property_definition_id == SystemPropertyKey::AGENT_UUID)
+            .and_then(|value| agent_id(&value.value));
+        for task in &mut self.tasks {
+            agent_out_of_assignee(
+                &mut task.assignee,
+                &mut task.agent,
+                project_agent.as_deref(),
+            );
+        }
+    }
 }
 
 /// An agent the template names that the applier may not put to work (another
@@ -294,12 +341,13 @@ impl<'a, R: Repository, T: TaskConfigurations, E: Entities, A: Agents> Service<'
             .acquire(request.creation_id)
             .await
             .map_err(port)?;
-        let snapshot = if let Some(stored) = self
+        let snapshot = if let Some(mut stored) = self
             .repository
             .find(request.creation_id)
             .await
             .map_err(port)?
         {
+            stored.move_agents_out_of_assignees();
             stored
         } else {
             let (template, calendar_days) = template.ok_or(Error::NotAdmitted)?;

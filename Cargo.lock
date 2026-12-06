@@ -8796,10 +8796,12 @@ dependencies = [
 name = "entity_templates"
 version = "0.1.0"
 dependencies = [
+ "bot_id",
  "chrono",
  "models_properties",
  "serde",
  "serde_json",
+ "system_properties",
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
@@ -22268,11 +22270,14 @@ dependencies = [
  "chrono",
  "entity_templates",
  "macro_uuid",
+ "models_properties",
  "rootcause",
  "serde",
  "serde_json",
  "sqlx",
+ "system_properties",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "utoipa",
  "uuid",

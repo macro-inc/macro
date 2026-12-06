@@ -5,10 +5,12 @@ edition = "2024"
 publish = false
 
 [dependencies]
+bot_id = { path = "../bot_id" }
 chrono = { workspace = true }
 models_properties = { path = "../models_properties" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+system_properties = { path = "../system_properties" }
 thiserror = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }

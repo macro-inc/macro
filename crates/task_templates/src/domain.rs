@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 /// A personal or team-owned template with viewer-specific management capability.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +176,8 @@ impl<R: Repository, M: Membership> Service<R, M> {
         });
         for item in &mut templates {
             item.can_manage = ownership(item).can_manage(user, role);
+            // Defaults saved before the Agent field held agents in Assignees.
+            item.configuration.move_agents_out_of_assignees();
         }
         Ok(templates)
     }
@@ -244,6 +249,8 @@ impl<R: Repository, M: Membership> Service<R, M> {
             None
         };
         template.can_manage = ownership(&template).can_manage(user, role);
+        // Defaults saved before the Agent field held agents in Assignees.
+        template.configuration.move_agents_out_of_assignees();
         Ok(template)
     }
 
