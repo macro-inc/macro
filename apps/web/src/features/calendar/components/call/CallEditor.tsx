@@ -201,16 +201,29 @@ export function MobileCallEditor(props: CallEditorProps) {
           editable
           showMark={false}
           disabled={props.disabled}
-          expanded={editor.direct() ? undefined : editor.open()}
-          triggerRef={(element) => {
-            trigger = element;
-          }}
-          onOpen={() => {
-            const kind = editor.direct();
-            // The calendar's only call: the row adds it, with no choices.
-            if (kind) editor.choose(kind);
-            else editor.changeOpen(!editor.open());
-          }}
+          // The sheet's row: 44px, its text on the row's value column.
+          trigger={(content, label) => (
+            <Button
+              ref={(element: HTMLButtonElement) => {
+                trigger = element;
+              }}
+              variant="row"
+              size="sheet-row"
+              class="h-auto flex-col items-start justify-center gap-0 whitespace-normal px-0 py-1.5 text-left"
+              fullWidth
+              disabled={props.disabled}
+              aria-label={label()}
+              aria-expanded={editor.direct() ? undefined : editor.open()}
+              onClick={() => {
+                const kind = editor.direct();
+                // The calendar's only call: the row adds it, with no choices.
+                if (kind) editor.choose(kind);
+                else editor.changeOpen(!editor.open());
+              }}
+            >
+              {content}
+            </Button>
+          )}
         />
         <Show when={editor.open()}>
           <div
@@ -222,8 +235,8 @@ export function MobileCallEditor(props: CallEditorProps) {
               {(choice) => (
                 <Button
                   variant="row"
-                  size="select"
-                  class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
+                  size="sheet-row"
+                  class="h-auto flex-col items-start justify-center gap-0 whitespace-normal px-3 py-1.5 text-left"
                   fullWidth
                   aria-pressed={
                     props.hasChoice !== false && props.value === choice
@@ -233,7 +246,7 @@ export function MobileCallEditor(props: CallEditorProps) {
                     trigger?.focus({ preventScroll: true });
                   }}
                 >
-                  <span class="flex w-full min-w-0 items-center gap-2">
+                  <span class="flex w-full min-w-0 items-center gap-3">
                     <CallMark kind={choice} />
                     <CallChoiceLines
                       choice={choice}

@@ -19,6 +19,11 @@ export type ComposerDescriptionEditorProps = {
   resolveAppLink?: MentionLinkResolver;
   /** Unfilled: the text at rest. It stays editable, so focusing it edits. */
   resting?: boolean;
+  /**
+   * A phone sheet's row: the text starts on the row's value column and, as
+   * the sheet's other text, takes no fill while editing; the caret shows it.
+   */
+  sheet?: boolean;
 };
 
 /**
@@ -68,7 +73,9 @@ export function ComposerDescriptionEditor(
         // add their 6px to this, so a line sits 8px in. No focus edge: the
         // caret shows focus.
         'min-h-9 px-3 py-px keyboard:has-focus-visible:border-transparent not-touch:not-data-disabled:hover:overlay-button-tertiary-hover',
-        props.resting && 'bg-transparent'
+        props.resting && 'bg-transparent',
+        // 44px like the sheet's rows, the first line on the row's middle.
+        props.sheet && 'min-h-11 bg-transparent px-0 py-1.5'
       )}
     >
       <MarkdownShell

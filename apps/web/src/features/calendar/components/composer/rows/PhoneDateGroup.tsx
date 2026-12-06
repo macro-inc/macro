@@ -26,17 +26,19 @@ import { ComposerRangeFeedback } from '../when/ComposerRangeFeedback';
 import { WhenDate } from '../when/WhenDate';
 import { WhenMonth } from '../when/WhenMonth';
 import { WhenTime } from '../when/WhenTime';
-import { ComposerSummary } from './ComposerSummary';
 import { useComposerSummaryText } from './composer-summary-text';
+import { PhoneSummary } from './PhoneSummary';
 
 export function PhoneDateGroup(props: {
   scrollElement: Accessor<HTMLElement | undefined>;
+  /** Start open, without moving focus. */
+  defaultOpen?: boolean;
 }) {
   const [preferences] = useCalendarPreferences();
   const model = useCalendarComposer();
   const summary = useComposerSummaryText();
   const when = model.when;
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(props.defaultOpen ?? false);
   const startId = createUniqueId();
   const endId = createUniqueId();
   const [startMount, setStartMount] = createSignal<HTMLDivElement>();
@@ -88,58 +90,80 @@ export function PhoneDateGroup(props: {
       ?.querySelector<HTMLButtonElement>(`[${control}="${endpoint}"]`)
       ?.focus({ preventScroll: true });
   };
+  const openGroup = () => {
+    setOpen(true);
+    queueMicrotask(() => {
+      if (group?.isConnected) focusFirstControl(group);
+    });
+  };
   return (
-    <div ref={group} data-phone-when="" onKeyDown={closeOnEscape}>
-      <SheetGroup>
-        <Show
-          when={open()}
-          fallback={
-            <SheetRow icon={<ClockIcon class="size-4.5" />}>
-              <ComposerSummary
+    <>
+      <div ref={group} data-phone-when="" onKeyDown={closeOnEscape}>
+        <SheetGroup>
+          <Show
+            when={open()}
+            fallback={
+              <PhoneSummary
                 name="date"
+                icon={<ClockIcon class="size-[18px]" />}
                 disabled={
                   model.fieldIsDisabled('start') && model.fieldIsDisabled('end')
                 }
                 title={summary.dateTitle()}
                 detail={summary.dateDetail()}
-                onOpen={() => {
-                  setOpen(true);
-                  queueMicrotask(() => {
-                    if (group?.isConnected) focusFirstControl(group);
-                  });
-                }}
+                onOpen={openGroup}
+              />
+            }
+          >
+            <SheetRow icon={<ClockIcon class="size-[18px]" />}>
+              <ToggleSwitch
+                size="lg"
+                class="min-h-11 w-full flex-row-reverse justify-between"
+                label={t('calendar.allDay')}
+                labelClass="text-base text-ink"
+                checked={model.state().allDay}
+                disabled={model.fieldIsDisabled('allDay')}
+                onChange={when.allDay}
               />
             </SheetRow>
-          }
-        >
-          <SheetRow icon={<ClockIcon class="size-4.5" />}>
-            <div class="flex min-h-11 flex-wrap items-center gap-2 py-1">
-              <WhenDate endpoint="start" desktop />
-              <Show when={!model.state().allDay}>
-                <WhenTime endpoint="start" compact />
-              </Show>
-              <ArrowIcon class="size-4 shrink-0 text-ink-muted" />
-              <WhenDate endpoint="end" desktop />
-              <Show when={!model.state().allDay}>
-                <WhenTime endpoint="end" compact />
-              </Show>
-            </div>
-          </SheetRow>
-          <For each={['start', 'end'] as const}>
-            {(endpoint) => (
-              <div
-                ref={(element) => {
-                  if (endpoint === 'start') startRow = element;
-                  else endRow = element;
-                }}
-              >
-                <Show when={endpoint === 'start' ? inlineStart() : inlineEnd()}>
-                  <div
-                    ref={endpoint === 'start' ? setStartMount : setEndMount}
-                    id={endpoint === 'start' ? startId : endId}
-                    data-when-inline={endpoint}
+            <For each={['start', 'end'] as const}>
+              {(endpoint) => (
+                <>
+                  <Show when={endpoint === 'start' || !model.state().allDay}>
+                    <div
+                      ref={(element) => {
+                        if (endpoint === 'start') startRow = element;
+                        else endRow = element;
+                      }}
+                    >
+                      <SheetRow>
+                        <div class="flex items-center gap-2">
+                          <WhenDate endpoint={endpoint} />
+                          <Show
+                            when={
+                              endpoint === 'start' &&
+                              model.state().allDay &&
+                              datePart('start') !== datePart('end')
+                            }
+                          >
+                            <ArrowIcon class="size-4 shrink-0 text-ink-subtle" />
+                            <WhenDate endpoint="end" />
+                          </Show>
+                          <Show when={!model.state().allDay}>
+                            <WhenTime endpoint={endpoint} phone />
+                          </Show>
+                        </div>
+                      </SheetRow>
+                    </div>
+                  </Show>
+                  <Show
+                    when={endpoint === 'start' ? inlineStart() : inlineEnd()}
                   >
-                    <Show when={when.state.active === `${endpoint}-date`}>
+                    <div
+                      ref={endpoint === 'start' ? setStartMount : setEndMount}
+                      id={endpoint === 'start' ? startId : endId}
+                      data-when-inline={endpoint}
+                    >
                       <div class="pb-2 pl-[42px] pr-3">
                         <WhenMonth
                           weekStartsOn={preferences.weekStartsOn}
@@ -178,32 +202,19 @@ export function PhoneDateGroup(props: {
                           }}
                         />
                       </div>
-                    </Show>
-                  </div>
-                </Show>
-              </div>
-            )}
-          </For>
-          <SheetRow>
-            <ToggleSwitch
-              size="lg"
-              class="min-h-11 w-full flex-row-reverse justify-between"
-              label={t('calendar.allDay')}
-              labelClass="text-base text-ink"
-              checked={model.state().allDay}
-              disabled={model.fieldIsDisabled('allDay')}
-              onChange={when.allDay}
-            />
-          </SheetRow>
-          <Show when={!model.state().allDay}>
-            <MobileComposerTimeZone />
+                    </div>
+                  </Show>
+                </>
+              )}
+            </For>
+            <Show when={!model.state().allDay}>
+              <MobileComposerTimeZone />
+            </Show>
+            <MobileComposerRecurrence />
           </Show>
-          <MobileComposerRecurrence />
-          <div class="px-3">
-            <ComposerRangeFeedback />
-          </div>
-        </Show>
-      </SheetGroup>
-    </div>
+        </SheetGroup>
+      </div>
+      <ComposerRangeFeedback />
+    </>
   );
 }

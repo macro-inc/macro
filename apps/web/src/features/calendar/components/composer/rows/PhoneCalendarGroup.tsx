@@ -1,6 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { SheetGroup } from '@components/app/mobile/SheetGroup';
-import { SheetRow } from '@components/app/mobile/SheetRow';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
@@ -16,14 +14,19 @@ import { CalendarSwatch } from '../../CalendarSwatch';
 import { ComposerCustomReminder } from '../parts/ComposerCustomReminder';
 import { PhoneMenu } from '../phone-menu/PhoneMenu';
 import { PhoneMenuChoice } from '../phone-menu/PhoneMenuChoice';
-import { ComposerSummary } from './ComposerSummary';
 import { useComposerSummaryText } from './composer-summary-text';
+import { PhoneSummary } from './PhoneSummary';
 
-export function PhoneCalendarGroup() {
+/**
+ * A new event's calendar summary, opening to its calendar, reminders, show-as
+ * and visibility rows; a saved event's last three rows, always shown. Rows
+ * only, for the card the call and location share.
+ */
+export function PhoneCalendarGroup(props: { defaultOpen?: boolean } = {}) {
   const model = useCalendarComposer();
   const summary = useComposerSummaryText();
   const menus = usePhoneComposerMenu();
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(props.defaultOpen ?? false);
   const [customReminder, setCustomReminder] = createSignal(false);
   let group: HTMLDivElement | undefined;
   const controller = model.controller;
@@ -45,8 +48,8 @@ export function PhoneCalendarGroup() {
   const minutes = () => controller.reminderMinutes();
   const reminderLabel = () =>
     minutes().length
-      ? minutes().map(formatReminderOffset).join(', ')
-      : t('calendar.addReminder');
+      ? t('calendar.reminderCount', { count: minutes().length })
+      : t('calendar.noReminders');
   const visibilityChoices = () =>
     [
       { value: 'default', label: t('calendar.visibilityDefault') },
@@ -67,56 +70,56 @@ export function PhoneCalendarGroup() {
       controller.calendarOptions().map((calendar) => calendar.accountLabel)
     ),
   ];
+  const calendarValue = () => (
+    <span class="flex items-center gap-2">
+      <CalendarSwatch
+        color={
+          controller.selectedCalendarOption()?.color ??
+          DEFAULT_CALENDAR_SOURCE.color
+        }
+      />
+      {controller.selectedCalendarOption()?.label ??
+        t('calendar.chooseCalendar')}
+    </span>
+  );
+  // A saved event's calendar is the swatch by its title: nothing folds.
   return (
-    <div ref={group}>
-      <SheetGroup>
-        <Show
-          when={open()}
-          fallback={
-            <SheetRow icon={<CalendarIcon class="size-4" />}>
-              <ComposerSummary
-                name="calendar"
-                disabled={model.formIsDisabled()}
-                title={
-                  <span class="flex items-center gap-2">
-                    <CalendarSwatch
-                      color={
-                        controller.selectedCalendarOption()?.color ??
-                        DEFAULT_CALENDAR_SOURCE.color
-                      }
-                    />
-                    {controller.selectedCalendarOption()?.label ??
-                      t('calendar.chooseCalendar')}
-                  </span>
-                }
-                detail={summary.calendarDetail()}
-                onOpen={() => {
-                  setOpen(true);
-                  queueMicrotask(() => {
-                    if (group?.isConnected) focusFirstControl(group);
-                  });
-                }}
-              />
-            </SheetRow>
-          }
-        >
+    <div ref={group} class="contents">
+      <Show
+        when={open() || model.isEdit()}
+        fallback={
+          <PhoneSummary
+            name="calendar"
+            icon={<CalendarIcon class="size-4" />}
+            disabled={model.formIsDisabled()}
+            // As on the desktop: with no calendar to choose, its settings.
+            title={
+              <Show
+                when={model.showsCalendarChoice()}
+                fallback={summary.calendarDetail()}
+              >
+                {calendarValue()}
+              </Show>
+            }
+            detail={
+              model.showsCalendarChoice() ? summary.calendarDetail() : undefined
+            }
+            onOpen={() => {
+              setOpen(true);
+              queueMicrotask(() => {
+                if (group?.isConnected) focusFirstControl(group);
+              });
+            }}
+          />
+        }
+      >
+        <Show when={!model.isEdit() && model.showsCalendarChoice()}>
           <PhoneMenu
             menu="calendar"
             title={t('calendar.composerCalendar')}
             icon={<CalendarIcon class="size-4" />}
-            value={
-              <span class="flex items-center gap-2">
-                <CalendarSwatch
-                  color={
-                    controller.selectedCalendarOption()?.color ??
-                    DEFAULT_CALENDAR_SOURCE.color
-                  }
-                />
-                {controller.selectedCalendarOption()?.label ??
-                  t('calendar.chooseCalendar')}
-              </span>
-            }
-            disabled={model.isEdit() || model.fieldIsDisabled('calendar')}
+            value={calendarValue()}
+            disabled={model.fieldIsDisabled('calendar')}
           >
             <For each={groups()}>
               {(group) => (
@@ -147,113 +150,113 @@ export function PhoneCalendarGroup() {
               )}
             </For>
           </PhoneMenu>
-          <PhoneMenu
-            menu="reminders"
-            title={t('calendar.reminder')}
-            icon={<BellIcon class="size-4" />}
-            value={reminderLabel()}
-            placeholder={minutes().length === 0}
-            disabled={model.fieldIsDisabled('reminders')}
-            done={menus.close}
-          >
-            <For each={reminders.offsets()}>
-              {(offset) => (
-                <PhoneMenuChoice
-                  label={formatReminderOffset(offset)}
-                  selected={minutes().includes(offset)}
-                  disabled={
-                    !minutes().includes(offset) && !controller.canAddReminder()
-                  }
-                  onChoose={() => {
-                    const index = minutes().indexOf(offset);
-                    if (index < 0) reminders.add(offset);
-                    else reminders.remove(index);
-                  }}
-                />
-              )}
-            </For>
-            <Show
-              when={customReminder()}
-              fallback={
-                <PhoneMenuChoice
-                  label={t('calendar.customReminder')}
-                  disabled={!controller.canAddReminder()}
-                  onChoose={() => setCustomReminder(true)}
-                />
-              }
-            >
-              <ComposerCustomReminder
+        </Show>
+        <PhoneMenu
+          menu="reminders"
+          title={t('calendar.reminder')}
+          icon={<BellIcon class="size-4" />}
+          value={reminderLabel()}
+          placeholder={minutes().length === 0}
+          disabled={model.fieldIsDisabled('reminders')}
+          done={menus.close}
+        >
+          <For each={reminders.offsets()}>
+            {(offset) => (
+              <PhoneMenuChoice
+                label={formatReminderOffset(offset)}
+                selected={minutes().includes(offset)}
                 disabled={
-                  model.fieldIsDisabled('reminders') ||
-                  !controller.canAddReminder()
+                  !minutes().includes(offset) && !controller.canAddReminder()
                 }
-                onAdd={(offset) => {
-                  reminders.add(offset);
-                  setCustomReminder(false);
+                onChoose={() => {
+                  const index = minutes().indexOf(offset);
+                  if (index < 0) reminders.add(offset);
+                  else reminders.remove(index);
                 }}
               />
-            </Show>
-            <Show when={controller.preservedReminderCount() > 0}>
-              <p class="px-3 pb-2 text-xs text-ink-muted">
-                {t('calendar.otherNotificationsPreserved', {
-                  count: controller.preservedReminderCount(),
-                })}
-              </p>
-            </Show>
-          </PhoneMenu>
-          <PhoneMenu
-            menu="visibility"
-            title={t('calendar.visibility')}
-            icon={<EyeIcon class="size-4" />}
-            value={
-              model.options.visibilityReadOnlyReason
-                ? t('calendar.visibility')
-                : visibilityLabel()
+            )}
+          </For>
+          <Show
+            when={customReminder()}
+            fallback={
+              <PhoneMenuChoice
+                label={t('calendar.customReminder')}
+                disabled={!controller.canAddReminder()}
+                onChoose={() => setCustomReminder(true)}
+              />
             }
-            disabled={model.visibilityIsDisabled()}
           >
-            <For each={visibilityChoices()}>
-              {(choice) => (
-                <PhoneMenuChoice
-                  label={choice.label}
-                  selected={choice.value === visibility()}
-                  onChoose={() => {
-                    model.setVisibility(choice.value);
-                    menus.close();
-                  }}
-                />
-              )}
-            </For>
-          </PhoneMenu>
-          <PhoneMenu
-            menu="busy"
-            title={t('calendar.availability')}
-            icon={<BriefcaseIcon class="size-4" />}
-            value={busyLabel()}
-            disabled={model.transparencyIsDisabled()}
-          >
-            <For
-              each={
-                [
-                  { value: 'opaque', label: t('calendar.busy') },
-                  { value: 'transparent', label: t('calendar.free') },
-                ] as const
+            <ComposerCustomReminder
+              disabled={
+                model.fieldIsDisabled('reminders') ||
+                !controller.canAddReminder()
               }
-            >
-              {(choice) => (
-                <PhoneMenuChoice
-                  label={choice.label}
-                  selected={(model.transparency() ?? 'opaque') === choice.value}
-                  onChoose={() => {
-                    model.setTransparency(choice.value);
-                    menus.close();
-                  }}
-                />
-              )}
-            </For>
-          </PhoneMenu>
-        </Show>
-      </SheetGroup>
+              onAdd={(offset) => {
+                reminders.add(offset);
+                setCustomReminder(false);
+              }}
+            />
+          </Show>
+          <Show when={controller.preservedReminderCount() > 0}>
+            <p class="px-3 pb-2 text-xs text-ink-muted">
+              {t('calendar.otherNotificationsPreserved', {
+                count: controller.preservedReminderCount(),
+              })}
+            </p>
+          </Show>
+        </PhoneMenu>
+        <PhoneMenu
+          menu="busy"
+          title={t('calendar.availability')}
+          icon={<BriefcaseIcon class="size-4" />}
+          value={busyLabel()}
+          disabled={model.transparencyIsDisabled()}
+        >
+          <For
+            each={
+              [
+                { value: 'opaque', label: t('calendar.busy') },
+                { value: 'transparent', label: t('calendar.free') },
+              ] as const
+            }
+          >
+            {(choice) => (
+              <PhoneMenuChoice
+                label={choice.label}
+                selected={(model.transparency() ?? 'opaque') === choice.value}
+                onChoose={() => {
+                  model.setTransparency(choice.value);
+                  menus.close();
+                }}
+              />
+            )}
+          </For>
+        </PhoneMenu>
+        <PhoneMenu
+          menu="visibility"
+          title={t('calendar.visibility')}
+          icon={<EyeIcon class="size-4" />}
+          value={
+            model.options.visibilityReadOnlyReason
+              ? t('calendar.visibility')
+              : visibilityLabel()
+          }
+          disabled={model.visibilityIsDisabled()}
+        >
+          <For each={visibilityChoices()}>
+            {(choice) => (
+              <PhoneMenuChoice
+                label={choice.label}
+                selected={choice.value === visibility()}
+                onChoose={() => {
+                  model.setVisibility(choice.value);
+                  menus.close();
+                }}
+              />
+            )}
+          </For>
+        </PhoneMenu>
+      </Show>
     </div>
   );
 }

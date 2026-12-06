@@ -15,11 +15,12 @@ export function MobileComposerConference() {
   return (
     <SheetRow
       icon={
-        <span class="flex h-8 items-center">
+        // On the first line: the row's 6px inset plus its 22px line.
+        <span class="flex h-[34px] items-center">
           <CallMark kind={kind() === 'none' ? undefined : kind()} />
         </span>
       }
-      class="items-start py-1.5"
+      class="items-start"
     >
       <MobileCallEditor
         provider={model.capabilities()?.conferenceProvider}

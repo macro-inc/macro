@@ -3,7 +3,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { openExternalUrl } from '@core/util/url';
-import { Input } from '@ui';
+import { Button, Input } from '@ui';
 import {
   type ComponentProps,
   createSignal,
@@ -21,6 +21,8 @@ type TextRowProps = {
   resolveAppLink?: ComponentProps<typeof ComposerDescription>['resolveAppLink'];
   /** Start with the editor open, unfocused. */
   defaultOpen?: boolean;
+  /** A phone sheet's row: 44px, the text on the row's value column, no fill. */
+  sheet?: boolean;
 };
 
 /** A plain summary switches to an editor in the same value column. */
@@ -113,22 +115,54 @@ export function ComposerTextRow(props: TextRowProps) {
           <Show
             when={editing()}
             fallback={
-              <ComposerPlaceholder
-                ref={(element) => (summary = element)}
-                name="location"
-                label={label()}
-                value={value()}
-                disabled={model.fieldIsDisabled(props.field)}
-                onOpen={() => summary && reveal(summary)}
-              />
+              <Show
+                when={props.sheet}
+                fallback={
+                  <ComposerPlaceholder
+                    ref={(element) => (summary = element)}
+                    name="location"
+                    label={label()}
+                    value={value()}
+                    disabled={model.fieldIsDisabled(props.field)}
+                    onOpen={() => summary && reveal(summary)}
+                  />
+                }
+              >
+                <Button
+                  ref={(element: HTMLButtonElement) => {
+                    summary = element;
+                  }}
+                  variant="row"
+                  size="sheet-row"
+                  fullWidth
+                  class="justify-start px-0 text-left"
+                  aria-label={value() ? undefined : label()}
+                  disabled={model.fieldIsDisabled(props.field)}
+                  onClick={() => {
+                    beginInteraction('calendar.composer.location.open').end();
+                    if (summary) reveal(summary);
+                  }}
+                >
+                  <span
+                    class="min-w-0 truncate"
+                    classList={{ 'text-ink-extra-muted': !value() }}
+                  >
+                    {value() || label()}
+                  </span>
+                </Button>
+              </Show>
             }
           >
             {/* The row's exact box, filled: the text doesn't move. */}
             <Input
               ref={input}
-              variant="value"
+              variant={props.sheet ? 'bare' : 'value'}
               size="field"
-              class="rounded-lg text-sm keyboard:focus-visible:ring-0 not-touch:enabled:hover:overlay-button-tertiary-hover"
+              class={
+                props.sheet
+                  ? 'h-11 rounded-none px-0 text-base'
+                  : 'rounded-lg text-sm keyboard:focus-visible:ring-0 not-touch:enabled:hover:overlay-button-tertiary-hover'
+              }
               type="text"
               aria-label={t('calendar.location')}
               placeholder={label()}
@@ -165,6 +199,7 @@ export function ComposerTextRow(props: TextRowProps) {
         >
           <ComposerDescription
             resting={!editing()}
+            sheet={props.sheet}
             resolveAppLink={props.resolveAppLink}
           />
         </div>
