@@ -1,0 +1,22 @@
+services/agent_trigger_service/src/test.rs
+  s_44228c69f418ee::t_187c4abe053504 905-909
+  s_44228c69f418ee::t_9ca388f316d581 931-934,940-943,958-969,1004-1011,1023-1026,1072-1077
+  s_44228c69f418ee::t_ecc1c53ff63260 26-30,60-64,802-904,910-930,935-939,944-957,970-1003,1012-1022,1027-1071,1078-1116,1118-1119
+  s_44228c69f418ee::t_325b44ec95d9cc 1117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3508585a8163514179da5d42e5d2caca70313ec2",
+  "prompts": {},
+  "sessions": {
+    "s_44228c69f418ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "899985bc-8fdb-48cc-81c0-d32861d6dacd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
