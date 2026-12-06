@@ -45,7 +45,7 @@ import { passthrough, type Trace, type TraceSpan } from '../trace.ts';
 import {
   answerText,
   type Billing,
-  cancelledError,
+  cancelledWake,
   capabilityTools,
   endedEntry,
   mainLoopHeader,
@@ -668,39 +668,34 @@ export const agentPi = ({
           ms: clock.now().since(started).total('milliseconds'),
         })
       );
-      return (
-        match(outcome)
-          .with({ kind: 'done' }, ({ reply }) => ({
-            kind: 'done' as const,
-            reply,
-          }))
-          .with({ kind: 'budget' }, () => ({
-            kind: 'failed' as const,
-            error: `stopped at the run's budget of $${budgetUsd}`,
-          }))
-          .with({ kind: 'turns' }, () => ({
-            kind: 'failed' as const,
-            error: `stopped at the run's ${maxTurns} turns`,
-          }))
-          .with({ kind: 'timeout' }, () => ({
-            kind: 'failed' as const,
-            error: `timed out after ${timeoutMs}ms`,
-          }))
-          // Muppet's wake has no kind for it: a failure nothing reads as one.
-          .with({ kind: 'cancelled' }, () => ({
-            kind: 'failed' as const,
-            error: cancelledError,
-          }))
-          .with({ kind: 'provider_error' }, ({ error }) => ({
-            kind: 'failed' as const,
-            error: `provider_error: ${error}`,
-          }))
-          .with({ kind: 'no_reply' }, () => ({
-            kind: 'failed' as const,
-            error: 'session ended without a reply',
-          }))
-          .exhaustive()
-      );
+      return match(outcome)
+        .with({ kind: 'done' }, ({ reply }) => ({
+          kind: 'done' as const,
+          reply,
+        }))
+        .with({ kind: 'budget' }, () => ({
+          kind: 'failed' as const,
+          error: `stopped at the run's budget of $${budgetUsd}`,
+        }))
+        .with({ kind: 'turns' }, () => ({
+          kind: 'failed' as const,
+          error: `stopped at the run's ${maxTurns} turns`,
+        }))
+        .with({ kind: 'timeout' }, () => ({
+          kind: 'failed' as const,
+          reason: 'timed_out' as const,
+          error: `timed out after ${timeoutMs}ms`,
+        }))
+        .with({ kind: 'cancelled' }, () => cancelledWake)
+        .with({ kind: 'provider_error' }, ({ error }) => ({
+          kind: 'failed' as const,
+          error: `provider_error: ${error}`,
+        }))
+        .with({ kind: 'no_reply' }, () => ({
+          kind: 'failed' as const,
+          error: 'session ended without a reply',
+        }))
+        .exhaustive();
     } catch (error) {
       // What it spent before it failed still counts toward the day.
       await record(

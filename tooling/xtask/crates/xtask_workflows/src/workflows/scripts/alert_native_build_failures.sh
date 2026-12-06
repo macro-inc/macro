@@ -25,9 +25,6 @@ failed_jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?
             # Every job matters: the publish jobs attach the installers and
             # promote the update feed. A job that ran out of time is cancelled.
             .conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled"
-          elif $workflow == "iOS Preview" then
-            (.conclusion == "failure" or .conclusion == "timed_out")
-              and .name == "Build iOS simulator app and publish to Appetize"
           elif $workflow == "Release Android App Bundle" then
             (.conclusion == "failure" or .conclusion == "timed_out")
               and .name == "Build signed Android App Bundle"
@@ -37,7 +34,7 @@ failed_jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?
   ')
 echo "Failed jobs: ${failed_jobs:-none}"
 
-# An iOS or Android release may fail in a deploy or publish job without a
+# An Android release may fail in a deploy or publish job without a
 # native build failing.
 if [[ -z "$failed_jobs" ]]; then
   exit 0

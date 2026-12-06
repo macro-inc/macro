@@ -24,6 +24,7 @@ declare global {
      *  delivery until its undo window ends. */
     readHeldCopy: (serverId: string) => void;
     deliverSend: (serverId?: string) => void;
+    cancelSend: () => void;
     sendCount: () => number;
     /** The message the newest send replies to. */
     lastReplyingTo: () => string | null;
@@ -164,6 +165,9 @@ window.readHeldCopy = (serverId) => {
   const send = outgoing()[0];
   if (send) showServerCopy(serverCopy(send, serverId, false));
 };
+
+// The outbox withdraws the card before the thread read includes the restored draft.
+window.cancelSend = () => setOutgoing((list) => list.slice(1));
 
 // The provider confirms the oldest send and the next read brings the server's
 // copy, under the draft's id unless `serverId` gives it one of its own.

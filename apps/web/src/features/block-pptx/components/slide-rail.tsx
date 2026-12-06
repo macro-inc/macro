@@ -4,7 +4,6 @@
  * duplicate, hide, and delete together. With `grid` it is the slide sorter.
  */
 
-import { ContextMenuContent } from '@core/component/ContextMenu';
 import type { SlideOutline } from '@core/pptx-engine/types';
 import ChatIcon from '@icon/system/regular/chat.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -18,6 +17,7 @@ import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { PresentationPeer } from '../context/pptx-editor-context';
 import { createTouchReorder } from '../primitives/create-touch-reorder';
 import { BitmapCanvas } from './bitmap-canvas';
+import { MenuContent } from './menu';
 import { SlidePeers } from './peer-presence';
 
 /** The comment icon PowerPoint shows beside slides that have comments. */
@@ -189,6 +189,7 @@ export function SlideRail(props: SlideRailProps) {
           }}
           tabIndex={0}
           data-testid="pptx-slide-list"
+          data-pptx-region="slides"
           data-owns-arrow-keys
           onKeyDown={onKeyDown}
           onCopy={(e: ClipboardEvent) => props.onCopy?.(e)}
@@ -388,11 +389,11 @@ export function SlideRail(props: SlideRailProps) {
         </ContextMenu.Trigger>
         <Show when={props.menu}>
           <ContextMenu.Portal>
-            <ContextMenuContent class="w-60" data-testid="pptx-rail-menu">
+            <MenuContent>
               <Show when={menuSection()} fallback={props.menu!(menuSlide())}>
                 {(id) => props.sectionMenu?.(id())}
               </Show>
-            </ContextMenuContent>
+            </MenuContent>
           </ContextMenu.Portal>
         </Show>
       </ContextMenu>

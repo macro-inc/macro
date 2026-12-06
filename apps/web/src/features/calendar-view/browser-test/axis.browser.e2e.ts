@@ -1,10 +1,15 @@
 import { expect, type Page, test } from '@playwright/test';
+import {
+  openFixture,
+  serveFromNode,
+} from '../../calendar/browser-test/serve-from-node';
 
 test.use({ timezoneId: 'America/New_York' });
 test.skip(
   ({ isMobile }) => !isMobile,
   'Only the phone time grid has the fixed hour gutter'
 );
+test.beforeEach(({ page }) => serveFromNode(page));
 
 const VIEWS = ['day', '3days', 'week'] as const;
 
@@ -18,7 +23,7 @@ const NEAR_TEN = [
 
 async function openAt(page: Page, view: string, time: string, label: string) {
   await page.clock.setFixedTime(new Date(`2030-01-02T${time}:00-05:00`));
-  await page.goto(`/axis.html?view=${view}`);
+  await openFixture(page, `/axis.html?view=${view}`);
   const axis = page.locator('[data-calendar-hour-axis]');
   await expect(axis.getByText(label, { exact: true })).toBeVisible();
   return axis;
@@ -80,12 +85,11 @@ test.describe('the phone hour gutter at the current time', () => {
   }
 });
 
-// A 12-hour clock in Korean or Japanese writes longer hour labels than the
-// gutter's usual width holds (`오전 10시`); English keeps that width.
+// The width of the localized labels depends on the browser's fallback fonts.
 const GUTTERS = [
-  { locale: 'en-US', hour: '10am', widens: false },
-  { locale: 'ja-JP', hour: '午前10時', widens: true },
-  { locale: 'ko-KR', hour: '오전 10시', widens: true },
+  { locale: 'en-US', hour: '10am' },
+  { locale: 'ja-JP', hour: '午前10時' },
+  { locale: 'ko-KR', hour: '오전 10시' },
 ] as const;
 
 for (const gutter of GUTTERS) {
@@ -100,7 +104,8 @@ for (const gutter of GUTTERS) {
     }) => {
       const axis = await openAt(page, 'week', '10:30', '10:30');
       await expect(axis.getByText(gutter.hour, { exact: true })).toBeVisible();
-      const fit = await page.evaluate(() => {
+      const fit = await page.evaluate(async () => {
+        await document.fonts.ready;
         const axis = document.querySelector('[data-calendar-hour-axis]')!;
         const box = axis.getBoundingClientRect();
         const gap = Number.parseFloat(
@@ -136,8 +141,8 @@ for (const gutter of GUTTERS) {
         fit.gutterRight - fit.gap + 1
       );
       expect(fit.dayStart).toBe(fit.width);
-      if (gutter.widens) expect(fit.width).toBeGreaterThan(46);
-      else expect(fit.width).toBe(46);
+      expect(fit.width).toBeGreaterThanOrEqual(46);
+      if (gutter.locale === 'en-US') expect(fit.width).toBe(46);
     });
   });
 }

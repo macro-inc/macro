@@ -2400,19 +2400,44 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         } else {
-            // Un-hide leaves email_sync alone; re-enable is separate.
-            let updated = sqlx::query_scalar!(
+            // Bound the new team history work while preserving a caller's timeout.
+            sqlx::query!(
+                "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+            // Restore eligibility without removing explicit team exclusions.
+            // Probe the blocked-domain key for each domain and its parent suffixes.
+            let updated = sqlx::query!(
                 r#"
                 WITH previous AS MATERIALIZED (
-                    SELECT id, hidden FROM (
-                        SELECT id, team_id, hidden FROM crm_companies
+                    SELECT id, hidden, email_sync FROM (
+                        SELECT id, team_id, hidden, email_sync FROM crm_companies
                         WHERE id = $1 OFFSET 0 FOR UPDATE
                     ) scoped WHERE team_id = $2
                 )
                 UPDATE crm_companies co
-                SET hidden = FALSE
+                SET hidden = FALSE, email_sync = NOT EXISTS (
+                    SELECT 1 FROM crm_domains d
+                    CROSS JOIN LATERAL (
+                        SELECT lower(d.domain) AS domain
+                        UNION
+                        SELECT lower(substr(d.domain, i + 1))
+                        FROM generate_series(1, length(d.domain)) i
+                        WHERE substr(d.domain, i, 1) = '.'
+                    ) suffix
+                    WHERE d.company_id = $1
+                      AND EXISTS (
+                          SELECT 1 FROM crm_blocked_domains b
+                          WHERE b.team_id = $2 AND b.domain = suffix.domain
+                      )
+                )
                 FROM previous WHERE co.id = previous.id
-                RETURNING previous.hidden IS DISTINCT FROM FALSE AS "matching_changed!"
+                RETURNING previous.hidden IS DISTINCT FROM FALSE AS "matching_changed!",
+                          co.email_sync,
+                          previous.hidden OR NOT previous.email_sync AS "restore_history!"
                 "#,
                 company_id,
                 team_id,
@@ -2421,7 +2446,11 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-            let changed = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            let updated = updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+            let changed = updated.matching_changed;
+            if updated.email_sync && updated.restore_history {
+                Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+            }
             if changed {
                 Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
             }

@@ -8,6 +8,7 @@ import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { Show } from 'solid-js';
+import { mergeFill, transparencyOf } from '../core/fill';
 import { FillControls } from './fill-controls';
 import type { PaneColors } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
@@ -41,10 +42,24 @@ export function BackgroundDialog(props: {
               colors={colors()}
               kind={background()?.kind}
               color={background()?.color}
+              transparency={transparencyOf(background()?.alpha)}
+              gradient={{
+                linear: background()?.gradient?.angle !== undefined,
+                start: background()?.gradient?.colors[0],
+                end: background()?.gradient?.colors.at(-1),
+                angle: background()?.gradient?.angle,
+              }}
               inherited={background()?.own === false}
               allowReset
               disabled={env.readonly()}
-              apply={(fill) => c.setBackground(fill)}
+              registerPending={c.registerPending}
+              apply={(patch, group) =>
+                c.setBackground(
+                  patch && mergeFill(patch, background() ?? {}),
+                  false,
+                  group
+                )
+              }
             />
           </div>
         </Show>
@@ -67,16 +82,18 @@ export function BackgroundDialog(props: {
             Done
           </Button>
         </div>
-        <Button
+        {/* The shared close button, which a phone's drawer leaves out: it
+            closes by its handle. */}
+        <Dialog.CloseButton
+          as={Button}
           aria-label="Close"
           tooltip="Close"
           size="icon-sm"
           variant="ghost"
           class="absolute top-3 right-3"
-          onClick={props.onClose}
         >
           <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
+        </Dialog.CloseButton>
       </div>
     </Dialog>
   );

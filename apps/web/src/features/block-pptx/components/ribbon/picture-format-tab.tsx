@@ -44,6 +44,7 @@ import {
   NumberField,
   PopoverItem,
   RibbonButton,
+  RibbonCaption,
   RibbonGroup,
   RibbonPopover,
   RibbonTextButton,
@@ -368,9 +369,9 @@ function CropButton(props: { crop: CropMode }) {
       <Button
         aria-label="Crop"
         variant="ghost"
-        size="icon-sm"
+        size="sm"
         class={cn(
-          'h-7 gap-1 rounded-r-none rounded-l-md px-1.5 text-xs',
+          'h-7 min-h-0 gap-1 rounded-r-none rounded-l-md px-1.5 text-xs',
           props.crop.active() && 'text-accent'
         )}
         tooltip="Crop: drag the black handles; Enter or Esc finishes"
@@ -380,7 +381,7 @@ function CropButton(props: { crop: CropMode }) {
         onClick={() => fireAndForget(props.crop.toggle(), 'pptx-editor')}
       >
         <CropIcon class="size-3.5" />
-        <span>Crop</span>
+        <RibbonCaption>Crop</RibbonCaption>
       </Button>
       <Popover
         open={open()}
@@ -392,8 +393,8 @@ function CropButton(props: { crop: CropMode }) {
           aria-label="Crop options"
           as={Button}
           variant="ghost"
-          size="icon-sm"
-          class="h-7 rounded-r-md rounded-l-none px-0.5"
+          size="sm"
+          class="h-7 min-h-0 rounded-r-md rounded-l-none px-0.5"
           tooltip="Crop to shape, aspect ratio, fill, or fit"
           disabled={disabled()}
           data-testid="pptx-picture-crop-menu"

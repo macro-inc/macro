@@ -848,3 +848,82 @@ async fn readable_owned_inboxes_skip_delegated_inactive_and_reauth_links(pool: P
     );
     assert_eq!(inboxes[1].provider, UserProvider::Gmail);
 }
+
+/// A link of a provider this binary cannot decode, stored the way a newer
+/// binary stores it: the enum value exists only in this test database.
+async fn insert_link_of_newer_provider(pool: &Pool<Postgres>, macro_id: &str, email: &str) -> Uuid {
+    sqlx::query("ALTER TYPE email_user_provider_enum ADD VALUE IF NOT EXISTS 'FUTURE_PROVIDER'")
+        .execute(pool)
+        .await
+        .unwrap();
+    let link_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active)
+         VALUES ($1, $2, $2, $3, 'FUTURE_PROVIDER', true)",
+    )
+    .bind(link_id)
+    .bind(macro_id)
+    .bind(email)
+    .execute(pool)
+    .await
+    .unwrap();
+    link_id
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_newer_providers_link_does_not_hide_or_fail_the_users_other_inboxes(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    insert_user(&pool, CHILD, "sharedbox@corp.test").await;
+    insert_user(&pool, PRIMARY, "primary@corp.test").await;
+    let (gmail, _, _) =
+        insert_inbox_with_thread_and_message(&pool, CHILD, "sharedbox@corp.test").await;
+    age_link(&pool, gmail, 60).await;
+    let newer = insert_link_of_newer_provider(&pool, CHILD, "sharedbox@corp.test").await;
+    insert_delegation(&pool, PRIMARY, CHILD, newer).await;
+
+    assert_eq!(
+        super::fetch_link_by_macro_id(&pool, CHILD)
+            .await?
+            .map(|l| l.id),
+        Some(gmail)
+    );
+    assert_eq!(
+        fetch_link_by_macro_id_and_email_address(&pool, CHILD, "sharedbox@corp.test")
+            .await?
+            .map(|l| l.id),
+        Some(gmail)
+    );
+    let ids = |links: Vec<_>| {
+        links
+            .into_iter()
+            .map(|l: models_email::email::service::link::Link| l.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(fetch_inboxes_for_macro_id(&pool, CHILD).await?),
+        [gmail]
+    );
+    assert!(fetch_inboxes_for_macro_id(&pool, PRIMARY).await?.is_empty());
+    assert_eq!(
+        fetch_inbox_details_for_macro_id(&pool, &macro_id(CHILD))
+            .await?
+            .into_iter()
+            .map(|inbox| inbox.link.id)
+            .collect::<Vec<_>>(),
+        [gmail]
+    );
+    assert_eq!(
+        fetch_readable_owned_inboxes(&pool, &macro_id(CHILD))
+            .await?
+            .into_iter()
+            .map(|inbox| inbox.id)
+            .collect::<Vec<_>>(),
+        [gmail]
+    );
+    assert_eq!(
+        ids(super::fetch_links_by_fusionauth_user_id(&pool, CHILD).await?),
+        [gmail]
+    );
+    Ok(())
+}
