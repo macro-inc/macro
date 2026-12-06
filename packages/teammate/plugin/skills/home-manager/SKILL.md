@@ -7,7 +7,7 @@ description: |
   inspect what you installed. Every switch is a generation you can roll back to.
 license: AGPL-3.0
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Your environment, with Home Manager
@@ -69,6 +69,20 @@ nix eval --raw nixpkgs#ripgrep.meta.description
    `feat(home): add ripgrep and duckdb`) and `push`. A new file under `home/` (a module you
    split out, a config file you `source`) is only seen by the switch once it is committed:
    flakes in a git repository read tracked files only.
+
+## Macro's defaults
+
+`macro-base` installs Macro's everyday command-line tools (Node, Python, uv, a C toolchain,
+curl, jq, tmux, vim and more) as `macro.base.packages`, beside your own. They are yours to
+change: drop one, or all, in `home.nix`:
+
+```nix
+{ lib, pkgs, options, ... }:
+{
+  macro.base.packages = lib.remove pkgs.vim options.macro.base.packages.default;
+  # or: macro.base.packages = [ ];
+}
+```
 
 ## Set a tool up
 

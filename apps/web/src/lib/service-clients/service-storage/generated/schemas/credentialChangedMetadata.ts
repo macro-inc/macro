@@ -6,7 +6,7 @@
  */
 
 /**
- * Metadata for [`PasswordTopicEvent::CredentialChanged`].
+ * Public body of `passwords.credential.changed`.
  */
 export interface CredentialChangedMetadata {
   /** Changed item. */

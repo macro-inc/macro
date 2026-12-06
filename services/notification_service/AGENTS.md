@@ -37,7 +37,7 @@ the retention Lambda is `services/notification_retention_service`. Runbooks:
   `POSTHOG_API_KEY` they are off (403), and an unreadable flag is 503, never a send. Local
   stacks have them on.
 - Never put notification payloads on spans; record ids and types.
-- Set `SES_CONFIGURATION_SET` only once the configuration set exists and the stack's SES
-  policy is deployed.
+- Set `SES_CONFIGURATION_SET` (prd Doppler: `notification-email-prod`) only once the
+  notification-service stack that creates the set and its SES policy is deployed.
 - Keep frontend push validators generated from the OpenAPI components of
   `notification::domain::models::apple`.

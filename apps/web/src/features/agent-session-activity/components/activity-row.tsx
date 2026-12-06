@@ -1,9 +1,12 @@
 import { t } from '@app/lib/i18n';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { JSX } from 'solid-js';
 import { Show } from 'solid-js';
 
 export type ActivityRowProps = {
   name: string;
+  /** The name is still resolving: a line stands in for it. */
+  nameLoading?: boolean;
   icon: JSX.Element;
   /** The latest step, shown under the name. */
   latest: string;
@@ -30,9 +33,18 @@ export function ActivityRow(props: ActivityRowProps) {
       >
         <span class="flex h-4.5 shrink-0 items-center">{props.icon}</span>
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate text-[13px] leading-[18px] font-medium text-ink">
-            {props.name}
-          </span>
+          <Show
+            when={!props.nameLoading}
+            fallback={
+              <Skeleton.Root label={t('common.loading')}>
+                <Skeleton.Line width={96} class="text-[13px] leading-[18px]" />
+              </Skeleton.Root>
+            }
+          >
+            <span class="truncate text-[13px] leading-[18px] font-medium text-ink">
+              {props.name}
+            </span>
+          </Show>
           <span class="flex min-w-0 gap-1.5 text-[11.5px] leading-4 text-ink-subtle">
             <span class="min-w-0 truncate">{props.latest}</span>
             <span class="hidden shrink-0 tabular-nums touch:inline">

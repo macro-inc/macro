@@ -9093,6 +9093,9 @@ export const EditPresentation = z.object({
                             values: z.string(),
                             x: z.union([z.string(), z.null()]).optional(),
                             sizes: z.union([z.string(), z.null()]).optional(),
+                            series: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
                           })
                           .strict()
                       ),

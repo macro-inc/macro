@@ -30,8 +30,9 @@ const STUBBED_FILES: Record<string, string> = {
   [`${src}features/agent-screen/screen-user-action.ts`]: stub(
     'screen-user-action.ts'
   ),
-  [`${src}features/teammate-sidebar/queries/people-fixture.ts`]:
-    stub('people-fixture.ts'),
+  [`${src}features/teammate-sidebar/queries/harness-people-source.ts`]: stub(
+    'harness-people-source.ts'
+  ),
 };
 
 function stubFiles(): Plugin {

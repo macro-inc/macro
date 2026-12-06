@@ -1,0 +1,124 @@
+import { parseCatalog } from '@core/fonts/catalog';
+import type { GoogleFontSource } from '@core/fonts/google-source';
+import type { FontResolution } from '@core/pptx-engine/types';
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it } from 'vitest';
+import type { PresentationFonts } from '../context/pptx-editor-context';
+import { createPptxFontSource } from './create-pptx-font-source';
+
+const catalog = async () =>
+  parseCatalog([
+    // Carlito is on Google too, but Calibri is already drawn with it.
+    ['Carlito', 's', '47', '47', ''],
+    ['Lobster', 'd', '4', '', ''],
+    ['Gelasio', 'r', '47', '47', 'wght:400-700'],
+    ['Roboto', 's', '123456789', '123456789', 'wght:100-900'],
+  ]);
+
+/** An engine whose fonts are exactly the ones registered with it. */
+function fakeEngine(deck: string[]) {
+  const registered: string[] = [];
+  const fonts: PresentationFonts = {
+    families: async () => deck,
+    resolve: async (families) =>
+      families.map((family): FontResolution => {
+        if (registered.includes(family)) return { family, kind: 'exact' };
+        if (family === 'Calibri')
+          return { family, kind: 'substitute', drawnWith: 'Carlito' };
+        if (family === 'Georgia')
+          return registered.includes('Gelasio')
+            ? { family, kind: 'substitute', drawnWith: 'Gelasio' }
+            : { family, kind: 'substitute', drawnWith: 'Liberation Serif' };
+        return { family, kind: 'fallback', drawnWith: 'Liberation Sans' };
+      }),
+    substitutes: async (family) =>
+      family === 'Georgia'
+        ? ['Gelasio', 'Liberation Serif']
+        : family === 'Calibri'
+          ? ['Carlito']
+          : [],
+    register: async (bytes) => {
+      registered.push(new TextDecoder().decode(bytes));
+      return 1;
+    },
+  };
+  return { fonts, registered };
+}
+
+/** Google, answering each family's stylesheet with one Latin file. */
+function fakeGoogle(): GoogleFontSource & { files: string[] } {
+  const files: string[] = [];
+  return {
+    files,
+    stylesheet: async (url) => {
+      const family = new URL(url).searchParams.get('family')?.split(':')[0];
+      const name = (family ?? '').replace(/\+/g, ' ');
+      return `@font-face { font-family: '${name}'; font-style: normal; font-weight: 100 900;
+        src: url(https://g.test/${name}.woff2); unicode-range: U+0000-00FF; }`;
+    },
+    file: async (url) => {
+      files.push(url);
+      const name = decodeURIComponent(url.split('/').pop() ?? '').replace(
+        '.woff2',
+        ''
+      );
+      return new TextEncoder().encode(name).buffer as ArrayBuffer;
+    },
+  };
+}
+
+function setup(deck: string[]) {
+  const engine = fakeEngine(deck);
+  const google = fakeGoogle();
+  let redraws = 0;
+  const source = createRoot(() => {
+    const [recent] = createSignal<string[]>([]);
+    return createPptxFontSource({
+      fonts: engine.fonts,
+      google,
+      recentFamilies: recent,
+      onFontsAdded: async () => {
+        redraws++;
+      },
+      catalog,
+    });
+  });
+  return { source, engine, google, redraws: () => redraws };
+}
+
+describe('the presentation font source', () => {
+  it("loads the deck's Google families and catalog substitutes, then redraws once", async () => {
+    const { source, engine, redraws } = setup([
+      'Calibri',
+      'Lobster',
+      'Georgia',
+    ]);
+    await source.loadDeckFonts();
+    expect(engine.registered.sort()).toEqual(['Gelasio', 'Lobster']);
+    expect(redraws()).toBe(1);
+    expect(source.inDeck()()).toEqual([
+      { family: 'Calibri', status: 'substituted', substitute: 'Carlito' },
+      { family: 'Lobster', category: 'display', status: 'available' },
+      { family: 'Georgia', status: 'substituted', substitute: 'Gelasio' },
+    ]);
+  });
+
+  it('loads a picked family before it is applied', async () => {
+    const { source, engine, google } = setup([]);
+    await source.loadDeckFonts();
+    await source.ensure('Roboto');
+    expect(engine.registered).toEqual(['Roboto']);
+    // Picking it again downloads nothing more.
+    await source.ensure('Roboto');
+    expect(google.files).toHaveLength(1);
+  });
+
+  it('lists the common fonts first, then the catalog, filtered by the query', async () => {
+    const { source } = setup([]);
+    await source.loadDeckFonts();
+    const all = source.search('').map((e) => e.family);
+    expect(all.slice(0, 2)).toEqual(['Arial', 'Arial Black']);
+    expect(all.slice(-4)).toEqual(['Carlito', 'Lobster', 'Gelasio', 'Roboto']);
+    expect(source.search('lob').map((e) => e.family)).toEqual(['Lobster']);
+  });
+});
