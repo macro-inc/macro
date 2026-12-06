@@ -7,11 +7,13 @@ summary below.
 
 ## Commands
 
-Write the machine's `.bazelrc.user` once per worktree (output root, shared
-disk and repository caches, the dev shell's PATH and Node), then:
+`tooling/bazel-experiment/bazel` is Bazel for this experiment (shared with the
+Rust side): bazelisk from the pinned nixpkgs, which rewrites the untracked
+`.bazelrc.user` (output root, shared disk and repository caches, the dev
+shell's PATH and Node) before every call. `bazel` below means that launcher:
 
 ```sh
-tooling/bazel-experiment/write-bazelrc-user.sh   # needs nix; caches the dev shell env
+alias bazel=tooling/bazel-experiment/bazel
 bazel build //apps/web:typecheck                 # tsc --noEmit --skipLibCheck (bun run check's tsc)
 bazel build //apps/web:biome //apps/web:oxlint   # biome ci; oxlint --type-aware --quiet
 bazel build //apps/web:vitest                    # Vitest in CI's three shards; results cached, pass or fail
@@ -25,7 +27,8 @@ tooling/bazel-experiment/js/bench.py list        # the measurement scenarios
 tooling/bazel-experiment/js/bench.py run tsc.bazel.incr --runs 3   # appends to results.jsonl
 ```
 
-Bazel: `nix shell nixpkgs#bazelisk` (`.bazelversion`: 9.3.3).
+The measurements below ran on `synoet/bazel-js` alone, before the merge, with
+`write-bazelrc-user.sh` (since replaced by the launcher's `bazelrc_user.py`).
 
 ## Approach
 
@@ -130,7 +133,7 @@ cache trusts: closure files, the Cargo.lock slice, toolchain, Nix pins,
 command), not the crate closure's files. So it is cached exactly as well as
 CI's cache is, and an edit outside the closure rebuilds nothing.
 
-With `//bazel/js:wasm_machine_cache` set (write-bazelrc-user.sh points it at
+With `//bazel/js:wasm_machine_cache` set (bazelrc_user.py points it at
 `~/.cache/macro-local/wasm-pkgs`, read-only here), a miss restores the machine
 cache's entry before building: here all ten keys matched and restored in about
 0.1 s each. With no machine cache, the ten built from scratch in 845 s at load
