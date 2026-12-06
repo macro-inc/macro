@@ -398,8 +398,9 @@ assignees.
   or row, it starts at the Agents section. Without an agent of your own
   or your team's, Agents ends with **Create an agent** (after the built-in
   agents), which opens the agent setup in Agents. On touch
-  devices the task page, the phone project page and the phone task composer
-  show the menu as the touch sheet (People, then Agents; Cancel/Done).
+  devices the task page (standalone, or opened in Tasks, a project or My
+  week), the phone project page and the phone task composer show the menu as
+  the touch sheet (People, then Agents; Cancel/Done).
 - **Properties panel:** an Agent row; empty it reads **Assign to agent** and
   opens the same menu.
 - **Project agent:** a task created in or moved into a project gets the
