@@ -758,7 +758,8 @@ async fn renew(
 /// The lease already refuses new sockets; this closes the open ones, so
 /// their clients reconnect to an instance peers can reach, and deletes their
 /// rows as far as one [BACKGROUND_CALL_TIMEOUT] allows. Rows it leaves name
-/// this instance, which never heartbeats again, and peers delete them.
+/// this instance, which never heartbeats again: once peers judge it dead, a
+/// send that finds one skips it and may queue it for pruning.
 async fn exit_expired(connections: &ConnectionManager, expired: Expired) {
     let expiry: &'static str = expired.expiry.into();
     let lapse = expired.lapse;
