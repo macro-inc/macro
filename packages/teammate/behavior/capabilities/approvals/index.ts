@@ -11,7 +11,7 @@ import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
 import { type Danger, dangers, dangerWords } from '../browser/danger.ts';
 import { logStream, mostQuestion } from './config.ts';
-import { addPending } from './pending.ts';
+import { addPending, askedKey, readPending } from './pending.ts';
 import type { ApprovalsPorts } from './ports.ts';
 import type { ApprovalStatus } from './wire.ts';
 
@@ -45,6 +45,8 @@ export const askAttributes = {
   screenshot: 'approvals.screenshot',
   status: 'approvals.status',
   channel: 'approvals.channel',
+  /** True when the action was already asked about and still open: no second card. */
+  again: 'approvals.asked_again',
 } as const;
 
 const isDanger = (value: string): value is Danger =>
@@ -58,6 +60,9 @@ const isDanger = (value: string): value is Danger =>
  * `share_secret`, `post_publicly`, `accept_terms`, or `contact_outsider`
  * from a send); `screenshot` (from the browser's `screenshot`, of the
  * element or page) shows them what you see, and a send needs none.
+ * `action` is the one the refusal named, if it named one. Asking again about
+ * an action (or, without one, with the same question) while its request is
+ * open returns that request: people see one card per action.
  * Returns at once with the request's id: you are woken when they answer.
  * When approved, do the same step again with `approval: requestId`.
  */
@@ -68,11 +73,13 @@ export const confirmWithPeople = async (
     danger,
     screenshot,
     channelId,
+    action,
   }: {
     readonly question: string;
     readonly danger: Danger;
     readonly screenshot?: Shown;
     readonly channelId?: string;
+    readonly action?: string;
   }
 ): Promise<Asked> => {
   const asked = question.trim();
@@ -89,10 +96,32 @@ export const confirmWithPeople = async (
       askAttributes.channel,
       channelId === undefined ? 'owner' : 'named'
     );
-    const [where, stored] = await Promise.all([
-      channelId ?? approvals.ownerChannel(),
-      screenshot === undefined ? null : approvals.store(screenshot),
-    ]);
+    const where = channelId ?? (await approvals.ownerChannel());
+    const key = askedKey(danger, where, action?.trim() || asked);
+    const earlier = (await readPending(needs)).find(
+      (pending) => pending.asked === key
+    );
+    const open =
+      earlier === undefined
+        ? undefined
+        : await approvals.get(earlier.requestId);
+    span.set(askAttributes.again, open?.status === 'open');
+    if (open?.status === 'open') {
+      span.set(askAttributes.requestId, open.requestId);
+      span.set(askAttributes.status, open.status);
+      await needs.log.event(logStream, {
+        op: 'asked_again',
+        request: open.requestId,
+        danger,
+      });
+      return {
+        requestId: open.requestId,
+        status: open.status,
+        expiresAt: open.expiresAt,
+      };
+    }
+    const stored =
+      screenshot === undefined ? null : await approvals.store(screenshot);
     const view = await approvals.ask({
       channelId: where,
       danger,
@@ -106,6 +135,7 @@ export const confirmWithPeople = async (
         requestId: view.requestId,
         danger,
         askedAt: needs.clock.now().toString(),
+        asked: key,
       });
       await approvals.polling.ensure();
     }
@@ -144,6 +174,7 @@ export const approvalsModule = module({
   docs: [
     `You never take a dangerous action without a person's yes: ${dangers.map(dangerWords).join(', ')}. Your browser refuses such a step and names its danger.`,
     "Then take a screenshot of what you would do (the button or the form), and confirmWithPeople({ question, danger, screenshot }): a card in your owner's DM (or channelId) asks them. It returns at once; you are woken when they answer. Approved: do the same step again with `approval: requestId`, which works once and for that danger only. Declined or expired: don't, and tell whoever was waiting.",
+    "Pass the refusal's `action` when it names one: asking again about the same action while it is open returns the same request, never a second card. Asked why something didn't happen, tell people the refusal's reason in its own words.",
   ].join('\n\n'),
   file: import.meta.path,
   functions: { confirmWithPeople, approvalStatus },
