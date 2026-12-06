@@ -1,4 +1,6 @@
-# Heading folds browser regression
+# Block browser regressions
+
+Heading folds and callouts, each in its own fixture.
 
 From `apps/web`, run:
 
@@ -18,3 +20,10 @@ phone touch it checks that the chevron sits in the gutter and on screen (a
 36px touch target reaching at most 6px over the text), shows on hover or always
 on touch, folds nested sections, restores folds after a reload, and that
 Mod+Enter and Enter after a folded heading behave. No network is used.
+
+The callouts fixture (`?theme=dark` for dark) imports GitHub alerts into
+callouts and checks the tone menu on the icon (Markdown and undo follow it),
+Enter twice leaving a callout, Backspace at its start unwrapping it, turning a
+block into a callout and back, and a read-only icon without a menu. Set
+`CALLOUT_SCREENSHOTS=<dir>` to save light, dark and menu screenshots. Phones
+are skipped.
