@@ -230,8 +230,9 @@ impl<R: MailboxCommandRepository, G: MailboxCommandGateway> MailboxCommandServic
             .await?
             .ok_or(EmailApiError::NotFound)?;
         if let Some(action) = provider_action(&lease.action, &snapshot, folders)? {
-            // No optimistic acknowledgement. After a successful or interrupted
-            // write, the next attempt reads current state before doing anything.
+            // No optimistic acknowledgement. After a successful write this
+            // attempt reads current state back; after an interrupted one the
+            // next attempt reads it before doing anything.
             let receipt = self
                 .provider
                 .apply(lease.mailbox, id, &action, snapshot.version.as_deref())
@@ -253,7 +254,26 @@ impl<R: MailboxCommandRepository, G: MailboxCommandGateway> MailboxCommandServic
                 })
                 .await?;
             }
-            return Ok(());
+            // Read back while this attempt still knows its write landed. The
+            // owner can change the message again before the next attempt, as
+            // when they take a flag off in Outlook right after Macro set it;
+            // that attempt would take their change for a write that never
+            // landed and write over it. A read past the version written over
+            // holds the write and anything newer, so it confirms; one still
+            // at that version, or without versions, leaves it to the next
+            // attempt.
+            let current = self
+                .provider
+                .live_organization(lease.mailbox, id, folders)
+                .await?
+                .ok_or(EmailApiError::NotFound)?;
+            if current.version.is_none() || current.version == snapshot.version {
+                return Ok(());
+            }
+            return self
+                .repo
+                .confirm_target(lease, target, Some(&current))
+                .await;
         }
         self.repo
             .confirm_target(lease, target, Some(&snapshot))
