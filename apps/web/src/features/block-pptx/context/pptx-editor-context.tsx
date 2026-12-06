@@ -32,6 +32,8 @@ import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
 export interface PresentationFonts {
   /** The Latin font families the deck's text names, most used first. */
   families: () => Promise<string[]>;
+  /** Every character the deck's text uses, each once. */
+  characters: () => Promise<string>;
   /** How each family is drawn (the deck's embedded fonts included). */
   resolve: (families: string[]) => Promise<FontResolution[]>;
   /** The families the engine draws `family` with when it isn't registered. */

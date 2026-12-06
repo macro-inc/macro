@@ -139,6 +139,24 @@ describe('chart ranges', () => {
     ).toEqual({ name: 'B2', values: 'B3:B5', x: 'A3:A5', sizes: 'C3:C5' });
   });
 
+  it('keeps each series its chart series when an earlier one is deleted', () => {
+    const numbered: ChartDataRanges = {
+      categories: 'A2:A3',
+      series: [
+        { name: 'B1', values: 'B2:B3', series: 0 },
+        { name: 'C1', values: 'C2:C3', series: 1 },
+      ],
+    };
+    expect(
+      shiftRanges(numbered, {
+        axis: 'column',
+        index: 1,
+        count: 1,
+        kind: 'delete',
+      })?.series
+    ).toEqual([{ name: 'B1', values: 'B2:B3', series: 1 }]);
+  });
+
   it('follows inserted and deleted rows and columns', () => {
     // Deleting the first series' row drops it and moves the rest up.
     expect(

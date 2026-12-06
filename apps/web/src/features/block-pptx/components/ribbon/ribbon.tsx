@@ -136,6 +136,18 @@ export interface RibbonEnv {
 
 const RibbonContext = createContext<RibbonEnv>();
 
+/** Gives ribbon tab contents shown outside the ribbon (the phone's ribbon sheet) their env. */
+export function RibbonProvider(props: {
+  env: RibbonEnv;
+  children: JSX.Element;
+}) {
+  return (
+    <RibbonContext.Provider value={props.env}>
+      {props.children}
+    </RibbonContext.Provider>
+  );
+}
+
 export function useRibbon(): RibbonEnv {
   const env = useContext(RibbonContext);
   if (!env) throw new Error('RibbonProvider is required');

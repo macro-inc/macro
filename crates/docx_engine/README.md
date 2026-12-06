@@ -126,9 +126,10 @@ character-by-character measure.
 
 ### Right-to-left text
 
-`layout::bidi` resolves embedding levels with the Unicode Bidirectional
-Algorithm for paragraphs that are right to left (`w:bidi`) or hold
-right-to-left text, then lays each line out in visual order: a
+`pptx_engine::bidi` (shared with presentation layout) resolves embedding
+levels with the Unicode Bidirectional Algorithm for paragraphs that are
+right to left (`w:bidi`) or hold right-to-left text, then lays each line
+out in visual order: a
 right-to-left paragraph's line is mirrored so its start (indent, list
 number, first tab) is on the right, and runs against the paragraph's
 direction are reversed in place; brackets mirror. Word's own behaviour is

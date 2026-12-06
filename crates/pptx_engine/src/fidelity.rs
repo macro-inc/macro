@@ -11,6 +11,11 @@ pub struct Score {
     pub ssim: f32,
     /// Fraction of pixels whose color differs noticeably after a small blur.
     pub mismatch: f32,
+    /// Mean CIEDE2000 color difference at half resolution (0 = identical;
+    /// about 2.3 is just noticeable). Catches color-only differences SSIM,
+    /// which compares luminance, misses.
+    #[serde(default)]
+    pub delta_e: f32,
 }
 
 /// Width of the luminance grid stored in a [`fingerprint`].
@@ -149,6 +154,7 @@ pub fn compare(ours: &Raster, reference: &Raster) -> Score {
         return Score {
             ssim: 0.0,
             mismatch: 1.0,
+            delta_e: 100.0,
         };
     }
     let (ba, bb) = (blur(&pa, w, h), blur(&pb, w, h));
@@ -159,18 +165,105 @@ pub fn compare(ours: &Raster, reference: &Raster) -> Score {
         .count();
     // Structural similarity at half resolution forgives anti-aliasing differences.
     let (hw, hh) = ((w / 2).max(1), (h / 2).max(1));
-    let la: Vec<f32> = resample(&pa, w as u32, h as u32, hw as u32, hh as u32)
-        .into_iter()
-        .map(luma)
-        .collect();
-    let lb: Vec<f32> = resample(&pb, w as u32, h as u32, hw as u32, hh as u32)
-        .into_iter()
-        .map(luma)
-        .collect();
+    let ha = resample(&pa, w as u32, h as u32, hw as u32, hh as u32);
+    let hb = resample(&pb, w as u32, h as u32, hw as u32, hh as u32);
+    let la: Vec<f32> = ha.iter().copied().map(luma).collect();
+    let lb: Vec<f32> = hb.iter().copied().map(luma).collect();
+    let delta_e = ha
+        .iter()
+        .zip(&hb)
+        .map(|(x, y)| ciede2000(lab(*x), lab(*y)))
+        .sum::<f64>()
+        / ha.len() as f64;
     Score {
         ssim: ssim(&la, &lb, hw, hh),
         mismatch: mismatched as f32 / (w * h) as f32,
+        delta_e: delta_e as f32,
     }
+}
+
+/// CIE L*a*b* (D65) of an sRGB pixel with 0–255 channels.
+fn lab(p: [f32; 3]) -> [f64; 3] {
+    let lin = |c: f32| {
+        let c = f64::from(c / 255.0).clamp(0.0, 1.0);
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (lin(p[0]), lin(p[1]), lin(p[2]));
+    let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+    let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+    let z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+    let f = |t: f64| {
+        if t > 216.0 / 24389.0 {
+            t.cbrt()
+        } else {
+            (24389.0 / 27.0 * t + 16.0) / 116.0
+        }
+    };
+    let (fx, fy, fz) = (f(x), f(y), f(z));
+    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+}
+
+/// The CIEDE2000 color difference of two L*a*b* colors (Sharma, Wu and
+/// Dalal's formulation, with kL = kC = kH = 1).
+fn ciede2000(p: [f64; 3], q: [f64; 3]) -> f64 {
+    use std::f64::consts::PI;
+    let [l1, a1, b1] = p;
+    let [l2, a2, b2] = q;
+    let c_bar = ((a1 * a1 + b1 * b1).sqrt() + (a2 * a2 + b2 * b2).sqrt()) / 2.0;
+    let c7 = c_bar.powi(7);
+    let g = 0.5 * (1.0 - (c7 / (c7 + 25f64.powi(7))).sqrt());
+    let (a1p, a2p) = ((1.0 + g) * a1, (1.0 + g) * a2);
+    let (c1p, c2p) = ((a1p * a1p + b1 * b1).sqrt(), (a2p * a2p + b2 * b2).sqrt());
+    let hue = |b: f64, a: f64| {
+        if a == 0.0 && b == 0.0 {
+            0.0
+        } else {
+            let h = b.atan2(a).to_degrees();
+            if h < 0.0 { h + 360.0 } else { h }
+        }
+    };
+    let (h1p, h2p) = (hue(b1, a1p), hue(b2, a2p));
+    let dl = l2 - l1;
+    let dc = c2p - c1p;
+    let dh = if c1p * c2p == 0.0 {
+        0.0
+    } else if (h2p - h1p).abs() <= 180.0 {
+        h2p - h1p
+    } else if h2p - h1p > 180.0 {
+        h2p - h1p - 360.0
+    } else {
+        h2p - h1p + 360.0
+    };
+    let dhh = 2.0 * (c1p * c2p).sqrt() * (dh.to_radians() / 2.0).sin();
+    let l_bar = (l1 + l2) / 2.0;
+    let cp_bar = (c1p + c2p) / 2.0;
+    let hp_bar = if c1p * c2p == 0.0 {
+        h1p + h2p
+    } else if (h1p - h2p).abs() <= 180.0 {
+        (h1p + h2p) / 2.0
+    } else if h1p + h2p < 360.0 {
+        (h1p + h2p + 360.0) / 2.0
+    } else {
+        (h1p + h2p - 360.0) / 2.0
+    };
+    let t = 1.0 - 0.17 * (hp_bar - 30.0).to_radians().cos()
+        + 0.24 * (2.0 * hp_bar).to_radians().cos()
+        + 0.32 * (3.0 * hp_bar + 6.0).to_radians().cos()
+        - 0.20 * (4.0 * hp_bar - 63.0).to_radians().cos();
+    let d_theta = 30.0 * (-((hp_bar - 275.0) / 25.0).powi(2)).exp();
+    let cp7 = cp_bar.powi(7);
+    let rc = 2.0 * (cp7 / (cp7 + 25f64.powi(7))).sqrt();
+    let l50 = (l_bar - 50.0).powi(2);
+    let sl = 1.0 + 0.015 * l50 / (20.0 + l50).sqrt();
+    let sc = 1.0 + 0.045 * cp_bar;
+    let sh = 1.0 + 0.015 * cp_bar * t;
+    let rt = -(2.0 * d_theta * PI / 180.0).sin() * rc;
+    ((dl / sl).powi(2) + (dc / sc).powi(2) + (dhh / sh).powi(2) + rt * (dc / sc) * (dhh / sh))
+        .sqrt()
 }
 
 /// A visual diff: the reference in faded gray, mismatched pixels in red.

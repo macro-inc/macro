@@ -14,7 +14,7 @@ use crate::model::numbering::{Label, NumFmt, Suffix, format_number};
 use crate::model::props::{RunProps, VertAlign};
 use crate::xml::parse_int;
 use pptx_engine::font::arabic::{self, Joining};
-use pptx_engine::font::shaping::{ScriptRun, ShapeFeatures, ShapedGlyph};
+use pptx_engine::font::shaping::{RunDirection, ScriptRun, ShapeFeatures, ShapedGlyph};
 use pptx_engine::model::color::Rgba;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -551,8 +551,9 @@ impl Builder<'_, '_> {
         }
     }
 
-    /// Shapes each stretch of text clusters that share a face, run, size and
-    /// script ([`ScriptRun`]) with the face's OpenType tables ([`pptx_engine::font::FontDb::shape`]):
+    /// Shapes each stretch of text clusters that share a face, run, size,
+    /// embedding level and script ([`ScriptRun`]), in the level's direction,
+    /// with the face's OpenType tables ([`pptx_engine::font::FontDb::shape`]):
     /// ligatures, contextual forms, mark positioning and Arabic joining.
     /// Clusters stay in logical order (bidi reorders lines later). The first
     /// character of each shaped cluster draws its glyphs (`glyph_parts`);
@@ -564,6 +565,10 @@ impl Builder<'_, '_> {
         let n = self.out.clusters.len();
         let fixed_clusters = std::mem::take(&mut self.fixed);
         let fixed = |k: usize| fixed_clusters.binary_search(&k).is_ok();
+        // Embedding levels ([`Self::resolve_bidi`], run first); none when
+        // the paragraph has no right-to-left text.
+        let levels = std::mem::take(&mut self.out.levels);
+        let level = |k: usize| levels.get(k).copied().unwrap_or(0);
         let mut i = 0;
         while i < n {
             let c = &self.out.clusters[i];
@@ -574,7 +579,7 @@ impl Builder<'_, '_> {
                 i += 1;
                 continue;
             };
-            let (run, size) = (c.run, c.size);
+            let (run, size, lvl) = (c.run, c.size, level(i));
             let mut script = ScriptRun::default();
             script.admits(c.ch);
             // Hidden markers (bookmarks) inside a word don't split it.
@@ -588,6 +593,7 @@ impl Builder<'_, '_> {
                             && !fixed(j)
                             && d.font
                                 .is_some_and(|f| f.face == font.face && shapeable(d, &f))
+                            && level(j) == lvl
                             && script.admits(d.ch)
                     }
                     Kind::Zero => true,
@@ -598,13 +604,19 @@ impl Builder<'_, '_> {
                 }
                 j += 1;
             }
-            self.shape_segment(i, j, font);
+            let direction = if lvl % 2 == 1 {
+                RunDirection::RightToLeft
+            } else {
+                RunDirection::LeftToRight
+            };
+            self.shape_segment(i, j, font, direction);
             i = j;
         }
         self.fixed = fixed_clusters;
+        self.out.levels = levels;
     }
 
-    fn shape_segment(&mut self, start: usize, end: usize, font: Font) {
+    fn shape_segment(&mut self, start: usize, end: usize, font: Font, direction: RunDirection) {
         let fonts = self.ctx.fonts;
         let db = fonts.db();
         let clusters = &self.out.clusters;
@@ -629,7 +641,7 @@ impl Builder<'_, '_> {
             kern,
             ligatures: false,
         };
-        let Some(shaped) = db.shape(font.face, &text, features) else {
+        let Some(shaped) = db.shape(font.face, &text, direction, features) else {
             return;
         };
         let member_at = |cluster: u32| {
@@ -736,29 +748,17 @@ impl Builder<'_, '_> {
             .map(|c| self.out.runs[c.run as usize].props.rtl)
             .collect();
         let levels = bidi::levels(&classes, &rtl, base);
+        // Brackets that read right to left draw their mirror; shaping, which
+        // runs next in each level's direction, mirrors the ones it shapes.
         let db = self.ctx.fonts.db();
-        for (k, (c, &level)) in self.out.clusters.iter_mut().zip(&levels).enumerate() {
-            if c.kind != Kind::Text {
+        for (c, &level) in self.out.clusters.iter_mut().zip(&levels) {
+            if level % 2 == 0 || c.kind != Kind::Text {
                 continue;
             }
-            let (Some(m), Some(font)) = (bidi::mirror(c.ch), c.font) else {
-                continue;
-            };
-            let (Some(plain), Some(mirrored)) = (db.glyph(font.face, c.ch), db.glyph(font.face, m))
-            else {
-                continue;
-            };
-            let glyph = if level % 2 == 1 { mirrored } else { plain };
-            if level % 2 == 1 {
-                c.glyph = glyph;
-            }
-            // Shaping drew the bracket in the direction it guessed for its
-            // segment; the drawn glyph follows the resolved level.
-            if let Some(parts) = self.out.glyph_parts.get_mut(&k)
-                && let [(g, ..)] = &mut parts[..]
-                && (*g == plain || *g == mirrored)
+            if let (Some(m), Some(font)) = (bidi::mirror(c.ch), c.font)
+                && let Some(glyph) = db.glyph(font.face, m)
             {
-                *g = glyph;
+                c.glyph = glyph;
             }
         }
         self.out.levels = levels;
@@ -1017,8 +1017,8 @@ pub fn build(
         ptab: None,
         size: 0.0,
     });
-    b.shape_text();
     b.resolve_bidi();
+    b.shape_text();
     b.out
 }
 
