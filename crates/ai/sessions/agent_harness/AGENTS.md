@@ -19,10 +19,8 @@ credentials → `crates/ai/teammates/agent_egress`; ACP wire protocol →
 
 - A session's commands run one at a time on its worker
   (`core/src/service/queue.rs`): keep deduplication and state changes there.
-  The worker's lifecycle is a pure machine (`core/src/service/worker.rs`,
-  tested in `worker/test.rs` with no tokio), the role model for the
-  `pattern-pure-machine` skill; `run_session_worker` is the shell that
-  carries out its effects.
+  Its lifecycle is a pure machine (`core/src/service/worker.rs`, the
+  `pattern-pure-machine` role model); `run_session_worker` is its shell.
 - `outbound/src/egress.rs` lists MCP servers only through
   `connectors::McpConnectionsService`; never filter by source, flag or `enabled`.
 - Never record a session token: spans carry only whether one was presented and
