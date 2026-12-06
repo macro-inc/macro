@@ -118,7 +118,7 @@ function titleText(page: Page) {
   });
 }
 
-test('on a phone a tap selects, Format opens a sheet, and a double tap types into the shape', async ({
+test('on a phone a tap selects, Format opens a sheet, and a tap types into the shape', async ({
   page,
 }) => {
   await openToEdit(page);
@@ -139,12 +139,10 @@ test('on a phone a tap selects, Format opens a sheet, and a double tap types int
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
 
-  // The shape stays selected; a double tap edits it.
+  // The shape stays selected; a tap on it puts the caret there.
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
   await page.touchscreen.tap(at.x, at.y);
-  await page.touchscreen.tap(at.x, at.y);
-  // A double tap starts editing with the word under it selected.
-  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect.poll(() => titleText(page)).toBe('Q3 FY2024 Earnings Review!');
@@ -213,6 +211,55 @@ test('a held finger on a filmstrip slide moves it', async ({
     .toEqual([before[1], before[2], before[0], ...before.slice(3)]);
   // No menu opened for the held finger.
   await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+/** The title placeholder of slide 1, on screen. */
+async function titlePoint(page: Page) {
+  const deck = await page.evaluate(async () =>
+    window.pptxFixture.engine()!.outline()
+  );
+  const t = deck.slides[0].shapes.find((s) => s.id === 2)!;
+  const stage = (await page.getByTestId('pptx-stage').boundingBox())!;
+  const k = stage.width / deck.width;
+  return {
+    x: stage.x + (t.x + t.w * 0.3) * k,
+    y: stage.y + (t.y + t.h / 2) * k,
+  };
+}
+
+test('closing the Format sheet with Escape gives the slide back its taps', async ({
+  page,
+}) => {
+  await openToEdit(page);
+  const at = await titlePoint(page);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  await page.getByTestId('pptx-phone-format').tap();
+  await expect(page.getByTestId('pptx-format-pane')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-format-pane')).toHaveCount(0);
+  // Focus is the slide's again, so one tap on the selected title edits it.
+  await expect(page.getByTestId('pptx-stage')).toBeFocused();
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
+});
+
+test('an Escape before focus reaches the Format sheet closes it and keeps the selection', async ({
+  page,
+}) => {
+  await openToEdit(page);
+  const at = await titlePoint(page);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  const format = page.getByTestId('pptx-phone-format');
+  await format.tap();
+  await expect(format).toHaveAttribute('aria-expanded', 'true');
+  // The Escape lands on the toolbar button, before the sheet takes focus.
+  await format.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-format-pane')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
 });
 
 test('a phone opens a deck to view; Edit and Done switch editing', async ({

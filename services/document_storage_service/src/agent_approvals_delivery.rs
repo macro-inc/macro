@@ -1,7 +1,7 @@
 //! Delivery of committed agent approval events: request cards appear in their
 //! channel, and answers wake the agent, within a couple of seconds.
 
-use agent_approvals::domain::service::AgentApprovalService;
+use agent_approvals_core::service::AgentApprovalService;
 use std::{sync::Arc, time::Duration};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;

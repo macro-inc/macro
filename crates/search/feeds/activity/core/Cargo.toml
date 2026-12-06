@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "activity_core"
+publish = false
+version = "0.1.0"
+
+[features]
+schema = ["dep:utoipa"]
+reads = ["dep:async-trait"]
+json_schema = ["dep:schemars", "reads"]
+consumer = ["dep:futures", "dep:tokio"]
+default = ["consumer", "realtime"]
+realtime = ["dep:broadcast", "dep:tokio", "dep:tokio-retry"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_attribution = { workspace = true }
+async-trait = { workspace = true, optional = true }
+broadcast = { workspace = true, optional = true }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+entity_kind = { workspace = true }
+futures = { workspace = true, optional = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+readonly = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"], optional = true }
+tokio-retry = { workspace = true, optional = true }
+tracing = {workspace = true}
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

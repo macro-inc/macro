@@ -23,7 +23,7 @@ its name, optional loopback tunnel via `--connect`);
   role before the namespace, so every namespace can be erased. Teams from the
   earlier per-team script keep their own role (`user_claim=sub`, policy
   `passwords-lifecycle-<team>`) and count as ready.
-- `crates/passwords/src/outbound/vault_setup/openbao.rs` ports `provision_team`
+- `crates/passwords/passwords/outbound/src/vault_setup/openbao.rs` ports `provision_team`
   to Rust for the document storage service: change the two together and keep
   what it sends inside `render_provisioner_policy`'s pins. It signs
   provisioner JWTs with its Passwords key and issuer, so bootstrap with

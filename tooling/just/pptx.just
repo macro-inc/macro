@@ -1,11 +1,11 @@
-# pptx_engine fidelity loop (crates/pptx_engine/tests/corpus/README.md).
+# pptx_engine fidelity loop (crates/engines/pptx/pptx_engine/tests/corpus/README.md).
 # Everything is written under PPTX_WORK (default $TMPDIR/pptx-fidelity), outside
 # the repository: refs/, report/, roundtrip/, fonts.conf and scoreboard.md.
 # LibreOffice is the pinned 24.2.7.2 from scripts/with_libreoffice.sh.
 pptx_work := env_var_or_default("PPTX_WORK", env_var_or_default("TMPDIR", "/tmp") / "pptx-fidelity")
 pptx_jobs := env_var_or_default("PPTX_JOBS", "4")
 pptx_corpus := env_var_or_default("CARGO_TARGET_DIR", "target") / "release/pptx_corpus"
-pptx_scripts := "crates/pptx_engine/scripts"
+pptx_scripts := "crates/engines/pptx/pptx_engine/scripts"
 
 # Build the pptx_corpus CLI (release).
 pptx-cli:
@@ -15,7 +15,7 @@ pptx-cli:
 pptx-refs: pptx-cli
     mkdir -p "{{ pptx_work }}"
     "{{ pptx_corpus }}" fontconfig --out "{{ pptx_work }}/fonts.conf"
-    {{ pptx_scripts }}/with_libreoffice.sh python3 {{ pptx_scripts }}/render_references.py "{{ pptx_work }}/refs" crates/pptx_engine/tests/corpus/generated/*.pptx crates/pptx_engine/tests/corpus/wild/*.pptx --jobs {{ pptx_jobs }} --fontconfig "{{ pptx_work }}/fonts.conf"
+    {{ pptx_scripts }}/with_libreoffice.sh python3 {{ pptx_scripts }}/render_references.py "{{ pptx_work }}/refs" crates/engines/pptx/pptx_engine/tests/corpus/generated/*.pptx crates/engines/pptx/pptx_engine/tests/corpus/wild/*.pptx --jobs {{ pptx_jobs }} --fontconfig "{{ pptx_work }}/fonts.conf"
 
 # Score the corpus against the references; extra arguments go to `pptx_corpus score` (e.g. --update).
 pptx-score *args: pptx-cli
