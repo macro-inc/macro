@@ -256,6 +256,7 @@ the same way: click the name to open the item (shift-click for a new split; an
 item already open in another split is focused instead), and use the caret to
 change it. People who can't edit get the name alone.
 The property pills beneath the task title place Due date before Project and
+Assignees, with the task's agent pill (or **Assign to agent**) right after
 Assignees. Due date has no `Due date:` prefix and uses a 12px desktop icon.
 On touch devices, these pills use 16px Status, Priority, Due date, and Project
 icons, including empty values. The tags selector in that row has a 36px minimum
@@ -1701,15 +1702,23 @@ Assigning a person to a project also adds them as a collaborator with edit acces
 Clearing the assignee leaves that access in place; the owner can remove it through
 Manage collaborators in Share. Removing a collaborator does not clear assignees.
 
-Project Assignees also offers the same agents as task Assignees. Choose an agent
-in the project composer, Overview property pills, project list, or Properties
-side panel; dismiss the picker to save. The picker explains that assigned agents
-automatically take on tasks created in or moved into the project. People and
-agents can remain assigned together. Existing agent permissions still apply:
-private agents run for their owner, and shared team agents run for team members.
-Assigning an agent to the project does not start work on tasks already in it.
-Removing the project agent stops assignment to future tasks; it does not cancel
-sessions already started for its tasks.
+Project Assignees also offers the same agents as task Assignees, in the menu's
+Agents section, and holds at most one agent. Choose one in the project composer,
+the Overview **Assign to agent** pill (or the agent's own pill), the project
+list, or the Properties side panel; dismiss the picker to save. Overview shows
+the agent as **<agent> project agent**, after the people's Assignees pill. When
+the save would give a project that has live (not deleted) tasks a new agent,
+the web app asks first, from every entry point: **Add <agent> to <project>?**
+says it will work on every task created in or moved into the project from now
+on, using your AI allowance, and that the N tasks already there won't be
+assigned. **Add agent** saves; **Cancel** saves nothing. It is a modal on
+desktop and a full-width sheet on phones; a project with no tasks saves without
+asking. Existing agent permissions still apply: private agents run for their
+owner, and shared team agents run for team members.
+A task created in or moved into the project gets the project's agent only when
+it has no agent of its own; one with its own agent keeps it. Assigning an agent
+to the project does not touch tasks already in it. Removing or replacing the
+project agent changes no task and stops no session.
 For verification, create a task from the project's Tasks tab, then move another
 task into the project through `Add to project…`; both should start the assigned
 agent's normal task session and show its message in the task's Discussion.
@@ -1917,7 +1926,8 @@ keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
 or **My projects**). Unsearched, it lists you, then team members, then people
-outside the team, then agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
+outside the team; on a task or project (and in the task composer) agents follow
+in their own **Agents** section (below); elsewhere they follow the people with Macro first. The Tasks filter keeps the saved-view **Me** above you, and the
 other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
@@ -1944,7 +1954,7 @@ is loading). The composer and bulk Set assignee have no single item, so they
 offer only the recent ones. When you have a team and the list is not being
 searched, the first of them gets an **Outside your team** heading (below the
 selections pinned at the top) and a line separates them from the agents that
-follow; a search ranks everyone as before, without the heading. Without a team
+follow (on a task or project, the Agents section); a search ranks everyone as before, without the heading. Without a team
 there is no heading. The people offered do not change while the picker is
 open: who can open the item is held from the first current answer (an older
 cached one shows until its refetch lands), so a later refetch waits for the
@@ -1976,10 +1986,27 @@ whole address can, that an address without an account offers Invite on an
 existing task and opens its Share, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.
 
-The Assignees picker offers people and available agents together. Agent rows show
-their name and an `Agent` label; saved agents also show their `@handle`. Search by
-name or handle to find one. Built-in session agents follow the same availability
-as message mentions, alongside your own and team agents.
+On a task or project, and in the task composer, the Assignees menu lists
+**People**, then an **Agents** section headed by one muted line: "Agents start
+working as soon as you assign them, using your AI allowance." It offers only
+agents you can use: your own and your team's, plus the built-in session agents
+with the same availability as message mentions (classic Macro is left out). The
+assigned agent's row says **Works automatically**; with one assigned, every
+other agent says **Replaces <name>**. A task or project holds at most one agent:
+picking another agent saves the people plus that agent in one write, and picking
+the assigned agent unassigns it. A task or project saved earlier with several
+agents keeps them while only people change. Someone with no agent of their own
+or their team's also gets **Create an agent**, which opens the agent setup.
+Search by name or handle; matching agents stay in their section. On phones the
+menu is a touch sheet (People, then Agents) on the task page, a task opened in
+Tasks, a project or My week, and the project page.
+The task title row and the Properties Assignees row show the people in the
+Assignees pill and the agent in its own pill after it: **<agent> works
+automatically**, the second part muted. An agent with no photo shows a plain
+muted robot; Macro, Cursor and Codex keep their marks. With no agent, someone
+who can edit sees a dashed **Assign to agent** pill. Both open the menu at the
+Agents section. Lists, filters, search and grouping keep showing agents among
+the assignees.
 Select an agent in the task composer, then create the task to start its session.
 For an existing task, add an agent to Assignees and dismiss the picker to save and
 start the session. Discussion gains one message linking to the assigned agent's
@@ -1990,9 +2017,10 @@ unless explicitly asked. This also applies to task assignments inherited from a
 project. When the task belongs to a project the assigning user can view, the
 startup prompt links that project and tells the agent to read its current
 description before starting work. The assignment instructions and task details
-are private startup context; no message is posted as you. People and agents
-can remain assigned together. Removing an agent and saving, then assigning it
-again starts a new session; saving an unchanged assignment does not restart it.
+are private startup context; no message is posted as you. People and the agent
+can remain assigned together. Unassigning or replacing an agent never stops its
+session. Removing an agent and saving, then assigning it again starts a new
+session; saving an unchanged assignment does not restart it.
 Work an agent teammate starts is held to fan-out limits. A chain of agent runs
 that a teammate's assignment started may be two runs deep: when an agent in the
 second run assigns a task to another agent, that agent posts "I didn't start on
