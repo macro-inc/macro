@@ -3,6 +3,7 @@ import { cn } from '@ui';
 import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { AgentPill } from '../agent-field/AgentPill';
+import { usePeopleAndAgentsEditor } from '../agent-field/people-and-agents-editor';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import { getEntityValues, hasValue } from '../utils';
@@ -38,6 +39,7 @@ type PropertyValuePillProps = Pick<
 
 /** Controlled property pill shared by task and project composers. */
 export function PropertyValuePill(props: PropertyValuePillProps) {
+  const hostEditor = usePeopleAndAgentsEditor();
   return (
     <Property.Root
       property={props.property}
@@ -183,7 +185,11 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
               </Switch>
             </Property.Tooltip>
             <Dynamic
-              component={props.editor ?? Property.PopoverEditor}
+              component={
+                props.editor ??
+                hostEditor(property().propertyDefinitionId) ??
+                Property.PopoverEditor
+              }
               entitySelfFilter={props.entitySelfFilter}
             />
           </>

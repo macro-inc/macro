@@ -3,6 +3,8 @@ import { TasksContent } from '@app/features/tasks-view/tasks-content';
 import { ProjectTimeEntry } from '@app/features/time-tracking/project-time';
 import { t } from '@app/lib/i18n';
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
+import { Property } from '@property';
+import { PeopleAndAgentsEditorProvider } from '@property/agent-field/people-and-agents-editor';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { createSignal, Show } from 'solid-js';
 import { AddProjectTasks } from '../../add-project-tasks';
@@ -43,74 +45,77 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
     );
   };
   return (
-    <ProjectWorkspaceLayout {...props}>
-      <ProjectTasksProvider
-        projectId={props.project.id}
-        source={props.source}
-        onOpenTask={props.onOpenTask}
-        onCreateTask={
-          canEditProject(props.project) ? props.onCreateTask : undefined
-        }
-      >
-        <div
-          ref={setScroller}
-          class="h-full min-h-0 w-full overflow-y-auto overscroll-none pb-[calc(max(var(--safe-bottom,0px),var(--mobile-content-inset-bottom,0px))+16px)]"
+    // The project's Assignees and Agent open the People-and-Agents touch sheet.
+    <PeopleAndAgentsEditorProvider editor={Property.SheetEditor}>
+      <ProjectWorkspaceLayout {...props}>
+        <ProjectTasksProvider
+          projectId={props.project.id}
+          source={props.source}
+          onOpenTask={props.onOpenTask}
+          onCreateTask={
+            canEditProject(props.project) ? props.onCreateTask : undefined
+          }
         >
           <div
-            ref={setSummary}
-            class="px-5 pt-[calc(var(--mobile-content-inset-top,0px)+1rem)] pb-8"
+            ref={setScroller}
+            class="h-full min-h-0 w-full overflow-y-auto overscroll-none pb-[calc(max(var(--safe-bottom,0px),var(--mobile-content-inset-bottom,0px))+16px)]"
           >
-            <ProjectSummary {...props}>
-              <MobileProjectDescription
-                ref={setDescription}
-                availableHeight={descriptionHeight()}
-              >
-                {props.description}
-              </MobileProjectDescription>
-              {props.discussion}
-              <div class="mt-3 empty:hidden">
-                <ProjectTimeEntry
-                  project={props.project}
-                  onOpenTask={props.onOpenTask}
-                />
-              </div>
-            </ProjectSummary>
-          </div>
-          <section aria-label={t('nav.tasks')}>
-            <div ref={setHeading} class="flex h-14 items-center gap-2 px-4">
-              <ProjectProgress project={props.project} size="md" />
-              <h2 class="text-base font-semibold">{t('nav.tasks')}</h2>
-              <span class="text-sm text-ink-muted">
-                {t('common.progressTasksDone', {
-                  completed: props.project.completedTaskCount ?? 0,
-                  count:
-                    props.project.taskCount ?? props.project.taskIds.length,
-                })}
-              </span>
-              <div class="ml-auto">
-                <TasksFilterDrawer />
-              </div>
-            </div>
-            <Show
-              when={props.project.taskIds.length > 0}
-              fallback={<ProjectTasksEmptyState project={props.project} />}
+            <div
+              ref={setSummary}
+              class="px-5 pt-[calc(var(--mobile-content-inset-top,0px)+1rem)] pb-8"
             >
-              <TasksContent
-                scrollContainer={scroller()}
-                scrollStart={
-                  (summarySize.height ?? 0) + (headingSize.height ?? 0) + 4
-                }
+              <ProjectSummary {...props}>
+                <MobileProjectDescription
+                  ref={setDescription}
+                  availableHeight={descriptionHeight()}
+                >
+                  {props.description}
+                </MobileProjectDescription>
+                {props.discussion}
+                <div class="mt-3 empty:hidden">
+                  <ProjectTimeEntry
+                    project={props.project}
+                    onOpenTask={props.onOpenTask}
+                  />
+                </div>
+              </ProjectSummary>
+            </div>
+            <section aria-label={t('nav.tasks')}>
+              <div ref={setHeading} class="flex h-14 items-center gap-2 px-4">
+                <ProjectProgress project={props.project} size="md" />
+                <h2 class="text-base font-semibold">{t('nav.tasks')}</h2>
+                <span class="text-sm text-ink-muted">
+                  {t('common.progressTasksDone', {
+                    completed: props.project.completedTaskCount ?? 0,
+                    count:
+                      props.project.taskCount ?? props.project.taskIds.length,
+                  })}
+                </span>
+                <div class="ml-auto">
+                  <TasksFilterDrawer />
+                </div>
+              </div>
+              <Show
+                when={props.project.taskIds.length > 0}
+                fallback={<ProjectTasksEmptyState project={props.project} />}
+              >
+                <TasksContent
+                  scrollContainer={scroller()}
+                  scrollStart={
+                    (summarySize.height ?? 0) + (headingSize.height ?? 0) + 4
+                  }
+                />
+              </Show>
+            </section>
+            <Show when={canEditProject(props.project)}>
+              <AddProjectTasks
+                project={props.project}
+                onCreateTask={props.onCreateTask}
               />
             </Show>
-          </section>
-          <Show when={canEditProject(props.project)}>
-            <AddProjectTasks
-              project={props.project}
-              onCreateTask={props.onCreateTask}
-            />
-          </Show>
-        </div>
-      </ProjectTasksProvider>
-    </ProjectWorkspaceLayout>
+          </div>
+        </ProjectTasksProvider>
+      </ProjectWorkspaceLayout>
+    </PeopleAndAgentsEditorProvider>
   );
 }
