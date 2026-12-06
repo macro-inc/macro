@@ -112,6 +112,10 @@ define_system_properties! {
 
     // Time tracking: whole minutes logged on a task, the sum of its time entries
     TimeLogged,        TIME_LOGGED_UUID,        0x16, "Time logged";
+
+    // Tasks and projects: the one in-app agent (`bot|` user) that works on it
+    // automatically. Agents never sit in Assignees.
+    Agent,             AGENT_UUID,              0x17, "Agent";
 }
 
 impl SystemPropertyKey {
@@ -192,7 +196,7 @@ mod tests {
     #[test]
     fn test_all_system_property_keys_returns_all_uuids() {
         let all_keys = SystemPropertyKey::all_system_property_keys();
-        assert_eq!(all_keys.len(), 22);
+        assert_eq!(all_keys.len(), 23);
         assert!(all_keys.contains(&SystemPropertyKey::ASSIGNEES_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::STATUS_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::PRIORITY_UUID));
@@ -215,6 +219,15 @@ mod tests {
         assert!(all_keys.contains(&SystemPropertyKey::PROJECT_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::START_DATE_UUID));
         assert!(all_keys.contains(&SystemPropertyKey::TIME_LOGGED_UUID));
+        assert!(all_keys.contains(&SystemPropertyKey::AGENT_UUID));
+    }
+
+    #[test]
+    fn agent_uuid_matches_its_seed_migration() {
+        assert_eq!(
+            SystemPropertyKey::AGENT_UUID.to_string(),
+            "00000001-0000-0000-0000-000000000017"
+        );
     }
 
     #[test]
@@ -331,6 +344,7 @@ mod tests {
             SystemPropertyKey::Project,
             SystemPropertyKey::StartDate,
             SystemPropertyKey::TimeLogged,
+            SystemPropertyKey::Agent,
         ];
 
         for variant in variants {
