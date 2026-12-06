@@ -1,10 +1,10 @@
 import { t } from '@app/lib/i18n';
 import LinkBreakIcon from '@icon/system/regular/link-break.svg';
 import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
+import { Property } from '@property';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
-import { openPropertyEditor } from '@property/editor/state/propertyEditor';
 import type { Property as PropertyT } from '@property/types';
 import { hasValue, toPropertyApiValue } from '@property/utils';
 import { Button } from '@ui';
@@ -94,23 +94,6 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       canEdit={ctx.canEdit}
       onSave={ctx.saveHandler.saveProperty}
-      onEdit={
-        props.entityId && usesInlineEditor()
-          ? (property, anchor) =>
-              openPropertyEditor(
-                [
-                  {
-                    id: props.entityId!,
-                    name: ctx.documentName ?? 'Document',
-                    entityType: ctx.entityType,
-                  },
-                ],
-                'direct',
-                property,
-                { restoreFocus: () => anchor?.focus() }
-              )
-          : undefined
-      }
       class={props.class}
       iconClass={props.iconClass ?? 'size-3 touch:size-4 shrink-0'}
       emptyLabel={props.emptyLabel}
@@ -153,7 +136,13 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
         </Show>
       }
       entitySelfFilter={{ entityType: ctx.entityType, blockId: props.entityId }}
-      editor={props.editor}
+      // Text, number, link and checkbox values edit in a popover under the chip.
+      editor={
+        props.editor ??
+        (props.entityId && usesInlineEditor()
+          ? Property.ValuePopoverEditor
+          : undefined)
+      }
       prefix={props.prefix}
     />
   );

@@ -48,6 +48,7 @@ const mocks = vi.hoisted(() => ({
   fetchDefinition: vi.fn(async (_id: string): Promise<unknown> => null),
   startDates: false,
   canUseCrm: (() => true) as () => boolean,
+  addProperty: undefined as ReturnType<typeof usePropertiesContext> | undefined,
 }));
 const entityWrite = vi.fn();
 
@@ -101,6 +102,26 @@ vi.mock('@property/editor/state/propertyEditor', () => ({
   openPropertyEditor: mocks.open,
 }));
 vi.mock('@property/component/modal', () => ({ Modals: () => null }));
+// The open Add property popover; tests pick through its context.
+vi.mock('@property/component/add-property/AddPropertyPopover', async () => {
+  const { usePropertiesContext } = await import(
+    '@property/context/PropertiesContext'
+  );
+  const { Show } = await import('solid-js');
+  return {
+    AddPropertyPopover: (props: { open: boolean }) => {
+      const ctx = usePropertiesContext();
+      return (
+        <Show when={props.open}>
+          {(() => {
+            mocks.addProperty = ctx;
+            return null;
+          })()}
+        </Show>
+      );
+    },
+  };
+});
 vi.mock('@property/component/modal/CreatePropertyModal', () => ({
   CreatePropertyModal: (props: {
     initialName: string;
@@ -198,6 +219,7 @@ afterEach(() => {
   mocks.kind = 'document';
   mocks.startDates = false;
   mocks.canUseCrm = () => true;
+  mocks.addProperty = undefined;
 });
 
 const disposers: (() => void)[] = [];
@@ -251,7 +273,7 @@ function setup(initial: Property[] = [], saved?: SerializedEditorState) {
 it('pins a newly assigned property and unpins without deleting its value', async () => {
   const editor = setup();
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-  await mocks.open.mock.lastCall?.[3]?.onPropertyAdded?.(['definition']);
+  mocks.addProperty?.addDefinitions(['definition']);
   await waitFor(() =>
     expect(
       screen.getByRole('button', { name: 'Unpin Review notes' })
@@ -277,7 +299,7 @@ it('pins the assignment once the server names it, not its temporary id', async (
   const editor = setup();
   mocks.add.mockImplementation(() => new Promise<void>(() => {}));
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-  await mocks.open.mock.lastCall?.[3]?.onPropertyAdded?.(['definition']);
+  mocks.addProperty?.addDefinitions(['definition']);
 
   mocks.setProperties?.([
     {
@@ -298,7 +320,7 @@ it('pins the assignment once the server names it, not its temporary id', async (
 it('repins an existing property without assigning it a second time', async () => {
   setup([property]);
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-  await mocks.open.mock.lastCall?.[3]?.onPropertyAdded?.(['definition']);
+  mocks.addProperty?.addDefinitions(['definition']);
   await waitFor(() =>
     expect(
       screen.getByRole('button', { name: 'Unpin Review notes' })
@@ -597,14 +619,13 @@ it("leaves Companies and Contacts out of a document's title Add property for peo
   setup();
 
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([
+  expect(mocks.addProperty?.selectorHiddenDefinitionIds()).toEqual([
     SYSTEM_PROPERTY_IDS.COMPANIES,
     SYSTEM_PROPERTY_IDS.CONTACTS,
   ]);
 
   setCanUseCrm(true);
-  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([]);
+  expect(mocks.addProperty?.selectorHiddenDefinitionIds()).toEqual([]);
 });
 
 it('updates task title chips in place when the properties emit new objects', async () => {
