@@ -405,6 +405,24 @@ describe('routines list', () => {
       expect(screen.getByText('Discover page')).toBeTruthy();
     });
   });
+
+  it('shows what each routine spent on AI lately, on cards and in the table', () => {
+    const usage = (id: string) => (id === 'mine' ? '6.4% · 30d' : undefined);
+    setup({ usage });
+    expect(screen.getByText('6.4% · 30d')).toBeTruthy();
+    cleanup();
+    device.touch = true;
+    setup({ usage });
+    const row = screen.getByText('Morning briefing').closest('[role="row"]');
+    expect(
+      row && within(row as HTMLElement).getByText('6.4% · 30d')
+    ).toBeTruthy();
+  });
+
+  it('shows no usage where none is given', () => {
+    setup();
+    expect(screen.queryByText(/· 30d/)).toBeNull();
+  });
 });
 
 function menuActions(

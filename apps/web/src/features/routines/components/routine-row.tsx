@@ -55,6 +55,8 @@ export function RoutineListRow(props: {
   nested?: boolean;
   /** Keep room for the caret, so names line up with rows that have one. */
   caretGutter?: boolean;
+  /** What it spent on AI lately, e.g. "6.4% · 30d". */
+  usage?: string;
 }) {
   const toggleDisabled = () => !canToggleRoutine(props.row, props.pending);
   const toggleDescription = () => {
@@ -209,6 +211,11 @@ export function RoutineListRow(props: {
                   · {run().summary}
                 </span>
               </span>
+              <Show when={props.usage}>
+                {(usage) => (
+                  <span class="ml-auto shrink-0 tabular-nums">{usage()}</span>
+                )}
+              </Show>
             </Cell>
           )}
         </Show>
