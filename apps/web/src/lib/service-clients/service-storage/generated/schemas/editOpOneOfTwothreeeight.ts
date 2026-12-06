@@ -4,21 +4,26 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EditOpOneOfTwothreeeightInitials } from './editOpOneOfTwothreeeightInitials';
 import type { EditOpOneOfTwothreeeightOp } from './editOpOneOfTwothreeeightOp';
 
 /**
- * Resolves a comment thread, or reopens it (PowerPoint's Resolve
-thread / Reopen). Legacy comments cannot be resolved.
+ * Replies to a comment thread.
  */
 export type EditOpOneOfTwothreeeight = {
-  /** Thread id. */
+  /** The author's name. */
+  author: string;
+  /** Thread id (a comment's `id` in the outline). Legacy comments
+(`legacy-…` ids) cannot be replied to. */
   comment: string;
+  /** The author's initials (omit or null: derived from `author`). */
+  initials?: EditOpOneOfTwothreeeightInitials;
   op: EditOpOneOfTwothreeeightOp;
-  /** `true` resolves; `false` reopens. */
-  resolved: boolean;
   /**
    * Slide id.
    * @minimum 0
    */
   slide: number;
+  /** The reply (`\n` separates paragraphs). */
+  text: string;
 };

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, wake_requested_cause, wake_requested_traceparent FROM hosted_runtime\n            WHERE host_id = $1 AND hibernated_at IS NOT NULL AND wake_requested_at IS NOT NULL\n            ORDER BY wake_requested_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "wake_requested_cause",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "wake_requested_traceparent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "26c864cd9cec67bac62e44906a3f7f4ab1ed758906ba8f9bf3927f5fff32d3de"
+}

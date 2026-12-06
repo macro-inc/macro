@@ -10,6 +10,16 @@ export type ClientOptions = {
 export type AccessLevel = 'view' | 'comment' | 'edit' | 'owner';
 
 /**
+ * The last event handled.
+ */
+export type AckTeammateEventsRequest = {
+    /**
+     * Every event up to this seq is handled.
+     */
+    seq: number;
+};
+
+/**
  * One activity row on the wire — the realtime projection of an inserted
  * `activity_events` row.
  */
@@ -1425,6 +1435,16 @@ export type CodingPreferencesBody = {
 };
 
 /**
+ * `computer.control_taken` and `computer.control_returned`.
+ */
+export type ComputerControl = {
+    /**
+     * The drive: one person's control of the computer, from take to return.
+     */
+    driveId: string;
+};
+
+/**
  * Add a custom MCP server to the user's connections.
  */
 export type ConnectMcpServer = {
@@ -2080,6 +2100,16 @@ export type EventCursor = {
 };
 
 /**
+ * `events.overflowed`.
+ */
+export type EventsOverflowed = {
+    /**
+     * The seq of the first event that was dropped.
+     */
+    fromSeq: number;
+};
+
+/**
  * A bounded SDK operation observed during execution; not an authorization or write receipt.
  */
 export type ExecutionActivity = {
@@ -2573,7 +2603,43 @@ export type LogFrameDto = {
     direction: LogDirectionDto;
 };
 
+/**
+ * One event as the agent's computer reads it.
+ */
+export type LoggedEvent = TeammateEvent & {
+    /**
+     * UUIDv7: what the guest dedupes redelivered events by.
+     */
+    id: string;
+    /**
+     * When it was emitted.
+     */
+    occurredAt: string;
+    /**
+     * Its place in the agent's log; increases in commit order.
+     */
+    seq: number;
+    /**
+     * The producer's W3C trace context, so handling it joins that trace.
+     */
+    traceparent?: string | null;
+};
+
 export type MacroUserIdStr = string;
+
+/**
+ * `mail.received`.
+ */
+export type MailReceived = {
+    /**
+     * The mail provider's id of the message.
+     */
+    messageId: string;
+    /**
+     * The mail provider's id of the agent's mailbox.
+     */
+    providerMailboxId: string;
+};
 
 /**
  * The entity whose permissions and lifecycle govern a message.
@@ -2614,6 +2680,20 @@ export type MessageParent = {
      */
     id: string;
     type: 'call';
+};
+
+/**
+ * `message.posted`.
+ */
+export type MessagePosted = {
+    /**
+     * The channel it was posted in.
+     */
+    channelId: string;
+    /**
+     * The message.
+     */
+    messageId: string;
 };
 
 /**
@@ -3653,6 +3733,71 @@ export type TaskSuggestions = {
 };
 
 /**
+ * One event in an agent teammate's log, as `{"kind": ..., "payload": ...}`.
+ */
+export type TeammateEvent = {
+    kind: 'message.posted';
+    /**
+     * A message the agent must hear about: in a direct message or a thread
+     * it is in, or one that mentions it.
+     */
+    payload: MessagePosted;
+} | {
+    kind: 'mail.received';
+    /**
+     * Mail arrived in the agent's mailbox.
+     */
+    payload: MailReceived;
+} | {
+    kind: 'computer.control_taken';
+    /**
+     * A person took control of the agent's computer.
+     */
+    payload: ComputerControl;
+} | {
+    kind: 'computer.control_returned';
+    /**
+     * The person who took control handed the computer back.
+     */
+    payload: ComputerControl;
+} | {
+    kind: 'usage.restored';
+    /**
+     * The agent's payer, out of AI credits when its work was refused, can
+     * spend again.
+     */
+    payload: UsageRestored;
+} | {
+    kind: 'events.overflowed';
+    /**
+     * The agent left too many events unacked, so later ones were dropped:
+     * resync every kind from its source of truth (chat history, mail).
+     * Written only by the log itself.
+     */
+    payload: EventsOverflowed;
+};
+
+/**
+ * A page of the agent's events.
+ */
+export type TeammateEventPage = {
+    /**
+     * At most 100, oldest first; empty when none came within the wait.
+     */
+    events: Array<LoggedEvent>;
+};
+
+/**
+ * The agent's cursor after the ack.
+ */
+export type TeammateEventsAcked = {
+    /**
+     * Every event up to this seq is acked; an older ack never lowers it.
+     */
+    ackedSeq: number;
+};
+
+/**
  * Which authenticated participant's access a tool call requests.
  */
 export type ToolActor = 'requester' | 'owner';
@@ -3797,6 +3942,16 @@ export type UpdateSharePermissionRequestV2 = {
     linkShare?: null | LinkShare;
     linkShareAccessLevel?: null | AccessLevel;
     teamShareAccessLevel?: null | AccessLevel;
+};
+
+/**
+ * `usage.restored`.
+ */
+export type UsageRestored = {
+    /**
+     * The credit pause that closed.
+     */
+    pauseId: string;
 };
 
 /**
@@ -5512,6 +5667,68 @@ export type ListCodingAgentsResponses = {
 };
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
+
+export type ListTeammateEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Read events after this seq; after the last ack when absent.
+         */
+        after?: number;
+        /**
+         * Seconds to wait for an event when there is none yet; at most 30, 0
+         * when absent.
+         */
+        wait?: number;
+    };
+    url: '/computers/agents/me/events';
+};
+
+export type ListTeammateEventsErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage failed
+     */
+    500: unknown;
+};
+
+export type ListTeammateEventsResponses = {
+    200: TeammateEventPage;
+};
+
+export type ListTeammateEventsResponse = ListTeammateEventsResponses[keyof ListTeammateEventsResponses];
+
+export type AckTeammateEventsData = {
+    body: AckTeammateEventsRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/events/ack';
+};
+
+export type AckTeammateEventsErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * The seq was never issued
+     */
+    409: unknown;
+    /**
+     * Storage failed
+     */
+    500: unknown;
+};
+
+export type AckTeammateEventsResponses = {
+    200: TeammateEventsAcked;
+};
+
+export type AckTeammateEventsResponse = AckTeammateEventsResponses[keyof AckTeammateEventsResponses];
 
 export type SetAgentNextWakeData = {
     body: NextWakeRequest;

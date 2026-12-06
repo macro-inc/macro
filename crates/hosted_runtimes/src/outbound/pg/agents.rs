@@ -3,11 +3,13 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
 use super::{PgComputerError, PgComputerRepo};
+use crate::domain::ports::{AgentWakeRequest, AgentWakeRequests, WakeRequest};
 use crate::domain::{agent::ComputerAgents, ids::ComputerId};
 
 /// [`ComputerAgents`] on its own, for services that only ask which agent a
@@ -21,6 +23,54 @@ impl PgComputerAgents {
     /// Read computers' agents from `pool`.
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// The newest computer that runs `agent` and is not being destroyed.
+    async fn live_computer_of_agent_in(
+        executor: impl PgExecutor<'_>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, PgComputerError> {
+        let id = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM hosted_runtime
+            WHERE agent_user_id = $1
+              AND (state->'phase'->>'phase') <> 'destroying'
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+            agent.as_ref(),
+        )
+        .fetch_optional(executor)
+        .await?;
+        Ok(id.map(ComputerId::new_from_uuid))
+    }
+}
+
+impl AgentWakeRequests<PgConnection> for PgComputerAgents {
+    type Err = PgComputerError;
+
+    #[tracing::instrument(name = "computer.agent_wake.request", skip_all, fields(cause = <&'static str>::from(request.cause), computer_id = tracing::field::Empty, outcome = tracing::field::Empty), err)]
+    async fn request_agent_wake_in(
+        &self,
+        transaction: &mut PgConnection,
+        agent: &MacroUserIdStr<'_>,
+        request: &WakeRequest,
+        now: DateTime<Utc>,
+    ) -> Result<AgentWakeRequest, PgComputerError> {
+        let span = tracing::Span::current();
+        let outcome = match Self::live_computer_of_agent_in(&mut *transaction, agent).await? {
+            None => AgentWakeRequest::NotAComputer,
+            Some(computer_id) => {
+                span.record("computer_id", tracing::field::display(computer_id));
+                if PgComputerRepo::request_wake_in(transaction, computer_id, request, now).await? {
+                    AgentWakeRequest::Requested
+                } else {
+                    AgentWakeRequest::Awake
+                }
+            }
+        };
+        span.record("outcome", <&'static str>::from(outcome));
+        Ok(outcome)
     }
 }
 
@@ -168,18 +218,6 @@ impl ComputerAgents for PgComputerAgents {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<Option<ComputerId>, PgComputerError> {
-        let id = sqlx::query_scalar!(
-            r#"
-            SELECT id FROM hosted_runtime
-            WHERE agent_user_id = $1
-              AND (state->'phase'->>'phase') <> 'destroying'
-            ORDER BY created_at DESC
-            LIMIT 1
-            "#,
-            agent.as_ref(),
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(id.map(ComputerId::new_from_uuid))
+        Self::live_computer_of_agent_in(&self.pool, agent).await
     }
 }

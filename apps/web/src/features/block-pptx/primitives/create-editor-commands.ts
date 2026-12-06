@@ -16,6 +16,9 @@ import type {
   ChartDataRanges,
   ChartGrouping,
   ChartSeriesData,
+  ChartStyle,
+  ChartTypeKind,
+  CombinedChartKind,
   CropOutline,
   EditableChartKind,
   EditOp,
@@ -148,6 +151,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const src = editor.formatSource();
     const p = src.range?.[0].paragraph ?? 0;
     return src.layout?.styles[p];
+  };
+  /** The first and last paragraph the edited text's caret or selection covers. */
+  const editedParagraphs = (): [number, number] | undefined => {
+    if (!editor.editing()) return undefined;
+    const range = editor.formatSource().range;
+    if (!range) return undefined;
+    const [a, b] = [range[0].paragraph, range[1].paragraph];
+    return [Math.min(a, b), Math.max(a, b)];
   };
   /** Text formatting applies: text is edited, or text shapes or cells are selected. */
   const textActive = () =>
@@ -719,7 +730,11 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       { op: 'formatChart', slide: s.id, shape: chart.id, ...change },
     ]);
   };
-  const setChartType = (kind: EditableChartKind, grouping?: ChartGrouping) => {
+  const setChartType = (
+    kind: ChartTypeKind,
+    grouping?: ChartGrouping,
+    style?: ChartStyle
+  ) => {
     const s = slide();
     const chart = chartShape();
     if (!s || !chart) return Promise.resolve(null);
@@ -730,6 +745,27 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         shape: chart.id,
         kind,
         ...(grouping ? { grouping } : {}),
+        ...(style ? { style } : {}),
+      },
+    ]);
+  };
+  /** Changes one series' chart type and axis (PowerPoint's Combo chart). */
+  const setSeriesChartType = (
+    series: number,
+    kind: CombinedChartKind,
+    secondaryAxis: boolean
+  ) => {
+    const s = slide();
+    const chart = chartShape();
+    if (!s || !chart) return Promise.resolve(null);
+    return apply([
+      {
+        op: 'setSeriesChartType',
+        slide: s.id,
+        shape: chart.id,
+        series,
+        kind,
+        secondaryAxis,
       },
     ]);
   };
@@ -1676,6 +1712,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     targets,
     setFill,
     setFillEach,
+    editedParagraphs,
     fillColor,
     setLine,
     setLineEach,
@@ -1707,6 +1744,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     replaceImage,
     formatChart,
     setChartType,
+    setSeriesChartType,
     setChartData,
     setChartCells,
     insertChart,

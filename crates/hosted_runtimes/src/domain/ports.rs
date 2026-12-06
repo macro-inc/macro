@@ -28,8 +28,8 @@ pub use hosts::{HostAdminRepo, HostSettingsWrite};
 
 mod overcommit;
 pub use overcommit::{
-    ComputersInUse, ComputersInUseFuture, EveryComputerInUse, GuestUsage, HostLimitsState,
-    HostMemory, OvercommitRepo,
+    AgentWakeRequest, AgentWakeRequests, ComputersInUse, ComputersInUseFuture, EveryComputerInUse,
+    GuestUsage, HostLimitsState, HostMemory, OvercommitRepo, RequestedWake, WakeRequest,
 };
 
 mod release_channels;

@@ -416,6 +416,52 @@ describe.each([
       ).map((root) => root.id)
     ).toEqual(['root']);
   });
+  // If this fails, an open conversation never shows a message someone else
+  // sent when its notification arrived first and the unread jump fetched it,
+  // or shows it above a later message whose event came first.
+  it('shows a root post the unread jump already fetched by id, in time order', () => {
+    seed();
+    const at = (id: string, created_at: string): Message => ({
+      ...message(parent, id),
+      created_at,
+    });
+    const post = (posted: Message) =>
+      handleMessageEvent({
+        parent,
+        actor: 'macro|b@example.com',
+        nonce: posted.id,
+        change: {
+          type: 'posted',
+          message: posted,
+          mentions: [],
+          notification_policy: 'Default',
+        },
+      });
+    const fetched = at('newer-root', '2026-09-09T00:00:01Z');
+    const unreadKey = messageKeys.messagesByIds(parent, [fetched.id]).queryKey;
+    testQueryClient.setQueryData<MessageListItem[]>(unreadKey, [
+      {
+        ...fetched,
+        state: { ...state, root_id: fetched.id },
+        thread: { reply_count: 0, latest_reply_at: null, preview: [] },
+      },
+    ]);
+
+    post(at('latest-root', '2026-09-09T00:00:02Z'));
+    post(fetched);
+
+    expect(
+      timelineMessages(
+        testQueryClient.getQueryData<MessageTimelineData>(timelineKey())!
+          .pages[0]
+      ).map((root) => root.id)
+    ).toEqual(['latest-root', 'newer-root', 'root']);
+    expect(
+      testQueryClient
+        .getQueryData<MessageListItem[]>(unreadKey)!
+        .map((root) => root.id)
+    ).toEqual(['newer-root']);
+  });
   it(
     type !== 'channel'
       ? "loads a live root's thread state instead of refetching the timeline"

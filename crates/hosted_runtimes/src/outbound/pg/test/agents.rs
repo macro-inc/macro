@@ -233,3 +233,80 @@ async fn the_agent_hand_off_and_start_are_timed_in_postgres(pool: PgPool) {
         Some(now() + Duration::seconds(12))
     );
 }
+
+/// A teammate event asks for its agent's wake inside the producer's
+/// transaction: rolled back, nothing is asked; committed, the overcommit
+/// pass sees the request with its cause and trace context.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_wake_is_asked_for_in_the_callers_transaction(pool: PgPool) {
+    use crate::domain::overcommit::telemetry::WakeReason;
+    use crate::domain::ports::{
+        AgentWakeRequest, AgentWakeRequests, OvercommitRepo, RequestedWake, WakeRequest,
+    };
+
+    insert_team(&pool).await;
+    let agent = insert_agent(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    let host_id = host(&repo, "agent-wake-host", 31, 7, 3).await.id;
+    let mut for_agent = standard(1);
+    for_agent.agent = Some(agent.clone());
+    let reservation = reserve(&repo, for_agent).await;
+    let computer = repo
+        .convert_reservation(reservation.id, now())
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let agents = PgComputerAgents::new(pool.clone());
+    let request = WakeRequest {
+        cause: WakeReason::Event,
+        traceparent: Some("00-11111111111111111111111111111111-2222222222222222-01".to_owned()),
+    };
+
+    let mut transaction = pool.begin().await.unwrap();
+    assert_eq!(
+        agents
+            .request_agent_wake_in(&mut transaction, &agent, &request, now())
+            .await
+            .unwrap(),
+        AgentWakeRequest::Awake
+    );
+    transaction.commit().await.unwrap();
+
+    repo.mark_hibernated(computer, now()).await.unwrap();
+    let mut transaction = pool.begin().await.unwrap();
+    assert_eq!(
+        agents
+            .request_agent_wake_in(&mut transaction, &agent, &request, now())
+            .await
+            .unwrap(),
+        AgentWakeRequest::Requested
+    );
+    transaction.rollback().await.unwrap();
+    assert_eq!(repo.wakes_requested(host_id).await.unwrap(), vec![]);
+
+    let mut transaction = pool.begin().await.unwrap();
+    agents
+        .request_agent_wake_in(&mut transaction, &agent, &request, now())
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    assert_eq!(
+        repo.wakes_requested(host_id).await.unwrap(),
+        vec![RequestedWake {
+            computer_id: computer,
+            cause: Some(WakeReason::Event),
+            traceparent: request.traceparent.clone(),
+        }]
+    );
+
+    let stranger = MacroUserIdStr::try_from("macro|nobody@example.com".to_owned()).unwrap();
+    let mut transaction = pool.begin().await.unwrap();
+    assert_eq!(
+        agents
+            .request_agent_wake_in(&mut transaction, &stranger, &request, now())
+            .await
+            .unwrap(),
+        AgentWakeRequest::NotAComputer
+    );
+}

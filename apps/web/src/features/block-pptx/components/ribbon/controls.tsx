@@ -323,6 +323,8 @@ export function RibbonSplitButton(props: {
   icon: JSX.Element;
   tooltip?: ButtonTooltip;
   disabled?: boolean;
+  /** A toggle's state (Show Comments): marks the command pressed. */
+  pressed?: boolean;
   testId?: string;
   onClick: () => void;
   /** The ▾'s name ("New slide with layout"). */
@@ -332,31 +334,48 @@ export function RibbonSplitButton(props: {
 }) {
   const level = useContext(RibbonLevelContext);
   const sheet = useContext(RibbonSheetContext);
+  // In a phone sheet, one tile opens the choices, the command itself first,
+  // as PowerPoint for iPhone and iPad does.
+  if (sheet)
+    return (
+      <RibbonPopover
+        label={props.label}
+        icon={props.icon}
+        text={props.label}
+        disabled={props.disabled}
+        testId={props.testId}
+        menuTestId={props.menuTestId}
+      >
+        {(close) => (
+          <>
+            <PopoverItem
+              label={props.label}
+              icon={<span class="flex [&_svg]:size-4">{props.icon}</span>}
+              testId={props.testId && `${props.testId}-default`}
+              checkbox={props.pressed !== undefined}
+              active={props.pressed}
+              onClick={() => {
+                close();
+                props.onClick();
+              }}
+            />
+            <PopoverSeparator />
+            {props.children(close)}
+          </>
+        )}
+      </RibbonPopover>
+    );
   // One menu for every level: it must not close when the ribbon re-measures.
   const menu = (
     <RibbonPopover
       label={props.menuLabel}
-      text={sheet || level() === 0 ? props.label : undefined}
+      text={level() === 0 ? props.label : undefined}
       disabled={props.disabled}
       testId={props.menuTestId}
     >
       {props.children}
     </RibbonPopover>
   );
-  if (sheet)
-    return (
-      <>
-        <SheetTile
-          aria-label={props.label}
-          icon={props.icon}
-          caption={props.label}
-          disabled={props.disabled}
-          data-testid={props.testId}
-          onClick={() => props.onClick()}
-        />
-        {menu}
-      </>
-    );
   return (
     <div
       class={
@@ -372,6 +391,7 @@ export function RibbonSplitButton(props: {
             aria-label={props.label}
             tooltip={props.tooltip}
             disabled={props.disabled}
+            aria-pressed={props.pressed}
             data-testid={props.testId}
             onClick={() => props.onClick()}
           >
@@ -386,6 +406,7 @@ export function RibbonSplitButton(props: {
           aria-label={props.label}
           tooltip={props.tooltip}
           disabled={props.disabled}
+          aria-pressed={props.pressed}
           data-testid={props.testId}
           class="min-h-0 w-full flex-1 rounded-md px-2 [&_svg]:size-6"
           onClick={() => props.onClick()}
@@ -540,7 +561,11 @@ export function RibbonGroup(props: {
         <div class="flex min-h-0 flex-1 items-center gap-1 [&>*]:max-h-full">
           {content()}
         </div>
-        <div class="relative flex h-4 shrink-0 items-center justify-center px-3 text-[11px] text-ink-extra-muted leading-none">
+        {/* The launcher sits in the label row's end: the name keeps clear of it. */}
+        <div
+          class="relative flex h-4 shrink-0 items-center justify-center text-[11px] text-ink-extra-muted leading-none"
+          classList={{ 'px-3': !props.launcher, 'px-5': !!props.launcher }}
+        >
           <span class="truncate">{props.label}</span>
           <Show when={props.launcher}>
             {(launch) => (
@@ -662,6 +687,8 @@ export function RibbonPopover(props: {
   text?: string;
   disabled?: boolean;
   testId?: string;
+  /** The open menu's test id (the trigger's is `testId`). */
+  menuTestId?: string;
   class?: string;
   placement?: 'bottom-start' | 'bottom-end' | 'bottom';
   /** A large trigger (icon over its caption) while the group is full size. */
@@ -749,6 +776,7 @@ export function RibbonPopover(props: {
           aria-label={props.label}
           as={Dropdown.ContentFrame}
           data-ribbon-menu
+          data-testid={props.menuTestId}
           class={cn(
             'min-w-44 max-w-[min(26rem,90vw)] p-1.5 text-xs outline-none',
             props.class
