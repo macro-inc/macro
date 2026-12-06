@@ -30,6 +30,11 @@ export type Mark = {
   peerId?: string;
   thread?: ThreadPayload;
   publication?: DraftPublication;
+  /**
+   * Set for a discussion on a whole block rather than a text range. `rootId`
+   * is the root message id the discussion has, or will be posted with.
+   */
+  block?: { blockId: string; blockType?: string; rootId: string };
 };
 export type MarkStore = Partial<Record<MarkId, Mark>>;
 

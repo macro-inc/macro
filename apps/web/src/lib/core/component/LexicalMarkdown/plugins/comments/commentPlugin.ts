@@ -29,6 +29,7 @@ import {
   type LexicalNode,
   type NodeKey,
   type RangeSelection,
+  SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { v7 } from 'uuid';
 
@@ -100,6 +101,25 @@ export const MARK_SELECTED_COMMENT_COMMAND = createCommand<string[]>(
   'MARK_SELECTED_COMMENT_COMMAND'
 );
 
+/**
+ * Start a comment on a whole block: the node with this key. Any block works;
+ * the comment is anchored to the block's durable id, not to its text, and
+ * writes nothing to the document. Handled by the comments provider; returns
+ * false when the person can't comment or the block has no id yet.
+ */
+export const COMMENT_ON_BLOCK_COMMAND = createCommand<NodeKey>(
+  'COMMENT_ON_BLOCK_COMMAND'
+);
+
+/**
+ * Select a block comment by its mark id, or clear it with null. A block
+ * comment has no range for the caret to sit in, so it stays selected until
+ * the reader clicks in the document or moves the caret into text.
+ */
+export const SELECT_BLOCK_COMMENT_COMMAND = createCommand<string | null>(
+  'SELECT_BLOCK_COMMENT_COMMAND'
+);
+
 /** Persist a draft mark whose thread is identified by the mark id alone. */
 export const COMMIT_COMMENT_MARK_COMMAND = createCommand<{
   markId: string;
@@ -130,6 +150,9 @@ function registerPlugin(editor: LexicalEditor, props: CommentPluginProps) {
   const markNodeMap: Map<string, Set<NodeKey>> = new Map();
 
   let draftMarkId: string | null = null;
+
+  // The block comment selected outside the caret, if any.
+  let selectedBlockComment: string | null = null;
 
   const setMarkNodeMapEntry = (markId: string, nodeKey: NodeKey) => {
     const entry = markNodeMap.get(markId);
@@ -177,6 +200,10 @@ function registerPlugin(editor: LexicalEditor, props: CommentPluginProps) {
     const localDraft = props.draft?.current();
     if (localDraft) {
       markSelected([localDraft]);
+      return;
+    }
+    if (selectedBlockComment) {
+      markSelected([selectedBlockComment]);
       return;
     }
     const selection = $getSelection();
@@ -243,6 +270,7 @@ function registerPlugin(editor: LexicalEditor, props: CommentPluginProps) {
     editor.registerCommand(
       CLICK_COMMAND,
       () => {
+        selectedBlockComment = null;
         $selectMarksAtCaret();
         return false;
       },
@@ -392,6 +420,33 @@ function registerPlugin(editor: LexicalEditor, props: CommentPluginProps) {
         return true;
       },
       COMMAND_PRIORITY_EDITOR
+    ),
+
+    editor.registerCommand(
+      SELECT_BLOCK_COMMENT_COMMAND,
+      (markId) => {
+        if (markId) {
+          selectedBlockComment = markId;
+          markSelected([markId]);
+          return true;
+        }
+        if (selectedBlockComment === null) return true;
+        selectedBlockComment = null;
+        markSelected([]);
+        return true;
+      },
+      COMMAND_PRIORITY_EDITOR
+    ),
+
+    // Placing the caret in text moves the selection off a block comment.
+    editor.registerCommand(
+      SELECTION_CHANGE_COMMAND,
+      () => {
+        if (selectedBlockComment && $isRangeSelection($getSelection()))
+          selectedBlockComment = null;
+        return false;
+      },
+      COMMAND_PRIORITY_LOW
     ),
 
     editor.registerCommand(

@@ -9,11 +9,15 @@ import {
   type LexicalWrapperWithMapping,
 } from '@core/component/LexicalMarkdown/context/LexicalWrapperContext';
 import type { PluginManager } from '@core/component/LexicalMarkdown/plugins';
-import { CREATE_DRAFT_COMMENT_COMMAND } from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
+import {
+  COMMENT_ON_BLOCK_COMMAND,
+  CREATE_DRAFT_COMMENT_COMMAND,
+} from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
 import { LoroManager } from '@macro-inc/collaboration/collab/manager';
 import { createNoopLiveSyncSource } from '@macro-inc/collaboration/collab/source';
 import {
   $createCommentNode,
+  $getId,
   $updateAllNodeIds,
   CommentNode,
   peerIdPlugin,
@@ -31,6 +35,7 @@ import {
   COMMAND_PRIORITY_NORMAL,
   createEditor,
   type LexicalEditor,
+  type ParagraphNode,
 } from 'lexical';
 import { batch, createSignal, onCleanup, onMount } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +51,9 @@ const mocks = vi.hoisted(() => ({
   rootId: (): string | null => 'root',
   navigationCount: (): number => 0,
   post: vi.fn(),
+  postBlock: vi.fn(),
+  patchThread: vi.fn(),
+  canEdit: (): boolean => false,
   publish: vi.fn().mockResolvedValue(true),
   removePublished: vi.fn().mockResolvedValue(true),
 }));
@@ -68,6 +76,7 @@ vi.mock('@queries/messages/posted-comment', () => ({
 vi.mock('./messageCommentsResource', () => ({
   useCreateMarkedMessageResource: () => mocks.post,
   useCreateMessageReplyResource: () => mocks.post,
+  useCreateBlockMessageResource: () => mocks.postBlock,
 }));
 vi.mock('../context/markdown-document-context', () => ({
   useMarkdownDocument: () => ({
@@ -77,7 +86,7 @@ vi.mock('../context/markdown-document-context', () => ({
       source: createNoopLiveSyncSource('document'),
     }),
     state: mocks.state,
-    permissions: { canEdit: () => false, canComment: () => true },
+    permissions: { canEdit: () => mocks.canEdit(), canComment: () => true },
   }),
 }));
 vi.mock('@core/context/user', () => ({
@@ -103,7 +112,8 @@ vi.mock('@queries/messages/document-messages', () => ({
   }),
 }));
 vi.mock('@queries/messages/mutations', () => ({
-  usePatchThreadMutation: () => ({ mutate: vi.fn() }),
+  newMessageId: () => 'block-root',
+  usePatchThreadMutation: () => ({ mutate: mocks.patchThread }),
 }));
 vi.mock('@queries/messages/sync', () => ({
   onThreadStateUpdated: () => () => {},
@@ -137,6 +147,9 @@ afterEach(() => {
   mocks.publish.mockReset().mockResolvedValue(true);
   mocks.removePublished.mockReset().mockResolvedValue(true);
   mocks.post.mockReset();
+  mocks.postBlock.mockReset();
+  mocks.patchThread.mockReset();
+  mocks.canEdit = () => false;
 });
 
 function setup(lateEditor = false) {
@@ -606,5 +619,109 @@ describe('inline comment link navigation', () => {
     expect(f.state.comments.activeCommentThread).toBe('root');
     expect(f.state.comments.highlightedCommentId).toBe('reply');
     expect(callbacks.size).toBe(0);
+  });
+});
+
+describe('whole-block comments', () => {
+  async function setupBlock() {
+    const f = setup();
+    f.editor.update(
+      () => {
+        $getRoot().append(
+          $createParagraphNode().append($createTextNode('A block'))
+        );
+      },
+      { discrete: true }
+    );
+    await f.synchronize();
+    const { key, blockId } = f.editor.getEditorState().read(() => {
+      const block = $getRoot().getFirstChildOrThrow();
+      return { key: block.getKey(), blockId: $getId(block)! };
+    });
+    return { ...f, key, blockId };
+  }
+
+  const blockThread = (blockId: string): MessageListItem => ({
+    ...thread,
+    id: 'block-root',
+    state: {
+      ...thread.state,
+      root_id: 'block-root',
+      anchor: {
+        type: 'markdown_block',
+        block_id: blockId,
+        block_type: 'paragraph',
+      },
+    },
+  });
+
+  it('drafts a comment on a block, keeps it open, and posts it anchored to the block', async () => {
+    const f = await setupBlock();
+    f.editor.update(
+      () => {
+        expect(f.editor.dispatchCommand(COMMENT_ON_BLOCK_COMMAND, f.key)).toBe(
+          true
+        );
+      },
+      { discrete: true }
+    );
+    const markId = `${f.blockId}#block-root`;
+    expect(f.state.comments.threads[DRAFT_THREAD_ID]?.anchorId).toBe(markId);
+    expect(f.state.comments.activeCommentThread).toBe(DRAFT_THREAD_ID);
+    expect(f.state.comments.marks[markId]?.markNodes.block).toBe(
+      f.editor.getElementByKey(f.key)
+    );
+
+    // No caret sits in a block comment: later updates must not close it.
+    f.editor.update(
+      () => {
+        $getRoot()
+          .getFirstChildOrThrow<ParagraphNode>()
+          .append($createTextNode(' grows'));
+      },
+      { discrete: true }
+    );
+    expect(f.state.comments.activeCommentThread).toBe(DRAFT_THREAD_ID);
+
+    mocks.postBlock.mockResolvedValueOnce({ id: 'block-root' });
+    await f.post({ threadId: DRAFT_THREAD_ID, content: 'On the block' });
+    expect(mocks.postBlock).toHaveBeenCalledWith(
+      { blockId: f.blockId, blockType: 'paragraph', rootId: 'block-root' },
+      'On the block',
+      undefined,
+      undefined
+    );
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it('places a discussion on its block and resolves it when an editor removes the block', async () => {
+    mocks.canEdit = () => true;
+    const f = await setupBlock();
+    f.setThreads([blockThread(f.blockId)]);
+    const markId = `${f.blockId}#block-root`;
+    expect(f.state.comments.marks[markId]?.markNodes.block).toBe(
+      f.editor.getElementByKey(f.key)
+    );
+    expect(f.state.comments.threads['block-root']?.anchorId).toBe(markId);
+
+    f.editor.update(() => $getRoot().getFirstChildOrThrow().remove(), {
+      discrete: true,
+    });
+    expect(mocks.patchThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rootId: 'block-root',
+        patch: { resolved: true },
+      })
+    );
+    expect(f.state.comments.marks[markId]).toBeUndefined();
+  });
+
+  it('leaves a discussion open when a reader without edit access sees the block go', async () => {
+    const f = await setupBlock();
+    f.setThreads([blockThread(f.blockId)]);
+    f.editor.update(() => $getRoot().getFirstChildOrThrow().remove(), {
+      discrete: true,
+    });
+    expect(mocks.patchThread).not.toHaveBeenCalled();
   });
 });
