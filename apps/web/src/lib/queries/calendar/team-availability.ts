@@ -1,6 +1,7 @@
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { ThrownResultError } from '@core/util/result';
+import { catchToResult } from '@core/util/result';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { storageServiceClient } from '@service-storage/client';
 import { AsyncBatcher } from '@tanstack/pacer';
 import { useQueries } from '@tanstack/solid-query';
@@ -26,6 +27,8 @@ type PersonRequest = {
   start: string;
   end: string;
   personId: string;
+  /** The trace that asked, so the batched request joins it. */
+  parent: TraceContext;
 };
 
 type Pending = {
@@ -73,19 +76,40 @@ class PersonBusyLoader {
   private async loadRange(group: PersonRequest[]) {
     const [first] = group;
     if (!first) return;
-    const result = await storageServiceClient.getTeamAvailability({
-      start: first.start,
-      end: first.end,
-      userIds: group.map((request) => request.personId),
-    });
-    if (result.isErr()) {
-      const error = new ThrownResultError(result.error);
+    const span = first.parent.run(() =>
+      Telemetry.span('calendar.guest_availability.read', { kind: 'client' })
+    );
+    span.setAttr('calendar.availability.person_count', group.length);
+    // A thrown request (a session change, a token error) still settles
+    // every waiter, or their marks would never be asked for again.
+    const result = await catchToResult(() =>
+      span.run(() =>
+        storageServiceClient.getTeamAvailability(
+          {
+            start: first.start,
+            end: first.end,
+            userIds: group.map((request) => request.personId),
+          },
+          { trace: { parentSpan: span } }
+        )
+      )
+    );
+    const answered = result.andThen((inner) => inner);
+    if (answered.isErr()) {
+      span.setAttr('calendar.availability.outcome', 'failed');
+      span.error('Guest availability did not load');
+      span.end();
+      const error = new Error(
+        answered.error[0]?.message ?? 'Guest availability did not load'
+      );
       for (const request of group)
         for (const waiting of this.take(request)) waiting.reject(error);
       return;
     }
+    span.setAttr('calendar.availability.outcome', 'success');
+    span.end();
     const members = new Map(
-      result.value.members.map((member) => [
+      answered.value.members.map((member) => [
         member.userId,
         member.busy.length > 0,
       ])
@@ -134,7 +158,13 @@ function personBusyOptions(
         throw new Error(
           'Guest availability requires an account and date range'
         );
-      return PERSON_BUSY_LOADER.load({ viewerId, start, end, personId });
+      return PERSON_BUSY_LOADER.load({
+        viewerId,
+        start,
+        end,
+        personId,
+        parent: Telemetry.captureContext(),
+      });
     },
     enabled: Boolean(viewerId && range),
     staleTime: PERSON_BUSY_STALE_MS,
