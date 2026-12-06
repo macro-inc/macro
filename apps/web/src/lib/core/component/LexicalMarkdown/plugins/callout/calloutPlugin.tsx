@@ -4,17 +4,21 @@
  */
 import { mergeRegister } from '@lexical/utils';
 import {
+  $calloutNeedsNormalizing,
   $exitCalloutOnEnter,
   $isCalloutNode,
   $normalizeCalloutChildren,
   $unwrapCalloutOnBackspace,
+  BACKGROUND_UPDATE_TAGS,
   CALLOUT_ICON_CLASS,
   CalloutNode,
   type CalloutTone,
+  COLLABORATION_TAG,
 } from '@macro-inc/lexical-core';
 import {
   $getNodeByKey,
   $getSelection,
+  $hasUpdateTag,
   $isRangeSelection,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
@@ -51,6 +55,33 @@ function setCalloutTone(
   });
 }
 
+/**
+ * Normalizes a callout a remote update left broken. That update is never
+ * written back to the shared document, so fixing it inside the update would
+ * be a local-only change each peer makes with its own node ids; a separate
+ * update after it is shared. An emptied callout (two peers deleting its last
+ * blocks) is removed rather than refilled, so peers doing it at once agree.
+ */
+function $repairRemoteCallout(key: NodeKey) {
+  const callout = $getNodeByKey(key);
+  if (!$isCalloutNode(callout) || !$calloutNeedsNormalizing(callout)) return;
+  if (callout.isEmpty()) {
+    callout.remove();
+    return;
+  }
+  $normalizeCalloutChildren(callout);
+}
+
+/**
+ * Moves focus from the tone menu back to the text, at the caret it had. The
+ * icon sits inside the editable root, so placing Lexical's selection alone
+ * leaves focus on the icon button.
+ */
+function focusEditor(editor: LexicalEditor) {
+  editor.getRootElement()?.focus({ preventScroll: true });
+  editor.focus();
+}
+
 type CalloutPluginProps = {
   accessories: AccessoryStore;
   setAccessories: SetStoreFunction<AccessoryStore>;
@@ -63,6 +94,7 @@ function registerCalloutPlugin(
 ) {
   if (!editor.hasNode(CalloutNode)) return () => {};
   const [tones, setTones] = createStore<Record<NodeKey, CalloutTone>>({});
+  const remoteRepairs = new Set<NodeKey>();
 
   const toneMenus = nodeAccessoryPlugin({
     klass: CalloutNode,
@@ -80,6 +112,7 @@ function registerCalloutPlugin(
                 tone={tone()}
                 editable={props.isEditable()}
                 onChange={(next) => setCalloutTone(editor, accessory.key, next)}
+                onClose={() => focusEditor(editor)}
               />
             </Portal>
           )}
@@ -106,7 +139,26 @@ function registerCalloutPlugin(
       },
       { skipInitialization: false }
     ),
-    editor.registerNodeTransform(CalloutNode, $normalizeCalloutChildren),
+    editor.registerNodeTransform(CalloutNode, (callout) => {
+      if (!$hasUpdateTag(COLLABORATION_TAG)) {
+        $normalizeCalloutChildren(callout);
+        return;
+      }
+      if ($calloutNeedsNormalizing(callout)) {
+        remoteRepairs.add(callout.getKey());
+      }
+    }),
+    editor.registerUpdateListener(() => {
+      if (remoteRepairs.size === 0) return;
+      const keys = [...remoteRepairs];
+      remoteRepairs.clear();
+      // Viewers don't write to the shared document; an editor's repair
+      // reaches them.
+      if (!editor.isEditable()) return;
+      editor.update(() => keys.forEach($repairRemoteCallout), {
+        tag: BACKGROUND_UPDATE_TAGS,
+      });
+    }),
     editor.registerCommand(
       INSERT_PARAGRAPH_COMMAND,
       () => {

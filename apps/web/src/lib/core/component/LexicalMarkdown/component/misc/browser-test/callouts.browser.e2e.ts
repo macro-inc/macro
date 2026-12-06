@@ -61,6 +61,7 @@ test.describe('callouts', () => {
     ];
     expect(iconBox!.x + iconBox!.width).toBeLessThanOrEqual(textBox!.x);
 
+    await caretAtEnd(page, warning.locator('p').first());
     await trigger.click();
     const success = page.getByRole('menuitemradio', { name: 'Success' });
     await expect(success).toBeVisible();
@@ -71,8 +72,8 @@ test.describe('callouts', () => {
       '> [!TIP]\n> Back up the workspace'
     );
 
-    // Undo restores the tone.
-    await caretAtEnd(page, warning.locator('p').first());
+    // Focus is back in the text, so Undo restores the tone straight away.
+    await expect(editor).toBeFocused();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(warning).toHaveAttribute('data-tone', 'warning');
     expect(errors).toEqual([]);

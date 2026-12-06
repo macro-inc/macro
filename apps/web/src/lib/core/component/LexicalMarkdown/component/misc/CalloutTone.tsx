@@ -40,7 +40,8 @@ export function CalloutToneIcon(props: { tone: CalloutTone; class?: string }) {
   );
 }
 
-// Clicks on the icon must not move the caret or focus out of the editor.
+// Pressing the icon must not move the caret or focus out of the editor; iOS
+// needs both pointerdown and mousedown cancelled.
 const keepEditorFocus = (event: Event) => event.preventDefault();
 
 /**
@@ -51,6 +52,8 @@ export function CalloutToneMenu(props: {
   tone: CalloutTone;
   editable: boolean;
   onChange: (tone: CalloutTone) => void;
+  /** Returns focus to the editor once the menu closes. */
+  onClose: () => void;
 }): JSX.Element {
   const label = () =>
     t('markdownEditor.calloutToneLabel', { tone: toneLabel(props.tone) });
@@ -69,11 +72,17 @@ export function CalloutToneMenu(props: {
           size="icon-xs"
           aria-label={label()}
           tooltip={label()}
+          onPointerDown={keepEditorFocus}
           onMouseDown={keepEditorFocus}
         >
           <CalloutToneIcon tone={props.tone} />
         </Dropdown.Trigger>
-        <Dropdown.Content class="min-w-40 max-w-64">
+        <Dropdown.Content
+          class="min-w-40 max-w-64"
+          // Kobalte focuses the trigger right after this handler, whatever
+          // it does, so focus moves back to the editor after that.
+          onCloseAutoFocus={() => queueMicrotask(props.onClose)}
+        >
           <Dropdown.Group>
             <Dropdown.RadioGroup
               value={props.tone}
