@@ -325,7 +325,7 @@ One spec file per area; helpers a file shares with others are in `harness/`.
 
 Bugs that one component decides are covered in the features' `browser-test/`
 suites instead (the email composer, the calendar, event details, signatures,
-unavailable mentions) and in `packages/email-renderer`. `just
+the tag submenu, unavailable mentions) and in `packages/email-renderer`. `just
 apps/web/test-email-fixtures-browser` runs the ones that cover an email or
 calendar bug class; the recipe lists them. The CI job runs it beside this
 suite, each shard its share of every fixture suite (`--shard`). `src/features/calendar/browser-test` mounts the calendar over scripted
