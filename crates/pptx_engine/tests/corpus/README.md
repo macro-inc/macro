@@ -30,16 +30,17 @@ pptx-*` recipes below use it.
 ## Fidelity loop
 
 ```sh
-just pptx-loop        # pptx-refs, then score and round-trip, then a scoreboard row
+just pptx-loop        # pptx-refs, then score, round-trip and the M4 benchmark, then a scoreboard row
 just pptx-refs        # build the CLI, write fonts.conf, render references (unchanged decks skipped)
 just pptx-score       # score against the references; extra args go to `pptx_corpus score` (--update…)
 just pptx-roundtrip   # round-trip edits, and LibreOffice opens every edited deck
 ```
 
 Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the repository: `refs/`,
-`report/report.html` (renders, references, diffs), `roundtrip/`, and `scoreboard.md`, which
-`pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM, slides
-below 0.7 and 0.8, score and round-trip results). `PPTX_JOBS` sets LibreOffice workers (4).
+`report/report.html` (renders, references, diffs), `roundtrip/`, `bench.json`, and `scoreboard.md`,
+which `pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM,
+slides below 0.7 and 0.8, score and round-trip results, and metric M4: the corpus totals of first
+paint, thumbnail strip and text edit in milliseconds, from `pptx_corpus bench`, native). `PPTX_JOBS` sets LibreOffice workers (4).
 `pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
 scoreboard row) when a reference render fails.
 
@@ -92,7 +93,7 @@ and refreshes the manifest. Useful flags: `--only NAME…`, `--list`, `--no-libr
 
 | Area | Decks |
 | --- | --- |
-| Text | `text-fonts-sizes`, `text-run-formatting`, `text-paragraphs`, `text-bullets-numbering`, `text-autofit-vertical-columns`, `text-unicode` |
+| Text | `text-fonts-sizes`, `text-run-formatting`, `text-paragraphs`, `text-bullets-numbering`, `text-autofit-vertical-columns`, `text-unicode`, `embedded-fonts` (EOT with XOR, plain TrueType, and a restricted-license font, from `scripts/corpus_fonts/`) |
 | Placeholders, theme | `placeholders-all-layouts` (all 11 default layouts), `inheritance-master-layout` (lstStyle overrides, layout override, clrMapOvr), `theme-custom-colors-fonts` (custom clrScheme/fontScheme, style matrix, bgRef) |
 | Shapes | `shapes-presets-all` (all 187 presets), `shapes-adjust-values`, `shapes-rotation-flip`, `shapes-custom-geometry` |
 | Fills, lines, effects | `fills-solid-gradient`, `fills-pattern-picture` (all 54 patterns, picture/tile fills, grpFill), `backgrounds` (master/layout/slide, bgRef 1001–1003), `lines-widths-dashes`, `lines-arrows-connectors`, `effects-shadow-glow-reflection` (incl. 3D, effectRef) |
@@ -159,6 +160,10 @@ crates/pptx_engine/scripts/with_libreoffice.sh \
   python3 crates/pptx_engine/scripts/render_references.py /tmp/pptx-refs \
   crates/pptx_engine/tests/corpus/*/*.pptx --jobs 6 --fontconfig /tmp/pptx-fonts.conf
 ```
+
+LibreOffice does not draw the fonts a deck embeds, so `render_references.py`
+unwraps each deck's embedded fonts that their license allows and adds them to
+LibreOffice's fonts for that deck (`generated/embedded-fonts` depends on it).
 
 `--fontconfig` makes LibreOffice use the engine's bundled fonts and its font
 substitutions (generated from `font::SUBSTITUTES`), so references differ from

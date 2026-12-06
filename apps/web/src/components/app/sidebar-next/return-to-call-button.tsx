@@ -70,7 +70,7 @@ function ReturnToCallButtonContent() {
           />
         </Popover.Trigger>
         <Popover.Portal>
-          <Suspense>
+          <Suspense fallback={null}>
             <ActiveCallPopover onOpenCall={open} onShowPlayer={showPlayer} />
           </Suspense>
         </Popover.Portal>
@@ -82,7 +82,7 @@ function ReturnToCallButtonContent() {
           collapsedCallId() !== call?.activeCallId()
         }
       >
-        <Suspense>
+        <Suspense fallback={null}>
           <CallMiniPlayer
             onOpenCall={open}
             onCollapse={() =>
@@ -98,7 +98,7 @@ function ReturnToCallButtonContent() {
 /** Live mark at the bottom of the rail, opening the active call controls. */
 export const ReturnToCallButton = () => (
   <Show when={ENABLE_CALLS}>
-    <Suspense>
+    <Suspense fallback={null}>
       <ReturnToCallButtonContent />
     </Suspense>
   </Show>

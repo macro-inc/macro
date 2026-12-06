@@ -3,6 +3,7 @@ import type {
   ExecutionRecord,
   RecordedToolCall,
 } from '@service-agent-harness/generated/schemas';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 import { programEnded } from '../../state/code-execution';
 import { isToolActive, ToolCard, type ToolStatus } from '../../ui';
@@ -60,9 +61,10 @@ export function CodeExecutionToolCall(props: {
         </p>
       </Show>
       <Show when={props.loading}>
-        <p class="text-xs text-ink-extra-muted" role="status">
-          Loading tool results…
-        </p>
+        <Skeleton.Root label="Loading tool results" class="flex flex-col">
+          <Skeleton.Line size="xs" width="2/3" />
+          <Skeleton.Line size="xs" width="1/2" />
+        </Skeleton.Root>
       </Show>
       <Show when={props.unavailable}>
         <p class="text-xs text-ink-extra-muted" role="status">

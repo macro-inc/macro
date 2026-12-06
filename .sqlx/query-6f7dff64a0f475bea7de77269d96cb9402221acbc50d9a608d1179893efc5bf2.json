@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE email_mailbox_commands\n            SET blocked_until = now() + make_interval(secs => $2::bigint)\n            WHERE id = $1\n            RETURNING link_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6f7dff64a0f475bea7de77269d96cb9402221acbc50d9a608d1179893efc5bf2"
+}

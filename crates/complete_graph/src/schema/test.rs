@@ -1051,6 +1051,7 @@ impl RecordingActivityReader {
 impl graphql_activity::SoupActivityEdgeReader for RecordingActivityReader {
     async fn entity_activity(
         &self,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
         keys: Vec<graphql_activity::ActivityEdgeKey>,
     ) -> HashMap<graphql_activity::ActivityEdgeKey, graphql_activity::ActivityEdgeLoad> {
         self.edge_calls
@@ -1741,14 +1742,19 @@ impl TestHarness {
                 self.email_content_reader.clone(),
             ))
             .data(graphql_email::email_thread_mail_projection_loader(
-                user_id,
+                user_id.clone(),
                 None,
                 self.email_content_reader.clone(),
             ))
             .data(NoOpEntityFavoriteEdgeReader)
             .data(graphql_soup::FoldersQuery::noop())
+            .data(
+                Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+                    as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+            )
             .data(self.activity_reader.clone())
             .data(graphql_activity::entity_activity_loader(
+                user_id,
                 self.activity_reader.clone(),
             ))
     }
@@ -2225,6 +2231,7 @@ async fn agent_session_activity_appended_routes_only_the_requested_session(pool:
         .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap())
         .data(loader)
         .data(SchemaOnlyState)
+        .data(Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility) as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>)
         .data(subscriptions),
     );
     pin_mut!(responses);
@@ -2342,7 +2349,8 @@ async fn activity_updates_subscribes_as_the_authenticated_user() {
         "subscription { activityUpdates { __typename ... on GraphqlActivityEvent { id entityType entityId } } }",
     )
     .data(user_id.clone())
-    .data(SchemaOnlyState);
+    .data(SchemaOnlyState)
+    .data(Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility) as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>);
     let responses = schema.execute_stream(request);
     pin_mut!(responses);
 

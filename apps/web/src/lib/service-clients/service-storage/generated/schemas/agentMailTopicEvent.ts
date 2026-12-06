@@ -7,6 +7,7 @@
 import type { AgentMailTopicEventOneOf } from './agentMailTopicEventOneOf';
 
 /**
- * Events that can be published to [`MacroAgentMailTopic`].
+ * The public projection of [`AgentMailTopicEvent`], delivered under the same
+event names: the metadata without its routing recipient.
  */
 export type AgentMailTopicEvent = AgentMailTopicEventOneOf;

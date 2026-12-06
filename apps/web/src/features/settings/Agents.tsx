@@ -98,6 +98,10 @@ import { AutoArchiveSetting } from './components/auto-archive-setting';
 import { CodingPreferencesSetting } from './components/coding-preferences-setting';
 import { AgentInstructionsEditor } from './components/instructions-editor';
 import { SettingsSelect } from './components/settings-select';
+import {
+  SettingsRowsSkeleton,
+  SettingsSelectSkeleton,
+} from './components/settings-skeletons';
 import { WhereItRunsOption } from './components/where-it-runs-option';
 import {
   ComputerWhereItRuns,
@@ -486,9 +490,12 @@ export function Agents(props: {
                 </For>
                 <RunOnComputerRow />
                 <Show when={agentsQuery.isPending}>
-                  <p class="px-6 py-4 text-sm text-ink-muted">
-                    {t('settingsAgents.loadingAgents')}
-                  </p>
+                  <SettingsRowsSkeleton
+                    label={t('settingsAgents.loadingAgents')}
+                    count={2}
+                    leading="avatar"
+                    control="none"
+                  />
                 </Show>
                 <Show when={agentsQuery.isError}>
                   <p class="px-6 py-4 text-xs text-negative">
@@ -1008,14 +1015,8 @@ function AgentEditorPage(props: {
           <Show
             when={!query.isPending}
             fallback={
-              <ModelCatalogPicker
-                value={null}
-                options={[]}
-                placeholder={t('settingsAgents.loadingModels')}
-                onSelect={setDefaultModelId}
-                ariaLabel={t('settingsAgents.defaultModel')}
-                triggerClass="w-full justify-between"
-                pending
+              <SettingsSelectSkeleton
+                label={t('settingsAgents.loadingModels')}
               />
             }
           >

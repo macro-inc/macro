@@ -1,7 +1,9 @@
+import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Collapsible, useCollapsibleContext } from '@kobalte/core/collapsible';
 import { cn } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type ComponentProps,
   type JSX,
@@ -130,7 +132,11 @@ function Content(props: ComponentProps<typeof Collapsible.Content>) {
         class={cn('min-w-0 pt-(--sidebar-section-content-gap)', local.class)}
       >
         {/* Content queries must not detach the section header or its neighbors. */}
-        <Suspense>{local.children}</Suspense>
+        <Suspense
+          fallback={<Skeleton.List label={t('common.loading')} count={3} />}
+        >
+          {local.children}
+        </Suspense>
       </Collapsible.Content>
     </CollapseTransition>
   );
