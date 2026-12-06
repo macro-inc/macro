@@ -9006,6 +9006,106 @@ export const EditPresentation = z.object({
             .object({
               slide: z.number().int().gte(0),
               shape: z.number().int().gte(0),
+              cells: z.array(
+                z
+                  .object({
+                    cell: z.string(),
+                    value: z.any().superRefine((x, ctx) => {
+                      const schemas = [
+                        z.object({ type: z.literal('empty') }),
+                        z.object({
+                          value: z.number(),
+                          type: z.literal('number'),
+                        }),
+                        z.object({ text: z.string(), type: z.literal('text') }),
+                        z.object({
+                          formula: z.string(),
+                          result: z.any().superRefine((x, ctx) => {
+                            const schemas = [
+                              z.object({ type: z.literal('empty') }),
+                              z.object({
+                                value: z.number(),
+                                type: z.literal('number'),
+                              }),
+                              z.object({
+                                text: z.string(),
+                                type: z.literal('text'),
+                              }),
+                              z.object({
+                                value: z.boolean(),
+                                type: z.literal('bool'),
+                              }),
+                              z.object({
+                                code: z.string(),
+                                type: z.literal('error'),
+                              }),
+                            ];
+                            const errors = schemas.reduce<z.ZodError[]>(
+                              (errors, schema) =>
+                                ((result) =>
+                                  result.error
+                                    ? [...errors, result.error]
+                                    : errors)(schema.safeParse(x)),
+                              []
+                            );
+                            if (schemas.length - errors.length !== 1) {
+                              ctx.addIssue({
+                                path: ctx.path,
+                                code: 'invalid_union',
+                                unionErrors: errors,
+                                message:
+                                  'Invalid input: Should pass single schema',
+                              });
+                            }
+                          }),
+                          type: z.literal('formula'),
+                        }),
+                      ];
+                      const errors = schemas.reduce<z.ZodError[]>(
+                        (errors, schema) =>
+                          ((result) =>
+                            result.error ? [...errors, result.error] : errors)(
+                            schema.safeParse(x)
+                          ),
+                        []
+                      );
+                      if (schemas.length - errors.length !== 1) {
+                        ctx.addIssue({
+                          path: ctx.path,
+                          code: 'invalid_union',
+                          unionErrors: errors,
+                          message: 'Invalid input: Should pass single schema',
+                        });
+                      }
+                    }),
+                  })
+                  .strict()
+              ),
+              ranges: z
+                .union([
+                  z
+                    .object({
+                      categories: z.union([z.string(), z.null()]).optional(),
+                      series: z.array(
+                        z
+                          .object({
+                            name: z.union([z.string(), z.null()]).optional(),
+                            values: z.string(),
+                          })
+                          .strict()
+                      ),
+                    })
+                    .strict(),
+                  z.null(),
+                ])
+                .optional(),
+              op: z.literal('setChartCells'),
+            })
+            .strict(),
+          z
+            .object({
+              slide: z.number().int().gte(0),
+              shape: z.number().int().gte(0),
               kind: z.string(),
               grouping: z.union([z.string(), z.null()]).optional(),
               op: z.literal('setChartType'),

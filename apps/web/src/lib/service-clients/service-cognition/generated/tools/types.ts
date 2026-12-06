@@ -1967,6 +1967,25 @@ export type EditOp =
        */
       shape: number;
       /**
+       * Cells to write on the chart's data sheet.
+       */
+      cells: ChartCellEdit[];
+      /**
+       * Where the chart's data lives after the edit (kept when omitted).
+       */
+      ranges?: ChartDataRanges | null;
+      op: 'setChartCells';
+    }
+  | {
+      /**
+       * Slide id.
+       */
+      slide: number;
+      /**
+       * Graphic frame id.
+       */
+      shape: number;
+      /**
        * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
        */
       kind: string;
@@ -3076,6 +3095,71 @@ export type BorderEdges =
   | 'right'
   | 'insideHorizontal'
   | 'insideVertical';
+/**
+ * What a cell of a chart's workbook holds after a
+ * [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue =
+  | {
+      type: 'empty';
+    }
+  | {
+      /**
+       * The value.
+       */
+      value: number;
+      type: 'number';
+    }
+  | {
+      /**
+       * The text.
+       */
+      text: string;
+      type: 'text';
+    }
+  | {
+      /**
+       * The formula without its leading `=` (`SUM(B2:B3)`).
+       */
+      formula: string;
+      result: ChartCellResult;
+      type: 'formula';
+    };
+/**
+ * A formula's calculated result in a [`ChartCellValue::Formula`].
+ */
+export type ChartCellResult =
+  | {
+      type: 'empty';
+    }
+  | {
+      /**
+       * The value.
+       */
+      value: number;
+      type: 'number';
+    }
+  | {
+      /**
+       * The text.
+       */
+      text: string;
+      type: 'text';
+    }
+  | {
+      /**
+       * The value.
+       */
+      value: boolean;
+      type: 'bool';
+    }
+  | {
+      /**
+       * The error as Excel writes it.
+       */
+      code: string;
+      type: 'error';
+    };
 /**
  * An animation's effect group (PowerPoint's Entrance, Emphasis, Exit, and
  * Motion Paths galleries).
@@ -9941,6 +10025,43 @@ export interface BorderLine {
    * Preset dash (`solid`, `dash`, `dot`, `dashDot`, `lgDash`, `sysDash`, `sysDot`).
    */
   dash?: string | null;
+}
+/**
+ * One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+ */
+export interface ChartCellEdit {
+  /**
+   * The cell on the chart's data sheet (`B2`).
+   */
+  cell: string;
+  value: ChartCellValue;
+}
+/**
+ * Where a chart's data lives on its data sheet, as cell ranges without the
+ * sheet (`B1:L1`).
+ */
+export interface ChartDataRanges {
+  /**
+   * The category labels: one row or column (absent when the chart has none).
+   */
+  categories?: string | null;
+  /**
+   * The series in plot order.
+   */
+  series: ChartSeriesRange[];
+}
+/**
+ * Where one series' name and values live.
+ */
+export interface ChartSeriesRange {
+  /**
+   * The name's cell (absent for a name the chart holds itself).
+   */
+  name?: string | null;
+  /**
+   * The values: one row or column, as long as the categories.
+   */
+  values: string;
 }
 /**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).

@@ -297,6 +297,13 @@ impl PptxDocument {
         self.pres().media_bytes(part).map_err(js_err)
     }
 
+    /// The bytes of an embedded package, such as a chart's workbook
+    /// (`ChartDataSource.workbook`).
+    #[wasm_bindgen(js_name = embeddedBytes)]
+    pub fn embedded_bytes(&mut self, part: &str) -> Result<Vec<u8>, JsError> {
+        self.pres().embedded_bytes(part).map_err(js_err)
+    }
+
     /// A slide's clickable areas as JSON (`LinkRegion[]`): linked text, then
     /// linked shapes.
     #[wasm_bindgen(js_name = linkRegions)]
@@ -349,6 +356,18 @@ impl PptxDocument {
     #[wasm_bindgen(js_name = canRedo)]
     pub fn can_redo(&self) -> bool {
         self.editor.can_redo()
+    }
+
+    /// The id of the step undo would revert (absent when there is none).
+    #[wasm_bindgen(js_name = undoStep)]
+    pub fn undo_step(&self) -> Option<u32> {
+        self.editor.undo_step()
+    }
+
+    /// The id of the step redo would re-apply (absent when there is none).
+    #[wasm_bindgen(js_name = redoStep)]
+    pub fn redo_step(&self) -> Option<u32> {
+        self.editor.redo_step()
     }
 
     /// Serializes the current state to `.pptx` bytes.

@@ -71,7 +71,11 @@ refused rather than half edited. Charts
 whose series name no cells rewrite the caches and lay the data sheet out
 afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
 give each series' number format and the formats single points override it
-with. Data and type edits apply to single-plot bar, column, line, pie,
+with, and, for a chart whose formulas name one sheet's rows or columns,
+`data`: the embedded workbook, its data sheet and the ranges the chart reads.
+`setChartCells` writes cells of that sheet (formulas with the results the
+editor calculated) and can move those ranges, adding or removing series,
+through the same binding. Data and type edits apply to single-plot bar, column, line, pie,
 doughnut, and area charts with cached data (the outline's
 `chart.editable`); new charts are built through the same code and come with
 a generated workbook.
