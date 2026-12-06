@@ -7,7 +7,7 @@ import { useQueries, useQuery } from '@tanstack/solid-query';
 import { ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { revalidateActivityQueries } from '../activity/push-registry';
-import { agentSessionKeys } from '../agent-session/keys';
+import { readAgentSessionAgain } from '../agent-session/session';
 import { callKeys } from '../call/keys';
 import { queryClient } from '../client';
 import { invalidateExternalChat } from '../external-chats';
@@ -72,20 +72,6 @@ const requestStateKey = (entity: ShareEntity) =>
  */
 function cancelRequestStateReads(entity: ShareEntity) {
   return queryClient.cancelQueries({ queryKey: requestStateKey(entity) });
-}
-
-/**
- * A session's status poll stops on a refusal. With nothing cached, a refetch
- * joins a read still in flight, whose refusal predates the grant and would
- * stop the poll again, so that read is cancelled first.
- */
-async function readAgentSessionAgain(sessionId: string) {
-  const filters = {
-    queryKey: agentSessionKeys.detail(sessionId).queryKey,
-    exact: true,
-  };
-  await queryClient.cancelQueries(filters);
-  return queryClient.invalidateQueries(filters);
 }
 
 /** Reads `entity`'s access-request state again. */
@@ -175,7 +161,10 @@ function refreshAccessDependentReads(entity: ShareEntity) {
       'access-requests'
     );
   if (entity.entityType === 'agent_session')
-    fireAndForget(readAgentSessionAgain(entity.entityId), 'access-requests');
+    fireAndForget(
+      readAgentSessionAgain(queryClient, entity.entityId),
+      'access-requests'
+    );
   if (entity.entityType === 'project') {
     // A folder grant changes effective access on its descendants too.
     queryClient.invalidateQueries({ queryKey: accessRequestKeys._def });

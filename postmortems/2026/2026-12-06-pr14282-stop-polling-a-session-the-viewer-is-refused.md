@@ -51,10 +51,12 @@ tab re-reading the same session in a fixed cycle after opening a channel.
 ## Prevention
 
 `queries/agent-session/session.test.ts` reads a refused session once and again
-after a grant, and polls a not-yet-created or briefly failing session until it
-is ready. It fails without the guard (13 reads in a minute instead of 1).
-`queries/access-requests/requests.test.ts` checks that a grant cancels the
-session read before reading it again.
+after a grant, keeps polling a session granted while a refused read is still in
+flight, and polls a not-yet-created or briefly failing session until it is
+ready. It fails without the guard (13 reads in a minute instead of 1) and
+without the cancel (the late refusal leaves nothing cached).
+`queries/access-requests/requests.test.ts` checks that a grant reads the
+session again.
 
 ## Prior art
 

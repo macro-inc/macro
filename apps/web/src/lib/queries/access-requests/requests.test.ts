@@ -1,4 +1,3 @@
-import { deepEqual } from '@core/util/compareUtils';
 import { type Client, createClient } from '@urql/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { registerActivityRevalidator } from '../activity/push-registry';
@@ -234,19 +233,14 @@ it('cancels a state read from before the push, then reads the state again', asyn
   expect(order.slice(0, 3)).toEqual(['cancel', 'invalidate', 'read']);
 });
 
-it('cancels a refused session read from before a grant, then reads the session again', async () => {
-  const session = {
-    queryKey: agentSessionKeys.detail('session').queryKey,
-    exact: true,
-  };
-  const order: string[] = [];
-  const record = (step: string) => async (filters: unknown) => {
-    if (deepEqual(filters, session)) order.push(step);
-  };
-  mocks.cancel.mockImplementation(record('cancel'));
-  mocks.invalidate.mockImplementation(record('invalidate'));
+it('reads a session again after a grant on it', async () => {
   refreshGrantedAccess({ entityType: 'agent_session', entityId: 'session' });
-  await vi.waitFor(() => expect(order).toEqual(['cancel', 'invalidate']));
+  await vi.waitFor(() =>
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: agentSessionKeys.detail('session').queryKey,
+      exact: true,
+    })
+  );
 });
 
 it('a reviewer reads nothing but the request state for any push', async () => {

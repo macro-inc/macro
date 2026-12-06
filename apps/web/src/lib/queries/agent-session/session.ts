@@ -12,7 +12,11 @@
 
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
-import { queryOptions, useQuery } from '@tanstack/solid-query';
+import {
+  type QueryClient,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { agentSessionKeys } from './keys';
 
@@ -98,6 +102,20 @@ export function agentSessionQueryOptions(id: string) {
       return false;
     },
   });
+}
+
+/**
+ * Reads a session again after the viewer's access to it changed. With nothing
+ * cached, a refetch joins a read still in flight, whose refusal predates the
+ * change and would stop the poll again, so that read is cancelled first.
+ */
+export async function readAgentSessionAgain(client: QueryClient, id: string) {
+  const filters = {
+    queryKey: agentSessionKeys.detail(id).queryKey,
+    exact: true,
+  };
+  await client.cancelQueries(filters);
+  return client.invalidateQueries(filters);
 }
 
 /** Shared session metadata, polling only while the session is starting. */
