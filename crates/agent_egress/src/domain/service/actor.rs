@@ -29,12 +29,14 @@ pub(super) const STALE_TURN: &str =
 /// `ExecuteCode`. The session server's `ExecuteCode` requires it, but
 /// Macro's own takes no `turn_id` and refuses unknown fields, so a model
 /// that picked it was refused. A `turn_id` other than the turn the session
-/// last dispatched, or one sent before any turn, is refused here, so a
-/// stale call never runs; the current one is dropped, so the call runs on
-/// whichever server the model picked. The turn is compared as a UUID, as
-/// the session server parses it. A call without `turn_id` is left as it
-/// was. Unlike the session server, this does not also require the turn
-/// to be still running: Macro's own `ExecuteCode` never checked turns.
+/// had last dispatched when egress authorized the request, or one sent
+/// before any turn, is refused here, so a stale call never runs; the
+/// current one is dropped, so the call runs on whichever server the model
+/// picked. The turn is compared as a UUID, as the session server parses
+/// it. A call without `turn_id` is left as it was. Unlike the session
+/// server, this neither requires the turn to be still running nor stops
+/// the program when the turn ends: Macro's own `ExecuteCode` never checked
+/// turns.
 pub(super) fn take_code_turn(
     request: &mut Value,
     prompter: Option<&TurnPrompter>,
