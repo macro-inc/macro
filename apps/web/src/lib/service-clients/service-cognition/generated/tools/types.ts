@@ -10059,9 +10059,25 @@ export interface ChartSeriesRange {
    */
   name?: string | null;
   /**
-   * The values: one row or column, as long as the categories.
+   * The values (y values of a scatter or bubble series): one row or
+   * column, as long as the categories.
    */
   values: string;
+  /**
+   * A scatter or bubble series' x values, as long as its values.
+   */
+  x?: string | null;
+  /**
+   * A bubble series' sizes, as long as its values.
+   */
+  sizes?: string | null;
+  /**
+   * The chart's series this range is for (0-based, in plot order), so a
+   * series keeps its plot and formatting when an earlier one is removed.
+   * Once any range names one, ranges without it are new series and series
+   * no range names are removed; with none, series match by position.
+   */
+  series?: number | null;
 }
 /**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
