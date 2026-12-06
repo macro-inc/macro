@@ -6,13 +6,14 @@ import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/se
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cn, TextField } from '@ui';
 import { CLEAR_HISTORY_COMMAND } from 'lexical';
-import { untrack } from 'solid-js';
+import { Show, untrack } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   calendarDescriptionToEditorHtml,
   exportCalendarDescription,
 } from '../../../utils/calendar-description';
 import { focusNextComposerControl } from '../../../utils/composer-focus';
+import { ComposerRowIconSlot, useComposerRowIcon } from '../rows/ComposerRow';
 
 export type ComposerDescriptionEditorProps = {
   initialValue: string;
@@ -65,10 +66,21 @@ export function ComposerDescriptionEditor(
       if (config.controls.isInlineMenuOpen() || isTouchDevice()) return false;
       return field !== undefined && focusNextComposerControl(field);
     });
+  // The row's icon sits inside the field, so its fill and hover span it.
+  const icon = useComposerRowIcon();
   return (
     <TextField.Surface
       data-disabled={model.fieldIsDisabled('description') || undefined}
+      // A press on the icon or the field's edge edits too, as on the
+      // row's other controls.
+      onMouseDown={(event) => {
+        if (!field || field.contains(event.target as Node)) return;
+        if (model.fieldIsDisabled('description')) return;
+        event.preventDefault();
+        config.lexical.focus();
+      }}
       class={cn(
+        icon && 'flex -ml-3 w-[calc(100%+--spacing(3))] items-start gap-2',
         // A 36px field like the location's: the editor's first and last blocks
         // add their 6px to this, so a line sits 8px in. No focus edge: the
         // caret shows focus.
@@ -80,30 +92,35 @@ export function ComposerDescriptionEditor(
         props.sheet && 'min-h-11 bg-transparent px-0 py-1.5'
       )}
     >
-      <MarkdownShell
-        config={config}
-        disabled={model.fieldIsDisabled('description')}
-        placeholder={t('calendar.descriptionPlaceholder')}
-        ariaLabel={t('calendar.description')}
-        portalScope="local"
-        onConnect={() => {
-          const editor = config.lexical;
-          // An empty description keeps the shell's empty paragraph, so the
-          // caret sits on the placeholder's line.
-          if (original) {
-            setEditorStateFromHtml(
-              editor,
-              calendarDescriptionToEditorHtml(original)
-            );
-            editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-          }
-          loaded = exportCalendarDescription(editor);
-        }}
-        refFn={(element) => (field = element)}
-        // Field text, and every block opens and closes on the paragraph's
-        // 6px, so a heading or list never moves the first line or the box.
-        class="w-full text-sm text-ink [&_.md>:first-child]:mt-1.5 [&_.md>:last-child]:mb-1.5"
-      />
+      <Show when={icon}>
+        {(icon) => <ComposerRowIconSlot icon={icon()()} editor />}
+      </Show>
+      <div class="min-w-0 flex-1">
+        <MarkdownShell
+          config={config}
+          disabled={model.fieldIsDisabled('description')}
+          placeholder={t('calendar.descriptionPlaceholder')}
+          ariaLabel={t('calendar.description')}
+          portalScope="local"
+          onConnect={() => {
+            const editor = config.lexical;
+            // An empty description keeps the shell's empty paragraph, so the
+            // caret sits on the placeholder's line.
+            if (original) {
+              setEditorStateFromHtml(
+                editor,
+                calendarDescriptionToEditorHtml(original)
+              );
+              editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+            }
+            loaded = exportCalendarDescription(editor);
+          }}
+          refFn={(element) => (field = element)}
+          // Field text, and every block opens and closes on the paragraph's
+          // 6px, so a heading or list never moves the first line or the box.
+          class="w-full text-sm text-ink [&_.md>:first-child]:mt-1.5 [&_.md>:last-child]:mb-1.5"
+        />
+      </div>
     </TextField.Surface>
   );
 }

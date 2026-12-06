@@ -1,19 +1,23 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
+import { SheetRow } from '@components/app/mobile/SheetRow';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { openExternalUrl } from '@core/util/url';
-import { Button, Input } from '@ui';
+import { Button, cn, Input, TextField } from '@ui';
 import {
   type ComponentProps,
   createSignal,
+  type JSX,
   onCleanup,
   onMount,
+  type ParentProps,
   Show,
 } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { parseMacroAppLink } from '../../../utils/calendar-description';
 import { ComposerDescription } from '../parts/ComposerDescription';
+import { ComposerRowIconSlot, useComposerRowIcon } from './ComposerRow';
 import { ComposerPlaceholder, opened } from './ComposerSummary';
 
 type TextRowProps = {
@@ -23,6 +27,11 @@ type TextRowProps = {
   defaultOpen?: boolean;
   /** A phone sheet's row: 44px, the text on the row's value column, no fill. */
   sheet?: boolean;
+  /**
+   * A sheet location's icon: the row draws it, inside its button at rest,
+   * so the press spans it.
+   */
+  icon?: JSX.Element;
 };
 
 /** A plain summary switches to an editor in the same value column. */
@@ -135,7 +144,7 @@ export function ComposerTextRow(props: TextRowProps) {
                   variant="row"
                   size="sheet-row"
                   fullWidth
-                  class="justify-start px-0 text-left"
+                  class="grid grid-cols-[18px_minmax(0,1fr)] gap-x-3 px-3 text-left"
                   aria-label={value() ? undefined : label()}
                   disabled={model.fieldIsDisabled(props.field)}
                   onClick={() =>
@@ -144,6 +153,12 @@ export function ComposerTextRow(props: TextRowProps) {
                     })
                   }
                 >
+                  <span
+                    aria-hidden="true"
+                    class="flex justify-center text-ink-muted"
+                  >
+                    {props.icon}
+                  </span>
                   <span
                     class="min-w-0 truncate"
                     classList={{ 'text-ink-extra-muted': !value() }}
@@ -154,31 +169,35 @@ export function ComposerTextRow(props: TextRowProps) {
               </Show>
             }
           >
-            {/* The row's exact box, filled: the text doesn't move. */}
-            <Input
-              ref={input}
-              variant={props.sheet ? 'bare' : 'value'}
-              size="field"
-              class={
-                props.sheet
-                  ? 'h-11 rounded-none px-0 text-base'
-                  : 'rounded-lg text-sm keyboard:focus-visible:ring-0 not-touch:enabled:hover:overlay-button-tertiary-hover'
-              }
-              type="text"
-              aria-label={t('calendar.location')}
-              placeholder={label()}
-              value={model.state().location}
-              disabled={model.fieldIsDisabled('location')}
-              onInput={(event) =>
-                model.controller.setField('location', event.currentTarget.value)
-              }
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape' && event.key !== 'Enter') return;
-                event.preventDefault();
-                event.stopPropagation();
-                closeEditor();
-              }}
-            />
+            <LocationField sheet={props.sheet} icon={props.icon}>
+              <Input
+                ref={input}
+                variant="bare"
+                size="field"
+                class={
+                  props.sheet
+                    ? 'h-11 rounded-none px-0 text-base'
+                    : 'h-full min-w-0 flex-1 rounded-none px-0 text-sm'
+                }
+                type="text"
+                aria-label={t('calendar.location')}
+                placeholder={label()}
+                value={model.state().location}
+                disabled={model.fieldIsDisabled('location')}
+                onInput={(event) =>
+                  model.controller.setField(
+                    'location',
+                    event.currentTarget.value
+                  )
+                }
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' && event.key !== 'Enter') return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeEditor();
+                }}
+              />
+            </LocationField>
           </Show>
         }
       >
@@ -206,5 +225,34 @@ export function ComposerTextRow(props: TextRowProps) {
         </div>
       </Show>
     </div>
+  );
+}
+
+/**
+ * The location while it's edited: the row's exact box, filled, with the
+ * row's icon inside it, so the text doesn't move from the resting row. A
+ * sheet's field stays bare in a sheet row beside its icon.
+ */
+function LocationField(
+  props: ParentProps<{ sheet?: boolean; icon?: JSX.Element }>
+) {
+  const icon = props.sheet ? undefined : useComposerRowIcon();
+  return (
+    <Show
+      when={!props.sheet}
+      fallback={<SheetRow icon={props.icon}>{props.children}</SheetRow>}
+    >
+      <TextField.Surface
+        class={cn(
+          'flex h-9 min-h-0 items-center gap-2 px-3 py-0 keyboard:has-focus-visible:border-transparent not-touch:has-enabled:hover:overlay-button-tertiary-hover',
+          icon && '-ml-3 w-[calc(100%+--spacing(3))]'
+        )}
+      >
+        <Show when={icon}>
+          {(icon) => <ComposerRowIconSlot icon={icon()()} />}
+        </Show>
+        {props.children}
+      </TextField.Surface>
+    </Show>
   );
 }

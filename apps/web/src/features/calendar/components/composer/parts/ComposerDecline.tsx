@@ -30,6 +30,8 @@ export function ComposerDecline() {
     <Dropdown placement="bottom-start">
       <ComposerMenuTrigger
         label={t('calendar.declineMode')}
+        row
+        field
         disabled={model.fieldIsDisabled('outOfOffice')}
       >
         <Show when={selected()} fallback={t('calendar.declineMode')}>

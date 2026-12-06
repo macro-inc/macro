@@ -39,6 +39,7 @@ export function ComposerVisibility() {
       <Tooltip label={reason() ?? ''} disabled={!reason()} class="flex">
         <ComposerMenuTrigger
           label={t('calendar.visibility')}
+          row
           disabled={model.visibilityIsDisabled()}
           field
         >

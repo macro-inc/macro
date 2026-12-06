@@ -44,6 +44,7 @@ export function ComposerReminderSelect() {
       >
         <ComposerMenuTrigger
           label={t('calendar.reminder')}
+          row
           disabled={disabled()}
           field
         >

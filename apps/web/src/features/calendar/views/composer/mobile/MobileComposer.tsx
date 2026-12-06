@@ -26,7 +26,6 @@ import { PhoneDateGroup } from '../../../components/composer/rows/PhoneDateGroup
 import { PhoneGuestsGroup } from '../../../components/composer/rows/PhoneGuestsGroup';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
-import type { ComposerOptionalField } from '../../../primitives/create-composer-optional-fields';
 import { createComposerTitleVisibility } from '../../../primitives/create-composer-title-visibility';
 import { MobileComposerCompactTitle } from './MobileComposerCompactTitle';
 import { MobileComposerConference } from './MobileComposerConference';
@@ -52,22 +51,18 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
     props.scrollElement,
     title
   );
-  const textRow = (field: ComposerOptionalField) => (
+  // The description wraps: its icon sits on the first line's 44px.
+  const description = () => (
     <SheetRow
       icon={
-        // On the first line's height, as the text may wrap onto more lines.
         <span class="flex h-11 items-center">
-          {field === 'description' ? (
-            <TextIcon class="size-4" />
-          ) : (
-            <LocationIcon class="size-4" />
-          )}
+          <TextIcon class="size-4" />
         </span>
       }
       class="items-start"
     >
       <ComposerTextRow
-        field={field}
+        field="description"
         sheet
         resolveAppLink={props.resolveAppLink}
       />
@@ -109,14 +104,18 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
         <MobileComposerTitle inputRef={setTitle} icon={props.titleIcon} />
         <PhoneDateGroup scrollElement={props.scrollElement} />
         <Show when={!model.isOutOfOffice()}>
-          <SheetGroup>{textRow('description')}</SheetGroup>
+          <SheetGroup>{description()}</SheetGroup>
           <PhoneGuestsGroup />
         </Show>
         <SheetGroup>
           <Switch>
             <Match when={!model.isOutOfOffice()}>
               <MobileComposerConference />
-              {textRow('location')}
+              <ComposerTextRow
+                field="location"
+                sheet
+                icon={<LocationIcon class="size-4" />}
+              />
             </Match>
             <Match when={model.isOutOfOffice()}>
               <MobileComposerDecline />

@@ -18,6 +18,7 @@ export function ComposerCalendar() {
     <Dropdown placement="bottom-start">
       <ComposerMenuTrigger
         label={t('calendar.composerCalendar')}
+        row
         disabled={readOnly()}
         field
         leading={

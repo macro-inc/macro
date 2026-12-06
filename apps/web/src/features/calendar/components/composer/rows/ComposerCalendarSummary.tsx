@@ -27,7 +27,7 @@ export function ComposerCalendarSummary(props: {
         disabled={props.disabled}
         title={
           <Show when={model.showsCalendarChoice()} fallback={calendarDetail()}>
-            <span class="flex min-h-6 items-center gap-2">
+            <span class="flex items-center gap-2">
               <CalendarSwatch
                 color={
                   controller.selectedCalendarOption()?.color ??
