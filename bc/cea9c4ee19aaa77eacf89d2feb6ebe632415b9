@@ -1,0 +1,23 @@
+crates/connect_server/src/config/test.rs
+  s_88b7f8e8e1f35e::t_a2d400fd5a57c6 8,288-297
+  s_88b7f8e8e1f35e::t_c5085c92df69ee 298
+crates/connect_server/src/config.rs
+  s_88b7f8e8e1f35e::t_ca0a6fb5ddc700 90-92,99
+  s_88b7f8e8e1f35e::t_a2d400fd5a57c6 93-98,100-113,425-426
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bccea9c4ee19aaa77eacf89d2feb6ebe632415b9",
+  "prompts": {},
+  "sessions": {
+    "s_88b7f8e8e1f35e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c3e4d08-ce53-49ea-8e3c-703c1f3309d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
