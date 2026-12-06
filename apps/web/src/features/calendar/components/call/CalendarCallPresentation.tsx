@@ -64,7 +64,8 @@ export function CallChoiceLines(props: {
           'text-ink-extra-muted': !actual(),
           'text-ink-muted': !!actual(),
         }}
-        aria-hidden={detail() ? undefined : 'true'}
+        // A stub only hints at the link to come: screen readers skip it.
+        aria-hidden={actual() ? undefined : 'true'}
       >
         {detail() ?? '\u00a0'}
       </span>

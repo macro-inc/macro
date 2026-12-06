@@ -35,7 +35,7 @@ export function WhenTime(props: {
       open={when.state.active === key()}
       compact={props.compact}
       invalid={composer.rangeErrorField() === `${props.endpoint}-time`}
-      class="h-9"
+      size="select"
       onPointerDownOutside={closeMenuWithoutCreatingEvent}
       onOpen={(reset) => when.open(key(), reset)}
       onClose={() => when.open('when')}

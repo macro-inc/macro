@@ -10,7 +10,7 @@ type NativeInputSize = number;
 /** Text-bearing Button sizes that also make sense for an input. */
 export type InputSize = Exclude<
   ButtonSize,
-  `icon-${string}` | 'sheet' | 'sheet-row' | 'select' | 'summary'
+  `icon-${string}` | 'sheet' | 'sheet-row' | 'summary'
 >;
 
 // Single-line inputs are pills like Buttons on desktop, so their text sits further in.
@@ -21,6 +21,8 @@ const INPUT_SIZE_VARIANTS: Record<InputSize, string> = {
   lg: 'h-9 px-3.5 text-base',
   xl: 'h-12 px-4 text-base',
   field: 'h-9 px-3 text-base',
+  // Matches the Button `select` frame: a field among value selects.
+  select: 'h-9 rounded-lg px-3 text-sm',
 };
 
 // Touch keeps its rounded fields and their original inset.
@@ -31,6 +33,7 @@ const TOUCH_INPUT_SHAPE: Record<InputSize, string> = {
   lg: 'rounded-lg px-3',
   xl: 'rounded-lg px-4',
   field: 'rounded-full px-3',
+  select: 'rounded-lg px-3',
 };
 
 /** Shared focus treatment for outlined text-entry controls. */
@@ -77,7 +80,9 @@ export type InputClassOptions = {
 export function inputClasses(options: InputClassOptions = {}): string {
   return cn(
     inputVariants({ variant: options.variant, size: options.size }),
-    isTouchDevice() ? TOUCH_INPUT_SHAPE[options.size ?? 'md'] : 'rounded-full',
+    isTouchDevice()
+      ? TOUCH_INPUT_SHAPE[options.size ?? 'md']
+      : options.size !== 'select' && 'rounded-full',
     options.class
   );
 }

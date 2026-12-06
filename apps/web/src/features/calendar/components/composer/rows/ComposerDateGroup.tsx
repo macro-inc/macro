@@ -94,7 +94,7 @@ export function ComposerDateGroup(props: { pinned?: boolean }) {
           disabled={model.fieldIsDisabled('allDay')}
           onChange={model.when.allDay}
         />
-        <ComposerTimeZone size="md" />
+        <ComposerTimeZone />
       </div>
       <div class="flex">
         <ComposerRecurrence />

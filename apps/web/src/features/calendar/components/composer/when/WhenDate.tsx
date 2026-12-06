@@ -1,5 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import { Button, cn } from '@ui';
+import { Button } from '@ui';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { whenDateLabel } from '../../../core/when-summary';
 
@@ -15,10 +15,7 @@ export function WhenDate(props: {
     <Button
       variant="value"
       size={props.desktop ? 'select' : 'field'}
-      class={cn(
-        props.desktop ? 'w-20' : 'w-[110px]',
-        invalid() && 'border-failure'
-      )}
+      class={props.desktop ? 'w-20' : 'w-[110px]'}
       aria-invalid={invalid() || undefined}
       data-composer-date={props.endpoint}
       aria-label={t(

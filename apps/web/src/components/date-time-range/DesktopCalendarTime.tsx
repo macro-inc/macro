@@ -26,9 +26,10 @@ export function DesktopCalendarTime(props: {
   disabled?: boolean;
   open: boolean;
   compact?: boolean;
-  /** Draws the failure edge, as on the end of a range that ends too early. */
+  /** Marks the field invalid, as on the end of a range that ends too early. */
   invalid?: boolean;
-  class?: string;
+  /** `select` matches the 36px value selects beside it. */
+  size?: 'md' | 'select';
   onPointerDownOutside?: PopoverContentOptions['onPointerDownOutside'];
   onOpen: (reset: () => void) => void;
   onClose: () => void;
@@ -192,11 +193,10 @@ export function DesktopCalendarTime(props: {
         ref={anchor}
         data-slot="time-field"
         class={cn(
-          'relative shrink-0 border border-transparent bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
-          'h-8 touch:h-11 min-w-0 flex-1 rounded-lg text-sm',
-          props.compact && 'w-24.5 flex-none',
-          props.invalid && 'border-failure',
-          props.class
+          'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
+          props.size === 'select' ? 'h-9' : 'h-8',
+          'touch:h-11 min-w-0 flex-1 rounded-lg text-sm',
+          props.compact && 'w-24.5 flex-none'
         )}
       >
         <span class="relative block size-full">

@@ -13,8 +13,7 @@ export function ComposerHeaderKind() {
     <Button
       variant="value"
       finish="flat"
-      size="md"
-      class="h-9"
+      size="select"
       aria-label={t('calendar.eventKind')}
       disabled
     >

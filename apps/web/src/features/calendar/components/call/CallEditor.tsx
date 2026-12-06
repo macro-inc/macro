@@ -162,8 +162,7 @@ export function MobileCallEditor(props: CallEditorProps) {
               {(choice) => (
                 <Button
                   variant="row"
-                  size="select"
-                  class="h-auto min-h-9 py-1"
+                  size="summary"
                   fullWidth
                   aria-pressed={
                     props.hasChoice !== false && props.value === choice
@@ -173,19 +172,19 @@ export function MobileCallEditor(props: CallEditorProps) {
                     trigger?.focus({ preventScroll: true });
                   }}
                 >
-                  <span class="flex min-w-0 flex-1 items-center gap-3">
+                  <span class="flex w-full min-w-0 items-center gap-3">
                     <CallMark kind={choice} />
                     <CallChoiceLines
                       choice={choice}
                       call={editor.call()}
                       noneLabel={t('calendar.noMeetingLink')}
                     />
+                    <Show
+                      when={props.hasChoice !== false && props.value === choice}
+                    >
+                      <CheckIcon class="size-3.5 shrink-0 text-accent" />
+                    </Show>
                   </span>
-                  <Show
-                    when={props.hasChoice !== false && props.value === choice}
-                  >
-                    <CheckIcon class="size-3.5 text-accent" />
-                  </Show>
                 </Button>
               )}
             </For>

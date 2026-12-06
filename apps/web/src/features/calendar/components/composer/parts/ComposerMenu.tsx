@@ -22,9 +22,8 @@ export function ComposerMenuTrigger(
     <Dropdown.Trigger
       variant="value"
       finish="flat"
-      size={props.field ? 'select' : 'md'}
+      size="select"
       fullWidth={props.field}
-      class="h-9"
       disabled={props.disabled}
       aria-label={props.label}
       aria-describedby={props.describedBy}

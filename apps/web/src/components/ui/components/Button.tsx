@@ -25,7 +25,8 @@ import { Tooltip } from './Tooltip';
 const buttonFrames = {
   primary:
     'bg-button-primary-bg text-button-primary-ink border-transparent shadow-button',
-  value: 'bg-control text-ink border-transparent shadow-none',
+  value:
+    'bg-control text-ink border-transparent aria-invalid:border-failure shadow-none',
   accent:
     'bg-button-accent-bg text-button-accent-ink border-transparent shadow-button',
   secondary: cn(
