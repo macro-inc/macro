@@ -1,11 +1,12 @@
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::tracking::{EntityConnection, UserEntityConnection};
 use crate::service::connection::{ConnectionManager, ConnectionRepo, OrphanRemoval};
-use crate::service::gateway_registry::{GatewayRecord, GatewayRegistry};
+use crate::service::gateway_registry::{GatewayRecord, GatewayRegistry, Recorded};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use aws_sdk_dynamodb::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_dynamodb::operation::delete_item::builders::DeleteItemFluentBuilder;
+use aws_sdk_dynamodb::operation::update_item::builders::UpdateItemFluentBuilder;
 use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
 use connection_gateway_models::fanout::GatewayId;
 use ensure_exists::dynamodb::{CreateTableErr, DefineTable, DynamoClientWrapper};
@@ -597,26 +598,86 @@ fn read_gateway_record(item: &HashMap<String, AttributeValue>) -> Option<Gateway
     })
 }
 
+/// Whether a heartbeat may create its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeartbeatWrite {
+    /// The first, which creates it.
+    Register,
+    /// A later one, only into an entry that still exists.
+    Renew,
+}
+
+/// The write of a heartbeat at `at` for `gateway`, booted at `booted_at`.
+/// Both times, every time: an entry that lost one is whole again on the
+/// next heartbeat. A renewal never creates the entry: one deleted stays
+/// deleted, and the instance learns of it from the failed condition.
+fn heartbeat_write(
+    client: &aws_sdk_dynamodb::Client,
+    table_name: &str,
+    gateway: &GatewayId,
+    booted_at: u64,
+    at: u64,
+    write: HeartbeatWrite,
+) -> UpdateItemFluentBuilder {
+    let request = client
+        .update_item()
+        .table_name(table_name)
+        .key("PK", AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()))
+        .key("SK", AttributeValue::S(gateway.0.clone()))
+        .update_expression("SET #booted_at = :booted_at, #heartbeat_at = :at")
+        .expression_attribute_names("#booted_at", BOOTED_AT_ATTRIBUTE)
+        .expression_attribute_names("#heartbeat_at", HEARTBEAT_AT_ATTRIBUTE)
+        .expression_attribute_values(":booted_at", AttributeValue::N(booted_at.to_string()))
+        .expression_attribute_values(":at", AttributeValue::N(at.to_string()));
+    match write {
+        HeartbeatWrite::Register => request,
+        HeartbeatWrite::Renew => request
+            .condition_expression("attribute_exists(#sk)")
+            .expression_attribute_names("#sk", "SK"),
+    }
+}
+
 #[async_trait]
 impl GatewayRegistry for DynamoDbGatewayRegistry {
-    async fn record_heartbeat(&self, gateway: &GatewayId, booted_at: u64, at: u64) -> Result<()> {
-        // Both times, every time: an entry that lost one is whole again on
-        // the next heartbeat.
-        self.client
-            .update_item()
-            .table_name(&self.table_name)
-            .key("PK", AttributeValue::S(GATEWAY_REGISTRY_PK.to_owned()))
-            .key("SK", AttributeValue::S(gateway.0.clone()))
-            .update_expression("SET #booted_at = :booted_at, #heartbeat_at = :at")
-            .expression_attribute_names("#booted_at", BOOTED_AT_ATTRIBUTE)
-            .expression_attribute_names("#heartbeat_at", HEARTBEAT_AT_ATTRIBUTE)
-            .expression_attribute_values(":booted_at", AttributeValue::N(booted_at.to_string()))
-            .expression_attribute_values(":at", AttributeValue::N(at.to_string()))
-            .send()
-            .await
-            .map_err(aws_sdk_dynamodb::Error::from)
-            .context("failed to record gateway heartbeat")?;
+    async fn register(&self, gateway: &GatewayId, booted_at: u64) -> Result<()> {
+        heartbeat_write(
+            &self.client,
+            &self.table_name,
+            gateway,
+            booted_at,
+            booted_at,
+            HeartbeatWrite::Register,
+        )
+        .send()
+        .await
+        .map_err(aws_sdk_dynamodb::Error::from)
+        .context("failed to register gateway")?;
         Ok(())
+    }
+
+    async fn record_heartbeat(
+        &self,
+        gateway: &GatewayId,
+        booted_at: u64,
+        at: u64,
+    ) -> Result<Recorded> {
+        match heartbeat_write(
+            &self.client,
+            &self.table_name,
+            gateway,
+            booted_at,
+            at,
+            HeartbeatWrite::Renew,
+        )
+        .send()
+        .await
+        {
+            Ok(_) => Ok(Recorded::Held),
+            Err(e) if is_condition_failure(&e) => Ok(Recorded::EntryDeleted),
+            Err(e) => {
+                Err(aws_sdk_dynamodb::Error::from(e)).context("failed to record gateway heartbeat")
+            }
+        }
     }
 
     async fn gateways(&self) -> Result<Vec<GatewayRecord>> {

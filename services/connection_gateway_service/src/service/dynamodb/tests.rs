@@ -308,3 +308,43 @@ fn an_orphan_delete_of_a_row_read_without_a_gateway_or_ping_requires_both_still_
     assert_eq!(values.len(), 2);
     assert_eq!(values[":null_type"], AttributeValue::S("NULL".to_owned()));
 }
+
+/// The condition of a heartbeat write and its names, checking that it uses
+/// every name it declares, which DynamoDB requires.
+fn heartbeat_condition(write: HeartbeatWrite) -> Option<(String, HashMap<String, String>)> {
+    let client = offline_client();
+    let request = heartbeat_write(
+        &client,
+        "connections",
+        &GatewayId::from("gateway-a"),
+        1000,
+        4000,
+        write,
+    );
+    let input = request.as_input();
+    let update = input.get_update_expression().clone().unwrap();
+    let names = input.get_expression_attribute_names().clone().unwrap();
+    let condition = input.get_condition_expression().clone();
+    for placeholder in names.keys() {
+        assert!(
+            update.contains(placeholder.as_str())
+                || condition
+                    .as_ref()
+                    .is_some_and(|condition| condition.contains(placeholder.as_str())),
+            "{placeholder} is declared but unused"
+        );
+    }
+    condition.map(|condition| (condition, names))
+}
+
+#[test]
+fn registering_creates_the_entry_and_a_renewal_writes_only_into_one_that_exists() {
+    assert_eq!(heartbeat_condition(HeartbeatWrite::Register), None);
+
+    let (condition, names) = heartbeat_condition(HeartbeatWrite::Renew).unwrap();
+    assert_eq!(condition, "attribute_exists(#sk)");
+    assert_eq!(
+        names["#sk"], "SK",
+        "a deleted entry stays deleted, and the instance exits"
+    );
+}

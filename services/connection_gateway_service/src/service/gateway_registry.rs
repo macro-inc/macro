@@ -12,7 +12,9 @@
 //! [GATEWAY_DEAD_AFTER] of its own monotonic time without seeing a new
 //! heartbeat from it. An instance whose own heartbeat goes unrecorded for
 //! half that long exits, so it holds no socket by then, and its replacement
-//! boots under a new id.
+//! boots under a new id. So does one whose heartbeat finds its entry deleted:
+//! peers may take an instance missing from the registry for dead, and its
+//! heartbeat does not write the entry back.
 
 use crate::{
     constants::{
@@ -61,9 +63,18 @@ pub struct GatewayRecord {
 /// an `#[async_trait]` held as `Arc<dyn GatewayRegistry>`.
 #[async_trait]
 pub trait GatewayRegistry: Send + Sync {
+    /// Creates the entry of `gateway`, booted at `booted_at` (unix
+    /// milliseconds), with that as its first heartbeat.
+    async fn register(&self, gateway: &GatewayId, booted_at: u64) -> Result<()>;
+
     /// Records that `gateway`, booted at `booted_at`, is alive at `at` (unix
-    /// milliseconds).
-    async fn record_heartbeat(&self, gateway: &GatewayId, booted_at: u64, at: u64) -> Result<()>;
+    /// milliseconds), unless its entry is gone: it is never created again.
+    async fn record_heartbeat(
+        &self,
+        gateway: &GatewayId,
+        booted_at: u64,
+        at: u64,
+    ) -> Result<Recorded>;
 
     /// Every instance the registry holds, alive or not, as of a read that
     /// sees every write acknowledged before it began.
@@ -72,6 +83,16 @@ pub trait GatewayRegistry: Send + Sync {
     /// Deletes `gateway`'s entry, unless it has recorded a heartbeat since
     /// `heartbeat_at`.
     async fn forget(&self, gateway: &GatewayId, heartbeat_at: u64) -> Result<()>;
+}
+
+/// What became of a heartbeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recorded {
+    /// The instance's entry holds it.
+    Held,
+    /// The instance's entry was gone, deleted since its last heartbeat, and
+    /// nothing was written.
+    EntryDeleted,
 }
 
 /// The registry as read at one moment, with this instance's verdicts.
@@ -431,9 +452,10 @@ impl Renewal {
 
 /// This instance's hold on the sockets it serves: it holds until a check
 /// finds its latest recorded heartbeat started [GATEWAY_EVICT_SELF_AFTER]
-/// ago, and never again after that. Shared by the heartbeat, which renews it
-/// and exits once it has expired, and the socket handlers, which take a
-/// socket only while it holds.
+/// ago, or a heartbeat finds its registry entry deleted, and never again
+/// after that. Shared by the heartbeat, which renews it and exits once it
+/// has expired, and the socket handlers, which take a socket only while it
+/// holds.
 #[derive(Debug, Default)]
 pub struct Lease {
     /// The latest recorded heartbeat. `None` until the instance registers:
@@ -490,6 +512,14 @@ impl Lease {
     fn renew(&self, renewal: Renewal) {
         *self.renewed.lock().unwrap_or_else(PoisonError::into_inner) = Some(renewal);
     }
+
+    /// Expires the lease for good, however recent its latest heartbeat.
+    fn expire(&self) {
+        let lapse = self.lapse().unwrap_or_default();
+        self.expired_ms
+            .compare_exchange(0, millis(lapse).max(1), Ordering::SeqCst, Ordering::SeqCst)
+            .ok();
+    }
 }
 
 /// This instance's place in the registry and what it has seen there, held
@@ -523,7 +553,7 @@ async fn register_inner(
 ) -> Result<Registration> {
     let renewal = Renewal::now();
     let booted_at = renewal.unix_millis;
-    bounded(registry.record_heartbeat(&gateway, booted_at, booted_at)).await?;
+    bounded(registry.register(&gateway, booted_at)).await?;
     connections.lease().renew(renewal);
     let mut registration = Registration {
         gateway,
@@ -579,10 +609,10 @@ async fn run_heartbeat_inner(
 }
 
 /// One heartbeat: record this instance, read the registry, and forget
-/// instances long dead. Breaks once the lease has lapsed, checked before
-/// and after the heartbeat is recorded, having let this instance's sockets
-/// go. Every call is bounded, so a round ends within a few
-/// [BACKGROUND_CALL_TIMEOUT]s.
+/// instances long dead. Breaks once the lease has expired, checked before
+/// and after the heartbeat is recorded (which expires it if the entry was
+/// deleted), having let this instance's sockets go. Every call is bounded,
+/// so a round ends within a few [BACKGROUND_CALL_TIMEOUT]s.
 #[tracing::instrument(
     name = "connection_gateway.gateway_heartbeat",
     skip_all,
@@ -620,7 +650,9 @@ pub(crate) async fn heartbeat_round(
 /// lapse if, once the call returns, the latest recorded heartbeat started
 /// [GATEWAY_EVICT_SELF_AFTER] ago or more: then the gap between the two
 /// heartbeats peers saw land may have been long enough for them to judge
-/// this instance dead, and it must not carry on.
+/// this instance dead, and it must not carry on. Fails too, expiring the
+/// lease, if the entry was deleted: peers count its absence towards judging
+/// this instance dead, and none must do so while it serves.
 async fn renew(
     registry: &dyn GatewayRegistry,
     registration: &mut Registration,
@@ -629,22 +661,33 @@ async fn renew(
     let span = tracing::info_span!(
         "connection_gateway.gateway_heartbeat.renew",
         recorded = tracing::field::Empty,
+        entry_deleted = tracing::field::Empty,
         lapse_ms = tracing::field::Empty,
     );
     let renewal = Renewal::now();
     let at = renewal
         .unix_millis
         .max(registration.heartbeat_at.saturating_add(1));
-    let recorded =
+    let outcome =
         bounded(registry.record_heartbeat(&registration.gateway, registration.booted_at, at))
             .instrument(span.clone())
             .await
             .inspect_err(|error| {
                 tracing::warn!(parent: &span, error = ?error, "failed to record gateway heartbeat");
             })
-            .is_ok();
+            .ok();
+    let recorded = outcome == Some(Recorded::Held);
+    let entry_deleted = outcome == Some(Recorded::EntryDeleted);
     span.record("recorded", recorded);
+    span.record("entry_deleted", entry_deleted);
     span.record("lapse_ms", millis(lease.lapse().unwrap_or_default()));
+    if entry_deleted {
+        tracing::error!(
+            parent: &span,
+            "this gateway's registry entry was deleted, so peers may take it for dead; exiting"
+        );
+        lease.expire();
+    }
     if let Some(lapse) = lease.expired() {
         return Err(lapse);
     }

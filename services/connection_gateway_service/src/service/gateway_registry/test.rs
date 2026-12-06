@@ -649,6 +649,25 @@ impl FakeRegistry {
             .contains_key(&GatewayId::from(gateway))
     }
 
+    fn write_heartbeat(&self, gateway: &GatewayId, booted_at: u64, at: u64) {
+        self.insert(GatewayRecord {
+            gateway_id: gateway.clone(),
+            booted_at: Some(booted_at),
+            heartbeat_at: Some(at),
+        });
+        self.heartbeats.lock().unwrap().push(at);
+        if let Some(heard) = self.heard.lock().unwrap().as_ref() {
+            heard.send(at).ok();
+        }
+    }
+
+    fn delete(&self, gateway: &str) {
+        self.records
+            .lock()
+            .unwrap()
+            .remove(&GatewayId::from(gateway));
+    }
+
     fn insert(&self, record: GatewayRecord) {
         self.records
             .lock()
@@ -659,19 +678,26 @@ impl FakeRegistry {
 
 #[async_trait]
 impl GatewayRegistry for FakeRegistry {
-    async fn record_heartbeat(&self, gateway: &GatewayId, booted_at: u64, at: u64) -> Result<()> {
+    async fn register(&self, gateway: &GatewayId, booted_at: u64) -> Result<()> {
         let fault = *self.heartbeat_fault.lock().unwrap();
         fault.apply().await?;
-        self.insert(GatewayRecord {
-            gateway_id: gateway.clone(),
-            booted_at: Some(booted_at),
-            heartbeat_at: Some(at),
-        });
-        self.heartbeats.lock().unwrap().push(at);
-        if let Some(heard) = self.heard.lock().unwrap().as_ref() {
-            heard.send(at).ok();
-        }
+        self.write_heartbeat(gateway, booted_at, booted_at);
         Ok(())
+    }
+
+    async fn record_heartbeat(
+        &self,
+        gateway: &GatewayId,
+        booted_at: u64,
+        at: u64,
+    ) -> Result<Recorded> {
+        let fault = *self.heartbeat_fault.lock().unwrap();
+        fault.apply().await?;
+        if !self.records.lock().unwrap().contains_key(gateway) {
+            return Ok(Recorded::EntryDeleted);
+        }
+        self.write_heartbeat(gateway, booted_at, at);
+        Ok(Recorded::Held)
     }
 
     async fn gateways(&self) -> Result<Vec<GatewayRecord>> {
@@ -1130,6 +1156,85 @@ async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit
         !manager.is_accepting(),
         "never accepts again: a new instance replaces it"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_gateway_whose_entry_is_deleted_exits_at_its_next_heartbeat_without_writing_it_back() {
+    let registry = FakeRegistry::default();
+    let manager = ConnectionManager::new(UnusedRepo);
+    let mut registration = registered(&registry, &manager).await;
+    let held = hold_connection(&manager, "held");
+    let lapsed = manager.lapsed();
+    let written = registry.heartbeats.lock().unwrap().len();
+
+    registry.delete("self");
+    assert!(
+        manager.is_accepting(),
+        "nothing is known of it before a heartbeat"
+    );
+    tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
+    assert!(
+        heartbeat_round(&registry, &mut registration, &manager)
+            .await
+            .is_break(),
+        "exits at once, long before its heartbeat could lapse"
+    );
+    assert!(!manager.has_connection("held"));
+    assert!(held.await.unwrap_err().is_cancelled());
+    lapsed.await;
+    assert!(!manager.is_accepting());
+    assert!(!registry.holds("self"), "the entry is not written back");
+    assert_eq!(registry.heartbeats.lock().unwrap().len(), written);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_peer_takes_a_gateway_missing_from_the_registry_for_dead_only_once_it_let_its_sockets_go()
+{
+    let registry = FakeRegistry::default();
+    let owner = ConnectionManager::new(UnusedRepo);
+    let mut owner_registration = register(&registry, GatewayId::from("owner"), &owner)
+        .await
+        .unwrap();
+    let held = hold_connection(&owner, "held");
+    let peer = ConnectionManager::new(UnusedRepo);
+    let mut peer_observer = register(&registry, GatewayId::from("peer"), &peer)
+        .await
+        .unwrap()
+        .observer;
+    let owner_row = row_of("owner");
+
+    // Its entry deleted before each of the peer's reads, and its heartbeats
+    // failing but for one in four, which keeps its lease from lapsing.
+    let rounds = (GATEWAY_DEAD_AFTER + MINUTE).as_secs() / GATEWAY_HEARTBEAT_INTERVAL.as_secs();
+    let mut owner_exited = false;
+    for round in 1..=rounds {
+        registry.delete("owner");
+        tokio::time::advance(GATEWAY_HEARTBEAT_INTERVAL).await;
+        read_registry(&registry, &mut peer_observer, &peer)
+            .await
+            .unwrap();
+        if orphaned(&peer, &owner_row) {
+            assert!(
+                owner_exited,
+                "judged dead while it served, at round {round}"
+            );
+            assert!(!owner.has_connection("held"));
+            assert!(!owner.is_accepting());
+        }
+        if !owner_exited {
+            registry.fail_heartbeats(if round % 4 == 0 {
+                Fault::None
+            } else {
+                Fault::Fail
+            });
+            owner_exited = heartbeat_round(&registry, &mut owner_registration, &owner)
+                .await
+                .is_break();
+        }
+    }
+    assert!(owner_exited);
+    assert!(orphaned(&peer, &owner_row));
+    assert!(held.await.unwrap_err().is_cancelled());
 }
 
 #[tokio::test(start_paused = true)]
