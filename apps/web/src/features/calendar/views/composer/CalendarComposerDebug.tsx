@@ -40,6 +40,7 @@ import { useCalendarComposer } from '../../context/calendar-composer-context';
 import { useEventEditor } from '../../hooks/use-event-editor';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import type { CalendarEvent } from '../../types';
+// ast-grep-ignore: tsx-views-no-mobile-imports -- The parts gallery shows the phone composer beside the desktop one; it is no product view.
 import { MobileComposer } from './mobile/MobileComposer';
 
 type Variant =
