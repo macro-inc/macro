@@ -208,7 +208,6 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
   const _performSearch = createCallback((jump: boolean) => {
     const query: string = findAndReplaceStore.searchInputText;
     if (!query) {
-      clearLocalReveal();
       setFindAndReplaceStore('listOffset', []);
       setFindAndReplaceStore('styles', []);
       setFindAndReplaceStore('currentQuery', '');
@@ -227,6 +226,7 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
 
   const performSearch = (newQuery: boolean, debounced = true, jump = false) => {
     if (newQuery) {
+      clearLocalReveal();
       setFindAndReplaceStore('currentQuery', '');
       setFindAndReplaceStore('currentMatch', -1);
       setFindAndReplaceStore(
