@@ -204,6 +204,9 @@ fn local_compose_flavor(
         }
     }
 
+    if sidecars.connect_local {
+        failures.extend(super::connect_local::compose_failures(services));
+    }
     failures.extend(computers_failures(services, computers));
 
     if !failures.is_empty() {
@@ -227,6 +230,7 @@ fn local_compose_flavor(
                 " + agent_mailbox_fake_vendor"
             ),
             (sidecars.gmail_forwarder, " + gmail_forwarder"),
+            (sidecars.connect_local, " + connect-local"),
         ]
         .iter()
         .filter(|(on, _)| *on)

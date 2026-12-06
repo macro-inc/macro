@@ -27,8 +27,8 @@ use super::computers::{Computers, Fleet};
 use super::instance::{Instance, Port};
 use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
 use super::{
-    Mode, agent_mailbox_fake_vendor, capsolver_emulator, google_emulator, microsoft_emulator,
-    model_emulator, repo_root,
+    Mode, agent_mailbox_fake_vendor, capsolver_emulator, connect_local, google_emulator,
+    microsoft_emulator, model_emulator, repo_root,
 };
 
 #[cfg(test)]
@@ -97,6 +97,9 @@ pub struct Sidecars {
     /// The fake deadsimple.email API, in place of the provider. On when the
     /// stack is self-contained and the env names no real provider key.
     pub agent_mailbox_fake_vendor: bool,
+    /// Connect's consumers call a Connect on the host, and a flags stub
+    /// turns `macro-connect` on for them. On with `CONNECT_LOCAL=true`.
+    pub connect_local: bool,
 }
 
 impl Sidecars {
@@ -112,6 +115,7 @@ impl Sidecars {
             model_emulator: model_emulator::stands_in(mode, env),
             capsolver_emulator: capsolver_emulator::stands_in(mode, env),
             agent_mailbox_fake_vendor: agent_mailbox_fake_vendor::stands_in(mode, env),
+            connect_local: connect_local::enabled(mode, env),
         }
     }
 }
@@ -193,6 +197,10 @@ pub fn generate(
         services.insert(svc.compose_name.to_string(), Some(s));
     }
     add_computers(&mut services, computers)?;
+    if sidecars.connect_local {
+        connect_local::issue_certificate(instance)?;
+        connect_local::add_to_compose(&mut services, instance)?;
+    }
 
     // The reverse proxy is the frontend's single origin in every mode, and
     // LocalStack runs in every mode (dev's `dev_personal` notification queue
@@ -962,7 +970,7 @@ fn add_imap_lab(services: &mut IndexMap<String, Option<dct::Service>>) {
     );
 }
 
-fn kv(pairs: &[(&str, &str)]) -> dct::Environment {
+pub(super) fn kv(pairs: &[(&str, &str)]) -> dct::Environment {
     dct::Environment::KvPair(
         pairs
             .iter()
@@ -971,7 +979,7 @@ fn kv(pairs: &[(&str, &str)]) -> dct::Environment {
     )
 }
 
-fn net_aliases(pairs: &[(&str, &[&str])]) -> dct::Networks {
+pub(super) fn net_aliases(pairs: &[(&str, &[&str])]) -> dct::Networks {
     dct::Networks::Advanced(dct::AdvancedNetworks(
         pairs
             .iter()

@@ -8,7 +8,8 @@
 //!     code is the AUTHORITATIVE source for local plumbing + the fixed FusionAuth
 //!     identity (it wins over Doppler; the deleted defaults.env was the reverse,
 //!     a fallback Doppler overrode).
-//!   - `--env-file`  <  process env (existing keys only).
+//!   - `--env-file`  <  process env (existing keys only, and the local-Connect
+//!     switch `CONNECT_LOCAL`, which no lower layer has to name).
 //!   - Dev only: overrides (pin env/project, strip local endpoints, real AWS creds).
 //!
 //! The merged map is written to a per-instance generated env file consumed by
@@ -207,6 +208,19 @@ pub fn resolve(
         }
     }
 
+    // The local-Connect switch also comes from the process env: no lower
+    // layer names it, so the overlay above (existing keys only) can't add it.
+    if spec.overlay_local_env
+        && let Ok(value) = std::env::var(super::connect_local::SWITCH)
+    {
+        env.insert(super::connect_local::SWITCH.to_string(), value);
+    }
+    // `CONNECT_LOCAL=true` sends Connect's consumers to a Connect on the
+    // host, with the local customer key; decided on the final env.
+    if super::connect_local::enabled(mode, &env) {
+        env.extend(super::connect_local::env());
+    }
+
     // A local stack with no real Google client runs the Gmail emulator in
     // Google's place. Decided last, on the env the services will see, so a
     // client from Doppler, `--env-file` or the process env keeps real Google.
@@ -258,6 +272,7 @@ pub fn resolve(
     configure_sync_service_telemetry(&mut env, wire_otel, super::summary::port_open(4318));
 
     let generated_path = instance.ensure_artifact_dir()?.join("local.generated.env");
+    super::connect_local::warn_if_turned_off(mode, &generated_path, &env);
     write_dotenv(&generated_path, &env)
         .with_context(|| format!("writing {}", generated_path.display()))?;
 

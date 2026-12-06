@@ -211,3 +211,13 @@ fn static_frontend_conflicts_with_no_frontend() {
             .is_err()
     );
 }
+
+#[test]
+fn connect_for_stack_names_its_instance() {
+    let cli = Cli::try_parse_from(["cargo-x", "connect-for-stack", "--instance", "p12"]).unwrap();
+
+    let Cmd::ConnectForStack(args) = cli.command else {
+        panic!("expected connect-for-stack command");
+    };
+    assert_eq!(args.instance.as_deref(), Some("p12"));
+}
