@@ -1,32 +1,18 @@
 //! Complete GraphQL review-thread and review-comment reads.
 
-use std::collections::BTreeSet;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
 use serde::Deserialize;
 
 use super::{GithubPullRequestComment, GithubPullRequestReviewThread, GithubPullRequestUser};
-use crate::outbound::graphql::GraphqlResponse;
+use crate::domain::models::{GithubError, GithubPullRequestReviewThreads, GraphqlFailureCategory};
+use crate::outbound::graphql::{self, Connection};
 
 const QUERY: &str = include_str!("review_threads.graphql");
 const COMMENTS_QUERY: &str = include_str!("review_thread_comments.graphql");
 const MAX_THREADS: usize = 1000;
 const MAX_COMMENTS: usize = 10_000;
-const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
-
-#[derive(Debug, thiserror::Error)]
-#[error("review-thread snapshot exceeds supported bounds")]
-pub(crate) struct SnapshotLimitExceeded;
-
-#[derive(Debug, thiserror::Error)]
-#[error("review-thread target is unavailable")]
-pub(crate) struct SnapshotUnavailable;
-
-#[derive(Debug, thiserror::Error)]
-#[error("review-thread provider rate limit")]
-pub(crate) struct SnapshotRateLimited(pub(crate) Option<Duration>);
 
 #[derive(Deserialize)]
 struct Data {
@@ -43,18 +29,6 @@ struct Repository {
 #[serde(rename_all = "camelCase")]
 struct PullRequest {
     review_threads: Connection<Thread>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Connection<T> {
-    nodes: Vec<Option<T>>,
-    page_info: PageInfo,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PageInfo {
-    has_next_page: bool,
-    end_cursor: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -124,13 +98,6 @@ fn database_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Opti
         .ok_or_else(|| serde::de::Error::custom("expected a positive GitHub database ID"))
 }
 
-pub(crate) struct FetchedThreads {
-    pub(crate) repository_id: u64,
-    pub(crate) threads: Vec<GithubPullRequestReviewThread>,
-    pub(crate) comments: Vec<GithubPullRequestComment>,
-    pub(crate) participant_ids: BTreeSet<u64>,
-}
-
 /// A missing page, invalid cursor, or exceeded bound invalidates the whole observation.
 // Error causes can contain provider content; callers record a fixed failure category.
 #[tracing::instrument(name = "github.review_threads", skip_all, fields(number = number as i64, pages = tracing::field::Empty, threads = tracing::field::Empty, comments = tracing::field::Empty))]
@@ -141,13 +108,18 @@ pub(crate) async fn fetch(
     owner: &str,
     repo: &str,
     number: u64,
-) -> Result<FetchedThreads> {
+) -> Result<GithubPullRequestReviewThreads, GithubError> {
     tokio::time::timeout(
         Duration::from_secs(35),
         fetch_complete(client, base_url, token, owner, repo, number),
     )
     .await
-    .map_err(|_| anyhow::anyhow!("review thread fetch deadline exceeded"))?
+    .map_err(|_| {
+        GithubError::Upstream(upstream_error::UpstreamError {
+            service: "GitHub",
+            failure: upstream_error::UpstreamFailure::Unavailable,
+        })
+    })?
 }
 
 async fn fetch_complete(
@@ -157,253 +129,138 @@ async fn fetch_complete(
     owner: &str,
     repo: &str,
     number: u64,
-) -> Result<FetchedThreads> {
-    let mut result = FetchedThreads {
-        repository_id: 0,
-        threads: Vec::new(),
-        comments: Vec::new(),
-        participant_ids: BTreeSet::new(),
-    };
-    let mut after: Option<String> = None;
-    let mut seen = BTreeSet::new();
-    let mut thread_ids = BTreeSet::new();
-    let mut seen_comment_ids = BTreeSet::new();
-    let mut pages = 0_i64;
-    let mut total_bytes = 0;
-    loop {
-        let (answer, bytes): (GraphqlResponse<Data>, usize) = graphql(
-            client,
-            base_url,
-            token,
-            QUERY,
-            serde_json::json!({
-                "owner": owner, "repo": repo, "number": number, "after": after
-            }),
-        )
-        .await?;
-        let repository = answer
-            .data
-            .and_then(|data| data.repository)
-            .ok_or(SnapshotUnavailable)?;
-        if repository.database_id == 0
-            || (result.repository_id != 0 && result.repository_id != repository.database_id)
-        {
-            return Err(SnapshotUnavailable.into());
-        }
-        result.repository_id = repository.database_id;
-        let mut connection = repository
-            .pull_request
-            .ok_or(SnapshotUnavailable)?
-            .review_threads;
-        total_bytes += bytes;
-        if total_bytes > MAX_TOTAL_BYTES {
-            return Err(SnapshotLimitExceeded.into());
-        }
-        pages += 1;
-        let next = next_cursor(&connection.page_info, connection.nodes.len(), &mut seen)?;
-        if result.threads.len() + connection.nodes.len() > MAX_THREADS {
-            return Err(SnapshotLimitExceeded.into());
-        }
-        for node in connection.nodes.drain(..) {
-            let thread = node.ok_or_else(|| anyhow::anyhow!("review thread node is null"))?;
-            if thread.id.is_empty() || !thread_ids.insert(thread.id.clone()) {
-                bail!("review thread id missing or repeated");
+) -> Result<GithubPullRequestReviewThreads, GithubError> {
+    let (threads, (repository_id, mut total_bytes)) = graphql::paginate(
+        10, MAX_THREADS, (None, 0), |after, (previous_id, total)| async move {
+            let (data, bytes): (Data, usize) = graphql::execute_with_size(
+                client, base_url, token, QUERY,
+                serde_json::json!({ "owner": owner, "repo": repo, "number": number, "after": after }),
+            ).await?;
+            let total = count_bytes(total, bytes)?;
+            let repository = data.repository.ok_or(GithubError::ReviewThreadUnavailable)?;
+            if repository.database_id == 0 || previous_id.is_some_and(|id| id != repository.database_id) {
+                return Err(GithubError::ReviewThreadUnavailable);
             }
-            let mut comment_ids = Vec::new();
-            let mut comment_cursors = BTreeSet::new();
-            let mut comments = thread.comments;
-            loop {
-                let next_comment = next_cursor(
-                    &comments.page_info,
-                    comments.nodes.len(),
-                    &mut comment_cursors,
-                )?;
-                if result.comments.len() + comments.nodes.len() > MAX_COMMENTS {
-                    return Err(SnapshotLimitExceeded.into());
+            let connection = repository.pull_request.ok_or(GithubError::ReviewThreadUnavailable)?.review_threads;
+            Ok((connection, (Some(repository.database_id), total)))
+        },
+    ).await.map_err(snapshot_error)?;
+    let mut mapped_threads = Vec::with_capacity(threads.len());
+    let mut all_comments = Vec::new();
+    for thread in threads {
+        let mut comment_ids = Vec::new();
+        let thread_id = &thread.id;
+        let (comments, (_, bytes)) = graphql::paginate(
+            100,
+            MAX_COMMENTS - all_comments.len(),
+            (Some(thread.comments), total_bytes),
+            |after, (first, total)| async move {
+                if let Some(page) = first {
+                    return Ok((page, (None, total)));
                 }
-                for comment in comments.nodes {
-                    let comment =
-                        comment.ok_or_else(|| anyhow::anyhow!("review comment node is null"))?;
-                    let id = comment
-                        .full_database_id
-                        .ok_or_else(|| anyhow::anyhow!("review comment numeric id missing"))?;
-                    if !seen_comment_ids.insert(id) {
-                        bail!("review comment id repeated");
-                    }
-                    comment_ids.push(id);
-                    if let Some(author_id) = comment
-                        .author
-                        .as_ref()
-                        .and_then(|author| author.full_database_id)
-                    {
-                        result.participant_ids.insert(author_id);
-                    }
-                    result.comments.push(GithubPullRequestComment {
-                        id,
-                        body: comment.body,
-                        author_id: comment
-                            .author
-                            .as_ref()
-                            .and_then(|author| author.full_database_id),
-                        author_login: comment.author.and_then(|author| {
-                            let login = author.login?;
-                            Some(
-                                if author.kind.as_deref() == Some("Bot")
-                                    && !login.ends_with("[bot]")
-                                {
-                                    format!("{login}[bot]")
-                                } else {
-                                    login
-                                },
-                            )
-                        }),
-                        author_association: comment.author_association,
-                        url: comment.url,
-                        created_at: comment.created_at,
-                        updated_at: comment.updated_at,
-                        source: "review_comment".to_string(),
-                        review_state: None,
-                        in_reply_to_id: comment.reply_to.and_then(|reply| reply.full_database_id),
-                        pull_request_review_id: comment
-                            .pull_request_review
-                            .and_then(|review| review.full_database_id),
-                        path: comment.path,
-                        line: comment.line,
-                        original_line: comment.original_line,
-                    });
-                }
-                let Some(cursor) = next_comment else { break };
-                let (answer, bytes): (GraphqlResponse<CommentData>, usize) = graphql(
+                let (data, bytes): (CommentData, usize) = graphql::execute_with_size(
                     client,
                     base_url,
                     token,
                     COMMENTS_QUERY,
-                    serde_json::json!({
-                        "id": thread.id, "after": cursor
-                    }),
+                    serde_json::json!({ "id": thread_id, "after": after }),
                 )
                 .await?;
-                total_bytes += bytes;
-                if total_bytes > MAX_TOTAL_BYTES {
-                    return Err(SnapshotLimitExceeded.into());
-                }
-                comments = answer
-                    .data
-                    .and_then(|data| data.node)
-                    .ok_or_else(|| anyhow::anyhow!("review thread comments missing node"))?
-                    .comments;
-                pages += 1;
-            }
-            result.threads.push(GithubPullRequestReviewThread {
-                id: thread.id,
-                is_resolved: thread.is_resolved,
-                is_outdated: thread.is_outdated,
-                resolved_by: thread.resolved_by.and_then(|actor| {
-                    Some(GithubPullRequestUser {
-                        github_user_id: actor.full_database_id?.to_string(),
-                        login: actor.login,
-                    })
+                Ok((
+                    data.node.ok_or_else(invalid)?.comments,
+                    (None, count_bytes(total, bytes)?),
+                ))
+            },
+        )
+        .await
+        .map_err(snapshot_error)?;
+        total_bytes = bytes;
+        for comment in comments {
+            let id = comment.full_database_id.ok_or_else(invalid)?;
+            comment_ids.push(id);
+            all_comments.push(GithubPullRequestComment {
+                id,
+                body: comment.body,
+                author_id: comment
+                    .author
+                    .as_ref()
+                    .and_then(|author| author.full_database_id),
+                author_login: comment.author.and_then(|author| {
+                    let login = author.login?;
+                    Some(
+                        if author.kind.as_deref() == Some("Bot") && !login.ends_with("[bot]") {
+                            format!("{login}[bot]")
+                        } else {
+                            login
+                        },
+                    )
                 }),
-                path: thread.path,
-                line: thread.line,
-                original_line: thread.original_line,
-                comment_ids,
+                author_association: comment.author_association,
+                url: comment.url,
+                created_at: comment.created_at,
+                updated_at: comment.updated_at,
+                source: "review_comment".to_string(),
+                review_state: None,
+                in_reply_to_id: comment.reply_to.and_then(|reply| reply.full_database_id),
+                pull_request_review_id: comment
+                    .pull_request_review
+                    .and_then(|review| review.full_database_id),
+                path: comment.path,
+                line: comment.line,
+                original_line: comment.original_line,
             });
         }
-        let Some(cursor) = next else { break };
-        after = Some(cursor);
+        mapped_threads.push(GithubPullRequestReviewThread {
+            id: thread.id,
+            is_resolved: thread.is_resolved,
+            is_outdated: thread.is_outdated,
+            resolved_by: thread.resolved_by.and_then(|actor| {
+                Some(GithubPullRequestUser {
+                    github_user_id: actor.full_database_id?.to_string(),
+                    login: actor.login,
+                })
+            }),
+            path: thread.path,
+            line: thread.line,
+            original_line: thread.original_line,
+            comment_ids,
+        });
     }
-    tracing::Span::current().record("pages", pages);
-    tracing::Span::current().record("threads", result.threads.len() as i64);
-    tracing::Span::current().record("comments", result.comments.len() as i64);
+    let result = GithubPullRequestReviewThreads::new(
+        repository_id.ok_or(GithubError::ReviewThreadUnavailable)?,
+        mapped_threads,
+        all_comments,
+    )
+    .ok_or(GithubError::ReviewThreadUnavailable)?;
+    tracing::Span::current().record("threads", result.threads().len() as i64);
+    tracing::Span::current().record("comments", result.comments().len() as i64);
     Ok(result)
 }
 
-fn next_cursor(
-    info: &PageInfo,
-    count: usize,
-    seen: &mut BTreeSet<String>,
-) -> Result<Option<String>> {
-    if !info.has_next_page {
-        return Ok(None);
-    }
-    let cursor = info
-        .end_cursor
-        .as_ref()
-        .filter(|cursor| !cursor.is_empty())
-        .ok_or_else(|| anyhow::anyhow!("review pagination cursor missing"))?;
-    if count == 0 || !seen.insert(cursor.clone()) {
-        bail!("review pagination did not advance");
-    }
-    Ok(Some(cursor.clone()))
+fn invalid() -> GithubError {
+    GithubError::Upstream(upstream_error::UpstreamError {
+        service: "GitHub",
+        failure: upstream_error::UpstreamFailure::InvalidResponse,
+    })
 }
 
-#[tracing::instrument(name = "github.review_threads.page", skip_all)]
-async fn graphql<T: serde::de::DeserializeOwned>(
-    client: &reqwest::Client,
-    base_url: &str,
-    token: &str,
-    query: &str,
-    variables: serde_json::Value,
-) -> Result<(GraphqlResponse<T>, usize)> {
-    let mut headers = reqwest::header::HeaderMap::new();
-    macro_tower_layers::inject_trace_headers(&mut headers);
-    let mut response = client
-        .post(format!("{base_url}/graphql"))
-        .headers(headers)
-        .bearer_auth(token)
-        .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", super::USER_AGENT)
-        .timeout(Duration::from_secs(15))
-        .json(&serde_json::json!({"query": query, "variables": variables}))
-        .send()
-        .await?;
-    let status = response.status();
-    let headers = response.headers().clone();
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            return Err(SnapshotLimitExceeded.into());
-        }
-        body.extend_from_slice(&chunk);
+fn snapshot_error(error: GithubError) -> GithubError {
+    match error {
+        GithubError::Graphql(failure) => match failure.category {
+            GraphqlFailureCategory::NotFound
+            | GraphqlFailureCategory::Forbidden
+            | GraphqlFailureCategory::MissingData => GithubError::ReviewThreadUnavailable,
+            GraphqlFailureCategory::LimitExceeded => GithubError::ReviewThreadSnapshotTooLarge,
+            GraphqlFailureCategory::Other => invalid(),
+        },
+        other => other,
     }
-    if let Some(upstream_error::UpstreamFailure::RateLimited { retry_after }) =
-        crate::outbound::github_http::throttling(status, &headers, &String::from_utf8_lossy(&body))
-    {
-        return Err(SnapshotRateLimited(retry_after).into());
+}
+
+fn count_bytes(total: usize, bytes: usize) -> Result<usize, GithubError> {
+    let total = total.saturating_add(bytes);
+    if total > MAX_TOTAL_BYTES {
+        return Err(GithubError::ReviewThreadSnapshotTooLarge);
     }
-    if matches!(
-        status,
-        reqwest::StatusCode::NOT_FOUND
-            | reqwest::StatusCode::GONE
-            | reqwest::StatusCode::FORBIDDEN
-            | reqwest::StatusCode::UNAUTHORIZED
-    ) {
-        return Err(SnapshotUnavailable.into());
-    }
-    if !status.is_success() {
-        bail!("review GraphQL request failed with status {status}");
-    }
-    let length = body.len();
-    let answer: GraphqlResponse<T> = serde_json::from_slice(&body)?;
-    if answer
-        .errors
-        .iter()
-        .any(|error| error.kind.as_deref() == Some("RATE_LIMITED"))
-    {
-        return Err(
-            SnapshotRateLimited(crate::outbound::github_http::retry_delay(&headers, true)).into(),
-        );
-    }
-    if answer
-        .errors
-        .iter()
-        .any(|error| matches!(error.kind.as_deref(), Some("NOT_FOUND" | "FORBIDDEN")))
-    {
-        return Err(SnapshotUnavailable.into());
-    }
-    if !answer.errors.is_empty() {
-        bail!("review GraphQL response contains errors");
-    }
-    Ok((answer, length))
+    Ok(total)
 }

@@ -481,7 +481,7 @@ impl GithubSyncClient for GithubSyncClientImpl {
         repo: &str,
         number: u64,
     ) -> Result<crate::domain::models::GithubPullRequestReviewThreads, GithubError> {
-        let snapshot = super::pull_request_metadata::review_threads::fetch(
+        super::pull_request_metadata::review_threads::fetch(
             &self.client,
             self.api_base_url(),
             access_token,
@@ -490,37 +490,6 @@ impl GithubSyncClient for GithubSyncClientImpl {
             number,
         )
         .await
-        .map_err(|error| {
-            if error.is::<super::pull_request_metadata::review_threads::SnapshotUnavailable>() {
-                return GithubError::ReviewThreadUnavailable;
-            }
-            if let Some(rate) = error
-                .downcast_ref::<super::pull_request_metadata::review_threads::SnapshotRateLimited>(
-            ) {
-                return GithubError::Upstream(upstream_error::UpstreamError {
-                    service: "GitHub",
-                    failure: upstream_error::UpstreamFailure::RateLimited {
-                        retry_after: rate.0,
-                    },
-                });
-            }
-            if error.is::<super::pull_request_metadata::review_threads::SnapshotLimitExceeded>() {
-                return GithubError::ReviewThreadSnapshotTooLarge;
-            }
-            let failure = error
-                .downcast_ref::<reqwest::Error>()
-                .map(upstream_error::UpstreamFailure::from_transport)
-                .unwrap_or(upstream_error::UpstreamFailure::InvalidResponse);
-            GithubError::Upstream(upstream_error::UpstreamError {
-                service: "GitHub",
-                failure,
-            })
-        })?;
-        Ok(crate::domain::models::GithubPullRequestReviewThreads {
-            repository_id: snapshot.repository_id,
-            threads: snapshot.threads,
-            comments: snapshot.comments,
-        })
     }
 
     #[tracing::instrument(skip(self, access_token), err)]

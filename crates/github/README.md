@@ -181,14 +181,21 @@ available when GitHub supplies them. Failed or incomplete reads retain the
 previous snapshot; a complete empty read stores an empty array, and unknown
 thread state remains null.
 
+All GitHub GraphQL reads and mutations share `outbound/graphql.rs`: bounded
+responses, envelope/error classification, trace propagation, and connection
+pagination. Only OAuth batch reads recover partial data; complete thread and
+stack reads reject it. Provider error content stays redacted outside explicit
+mutation-refusal outcomes. Thread snapshots use one validated constructor.
+
 Only actual PR `pull_request`, `pull_request_review`,
 `pull_request_review_comment`, and `pull_request_review_thread` webhook deliveries
 fetch threads. `issue_comment` and `check_run` do not fetch threads. After ordinary
-PR sync creates the typed row, an atomic database reservation grants one fetch
-per PR every five seconds and supplies the fetch timestamp. A missing row or
-cooldown skips the fetch; GitHub rate limits, forbidden or unavailable targets,
-oversized snapshots, and transient failures skip without retries. A changed
-snapshot publishes after storage; unchanged snapshots do not publish.
+PR sync creates the typed row, `claim_review_thread_fetch` atomically grants one
+fetch per PR every five seconds and supplies the fetch timestamp.
+A missing row or cooldown skips the fetch; GitHub rate limits, forbidden or unavailable targets,
+oversized snapshots, and transient failures skip without retries.
+`store_review_threads` publishes changed snapshots after storage; unchanged
+snapshots do not publish.
 The timestamp is `review_threads_fetched_at`, recorded when the database grants
 the slot. Older-started responses cannot replace newer slots. The cooldown can
 miss the last state in a burst; the next event or sync heals it. There is no

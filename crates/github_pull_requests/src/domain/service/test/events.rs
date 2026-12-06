@@ -343,7 +343,7 @@ async fn review_thread_publication_reports_failure_and_skips_unchanged_content()
     });
     assert!(
         failing
-            .update_review_threads(42, 7, 123, &[], &[], Utc::now())
+            .store_review_threads(42, 7, 123, &[], &[], Utc::now())
             .await
             .is_err()
     );
@@ -358,7 +358,7 @@ async fn review_thread_publication_reports_failure_and_skips_unchanged_content()
     });
     assert!(
         !next
-            .update_review_threads(42, 7, 123, &[], &[], Utc::now())
+            .store_review_threads(42, 7, 123, &[], &[], Utc::now())
             .await
             .unwrap()
     );

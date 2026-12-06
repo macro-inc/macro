@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH updated AS (\n    UPDATE github_pull_request\n    SET review_threads = $3::jsonb,\n        review_thread_comments = $5::jsonb,\n        review_threads_installation_id = $6,\n        review_threads_fetched_at = $4,\n        updated_at = now()\n    WHERE repository_id = $1 AND number = $2\n      AND (review_threads_fetched_at IS NULL OR review_threads_fetched_at <= $4)\n      AND (review_threads IS DISTINCT FROM $3::jsonb\n           OR review_thread_comments IS DISTINCT FROM $5::jsonb\n           OR review_threads_installation_id IS DISTINCT FROM $6)\n    RETURNING github_key\n),\npull_request_records AS MATERIALIZED (\n    SELECT updated.github_key, entity.id, entity.stored_for_id, entity.stored_for_auth_entity\n    FROM updated\n    JOIN foreign_entity entity\n      ON lower(entity.foreign_entity_id) = lower(updated.github_key)\n     AND entity.foreign_entity_source = 'github_pull_request'\n),\n-- Only the fetching installation's current source records can receive realtime updates.\ninstallation_records AS (\n    SELECT entity.github_key, entity.id\n    FROM pull_request_records entity\n    WHERE EXISTS (\n        SELECT 1 FROM github_app_installation installation\n        WHERE installation.id = $6::text\n          AND installation.source_id = entity.stored_for_id\n          AND installation.source_type = CASE entity.stored_for_auth_entity\n              WHEN 'user' THEN 'user'::github_app_installation_source_type\n              WHEN 'team' THEN 'team'::github_app_installation_source_type\n          END\n    )\n)\nSELECT updated.github_key AS \"github_key!\", installation_records.id\nFROM updated\nLEFT JOIN installation_records USING (github_key)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "github_key!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Jsonb",
+        "Timestamptz",
+        "Jsonb",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "95ba80c40d0b048c7a5b591ebd1a13f58fa6be32fbd9c17730ef426f4a46be67"
+}

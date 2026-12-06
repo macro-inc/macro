@@ -43,14 +43,14 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
 
     /// Reserve a five-second fetch slot by verified identity; return its database timestamp.
     /// None means the PR is missing or a fetch started within the cooldown.
-    fn begin_review_thread_fetch(
+    fn claim_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
     ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, GithubPullRequestError>> + Send;
 
     /// Replace a complete snapshot if its fetch start is current; publish changed content after commit.
-    fn update_review_threads(
+    fn store_review_threads(
         &self,
         repository_id: i64,
         number: i64,
@@ -154,14 +154,14 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<GithubPullRequestRow>, Self::Err>> + Send;
 
     /// Atomically reserve a five-second fetch slot and return its database timestamp.
-    fn begin_review_thread_fetch(
+    fn claim_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
     ) -> impl Future<Output = Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err>> + Send;
 
     /// Replace one identity-verified thread snapshot and return source IDs for publication.
-    fn update_review_threads(
+    fn store_review_threads(
         &self,
         repository_id: i64,
         number: i64,

@@ -41,7 +41,7 @@ impl<
         span.record("number", number);
         let fetched_at = match self
             .pull_request_service
-            .begin_review_thread_fetch(repository_id, number)
+            .claim_review_thread_fetch(repository_id, number)
             .await
         {
             Ok(Some(fetched_at)) => fetched_at,
@@ -73,18 +73,18 @@ impl<
                     pull_request.number,
                 )
                 .await?;
-            if i64::try_from(snapshot.repository_id).ok() != Some(repository_id) {
+            if i64::try_from(snapshot.repository_id()).ok() != Some(repository_id) {
                 return Err(GithubError::ReviewThreadUnavailable);
             }
-            span.record("thread_count", snapshot.threads.len() as i64);
-            span.record("comment_count", snapshot.comments.len() as i64);
+            span.record("thread_count", snapshot.threads().len() as i64);
+            span.record("comment_count", snapshot.comments().len() as i64);
             self.pull_request_service
-                .update_review_threads(
+                .store_review_threads(
                     repository_id,
                     number,
                     installation_id,
-                    &snapshot.threads,
-                    &snapshot.comments,
+                    snapshot.threads(),
+                    snapshot.comments(),
                     fetched_at,
                 )
                 .await

@@ -422,15 +422,15 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         }))
     }
 
-    async fn begin_review_thread_fetch(
+    async fn claim_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
     ) -> Result<Option<chrono::DateTime<chrono::Utc>>, Self::Err> {
-        self.begin_thread_fetch(repository_id, number).await
+        self.claim_thread_fetch(repository_id, number).await
     }
 
-    async fn update_review_threads(
+    async fn store_review_threads(
         &self,
         repository_id: i64,
         number: i64,
@@ -439,7 +439,7 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
         comments: &[crate::domain::models::GithubPullRequestComment],
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
-        self.save_review_threads(
+        self.store_thread_snapshot(
             repository_id,
             number,
             installation_id,

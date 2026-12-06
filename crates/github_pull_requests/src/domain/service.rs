@@ -356,18 +356,18 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         Ok(refreshed)
     }
 
-    async fn begin_review_thread_fetch(
+    async fn claim_review_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
     ) -> Result<Option<chrono::DateTime<chrono::Utc>>, GithubPullRequestError> {
         self.repo
-            .begin_review_thread_fetch(repository_id, number)
+            .claim_review_thread_fetch(repository_id, number)
             .await
             .map_err(repository_error)
     }
 
-    async fn update_review_threads(
+    async fn store_review_threads(
         &self,
         repository_id: i64,
         number: i64,
@@ -376,14 +376,9 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         comments: &[super::models::GithubPullRequestComment],
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, GithubPullRequestError> {
-        if !super::models::valid_review_threads(threads, comments) {
-            return Err(GithubPullRequestError::BadRequest(
-                "invalid review-thread snapshot".into(),
-            ));
-        }
         let changed = self
             .repo
-            .update_review_threads(
+            .store_review_threads(
                 repository_id,
                 number,
                 installation_id,

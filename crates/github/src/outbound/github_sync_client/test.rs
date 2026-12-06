@@ -522,10 +522,6 @@ async fn review_threads_read_every_thread_and_comment_page_with_numeric_ids() {
                     "pageInfo":{"hasNextPage":true,"endCursor":"comment-next"}}}],
             "pageInfo":{"hasNextPage":true,"endCursor":"thread-next"}}}}}}),
         ),
-        MockResponse::json(serde_json::json!({"data":{"node":{"comments":{
-            "nodes":[{"fullDatabaseId":9000000001_u64,"body":"reply","author":{"login":"other","fullDatabaseId":42},
-                "replyTo":{"fullDatabaseId":"9000000000"},"path":"src/lib.rs","line":8,"originalLine":7}],
-            "pageInfo":{"hasNextPage":false,"endCursor":null}}}}})),
         MockResponse::json(
             serde_json::json!({"data":{"repository":{"databaseId":99,"pullRequest":{"reviewThreads":{
             "nodes":[{"id":"thread-2","isResolved":false,"isOutdated":false,"resolvedBy":null,
@@ -533,6 +529,10 @@ async fn review_threads_read_every_thread_and_comment_page_with_numeric_ids() {
                     "pageInfo":{"hasNextPage":false,"endCursor":null}}}],
             "pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}),
         ),
+        MockResponse::json(serde_json::json!({"data":{"node":{"comments":{
+            "nodes":[{"fullDatabaseId":9000000001_u64,"body":"reply","author":{"login":"other","fullDatabaseId":42},
+                "replyTo":{"fullDatabaseId":"9000000000"},"path":"src/lib.rs","line":8,"originalLine":7}],
+            "pageInfo":{"hasNextPage":false,"endCursor":null}}}}})),
     ]);
     let result = review_threads::fetch(
         &reqwest::Client::new(),
@@ -544,35 +544,42 @@ async fn review_threads_read_every_thread_and_comment_page_with_numeric_ids() {
     )
     .await
     .unwrap();
-    assert_eq!(result.threads.len(), 2);
-    assert_eq!(result.threads[0].comment_ids, vec![9000000000, 9000000001]);
+    assert_eq!(result.threads().len(), 2);
     assert_eq!(
-        result.threads[0]
+        result.threads()[0].comment_ids,
+        vec![9000000000, 9000000001]
+    );
+    assert_eq!(
+        result.threads()[0]
             .resolved_by
             .as_ref()
             .unwrap()
             .github_user_id,
         "93"
     );
-    assert!(result.threads[0].is_resolved && result.threads[0].is_outdated);
-    assert_eq!(result.threads[0].original_line, Some(7));
-    assert_eq!(result.comments.len(), 2);
-    assert_eq!(result.comments[0].author_id, Some(41));
-    assert_eq!(result.comments[0].pull_request_review_id, Some(77));
+    assert!(result.threads()[0].is_resolved && result.threads()[0].is_outdated);
+    assert_eq!(result.threads()[0].original_line, Some(7));
+    assert_eq!(result.comments().len(), 2);
+    assert_eq!(result.comments()[0].author_id, Some(41));
+    assert_eq!(result.comments()[0].pull_request_review_id, Some(77));
     assert_eq!(
-        result.comments[0].author_association.as_deref(),
+        result.comments()[0].author_association.as_deref(),
         Some("CONTRIBUTOR")
     );
     assert_eq!(
-        result.comments[0].url.as_deref(),
+        result.comments()[0].url.as_deref(),
         Some("https://example.test/comment/1")
     );
-    assert!(result.comments[0].created_at.is_some());
-    assert!(result.comments[0].updated_at.is_some());
-    assert_eq!(result.comments[1].in_reply_to_id, Some(9000000000));
-    assert_eq!(result.comments[1].source, "review_comment");
+    assert!(result.comments()[0].created_at.is_some());
+    assert!(result.comments()[0].updated_at.is_some());
+    assert_eq!(result.comments()[1].in_reply_to_id, Some(9000000000));
+    assert_eq!(result.comments()[1].source, "review_comment");
     assert_eq!(
-        result.participant_ids.into_iter().collect::<Vec<_>>(),
+        result
+            .comments()
+            .iter()
+            .filter_map(|comment| comment.author_id)
+            .collect::<Vec<_>>(),
         vec![41, 42]
     );
     let requests = server.finish();
@@ -582,8 +589,8 @@ async fn review_threads_read_every_thread_and_comment_page_with_numeric_ids() {
             .to_ascii_lowercase()
             .contains("authorization: bearer installation-token")
     }));
-    assert!(requests[1].contains("comment-next"));
-    assert!(requests[2].contains("thread-next"));
+    assert!(requests[1].contains("thread-next"));
+    assert!(requests[2].contains("comment-next"));
     assert!(
         !requests
             .iter()
@@ -609,7 +616,7 @@ async fn review_threads_empty_success_and_partial_failure_are_distinct() {
     let empty = review_threads::fetch(&client, &server.base_url, "token", "owner", "repo", 1)
         .await
         .unwrap();
-    assert!(empty.threads.is_empty() && empty.comments.is_empty());
+    assert!(empty.threads().is_empty() && empty.comments().is_empty());
     assert!(
         review_threads::fetch(&client, &server.base_url, "token", "owner", "repo", 1)
             .await
@@ -828,8 +835,8 @@ async fn review_thread_authors_keep_bot_suffixes_and_mannequin_ids() {
             .get_pull_request_review_threads("token", "owner", "repo", 7)
             .await
             .unwrap();
-        assert_eq!(result.comments[0].author_login.as_deref(), Some(expected));
-        assert_eq!(result.comments[0].author_id, Some(17));
+        assert_eq!(result.comments()[0].author_login.as_deref(), Some(expected));
+        assert_eq!(result.comments()[0].author_id, Some(17));
         server.finish();
     }
 }

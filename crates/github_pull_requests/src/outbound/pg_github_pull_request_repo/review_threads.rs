@@ -16,7 +16,7 @@ impl PgGithubPullRequestRepo {
         fields(repository_id, number),
         err
     )]
-    pub(super) async fn begin_thread_fetch(
+    pub(super) async fn claim_thread_fetch(
         &self,
         repository_id: i64,
         number: i64,
@@ -42,20 +42,16 @@ impl PgGithubPullRequestRepo {
     }
 
     #[tracing::instrument(name = "github.review_threads.persist", skip_all, fields(repository_id, number, thread_count = threads.len() as i64), err)]
-    pub(super) async fn save_review_threads(
+    pub(super) async fn store_thread_snapshot(
         &self,
         repository_id: i64,
         number: i64,
         installation_id: i64,
         threads: &[GithubPullRequestReviewThread],
         comments: &[crate::domain::models::GithubPullRequestComment],
-        observed_at: DateTime<Utc>,
+        fetched_at: DateTime<Utc>,
     ) -> Result<BTreeMap<String, Vec<Uuid>>, sqlx::Error> {
-        if repository_id <= 0
-            || number <= 0
-            || installation_id <= 0
-            || !crate::domain::models::valid_review_threads(threads, comments)
-        {
+        if repository_id <= 0 || number <= 0 || installation_id <= 0 {
             return Err(sqlx::Error::Protocol(
                 "invalid review-thread snapshot".into(),
             ));
@@ -69,11 +65,11 @@ impl PgGithubPullRequestRepo {
             .execute(&mut *tx)
             .await?;
         let rows = sqlx::query_file!(
-            "src/outbound/pg_github_pull_request_repo/update_review_threads.sql",
+            "src/outbound/pg_github_pull_request_repo/store_review_threads.sql",
             repository_id,
             number,
             snapshot,
-            observed_at,
+            fetched_at,
             comments,
             installation_id,
         )

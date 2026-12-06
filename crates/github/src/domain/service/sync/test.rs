@@ -927,15 +927,16 @@ impl GithubSyncClient for StubSyncClient {
                 }
             });
         }
-        Ok(crate::domain::models::GithubPullRequestReviewThreads {
-            repository_id: details
+        crate::domain::models::GithubPullRequestReviewThreads::new(
+            details
                 .repository_id
                 .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("missing test identity")))?,
-            threads: details
+            details
                 .review_threads
                 .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("missing test threads")))?,
-            comments: details.comments.unwrap_or_default(),
-        })
+            details.comments.unwrap_or_default(),
+        )
+        .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("invalid test threads")))
     }
 
     async fn get_pull_request_stack(
@@ -1380,7 +1381,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
             .collect())
     }
 
-    async fn begin_review_thread_fetch(
+    async fn claim_review_thread_fetch(
         &self,
         _: i64,
         _: i64,
@@ -1390,7 +1391,7 @@ impl GithubPullRequestRepository for NoPullRequestRows {
                 .then(chrono::Utc::now),
         )
     }
-    async fn update_review_threads(
+    async fn store_review_threads(
         &self,
         _: i64,
         _: i64,
@@ -6618,7 +6619,7 @@ struct StackRecords {
 }
 
 impl github_pull_requests::domain::ports::GithubPullRequestService for StackRecords {
-    async fn begin_review_thread_fetch(
+    async fn claim_review_thread_fetch(
         &self,
         _: i64,
         _: i64,
@@ -6628,7 +6629,7 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
     > {
         Ok(Some(chrono::Utc::now()))
     }
-    async fn update_review_threads(
+    async fn store_review_threads(
         &self,
         _: i64,
         _: i64,

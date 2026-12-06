@@ -350,7 +350,7 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
         ]))
         .unwrap();
     let changed = repo
-        .update_review_threads(99, 7, 123, &threads, &comments, now)
+        .store_review_threads(99, 7, 123, &threads, &comments, now)
         .await
         .unwrap();
     let mut published = changed[key].clone();
@@ -367,7 +367,7 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
     .unwrap();
     let retried_at = now + chrono::Duration::milliseconds(1);
     assert!(
-        repo.update_review_threads(99, 7, 123, &threads, &comments, retried_at)
+        repo.store_review_threads(99, 7, 123, &threads, &comments, retried_at)
             .await
             .unwrap()
             .is_empty()
@@ -382,13 +382,13 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
     assert_eq!(before, after);
 
     assert!(
-        repo.update_review_threads(100, 7, 123, &[], &[], now)
+        repo.store_review_threads(100, 7, 123, &[], &[], now)
             .await
             .unwrap()
             .is_empty()
     );
     assert!(
-        repo.update_review_threads(99, 7, 123, &[], &[], older)
+        repo.store_review_threads(99, 7, 123, &[], &[], older)
             .await
             .unwrap()
             .is_empty()
@@ -432,7 +432,7 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
         .unwrap();
     assert!(excluded[0].metadata.get("reviewThreads").is_none());
     assert!(excluded[0].metadata.get("comments").is_none());
-    repo.update_review_threads(99, 7, 123, &[], &[], now + chrono::Duration::seconds(1))
+    repo.store_review_threads(99, 7, 123, &[], &[], now + chrono::Duration::seconds(1))
         .await
         .unwrap();
     assert_eq!(
@@ -461,28 +461,28 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
     .unwrap();
     repo.upsert_row(&write).await.unwrap();
     assert!(
-        repo.begin_review_thread_fetch(100, 7)
+        repo.claim_review_thread_fetch(100, 7)
             .await
             .unwrap()
             .is_none()
     );
     assert!(
-        repo.begin_review_thread_fetch(99, 8)
+        repo.claim_review_thread_fetch(99, 8)
             .await
             .unwrap()
             .is_none()
     );
 
     let (left, right) = tokio::join!(
-        repo.begin_review_thread_fetch(99, 7),
-        repo.begin_review_thread_fetch(99, 7)
+        repo.claim_review_thread_fetch(99, 7),
+        repo.claim_review_thread_fetch(99, 7)
     );
     let left = left.unwrap();
     let right = right.unwrap();
     assert_ne!(left.is_some(), right.is_some());
     let first = left.or(right).unwrap();
     assert!(
-        repo.begin_review_thread_fetch(99, 7)
+        repo.claim_review_thread_fetch(99, 7)
             .await
             .unwrap()
             .is_none()
@@ -500,7 +500,7 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
         "UPDATE github_pull_request SET review_threads_fetched_at = clock_timestamp() - interval '6 seconds' WHERE github_key = $1", key
     ).execute(&one).await.unwrap();
     let second = repo
-        .begin_review_thread_fetch(99, 7)
+        .claim_review_thread_fetch(99, 7)
         .await
         .unwrap()
         .unwrap();
@@ -515,7 +515,7 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
 
     // An older in-flight result cannot overwrite a later slot, even before it completes.
     assert!(
-        repo.update_review_threads(99, 7, 123, &threads, &[], first)
+        repo.store_review_threads(99, 7, 123, &threads, &[], first)
             .await
             .unwrap()
             .is_empty()
@@ -528,12 +528,12 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
             .review_threads
             .is_none()
     );
-    repo.update_review_threads(99, 7, 123, &threads, &[], second)
+    repo.store_review_threads(99, 7, 123, &threads, &[], second)
         .await
         .unwrap();
     threads[0].is_resolved = false;
     assert!(
-        repo.update_review_threads(99, 7, 123, &threads, &[], first)
+        repo.store_review_threads(99, 7, 123, &threads, &[], first)
             .await
             .unwrap()
             .is_empty()
@@ -553,11 +553,11 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
         "UPDATE github_pull_request SET review_threads_fetched_at = clock_timestamp() - interval '6 seconds' WHERE github_key = $1", key
     ).execute(&one).await.unwrap();
     let third = repo
-        .begin_review_thread_fetch(99, 7)
+        .claim_review_thread_fetch(99, 7)
         .await
         .unwrap()
         .unwrap();
-    repo.update_review_threads(99, 7, 123, &threads, &[], third)
+    repo.store_review_threads(99, 7, 123, &threads, &[], third)
         .await
         .unwrap();
     assert!(
@@ -604,7 +604,7 @@ async fn listing_omits_discussion_for_every_source_of_duplicate_pr_keys(pool: Pg
             "id":100,"body":"current shared body","source":"review_comment"
         }]))
         .unwrap();
-    repo.update_review_threads(99, 7, 123, &threads, &comments, chrono::Utc::now())
+    repo.store_review_threads(99, 7, 123, &threads, &comments, chrono::Utc::now())
         .await
         .unwrap();
     repo.hydrate_review_metadata(&mut records, Some("macro|viewer@example.com"))

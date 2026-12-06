@@ -11,6 +11,10 @@ impl axum::response::IntoResponse for crate::domain::models::GithubError {
         use axum::http::StatusCode;
         use std::borrow::Cow;
         let (status_code, message): (StatusCode, Cow<'static, str>) = match self {
+            crate::domain::models::GithubError::Graphql(_) => (
+                StatusCode::BAD_GATEWAY,
+                "GitHub GraphQL request failed".into(),
+            ),
             crate::domain::models::GithubError::Internal(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal server error occurred".into(),

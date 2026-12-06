@@ -11,18 +11,18 @@ WITH updated AS (
            OR review_thread_comments IS DISTINCT FROM $5::jsonb
            OR review_threads_installation_id IS DISTINCT FROM $6)
     RETURNING github_key
-)
-SELECT updated.github_key AS "github_key!", record.id
-FROM updated
-LEFT JOIN LATERAL (
-    SELECT entity.id
-    FROM (
-        SELECT id, stored_for_id, stored_for_auth_entity
-        FROM foreign_entity
-        WHERE lower(foreign_entity_id) = lower(updated.github_key)
-          AND foreign_entity_source = 'github_pull_request'
-        OFFSET 0
-    ) entity
+),
+pull_request_records AS MATERIALIZED (
+    SELECT updated.github_key, entity.id, entity.stored_for_id, entity.stored_for_auth_entity
+    FROM updated
+    JOIN foreign_entity entity
+      ON lower(entity.foreign_entity_id) = lower(updated.github_key)
+     AND entity.foreign_entity_source = 'github_pull_request'
+),
+-- Only the fetching installation's current source records can receive realtime updates.
+installation_records AS (
+    SELECT entity.github_key, entity.id
+    FROM pull_request_records entity
     WHERE EXISTS (
         SELECT 1 FROM github_app_installation installation
         WHERE installation.id = $6::text
@@ -31,6 +31,8 @@ LEFT JOIN LATERAL (
               WHEN 'user' THEN 'user'::github_app_installation_source_type
               WHEN 'team' THEN 'team'::github_app_installation_source_type
           END
-        OFFSET 0
     )
-) AS record ON true
+)
+SELECT updated.github_key AS "github_key!", installation_records.id
+FROM updated
+LEFT JOIN installation_records USING (github_key)

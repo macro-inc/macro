@@ -30,46 +30,59 @@ pub struct GithubPullRequestReviewThread {
 /// One complete, identity-checked provider read of a pull request's review discussion.
 #[derive(Debug, Clone)]
 pub struct GithubPullRequestReviewThreads {
-    /// Numeric repository identity reported by GitHub.
-    pub repository_id: u64,
-    /// Complete thread state and membership.
-    pub threads: Vec<GithubPullRequestReviewThread>,
-    /// Review comments used by the existing discussion projection.
-    pub comments: Vec<super::GithubPullRequestComment>,
+    repository_id: u64,
+    threads: Vec<GithubPullRequestReviewThread>,
+    comments: Vec<super::GithubPullRequestComment>,
 }
 
-/// Validate complete bounded thread membership before committing provider data.
-#[cfg(any(feature = "service", feature = "outbound", test))]
-pub(crate) fn valid_review_threads(
-    threads: &[GithubPullRequestReviewThread],
-    comments: &[super::GithubPullRequestComment],
-) -> bool {
-    if threads.len() > 1000 || comments.len() > 10_000 {
-        return false;
+impl GithubPullRequestReviewThreads {
+    /// Build only complete bounded snapshots with unique thread and comment membership.
+    pub fn new(
+        repository_id: u64,
+        threads: Vec<GithubPullRequestReviewThread>,
+        comments: Vec<super::GithubPullRequestComment>,
+    ) -> Option<Self> {
+        if repository_id == 0 || threads.len() > 1000 || comments.len() > 10_000 {
+            return None;
+        }
+        let mut thread_ids = std::collections::BTreeSet::new();
+        let mut membership = std::collections::BTreeSet::new();
+        for thread in &threads {
+            if thread.id.is_empty() || !thread_ids.insert(&thread.id) {
+                return None;
+            }
+            for id in &thread.comment_ids {
+                if *id == 0 || !membership.insert(*id) {
+                    return None;
+                }
+            }
+        }
+        let mut comment_ids = std::collections::BTreeSet::new();
+        for comment in &comments {
+            if comment.id == 0
+                || comment.source != "review_comment"
+                || !comment_ids.insert(comment.id)
+            {
+                return None;
+            }
+        }
+        (membership == comment_ids).then_some(Self {
+            repository_id,
+            threads,
+            comments,
+        })
     }
-    let thread_ids = threads
-        .iter()
-        .map(|thread| thread.id.as_str())
-        .collect::<std::collections::BTreeSet<_>>();
-    let members = threads
-        .iter()
-        .flat_map(|thread| thread.comment_ids.iter().copied())
-        .collect::<std::collections::BTreeSet<_>>();
-    let comment_ids = comments
-        .iter()
-        .map(|comment| comment.id)
-        .collect::<std::collections::BTreeSet<_>>();
-    thread_ids.len() == threads.len()
-        && !thread_ids.contains("")
-        && members.len()
-            == threads
-                .iter()
-                .map(|thread| thread.comment_ids.len())
-                .sum::<usize>()
-        && comment_ids.len() == comments.len()
-        && members == comment_ids
-        && !members.contains(&0)
-        && comments
-            .iter()
-            .all(|comment| comment.source == "review_comment")
+
+    /// The numeric repository identity reported by GitHub.
+    pub fn repository_id(&self) -> u64 {
+        self.repository_id
+    }
+    /// Complete review threads and their memberships.
+    pub fn threads(&self) -> &[GithubPullRequestReviewThread] {
+        &self.threads
+    }
+    /// Review comments belonging to these threads.
+    pub fn comments(&self) -> &[super::GithubPullRequestComment] {
+        &self.comments
+    }
 }

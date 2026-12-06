@@ -219,14 +219,14 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         Ok(Vec::new())
     }
 
-    async fn begin_review_thread_fetch(
+    async fn claim_review_thread_fetch(
         &self,
         _: i64,
         _: i64,
     ) -> Result<Option<DateTime<Utc>>, Self::Err> {
         Ok(Some(Utc::now()))
     }
-    async fn update_review_threads(
+    async fn store_review_threads(
         &self,
         _: i64,
         _: i64,

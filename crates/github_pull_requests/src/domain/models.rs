@@ -49,8 +49,6 @@ pub use pull_request::{
     GithubPullRequestUser, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
     latest_reviews,
 };
-#[cfg(any(feature = "service", feature = "outbound", test))]
-pub(crate) use review_thread::valid_review_threads;
 pub use review_thread::{GithubPullRequestReviewThread, GithubPullRequestReviewThreads};
 pub use update::{
     GithubDraftOutcome, GithubPullRequestState, GithubPullRequestUpdateRejection,

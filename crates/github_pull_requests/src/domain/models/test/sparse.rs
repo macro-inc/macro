@@ -251,21 +251,23 @@ fn review_thread_membership_rejects_missing_or_duplicate_comments() {
         original_line: Some(1),
         comment_ids: vec![comment.id],
     };
-    assert!(valid_review_threads(
-        std::slice::from_ref(&thread),
-        std::slice::from_ref(&comment)
-    ));
-    assert!(!valid_review_threads(std::slice::from_ref(&thread), &[]));
-    assert!(!valid_review_threads(
-        std::slice::from_ref(&thread),
-        &[comment.clone(), comment.clone()]
-    ));
+    assert!(
+        GithubPullRequestReviewThreads::new(42, vec![thread.clone()], vec![comment.clone()])
+            .is_some()
+    );
+    assert!(GithubPullRequestReviewThreads::new(42, vec![thread.clone()], vec![]).is_none());
+    assert!(
+        GithubPullRequestReviewThreads::new(
+            42,
+            vec![thread.clone()],
+            vec![comment.clone(), comment.clone()]
+        )
+        .is_none()
+    );
     thread.comment_ids.push(comment.id);
-    assert!(!valid_review_threads(
-        std::slice::from_ref(&thread),
-        std::slice::from_ref(&comment)
-    ));
-    assert!(valid_review_threads(&[], &[]));
+    assert!(GithubPullRequestReviewThreads::new(42, vec![thread], vec![comment]).is_none());
+    assert!(GithubPullRequestReviewThreads::new(42, vec![], vec![]).is_some());
+    assert!(GithubPullRequestReviewThreads::new(0, vec![], vec![]).is_none());
 }
 
 #[test]
@@ -284,7 +286,7 @@ fn canonical_review_comments_preserve_issue_comments() {
 }
 
 #[test]
-fn ordinary_metadata_cannot_initialize_queue_owned_threads() {
+fn ordinary_metadata_cannot_initialize_thread_snapshots() {
     let mut pr = EnrichedGithubPullRequest::from_reference(pull_request_reference());
     let mut comment = pull_request_comment();
     comment.source = "review_comment".into();
