@@ -1,8 +1,8 @@
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import ExclamationMarkIcon from '@icon/system/regular/exclamation-mark.svg?component-solid';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg?component-solid';
 import XIcon from '@icon/system/regular/x.svg?component-solid';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createEffect, type JSX, on, Show } from 'solid-js';
 
 /**
@@ -151,7 +151,10 @@ export function PrimaryAction(props: {
       <Show
         when={!props.busy}
         fallback={
-          <SpinnerIcon class="size-5 shrink-0 animate-spin touch:size-6 pointer-events-none" />
+          <Spinner
+            decorative
+            class="size-5 shrink-0 touch:size-6 pointer-events-none"
+          />
         }
       >
         {props.children}

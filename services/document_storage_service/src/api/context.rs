@@ -1181,6 +1181,8 @@ pub(crate) struct ApiContext {
     /// the legacy `/saved_views` routes.
     pub saved_views: Arc<crate::service::saved_views::DssSavedViewService>,
     pub sync_service_client: Arc<SyncServiceClient>,
+    /// The rollout flag and build slots of live Word exports.
+    pub docx_live: crate::outbound::docx_export::DocxLiveExports,
     pub sync_sessions: document_sync_router_inbound::session::SyncSessionFactory<
         document_sync_router_outbound::do_downstream::DoDialer,
     >,

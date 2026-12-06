@@ -18,6 +18,7 @@ schema = ["macro_user_id/schema", "pptx_engine?/openapi", "documents_core/schema
 service = ["documents_core/service"]
 
 [dependencies]
+feature_flags_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }

@@ -3,7 +3,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import {
   DropdownSearchInput,
@@ -12,6 +11,7 @@ import {
 } from '@property/editors/selectors/PropertyOptionSelector';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { useSearchInputFocus } from '@property/utils';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -138,12 +138,7 @@ export function ProjectPicker(props: {
             </div>
           </Match>
           <Match when={source.loading() && !source.rows()?.length}>
-            <div class="flex items-center justify-center py-8">
-              <div class="w-5 h-5 animate-spin">
-                <LoadingSpinner />
-              </div>
-              <span class="ml-2 text-ink-muted">Loading projects...</span>
-            </div>
+            <Skeleton.List label="Loading projects" count={5} />
           </Match>
           <Match when={true}>
             <div

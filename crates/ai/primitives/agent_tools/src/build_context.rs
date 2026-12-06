@@ -378,6 +378,12 @@ pub async fn build_tool_service_context_from_env(
         s3_client.clone(),
         env.document_storage_bucket.to_string(),
     );
+    let word_pdf = documents_outbound::convert_word_pdf::ConvertServiceWordPdf::new(
+        s3_client.clone(),
+        env.document_storage_bucket.to_string(),
+        service_urls::ConvertServiceUrl::new()?.to_string(),
+        env.internal_api_key.to_string(),
+    )?;
     let s3_upload_adapter = S3UploadUrlAdapter::new(
         s3_client,
         env.document_storage_bucket.to_string(),
@@ -474,6 +480,14 @@ pub async fn build_tool_service_context_from_env(
         macro_event_broker: macro_event_broker.clone(),
         // The sharing tool's changes name the viewers they left out.
         audience: Some(entity_access_service.clone()),
+        // Word documents' text (ReadContent, attachments) comes from their
+        // rooms where the rollout flag is on.
+        docx_live: side_effect_clients.feature_flags.clone().map(|flags| {
+            Arc::new(documents_outbound::docx_live_flag::FlaggedDocxLive(flags))
+                as Arc<dyn documents_core::ports::DocxLiveFlag>
+        }),
+        // Email attachments of live Word documents are rendered to PDF.
+        word_pdf: Some(Arc::new(word_pdf)),
     };
 
     let document_tool_context = DocumentToolContext::new(

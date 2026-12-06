@@ -250,6 +250,13 @@ impl DocumentService for StubDocumentService {
     ) -> Result<String, DocumentError> {
         unimplemented!()
     }
+
+    async fn live_word_pdf(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Option<Vec<u8>>, DocumentError> {
+        unimplemented!()
+    }
     async fn create_document(
         &self,
         _principal: &CreationPrincipal,

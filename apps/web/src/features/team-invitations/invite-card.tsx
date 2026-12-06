@@ -1,8 +1,8 @@
 import { AuthButton } from '@app/features/auth/components/form-fields';
 import { MacroMarkTile } from '@app/features/onboarding/components/macro-mark-icon';
 import { OnboardingShell } from '@app/features/onboarding/components/onboarding-shell';
-import { StepFallback } from '@app/features/onboarding/components/step-fallback';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 
 /**
@@ -58,13 +58,27 @@ export function InviteAction(props: {
       onClick={() => props.onClick()}
     >
       <Show when={props.pending}>
-        <SpinnerIcon class="size-5 shrink-0 animate-spin" aria-hidden="true" />
+        <Spinner decorative />
       </Show>
       {props.label}
     </AuthButton>
   );
 }
 
+/** The invite card before the invite loads: who invited you, then the choices. */
 export function InviteLoading() {
-  return <StepFallback label="Loading invite" />;
+  return (
+    <Skeleton.Root
+      label="Loading invite"
+      class="flex flex-col items-center gap-3 py-10"
+    >
+      <Skeleton.Circle size={10} />
+      <Skeleton.Line size="lg" width={240} class="max-w-full" />
+      <Skeleton.Line size="sm" width={200} class="max-w-full" />
+      <span class="mt-3 flex w-full max-w-xs flex-col gap-2">
+        <Skeleton.Box radius="full" class="h-10 w-full" />
+        <Skeleton.Box radius="full" class="h-10 w-full" />
+      </span>
+    </Skeleton.Root>
+  );
 }

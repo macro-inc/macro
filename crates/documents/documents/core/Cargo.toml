@@ -5,12 +5,14 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:docx_engine", "dep:fig_engine", "dep:async-trait", "dep:loro", "dep:messages_core", "dep:pptx_engine", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
+ai_tools = ["docx_live", "schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:docx_engine", "dep:fig_engine", "dep:async-trait", "dep:loro", "dep:messages_core", "dep:pptx_engine", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
 default = ["ai_tools", "schema", "document_create_adapters", "service"]
 document_create = ["dep:sha2"]
+# Reading a Word document's collaborative room: its live .docx and text.
+docx_live = ["dep:docx_engine", "dep:loro"]
 document_create_adapters = ["document_create"]
 schema = ["macro_user_id/schema", "pptx_engine?/openapi"]
-service = ["dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
+service = ["docx_live", "dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

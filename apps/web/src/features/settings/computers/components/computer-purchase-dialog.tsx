@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import type { ComputerOffer } from '@service-auth/computers';
 import { ActionDialogShell, Button, Input } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createSignal,
   createUniqueId,
@@ -168,7 +168,7 @@ export function ComputerPurchaseStep(props: {
               onClick={confirm}
             >
               <Show when={props.pending} fallback={t('computers.buy')}>
-                <SpinnerIcon class="size-4 animate-spin" />
+                <Spinner size="sm" decorative />
                 {t('computers.gettingIt')}
               </Show>
             </Button>
