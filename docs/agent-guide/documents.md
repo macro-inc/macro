@@ -3380,8 +3380,12 @@ updates live and shows each collaborator's caret with their name
   including headers, footers and tracked changes. Macro comment threads are
   not written into the file; Word comments (including the agent's
   `addComment` ones) are.
-- The stored upload is not rewritten yet. Search, the PDF export and AI
-  `ReadContent` still see the original file.
+- The stored upload is never rewritten. With the document owner's
+  `docx-live-export` flag on, the server reads the live copy instead:
+  `/export` downloads, copies, text (`ReadContent`, `/text-content`, chat
+  attachments), email attachments (as a PDF) and search, whose hits open
+  here at their paragraph. With the flag off they see the original file, and
+  the converted PDF view always does.
 - **Ask Macro**, in the header beside **Share**, opens the agent composer in
   a split with the document mentioned (nothing sends automatically).
 - AI `ReadWordDocument` and `EditWordDocument` read and edit the live copy, so
