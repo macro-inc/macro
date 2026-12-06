@@ -769,7 +769,10 @@ async fn run_server() -> anyhow::Result<()> {
         )
         // Sharing changes name the viewers they left out, for Soup to remove the
         // document from their lists.
-        .with_audience(entity_access_service.clone()),
+        .with_audience(entity_access_service.clone())
+        // Word documents' copies and text come from their rooms where the
+        // rollout flag is on.
+        .with_docx_live(docx_live.flag.clone()),
     );
 
     let foreign_entity_service = Arc::new(ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(

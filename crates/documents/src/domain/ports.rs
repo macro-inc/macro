@@ -524,6 +524,20 @@ pub trait DocxLiveFlag: Send + Sync + 'static {
     ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
 }
 
+/// Renders a Word file to PDF the way uploads are rendered (LibreOffice in
+/// the convert service).
+///
+/// Object-safe, with a boxed future, so the service can hold one as an
+/// optional `Arc<dyn WordPdfConverter>`.
+pub trait WordPdfConverter: Send + Sync + 'static {
+    /// The PDF of `docx`, a version of `document_id`.
+    fn convert<'a>(
+        &'a self,
+        document_id: &'a str,
+        docx: Vec<u8>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = anyhow::Result<Vec<u8>>> + Send + 'a>>;
+}
+
 /// Who can see a document now: the audience its realtime updates reach.
 ///
 /// Object-safe, with a boxed future, so the service can hold one as an
@@ -643,6 +657,15 @@ pub trait DocumentService: Send + Sync + 'static {
         &self,
         entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<String, DocumentError>> + Send;
+
+    /// A Word document as edited in Macro, rendered to PDF, or `None` when
+    /// its upload is the document (not a Word document, the live rollout flag
+    /// is off for its owner, nobody opened it, or no converter is wired):
+    /// then its stored PDF rendering is current.
+    fn live_word_pdf(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, DocumentError>> + Send;
 
     /// Create a new document owned as `principal` decides, generate an S3
     /// presigned upload URL, and optionally attach task properties and update
