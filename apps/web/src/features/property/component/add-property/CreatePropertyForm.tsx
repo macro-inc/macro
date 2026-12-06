@@ -304,12 +304,11 @@ export function CreatePropertyForm(props: {
 
 function NameInput(props: { value: string; onInput: (name: string) => void }) {
   let input: HTMLInputElement | undefined;
-  onMount(() =>
-    requestAnimationFrame(() => {
-      input?.focus();
-      input?.select();
-    })
-  );
+  // Focus as it mounts, so keys typed straight after Enter reach it.
+  onMount(() => {
+    input?.focus();
+    input?.select();
+  });
   return (
     <input
       ref={input}
@@ -407,7 +406,8 @@ function OptionsEditor(props: {
   onRemove: (value: string) => void;
 }) {
   const [input, setInput] = createSignal<HTMLInputElement>();
-  onMount(() => requestAnimationFrame(() => input()?.focus()));
+  // Focus as it mounts, so keys typed straight after Next reach it.
+  onMount(() => input()?.focus());
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-1 px-2 pb-2">
       <input

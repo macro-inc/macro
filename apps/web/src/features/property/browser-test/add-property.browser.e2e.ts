@@ -310,3 +310,22 @@ test('goes back from options with Escape and creates an option property with bot
   });
   await expect(propertyChip(page, 'Stage')).toBeVisible();
 });
+
+test('keeps keys typed straight after opening and after each step', async ({
+  page,
+}) => {
+  await addButton(page).click();
+  await page.keyboard.type('Stage');
+  await expect(searchField(page)).toHaveValue('Stage');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('textbox', { name: 'Property name' })
+  ).toHaveValue('Stage');
+
+  await page.getByRole('radio', { name: 'Option', exact: true }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.keyboard.type('Draft');
+  await expect(
+    page.getByRole('textbox', { name: 'Add an option' })
+  ).toHaveValue('Draft');
+});

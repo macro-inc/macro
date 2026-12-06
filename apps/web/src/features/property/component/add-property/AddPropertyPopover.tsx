@@ -101,10 +101,24 @@ function AddPropertyBody(props: {
   const [step, setStep] = createSignal<Step>({ kind: 'choose' });
   const [query, setQuery] = createSignal('');
 
+  let body: HTMLDivElement | undefined;
+  // Typing while the menu itself or the page holds focus (the menu focuses
+  // itself as it opens) goes to the step's field, not the menu's typeahead.
+  const redirectTyping = (event: KeyboardEvent) => {
+    if (event.key.length !== 1 || event.metaKey || event.ctrlKey) return;
+    const active = document.activeElement;
+    if (!body || !active || body.contains(active)) return;
+    if (active !== document.body && !active.contains(body)) return;
+    body.querySelector('input')?.focus();
+  };
+
   // Escape steps back, then closes. The capture phase runs before app
   // hotkeys, which would otherwise take it.
-  const handleEscape = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return;
+  const handleKeys = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') {
+      redirectTyping(event);
+      return;
+    }
     // Escape belongs to the IME, not this popover or the app.
     if (event.isComposing || event.keyCode === 229) {
       event.stopImmediatePropagation();
@@ -119,10 +133,10 @@ function AddPropertyBody(props: {
     else props.onClose();
   };
   onMount(() =>
-    window.addEventListener('keydown', handleEscape, { capture: true })
+    window.addEventListener('keydown', handleKeys, { capture: true })
   );
   onCleanup(() =>
-    window.removeEventListener('keydown', handleEscape, { capture: true })
+    window.removeEventListener('keydown', handleKeys, { capture: true })
   );
 
   const added = (definitionId: string) => {
@@ -134,6 +148,7 @@ function AddPropertyBody(props: {
   return (
     // Keys typed here stay out of the menu's typeahead and item navigation.
     <div
+      ref={body}
       class="flex min-h-0 flex-1 flex-col"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') event.stopPropagation();
@@ -243,8 +258,9 @@ function ChooseStep(props: {
   };
 
   let input: HTMLInputElement | undefined;
-  // The menu focuses itself shortly after it opens; take focus after it, as
-  // the property pickers do.
+  // Focus as it mounts (keeping the iOS keyboard from the opening tap), and
+  // again after the menu focuses itself, as the property pickers do.
+  onMount(() => input?.focus());
   useSearchInputFocus(() => input);
 
   const propertyRows = () =>
