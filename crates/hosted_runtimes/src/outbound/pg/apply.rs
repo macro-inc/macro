@@ -125,7 +125,7 @@ impl PgComputerRepo {
                 cause: WakeReason::Power,
                 traceparent: genai_telemetry::propagation::traceparent(),
             };
-            Self::request_wake_in(&mut **tx, computer_id, &request, now).await?;
+            Self::request_wake_in(tx, computer_id, &request, now).await?;
         }
         if matches!(event, Event::MacrodConnected | Event::GuestConnected) {
             // An image upgrade under way waits for exactly this.
