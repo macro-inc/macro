@@ -1,14 +1,14 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import CheckIcon from '@icon/system/regular/check.svg';
-import { Dropdown, MenuLayer } from '@ui';
+import { Button, Dropdown } from '@ui';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import {
   availableCalendarCalls,
   type CalendarCall,
   type CalendarCallChoice,
 } from '../../core/calendar-call';
-import { closeMenuWithoutCreatingEvent } from '../../utils/open-event-outside-press';
+import { ComposerMenuContent } from '../composer/parts/ComposerMenu';
 import {
   CalendarCallSummary,
   CallMark,
@@ -75,10 +75,11 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
           call={editor.call()}
           editable
           disabled={props.disabled}
-          renderTrigger={(content, className, label) => (
+          trigger={(content, label) => (
             <Dropdown.Trigger
-              as="button"
-              class={className}
+              variant="row"
+              size="summary"
+              fullWidth
               aria-label={label}
               disabled={props.disabled}
             >
@@ -86,47 +87,33 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
             </Dropdown.Trigger>
           )}
         />
-        <MenuLayer>
-          <Dropdown.Content
-            class="min-w-[max(14rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)]"
-            onPointerDownOutside={closeMenuWithoutCreatingEvent}
+        <ComposerMenuContent>
+          <Dropdown.RadioGroup
+            value={props.hasChoice === false ? undefined : props.value}
           >
-            <Dropdown.Group>
-              <Dropdown.RadioGroup
-                value={props.hasChoice === false ? undefined : props.value}
-              >
-                <For each={editor.choices()}>
-                  {(choice) => (
-                    <Dropdown.RadioItem
-                      value={choice}
-                      class={
-                        props.hasChoice !== false && props.value === choice
-                          ? 'bg-ink/6'
-                          : undefined
-                      }
-                      closeOnSelect
-                      onSelect={() => editor.choose(choice)}
-                    >
-                      <CallMark kind={choice} />
-                      <span class="flex-1">
-                        {choice === 'none'
-                          ? t('calendar.noMeetingLink')
-                          : callName(choice)}
-                      </span>
-                      <Show
-                        when={
-                          props.hasChoice !== false && props.value === choice
-                        }
-                      >
-                        <CheckIcon class="size-4 text-ink-muted" />
-                      </Show>
-                    </Dropdown.RadioItem>
-                  )}
-                </For>
-              </Dropdown.RadioGroup>
-            </Dropdown.Group>
-          </Dropdown.Content>
-        </MenuLayer>
+            <For each={editor.choices()}>
+              {(choice) => (
+                <Dropdown.RadioItem
+                  value={choice}
+                  closeOnSelect
+                  onSelect={() => editor.choose(choice)}
+                >
+                  <CallMark kind={choice} />
+                  <span class="flex-1">
+                    {choice === 'none'
+                      ? t('calendar.noMeetingLink')
+                      : callName(choice)}
+                  </span>
+                  <Show
+                    when={props.hasChoice !== false && props.value === choice}
+                  >
+                    <CheckIcon class="ml-auto size-4 text-ink-muted" />
+                  </Show>
+                </Dropdown.RadioItem>
+              )}
+            </For>
+          </Dropdown.RadioGroup>
+        </ComposerMenuContent>
       </Dropdown>
     </Show>
   );
@@ -154,7 +141,6 @@ export function MobileCallEditor(props: CallEditorProps) {
           choice={props.value}
           call={editor.call()}
           editable
-          mobile
           disabled={props.disabled}
           expanded={editor.open()}
           triggerRef={(element) => {
@@ -170,33 +156,32 @@ export function MobileCallEditor(props: CallEditorProps) {
           >
             <For each={editor.choices()}>
               {(choice) => (
-                <button
-                  type="button"
+                <Button
+                  variant="row"
+                  size="select"
+                  fullWidth
                   aria-pressed={
                     props.hasChoice !== false && props.value === choice
                   }
-                  class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left not-touch:hover:bg-ink/6 keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
-                  classList={{
-                    'bg-ink/6':
-                      props.hasChoice !== false && props.value === choice,
-                  }}
                   onClick={() => {
                     editor.choose(choice);
                     trigger?.focus({ preventScroll: true });
                   }}
                 >
-                  <CallMark kind={choice} />
-                  <span class="flex-1">
-                    {choice === 'none'
-                      ? t('calendar.noMeetingLink')
-                      : callName(choice)}
+                  <span class="flex min-w-0 flex-1 items-center gap-3">
+                    <CallMark kind={choice} />
+                    <span class="min-w-0 flex-1 truncate text-left">
+                      {choice === 'none'
+                        ? t('calendar.noMeetingLink')
+                        : callName(choice)}
+                    </span>
                   </span>
                   <Show
                     when={props.hasChoice !== false && props.value === choice}
                   >
                     <CheckIcon class="size-4 text-ink-muted" />
                   </Show>
-                </button>
+                </Button>
               )}
             </For>
           </div>

@@ -587,7 +587,6 @@ export function EventDetails(props: {
             <CalendarCallSummary
               choice={meeting().kind}
               call={meeting()}
-              mobile={isMobile()}
               start={props.event.start}
               end={props.event.end}
               accountEmail={props.event.calendar.emailAddress}

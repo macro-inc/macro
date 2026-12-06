@@ -80,7 +80,6 @@ export function CalendarCallSummary(props: {
   choice: CalendarCallChoice;
   call?: CalendarCall;
   editable?: boolean;
-  mobile?: boolean;
   start?: string;
   end?: string;
   accountEmail?: string;
@@ -88,11 +87,8 @@ export function CalendarCallSummary(props: {
   expanded?: boolean;
   triggerRef?: (button: HTMLButtonElement) => void;
   onOpen?: () => void;
-  renderTrigger?: (
-    content: JSX.Element,
-    className: string,
-    label: string
-  ) => JSX.Element;
+  /** Renders the row as another control's trigger, such as a menu's. */
+  trigger?: (content: JSX.Element, label: string) => JSX.Element;
 }) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(() => {
@@ -113,10 +109,21 @@ export function CalendarCallSummary(props: {
     props.choice === 'none'
       ? undefined
       : (actualCall()?.url.replace(/^https?:\/\//, '') ?? STUBS[props.choice]);
+  const label = () =>
+    props.editable
+      ? `${t('calendar.conferencing')}: ${title()}`
+      : t('calendar.joinMeeting');
+  // The row's actions lie over its end, so the text stops short of them.
   const content = () => (
-    <span class="pointer-events-none relative block min-w-0">
+    <span
+      class="block w-full min-w-0"
+      classList={{
+        'pr-8': !!actualCall() && props.editable,
+        'pr-24': !!actualCall() && !props.editable,
+      }}
+    >
       <span
-        class="block truncate text-sm leading-5"
+        class="block truncate"
         classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
       >
         {title()}
@@ -124,7 +131,7 @@ export function CalendarCallSummary(props: {
       <Show when={detail()}>
         {(value) => (
           <span
-            class="block truncate text-xs leading-4"
+            class="block truncate text-xs"
             classList={{
               'text-ink-extra-muted': !actualCall(),
               'text-ink-muted': !!actualCall(),
@@ -141,20 +148,17 @@ export function CalendarCallSummary(props: {
       <span class="grid h-8 w-5 shrink-0 place-items-center">
         <CallMark kind={props.choice === 'none' ? undefined : props.choice} />
       </span>
-      <div class="relative isolate flex min-w-0 flex-1 items-center rounded-lg not-touch:hover:bg-ink/6">
+      <div class="relative min-w-0 flex-1">
         <Show
-          when={props.renderTrigger}
+          when={props.trigger}
           fallback={
-            <button
+            <Button
               ref={props.triggerRef}
-              type="button"
-              class="min-w-0 flex-1 rounded-lg px-3 py-1 text-left before:absolute before:inset-y-0 before:-left-8 before:right-0 before:rounded-lg before:content-[''] keyboard:focus-visible:outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted"
+              variant="row"
+              size="summary"
+              fullWidth
               disabled={props.disabled}
-              aria-label={
-                props.editable
-                  ? `${t('calendar.conferencing')}: ${title()}`
-                  : t('calendar.joinMeeting')
-              }
+              aria-label={label()}
               aria-expanded={props.editable ? props.expanded : undefined}
               onClick={() => {
                 if (props.editable) props.onOpen?.();
@@ -165,20 +169,14 @@ export function CalendarCallSummary(props: {
               }}
             >
               {content()}
-            </button>
+            </Button>
           }
         >
-          {(renderTrigger) =>
-            renderTrigger()(
-              content(),
-              "min-w-0 flex-1 rounded-lg px-3 py-1 text-left before:absolute before:inset-y-0 before:-left-8 before:right-0 before:rounded-lg before:content-[''] keyboard:focus-visible:outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted",
-              `${t('calendar.conferencing')}: ${title()}`
-            )
-          }
+          {(trigger) => trigger()(content(), label())}
         </Show>
         <Show when={actualCall()}>
           {(call) => (
-            <div class="relative z-10 flex shrink-0 items-center gap-1 pr-1">
+            <div class="absolute inset-y-0 right-1 flex items-center gap-1">
               <CopyButton
                 aria-label={t('calendar.copyCallLink')}
                 tooltip={t('calendar.copyCallLink')}
