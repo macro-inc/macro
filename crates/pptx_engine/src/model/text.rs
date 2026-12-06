@@ -685,6 +685,9 @@ fn resolve_body_props(sources: &[(&PartRef, NodeId)]) -> BodyProps {
             get("vertOverflow").as_deref(),
             Some("clip") | Some("ellipsis")
         ),
+        spc_first_last: get("spcFirstLastPara")
+            .and_then(|v| crate::xml::parse_bool(&v))
+            .unwrap_or(false),
     }
 }
 

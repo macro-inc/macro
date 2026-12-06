@@ -256,7 +256,7 @@ finishes. Previews become selectable image nodes after upload and remote loading
 succeed; a failed upload removes its preview and reports the failure. Verify with
 a slow upload, then undo/redo the inserted batch and reopen the canvas. Blob URLs
 must never enter the saved scene. When opening a canvas, image nodes show a
-`skeleton-shimmer bg-skeleton` placeholder at their saved size until the image
+skeleton placeholder at their saved size until the image
 loads; this also applies to read-only embeds. Failed image requests display
 “Media unavailable” instead of an indefinite skeleton.
 
@@ -1103,7 +1103,16 @@ Layout and test hooks:
   `pptx-tab-table-layout`, `pptx-tab-chart-design`,
   `pptx-tab-smartart-design`). Undo/Redo sit left of the
   tabs; the save state (`pptx-save-state`), Download, and **Present**
-  (`pptx-present`) sit right. Home: clipboard and **Format Painter**
+  (`pptx-present`) sit right, then **Show tabs only**
+  (`pptx-ribbon-tabs-only`, Ctrl+F1; the body then opens over the slide
+  when a tab is clicked and closes after a command). The body
+  (`pptx-ribbon-row`) is PowerPoint's classic ribbon: named groups
+  (`role="group"`, their name underneath, a corner launcher opening the
+  format pane where PowerPoint has one) of large, small, stacked and split
+  buttons. A tab too wide for the window steps groups down from the right
+  (`data-level` 1 small buttons, 2 icons only, 3 folded into one button that
+  opens the group), so a control may sit inside its folded group's menu at
+  narrow widths. Home: clipboard and **Format Painter**
   (`pptx-format-painter`: click, then click a shape or select text to paint
   the selection's look and text formatting; double-click keeps it armed until
   Escape; the stage carries `data-format-painter` while armed), **New slide**
@@ -1240,7 +1249,10 @@ Layout and test hooks:
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
   show `pptx-selection-outline` boxes inside one handle box; drag moves,
-  handles resize (several shapes scale together) and rotate. Right-click opens
+  handles resize (several shapes scale together) and rotate. The rotation
+  handle shows a curved-arrow rotate cursor and each resize handle the
+  two-headed arrow along its on-screen direction (turned with the shape); the
+  stage keeps that cursor while the handle is dragged. Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.

@@ -1,3 +1,4 @@
+import { RouteSkeleton } from '@app/components/view-shell/RouteSkeleton';
 import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
 import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
@@ -14,7 +15,6 @@ import {
 import { HomeRouteView } from '@app/features/home/route-views';
 import { parseProjectRoute } from '@app/features/projects/core/route';
 import { NOT_FOUND_ROUTE_ID } from '@app/routes/app-route';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { DEV_MODE_ENV, LOCAL_ONLY } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { ViewId } from '@core/types/view';
@@ -398,7 +398,7 @@ registerComponent('my-activity', () => (
   <RedirectSplit to={{ type: 'component', id: 'activity' }} />
 ));
 
-registerComponent('loading', () => <LoadingBlock />);
+registerComponent('loading', () => <RouteSkeleton />);
 registerComponent('channel-compose', () => {
   usePageViewTracking('channel-compose');
   return <ChannelCompose />;

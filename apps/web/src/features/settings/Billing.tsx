@@ -24,6 +24,7 @@ import type { PaidPlan } from '@service-auth/ai-billing-types';
 import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { createMemo, type JSX, Show, Suspense } from 'solid-js';
 import { BillingSettingsView } from './components/billing-settings-view';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import {
   getBillingState,
   getFreePlanCheckoutRequest,
@@ -43,7 +44,7 @@ const BillingPreview =
 export function Billing() {
   if (BillingPreview) {
     return (
-      <Suspense fallback={<p role="status">Loading billing…</p>}>
+      <Suspense fallback={<SettingsPageSkeleton label="Loading billing" />}>
         <BillingPreview
           renderLive={(controls) => <LiveBilling controls={controls} />}
         />

@@ -1,38 +1,23 @@
+import { t } from '@app/lib/i18n';
 import { SplitPanel } from '@components/app/split-panel';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
-import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { cn } from '@ui/utils/classname';
 import { For, type JSX, type ParentProps, Show } from 'solid-js';
 import { ListHeader } from './ListHeader';
-import { ListSkeleton } from './ListSkeleton';
 import { SidebarCreateHeader } from './SidebarCreateButton';
 import { ViewShell, type ViewShellRootProps } from './ViewShell';
 import { ViewSidebar } from './ViewSidebar';
 
-const ROW_WIDTHS = [
-  'w-3/5',
-  'w-4/5',
-  'w-1/2',
-  'w-2/3',
-  'w-3/4',
-  'w-1/2',
-  'w-4/5',
-  'w-3/5',
-];
-
 /** Shimmering rows, the shape of a list that hasn't loaded. */
 function Rows(props: { label: string; count?: number; class?: string }) {
   return (
-    <ListSkeleton.Root label={props.label} class={props.class}>
-      <For each={ROW_WIDTHS.slice(0, props.count ?? ROW_WIDTHS.length)}>
-        {(width) => (
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="size-4 shrink-0 rounded" />
-            <ListSkeleton.Bar class={width} />
-          </ListSkeleton.Row>
-        )}
-      </For>
-    </ListSkeleton.Root>
+    <Skeleton.List
+      label={props.label}
+      count={props.count}
+      class={props.class}
+    />
   );
 }
 
@@ -66,7 +51,11 @@ function Root(
 }
 
 // The sidebar's search field, before the view can search.
-const sidebarSearch = () => <ListSkeleton.Bar class="h-8 w-full" />;
+const sidebarSearch = () => (
+  <Skeleton.Root label={t('common.loading')} delay={0}>
+    <Skeleton.Box radius="full" class="h-8 w-full" />
+  </Skeleton.Root>
+);
 
 /** The view's sidebar: its title, its search and create action if it has them, and rows. */
 function Sidebar(props: {
@@ -122,7 +111,7 @@ function ControlPill(props: { control: string | number; class?: string }) {
     <span
       aria-hidden="true"
       class={cn(
-        'skeleton-shimmer inline-flex h-8 shrink-0 items-center rounded-full bg-skeleton text-sm text-transparent select-none',
+        'skeleton inline-flex h-8 shrink-0 items-center rounded-full text-sm text-transparent select-none',
         typeof props.control === 'number'
           ? (ISLAND_WIDTH[props.control] ?? 'w-8')
           : 'px-3',

@@ -106,7 +106,7 @@ export function ConnectorImportPromotion(props: {
       </div>
       {/* Beside the card, so the dialog outlives the card's own gates. */}
       <Show when={opened()}>
-        <Suspense>
+        <Suspense fallback={null}>
           <ConnectorImportDialogHost
             config={dialogConfig()}
             open={open()}
