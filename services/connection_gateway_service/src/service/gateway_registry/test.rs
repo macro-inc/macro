@@ -781,10 +781,14 @@ async fn rounds_for(
     }
 }
 
-/// Whether `manager` takes a new socket.
-async fn takes_a_socket(manager: &ConnectionManager) -> bool {
+/// Whether `manager` refuses a new socket outright: the add fails, the
+/// connection is neither held nor counted, and the forwarder it was handed
+/// is cancelled.
+async fn refuses_a_socket(manager: &ConnectionManager) -> bool {
     let (sender, _receiver) = mpsc::channel(1);
     let forwarder = tokio::spawn(std::future::pending::<()>());
+    let abort = forwarder.abort_handle();
+    let held = manager.connection_count.load(Ordering::SeqCst);
     let added = manager
         .add_connection(
             EntityType::User
@@ -795,8 +799,15 @@ async fn takes_a_socket(manager: &ConnectionManager) -> bool {
             forwarder.abort_handle(),
         )
         .await;
-    forwarder.abort();
-    added.is_ok() || manager.has_connection("new-connection")
+    // A cancelled forwarder ends at once, before paused time moves.
+    let cancelled = tokio::time::timeout(SECOND, forwarder)
+        .await
+        .is_ok_and(|ended| ended.is_err_and(|error| error.is_cancelled()));
+    abort.abort();
+    added.is_err()
+        && !manager.has_connection("new-connection")
+        && manager.connection_count.load(Ordering::SeqCst) == held
+        && cancelled
 }
 
 #[tokio::test(start_paused = true)]
@@ -1115,6 +1126,59 @@ async fn a_failed_round_keeps_the_last_snapshot_and_the_sockets() {
     held.abort();
 }
 
+/// However a socket's admission interleaves with the exit's sweep, none
+/// outlives it: the sweep lists it, or its own lease check refuses it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_socket_admitted_around_the_exit_sweep_outlives_it() {
+    const ROUNDS: usize = 500;
+    const HANDLERS: usize = 8;
+    for _ in 0..ROUNDS {
+        let manager = ConnectionManager::new(UnusedRepo);
+        let start = Arc::new(tokio::sync::Barrier::new(HANDLERS + 1));
+        let (handlers, forwarders): (Vec<_>, Vec<_>) = (0..HANDLERS)
+            .map(|handler| {
+                let (manager, start) = (manager.clone(), Arc::clone(&start));
+                let forwarder = tokio::spawn(std::future::pending::<()>());
+                let abort_handle = forwarder.abort_handle();
+                let handler = tokio::spawn(async move {
+                    let (sender, _receiver) = mpsc::channel(1);
+                    let id = format!("connection-{handler}");
+                    start.wait().await;
+                    let _ = manager
+                        .add_connection(
+                            EntityType::User
+                                .with_entity_str("user-id")
+                                .with_connection_str(&id)
+                                .with_user_str("user-id"),
+                            sender,
+                            abort_handle,
+                        )
+                        .await;
+                });
+                (handler, forwarder)
+            })
+            .unzip();
+        start.wait().await;
+        manager.lease().expire_for_deleted_entry();
+        manager.drop_all_connections().await;
+
+        for handler in handlers {
+            handler.await.unwrap();
+        }
+        for forwarder in forwarders {
+            let abort = forwarder.abort_handle();
+            let ended = tokio::time::timeout(SECOND, forwarder).await;
+            abort.abort();
+            assert!(
+                ended.is_ok_and(|ended| ended.is_err_and(|error| error.is_cancelled())),
+                "every socket is let go, by the sweep or by its own refusal"
+            );
+        }
+        assert!(manager.connections.is_empty());
+        assert_eq!(manager.connection_count.load(Ordering::SeqCst), 0);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit() {
     let registry = FakeRegistry::default();
@@ -1138,7 +1202,7 @@ async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit
         !manager.is_accepting(),
         "refuses sockets from the moment the lease lapses"
     );
-    assert!(!takes_a_socket(&manager).await);
+    assert!(refuses_a_socket(&manager).await);
     assert!(
         heartbeat_round(&registry, &mut registration, &manager)
             .await

@@ -6,17 +6,20 @@ use crate::model::{
 use async_trait::async_trait;
 use model_entity::Entity;
 
-/// A repository for tests that touch no rows but the deletes a dropped
-/// connection makes, which succeed.
+/// A repository for tests that touch no rows but a new socket's own row and
+/// the deletes a dropped connection makes, which succeed and store nothing.
 pub(crate) struct UnusedRepo;
 
 #[async_trait]
 impl ConnectionRepo for UnusedRepo {
     async fn insert_connection_entry(
         &self,
-        _connection: UserEntityConnection<'_>,
+        connection: UserEntityConnection<'_>,
     ) -> anyhow::Result<StoredConnectionEntity> {
-        unimplemented!()
+        Ok(StoredConnectionEntity::new(
+            connection,
+            connection_gateway_models::fanout::GatewayId::from("gateway"),
+        ))
     }
 
     async fn get_entries_by_entity(
