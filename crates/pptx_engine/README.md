@@ -233,8 +233,8 @@ says how each family is drawn (exact, embedded, substitute, fallback), and
 host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
-`font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
-Express compressed files are reported, not decoded), plain TrueType/OpenType,
+`font::embedding` unwraps Embedded OpenType (plain, XOR-encrypted, or MicroType
+Express compressed, which `font_db::mtx` decompresses), plain TrueType/OpenType,
 and ECMA-376 GUID-obfuscated files, and reads each font's OS/2 `fsType`. Fonts
 whose license forbids embedding are not used. Every entry point that takes a
 `&FontDb` lays out with `FontDb::with_document_faces`, the host's faces plus

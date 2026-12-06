@@ -1472,7 +1472,7 @@ Layout and test hooks:
   opening one replaces whichever is open, and closing it leaves the slot
   empty (`pptx-panes.browser.e2e.ts`); on phones every
   pane opens as a bottom sheet (the fixture's `?phone`).
-- **Phones** (the fixture's `?phone`): a top bar (`pptx-phone-top-bar`:
+- **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
   Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
   slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a
   bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,

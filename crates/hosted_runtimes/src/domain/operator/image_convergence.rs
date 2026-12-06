@@ -1,9 +1,11 @@
-//! The image convergence pass: each family's live computers converge onto
-//! its desired image ([`crate::domain::image_admin`]). While no image
-//! upgrade is under way, the pass starts one of the due computers of the
-//! first family that has any; the upgrade pass carries it out. A computer
-//! that fails is due again after [`RETRY_DELAY`]; nothing pauses
-//! convergence.
+//! The image convergence pass: every published release is staged on the
+//! admitting hosts, and each family's live computers converge onto its
+//! desired image ([`crate::domain::image_admin`]). While no image upgrade
+//! is under way, the pass starts one: with no computers, staging the
+//! newest release no upgrade staged, or else of the due computers of the
+//! first family that has any; the upgrade pass carries it out. A release
+//! whose staging failed, and a computer that failed, are tried again after
+//! [`RETRY_DELAY`]; nothing pauses convergence.
 
 use chrono::Duration;
 use tracing::field::Empty;
@@ -58,7 +60,8 @@ where
     }
 
     /// Count every family's computers and, unless an upgrade is under way,
-    /// start one for the first family with due computers.
+    /// start one: staging the newest release no upgrade staged, if any,
+    /// else moving the due computers of the first family that has some.
     #[tracing::instrument(
         name = "computer.image_convergence.pass",
         skip_all,
@@ -93,11 +96,6 @@ where
         span.record("converged", converged);
         span.record("drifted", drifted);
         span.record("due", due_total);
-        let Some((version, computers)) = first_due else {
-            span.record("outcome", "converged");
-            return Ok(());
-        };
-        span.record("image", version.as_str());
         if self
             .catalog
             .open_upgrade()
@@ -108,14 +106,31 @@ where
             span.record("outcome", "upgrade_open");
             return Ok(());
         }
-        let Some(release) = self.catalog.release(&version).await.map_err(internal)? else {
-            // Storage keeps a desired image published; never expected.
-            tracing::error!(image = %version, "the desired image is not published");
-            span.record("outcome", "not_published");
-            return Ok(());
+        // A new release is staged first: until it is, it cannot be desired.
+        let (release, computers) = match self
+            .catalog
+            .unstaged(now - RETRY_DELAY)
+            .await
+            .map_err(internal)?
+        {
+            Some(release) => (release, Vec::new()),
+            None => {
+                let Some((version, computers)) = first_due else {
+                    span.record("outcome", "converged");
+                    return Ok(());
+                };
+                let Some(release) = self.catalog.release(&version).await.map_err(internal)? else {
+                    // Storage keeps a desired image published; never expected.
+                    tracing::error!(image = %version, "the desired image is not published");
+                    span.record("outcome", "not_published");
+                    return Ok(());
+                };
+                (release, computers)
+            }
         };
+        span.record("image", release.version.as_str());
         let request = NewImageUpgrade {
-            image: version,
+            image: release.version.clone(),
             sources: self.sources(&release).await?,
             computers,
             batch_size: BATCH_SIZE,
@@ -130,7 +145,14 @@ where
             Ok(upgrade) => {
                 span.record("started", request.computers.len());
                 span.record("upgrade_id", tracing::field::display(upgrade.id));
-                span.record("outcome", "started");
+                span.record(
+                    "outcome",
+                    if request.computers.is_empty() {
+                        "staging"
+                    } else {
+                        "started"
+                    },
+                );
             }
             // Another replica started one first.
             Err(StartUpgradeError::AnotherUnderWay) => {

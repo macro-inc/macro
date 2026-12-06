@@ -7,6 +7,7 @@
 
 use hosted_runtimes::domain::ids::{ComputerId, PairingId};
 use hosted_runtimes::domain::image::GuestImages;
+use hosted_runtimes::domain::image_admin::DesiredImages;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -377,14 +378,20 @@ pub(crate) async fn operator(
         tracing::warn!("no computer fleet attached; computer routes are unavailable");
         return Ok(None);
     };
-    // The images Firecracker computers are created from, whose goldens the
-    // goldens pass keeps ready; Docker containers have none.
-    let golden_images = match &fleet_config {
-        ComputerFleetConfig::Firecracker(settings) => vec![
-            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_image)?,
-            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_agent_image)?,
-        ],
-        ComputerFleetConfig::Docker(_) => Vec::new(),
+    // The images new computers are created from: each family's desired
+    // image on Firecracker hosts (`teammates_admin images set-desired`), the
+    // configured local tags on Docker.
+    let images: Arc<dyn hosted_runtimes::domain::image::NewComputerImages> = match &fleet_config {
+        ComputerFleetConfig::Firecracker(_) => {
+            Arc::new(DesiredImages(PgComputerRepo::new(operator_pool(pool))))
+        }
+        ComputerFleetConfig::Docker(settings) => Arc::new(
+            GuestImages {
+                regular: settings.computers_image.as_str(),
+                agent: settings.computers_agent_image.as_str(),
+            }
+            .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+        ),
     };
     let fleet = match fleet_config {
         ComputerFleetConfig::Firecracker(settings) => HostFleets::new(
@@ -397,11 +404,6 @@ pub(crate) async fn operator(
                 ),
                 connect_timeout: firecracker_fleet::CONNECT_TIMEOUT,
                 request_timeout: firecracker_fleet::REQUEST_TIMEOUT,
-                images: GuestImages {
-                    regular: settings.computers_image.as_str(),
-                    agent: settings.computers_agent_image.as_str(),
-                }
-                .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
             }),
         )
         .with_guest_commands(guest_commands),
@@ -412,11 +414,6 @@ pub(crate) async fn operator(
                         control_plane_id: ControlPlaneId::try_new(
                             &settings.computers_control_plane_id,
                         )?,
-                        images: GuestImages {
-                            regular: settings.computers_image.as_str(),
-                            agent: settings.computers_agent_image.as_str(),
-                        }
-                        .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
                         network: settings.computers_docker_network.clone(),
                         enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
                         host_name: hosted_runtimes::domain::models::HostName::try_new(
@@ -450,14 +447,14 @@ pub(crate) async fn operator(
         ),
         SystemClock,
         Arc::new(deployment),
+        images,
     )
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?
     .with_computers_in_use(Arc::new(in_use::SessionsInUse::new(
         PgComputerRepo::new(operator_pool(pool)),
         pool.clone(),
-    )))
-    .with_golden_images(golden_images);
+    )));
     Ok(Some(Arc::new(operator)))
 }
 

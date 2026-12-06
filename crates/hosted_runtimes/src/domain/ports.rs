@@ -459,14 +459,15 @@ pub trait Fleet: Send + Sync + 'static {
     /// Create lazily: an existing guest with the same generation and claimed
     /// pairing completes without polling `enrollment.issue()`. An unclaimed
     /// guest gets a fresh payload and restarts its enrollment units, preserving guest uptime.
-    /// A new guest gets the fleet's configured image and a data disk, reusing
-    /// one a lost guest left (the guest enrolls again for the newer
-    /// generation). Returns the image the guest runs.
+    /// A new guest boots `image` and gets a data disk, reusing one a lost
+    /// guest left (the guest enrolls again for the newer generation).
+    /// Returns the image the guest runs: an existing guest keeps its own.
     fn create(
         &self,
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> impl Future<Output = Result<GuestImage, Self::Err>> + Send;
 
