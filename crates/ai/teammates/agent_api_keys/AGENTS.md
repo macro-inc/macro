@@ -1,5 +1,7 @@
 # agent_api_keys
 
+Role model for `pattern-encrypted-db`; keep it exemplary, change the skill when you change the shape.
+
 An in-memory agent's own Anthropic or OpenAI API key: while it fits, every turn runs on it
 instead of Macro's allowance (crate doc in `src/lib.rs`). Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
