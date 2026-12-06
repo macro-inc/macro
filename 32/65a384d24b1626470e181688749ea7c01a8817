@@ -1,0 +1,52 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5395-5399,5401,5417-5422,5424
+Cargo.lock
+  h_659b58cf3b37bf 5738-5741,5750,5752,5754,5772,5775
+crates/connect_server/AGENTS.md
+  h_659b58cf3b37bf 29-46
+crates/connect_server/Cargo.toml
+  h_659b58cf3b37bf 23-26,31-35
+crates/connect_server/src/config.rs
+  h_659b58cf3b37bf 6,13-132,177-178,201-205,207-212,218,220,224,226-241,246-251,254-256,258,260-262,273-275,279-281,284-286,288-289,293-295,300,304-306,309-311,315-317,324,334,336,339,342,347-348,368,383,403,410,413,443-444,460-462,480-491,493,495-497
+crates/connect_server/src/config/test.rs
+  h_659b58cf3b37bf 1-114,117-125,127-140,142-156,158-163,165-174,178-209,211-243,245-290,292-295,299-347,349-354
+crates/connect_server/src/router.rs
+  h_659b58cf3b37bf 21,23-27,173-198
+crates/connect_server/src/run.rs
+  h_659b58cf3b37bf 20,24-25,27-33,36,39-55,63-69,71,73,79-82,85-95,145-151,179-181,183-192,203-207,211-214,216-217,221-225,227-231,234-236
+crates/connect_server/src/run/test.rs
+  h_659b58cf3b37bf 1,3-7,9-20,22-44,46-62
+crates/connect_server/src/vendor_mocks.rs
+  h_659b58cf3b37bf 13
+crates/macro_entrypoint/src/lib.rs
+  h_659b58cf3b37bf 105-106,117,199-205,217,233-234,311,352,553
+crates/macro_entrypoint/src/test.rs
+  h_659b58cf3b37bf 467-479
+crates/macro_tower_layers/src/lib.rs
+  h_659b58cf3b37bf 159-160,169-170
+crates/macro_tower_layers/src/test.rs
+  h_659b58cf3b37bf 504-513
+rules/ast-grep-tests/rust-connect-public-client-test.yml
+  h_659b58cf3b37bf 15
+services/connect_service/AGENTS.md
+  h_659b58cf3b37bf 35-41
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 15,18
+services/connect_service/README.md
+  h_659b58cf3b37bf 38-39,43,49-51,110,114
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 7-8,41-42,55-63,65-66,76-84,86
+tooling/xtask/crates/xtask_deps/src/boundary/test.rs
+  h_659b58cf3b37bf 47,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3265a384d24b1626470e181688749ea7c01a8817",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
