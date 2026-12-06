@@ -5,6 +5,7 @@
 use bot_id::{BotId, BotIdStr};
 use entity_access::domain::models::EntityAccessAuth;
 use macro_event_broker::MacroEventBroker;
+use macro_user_id::user_id::MacroUserIdStr;
 use models_properties::EntityType;
 use models_properties::service::property_value::PropertyValue;
 use system_properties::SystemPropertyKey;
@@ -83,6 +84,42 @@ where
             .await
             .map_err(anyhow::Error::from)?;
         let previous = assigned_agents(previous.as_ref());
+        let writer = match access.auth() {
+            EntityAccessAuth::Internal => AssigningWriter::Internal,
+            _ => AssigningWriter::Person(access.acting_user_id()),
+        };
+        self.check_added_agents(writer, entity_type, &next, &previous)
+            .await
+    }
+
+    /// [`Self::check_agent_assignees`] for an entity about to be created:
+    /// nothing is assigned yet, so every agent in `value` is added.
+    pub(crate) async fn check_new_agent_assignees(
+        &self,
+        acting_user: Option<&MacroUserIdStr<'static>>,
+        entity_type: EntityType,
+        value: Option<&PropertyValue>,
+    ) -> Result<(), PropertiesErr> {
+        let next = assigned_agents(value);
+        if next.is_empty() {
+            return Ok(());
+        }
+        self.check_added_agents(
+            AssigningWriter::Person(acting_user),
+            entity_type,
+            &next,
+            &[],
+        )
+        .await
+    }
+
+    async fn check_added_agents(
+        &self,
+        writer: AssigningWriter<'_>,
+        entity_type: EntityType,
+        next: &[BotId],
+        previous: &[BotId],
+    ) -> Result<(), PropertiesErr> {
         let added = next
             .iter()
             .filter(|agent| !previous.contains(agent))
@@ -111,10 +148,9 @@ where
             return Err(PropertiesErr::Validation(message));
         }
 
-        if matches!(access.auth(), EntityAccessAuth::Internal) {
+        let AssigningWriter::Person(user) = writer else {
             return Ok(());
-        }
-        let user = access.acting_user_id();
+        };
         for agent in added {
             refuse_unassignable(agents, user, agent).await?;
         }
@@ -122,10 +158,18 @@ where
     }
 }
 
+/// Who adds an agent: a trusted internal write, or a person (none for a
+/// bot acting for a team or a channel, which may then assign no agent).
+#[derive(Clone, Copy)]
+enum AssigningWriter<'a> {
+    Internal,
+    Person(Option<&'a MacroUserIdStr<'static>>),
+}
+
 /// An agent nobody acting here may use is refused by name when it has one.
 async fn refuse_unassignable(
     agents: &dyn AgentAssignees,
-    user: Option<&macro_user_id::user_id::MacroUserIdStr<'static>>,
+    user: Option<&MacroUserIdStr<'static>>,
     agent: BotId,
 ) -> Result<(), PropertiesErr> {
     match agents.agent(user, agent).await? {

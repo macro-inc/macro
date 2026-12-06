@@ -104,6 +104,18 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
+    /// Refuse, before a task or project exists, Assignees its creator
+    /// couldn't then set on it: more than one agent, or an agent `acting_user`
+    /// can't use (none when a bot creates for a team or channel). Lets
+    /// creation fail with the reason instead of creating the entity without
+    /// its assignees.
+    fn check_new_entity_assignees(
+        &self,
+        acting_user: Option<&MacroUserIdStr<'static>>,
+        entity_type: EntityType,
+        value: &SetPropertyValue,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
     /// Attach a property without a value only where the entity lacks it,
     /// after the same checks as [`Self::set_entity_property`]. A value
     /// already stored is kept and nothing is published: no value changes,

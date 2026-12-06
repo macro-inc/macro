@@ -492,3 +492,42 @@ async fn adding_an_agent_without_agent_facts_fails_closed() {
         ));
     }
 }
+
+#[tokio::test]
+async fn a_new_entitys_assignees_follow_the_same_rules() {
+    let assignees =
+        |references: Vec<EntityReference>| SetPropertyValue::MultiEntityReference { references };
+    for target in Target::ALL {
+        // Nothing exists yet, so nothing is read.
+        let mut repo = MockPropertiesRepo::new();
+        repo.expect_get_entity_property_value().never();
+        let service = service(repo);
+        let check = |user: Option<MacroUserIdStr<'static>>, references| {
+            let value = assignees(references);
+            let service = &service;
+            async move {
+                service
+                    .check_new_entity_assignees(user.as_ref(), target.storage_type(), &value)
+                    .await
+            }
+        };
+        let me = Some(caller_user_id());
+        check(me.clone(), vec![person(), agent(ALPHA)])
+            .await
+            .unwrap();
+        check(me.clone(), vec![person(), teammate()]).await.unwrap();
+        assert_eq!(
+            refusal(check(me.clone(), vec![agent(ALPHA), agent(BETA)]).await),
+            format!("A {} can have only one agent", target.noun())
+        );
+        assert_eq!(
+            refusal(check(me, vec![agent(OTHERS)]).await),
+            "You can't assign Others' agent"
+        );
+        // A bot creating for a team has no person to assign an agent for.
+        assert_eq!(
+            refusal(check(None, vec![agent(ALPHA)]).await),
+            "You can't assign Alpha"
+        );
+    }
+}

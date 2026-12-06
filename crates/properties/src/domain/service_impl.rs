@@ -1037,6 +1037,23 @@ where
         })
     }
 
+    #[tracing::instrument(skip(self, acting_user, value), err)]
+    async fn check_new_entity_assignees(
+        &self,
+        acting_user: Option<&MacroUserIdStr<'static>>,
+        entity_type: EntityType,
+        value: &SetPropertyValue,
+    ) -> Result<(), PropertiesErr> {
+        value
+            .validate_compatibility(&DataType::Entity, true)
+            .map_err(|error| {
+                PropertiesErr::Validation(format!("Property value validation failed: {error}"))
+            })?;
+        let value = convert_set_property_value_to_property_value(value);
+        self.check_new_agent_assignees(acting_user, entity_type, Some(&value))
+            .await
+    }
+
     #[tracing::instrument(
         skip(self, access),
         fields(

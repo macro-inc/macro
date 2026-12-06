@@ -886,6 +886,13 @@ impl TaskPropertiesPort for NoOpTaskProperties {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn check_new_task_assignees(
+        &self,
+        _principal: &model_owner::CreationPrincipal,
+        _value: &models_properties::api::requests::SetPropertyValue,
+    ) -> Result<(), documents::domain::models::DocumentError> {
+        Ok(())
+    }
     async fn attach_entity_property(
         &self,
         _principal: &model_owner::CreationPrincipal,
@@ -994,6 +1001,31 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .await
             .map(|_| ())
             .map_err(Into::into)
+    }
+
+    async fn check_new_task_assignees(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        value: &models_properties::api::requests::SetPropertyValue,
+    ) -> Result<(), documents::domain::models::DocumentError> {
+        use documents::domain::models::DocumentError;
+        use properties::PropertiesService as _;
+
+        match self
+            .properties
+            .check_new_entity_assignees(
+                principal.user(),
+                models_properties::EntityType::Task,
+                value,
+            )
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(properties::PropertiesErr::Validation(reason)) => {
+                Err(DocumentError::BadRequest(reason))
+            }
+            Err(error) => Err(DocumentError::Internal(error.into())),
+        }
     }
 
     async fn attach_entity_property(

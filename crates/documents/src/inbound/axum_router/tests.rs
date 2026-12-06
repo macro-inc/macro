@@ -668,6 +668,14 @@ impl DocumentCreationService for FakeDocumentService {
         panic!("unexpected task_content_exists call")
     }
 
+    async fn check_task_property_values(
+        &self,
+        _: &CreationPrincipal,
+        _: Option<&[crate::domain::models::PropertyInput]>,
+    ) -> Result<(), DocumentError> {
+        Ok(())
+    }
+
     async fn apply_task_properties_strict(
         &self,
         _: &CreationPrincipal,

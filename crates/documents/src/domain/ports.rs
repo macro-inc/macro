@@ -437,6 +437,15 @@ pub trait TaskPropertiesPort: Send + Sync + 'static {
         value: Option<models_properties::api::requests::SetPropertyValue>,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
+    /// Refuse Assignees a task's creator couldn't set once the task exists:
+    /// more than one agent, or an agent the creator can't use. A refusal is a
+    /// [`DocumentError::BadRequest`] carrying the reason.
+    fn check_new_task_assignees(
+        &self,
+        principal: &CreationPrincipal,
+        value: &models_properties::api::requests::SetPropertyValue,
+    ) -> impl Future<Output = Result<(), DocumentError>> + Send;
+
     /// Attach a property without a value, as the principal that created the
     /// entity, only where the entity lacks it: a value already stored (one
     /// another writer set first, such as an agent inherited from the task's

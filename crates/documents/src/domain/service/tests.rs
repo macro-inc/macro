@@ -184,6 +184,14 @@ impl TaskPropertiesPort for TestTaskPropertiesPort {
         Ok(())
     }
 
+    async fn check_new_task_assignees(
+        &self,
+        _principal: &CreationPrincipal,
+        _value: &SetPropertyValue,
+    ) -> Result<(), DocumentError> {
+        Ok(())
+    }
+
     async fn attach_entity_property(
         &self,
         _principal: &CreationPrincipal,
@@ -2989,6 +2997,7 @@ type PropertyWrite = (CreationPrincipal, uuid::Uuid, Option<SetPropertyValue>);
 struct RecordingTaskPropertiesPort {
     writes: Arc<Mutex<Vec<PropertyWrite>>>,
     attaches: Arc<Mutex<Vec<(CreationPrincipal, uuid::Uuid)>>>,
+    checked_assignees: Arc<Mutex<Vec<SetPropertyValue>>>,
     fail_on: Option<uuid::Uuid>,
 }
 
@@ -3022,6 +3031,18 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
             anyhow::bail!("property write failed");
         }
         Ok(())
+    }
+
+    async fn check_new_task_assignees(
+        &self,
+        _principal: &CreationPrincipal,
+        value: &SetPropertyValue,
+    ) -> Result<(), DocumentError> {
+        // Records the check and refuses, as for an agent the creator can't use.
+        self.checked_assignees.lock().unwrap().push(value.clone());
+        Err(DocumentError::BadRequest(
+            "You can't assign Alpha".to_string(),
+        ))
     }
 
     async fn attach_entity_property(
@@ -3126,6 +3147,14 @@ impl TaskPropertiesPort for InheritingTaskProperties {
         Ok(())
     }
 
+    async fn check_new_task_assignees(
+        &self,
+        _principal: &CreationPrincipal,
+        _value: &SetPropertyValue,
+    ) -> Result<(), DocumentError> {
+        Ok(())
+    }
+
     async fn attach_entity_property(
         &self,
         _principal: &CreationPrincipal,
@@ -3150,7 +3179,8 @@ impl TaskPropertiesPort for InheritingTaskProperties {
 
 fn service_with_task_properties<T: TaskPropertiesPort>(
     task_properties: T,
-) -> impl crate::domain::ports::DocumentService {
+) -> impl crate::domain::ports::DocumentService + crate::domain::ports::create::DocumentCreationService
+{
     DocumentServiceImpl::new(
         make_mock_repo(),
         test_cloudfront_config(),
@@ -3270,6 +3300,47 @@ async fn a_new_tasks_own_assignees_are_written_before_its_project() {
             }))
         );
     }
+}
+
+#[tokio::test]
+async fn new_task_values_are_checked_for_their_assignees_only() {
+    let task_properties = RecordingTaskPropertiesPort::default();
+    let service = service_with_task_properties(task_properties.clone());
+    let assignees = SetPropertyValue::MultiEntityReference {
+        references: vec![user_reference("bot|00000000-0000-0000-0000-0000000000a1")],
+    };
+    let values = [
+        PropertyInput {
+            property_id: STATUS_PROPERTY_ID.to_string(),
+            value: SetPropertyValue::SelectOption {
+                option_id: NOT_STARTED_STATUS_OPTION_ID,
+            },
+        },
+        PropertyInput {
+            property_id: ASSIGNEES_PROPERTY_ID.to_string(),
+            value: assignees.clone(),
+        },
+    ];
+    let principal = CreationPrincipal::User(test_user());
+    let result = crate::domain::ports::create::DocumentCreationService::check_task_property_values(
+        &service,
+        &principal,
+        Some(&values),
+    )
+    .await;
+    assert!(
+        matches!(result, Err(DocumentError::BadRequest(reason)) if reason == "You can't assign Alpha")
+    );
+    assert_eq!(
+        *task_properties.checked_assignees.lock().unwrap(),
+        vec![assignees]
+    );
+    // The default values name no agent and are not checked.
+    crate::domain::ports::create::DocumentCreationService::check_task_property_values(
+        &service, &principal, None,
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

@@ -1321,6 +1321,21 @@ impl<
         }))
     }
 
+    async fn check_task_property_values(
+        &self,
+        principal: &CreationPrincipal,
+        property_values: Option<&[PropertyInput]>,
+    ) -> Result<(), DocumentError> {
+        for input in property_values.into_iter().flatten() {
+            if input.property_id == ASSIGNEES_PROPERTY_ID {
+                self.task_properties_service
+                    .check_new_task_assignees(principal, &input.value)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn task_content_exists(&self, document_id: &str) -> Result<bool, DocumentError> {
         self.sync_service_client
             .exists(document_id)
