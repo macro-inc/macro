@@ -33,6 +33,8 @@ shows them in a terminal panel. See `docs/architecture/macro-computers.md`.
 - Updates wait for idle; only tagged release builds update, never `macrod
   service`.
 - The Codex bridge never picks a sandbox mode, least of all full access.
+- An agent that lists models only in the legacy `models` catalog gets a `model`
+  select from the bridge (`src/legacy_models.rs`), set with `session/set_model`.
 - `src/herdr/` is `#[cfg(unix)]`. Every herdr call goes through `HerdrCli`;
   add capabilities to both backends in `src/herdr/cli/` and find `hc` via
   `HC_BIN`, never `PATH`.

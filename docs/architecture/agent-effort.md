@@ -83,7 +83,7 @@ was sent. Observed capabilities are version- and account-specific:
 | Claude Code 2.1.278, claude-agent-acp 0.73.0 | Sonnet/Opus: default, low, medium, high, xhigh, max; switching to Haiku removes effort. Invalid value rejected. |
 | Codex CLI 0.154, codex-acp 1.8.0 | GPT-5.5: low/medium/high/xhigh; GPT-5.6 Sol adds max/ultra. Initial Astra session omitted effort. Invalid value rejected. |
 | OpenCode 1.18.23 | Tested Haiku 4.5 and Sonnet 4.5 advertised high/max; Opus 4.5 advertised low/medium/high. Initial model omitted effort. Subsequent probe startups failed. |
-| Hermes 0.20.4 | Legacy model/mode metadata, no configOptions observed. |
+| Hermes 0.20.4 | Legacy model/mode metadata, no configOptions observed. macrod offers such a legacy model catalog as the `model` option and switches it with `session/set_model` (`crates/coding_agent_worker/src/legacy_models.rs`, checked with Hermes 0.21.5); Hermes 0.23.6 advertises the `model` option itself. |
 
 Sixteen advertised effort changes were accepted with complete configuration
 responses. These observations verify ACP advertisement and acceptance, not the

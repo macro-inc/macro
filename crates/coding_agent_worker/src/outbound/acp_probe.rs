@@ -6,14 +6,23 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::schema::v1::{
-    InitializeRequest, NewSessionRequest, SessionConfigOption,
+    InitializeRequest, NewSessionRequest, NewSessionResponse, SessionConfigOption,
 };
 use agent_client_protocol::{Agent, Channel, Client, ConnectionTo};
+use serde::{Deserialize, Serialize};
 
+use crate::legacy_models::add_model_option;
 use crate::outbound::acp_process::AcpProcess;
 
 #[cfg(test)]
 mod test;
+
+/// `session/new`, answered as raw JSON: the typed answer drops the legacy
+/// `models` catalog an older agent advertises its models in.
+#[derive(Clone, Debug, Serialize, Deserialize, agent_client_protocol::JsonRpcRequest)]
+#[serde(transparent)]
+#[request(method = "session/new", response = serde_json::Value)]
+struct OpenSession(NewSessionRequest);
 
 /// A subprocess launch description for one isolated ACP probe.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,10 +68,12 @@ async fn probe_channel(
             .send_request(InitializeRequest::new(ProtocolVersion::V1))
             .block_task()
             .await?;
-        let opened = connection
-            .send_request(NewSessionRequest::new(cwd))
+        let mut opened = connection
+            .send_request(OpenSession(NewSessionRequest::new(cwd)))
             .block_task()
             .await?;
+        add_model_option(&mut opened);
+        let opened: NewSessionResponse = agent_client_protocol::util::json_cast(opened)?;
         Ok(opened.config_options.unwrap_or_default())
     });
 
