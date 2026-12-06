@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14214
 title: "fix(agent-code-mode): derive the attached-skill budget test from real doc sizes"
 date: 2026-12-06
 area: "agent-code-mode"
@@ -14,7 +14,7 @@ source: written
 
 # fix(agent-code-mode): derive the attached-skill budget test from real doc sizes
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged _not yet_.
+[#14214](https://github.com/macro-inc/macro/pull/14214), merged _not yet_.
 
 ## Symptom
 
