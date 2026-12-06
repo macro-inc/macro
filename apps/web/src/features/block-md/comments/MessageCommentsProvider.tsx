@@ -37,6 +37,10 @@ import {
 } from '@macro-inc/lexical-core';
 import { Telemetry } from '@macro-inc/observability';
 import {
+  useDocumentBlockReactionMutation,
+  useDocumentBlockReactions,
+} from '@queries/block-reactions/reactions';
+import {
   useMessageLink,
   useMessageRootsQuery,
 } from '@queries/messages/document-messages';
@@ -196,13 +200,25 @@ export const MessageCommentsProvider: VoidComponent<{
   // still be loading when its text is removed.
   const removedMarks = new Set<string>();
 
-  // Elements of the blocks that whole-block discussions point at, by durable
-  // block id; undefined while the block is not in the document.
+  const { reactions: blockReactions } = useDocumentBlockReactions(
+    () => documentId
+  );
+  const blockReactionMutation = useDocumentBlockReactionMutation(
+    () => documentId
+  );
+
+  // Elements of the blocks that whole-block discussions or reactions point
+  // at, by durable block id; undefined while the block is not in the document.
   const [blockElements, setBlockElements] = createStore<
     Record<string, HTMLElement | undefined>
   >({});
   const anchoredBlocks = createMemo(
-    () => anchoredBlockIds(commentThreadsData()),
+    () => [
+      ...new Set([
+        ...anchoredBlockIds(commentThreadsData()),
+        ...blockReactions().map((block) => block.block_id),
+      ]),
+    ],
     undefined,
     {
       equals: (a, b) =>
@@ -232,6 +248,12 @@ export const MessageCommentsProvider: VoidComponent<{
         rootId: thread.id,
         patch: { resolved: true },
       });
+    }
+    // Reactions go with their block.
+    const reacted = untrack(blockReactions);
+    for (const blockId of removed) {
+      if (!reacted.some((block) => block.block_id === blockId)) continue;
+      blockReactionMutation.mutate({ kind: 'clear', blockId });
     }
   };
   createEffect(on(anchoredBlocks, () => refreshBlockElements(false)));

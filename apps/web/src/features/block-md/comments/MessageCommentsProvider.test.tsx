@@ -24,6 +24,7 @@ import {
 } from '@macro-inc/lexical-core';
 import { MARKDOWN_LORO_SCHEMA } from '@macro-inc/lexical-core/markdown-loro-schema';
 import { markdownToLoroSnapshot } from '@macro-inc/lexical-core/markdown-loro-snapshot';
+import type { DocumentBlockReactions } from '@service-storage/generated/schemas/documentBlockReactions';
 import type { MessageListItem } from '@service-storage/messages';
 import { cleanup, render } from '@solidjs/testing-library';
 import {
@@ -53,6 +54,8 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   postBlock: vi.fn(),
   patchThread: vi.fn(),
+  editReactions: vi.fn(),
+  blockReactions: (): DocumentBlockReactions[] => [],
   canEdit: (): boolean => false,
   publish: vi.fn().mockResolvedValue(true),
   removePublished: vi.fn().mockResolvedValue(true),
@@ -115,6 +118,12 @@ vi.mock('@queries/messages/mutations', () => ({
   newMessageId: () => 'block-root',
   usePatchThreadMutation: () => ({ mutate: mocks.patchThread }),
 }));
+vi.mock('@queries/block-reactions/reactions', () => ({
+  useDocumentBlockReactions: () => ({
+    reactions: () => mocks.blockReactions(),
+  }),
+  useDocumentBlockReactionMutation: () => ({ mutate: mocks.editReactions }),
+}));
 vi.mock('@queries/messages/sync', () => ({
   onThreadStateUpdated: () => () => {},
 }));
@@ -149,6 +158,7 @@ afterEach(() => {
   mocks.post.mockReset();
   mocks.postBlock.mockReset();
   mocks.patchThread.mockReset();
+  mocks.editReactions.mockReset();
   mocks.canEdit = () => false;
 });
 
@@ -159,6 +169,10 @@ function setup(lateEditor = false) {
   const state = createMarkdownDocumentState();
   mocks.state = state;
   const [threads, setThreads] = createSignal<MessageListItem[]>([]);
+  const [blockReactions, setBlockReactions] = createSignal<
+    DocumentBlockReactions[]
+  >([]);
+  mocks.blockReactions = blockReactions;
   const [rootId, setRootId] = createSignal<string | null>(null);
   const [navigationCount, setNavigationCount] = createSignal(0);
   const [activeComment, setActiveComment] = createSignal<string | undefined>(
@@ -240,6 +254,7 @@ function setup(lateEditor = false) {
       await manager.syncToLoro({ ...editor.getEditorState().toJSON() });
     },
     setThreads,
+    setBlockReactions,
     scroll,
     loadComments: () =>
       batch(() => {
@@ -714,6 +729,37 @@ describe('whole-block comments', () => {
       })
     );
     expect(f.state.comments.marks[markId]).toBeUndefined();
+  });
+
+  const reactedTo = (blockId: string): DocumentBlockReactions[] => [
+    {
+      block_id: blockId,
+      reactions: [
+        { emoji: '👍', users: ['macro|reader@example.com'], count: 1 },
+      ],
+    },
+  ];
+
+  it('clears the reactions on a block an editor removes', async () => {
+    mocks.canEdit = () => true;
+    const f = await setupBlock();
+    f.setBlockReactions(reactedTo(f.blockId));
+    f.editor.update(() => $getRoot().getFirstChildOrThrow().remove(), {
+      discrete: true,
+    });
+    expect(mocks.editReactions).toHaveBeenCalledExactlyOnceWith({
+      kind: 'clear',
+      blockId: f.blockId,
+    });
+  });
+
+  it('keeps the reactions when a reader sees the block go', async () => {
+    const f = await setupBlock();
+    f.setBlockReactions(reactedTo(f.blockId));
+    f.editor.update(() => $getRoot().getFirstChildOrThrow().remove(), {
+      discrete: true,
+    });
+    expect(mocks.editReactions).not.toHaveBeenCalled();
   });
 
   it('leaves a discussion open when a reader without edit access sees the block go', async () => {
