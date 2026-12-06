@@ -31,6 +31,8 @@ const layout: TextLayoutInfo = {
       top: 0,
       baseline: 10,
       bottom: 12,
+      textTop: 0,
+      textBottom: 12,
       stops: Array.from({ length: 12 }, (_, i) => ({ index: i, x: i * 5 })),
     },
     {
@@ -38,6 +40,8 @@ const layout: TextLayoutInfo = {
       top: 12,
       baseline: 22,
       bottom: 24,
+      textTop: 12,
+      textBottom: 24,
       stops: [
         { index: 0, x: 0 },
         { index: 1, x: 5 },

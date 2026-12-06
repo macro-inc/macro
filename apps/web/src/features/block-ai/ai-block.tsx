@@ -36,6 +36,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { AiSkeleton } from './components/ai-skeleton';
 import { SessionNotice } from './components/notices';
 import {
   type AiCollaboration,
@@ -55,18 +56,6 @@ import {
 import { AiEditorView } from './views/ai-editor';
 import { AiHeader } from './views/ai-header';
 import { MobileAiHeader } from './views/mobile/ai-header';
-
-/** What the block shows while the engine reads the file. */
-function Opening(): JSX.Element {
-  return (
-    <div
-      class="flex size-full items-center justify-center text-ink-muted text-sm"
-      data-testid="ai-opening"
-    >
-      Opening Illustrator file…
-    </div>
-  );
-}
 
 /**
  * Opens the file in the engine (and, for a shared document, applies what
@@ -142,7 +131,7 @@ function AiHost(props: {
   });
 
   return (
-    <Switch fallback={<Opening />}>
+    <Switch fallback={<AiSkeleton />}>
       <Match when={failure()}>
         {(message) => (
           <div class="flex size-full items-center justify-center p-6 text-center text-ink-muted text-sm">
@@ -239,7 +228,7 @@ function DocumentSession(props: {
     return state.t === 'error' ? state.message : undefined;
   };
   return (
-    <Switch fallback={<Opening />}>
+    <Switch fallback={<AiSkeleton />}>
       <Match when={session.state().t === 'unshared'}>
         <AiHost {...props} canEdit={() => false} />
       </Match>
@@ -324,7 +313,7 @@ export default function AiBlock(props: { share?: string }) {
   };
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<AiSkeleton />}>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
         <Show
           when={isTouchDevice()}
@@ -333,7 +322,7 @@ export default function AiBlock(props: { share?: string }) {
           <MobileAiHeader openShare={openShare} download={download} />
         </Show>
         <div class="min-h-0 flex-1">
-          <Show when={data()} keyed>
+          <Show when={data()} keyed fallback={<AiSkeleton />}>
             {(d) => (
               <Show
                 when={d.bytes}

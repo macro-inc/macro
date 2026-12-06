@@ -40,7 +40,7 @@ export async function slidePicture(
   width: number,
   format: ImageFormat
 ): Promise<Uint8Array> {
-  const bitmap = await engine.render(index, width);
+  const bitmap = await engine.render(index, width, { purpose: 'export' });
   try {
     return await encode(bitmap, format);
   } finally {
@@ -62,7 +62,9 @@ export async function shapePicture(
   const bounds = unionBounds([boxOf(shape)]);
   if (!bounds) throw new Error('The shape has no size.');
   const width = Math.round(slideWidth * scale);
-  const bitmap = await engine.renderLayer(index, width, 'only', shape.id);
+  const bitmap = await engine.renderLayer(index, width, 'only', shape.id, {
+    purpose: 'export',
+  });
   try {
     const k = bitmap.width / slideWidth;
     return await encode(

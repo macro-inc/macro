@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
@@ -10,7 +11,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { InlineTagsPill } from '@property/tags';
 import type { PropertyApiValues } from '@property/types';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
-import { Button, EntityComposer } from '@ui';
+import { Button, EntityComposer, Skeleton } from '@ui';
 import { createSignal, onMount, Show, Suspense } from 'solid-js';
 import { DocumentFields } from '../../document-composer/components/document-fields';
 import { createDocumentEditor } from '../../document-composer/primitives/create-document-editor';
@@ -191,7 +192,16 @@ export function ComposeDocument(props: ComposeDocumentProps) {
         portalScope={portalScope()}
       />
       <EntityComposer.Footer class="items-center">
-        <Suspense fallback={<div class="h-7" />}>
+        <Suspense
+          fallback={
+            <Skeleton.Root
+              label={t('documentLoading.tags')}
+              class="flex h-7 items-center"
+            >
+              <Skeleton.Box radius="full" class="h-6 w-20" />
+            </Skeleton.Root>
+          }
+        >
           <InlineTagsPill docTags={tags.composerTags} showPlaceholder />
         </Suspense>
         <EntityComposer.Submit

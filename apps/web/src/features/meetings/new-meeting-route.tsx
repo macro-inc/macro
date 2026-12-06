@@ -28,6 +28,7 @@ import { Button } from '@ui';
 import { onCleanup, Show, Suspense } from 'solid-js';
 import { browserMeetingMedia } from './browser/meeting-media';
 import { preloadMeetingRuntime } from './browser/meeting-runtime';
+import { MeetingSkeleton } from './components/meeting-skeleton';
 import type { MeetingPageState } from './context/meeting-session';
 import { useMeetingSessionLifecycle } from './context/meeting-session-lifecycle';
 import {
@@ -255,7 +256,7 @@ export function NewMeetingRoute(props: {
   const userId = useUserId();
   const navigate = useNavigate();
   return (
-    <Suspense fallback={<div class="p-6 text-ink-muted">Loading call…</div>}>
+    <Suspense fallback={<MeetingSkeleton class="h-dvh bg-surface" />}>
       <Show
         when={authenticated() === true && userId()}
         keyed
@@ -263,7 +264,7 @@ export function NewMeetingRoute(props: {
           <div class="flex h-dvh flex-col items-center justify-center gap-4 bg-surface text-ink">
             <Show
               when={authenticated() === false}
-              fallback={<p>Loading call…</p>}
+              fallback={<MeetingSkeleton class="w-full" />}
             >
               <h1 class="text-2xl font-semibold">Sign in to start a call</h1>
               <Button

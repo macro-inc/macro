@@ -9,6 +9,7 @@
 
 use super::chart::xml_text;
 use super::chart_data::{column_name, number_text};
+use super::chart_sheet::drop_calc_chain;
 use super::ops::ChartSeriesData;
 use crate::error::{Error, Result};
 use crate::opc::Package;
@@ -265,26 +266,6 @@ fn rewrite_table(doc: &mut XmlDoc, data: &SheetData<'_>, headers: &[String]) -> 
         }
         None => return Err(Error::InvalidEdit("the table has no columns".into())),
     }
-    Ok(())
-}
-
-/// Removes the calculation chain, which lists formula cells the rewrite removed
-/// (Excel rebuilds it).
-fn drop_calc_chain(pkg: &mut Package, book: &str) -> Result<()> {
-    let mut rels = pkg.rels(book)?;
-    let chains: Vec<(String, String)> = rels
-        .iter()
-        .filter(|r| r.rel_type.ends_with("/calcChain"))
-        .map(|r| (r.id.clone(), rels.resolve(r)))
-        .collect();
-    if chains.is_empty() {
-        return Ok(());
-    }
-    for (id, target) in chains {
-        rels.remove(&id);
-        pkg.delete(&target);
-    }
-    pkg.write_rels(&rels);
     Ok(())
 }
 

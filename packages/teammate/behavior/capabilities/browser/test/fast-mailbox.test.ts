@@ -32,6 +32,7 @@ test('a code is read from mail that arrived after the subgoal started, and must 
     send: async () => ({ status: 'sent', id: 's' }),
     reply: async () => ({ status: 'sent', id: 'r' }),
     cancelQueued: async () => 'cancelled',
+    expect: async () => {},
   };
   let clock = 0;
   const mail = await beginMail({
@@ -91,6 +92,7 @@ test('a code behind a full page of newer mail is still found', async () => {
     send: async () => ({ status: 'sent', id: 's' }),
     reply: async () => ({ status: 'sent', id: 'r' }),
     cancelQueued: async () => 'cancelled',
+    expect: async () => {},
   };
   let clock = 0;
   const mail = await beginMail({
@@ -126,6 +128,7 @@ test('a code is offered until it is entered, and never after', async () => {
     send: async () => ({ status: 'sent', id: 's' }),
     reply: async () => ({ status: 'sent', id: 'r' }),
     cancelQueued: async () => 'cancelled',
+    expect: async () => {},
   };
   let clock = 0;
   const mail = await beginMail({
