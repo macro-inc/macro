@@ -2,7 +2,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
 import { refreshActiveGraphqlPreviewQueries } from '../preview/active-queries';
 import { agentSessionKeys } from './keys';
-import { refreshAgentSessionLists } from './list-sync';
+import {
+  refreshAgentSessionLists,
+  retireAgentSessionFromLists,
+} from './list-sync';
 import type {
   AgentSessionRenamedEvent,
   AgentSessionUpdatedEvent,
@@ -54,7 +57,9 @@ export async function handleAgentSessionUpdated(
   await queryClient.cancelQueries(filters);
   await Promise.all([
     queryClient.invalidateQueries(filters),
-    refreshAgentSessionLists(event.agentSessionId),
+    event.deleted
+      ? retireAgentSessionFromLists(event.agentSessionId)
+      : refreshAgentSessionLists(event.agentSessionId),
     refreshActiveGraphqlPreviewQueries(event.agentSessionId),
   ]);
 }

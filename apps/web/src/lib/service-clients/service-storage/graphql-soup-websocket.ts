@@ -7,6 +7,7 @@ import type { Client, OperationResult } from '@urql/core';
 import type { Result } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { onEnd, pipe, subscribe } from 'wonka';
+import { refreshMissedAgentSessionLists } from '../../queries/agent-session/list-sync';
 import {
   invalidateAiBillingSummary,
   setAiBillingSummary,
@@ -22,6 +23,7 @@ import {
   revalidateMailListsAfterMissedUpdates,
 } from '../../queries/soup/graphql/mail-list-revalidation';
 import { dropDeletedSearchResults } from '../../queries/soup/graphql/search-result-deletions';
+import { createTrailingRefetch } from '../../queries/trailing-refetch';
 import { createHiddenDeferral } from '../../queries/visible-refresh';
 import {
   ActivityUpdatesDocument,
@@ -418,6 +420,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let generation = 0;
   let signaledFailure = false;
   let socketConnections = 0;
+  let sessionCatchUpPending = false;
   // Mail pushed while Soup updates were off never reached the cache. Once the
   // server listens again (`SUBSCRIBE_REGISTRATION_MS` after the break ends,
   // which also covers most read replica lag), each mounted list that shows
@@ -492,6 +495,28 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let soupUpdatesActive = false;
   let stopWatchingForReattach: (() => void) | undefined;
   let socketOpen = false;
+  const catchUpSessions = createTrailingRefetch(
+    () => !disposed && socketOpen && soupUpdatesActive,
+    refreshMissedAgentSessionLists
+  );
+  const catchUpSessionsAfterRegistration = (
+    result: OperationResult,
+    subscriptionGeneration: number
+  ) => {
+    if (
+      subscriptionGeneration !== generation ||
+      !socketOpen ||
+      !soupUpdatesActive ||
+      !sessionCatchUpPending ||
+      result.error ||
+      result.hasNext === false
+    ) {
+      return;
+    }
+    // DSS sends its first batch after installing this subscriber.
+    sessionCatchUpPending = false;
+    fireAndForget(catchUpSessions(), 'agent-session-lists');
+  };
   // The set writes the cache (it holds SoupUpdates), and none of its
   // subscriptions has ended, failed, or failed to write the cache since.
   let attached = false;
@@ -560,6 +585,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       if (currentClient && currentClient !== client)
         disposeChannelNotificationRefresh(currentClient);
       const resubscribed = currentClient === client && activity !== undefined;
+      if (currentClient !== client) sessionCatchUpPending = false;
+      else if (resubscribed) sessionCatchUpPending = true;
       currentClient = client;
       currentHost = host;
       unsubscribeAll();
@@ -641,6 +668,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
             if (document === SoupUpdatesDocument && result.data != null) {
               const patches = (result.data as SoupUpdatesSubscription)
                 .soupUpdates;
+              catchUpSessionsAfterRegistration(result, setGeneration);
               const metadata = normalizedCacheResultMetadata(result);
               const cacheEffectsApplied =
                 metadata?.source === 'live-network' &&
@@ -719,7 +747,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       lifecycle.connected();
       // A cache resume calls `connected` alone and reads every query again.
       socketConnections += 1;
-      if (socketConnections > 1) catchUpMailOnceLive('reconnect');
+      if (socketConnections > 1) {
+        sessionCatchUpPending = true;
+        catchUpMailOnceLive('reconnect');
+      }
     },
     socketClosed() {
       socketOpen = false;

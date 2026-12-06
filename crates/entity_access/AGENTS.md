@@ -5,9 +5,8 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
 `crates/entity_access_db_utils`.
 
 ## Recipes
-- New entity kind: `AccessRepository` method (one `get_<entity>_access` per kind) →
-  `src/domain/service.rs` → `src/outbound/pg_access_repo.rs`. If its users are exactly
-  its `entity_access` grants, list it in `GRANT_AUDIENCE_KINDS` for bulk lookups.
+- Add each `get_<entity>_access` to `AccessRepository`, `domain/service.rs` and
+  `outbound/pg_access_repo.rs`. Add grant-only audiences to `GRANT_AUDIENCE_KINDS`.
 - Debug: `cargo run -p entity_access --bin explain_access --features explain_binary`.
 
 ## Checks
@@ -39,6 +38,7 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
   fences and their statement timeouts.
 - Signed `agent_id` attribution becomes a bot receipt only for new message posts; reads,
   edits, deletes and reactions keep the caller identity.
+- Include live parent document or call grants in a single session's Soup audience.
 - Resolve Soup call viewers via `get_call_list_viewers` + `CallListReach` (direct
   grants for standalone calls; direct/channel/team for channel and imported calls).
 - `OutsideTeamPeopleLookup` takes an edit receipt for a document or project and

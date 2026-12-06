@@ -1,6 +1,7 @@
 //! Carries every agent session's list-field changes to its viewers, so their session lists stay
 //! live.
 
+use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
@@ -100,6 +101,22 @@ where
         let published = self.inner.publish_renamed(event).await;
         self.signal_changed(session);
         published
+    }
+
+    fn viewers_before_delete(
+        &self,
+        session: AgentSessionId,
+    ) -> impl Future<Output = std::result::Result<Vec<MacroUserIdStr<'static>>, Report>> + Send
+    {
+        self.inner.viewers_before_delete(session)
+    }
+
+    fn publish_deleted(
+        &self,
+        session: AgentSessionId,
+        viewers: Vec<MacroUserIdStr<'static>>,
+    ) -> impl Future<Output = std::result::Result<(), Report>> + Send {
+        self.inner.publish_deleted(session, viewers)
     }
 
     fn publish_activity_summarized(

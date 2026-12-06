@@ -18,6 +18,14 @@ workspace-hack).
 - Every area but `runtime publish` runs under `agent-harness-service`'s Doppler config, through the
   harness, which holds the grants, catalog and bucket. Each command's use and refusals:
   [operator guide](../../docs/runbooks/teammates-admin.md).
+- `mail release` refuses seated agents. `delete-orphan` requires a mailbox listed as `orphan`
+  and a typed id. `agents create` sends the owner's Members invite as them.
+- `computers redeliver` reapplies a running agent's environment. Confirm runtime changes with
+  the typed channel name or computer id. `edit` rejects stale settings and `runtime set-desired`
+  sends `--expected` to reject a stale version. `runtime update` reads the request file's
+  `{version, digest, url}` without printing it. `runtime abandon` requires an unstarted update.
+  See [computers](../../docs/runbooks/firecracker-computers.md) and
+  [rollouts](../../docs/runbooks/firecracker-computers-rollout.md).
 - `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
   workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
 

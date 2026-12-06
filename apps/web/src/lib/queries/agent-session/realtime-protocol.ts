@@ -77,6 +77,7 @@ export const AGENT_SESSION_UPDATED_EVENT = 'agent_session_updated';
 export type AgentSessionUpdatedEvent = {
   agentSessionId: string;
   logLive?: boolean;
+  deleted?: boolean;
 };
 
 /**

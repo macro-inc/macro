@@ -29,9 +29,10 @@ the conventions below are what schema review must check. Walkthrough:
   its SDL test; `content` stays on concrete types.
 - `SoupUpdated.item` is non-null: build patches with
   `SoupPatch::hydrate_updated` or `SoupPatch::deleted`, poll hydrations
-  concurrently for DataLoader batching, never infer deletion from a missing
-  item. A mutation keeps its committed outcome when effects fail and reports
-  the error at the `effects` path.
+  concurrently for DataLoader batching. Omit missing items except call-share tombstones.
+  Mutations map domain effects directly, keep committed outcomes and report patch errors at `effects`.
+- `soupUpdates` starts with an empty registration batch. Later frames coalesce by
+  entity type and ID in last-occurrence order. A session tombstone beats a delayed update.
 - Never remove or narrow what deployed clients send without a dated
   deprecation (`Remove after YYYY-MM-DD`, at least 30 days out).
 - A change that makes stored records unsafe bumps

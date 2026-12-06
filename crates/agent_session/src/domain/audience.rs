@@ -8,9 +8,13 @@ use entity_access::domain::{
     models::{AccessError, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
+use futures::future::join_all;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::domain::models::MessageParent;
 use std::collections::HashSet;
+
+#[cfg(test)]
+mod test;
 
 /// Users tracking a session or a parent that renders its response chip.
 pub trait SessionSubscriptions: Send + Sync + 'static {
@@ -65,22 +69,41 @@ impl<Repo: AgentSessionRepo, Access: EntityAccessService, Subscriptions: Session
             .candidates(id, session.thread_parent.as_ref())
             .await?;
         candidates.insert(session.owner_id.to_string());
-        let mut viewers = Vec::new();
-        for candidate in candidates {
-            let Ok(user) = MacroUserIdStr::try_from(candidate) else {
-                continue;
-            };
-            match self
-                .access
+        let session_id = id.to_string();
+        let session_id = session_id.as_str();
+        authorize_viewers(candidates, |user: MacroUserIdStr<'static>| async move {
+            self.access
                 .generate_entity_access_receipt::<ViewAccessLevel>(
                     &user,
                     None,
-                    &id.to_string(),
+                    session_id,
                     EntityType::AgentSession,
                 )
                 .await
-            {
-                Ok(_) => viewers.push(user),
+                .map(drop)
+        })
+        .await
+    }
+}
+
+async fn authorize_viewers<Fut>(
+    candidates: HashSet<String>,
+    authorize: impl Fn(MacroUserIdStr<'static>) -> Fut,
+) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report>
+where
+    Fut: Future<Output = Result<(), AccessError>>,
+{
+    const VIEWER_CHECKS_IN_FLIGHT: usize = 8;
+    let candidates: Vec<MacroUserIdStr<'static>> = candidates
+        .into_iter()
+        .filter_map(|id| MacroUserIdStr::try_from(id).ok())
+        .collect();
+    let mut viewers = Vec::new();
+    for batch in candidates.chunks(VIEWER_CHECKS_IN_FLIGHT) {
+        let checks: Vec<_> = batch.iter().cloned().map(&authorize).collect();
+        for (user, result) in batch.iter().zip(join_all(checks).await) {
+            match result {
+                Ok(()) => viewers.push(user.clone()),
                 Err(
                     AccessError::Unauthorized
                     | AccessError::NotFound(_)
@@ -89,8 +112,8 @@ impl<Repo: AgentSessionRepo, Access: EntityAccessService, Subscriptions: Session
                 Err(error) => return Err(rootcause::report!(error).into()),
             }
         }
-        Ok(viewers)
     }
+    Ok(viewers)
 }
 
 /// Answers session view access through the entity access service, so a

@@ -5,7 +5,9 @@ use agent_session::domain::events::LogAppendedMetadata;
 use agent_session::domain::model::{
     AgentSessionActivitySummarized, AgentSessionId, AgentSessionRenamed, LogAppended,
 };
-use agent_session::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
+use agent_session::domain::ports::{
+    AgentSessionQueueChanged, AgentSessionRealtime, SessionViewers,
+};
 use redis::aio::MultiplexedConnection;
 use redis::streams::{StreamAddOptions, StreamTrimStrategy, StreamTrimmingMode};
 use redis::{AsyncCommands as _, AsyncConnectionConfig};
@@ -227,6 +229,21 @@ where
         event: AgentSessionRenamed,
     ) -> impl Future<Output = Result<(), Report>> + Send {
         self.inner.publish_renamed(event)
+    }
+
+    fn viewers_before_delete(
+        &self,
+        session: AgentSessionId,
+    ) -> impl Future<Output = Result<SessionViewers, Report>> + Send {
+        self.inner.viewers_before_delete(session)
+    }
+
+    fn publish_deleted(
+        &self,
+        session: AgentSessionId,
+        viewers: SessionViewers,
+    ) -> impl Future<Output = Result<(), Report>> + Send {
+        self.inner.publish_deleted(session, viewers)
     }
 
     fn publish_activity_summarized(

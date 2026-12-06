@@ -1065,6 +1065,9 @@ pub struct AgentSessionQueueChanged {
     pub entries: Vec<QueuedControl>,
 }
 
+/// Authorized recipients of a session realtime event.
+pub type SessionViewers = Vec<MacroUserIdStr<'static>>;
+
 /// Pushing a live session's frames to whoever is watching it.
 ///
 /// Separate from the durable log: that is what a reader arriving late fetches
@@ -1106,6 +1109,23 @@ pub trait AgentSessionRealtime {
     fn publish_renamed(
         &self,
         _event: AgentSessionRenamed,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Capture list viewers before successful deletion removes their grants.
+    fn viewers_before_delete(
+        &self,
+        _session: AgentSessionId,
+    ) -> impl Future<Output = Result<SessionViewers, rootcause::Report>> + Send {
+        async { Ok(Vec::new()) }
+    }
+
+    /// Notify the former list viewers that deletion committed.
+    fn publish_deleted(
+        &self,
+        _session: AgentSessionId,
+        _viewers: SessionViewers,
     ) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
         async { Ok(()) }
     }
