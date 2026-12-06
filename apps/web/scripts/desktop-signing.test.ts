@@ -6,6 +6,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const directories: string[] = [];
+
+/** The script checks every package against the committed updater key, read from the repository root. */
+function commitUpdaterKey(directory: string) {
+  mkdirSync(join(directory, 'apps/web/tauri'), { recursive: true });
+  writeFileSync(join(directory, 'apps/web/tauri/desktop-release.json'), JSON.stringify({ publicKey: Buffer.from('test key').toString('base64') }));
+}
 afterEach(() => {
   vi.unstubAllEnvs();
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
@@ -31,6 +37,7 @@ test.each(FIXTURES)('publication retries reuse signatures and reject changed pac
   vi.stubEnv('BASH_ENV', startup);
   vi.stubEnv('ENV', startup);
   for (const path of [bin, artifacts, published]) mkdirSync(path);
+  commitUpdaterKey(directory);
   const signature = Buffer.from('previously published signature').toString('base64');
   const signingKey = join(directory, 'expected-signing-key');
   writeFileSync(signingKey, 'test-only-unused-key');
@@ -96,6 +103,7 @@ test('publication refuses a Windows installer without its release metadata', asy
   const artifacts = join(directory, 'release-artifacts');
   const bin = join(directory, 'bin');
   for (const path of [bin, artifacts]) mkdirSync(path);
+  commitUpdaterKey(directory);
   for (const name of ['Macro-test.app.tar.gz', 'Macro-test.AppImage', 'Macro-test-x86_64-windows-setup.exe']) {
     writeFileSync(join(artifacts, name), 'package');
   }

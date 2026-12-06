@@ -109,7 +109,7 @@ class PersistenceIntegration(unittest.TestCase):
                     public_key_path.write_bytes(subprocess.check_output(["openssl", "pkey", "-in", str(rust_private_key), "-pubout"]))
                     rust = subprocess.run([
                         rust_binary, "--ignored", "--test-threads=1", "--nocapture",
-                    ], cwd=source.parents[2] / "crates/passwords", env={
+                    ], cwd=source.parents[2] / "crates/passwords/passwords/outbound", env={
                         **os.environ,
                         "BAO_TOKEN": json.loads(credentials)["root_token"],
                         "PASSWORDS_TEST_OPENBAO_ADDRESS": "http://127.0.0.1:" + port,

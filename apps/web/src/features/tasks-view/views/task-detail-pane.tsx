@@ -1,10 +1,10 @@
-import { EntityDetailBreadcrumbSkeleton } from '@app/components/entity-detail/EntityDetailBreadcrumbSkeleton';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel } from '@components/app/side-panel';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { ParentProps } from 'solid-js';
 
 /** A task in desktop Tasks: its location, Share and Info above the task. */
@@ -23,7 +23,7 @@ export function TaskDetailPane(props: ParentProps<{ documentId: string }>) {
           <ViewShell.TopBarTitle>
             <ViewBreadcrumbs.Outlet
               aria-label="Task location"
-              fallback={<EntityDetailBreadcrumbSkeleton />}
+              fallback={<Skeleton.Breadcrumb label="Loading task" />}
             />
           </ViewShell.TopBarTitle>
           <ViewShell.TopBarActions>

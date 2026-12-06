@@ -14,7 +14,6 @@
 mod test;
 
 use std::{
-    collections::HashMap,
     sync::Arc,
     time::{Duration, SystemTime},
 };
@@ -22,10 +21,12 @@ use std::{
 use anyhow::Context;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
-use cursor_api_key::cipher::KmsCiphertexts;
+use macro_kms::{
+    ContextKey, DirectCipher, EncryptionContext, Kms, KmsCiphertext, KmsKeyArn, KmsKeyId,
+    Plaintext, Purpose, SchemeVersion, SealedDirect,
+};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use zeroize::Zeroizing;
 
 use crate::domain::{
     models::{
@@ -42,28 +43,32 @@ use crate::domain::{
     },
 };
 
-/// The scheme `tokens_ciphertext` is written with.
-const ENCRYPTION_VERSION: i16 = 1;
-
 /// Names the purpose in the encryption context, so no other feature's
 /// ciphertext decrypts as an authorization code's tokens.
-const ENCRYPTION_PURPOSE: &str = "mcp-oauth-authorization-code";
+const MCP_OAUTH_AUTHORIZATION_CODE: Purpose = Purpose::new("mcp-oauth-authorization-code");
 
-/// KMS refuses direct encryption of more than this many bytes.
-const KMS_MAX_PLAINTEXT_BYTES: usize = 4096;
+/// The scheme `tokens_ciphertext` is written with.
+const VERSION: SchemeVersion = SchemeVersion::new(1);
+
+const CODE_DIGEST: ContextKey = ContextKey::new("code-digest");
+const CLIENT_ID: ContextKey = ContextKey::new("client-id");
 
 /// Postgres store for client registrations, refresh token bindings, and
 /// in-flight handshake state.
 #[derive(Clone)]
 pub struct PostgresAuthStore {
     pool: PgPool,
-    kms: Arc<dyn KmsCiphertexts>,
+    cipher: DirectCipher<Arc<dyn Kms>>,
 }
 
 impl PostgresAuthStore {
-    /// Creates a store over `pool`, encrypting issued code tokens with `kms`.
-    pub fn new(pool: PgPool, kms: Arc<dyn KmsCiphertexts>) -> Self {
-        Self { pool, kms }
+    /// Creates a store over `pool`, encrypting issued code tokens under `key`
+    /// and decrypting them with the key each row recorded.
+    pub fn new(pool: PgPool, kms: Arc<dyn Kms>, key: KmsKeyId) -> Self {
+        Self {
+            pool,
+            cipher: DirectCipher::writer(kms, key),
+        }
     }
 
     /// Copies a registration from another store, keeping the time it had left.
@@ -148,16 +153,13 @@ fn code_digest(code: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(code.as_bytes()))
 }
 
-fn encryption_context(code_digest: &str, client_id: &str) -> HashMap<String, String> {
-    HashMap::from([
-        ("macro:purpose".to_owned(), ENCRYPTION_PURPOSE.to_owned()),
-        (
-            "macro:encryption-version".to_owned(),
-            ENCRYPTION_VERSION.to_string(),
-        ),
-        ("macro:code-digest".to_owned(), code_digest.to_owned()),
-        ("macro:client-id".to_owned(), client_id.to_owned()),
-    ])
+fn encryption_context(code_digest: &str, client_id: &str) -> anyhow::Result<EncryptionContext> {
+    EncryptionContext::new(
+        MCP_OAUTH_AUTHORIZATION_CODE,
+        VERSION,
+        &[(CODE_DIGEST, code_digest), (CLIENT_ID, client_id)],
+    )
+    .context("authorization code encryption context is malformed")
 }
 
 fn delivery_from_column(deliver_manually: bool) -> CodeDelivery {
@@ -410,21 +412,17 @@ impl InflightAuthStore for PostgresAuthStore {
         issued: IssuedAuthorizationCode,
     ) -> anyhow::Result<()> {
         let digest = code_digest(code);
-        let plaintext = Zeroizing::new(
+        let plaintext = Plaintext::new(
             serde_json::to_vec(&CodeTokens {
                 access_token: issued.access_token,
                 refresh_token: issued.refresh_token,
             })
             .context("failed to serialize authorization code tokens")?,
         );
-        anyhow::ensure!(
-            plaintext.len() <= KMS_MAX_PLAINTEXT_BYTES,
-            "authorization code tokens are {} bytes, over the {KMS_MAX_PLAINTEXT_BYTES} byte KMS limit",
-            plaintext.len()
-        );
-        let (ciphertext, kms_key_id) = self
-            .kms
-            .encrypt(encryption_context(&digest, &issued.client_id), &plaintext)
+        // Tokens over KMS's 4 KiB direct limit are refused here, before KMS.
+        let sealed = self
+            .cipher
+            .seal(&encryption_context(&digest, &issued.client_id)?, &plaintext)
             .await
             .context("failed to encrypt authorization code tokens")?;
         sqlx::query!(
@@ -437,9 +435,9 @@ impl InflightAuthStore for PostgresAuthStore {
             "#,
             digest,
             issued.client_id,
-            ciphertext,
-            kms_key_id,
-            ENCRYPTION_VERSION,
+            &sealed.ciphertext as &KmsCiphertext,
+            &sealed.kms_key_id as &KmsKeyArn,
+            sealed.version as SchemeVersion,
             issued.code_challenge,
             issued.redirect_uri,
             DateTime::<Utc>::from(issued.access_token_expires_at),
@@ -460,7 +458,10 @@ impl InflightAuthStore for PostgresAuthStore {
             r#"
             DELETE FROM mcp_oauth_authorization_codes
             WHERE code_digest = $1
-            RETURNING client_id, tokens_ciphertext, kms_key_id, encryption_version,
+            RETURNING client_id,
+                tokens_ciphertext AS "tokens_ciphertext: KmsCiphertext",
+                kms_key_id AS "kms_key_id: KmsKeyArn",
+                encryption_version AS "encryption_version: SchemeVersion",
                 code_challenge, redirect_uri, access_token_expires_at, expires_at
             "#,
             digest,
@@ -471,21 +472,18 @@ impl InflightAuthStore for PostgresAuthStore {
         let Some(row) = row.filter(|row| row.expires_at > Utc::now()) else {
             return Ok(None);
         };
-        anyhow::ensure!(
-            row.encryption_version == ENCRYPTION_VERSION,
-            "unsupported authorization code encryption version {}",
-            row.encryption_version
-        );
+        // A row from an unknown scheme is refused before KMS.
+        let sealed = SealedDirect {
+            ciphertext: row.tokens_ciphertext,
+            kms_key_id: row.kms_key_id,
+            version: row.encryption_version,
+        };
         let plaintext = self
-            .kms
-            .decrypt(
-                &row.kms_key_id,
-                &row.tokens_ciphertext,
-                encryption_context(&digest, &row.client_id),
-            )
+            .cipher
+            .open(&encryption_context(&digest, &row.client_id)?, &sealed)
             .await
             .context("failed to decrypt authorization code tokens")?;
-        let tokens: CodeTokens = serde_json::from_slice(&plaintext)
+        let tokens: CodeTokens = serde_json::from_slice(plaintext.expose())
             .context("failed to deserialize authorization code tokens")?;
         Ok(Some(IssuedAuthorizationCode {
             client_id: row.client_id,

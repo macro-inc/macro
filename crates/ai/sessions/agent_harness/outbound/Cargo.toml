@@ -1,0 +1,86 @@
+[package]
+edition = "2024"
+name = "agent_harness_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+test-utils = []
+
+[dependencies]
+macro_kms = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+rustls = { workspace = true }
+agent-client-protocol = { workspace = true }
+agent_harness_core = { workspace = true, default-features = false }
+agent_loop = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+cursor_api_key = { workspace = true }
+dashmap = { workspace = true }
+futures = { workspace = true }
+harness_id = { workspace = true }
+lexical_client = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+redis = { workspace = true, features = ["aio", "tokio-comp"] }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+trigger_context = { workspace = true }
+url = { workspace = true }
+agent_egress_core = {workspace = true, default-features = false}
+ai_billing_core = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, default-features = false}
+codex_connection_core = {workspace = true, default-features = false}
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+entity_access_core = {workspace = true,  default-features = true}
+github_core = {workspace = true, features = ["sync"], default-features = false}
+github_pull_requests_core = {workspace = true,  default-features = false}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+notification_core = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}
+codex_cloud_agents_core = {workspace = true, default-features = false}
+cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
+cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
+documents_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+agent_runtime_protocol_outbound = { workspace = true, default-features = true }
+messages_core = { workspace = true, features = ["test-utils"] }
+agent_harness_core = { workspace = true, features = ["test-utils"], default-features = false }
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
+entity_registry_db_utils = { workspace = true }
+axum = { workspace = true, features = ["ws"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+channels_outbound = { workspace = true, default-features = true }
+dynamic_ui = { workspace = true }
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+macro_env_var = { workspace = true }
+model_owner = { workspace = true }
+uuid = { workspace = true }
+wiremock = { workspace = true }
+entity_registry_core = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["test-utils"], default-features = false}
+bots_outbound = {workspace = true, features = ["test-utils"], default-features = false}
+channels_core = {workspace = true, default-features = false}

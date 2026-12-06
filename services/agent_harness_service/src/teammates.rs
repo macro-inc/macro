@@ -1,5 +1,5 @@
-//! Agent teammates' wakes (`crates/teammate_billing`) and their work log
-//! (`crates/teammate_work_log`): the gateway's wake stamps, the runtime's
+//! Agent teammates' wakes (`crates/billing/teammate_billing`) and their work log
+//! (`crates/ai/teammates/teammate_work_log`): the gateway's wake stamps, the runtime's
 //! `/brain/teammate/*` calls, the people's read of the log, and the worker
 //! that turns take-overs into log rows.
 //!
@@ -9,9 +9,12 @@
 //!   runtime's read of those `usage.restored` events.
 //! - `work_log`: the runtime's rows and the people's read.
 //! - `take_overs`: the worker logging take-overs.
+//! - `people`: an owner's read of who their teammate knows, from its
+//!   computer.
 //! - `teams`: teams and roles, from their owning crates.
 
 mod credits;
+mod people;
 mod take_overs;
 mod teams;
 #[cfg(test)]
@@ -34,6 +37,7 @@ pub(crate) use credits::RecordedPauses;
 pub(crate) use credits::{
     CreditPauseRecorder, Pauses, credit_pauses, refused_for_credits, spawn_sweep,
 };
+pub(crate) use people::{GuestPeople, TeammateComputers, router as people_router};
 pub(crate) use take_overs::{TakeOverSync, spawn_worker};
 pub(crate) use teams::HarnessTeams;
 pub(crate) use wakes::{BAD_WAKE, WakeStamper, Wakes, named_wake, wakes};
@@ -44,8 +48,8 @@ use crate::anthropic_gateway::brain::{
 };
 
 /// The entity access the work log checks links and teams with.
-pub(crate) type Access = entity_access::domain::service::EntityAccessServiceImpl<
-    entity_access::outbound::PgAccessRepository,
+pub(crate) type Access = entity_access_core::service::EntityAccessServiceImpl<
+    entity_access_outbound::PgAccessRepository,
 >;
 
 /// What the `/brain/teammate/*` routes share.

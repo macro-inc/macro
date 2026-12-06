@@ -10,7 +10,7 @@ import {
   type Tries,
   type World,
 } from '../arbiter.ts';
-import { after, callsPaths, placePrefix } from '../config.ts';
+import { after, callsPaths, placedCallId } from '../config.ts';
 import { running } from '../context/processes.ts';
 import { type Appraisal, type JoinInput, rejoinExit } from '../join.ts';
 import type { CallApi } from '../macro.ts';
@@ -525,7 +525,7 @@ test('a queued placed call is joined under its place- id', async () => {
   const { ports, started } = fakes({ placed: [placed] });
   await tick(base(), watchState(), ports);
   expect(started).toEqual([
-    { kind: 'channel', id: 'ch-p', callId: `${placePrefix}p1` },
+    { kind: 'channel', id: 'ch-p', callId: placedCallId('p1') },
   ]);
 });
 

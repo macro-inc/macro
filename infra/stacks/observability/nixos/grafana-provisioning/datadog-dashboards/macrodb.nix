@@ -64,6 +64,7 @@ in
       panels = [
         (l.prodAlert a.macrodb-load { })
         (l.prodAlert a.macrodb-cpu { })
+        (l.prodAlert a.macrodb-primary-cpu-saturated { })
         (l.prodAlert a.macrodb-read-latency { })
       ];
     }
@@ -177,42 +178,10 @@ in
     {
       title = "Storage";
       panels = [
-        (l.prodAlert a.macrodb-free-storage { w = 12; })
-        {
-          title = "macro-db-prod free storage forecast to run low within a week";
-          description = "Days until free storage falls to 500 GB at each 6 hours' rate of change. Datadog's monitor fires when a linear forecast a week out is below 500 GB; here, below 7 days. A line off the top (60 days) is storage not shrinking; 0 is storage already below 500 GB.";
-          unit = "d";
-          targets = [
-            (search "FreeStorageSpace" "Minimum" 21600 {
-              refId = "F";
-              hide = true;
-            })
-            (l.cloudwatchMath {
-              expression = "RATE(${searchText "FreeStorageSpace" "Minimum" 21600})";
-              inherit label;
-              period = "21600";
-              refId = "R";
-              hide = true;
-            })
-            (l.math "days" "($F > 500000000000) * (($R < 0) * ($F - 500000000000) / ((abs($R) + 1e-12) * 86400) + ($R >= 0) * 999)")
-          ];
-          thresholds = {
-            critical = 7;
-            below = true;
-          };
-          min = 0;
-          extra.fieldConfig.defaults = {
-            max = 60;
-            displayName = "\${__field.labels.Series}";
-          };
-          timeFrom = "now-7d";
-          w = 12;
-          status = {
-            data = "prod";
-            fidelity = "approx";
-            note = "Days left at a 6-hour rate of change, for Datadog's linear forecast.";
-          };
-        }
+        # Datadog's storage forecast graph has no panel here: it forecasts used
+        # bytes against the autoscaling cap, and CloudWatch has no allocated
+        # storage to subtract free space from.
+        (l.prodAlert a.macrodb-free-storage { w = 24; })
       ];
     }
     (l.alertRules ''{service="macro-db-prod"}'')

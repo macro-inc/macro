@@ -28,15 +28,20 @@ fn step<'a>(job: &'a serde_yaml::Value, name: &str) -> &'a serde_yaml::Value {
 fn offers_only_stacks_that_exist() {
     let root = workflow();
     let env = &root["on"]["workflow_dispatch"]["inputs"]["env"];
-    assert_eq!(
-        env["options"]
-            .as_sequence()
-            .expect("options")
-            .iter()
-            .filter_map(serde_yaml::Value::as_str)
-            .collect::<Vec<_>>(),
-        vec!["dev"]
-    );
+    let options = env["options"]
+        .as_sequence()
+        .expect("options")
+        .iter()
+        .filter_map(serde_yaml::Value::as_str)
+        .collect::<Vec<_>>();
+    assert_eq!(options, vec!["dev", "prod"]);
+    let stack_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../..")
+        .join(STACK_DIR);
+    for option in options {
+        let config = stack_dir.join(format!("Pulumi.{option}.yaml"));
+        assert!(config.is_file(), "no {}", config.display());
+    }
 }
 
 #[test]

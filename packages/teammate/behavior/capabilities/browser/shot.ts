@@ -60,6 +60,14 @@ export const secretFields: readonly string[] = [
   'iframe[title*="payment" i]',
 ];
 
+/**
+ * The fields that take a payment card: a form holding one takes payment
+ * (`danger.ts`). A subset of `secretFields`.
+ */
+export const cardFields: readonly string[] = secretFields.filter((field) =>
+  /cc-|card|cvc|cvv|stripe|braintree|adyen|checkout\.com|payment/.test(field)
+);
+
 /** One selector for all of them. */
 export const secretSelector = secretFields.join(', ');
 

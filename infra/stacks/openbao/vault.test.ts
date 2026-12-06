@@ -13,6 +13,9 @@ beforeAll(async () => {
     'openbao:instanceType': 't3.small',
     'openbao:hostname': 'openbao-dev.macro-internal.com',
     'openbao:vpcCidr': '10.89.0.0/16',
+    'openbao:replicaRegion': 'us-west-2',
+    'openbao:snapshotRetentionDays': '7',
+    'openbao:legacyVault': 'true',
   });
   pulumi.runtime.setMocks(
     {
@@ -69,6 +72,7 @@ beforeAll(async () => {
     documentStorageSecurityGroupId: 'sg-dss',
     sharedVpcId: 'vpc-shared',
     zoneId: 'Z-main',
+    publishHostname: false,
   });
   await pulumi.runtime.waitForRPCs();
 });
@@ -195,8 +199,14 @@ describe('account vault', () => {
   });
 
   test('gives each node its own role, attaching only its own volume and interface', async () => {
-    const policies = ofType('aws:iam/rolePolicy:RolePolicy');
-    expect(policies).toHaveLength(3);
+    const policies = ofType('aws:iam/rolePolicy:RolePolicy').filter((policy) =>
+      policy.name.startsWith('openbao-account-node-')
+    );
+    expect(policies.map((policy) => policy.name)).toEqual([
+      'openbao-account-node-0',
+      'openbao-account-node-1',
+      'openbao-account-node-2',
+    ]);
     const statements = JSON.parse(
       await resolved(policies[1].inputs.policy as string)
     ).Statement;
@@ -265,6 +275,63 @@ describe('account vault', () => {
     ]);
     expect(patterns[1].detail.state).toEqual(['FAILED', 'ABORTED', 'EXPIRED']);
     expect(ofType('aws:cloudwatch/eventTarget:EventTarget')).toHaveLength(2);
+  });
+
+  test('replicates both keys and the snapshots to the replica region, as prod does', () => {
+    for (const key of ofType('aws:kms/key:Key')) {
+      expect(key.inputs.multiRegion).toBe(true);
+    }
+    expect(
+      ofType('aws:kms/replicaKey:ReplicaKey').map((key) => key.inputs.region)
+    ).toEqual(['us-west-2', 'us-west-2']);
+    expect(
+      ofType('aws:s3/bucket:Bucket').map((bucket) => bucket.inputs.bucket)
+    ).toEqual([
+      'openbao-dev-raft-snapshots-169344408001-us-east-1',
+      'openbao-dev-raft-snapshots-169344408001-us-west-2',
+    ]);
+    expect(
+      ofType('aws:s3/bucketReplicationConfig:BucketReplicationConfig')
+    ).toHaveLength(1);
+  });
+
+  test('locks each snapshot in governance mode for the retention setting', () => {
+    const [lock] = ofType(
+      'aws:s3/bucketObjectLockConfiguration:BucketObjectLockConfiguration'
+    );
+    expect(lock.inputs.rule).toEqual({
+      defaultRetention: { mode: 'GOVERNANCE', days: 7 },
+    });
+    const [bucket] = ofType('aws:s3/bucket:Bucket');
+    expect(bucket.inputs).toMatchObject({
+      objectLockEnabled: true,
+      forceDestroy: false,
+    });
+  });
+
+  test('leaves the hostname record to the vault that still serves it', () => {
+    expect(
+      ofType('aws:route53/record:Record').map((record) => record.name)
+    ).toEqual(['openbao-account-certificate-validation']);
+  });
+
+  test('lets a node only write snapshots, under their prefix', async () => {
+    const [policy] = ofType('aws:iam/rolePolicy:RolePolicy').filter(
+      (candidate) => candidate.name === 'openbao-account-node-0'
+    );
+    const statements = JSON.parse(
+      await resolved(policy.inputs.policy as string)
+    ).Statement;
+    expect(
+      statements.find(
+        (statement: { Sid: string }) => statement.Sid === 'WriteSnapshots'
+      )
+    ).toEqual({
+      Sid: 'WriteSnapshots',
+      Effect: 'Allow',
+      Action: ['s3:PutObject', 's3:AbortMultipartUpload'],
+      Resource: 'arn:mock:openbao-account-snapshots/raft/*',
+    });
   });
 
   test('reserves the pinned node addresses in every subnet', () => {

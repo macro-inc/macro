@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"count!\"\n            FROM imap_message_locations\n            WHERE link_id = $1\n                AND unreadable_reason IS NOT NULL\n                AND unreadable_reason <> 'pending'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ef156f845cf8919d19669bd4da5745f92299f66e4ecb885dc48a34382c4cbc65"
+}

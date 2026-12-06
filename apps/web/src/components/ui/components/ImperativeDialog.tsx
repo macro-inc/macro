@@ -240,7 +240,7 @@ function DialogEntryRenderer(props: { entry: DialogEntry }) {
     props.entry.rootDisposer = disposeRoot;
 
     return (
-      <Suspense>
+      <Suspense fallback={null}>
         <Dynamic
           component={props.entry.component}
           {...resolveProps(props.entry.props)}

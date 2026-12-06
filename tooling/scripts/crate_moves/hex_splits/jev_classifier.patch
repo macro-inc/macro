@@ -1,0 +1,77 @@
+diff --git a/crates/ai/jev_classifier/core/Cargo.toml b/crates/ai/jev_classifier/core/Cargo.toml
+index 063e9cb4367..df50fd159dc 100644
+--- a/crates/ai/jev_classifier/core/Cargo.toml
++++ b/crates/ai/jev_classifier/core/Cargo.toml
+@@ -17,7 +17,7 @@ outbound = ["dep:tokio"]
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ ai_admission = { workspace = true, default-features = false, features = ["http"], optional = true }
+-ai_usage = { workspace = true }
++ai_usage_core = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+ futures = { workspace = true, optional = true }
+ macro_user_id = { workspace = true, optional = true }
+diff --git a/crates/ai/jev_classifier/core/src/decisions.rs b/crates/ai/jev_classifier/core/src/decisions.rs
+index aee481348d6..f8fb34a4adc 100644
+--- a/crates/ai/jev_classifier/core/src/decisions.rs
++++ b/crates/ai/jev_classifier/core/src/decisions.rs
+@@ -4,7 +4,7 @@ use super::{
+     DecisionRequest, DecisionResponse, DecisionValidationError, JevError, YesNoClassifier,
+ };
+ use ai_admission::{AiAdmissionError, AiAdmissionService};
+-use ai_usage::{AiFeature, UsageContext};
++use ai_usage_core::{AiFeature, UsageContext};
+ use async_trait::async_trait;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::{sync::Arc, time::Duration};
+diff --git a/crates/ai/jev_classifier/core/src/decisions/test.rs b/crates/ai/jev_classifier/core/src/decisions/test.rs
+index 18436d93581..23ef577d369 100644
+--- a/crates/ai/jev_classifier/core/src/decisions/test.rs
++++ b/crates/ai/jev_classifier/core/src/decisions/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::{Evaluation, JevClassifier, JevProvider, Probability, YesNoQuestion};
+ use ai_admission::{AdmissionFuture, DenyReason};
+-use ai_usage::{UsageAmount, UsageEvent, UsageRecorder};
++use ai_usage_core::{UsageAmount, UsageEvent, UsageRecorder};
+ use serde_json::{Value, json};
+ use std::sync::{
+     Mutex,
+diff --git a/crates/ai/jev_classifier/core/src/ports.rs b/crates/ai/jev_classifier/core/src/ports.rs
+index 9a15ab2b326..9f3897061d5 100644
+--- a/crates/ai/jev_classifier/core/src/ports.rs
++++ b/crates/ai/jev_classifier/core/src/ports.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::future::Future;
+ 
+-use ai_usage::UsageContext;
++use ai_usage_core::UsageContext;
+ use serde_json::Value;
+ 
+ use super::models::{Evaluation, JevError, Probability, YesNoQuestion};
+diff --git a/crates/ai/jev_classifier/core/src/service.rs b/crates/ai/jev_classifier/core/src/service.rs
+index 53a86b17dec..509ded68dba 100644
+--- a/crates/ai/jev_classifier/core/src/service.rs
++++ b/crates/ai/jev_classifier/core/src/service.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use ai_usage::{UsageAmount, UsageContext, UsageRecorder};
++use ai_usage_core::{UsageAmount, UsageContext, UsageRecorder};
+ use serde_json::Value;
+ 
+ use super::{
+diff --git a/crates/ai/jev_classifier/core/src/service/test.rs b/crates/ai/jev_classifier/core/src/service/test.rs
+index 6dd21dce01e..e598c3eed80 100644
+--- a/crates/ai/jev_classifier/core/src/service/test.rs
++++ b/crates/ai/jev_classifier/core/src/service/test.rs
+@@ -1,6 +1,6 @@
+ use std::sync::{Arc, Mutex};
+ 
+-use ai_usage::{AiFeature, UsageAmount, UsageEvent};
++use ai_usage_core::{AiFeature, UsageAmount, UsageEvent};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::json;
+ 

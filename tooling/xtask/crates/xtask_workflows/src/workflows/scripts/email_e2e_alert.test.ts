@@ -398,12 +398,12 @@ describe('findings', () => {
       ],
     },
     broken: [
-      'crates/email_e2e/coverage/proofs.tsv: the scenario `search gmail_a_quoted_query_finds_the_exact_phrase` is not in the results',
+      'crates/testing/email_e2e/coverage/proofs.tsv: the scenario `search gmail_a_quoted_query_finds_the_exact_phrase` is not in the results',
     ],
     gaps: [
       'scenario `attachment_documents gmail_attachment_of_a_replaced_draft_is_not_found` failed',
       'scenario `sync_ingestion outlook_draft_without_a_sender_gets_its_attachment_stored` failed',
-      'scenario `outlook outlook_reply_keeps_its_thread`, kept for a known bug, passes: remove its `#[ignore]` so it gates, and the `bug` line of its function in crates/email_e2e/coverage/functions.toml',
+      'scenario `outlook outlook_reply_keeps_its_thread`, kept for a known bug, passes: remove its `#[ignore]` so it gates, and the `bug` line of its function in crates/testing/email_e2e/coverage/functions.toml',
       'function F-021 (Pick up a draft created or changed at the provider) is not proved on gmail: scenarios perform it and none is said to check it',
     ],
   };
@@ -530,6 +530,26 @@ describe('findings', () => {
     const message = failureMessage(CONTEXT, [], { failedTests, knownBugsPassing: [], otherProblems: [] }, null);
 
     assert.match(message, /Failed tests \(11\): .*`test 7` and 3 more\n/);
+  });
+
+  test('a failure to a channel told of failures only links the runs for the current status', () => {
+    const message = failureMessage(
+      { ...CONTEXT, runsUrl: 'https://github.com/o/r/actions/workflows/email_e2e.yml?query=branch%3Amain' },
+      [{ name: 'Email end-to-end (2/3)', step: 'run the email end-to-end scenarios' }],
+      null,
+      null,
+    );
+
+    assert.equal(
+      message,
+      [
+        '🚨 · **Email end-to-end failed on main** · push of `aaaaaaa` fix(email): keep the ‹draft› of a reply ([#123](https://github.com/o/r/pull/123))',
+        'Failed jobs: 2/3 at “run the email end-to-end scenarios”',
+        'No coverage report was written: the failed step’s log says what went wrong.',
+        'No message follows when it passes again: [its runs on main](https://github.com/o/r/actions/workflows/email_e2e.yml?query=branch%3Amain) show the current status.',
+        '[Run](https://github.com/o/r/actions/runs/1010) · [What to do](https://github.com/o/r/blob/main/docs/development/ci.md#when-an-email-end-to-end-alert-fires)',
+      ].join('\n'),
+    );
   });
 
   test('a recovery says since when it had failed', () => {

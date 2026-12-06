@@ -4,7 +4,7 @@ import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { idToDisplayName, idToEmail } from '@core/user';
 import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
-import { Button, cn } from '@ui';
+import { Button, cn, MenuLayer } from '@ui';
 import {
   type Accessor,
   type ComponentProps,
@@ -104,6 +104,7 @@ export function TeamOooMemberPicker(props: {
           fillHeight: props.sheet,
         }}
         presentation={props.sheet ? 'sheet' : undefined}
+        autoFocus={props.sheet === true}
         selectedOptions={() => new Set(props.choice.selectedMemberIds())}
         setSelectedOptions={(ids) => props.choice.setMembers([...ids])}
         onCancel={props.onCancel}
@@ -127,22 +128,24 @@ export function TeamOooMemberPopoverContent(props: {
   let content: HTMLDivElement | undefined;
   return (
     <Popover.Portal>
-      <Popover.Content
-        ref={content}
-        class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
-        onOpenAutoFocus={(event: Event) => {
-          event.preventDefault();
-          content
-            ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
-            ?.focus();
-        }}
-        onPointerDownOutside={props.onPointerDownOutside}
-      >
-        <Popover.Title class="sr-only">
-          {t('calendar.configureTeamCalendars')}
-        </Popover.Title>
-        <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
-      </Popover.Content>
+      <MenuLayer>
+        <Popover.Content
+          ref={content}
+          class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
+          onOpenAutoFocus={(event: Event) => {
+            event.preventDefault();
+            content
+              ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
+              ?.focus();
+          }}
+          onPointerDownOutside={props.onPointerDownOutside}
+        >
+          <Popover.Title class="sr-only">
+            {t('calendar.configureTeamCalendars')}
+          </Popover.Title>
+          <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
+        </Popover.Content>
+      </MenuLayer>
     </Popover.Portal>
   );
 }

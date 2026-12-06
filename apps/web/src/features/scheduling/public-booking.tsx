@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { Show, Suspense } from 'solid-js';
+import { BookingPageSkeleton } from './booking-page-skeleton';
 import { BookingPageFallback } from './components/booking-page-fallback';
 import {
   createBookingReceiptSource,
@@ -67,7 +68,7 @@ function BookingPageContent(params: BookingPageParams) {
 }
 export function PublicBookingPage(props: BookingPageParams) {
   return (
-    <Suspense fallback={<p class="p-12">{t('common.loading')}</p>}>
+    <Suspense fallback={<BookingPageSkeleton />}>
       <BookingPageContent profile={props.profile} slug={props.slug} />
     </Suspense>
   );
@@ -93,7 +94,7 @@ function ReceiptContent(params: { id: string }) {
 
 export function BookingReceiptPage(props: { id: string }) {
   return (
-    <Suspense fallback={<p class="p-12">{t('common.loading')}</p>}>
+    <Suspense fallback={<BookingPageSkeleton />}>
       <ReceiptContent id={props.id} />
     </Suspense>
   );

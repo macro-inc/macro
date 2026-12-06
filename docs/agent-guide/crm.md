@@ -120,10 +120,20 @@ deployed on its backend to verify large-scope request performance.
 Record-level **New task** also prefills the current record.
 **Add property** can reveal Status or another supported property.
 
+For property privacy checks, use a throwaway shared person and task with personal
+text and multi-select fields plus a team field. In separate owner and teammate
+sessions, verify that only the owner receives the personal fields in Properties;
+the teammate sees the team field and can edit it with record edit access. Personal
+fields must be absent from the teammate's property lists, including their names,
+values, and edit controls. Verify denied mutations at the service boundary as well.
+
 Companies lists every visible company, ungrouped, with a Last Interaction
-column. Companies have no Stage, Owner or Revenue of their own: deals are
-pipeline entries, and the stage, owner and revenue companies held before are in
-their team's **Company deals** pipeline. The Customer and Last
+column. Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
+from a company's Properties only after their copy is recorded. Uncopied values
+remain readable and frozen. An archived company's values stay on that company,
+under its existing archive access rules, until restore copies them into the
+team's **Company deals** pipeline atomically with visibility and email eligibility.
+Verify restore refreshes the open Properties panel and pipeline list. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
 newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover
@@ -321,13 +331,15 @@ with the same filters and list scroll position, and Forward reopens the record.
 The top breadcrumb reads `<Companies, People, list or pipeline> > <record>`;
 click the first segment to return the same way. Selecting another sidebar entry
 shows that list in place of the details; selecting the record's own list returns
-to it. Shift-click still opens the record in a separate split, also inside
-Customers. On desktop, every other way to a company or contact opens it inside
-Customers too: `/app/company/<uuid>` and `/app/contact/<uuid>` links (which
-**Copy link** still copies), `@` mentions, search and Command-K results,
-favorites, and CRM discussion notifications. A contact opens under People, so its
-breadcrumb returns to People. A split already showing that record is brought
-forward instead. The old id of a company or contact merged into another (an
+to it. Shift-click (or Shift+Enter) opens the record in a separate split, also
+inside Customers, unless another split already shows that record. On desktop,
+every way to a company or contact — Companies, People, pipeline rows, record
+links, `/app/company/<uuid>` and `/app/contact/<uuid>` links (which **Copy
+link** still copies), `@` mentions, search and Command-K results, favorites,
+and CRM discussion notifications — brings forward and focuses a split already
+showing that record instead of opening a second copy, on both plain clicks and
+Shift-clicks. A contact opened on its own opens under People, so its breadcrumb
+returns to People. The old id of a company or contact merged into another (an
 old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
@@ -477,14 +489,15 @@ keys, Home and End move between sections, and Enter or Space opens one.
 An archived record's email lists don't read its mail, which the server refuses:
 Overview's **Recent emails** says "Hidden while this person is archived." (or
 company), and **Emails** says the emails are hidden. Restoring a person loads them
-in place, without a reload, unless their company's email sync is off. A person whose company has email sync off, as a company
-restore leaves it, gets no **Recent emails**, and **Emails** says sync is disabled
+in place, without a reload, unless their company's email sync is off. A person whose company has email sync off gets no **Recent emails**, and **Emails** says sync is disabled
 for their company.
 
 Company archive archives all its people and turns off team email sync. Restoring the
 company requires an explicit confirmation: every person is restored, including those
-archived individually, while email syncing stays off. The app has no control to turn
-it back on; the SDK's `company.setEmailSync` does. A person whose company is archived offers **Open company**
+archived individually. Restore turns email sync back on unless a company domain
+or its parent is explicitly blocked for the team, and queues earlier mail using
+existing personal consent. Verify company **Recent emails**, company **Emails**,
+and person **Emails** load again without a reload. A person whose company is archived offers **Open company**
 so that restoration happens there first. Unfiled people restore directly. Company row
 **Archive / Restore** actions also confirm the cascade. Both information panels, on
 desktop and in the phone **Show details** sheet, list **Record details**, then
@@ -783,7 +796,10 @@ form or stage requirements. **Import CSV** is not offered; **Export CSV** is.
 In a company or contact pipeline, the first column is a required company/contact reference. Clicking a filled
 reference, or pressing Enter on it, opens that company or contact; on desktop it
 opens in place with the pipeline name in its breadcrumb (choose it to return),
-and on mobile in its own view. The same applies to the reference shown as a
+and on mobile in its own view. Shift-click or Shift+Enter opens it in a separate
+split on desktop. On both plain and Shift opens, a record already open in
+another split brings forward and focuses that split instead of opening a
+duplicate. The same applies to the reference shown as a
 board card's or record panel's title. To change which record a row references,
 focus the cell and press F2 or start typing; an empty reference cell opens the
 picker on click. The same company or contact can occur in multiple rows in a

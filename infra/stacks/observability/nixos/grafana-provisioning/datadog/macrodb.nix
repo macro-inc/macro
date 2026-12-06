@@ -1,5 +1,5 @@
 # infra/stacks/monitoring/monitors/macrodb.ts
-{ q, linearForecast, ... }:
+{ q, ... }:
 let
   prodAlerts = "The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query:";
   inGrafana =
@@ -30,27 +30,14 @@ in
   source = "monitors/macrodb.ts";
   interval = "1m";
   monitors = [
-    (
-      linearForecast {
-        expression = "SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName=\"FreeStorageSpace\" (DBInstanceIdentifier=\"macro-db-prod\" OR DBInstanceIdentifier=\"macro-db-prod-read-replica\")', 'Average', 3600)";
-        label = "\${PROP('Dim.DBInstanceIdentifier')}";
-        hours = 168;
-        toward = "down";
-      }
-      // {
-        monitor = "macrodb-free-storage-forecast";
-        datadogId = 23404619;
-        route = "notify";
-        name = "[PROD] macro-db-prod free storage forecast to run low within a week";
-        environment = "prod";
-        service = "macro-db-prod";
-        interval = "5m";
-        comparator = "<=";
-        critical = 500000000000;
-        translation = "Datadog's linear forecast of each instance's hourly mean (its `min:` is across an instance's series, of which there is one, and its forecast rolls each hour up by the mean), a line fitted to the last week, at its lowest in the next week less one deviation, the low edge of Datadog's band. `macro-db-prod*` is the primary and its replica. The band is one standard deviation of the week's points around the line; Datadog doesn't document how it sizes its band, and its `model='default'` may also refit after a level shift, where this is a plain least-squares fit.";
-        comparison = "Live from 2026-11-30 08:06 UTC, its first evaluations: both instances critical (the band's low edge within the week: 37 GB for macro-db-prod, 118 GB for its replica), as in Datadog, which has been in Alert on both since 11-27 07:16 UTC.";
-      }
-    )
+    {
+      monitor = "macrodb-free-storage-forecast";
+      datadogId = 23404619;
+      route = "notify";
+      name = "[PROD] macro-db-prod storage forecast to reach 90% of its autoscaling cap within two weeks";
+      status = "not-ported";
+      reason = "Datadog forecasts used bytes, `aws.rds.total_storage_space` less free, against the 10,000 GiB autoscaling cap. Grafana has no allocated-storage series (CloudWatch has only free space), and a forecast of free space alone resets at every autoscale step, so its shadow was removed (alerting.nix's deleteRules).";
+    }
     (inGrafana {
       monitor = "macrodb-primary-freeable-memory";
       datadogId = 23404625;
@@ -81,6 +68,15 @@ in
       name = "[PROD] macro-db-prod CPU high";
       reason = "Each instance's `CPUUtilization` Average, averaged over 15 minutes, warning above 70 and critical above 85%.";
     })
+    {
+      monitor = "macrodb-primary-cpu-saturated";
+      datadogId = null;
+      name = "[PROD] macro-db-prod CPU saturated";
+      route = "notify";
+      status = "in-grafana";
+      grafanaRules = [ "macrodb-primary-cpu-saturated-crit" ];
+      reason = "${prodAlerts} macro-db-prod's `CPUUtilization` Average, firing when every minute of five is at least 90% and resolving once every minute of five is under 80%. Datadog's copy reads the same minimum 15 minutes late and recovers once that minimum is under 80. It notifies, as Datadog's copy will once the monitoring stack deploys it.";
+    }
     (inGrafana {
       monitor = "macrodb-primary-connections";
       datadogId = 23404617;

@@ -1,14 +1,16 @@
 //! Access-token adapter for user-initiated calendar mutations.
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use calendar_events::domain::{
-    models::{CalendarLinkTokenIdentity, CalendarProvider},
-    ports::{CalendarAccessTokenProvider, CalendarTokenError},
-};
 use email_utils::token_cache_key::TokenCacheKey;
 use google_token::fetch_gmail_access_token;
 use redis::aio::MultiplexedConnection;
 use std::sync::Arc;
+use {
+    calendar_events_core::models::CalendarLinkTokenIdentity,
+    calendar_events_core::models::CalendarProvider,
+    calendar_events_core::ports::CalendarAccessTokenProvider,
+    calendar_events_core::ports::CalendarTokenError,
+};
 
 /// Acquires provider credentials through the owning authentication service.
 #[derive(Clone)]
@@ -97,23 +99,23 @@ impl CalendarAccessTokenProvider for CalendarTokenProviderAdapter {
     }
 }
 
-impl email_api_client::domain::ports::MailboxRejectedTokenRefresh for CalendarTokenProviderAdapter {
+impl email_api_client_core::ports::MailboxRejectedTokenRefresh for CalendarTokenProviderAdapter {
     fn refresh(
         &self,
-        mailbox: email_api_client::domain::models::MailboxAccess,
+        mailbox: email_api_client_core::models::MailboxAccess,
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        email_api_client::domain::models::AccessToken,
-                        email_api_client::domain::models::EmailApiError,
+                        email_api_client_core::models::AccessToken,
+                        email_api_client_core::models::EmailApiError,
                     >,
                 > + Send
                 + '_,
         >,
     > {
         Box::pin(async move {
-            use email_api_client::domain::models::{AccessToken, EmailApiError};
+            use email_api_client_core::models::{AccessToken, EmailApiError};
             let token = self
                 .auth_service_client
                 .get_microsoft_access_token(

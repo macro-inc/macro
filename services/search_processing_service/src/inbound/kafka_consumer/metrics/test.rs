@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use macro_event_broker::MacroEventCollection as _;
+use macro_event_broker_core::MacroEventCollection as _;
 use opentelemetry::metrics::MeterProvider as _;
 use opentelemetry_sdk::metrics::{
     InMemoryMetricExporter, SdkMeterProvider,
