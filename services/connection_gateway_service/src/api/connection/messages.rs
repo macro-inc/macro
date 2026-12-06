@@ -24,6 +24,7 @@ use tokio::{
     sync::mpsc::Sender,
     time::{Instant, MissedTickBehavior},
 };
+use tracing::Instrument;
 
 pub async fn handle_websocket_stream(
     connection_context: ConnectionContext<'_>,
@@ -45,12 +46,14 @@ pub async fn handle_websocket_stream(
                     // Any frame, keepalive pings included, shows the socket is
                     // open, so its entries must outlive the TTL.
                     if expiry.due() {
-                        connection_context
-                            .api_context
-                            .connection_manager
-                            .refresh_expiry(connection_context.connection_id)
-                            .await
-                            .ok();
+                        // Off the read loop, so a slow write never holds up
+                        // the reply to a heartbeat.
+                        let connections = connection_context.api_context.connection_manager.clone();
+                        let connection_id = connection_context.connection_id.to_owned();
+                        tokio::spawn(
+                            async move { connections.refresh_expiry(&connection_id).await.ok() }
+                                .in_current_span(),
+                        );
                     }
                     if let Err(e) =
                         handle_message(connection_context, msg, &sender, &mut grants).await

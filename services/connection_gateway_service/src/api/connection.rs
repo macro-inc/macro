@@ -57,16 +57,10 @@ pub async fn ws_handler(
     // token, an agent or an internal service connecting for them.
     let seen = authorization.authorization.user.is_human_session();
 
-    let sockets = ctx.connection_manager.clone();
-    ws.on_upgrade(move |socket| {
-        sockets.track_socket(handle_websocket_connection(
-            socket,
-            ctx,
-            config,
-            macro_user_id,
-            user_context,
-            seen,
-        ))
+    let guard = ctx.connection_manager.socket_guard();
+    ws.on_upgrade(move |socket| async move {
+        handle_websocket_connection(socket, ctx, config, macro_user_id, user_context, seen).await;
+        drop(guard);
     })
 }
 

@@ -356,10 +356,12 @@ fn open_socket(manager: &ConnectionManager, id: &'static str) -> tokio::task::Jo
         },
     );
     let handler = manager.clone();
-    tokio::spawn(manager.track_socket(async move {
+    let guard = manager.socket_guard();
+    tokio::spawn(async move {
         handler.draining().await;
         handler.remove_connection(id).await.unwrap();
-    }))
+        drop(guard);
+    })
 }
 
 #[tokio::test(start_paused = true)]
@@ -386,7 +388,7 @@ async fn draining_closes_every_socket_and_deletes_its_entries() {
 #[tokio::test(start_paused = true)]
 async fn draining_gives_up_on_a_stuck_socket_after_the_timeout() {
     let manager = ConnectionManager::new(UnusedRepo::default());
-    tokio::spawn(manager.track_socket(std::future::pending::<()>()));
+    let _upgrading = manager.socket_guard();
 
     let started = tokio::time::Instant::now();
     manager.drain(Duration::from_secs(5)).await;

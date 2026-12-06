@@ -5,7 +5,7 @@ mod constants;
 mod context;
 mod model;
 mod service;
-use std::{sync::Arc, time::Duration};
+use std::{future::IntoFuture, sync::Arc, time::Duration};
 
 use crate::{
     api::router,
@@ -189,15 +189,27 @@ async fn main() -> Result<()> {
         .await
         .context("failed to bind to port")?;
 
-    let served = axum::serve(listener, app.into_make_service())
-        .with_graceful_shutdown(macro_entrypoint::shutdown_signal())
-        .await
-        .context("failed to serve");
-
-    // Upgraded sockets do not hold up the graceful shutdown above, so they
-    // are still open here: close them and delete their entries before ECS
-    // kills the task, or every deploy leaves them to receive sends.
-    connections.drain(DRAIN_TIMEOUT).await;
+    let stopping = CancellationToken::new();
+    let serve = axum::serve(listener, app.into_make_service())
+        .with_graceful_shutdown(stopping.clone().cancelled_owned())
+        .into_future();
+    tokio::pin!(serve);
+    let served = tokio::select! {
+        served = &mut serve => served,
+        () = macro_entrypoint::shutdown_signal() => {
+            stopping.cancel();
+            // Upgraded sockets don't hold up axum's graceful shutdown, so
+            // close them and delete their entries beside the requests it
+            // finishes, under one deadline, or every deploy leaves them to
+            // receive sends.
+            let (served, ()) = tokio::join!(
+                tokio::time::timeout(DRAIN_TIMEOUT, &mut serve),
+                connections.drain(DRAIN_TIMEOUT),
+            );
+            served.unwrap_or(Ok(()))
+        }
+    }
+    .context("failed to serve");
     shutdown.cancel();
     background.close();
     background.wait().await;

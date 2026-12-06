@@ -15,7 +15,7 @@ use std::{
 use tokio::{sync::mpsc::Sender, task::AbortHandle, time::Instant};
 use tokio_util::{
     sync::{CancellationToken, WaitForCancellationFutureOwned},
-    task::{TaskTracker, task_tracker::TrackedFuture},
+    task::{TaskTracker, task_tracker::TaskTrackerToken},
 };
 
 #[cfg(test)]
@@ -146,9 +146,10 @@ impl ConnectionManager {
         }
     }
 
-    /// Runs a socket's handler so that [Self::drain] waits for it.
-    pub fn track_socket<F: Future>(&self, handler: F) -> TrackedFuture<F> {
-        self.sockets.track_future(handler)
+    /// Held by a socket from its upgrade request until its handler ends, so
+    /// [Self::drain] waits for a socket still being upgraded too.
+    pub fn socket_guard(&self) -> TaskTrackerToken {
+        self.sockets.token()
     }
 
     /// Resolves once this instance starts stopping: the socket handler then
