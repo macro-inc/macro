@@ -105,7 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 EOF
 
 # A target dir of its own, kept between runs so regeneration is incremental.
-CARGO_TARGET_DIR="$crate_dir/../../target/openbao_client_regen" cargo run --quiet \
+CARGO_TARGET_DIR="$crate_dir/../../../../target/openbao_client_regen" cargo run --quiet \
   --manifest-path "$work_dir/generator/Cargo.toml" -- \
   "$crate_dir/spec/openapi.json" "$crate_dir/src/generated.rs"
 
