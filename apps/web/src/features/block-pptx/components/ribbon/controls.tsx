@@ -1038,6 +1038,11 @@ export function NumberField(props: {
   disabled?: boolean;
   testId?: string;
   precision?: number;
+  /**
+   * Commits a typed number even when it equals the value shown (zoom: typing
+   * the Fit percentage sets that zoom, leaving Fit).
+   */
+  commitUnchanged?: boolean;
 }) {
   const format = (value: number | undefined) =>
     value === undefined
@@ -1070,7 +1075,8 @@ export function NumberField(props: {
       Math.max(props.min ?? Number.NEGATIVE_INFINITY, n)
     );
     el.value = format(clamped);
-    if (clamped !== props.value) props.onCommit(clamped);
+    if (props.commitUnchanged || clamped !== props.value)
+      props.onCommit(clamped);
   };
   return (
     <label
