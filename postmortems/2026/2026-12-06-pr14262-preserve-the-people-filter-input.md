@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14262
 title: "fix(email): preserve typed People filters while options refresh"
 date: 2026-12-06
 area: "email"
