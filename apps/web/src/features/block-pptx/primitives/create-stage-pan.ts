@@ -45,7 +45,7 @@ const TOUCH_SLOP = 10;
 /** A swipe must cover this much (CSS px), mostly sideways, to turn the slide. */
 const SWIPE_DISTANCE = 60;
 /** Two taps this close in time (ms) and place (CSS px) are a double tap. */
-const DOUBLE_TAP_MS = 300;
+export const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_DISTANCE = 30;
 /** A still finger held this long (ms) outside the shapes is a long press. */
 const LONG_PRESS_MS = 400;
