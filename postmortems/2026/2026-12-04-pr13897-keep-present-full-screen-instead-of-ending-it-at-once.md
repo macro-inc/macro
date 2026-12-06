@@ -23,7 +23,7 @@ source: written
 
 # fix(pptx): keep Present full screen instead of ending it at once
 
-[#13897](https://github.com/macro-inc/macro/pull/13897), merged YYYY-MM-DD.
+[#13897](https://github.com/macro-inc/macro/pull/13897), merged 2026-12-06.
 
 ## Symptom
 
