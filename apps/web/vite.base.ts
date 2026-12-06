@@ -3,7 +3,12 @@ import { unwatchFile, watchFile } from 'node:fs';
 import { resolve } from 'node:path';
 import tailwind from '@tailwindcss/vite';
 import { Features } from 'lightningcss';
-import type { Plugin, Rolldown, UserConfigFn } from 'vite';
+import {
+  normalizePath,
+  type Plugin,
+  type Rolldown,
+  type UserConfigFn,
+} from 'vite';
 import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
@@ -658,10 +663,32 @@ const HTML_ENTRIES = {
   canvasRender: resolve(__dirname, 'canvas-render.html'),
 };
 
+/** Avoid a redundant gateway preconnect in same-origin bundles. */
+function stripSameOriginPreconnect(): Plugin {
+  return {
+    name: 'same-origin-preconnect',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, { filename }) {
+        // Vite passes a forward-slash path; resolve() gives backslashes on Windows.
+        if (normalizePath(filename) !== normalizePath(HTML_ENTRIES.app))
+          return html;
+        return html.replace(/<link\b[^>]*\bhref="%GATEWAY_ORIGIN%"[^>]*>/, '');
+      },
+    },
+  };
+}
+
 export const createAppViteConfig = (): UserConfigFn => {
   return ({ command, mode }) => {
     const ENV_MODE = process.env.MODE ?? mode;
     const NO_MINIFY = process.env.NO_MINIFY === 'true';
+    const sameOriginLocalBundle =
+      ENV_MODE === 'development' &&
+      process.env.VITE_LOCAL_SERVERS === 'ALL' &&
+      process.env.VITE_LOCAL_BACKEND_ORIGIN === 'same-origin' &&
+      process.env.VITE_LOCAL_ONLY === 'true';
 
     return {
       base: command === 'serve' ? '/' : '/app',
@@ -674,6 +701,7 @@ export const createAppViteConfig = (): UserConfigFn => {
         },
       },
       plugins: [
+        sameOriginLocalBundle && stripSameOriginPreconnect(),
         devHttps(),
         devCompression(),
         devExternalSourcemaps(),

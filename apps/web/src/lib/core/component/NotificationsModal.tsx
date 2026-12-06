@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { SplitDrawer } from '@components/app/split-layout/components/SplitDrawer';
 import { useDrawerControl } from '@components/app/split-layout/components/SplitDrawerContext';
 import clickOutside from '@core/directive/clickOutside';
@@ -8,6 +9,7 @@ import {
   useOpenEntityNotifications,
 } from '@notifications';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { Notifications } from './Notifications';
 
@@ -85,9 +87,11 @@ export function NotificationsDrawer(props: {
     >
       <Suspense
         fallback={
-          <div class="flex justify-center py-8">
-            <div class="animate-spin rounded-full size-6 border-b-2 border-ink-muted"></div>
-          </div>
+          <Skeleton.List
+            label={t('common.loading')}
+            variant="entity"
+            count={6}
+          />
         }
       >
         <Notifications notifications={notifications()} />

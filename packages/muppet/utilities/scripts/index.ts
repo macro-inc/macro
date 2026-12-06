@@ -113,13 +113,81 @@ export const checker = ({
     }
   };
 
-  /** A type written with this is derived from a value, and says nothing until expanded. */
-  const derived = 'typeof ';
+  /**
+   * Whether a type, as a whole, is read off a value: `typeof x`,
+   * `z.infer<typeof Schema>`, `ReturnType<typeof f>`. An alias of an object
+   * type with a `typeof` somewhere inside still says what it is.
+   */
+  const fromValue = (node: typescript.TypeNode): boolean =>
+    ts.isTypeQueryNode(node) ||
+    (ts.isTypeReferenceNode(node) &&
+      (node.typeArguments ?? []).some((argument) => fromValue(argument))) ||
+    (ts.isIndexedAccessTypeNode(node) && fromValue(node.objectType));
 
-  /** A function's return type as its author wrote it, if they did. */
-  const returns = (call: typescript.Signature): string | undefined =>
+  /**
+   * Whether a written type says nothing until expanded: it is derived from a
+   * value (`z.input<typeof Schema>`), or picks a member of an alias that is
+   * (`Delivery['status']`, with `type Delivery = z.infer<typeof Delivery>`),
+   * whose values a script must match. A bare alias's name, e.g. a context's,
+   * says enough.
+   */
+  const opaque = (
+    checks: typescript.TypeChecker,
+    node: typescript.Node
+  ): boolean => {
+    if (ts.isTypeQueryNode(node)) return true;
+    if (
+      ts.isIndexedAccessTypeNode(node) &&
+      ts.isTypeReferenceNode(node.objectType)
+    ) {
+      const named = checks.getSymbolAtLocation(node.objectType.typeName);
+      const symbol =
+        named !== undefined && (named.flags & ts.SymbolFlags.Alias) !== 0
+          ? checks.getAliasedSymbol(named)
+          : named;
+      if (
+        (symbol?.declarations ?? []).some(
+          (declaration) =>
+            ts.isTypeAliasDeclaration(declaration) &&
+            fromValue(declaration.type)
+        )
+      )
+        return true;
+    }
+    return (
+      ts.forEachChild(node, (child) => opaque(checks, child) || undefined) ??
+      false
+    );
+  };
+
+  /** A type as its author wrote it, unless that says nothing until expanded. */
+  const written = (
+    checks: typescript.TypeChecker,
+    node: typescript.TypeNode | undefined
+  ): string | undefined =>
+    node === undefined || opaque(checks, node) ? undefined : node.getText();
+
+  /**
+   * Whether a function's return type is written but says nothing as written.
+   * Its expansion then mustn't be read beside the declaration, which would
+   * print the written alias again.
+   */
+  const writtenOpaque = (
+    checks: typescript.TypeChecker,
+    call: typescript.Signature
+  ): boolean =>
+    call.declaration !== undefined &&
+    !ts.isJSDocSignature(call.declaration) &&
+    call.declaration.type !== undefined &&
+    opaque(checks, call.declaration.type);
+
+  /** A function's return type as its author wrote it, if they did and it says something. */
+  const returns = (
+    checks: typescript.TypeChecker,
+    call: typescript.Signature
+  ): string | undefined =>
     call.declaration !== undefined && !ts.isJSDocSignature(call.declaration)
-      ? call.declaration.type?.getText()
+      ? written(checks, call.declaration.type)
       : undefined;
 
   const signature = (
@@ -158,19 +226,25 @@ export const checker = ({
               // unless it is derived from a value, e.g. `z.input<typeof Schema>`.
               const annotation =
                 declared !== undefined && ts.isParameter(declared)
-                  ? declared.type?.getText()
+                  ? written(checks, declared.type)
                   : undefined;
-              const written =
-                annotation?.includes(derived) === true ? undefined : annotation;
               const of =
                 declared === undefined
                   ? checks.getTypeOfSymbol(parameter)
                   : checks.getTypeOfSymbolAtLocation(parameter, declared);
-              return `${shown}${optional}: ${written ?? checks.typeToString(of, declared, flags)}`;
+              // An expansion read beside its declaration prints the written alias again.
+              const beside =
+                declared !== undefined &&
+                ts.isParameter(declared) &&
+                declared.type !== undefined &&
+                annotation === undefined
+                  ? undefined
+                  : declared;
+              return `${shown}${optional}: ${annotation ?? checks.typeToString(of, beside, flags)}`;
             })
             .join(
               ', '
-            )}): ${returns(call) ?? checks.typeToString(call.getReturnType(), declaration, flags)}`;
+            )}): ${returns(checks, call) ?? checks.typeToString(call.getReturnType(), writtenOpaque(checks, call) ? undefined : declaration, flags)}`;
     const docs = ts.displayPartsToString(
       symbol.getDocumentationComment(checks)
     );

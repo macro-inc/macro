@@ -234,3 +234,40 @@ fn fractional_keys_order_and_reuse() {
     assert_eq!(changed.keys().collect::<Vec<_>>(), ["new"]);
     assert!(existing["a"] < changed["new"] && changed["new"] < existing["b"]);
 }
+
+/// Shared maps in a layout newer than this engine reads are refused, at
+/// open and when a peer moves them there mid-session, never misread.
+#[test]
+fn a_newer_layout_is_refused() {
+    let (entries, mut a, _) = peers();
+    let newer = |version: &str| EntryChange {
+        container: container::META.into(),
+        key: "format".into(),
+        value: Some(version.into()),
+    };
+
+    let mut moved = entries.clone();
+    moved.apply(&[newer(&(FORMAT_VERSION + 1).to_string())]);
+    assert!(matches!(
+        Presentation::from_entries(moved, 4),
+        Err(Error::NewerFormat { found, known })
+            if found == FORMAT_VERSION + 1 && known == FORMAT_VERSION
+    ));
+    let mut garbled = entries.clone();
+    garbled.apply(&[newer("two")]);
+    assert!(matches!(
+        Presentation::from_entries(garbled, 4),
+        Err(Error::NewerFormat { .. })
+    ));
+    let mut current = entries.clone();
+    current.apply(&[newer(&FORMAT_VERSION.to_string())]);
+    assert!(Presentation::from_entries(current, 4).is_ok());
+
+    let before = texts(&mut a);
+    assert!(matches!(
+        a.apply_collab_changes(&[newer(&(FORMAT_VERSION + 1).to_string())]),
+        Err(Error::NewerFormat { .. })
+    ));
+    assert_eq!(texts(&mut a), before);
+    assert_eq!(a.collab_entries(), Some(&entries));
+}

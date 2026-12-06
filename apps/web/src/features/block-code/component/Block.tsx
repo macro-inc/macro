@@ -24,6 +24,7 @@ import { CodeHeader } from '../views/code-header';
 import { MobileCodeHeader } from '../views/mobile/code-header';
 import { type CodeBlockMode, CodeContent } from './CodeContent';
 import { CodeMarkdown } from './CodeMarkdown';
+import { CodeSkeleton } from './CodeSkeleton';
 
 const UploadedWorkbook = lazy(
   () => import('../../block-spreadsheet/views/UploadedWorkbook')
@@ -53,7 +54,7 @@ export default function BlockCode() {
   );
 
   return (
-    <DocumentBlockContainer usesCenterBar>
+    <DocumentBlockContainer usesCenterBar loadingFallback={<CodeSkeleton />}>
       <Show when={!isNestedBlock} fallback={<CodeMarkdown />}>
         <div class="size-full select-none overscroll-none overflow-hidden flex flex-col items-end relative">
           <SidePanel.Layout defaultOpen={false} floating>

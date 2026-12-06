@@ -26,6 +26,8 @@ CRM sync to `crates/crm`, computers to `crates/hosted_runtimes`.
   Stripe consumer calls `restore_member_seat_roles` after every personal revoke.
 - A team is entirely free or entirely paid: when it starts paying,
   `bill_every_member_locked` sets an absolute seat count so retries are no-ops.
+- An agent account (`"User"."isAgent"`) joins on an included seat however it
+  joins (`seat_included`, `SeatBilling::Included`): never a billed seat.
 - Wrap each Stripe call in `traced(stripe_span!(...))`
   (`customer_repo/stripe_calls.rs`). Carry `stripe::PriceId` and validate
   configured ids before building `SeatPrices`.

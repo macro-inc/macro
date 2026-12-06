@@ -14,7 +14,7 @@ use crate::model::numbering::{Label, NumFmt, Suffix, format_number};
 use crate::model::props::{RunProps, VertAlign};
 use crate::xml::parse_int;
 use pptx_engine::font::arabic::{self, Joining};
-use pptx_engine::font::shaping::{RunDirection, ShapeFeatures, ShapedGlyph};
+use pptx_engine::font::shaping::{RunDirection, ScriptRun, ShapeFeatures, ShapedGlyph};
 use pptx_engine::model::color::Rgba;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -311,10 +311,11 @@ struct Builder<'a, 'b> {
     /// Each style's properties as given (before condensing).
     run_props: Vec<Arc<RunProps>>,
     /// Clusters measured to a fixed width (form check boxes), which shaping
-    /// leaves as they are.
+    /// leaves as they are. In cluster order, so sorted.
     fixed: Vec<usize>,
     /// Clusters of an Arabic family drawn by a substitute, with the scale
-    /// that gives them the family's own widths (shaping keeps it).
+    /// that gives them the family's own widths (shaping keeps it). In
+    /// cluster order, so sorted by cluster.
     widened: Vec<(usize, f32)>,
 }
 
@@ -550,7 +551,8 @@ impl Builder<'_, '_> {
         }
     }
 
-    /// Shapes each stretch of text clusters that share a face, run and size
+    /// Shapes each stretch of text clusters that share a face, run, size,
+    /// embedding level and script ([`ScriptRun`]), in the level's direction,
     /// with the face's OpenType tables ([`pptx_engine::font::FontDb::shape`]):
     /// ligatures, contextual forms, mark positioning and Arabic joining.
     /// Clusters stay in logical order (bidi reorders lines later). The first
@@ -561,17 +563,25 @@ impl Builder<'_, '_> {
     /// drawn from the cluster's left edge once the line is reordered.
     fn shape_text(&mut self) {
         let n = self.out.clusters.len();
+        let fixed_clusters = std::mem::take(&mut self.fixed);
+        let fixed = |k: usize| fixed_clusters.binary_search(&k).is_ok();
+        // Embedding levels ([`Self::resolve_bidi`], run first); none when
+        // the paragraph has no right-to-left text.
+        let levels = std::mem::take(&mut self.out.levels);
+        let level = |k: usize| levels.get(k).copied().unwrap_or(0);
         let mut i = 0;
         while i < n {
             let c = &self.out.clusters[i];
             let Some(font) = c
                 .font
-                .filter(|f| c.kind == Kind::Text && shapeable(c, f) && !self.fixed.contains(&i))
+                .filter(|f| c.kind == Kind::Text && shapeable(c, f) && !fixed(i))
             else {
                 i += 1;
                 continue;
             };
-            let (run, size) = (c.run, c.size);
+            let (run, size, lvl) = (c.run, c.size, level(i));
+            let mut script = ScriptRun::default();
+            script.admits(c.ch);
             // Hidden markers (bookmarks) inside a word don't split it.
             let mut j = i + 1;
             while j < n {
@@ -580,9 +590,11 @@ impl Builder<'_, '_> {
                     Kind::Text | Kind::Space => {
                         d.run == run
                             && d.size == size
-                            && !self.fixed.contains(&j)
+                            && !fixed(j)
                             && d.font
                                 .is_some_and(|f| f.face == font.face && shapeable(d, &f))
+                            && level(j) == lvl
+                            && script.admits(d.ch)
                     }
                     Kind::Zero => true,
                     _ => false,
@@ -592,12 +604,19 @@ impl Builder<'_, '_> {
                 }
                 j += 1;
             }
-            self.shape_segment(i, j, font);
+            let direction = if lvl % 2 == 1 {
+                RunDirection::RightToLeft
+            } else {
+                RunDirection::LeftToRight
+            };
+            self.shape_segment(i, j, font, direction);
             i = j;
         }
+        self.fixed = fixed_clusters;
+        self.out.levels = levels;
     }
 
-    fn shape_segment(&mut self, start: usize, end: usize, font: Font) {
+    fn shape_segment(&mut self, start: usize, end: usize, font: Font, direction: RunDirection) {
         let fonts = self.ctx.fonts;
         let db = fonts.db();
         let clusters = &self.out.clusters;
@@ -622,7 +641,7 @@ impl Builder<'_, '_> {
             kern,
             ligatures: false,
         };
-        let Some(shaped) = db.shape(font.face, &text, RunDirection::Guess, features) else {
+        let Some(shaped) = db.shape(font.face, &text, direction, features) else {
             return;
         };
         let member_at = |cluster: u32| {
@@ -663,9 +682,8 @@ impl Builder<'_, '_> {
             let lead = members[*m].0;
             let widen = self
                 .widened
-                .iter()
-                .find(|(k, _)| *k == lead)
-                .map_or(1.0, |&(_, l)| l);
+                .binary_search_by_key(&lead, |&(k, _)| k)
+                .map_or(1.0, |i| self.widened[i].1);
             let total = pen * scale * widen;
             for (n, &(k, _)) in members[*m..next].iter().enumerate() {
                 let c = &mut self.out.clusters[k];
@@ -685,7 +703,13 @@ impl Builder<'_, '_> {
                 } else {
                     total / count
                 };
-                c.advance = share + props.spacing;
+                // A letter the original font's width table covers keeps
+                // that width (measured with any kerning already).
+                let table_width =
+                    next - m == 1 && font.widths.is_some_and(|w| w.advance(c.ch).is_some());
+                if !table_width {
+                    c.advance = share + props.spacing;
+                }
                 if n == 0 {
                     c.glyph = glyphs.first().map_or(0, |g| g.glyph);
                     self.out
@@ -724,6 +748,8 @@ impl Builder<'_, '_> {
             .map(|c| self.out.runs[c.run as usize].props.rtl)
             .collect();
         let levels = bidi::levels(&classes, &rtl, base);
+        // Brackets that read right to left draw their mirror; shaping, which
+        // runs next in each level's direction, mirrors the ones it shapes.
         let db = self.ctx.fonts.db();
         for (c, &level) in self.out.clusters.iter_mut().zip(&levels) {
             if level % 2 == 0 || c.kind != Kind::Text {
@@ -991,8 +1017,8 @@ pub fn build(
         ptab: None,
         size: 0.0,
     });
-    b.shape_text();
     b.resolve_bidi();
+    b.shape_text();
     b.out
 }
 
@@ -1001,7 +1027,7 @@ pub fn build(
 /// font with the original's width table (`Font::widths`, so lines break where
 /// Word breaks them) keep the character-by-character measure.
 fn shapeable(c: &Cluster, font: &Font) -> bool {
-    font.symbol.is_none() && font.widths.is_none() && (c.glyph != 0 || c.kind == Kind::Space)
+    font.symbol.is_none() && (c.glyph != 0 || c.kind == Kind::Space)
 }
 
 fn dynamic_value(kind: Dynamic, instr: &str, f: &FieldValues) -> String {

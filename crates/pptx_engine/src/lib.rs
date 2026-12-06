@@ -9,6 +9,7 @@
 
 pub mod bidi;
 pub mod boolean;
+mod chart;
 pub mod collab;
 pub mod edit;
 mod error;

@@ -279,11 +279,10 @@ async fn clients_reload_team_out_of_office_only_when_it_changed() -> Result<(), 
 }
 
 /// A teammate whose calendar is in Outlook shows as out of office like one
-/// whose calendar is at Google. Fails while Outlook calendars never count
-/// as ready for the team overlay, so Outlook users' absences are invisible
-/// to their team. (cal-team-ooo-overlay)
+/// whose calendar is at Google: an Outlook calendar counts as ready for the
+/// team overlay, so an Outlook user's absence is visible to their team.
+/// (cal-team-ooo-overlay)
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "known bug: cal-team-ooo-overlay"]
 async fn an_outlook_teammates_out_of_office_shows_to_the_team() -> Result<(), Report> {
     let stack = calendar_stack().await?;
     let ada = stack.user("ada").await?;

@@ -13,9 +13,17 @@ import { UnifiedModelTriggerContent } from '../shared/model-trigger-content';
 export function DesktopModelSelector() {
   const state = useUnifiedModelSelector();
   let trigger: HTMLButtonElement | undefined;
+  // Unmounting tells the composer the selector let go, through the callback
+  // read when it opened: a cleanup that reads `state` re-runs its stale memos
+  // while their owners are disposed, and the disposal throws.
+  let releaseOnCleanup: (() => void) | undefined;
   const nav = createModelSelectorNavigation(
     (open) => {
-      if (open) state.onFocusScopeChange?.(true);
+      if (open) {
+        const changeFocusScope = state.onFocusScopeChange;
+        changeFocusScope?.(true);
+        releaseOnCleanup = () => changeFocusScope?.(false);
+      }
       state.onOpenChange?.(open);
     },
     () => trigger,
@@ -24,7 +32,7 @@ export function DesktopModelSelector() {
   let disposed = false;
   onCleanup(() => {
     disposed = true;
-    state.onFocusScopeChange?.(false);
+    releaseOnCleanup?.();
   });
   createCloseOnNavigation({
     open: nav.open,

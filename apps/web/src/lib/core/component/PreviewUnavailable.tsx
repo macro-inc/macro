@@ -33,7 +33,7 @@ export function PreviewUnavailable(
         when={isTouchDevice()}
         fallback={
           <>
-            <Suspense>
+            <Suspense fallback={null}>
               <DesktopPreviewUnavailableHeader
                 documentId={props.documentId}
                 entityKind={props.entityKind}
@@ -43,7 +43,7 @@ export function PreviewUnavailable(
           </>
         }
       >
-        <Suspense>
+        <Suspense fallback={null}>
           <MobilePreviewUnavailable
             documentId={props.documentId}
             entityKind={props.entityKind}

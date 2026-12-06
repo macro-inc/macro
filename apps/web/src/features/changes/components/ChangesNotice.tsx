@@ -1,8 +1,7 @@
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
-import CircleNotchIcon from '@icon/system/regular/circle-notch.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
-import { Button } from '@ui';
+import { Button, Spinner } from '@ui';
 import { type JSX, Show } from 'solid-js';
 
 /** A full-pane message for the states with nothing to diff. */
@@ -30,16 +29,10 @@ export function ChangesNotice(props: {
           variant="secondary"
           size="sm"
           class="mt-2 gap-1.5"
-          disabled={props.refreshing}
+          loading={props.refreshing}
           onClick={() => props.onRefresh?.()}
         >
-          <ArrowsClockwiseIcon
-            class={
-              props.refreshing
-                ? 'size-3 shrink-0 touch:size-6 animate-spin'
-                : 'size-3 shrink-0 touch:size-6'
-            }
-          />
+          <ArrowsClockwiseIcon class="size-3 shrink-0 touch:size-6" />
           <span>Refresh changes</span>
         </Button>
       </Show>
@@ -66,7 +59,7 @@ export function CaptureBanner(props: {
       {props.tone === 'failure' ? (
         <WarningCircleIcon class="size-3.5 shrink-0" />
       ) : (
-        <CircleNotchIcon class="size-3.5 shrink-0 animate-spin" />
+        <Spinner size="sm" decorative class="size-3.5" />
       )}
       <span class="min-w-0 flex-1 truncate" title={props.text}>
         {props.text}
