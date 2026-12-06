@@ -1238,15 +1238,25 @@ found in loaded messages only. Every match on screen is highlighted with the
 CSS Custom Highlight API (`createFindHighlights`, `::highlight(find-match)`
 and `find-match-active` under `[data-find-highlights]`) over the same row
 text the index reads, redrawn when rows mount, without touching message DOM. Enter and Shift+Enter step through
-`goToMessage` (a reply opens its thread), as do `Cmd+G` and `Cmd+Shift+G`
-while the field has the focus; a step whose match isn't rendered shows a
-spinner in the count until it is: rendered and scrolled into view. The
-active match never gets ahead of what's on screen: a held key's repeats that
-arrive while a match is revealed or a page is read are dropped, never queued
-or deferred, so a held key moves as fast as the channel shows matches and
-nothing moves on release. At the end of the known matches a repeat only asks
-for the next page; a press waits for it once. A new press while a match loads
-stops the window load of the match it moved past. Escape closes the bar, stops a step's
+the matches, as do `Cmd+G` and `Cmd+Shift+G` while the field has the focus.
+A loaded match is scrolled to directly, centred (`showMessage` in
+`Channel.tsx`, with no target flash), and kept in view for a moment while
+rows above it finish rendering; a reply shown under its root the same way,
+and any other reply opens its thread through `goToMessage`. A match a few
+pages past the loaded messages (about 300 messages, estimated from the times
+in the ids) is reached by reading the timeline's next pages, so the list
+grows toward it instead of swapping in a window; the next six matches are
+kept ready the same way, one page at a time, while the timeline is under
+2,500 messages. A match further away loads a window around it, with a
+spinner in the count until it is rendered and scrolled into view. The count
+names the match on screen: it changes only when the view does, and the
+spinner keeps its room. A held key's repeats that arrive while a match is
+revealed or a page is read are dropped, never queued or deferred, so a held
+key moves as fast as the channel shows matches, nothing moves on release,
+and while it is held the list renders one row past each edge instead of
+six. At the end of the known matches a repeat only asks for the next page;
+a press waits for it once. A new press while a match loads stops the window
+load of the match it moved past. Escape closes the bar, stops a step's
 window load and the requests in flight, clears the highlights and gives the
 focus to the message list; reopening on the same text reuses the pages read.
 **Search in #channel ⌘⇧F** in the bar, and `Cmd+Shift+F` in the channel,

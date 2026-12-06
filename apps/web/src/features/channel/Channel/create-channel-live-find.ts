@@ -76,7 +76,7 @@ const CONTIGUOUS_PAGES = 4;
  * it, the next match loads a window of its own, which starts small again,
  * so a long hold keeps what is loaded, and each step's work, bounded.
  */
-const CONTIGUOUS_LOADED_LIMIT = 3000;
+const CONTIGUOUS_LOADED_LIMIT = 2500;
 /** How many matches ahead of the active one a step keeps ready. */
 const MATCH_LOOKAHEAD = 6;
 

@@ -3,7 +3,7 @@ import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { Button } from '@ui/components/Button';
 import { Hotkey } from '@ui/components/Hotkey';
 import { Spinner } from '@ui/components/Spinner';
-import { type JSX, Show } from 'solid-js';
+import type { JSX } from 'solid-js';
 import { useFindBarField } from './FindBar';
 
 /**
