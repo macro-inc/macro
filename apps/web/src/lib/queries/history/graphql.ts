@@ -25,6 +25,7 @@ import {
 } from '@service-storage/graphql/generated/graphql';
 import { type Client, stringifyDocument } from '@urql/core';
 import { buildGraphqlEntitySoupInput } from '../soup/graphql/entity-input';
+import { readTaskPickerProperties } from './task-picker-metadata';
 import type { HistoryItem } from './types';
 
 type NameProjection =
@@ -128,7 +129,8 @@ function historyItemFromSearchDocument(
 export async function materializeCachedGraphqlHistoryItems(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
   documents: SearchDocumentWire[],
-  includeDocumentPermissions = true
+  includeDocumentPermissions = true,
+  includeTaskProperties = false
 ): Promise<HistoryItem[]> {
   const supported = documents.filter((document) =>
     /^(GraphqlSoupDocument|GraphqlSoupChat|GraphqlSoupProject):/.test(
@@ -140,6 +142,9 @@ export async function materializeCachedGraphqlHistoryItems(
     string,
     GraphqlDocumentQuickAccessPermissionFragment['viewerPermission']
   >();
+  const propertiesByKey = includeTaskProperties
+    ? await readTaskPickerProperties(cacheHost, supported)
+    : undefined;
   await Promise.all(
     HISTORY_TYPENAMES.map(async (typename) => {
       const keys = supported
@@ -185,6 +190,7 @@ export async function materializeCachedGraphqlHistoryItems(
     if (!item) return [];
     if (item.type === 'document') {
       item.viewerPermission = permissionByKey.get(document.recordKey);
+      item.properties = propertiesByKey?.get(document.recordKey);
     }
     return [item];
   });

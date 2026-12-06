@@ -1,6 +1,7 @@
 import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import type { DateValue } from '@core/util/date';
 import type { Item } from '@service-storage/generated/schemas/item';
+import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import type { GraphqlDocumentQuickAccessPermissionFragment } from '@service-storage/graphql/generated/graphql';
 
 type BaseHistoryItem = Pick<Item, 'id' | 'name'> & {
@@ -18,6 +19,7 @@ type BaseHistoryItem = Pick<Item, 'id' | 'name'> & {
 export type DocumentHistoryItem = BaseHistoryItem &
   Pick<Extract<Item, { type: 'document' }>, 'type' | 'fileType' | 'subType'> & {
     viewerPermission?: GraphqlDocumentQuickAccessPermissionFragment['viewerPermission'];
+    properties?: SoupProperty[];
   };
 
 export type ChatHistoryItem = BaseHistoryItem &

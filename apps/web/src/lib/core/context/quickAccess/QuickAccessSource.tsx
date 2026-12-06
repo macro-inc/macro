@@ -175,6 +175,7 @@ function historyItemToEntity(item: HistoryItem): QuickAccessEntity {
         fileType,
         subType: item.subType,
         viewerPermission: item.viewerPermission,
+        properties: item.properties,
       } as QuickAccessEntity;
     }
 
@@ -294,7 +295,7 @@ function getHistoryItemVersion(
   item: HistoryItem,
   viewedAt?: DateValue | null
 ): string {
-  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}|${JSON.stringify(item.type === 'document' ? item.viewerPermission : null)}`;
+  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}|${JSON.stringify(item.type === 'document' ? [item.viewerPermission, item.properties] : null)}`;
 }
 
 function getCrmCompanySearchText(company: CrmCompanyEntity): string {
@@ -1337,6 +1338,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 materializeCachedGraphqlHistoryItems(
                   rowHost,
                   missing,
+                  refreshPermissions,
                   refreshPermissions
                 ),
                 materializeCachedGraphqlChannels(rowHost, documents),

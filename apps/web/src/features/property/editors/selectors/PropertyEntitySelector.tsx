@@ -59,6 +59,7 @@ import {
   allowsEntityType,
   type CombinedEntity,
   canChooseBlockingTask,
+  canChooseDependencyTask,
   createEntitySearchConfig,
   createRosterSearch,
   getEntitySearchText,
@@ -169,7 +170,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       !(props.config.specificEntityType === 'USER' && props.config.users),
     () => props.config.excludedIds?.() ?? new Set<string>(),
     undefined,
-    () => !!props.config.requireTaskEdit
+    () => !!(props.config.requireTaskEdit || props.config.filterClosedTasks)
   );
   const isQuickAccessLoading = quickAccess.isLoading;
 
@@ -609,20 +610,26 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   });
 
   // Selected rows stay first without dropping retained, inaccessible references.
+  const canChoose = (entity: CombinedEntity) => {
+    const selected = props.selectedOptions().has(entity.id);
+    if (
+      props.config.requireTaskEdit &&
+      !canChooseBlockingTask(entity, selected)
+    )
+      return false;
+    return (
+      !props.config.filterClosedTasks ||
+      canChooseDependencyTask(
+        entity,
+        selected,
+        props.config.statusCategories?.()
+      )
+    );
+  };
   const selectableEntities = createMemo(() =>
-    props.config.requireTaskEdit
-      ? filteredEntities().filter((entity) =>
-          canChooseBlockingTask(entity, props.selectedOptions().has(entity.id))
-        )
-      : filteredEntities()
+    filteredEntities().filter(canChoose)
   );
-  const selectablePool = createMemo(() =>
-    props.config.requireTaskEdit
-      ? entities().filter((entity) =>
-          canChooseBlockingTask(entity, props.selectedOptions().has(entity.id))
-        )
-      : entities()
-  );
+  const selectablePool = createMemo(() => entities().filter(canChoose));
   const sortedEntities = useSelectedFirst({
     items: selectableEntities,
     allItems: selectablePool,
@@ -633,12 +640,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
-    if (
-      !entityType ||
-      (props.config.requireTaskEdit &&
-        !canChooseBlockingTask(entity, props.selectedOptions().has(entity.id)))
-    )
-      return;
+    if (!entityType || !canChoose(entity)) return;
     const newSelected = new Set(props.selectedOptions());
     const isCurrentlySelected = newSelected.has(entity.id);
 

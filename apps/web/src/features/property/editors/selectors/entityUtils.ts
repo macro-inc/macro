@@ -27,6 +27,9 @@ import type {
   ProjectEntity,
   TaskEntity,
 } from '@entity';
+import { isTaskEntity } from '@entity';
+import { isTaskClosed } from '@entity/utils/task-properties';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { match, P } from 'ts-pattern';
@@ -182,6 +185,17 @@ export function canChooseBlockingTask(
     permission?.__typename === 'GraphqlAccessLevelPermission' &&
     permission.accessLevel === 'VIEW'
   );
+}
+
+/** Selected links stay removable; only new closed-task choices are hidden. */
+export function canChooseDependencyTask(
+  entity: CombinedEntity,
+  selected = false,
+  categories?: TaskStatusCategories
+): boolean {
+  if (selected) return true;
+  if (entity.kind !== 'entity' || !isTaskEntity(entity.data)) return true;
+  return !isTaskClosed(entity.data, categories);
 }
 
 /** Converts a QuickAccessItem to CombinedEntity */

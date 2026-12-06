@@ -52,6 +52,7 @@ hidden from the panel. An available canonical empty relationship overrides stale
 host references. The selector uses its existing
 excluded IDs accessor in both the desktop popover and phone sheet. Existing
 selected references remain staged and unchanged through unrelated edits.
+Both dependency pickers omit new choices whose authorized Status category is completed or canceled; unknown categories remain selectable. The shared category helpers accept task-scoped catalog metadata, including retained options. Existing finished relationships remain visible and removable; this picker-only filter does not reject API, SDK, agent, or import writes.
 Server self/direct-cycle rejection and the cycle toast remain race fallbacks.
 Close the picker before awaiting settlement so an older save cannot close a
 reopened picker.

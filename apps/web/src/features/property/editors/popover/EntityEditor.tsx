@@ -17,6 +17,7 @@ import {
   entityReferencesToIdSet,
   updateEntityReferences,
 } from '@property/utils/entityConversion';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -62,6 +63,8 @@ type EntityEditorProps = {
   entityPicker?: EntityPickerOptions;
   /** Excludes additional picker choices without changing staged references. */
   excludedIds?: Accessor<ReadonlySet<string>>;
+  /** Authorized status catalog snapshot, when available. */
+  statusCategories?: Accessor<TaskStatusCategories>;
 };
 
 type EntityEditorBodyProps = EntityEditorProps & {
@@ -133,6 +136,7 @@ export function EntityEditor(props: EntityEditorProps) {
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
           excludedIds={props.excludedIds}
+          statusCategories={props.statusCategories}
           dialogOwner={owner}
           invite={taskInvite.invite()}
         />
@@ -291,6 +295,11 @@ function EntityEditorSelector(
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
             excludedIds: props.excludedIds,
+            filterClosedTasks:
+              property.propertyDefinitionId ===
+                SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
+              property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
+            statusCategories: props.statusCategories,
             requireTaskEdit:
               property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
             users: isAssignees ? users : undefined,
@@ -379,6 +388,7 @@ function EntityEditorBody(props: EntityEditorBodyProps) {
       selfFilter={props.selfFilter}
       entityPicker={props.entityPicker}
       excludedIds={props.excludedIds}
+      statusCategories={props.statusCategories}
       dialogOwner={props.dialogOwner}
       invite={props.invite}
       draft={draft}
@@ -452,6 +462,7 @@ export function EntitySheetEditor(props: EntityEditorProps) {
             selfFilter={props.selfFilter}
             entityPicker={props.entityPicker}
             excludedIds={props.excludedIds}
+            statusCategories={props.statusCategories}
             dialogOwner={owner}
             invite={taskInvite.invite()}
           />
@@ -476,6 +487,7 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
           excludedIds={props.excludedIds}
+          statusCategories={props.statusCategories}
           dialogOwner={props.dialogOwner}
           invite={props.invite}
           draft={draft}

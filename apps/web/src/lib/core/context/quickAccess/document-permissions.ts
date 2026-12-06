@@ -2,7 +2,7 @@ import type { SearchDocumentWire } from '@graphql-cache/index';
 import type { HistoryItem } from '@queries/history/history';
 import type { QuickAccessItem } from './types';
 
-/** Refresh document grants only when requested; other cached rows need no read. */
+/** Refresh optional document grants and properties only for requested task lists. */
 export function historyRowsToMaterialize(
   documents: SearchDocumentWire[],
   hasCachedItem: (id: string) => boolean,
@@ -15,7 +15,7 @@ export function historyRowsToMaterialize(
   });
 }
 
-/** Keep cached names and timestamps when a refreshed grant arrives. */
+/** Keep cached names and timestamps when refreshed metadata arrives. */
 export function withRefreshedDocumentPermission(
   cached: QuickAccessItem,
   historyItem: HistoryItem | undefined,
@@ -32,10 +32,21 @@ export function withRefreshedDocumentPermission(
 
   const viewerPermission =
     historyItem?.type === 'document' ? historyItem.viewerPermission : undefined;
-  return { ...cached, data: { ...cached.data, viewerPermission } };
+  const properties =
+    historyItem?.type === 'document' ? historyItem.properties : undefined;
+  return {
+    ...cached,
+    data: {
+      ...cached.data,
+      viewerPermission,
+      properties:
+        properties ??
+        ('properties' in cached.data ? cached.data.properties : undefined),
+    },
+  };
 }
 
-/** The projected grant wins over a history snapshot without replacing its metadata. */
+/** Projected metadata wins over a history snapshot without replacing its name or timestamps. */
 export function documentWithProjectedPermission(
   projected: QuickAccessItem,
   cached: QuickAccessItem
@@ -56,6 +67,11 @@ export function documentWithProjectedPermission(
         'viewerPermission' in projected.data
           ? projected.data.viewerPermission
           : undefined,
+      properties:
+        ('properties' in projected.data
+          ? projected.data.properties
+          : undefined) ??
+        ('properties' in cached.data ? cached.data.properties : undefined),
     },
   };
 }

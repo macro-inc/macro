@@ -6,10 +6,15 @@ import type {
 } from '@graphql-cache/index';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import { describe, expect, it, vi } from 'vitest';
 import { buildGraphqlEntitySoupInput } from '../../soup/graphql/entity-input';
 import {
   loadHistoryViewItem,
+  materializeCachedGraphqlHistoryItems,
   readCachedGraphqlHistoryItems,
   stampCachedCrmView,
   stampCachedHistoryView,
@@ -453,6 +458,192 @@ describe('cached GraphQL history', () => {
     expect(items).toMatchObject([
       { id: 'task', name: 'Task', viewerPermission: undefined },
     ]);
+  });
+});
+
+describe('task picker properties', () => {
+  it('keeps canceled status and clears Status when the cache has no value', async () => {
+    const keys = [
+      'GraphqlSoupDocument:canceled',
+      'GraphqlSoupDocument:cleared',
+    ];
+    const host = cacheHost(
+      async () => ({
+        documents: keys.map((recordKey) => ({
+          profile: 'quick-access-v1',
+          recordKey,
+          bucket: 'task',
+          searchText: recordKey,
+          timestampMs: 1,
+          sourceHash: 'hash',
+        })),
+        nextCursor: null,
+      }),
+      async ({ keys: requested, fragmentName }) => {
+        if (fragmentName === 'GraphqlDocumentQuickAccessPermission') return [];
+        if (fragmentName === 'GraphqlDocumentQuickAccessProperties') {
+          return requested.map((recordKey) => ({
+            recordKey,
+            record: {
+              __typename: 'GraphqlSoupDocument',
+              properties: recordKey.endsWith('canceled')
+                ? [
+                    {
+                      id: 'status',
+                      propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+                      displayName: 'Status',
+                      dataType: 'SELECT_STRING',
+                      isMultiSelect: false,
+                      specificEntityType: null,
+                      isSystem: true,
+                      isMetadata: false,
+                      value: {
+                        __typename: 'GraphqlSelectOptionPropertyValue',
+                        optionIds: [PROPERTY_OPTION_IDS.STATUS.CANCELED],
+                      },
+                    },
+                  ]
+                : [],
+            },
+          }));
+        }
+        return requested.map((recordKey) => ({
+          recordKey,
+          record: {
+            __typename: 'GraphqlSoupDocument',
+            name: recordKey,
+            ownerId: 'owner',
+            createdAt: '2025-01-01T00:00:00Z',
+            subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
+          },
+        }));
+      }
+    );
+    const items = await materializeCachedGraphqlHistoryItems(
+      host,
+      [
+        {
+          profile: 'quick-access-v1',
+          recordKey: keys[0],
+          bucket: 'task',
+          searchText: keys[0],
+          timestampMs: 1,
+          sourceHash: 'hash',
+        },
+        {
+          profile: 'quick-access-v1',
+          recordKey: keys[1],
+          bucket: 'task',
+          searchText: keys[1],
+          timestampMs: 1,
+          sourceHash: 'hash',
+        },
+      ],
+      true,
+      true
+    );
+    expect(items[0]).toMatchObject({
+      name: keys[0],
+      properties: [
+        {
+          definition: { id: SYSTEM_PROPERTY_IDS.STATUS },
+          value: {
+            type: 'SelectOption',
+            value: [PROPERTY_OPTION_IDS.STATUS.CANCELED],
+          },
+        },
+      ],
+    });
+    expect(items[1]).toMatchObject({ name: keys[1], properties: [] });
+  });
+
+  it('keeps name rows when optional properties are missing or unreadable', async () => {
+    const keys = ['GraphqlSoupDocument:task-a', 'GraphqlSoupDocument:task-b'];
+    const reads = vi.fn(
+      async ({ keys: requested, fragmentName }: ReadRecordsByKeysArgs) => {
+        if (fragmentName === 'GraphqlDocumentQuickAccessPermission') return [];
+        if (fragmentName === 'GraphqlDocumentQuickAccessProperties') return [];
+        return requested.map((recordKey) => ({
+          recordKey,
+          record: {
+            __typename: 'GraphqlSoupDocument',
+            name: recordKey,
+            ownerId: 'owner',
+            createdAt: '2025-01-01T00:00:00Z',
+            subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
+          },
+        }));
+      }
+    );
+    const host = cacheHost(
+      async () => ({
+        documents: keys.map((recordKey) => ({
+          profile: 'quick-access-v1',
+          recordKey,
+          bucket: 'task',
+          searchText: recordKey,
+          timestampMs: 1,
+          sourceHash: 'hash',
+        })),
+        nextCursor: null,
+      }),
+      reads
+    );
+    expect(
+      (await readCachedGraphqlHistoryItems(host)).map((item) =>
+        item.type === 'document' ? item.properties : undefined
+      )
+    ).toEqual([undefined, undefined]);
+    expect(reads.mock.calls.map(([args]) => args.keys)).toEqual([keys, keys]);
+    await expect(
+      materializeCachedGraphqlHistoryItems(
+        host,
+        [
+          {
+            profile: 'quick-access-v1',
+            recordKey: keys[0],
+            bucket: 'task',
+            searchText: keys[0],
+            timestampMs: 1,
+            sourceHash: 'hash',
+          },
+        ],
+        true,
+        true
+      )
+    ).resolves.toMatchObject([{ name: keys[0], properties: undefined }]);
+    reads.mockImplementation(async ({ keys: requested, fragmentName }) => {
+      if (fragmentName === 'GraphqlDocumentQuickAccessProperties')
+        throw new Error('missing metadata');
+      if (fragmentName === 'GraphqlDocumentQuickAccessPermission') return [];
+      return requested.map((recordKey) => ({
+        recordKey,
+        record: {
+          __typename: 'GraphqlSoupDocument',
+          name: recordKey,
+          ownerId: 'owner',
+          createdAt: '2025-01-01T00:00:00Z',
+          subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
+        },
+      }));
+    });
+    await expect(
+      materializeCachedGraphqlHistoryItems(
+        host,
+        [
+          {
+            profile: 'quick-access-v1',
+            recordKey: keys[0],
+            bucket: 'task',
+            searchText: keys[0],
+            timestampMs: 1,
+            sourceHash: 'hash',
+          },
+        ],
+        true,
+        true
+      )
+    ).resolves.toMatchObject([{ name: keys[0], properties: undefined }]);
   });
 });
 
