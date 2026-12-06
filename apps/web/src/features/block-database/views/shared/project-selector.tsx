@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Suspense } from 'solid-js';
 import type { DatabaseMentionPickerProps } from '../../../database/components/grid-cell';
 
@@ -23,11 +24,7 @@ export function ProjectSelector(
   };
   return (
     <Suspense
-      fallback={
-        <div class="px-3 py-4 text-sm text-ink-muted">
-          {t('common.loading')}
-        </div>
-      }
+      fallback={<Skeleton.List label={t('common.loading')} count={5} />}
     >
       <PropertyEntitySelector
         config={{
