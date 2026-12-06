@@ -8,8 +8,7 @@ use entity_access_core::models::{AdminTeamRole, EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::browser_network::key::BrowserNetworkKey;
-use crate::browser_network::{AgentBrowserNetwork, LeaseRenewed, ProxyFailed, RenewLease};
+use crate::browser_network::{AgentBrowserNetwork, ProxyFailed};
 use crate::browser_proxies::{
     BrowserNetworkEvents, ComputerCaller, EventCursor, ImportedProxy, RoundReport,
 };
@@ -27,17 +26,21 @@ struct Recording {
 }
 
 impl BrowserProxyService for Recording {
-    async fn computer(&self, _: &BrowserNetworkKey) -> Result<ComputerCaller, TeamAgentError> {
+    async fn caller_of(
+        &self,
+        _: crate::models::ComputerId,
+    ) -> Result<ComputerCaller, TeamAgentError> {
         Err(TeamAgentError::Forbidden("no computers here"))
     }
     async fn own_network(&self, _: ComputerCaller) -> Result<AgentBrowserNetwork, TeamAgentError> {
         unreachable!("only the operator routes are tested")
     }
-    async fn renew(
+    async fn observed(
         &self,
         _: ComputerCaller,
-        _: RenewLease,
-    ) -> Result<LeaseRenewed, TeamAgentError> {
+        _: (uuid::Uuid, i64),
+        _: crate::browser_proxies::lease::Observation,
+    ) -> Result<(), TeamAgentError> {
         unreachable!("only the operator routes are tested")
     }
     async fn report_failed(&self, _: ComputerCaller, _: ProxyFailed) -> Result<(), TeamAgentError> {

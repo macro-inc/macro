@@ -8,11 +8,10 @@ tables here.
 
 ## Gotchas
 
-- Translation: `crates/ai/primitives/message_translation`.
 - Never add a `mod` to `src/main.rs`: it only installs mimalloc and calls
   `run()`, so tests and the library keep the system allocator.
 - Two managed bots, two runtimes: `@coder` (`HARNESS_BOT_ID`) in a Daytona
-  sandbox, `@macro` (`INMEM_BOT_ID`) in-process. Check which a bug hits.
+  sandbox, `@macro` (`INMEM_BOT_ID`) in-process. Check which a bug is about.
 - Public MCP calls act as the `ToolCaller` that `mcp_auth_proxy` attached;
   never read a bot id or client name from the request. Spans carry opaque ids
   and tool name/outcome only, never the Macro user id (an email) or arguments.
@@ -38,7 +37,7 @@ tables here.
   audited) beside the internal-key runtime routes; never answer a presigned URL.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
-  first runtime, `agent.deliver`, commands via the runtime bus.
+  first runtime, `agent.deliver`, browser lease, commands via the runtime bus.
 
 ## Checks
 
