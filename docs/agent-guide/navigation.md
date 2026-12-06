@@ -1479,9 +1479,10 @@ count) on the left and **Create routine** and search on the right;
 With a pointer, the **All** and **On** views center their content in a
 width-constrained column. The **Your routines** section groups cards under
 **When something happens** and **On a schedule**, each heading with its count.
-Above suggestions on **All**, describe a routine and choose **Draft it** or
-press Enter. Background drafts show progress in **New routine**. When a draft
-is ready, its editor opens for review before saving.
+Above suggestions on **All**, the single-line prompt rotates examples of
+what to draft while it is empty and unfocused. Enter a routine description
+and press Enter or choose **Draft it**, the arrow button. Background drafts
+show progress in **New routine**, then open for review before saving.
 The grid fits up to three cards per row and drops columns in narrower panes.
 A card shows a tile with the routine's icon tinted by its colour (or its
 trigger's area, grey while off), its name with room for two lines, its
@@ -1517,13 +1518,13 @@ with no routines) above the routines on **All** previews up to three
 suggestions. Each card has a short description and a labeled action.
 **Turn on** saves a ready-to-run suggestion and **Edit** opens its settings.
 **Use template** and **Review draft** open the editor before saving.
-**Browse Discover** opens the third tab, **Discover**. Discover
-replaces the list with every suggestion (AI's first, then Macro's) followed by
-the templates no suggestion already offers, as many cards to a row as fit, with
+**Browse Discover** opens the third tab, **Discover**. Discover uses the same
+centered column as **All** and shows every suggestion (AI's first, then Macro's)
+followed by the templates no suggestion already offers, with up to two cards per row,
 **All** and one tab per area that has any (`Suggestion area`) and the hint
-**picked for you, then Macro's templates**. Discover's and the sidebar
-dialog's cards are 25rem wide (narrower only in a pane too small for one) and
-as tall as the tallest card in their row. The list's search narrows Discover
+**picked for you, then Macro's templates**. The sidebar dialog's cards are
+25rem wide (narrower only in a pane too small for one). Both grids size rows
+to their tallest card. The list's search narrows Discover
 too. Discover's tab carries a violet dot while it has AI picks this browser
 hasn't shown there; opening or leaving it marks them seen. Its cards behave as
 in [setup cards](setup-cards.md#suggested-routines).

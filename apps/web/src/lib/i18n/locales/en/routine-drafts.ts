@@ -1,6 +1,10 @@
 export default {
   describe: 'Describe your routine',
-  inlinePlaceholder: 'Describe a routine you want to automate…',
+  tryExample: 'Try “{{example}}”',
+  exampleMeetings: 'Every weekday at 9 AM, summarize today’s meetings',
+  exampleInvoices: 'When an invoice arrives, label it Finance',
+  exampleTasks: 'On Fridays, summarize my open tasks',
+  exampleMentions: 'When I’m mentioned in chat, create a follow-up task',
   describePlaceholder:
     'Describe what should happen, and when. “When an invoice arrives, label it Finance and make a task to pay it.”',
   draftIt: 'Draft it',

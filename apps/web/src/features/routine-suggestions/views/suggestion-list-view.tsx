@@ -180,8 +180,7 @@ export function SuggestionDialogGrid(props: {
 }
 
 /**
- * Discover's cards, as many to a row as fit, each the dialog's card width
- * (25rem), narrower only where the page can't fit one.
+ * Discover's cards fill the routines column in one or two columns.
  */
 export function SuggestionDiscoverGrid(props: {
   view: SuggestionListView;
@@ -198,13 +197,13 @@ export function SuggestionDiscoverGrid(props: {
       skeleton={
         <SkeletonCards
           count={6}
-          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(0,25rem))] gap-3"
+          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-3"
         />
       }
     >
       {(items) => (
         <ul
-          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(0,25rem))] gap-3"
+          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-3"
           aria-label={t('routineSuggestions.listLabel')}
         >
           <For each={items()}>

@@ -286,42 +286,50 @@ export function RoutinesList(props: {
         </div>
       </Show>
       <div class="@container/routines min-h-0 min-w-0 flex-1 overflow-auto">
-        <Show
-          when={showing() === 'discover' && props.discover}
-          fallback={
-            // Desktop shows routines as cards; touch keeps the table.
-            <Show
-              when={!isTouchDevice()}
-              fallback={
-                <RoutinesTable
+        <div
+          class={
+            isTouchDevice()
+              ? 'contents'
+              : 'mx-auto w-full max-w-5xl px-4 pt-5 pb-6'
+          }
+        >
+          <Show
+            when={showing() === 'discover' && props.discover}
+            fallback={
+              // Desktop shows routines as cards; touch keeps the table.
+              <Show
+                when={!isTouchDevice()}
+                fallback={
+                  <RoutinesTable
+                    {...props}
+                    search={search()}
+                    show={showing()}
+                    groups={groups()}
+                    isExpanded={isExpanded}
+                    onExpand={expand}
+                    empty={!filtered().length}
+                    listRef={(element) => (list = element)}
+                    onOpenDiscover={() => setShow('discover')}
+                    discoverHost={discoverHost}
+                  />
+                }
+              >
+                <RoutineCardsPage
                   {...props}
                   search={search()}
                   show={showing()}
                   groups={groups()}
-                  isExpanded={isExpanded}
-                  onExpand={expand}
                   empty={!filtered().length}
                   listRef={(element) => (list = element)}
                   onOpenDiscover={() => setShow('discover')}
                   discoverHost={discoverHost}
                 />
-              }
-            >
-              <RoutineCardsPage
-                {...props}
-                search={search()}
-                show={showing()}
-                groups={groups()}
-                empty={!filtered().length}
-                listRef={(element) => (list = element)}
-                onOpenDiscover={() => setShow('discover')}
-                discoverHost={discoverHost}
-              />
-            </Show>
-          }
-        >
-          {(discover) => discover().page(search)}
-        </Show>
+              </Show>
+            }
+          >
+            {(discover) => discover().page(search)}
+          </Show>
+        </div>
       </div>
     </div>
   );
@@ -420,7 +428,7 @@ function RoutineCardsPage(props: ListBodyProps) {
       aria-label={t('routinesList.listLabel')}
       aria-busy={props.loading}
       tabIndex={-1}
-      class="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-7 px-4 pt-5 pb-6 outline-none"
+      class="flex min-w-0 flex-col gap-7 outline-none"
     >
       <Show when={props.show === 'all' && !props.search.trim()}>
         {props.composer}

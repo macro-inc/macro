@@ -493,7 +493,7 @@ function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
   return (
     <section
       aria-label={t('routineSuggestions.discover')}
-      class="flex min-w-0 flex-col gap-3.5 px-4 pt-4 pb-6"
+      class="flex min-w-0 flex-col gap-3.5"
     >
       <div class="flex min-w-0 flex-wrap items-center gap-3">
         <Show when={areas().length > 2}>
