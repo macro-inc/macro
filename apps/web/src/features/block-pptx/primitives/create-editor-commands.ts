@@ -45,7 +45,9 @@ import { aspectCrop, NO_CROP } from '../core/picture';
 import {
   type AlignMode,
   alignOps,
+  growOps,
   reorderOps,
+  rotateByOps,
   rotateOps,
   sizeOps,
 } from '../core/selection';
@@ -146,6 +148,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const src = editor.formatSource();
     const p = src.range?.[0].paragraph ?? 0;
     return src.layout?.styles[p];
+  };
+  /** The first and last paragraph the edited text's caret or selection covers. */
+  const editedParagraphs = (): [number, number] | undefined => {
+    if (!editor.editing()) return undefined;
+    const range = editor.formatSource().range;
+    if (!range) return undefined;
+    const [a, b] = [range[0].paragraph, range[1].paragraph];
+    return [Math.min(a, b), Math.max(a, b)];
   };
   /** Text formatting applies: text is edited, or text shapes or cells are selected. */
   const textActive = () =>
@@ -511,6 +521,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const s = slide();
     if (!s) return;
     fireAndForget(apply(rotateOps(s.id, targets(), change)), 'pptx-editor');
+  };
+  /** Turns the selection by `degrees` clockwise (Alt+arrow keys). */
+  const rotateBy = async (degrees: number) => {
+    const s = slide();
+    if (s) await apply(rotateByOps(s.id, targets(), degrees));
+  };
+  /** Grows or shrinks the selection (Shift+arrow keys). */
+  const grow = async (delta: { w: number; h: number }) => {
+    const s = slide();
+    if (s) await apply(growOps(s.id, targets(), delta));
   };
   const resize = (size: { w?: number; h?: number }) => {
     const s = slide();
@@ -1664,6 +1684,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     targets,
     setFill,
     setFillEach,
+    editedParagraphs,
     fillColor,
     setLine,
     setLineEach,
@@ -1671,6 +1692,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     arrange,
     alignShapes,
     rotate,
+    rotateBy,
+    grow,
     resize,
     move,
     setRotation,

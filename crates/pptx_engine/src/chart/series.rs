@@ -192,6 +192,7 @@ fn bars(
     let mut previous_end: Option<(f64, f64)> = None;
     for (k, s) in g.series.iter().enumerate() {
         let look = m.look(g, s, None);
+        let mut means = Vec::new();
         for i in 0..s.len().min(n) {
             let Some(v) = s.value(i) else { continue };
             let (from, to) = match &s.spans {
@@ -244,6 +245,20 @@ fn bars(
                     (r, v0, v1)
                 }
             };
+            if let Some(style) = &s.boxes
+                && let Some(Some(marks)) = style.points.get(i)
+            {
+                means.push(box_marks(
+                    cv,
+                    p,
+                    g,
+                    (ca, va),
+                    (lo, lo + bar),
+                    (from, to),
+                    marks,
+                    style,
+                ));
+            }
             if let Some((block, l)) = dlabel::make(cv, m, g, s, i, st.percent(i, v)) {
                 let c = dlabel::place_bar(&block, &l, g, r, v1, v0);
                 // Leader lines reach the bar's end (its middle for inside labels).
@@ -265,7 +280,94 @@ fn bars(
                 });
             }
         }
+        if let Some(style) = s.boxes.as_ref().filter(|b| b.mean_line)
+            && let (Some(line), true) = (resolve_line(Some(&style.whisker), None), means.len() > 1)
+        {
+            cv.stroke(&curve(&means, false), &line);
+        }
     }
+}
+
+/// Half the size of a box's mean marker, as a share of the box's width,
+/// and at most (points).
+const MEAN_MARKER: (f32, f32) = (0.15, 4.0);
+/// Radius of a box and whisker dot (points).
+const DOT_RADIUS: f32 = 2.5;
+
+/// The whiskers, caps, median line, mean marker and dots of one box, which
+/// spans `along` on the category axis and `span` on the value axis.
+/// Returns where its mean is.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a box needs its plot, axes and extents"
+)]
+fn box_marks(
+    cv: &mut Canvas<'_>,
+    p: &Plot<'_>,
+    g: &GroupModel,
+    (ca, va): (usize, usize),
+    along: (f64, f64),
+    span: (f64, f64),
+    marks: &super::model::BoxMarks,
+    style: &super::model::BoxSeries,
+) -> Point {
+    let at = |t: f64, v: f64| {
+        let (a, v) = (p.coord(ca, t), p.coord(va, p.val_t(va, v)));
+        if g.horizontal {
+            Point::new(v, a)
+        } else {
+            Point::new(a, v)
+        }
+    };
+    let segment = |path: &mut Path, (t0, v0): (f64, f64), (t1, v1): (f64, f64)| {
+        path.move_to(at(t0, v0));
+        path.line_to(at(t1, v1));
+    };
+    let mid = (along.0 + along.1) / 2.0;
+    let cap = (along.1 - along.0) / 4.0;
+    let (bottom, top) = (span.0.min(span.1), span.0.max(span.1));
+    let whisker = resolve_line(Some(&style.whisker), None);
+    if let Some(line) = &whisker {
+        let mut path = Path::new();
+        segment(&mut path, (mid, bottom), (mid, marks.low));
+        segment(&mut path, (mid, top), (mid, marks.high));
+        segment(&mut path, (mid - cap, marks.low), (mid + cap, marks.low));
+        segment(&mut path, (mid - cap, marks.high), (mid + cap, marks.high));
+        cv.stroke(&path, line);
+    }
+    let inner = resolve_line(Some(&style.inner), None);
+    if let Some(line) = &inner {
+        let mut path = Path::new();
+        segment(&mut path, (along.0, marks.median), (along.1, marks.median));
+        cv.stroke(&path, line);
+    }
+    let c = at(mid, marks.mean);
+    if let (Some(line), true) = (&inner, style.mean_marker) {
+        let width = (p.coord(ca, along.1) - p.coord(ca, along.0)).abs();
+        let half = (width * MEAN_MARKER.0).min(MEAN_MARKER.1);
+        let mut path = Path::new();
+        path.move_to(Point::new(c.x - half, c.y - half));
+        path.line_to(Point::new(c.x + half, c.y + half));
+        path.move_to(Point::new(c.x - half, c.y + half));
+        path.line_to(Point::new(c.x + half, c.y - half));
+        cv.stroke(&path, line);
+    }
+    for &v in &marks.dots {
+        let c = at(mid, v);
+        let r = Rect::from_xywh(
+            c.x - DOT_RADIUS,
+            c.y - DOT_RADIUS,
+            2.0 * DOT_RADIUS,
+            2.0 * DOT_RADIUS,
+        );
+        cv.shape(
+            &Path::ellipse(r),
+            Some(&style.dot_fill),
+            whisker.as_ref(),
+            r,
+        );
+    }
+    c
 }
 
 /// A connector line at value `level` from category position `along.0` to

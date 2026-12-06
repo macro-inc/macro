@@ -17,10 +17,50 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const MODULE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * The packages whose code decides how a module is transformed. A new version
+ * of any of them starts a new cache key; any other dependency change keeps the
+ * cache warm. Each entry is keyed by its module's own content, so an updated
+ * dependency's files miss on their own, and Vitest 5.1 retransforms a cached
+ * module whose imports no longer resolve to the same files.
+ */
+const TRANSFORM_PACKAGES = [
+  'vitest',
+  'vite',
+  'rolldown',
+  'esbuild',
+  'vite-plugin-solid',
+  'babel-preset-solid',
+  'babel-plugin-jsx-dom-expressions',
+  '@babel/core',
+  'solid-js',
+  'vite-plugin-solid-svg',
+  'vite-tsconfig-paths',
+];
+
+/** `name`'s installed version, from this app's or the workspace's node_modules. */
+function installedVersion(name: string): string {
+  for (const base of ['./node_modules/', '../../node_modules/']) {
+    try {
+      const manifest = readFileSync(
+        new URL(`${base}${name}/package.json`, import.meta.url),
+        'utf8'
+      );
+      return String(JSON.parse(manifest).version);
+    } catch {
+      // Not installed under this base.
+    }
+  }
+  return 'absent';
+}
+
+/**
  * Directory for Vitest's filesystem module cache, which `--fsModuleCache`
- * (the `test` script) turns on for every project. Cached transforms embed
- * resolved import paths, so entries live under a key of the lockfile and
- * tsconfig; key directories unused for a week are deleted. CI points
+ * (the `test` script) turns on for every project. Entries live under a key of
+ * the transform toolchain's versions (`TRANSFORM_PACKAGES`) and tsconfig, not
+ * the whole lockfile: keying on the lockfile emptied the cache on every
+ * dependency change, and a cold cache loads every module two to three times
+ * slower, which tests that import a large graph in their body felt as
+ * timeouts. Key directories unused for a week are deleted. CI points
  * `VITEST_MODULE_CACHE_DIR` at a cache volume that persists across jobs and
  * branches. Sharing it needs Vitest 5.1 or later, which never caches a module
  * with `import.meta.glob` and retransforms one whose cached imports no longer
@@ -30,14 +70,21 @@ function moduleCachePath(): string {
   const root =
     process.env.VITEST_MODULE_CACHE_DIR ??
     fileURLToPath(new URL('./.cache/vitest-modules', import.meta.url));
+  const versions = TRANSFORM_PACKAGES.map(
+    (name) => `${name}@${installedVersion(name)}`
+  ).join('\n');
   const key = createHash('sha256')
-    .update(readFileSync(new URL('../../bun.lock', import.meta.url)))
+    .update(versions)
     .update(readFileSync(new URL('./tsconfig.json', import.meta.url)))
     .digest('hex')
     .slice(0, 16);
   const dir = join(root, key);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '.last-used'), '');
+  // Vitest clears the whole cache when the lockfile's hash differs from the
+  // one in this file; without the file it records one and keeps the cache.
+  // The key above already changes with the packages that matter.
+  rmSync(join(dir, '_metadata.json'), { force: true });
   // A cold cache loads every module two to three times slower; the CI log
   // says which this run had.
   if (process.env.CI)
