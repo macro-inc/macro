@@ -83,6 +83,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
     <>
       <RibbonGroup label="Edit Master">
         <RibbonTextButton
+          large
           aria-label="Insert Layout"
           tooltip="Insert Layout: add a layout to the slide master"
           disabled={ro() || !m.page()}
@@ -93,6 +94,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           Insert Layout
         </RibbonTextButton>
         <RibbonTextButton
+          large
           aria-label="Delete"
           tooltip={
             m.deleteBlocker() ??
@@ -106,6 +108,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
           Delete
         </RibbonTextButton>
         <RibbonTextButton
+          large
           aria-label="Rename"
           tooltip={layout() ? 'Rename this layout' : 'Rename this slide master'}
           disabled={ro() || !m.page()}
@@ -118,6 +121,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
       </RibbonGroup>
       <RibbonGroup label="Master Layout">
         <RibbonPopover
+          large
           label="Insert Placeholder"
           text="Insert Placeholder"
           icon={<RectangleDashed class="size-3.5" />}
@@ -174,6 +178,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
         <ThemeFontsMenu />
         <BackgroundStylesMenu master={m} />
         <RibbonTextButton
+          large
           aria-label="Format Background"
           tooltip="Format the background of this master or layout"
           disabled={ro()}
@@ -200,6 +205,7 @@ export function SlideMasterTab(props: { master: MasterView }) {
       <SlideSizeGroup />
       <RibbonGroup label="Close">
         <RibbonTextButton
+          large
           aria-label="Close Master View"
           tooltip="Close Master View: back to editing slides"
           variant="primary"
@@ -223,6 +229,7 @@ function ThemeColorsMenu() {
       .map(([, css]) => css.replace('#', '').toUpperCase());
   return (
     <RibbonPopover
+      large
       label="Theme colors"
       text="Colors"
       icon={
@@ -276,6 +283,7 @@ function ThemeFontsMenu() {
   const env = useRibbon();
   return (
     <RibbonPopover
+      large
       label="Theme fonts"
       text="Fonts"
       icon={<span class="font-serif text-sm leading-none">Aa</span>}
@@ -321,6 +329,7 @@ function BackgroundStylesMenu(props: { master: MasterView }) {
   const colors = () => env.deck()?.themeColors ?? [];
   return (
     <RibbonPopover
+      large
       label="Background Styles"
       text="Background Styles"
       icon={

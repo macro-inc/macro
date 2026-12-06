@@ -13,6 +13,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   on,
   onCleanup,
@@ -43,6 +44,11 @@ import type { SlideEditor } from './create-slide-editor';
 
 /** A misspelling on the slide on screen, with where it is drawn. */
 export type Squiggle = Misspelling & WordGeometry;
+
+/** A squiggle and the text of the body it was found in. */
+type Checked = Squiggle & { checkedText: string };
+
+const bodyText = (paragraphs: readonly string[]) => paragraphs.join('\n');
 
 let loading: Promise<Speller> | undefined;
 
@@ -122,7 +128,7 @@ export function createSpellCheck(options: SpellCheckOptions) {
   const { engine, session, editor } = options;
   const [speller, setSpeller] = createSignal<Speller>();
   const preferences = createSpellingPreferences();
-  const [squiggles, setSquiggles] = createSignal<Squiggle[]>([]);
+  const [checked, setSquiggles] = createSignal<Checked[]>([]);
 
   async function ready(): Promise<Speller> {
     const current = speller();
@@ -189,7 +195,7 @@ export function createSpellCheck(options: SpellCheckOptions) {
     }
     const words = accepted();
     const live = edited();
-    const found: Squiggle[] = [];
+    const found: Checked[] = [];
     const sources = slideTexts(slide);
     // The edited body may not be in the outline yet (a new text box).
     if (
@@ -221,10 +227,12 @@ export function createSpellCheck(options: SpellCheckOptions) {
         : await layoutOf(slide.id, slide.index, source);
       if (run !== generation) return;
       if (!layout) continue;
+      const checkedText = bodyText(body.paragraphs);
       for (const m of list)
         found.push({
           ...m,
           ...wordGeometry(layout, m.paragraph, m.start, m.end),
+          checkedText,
         });
     }
     if (run === generation) setSquiggles(found);
@@ -261,6 +269,29 @@ export function createSpellCheck(options: SpellCheckOptions) {
       schedule
     )
   );
+
+  /**
+   * The squiggles to draw: only those whose body still has the text they
+   * were found in, so a squiggle never sits under words that moved (typing,
+   * Enter) while the next check is pending.
+   */
+  const squiggles = createMemo((): Squiggle[] => {
+    const list = checked();
+    if (list.length === 0) return list;
+    const slide = session.currentSlide();
+    if (!slide) return [];
+    const live = edited();
+    const texts = new Map(
+      slideTexts(slide).map((src) => [
+        sourceKey(src.shape, src.cell),
+        bodyText(src.paragraphs),
+      ])
+    );
+    if (live) texts.set(live.key, bodyText(live.layout.paragraphs));
+    return list.filter(
+      (sq) => texts.get(sourceKey(sq.shape, sq.cell)) === sq.checkedText
+    );
+  });
 
   /** The misspelling drawn at slide point `p`. */
   const at = (p: Point): Squiggle | undefined =>

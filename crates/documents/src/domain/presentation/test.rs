@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::rendered_images::{RenderedImageStore, fake::FakeRenderedImages};
 use entity_access::domain::models::{Entity, EntityPermission, EntityType, RequiredPermission};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_permissions::share_permission::access_level::AccessLevel;
@@ -25,16 +26,20 @@ fn receipt<T: RequiredPermission>(access_level: AccessLevel) -> EntityAccessRece
     .unwrap()
 }
 
-/// Versions of one document, newest last.
+/// Versions of one document, newest last; version ids count from 1.
 #[derive(Default)]
 struct MemoryFiles {
     versions: Mutex<Vec<Vec<u8>>>,
+    /// Files someone else saves right after the next reads, one per read
+    /// (an open editor's autosave landing between an edit's read and write).
+    saved_between: Mutex<Vec<Vec<u8>>>,
 }
 
 impl MemoryFiles {
     fn with(bytes: &[u8]) -> Arc<Self> {
         Arc::new(Self {
             versions: Mutex::new(vec![bytes.to_vec()]),
+            ..Self::default()
         })
     }
 
@@ -45,20 +50,74 @@ impl MemoryFiles {
     fn latest(&self) -> Vec<u8> {
         self.versions.lock().unwrap().last().unwrap().clone()
     }
+
+    fn save_between(&self, bytes: Vec<u8>) {
+        self.saved_between.lock().unwrap().push(bytes);
+    }
 }
 
 #[async_trait::async_trait]
 impl PresentationFiles for MemoryFiles {
-    async fn read(&self, document_id: &str) -> anyhow::Result<Vec<u8>> {
+    async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
         assert_eq!(document_id, DOCUMENT);
-        Ok(self.latest())
+        let mut versions = self.versions.lock().unwrap();
+        let stored = StoredPresentation {
+            bytes: versions.last().unwrap().clone(),
+            version: versions.len() as i64,
+        };
+        let mut between = self.saved_between.lock().unwrap();
+        if !between.is_empty() {
+            versions.push(between.remove(0));
+        }
+        Ok(stored)
     }
 
-    async fn write(&self, document_id: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
+    async fn write(
+        &self,
+        document_id: &str,
+        bytes: Vec<u8>,
+        expected: i64,
+    ) -> anyhow::Result<PresentationWrite> {
         assert_eq!(document_id, DOCUMENT);
-        self.versions.lock().unwrap().push(bytes);
-        Ok(())
+        let mut versions = self.versions.lock().unwrap();
+        let latest = versions.len() as i64;
+        if latest != expected {
+            return Ok(PresentationWrite::Conflict { latest });
+        }
+        versions.push(bytes);
+        Ok(PresentationWrite::Saved {
+            version: latest + 1,
+        })
     }
+}
+
+/// `bytes` with the text of `shape` on `slide` replaced, as an editor saves it.
+fn with_text(bytes: &[u8], slide: u32, shape: u32, text: &str) -> Vec<u8> {
+    let mut pres = Presentation::open(bytes.to_vec()).unwrap();
+    pres.apply(
+        &[EditOp::SetText {
+            slide,
+            shape,
+            cell: None,
+            text: text.into(),
+        }],
+        embedded_fonts(),
+    )
+    .unwrap();
+    pres.save().unwrap()
+}
+
+/// The second slide's id and its first text shape's id.
+fn second_slide_text_shape(bytes: &[u8]) -> (u32, u32) {
+    let mut pres = Presentation::open(bytes.to_vec()).unwrap();
+    let deck = pres.outline().unwrap();
+    let slide = &deck.slides[1];
+    let shape = slide
+        .shapes
+        .iter()
+        .find(|s| s.text_editable && s.kind != ShapeKindName::Table)
+        .expect("a text shape on the second slide");
+    (slide.id, shape.id)
 }
 
 /// The first slide's id and its first text shape's id.
@@ -502,4 +561,353 @@ fn descriptions_mention_crops_adjustments_and_effects_only_when_present() {
         !plain.contains("picture:") && !plain.contains("effects:"),
         "{plain}"
     );
+}
+
+#[tokio::test]
+async fn an_edit_never_overwrites_a_version_saved_after_its_read() {
+    let files = MemoryFiles::with(DECK);
+    let (their_slide, their_shape) = second_slide_text_shape(DECK);
+    // An open editor saves its own change while the edit is being applied.
+    files.save_between(with_text(DECK, their_slide, their_shape, "Editor's change"));
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    service
+        .edit(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Agent's change".into(),
+            }],
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(files.count(), 3, "the editor's version, then the edit's");
+    let latest = texts(&files.latest());
+    assert!(latest.contains(&"Editor's change".to_owned()), "{latest:?}");
+    assert!(latest.contains(&"Agent's change".to_owned()), "{latest:?}");
+}
+
+#[tokio::test]
+async fn an_edit_gives_up_when_the_deck_keeps_changing() {
+    let files = MemoryFiles::with(DECK);
+    let (their_slide, their_shape) = second_slide_text_shape(DECK);
+    for n in 0..MAX_EDIT_ATTEMPTS {
+        files.save_between(with_text(
+            DECK,
+            their_slide,
+            their_shape,
+            &format!("Save {n}"),
+        ));
+    }
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    let error = service
+        .edit(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Agent's change".into(),
+            }],
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error.downcast_ref::<PresentationError>(),
+            Some(PresentationError::Busy)
+        ),
+        "{error:#}"
+    );
+    assert_eq!(files.count(), 1 + MAX_EDIT_ATTEMPTS as usize);
+    assert!(!texts(&files.latest()).contains(&"Agent's change".to_owned()));
+}
+
+#[tokio::test]
+async fn save_stores_only_on_top_of_the_latest_version() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    let first = with_text(DECK, slide, shape, "First save");
+
+    let saved = service
+        .save(receipt(AccessLevel::Edit), first, 1)
+        .await
+        .unwrap();
+    assert_eq!(saved, PresentationWrite::Saved { version: 2 });
+
+    // A save based on version 1 would drop version 2.
+    let stale = with_text(DECK, slide, shape, "Stale save");
+    let refused = service
+        .save(receipt(AccessLevel::Edit), stale, 1)
+        .await
+        .unwrap();
+    assert_eq!(refused, PresentationWrite::Conflict { latest: 2 });
+    assert_eq!(files.count(), 2);
+    assert!(texts(&files.latest()).contains(&"First save".to_owned()));
+}
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+fn slide_count(bytes: &[u8]) -> usize {
+    Presentation::open(bytes.to_vec()).unwrap().slides().len()
+}
+
+fn png_size(png: &[u8]) -> (u32, u32) {
+    assert!(png.starts_with(PNG_SIGNATURE));
+    let word = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+    (word(16), word(20))
+}
+
+#[tokio::test]
+async fn render_stores_one_image_per_slide_for_two_slides() {
+    let images = Arc::new(FakeRenderedImages::default());
+    let service =
+        PresentationService::new(MemoryFiles::with(SECTIONED)).with_images(images.clone());
+
+    let rendered = service
+        .render(receipt(AccessLevel::View), &owner(), Some(&[2, 1]))
+        .await
+        .unwrap();
+
+    assert_eq!(rendered.slide_count as usize, slide_count(SECTIONED));
+    assert!(rendered.omitted.is_empty());
+    let slides: Vec<_> = rendered
+        .images
+        .iter()
+        .map(|image| image.slides.clone())
+        .collect();
+    assert_eq!(slides, vec![vec![2], vec![1]]);
+    for image in &rendered.images {
+        assert_eq!(png_size(&image.png), (image.width, image.height));
+        assert_eq!(image.width, 1568);
+    }
+    let saved = images.saved();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].owner, "macro|slides@macro.com");
+    assert_eq!(
+        saved[0].name,
+        format!("presentation-{DOCUMENT}-slides-2.png")
+    );
+    assert_eq!(saved[0].png, rendered.images[0].png);
+    assert_eq!(rendered.images[0].file_id, "file-0");
+}
+
+#[tokio::test]
+async fn render_puts_more_slides_on_one_sheet_and_is_deterministic() {
+    let count = slide_count(SECTIONED);
+    assert!(count >= 3, "the deck has {count} slides");
+    let service = PresentationService::new(MemoryFiles::with(SECTIONED))
+        .with_images(Arc::new(FakeRenderedImages::default()));
+
+    let first = service
+        .render(receipt(AccessLevel::View), &owner(), Some(&[1, 2, 3]))
+        .await
+        .unwrap();
+    let again = service
+        .render(receipt(AccessLevel::View), &owner(), Some(&[1, 2, 3]))
+        .await
+        .unwrap();
+
+    assert_eq!(first.images.len(), 1);
+    assert_eq!(first.images[0].slides, vec![1, 2, 3]);
+    assert_eq!(png_size(&first.images[0].png).0, 1568);
+    assert_eq!(first.images[0].png, again.images[0].png);
+}
+
+#[tokio::test]
+async fn render_refuses_a_slide_outside_the_deck() {
+    let service = PresentationService::new(MemoryFiles::with(DECK))
+        .with_images(Arc::new(FakeRenderedImages::default()));
+
+    let error = service
+        .render(receipt(AccessLevel::View), &owner(), Some(&[999]))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        error.downcast_ref::<PresentationError>(),
+        Some(PresentationError::NoSuchSlide { slide: 999, .. })
+    ));
+}
+
+#[tokio::test]
+async fn rendered_images_are_read_back_only_for_their_presentation() {
+    let images = Arc::new(FakeRenderedImages::default());
+    let service = PresentationService::new(MemoryFiles::with(DECK)).with_images(images.clone());
+    let rendered = service
+        .render(receipt(AccessLevel::View), &owner(), Some(&[1]))
+        .await
+        .unwrap();
+
+    let png = service
+        .rendered_image(receipt(AccessLevel::View), &rendered.images[0].file_id)
+        .await
+        .unwrap();
+
+    assert_eq!(png.as_deref(), Some(rendered.images[0].png.as_slice()));
+    assert_eq!(
+        images
+            .read_png(
+                &rendered.images[0].file_id,
+                "presentation-another-document-"
+            )
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn an_edit_preview_renders_only_the_changed_slides() {
+    let images = Arc::new(FakeRenderedImages::default());
+    let service = PresentationService::new(MemoryFiles::with(DECK)).with_images(images.clone());
+    let (slide, shape) = first_text_shape(DECK);
+    let number = Presentation::open(DECK.to_vec())
+        .unwrap()
+        .slides()
+        .iter()
+        .position(|s| s.id == slide)
+        .unwrap() as u32
+        + 1;
+
+    let edit = service
+        .edit_with_preview(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Restated".into(),
+            }],
+            EditPreview::ChangedSlides { owner: owner() },
+        )
+        .await
+        .unwrap();
+
+    let preview = edit.preview.expect("a changed slide is shown");
+    assert_eq!(preview.images.len(), 1);
+    assert_eq!(preview.images[0].slides, vec![number]);
+    assert_eq!(images.saved().len(), 1);
+}
+
+#[tokio::test]
+async fn an_edit_without_preview_renders_nothing() {
+    let images = Arc::new(FakeRenderedImages::default());
+    let service = PresentationService::new(MemoryFiles::with(DECK)).with_images(images.clone());
+    let (slide, shape) = first_text_shape(DECK);
+
+    let edit = service
+        .edit_with_preview(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Restated".into(),
+            }],
+            EditPreview::None,
+        )
+        .await
+        .unwrap();
+
+    assert!(edit.preview.is_none());
+    assert!(images.saved().is_empty());
+}
+
+#[tokio::test]
+async fn deleting_a_slide_previews_nothing() {
+    let images = Arc::new(FakeRenderedImages::default());
+    let service =
+        PresentationService::new(MemoryFiles::with(SECTIONED)).with_images(images.clone());
+    let last = Presentation::open(SECTIONED.to_vec())
+        .unwrap()
+        .slides()
+        .last()
+        .unwrap()
+        .id;
+
+    let edit = service
+        .edit_with_preview(
+            receipt(AccessLevel::Edit),
+            &[EditOp::DeleteSlide { slide: last }],
+            EditPreview::ChangedSlides { owner: owner() },
+        )
+        .await
+        .unwrap();
+
+    assert!(edit.outcome.structure_changed);
+    assert!(edit.preview.is_none());
+    assert!(images.saved().is_empty());
+}
+
+fn owner() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from("macro|slides@macro.com".to_owned()).unwrap()
+}
+
+/// An image store that is down.
+struct DownImages;
+
+#[async_trait::async_trait]
+impl RenderedImageStore for DownImages {
+    async fn save_png(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+        _name: &str,
+        _png: Vec<u8>,
+    ) -> anyhow::Result<crate::domain::rendered_images::StoredImage> {
+        anyhow::bail!("static file service unavailable")
+    }
+
+    async fn read_png(
+        &self,
+        _file_id: &str,
+        _name_prefix: &str,
+    ) -> anyhow::Result<Option<Vec<u8>>> {
+        anyhow::bail!("static file service unavailable")
+    }
+}
+
+#[tokio::test]
+async fn an_edit_is_saved_without_a_preview_when_images_cannot_be_stored() {
+    let files = MemoryFiles::with(DECK);
+    let service = PresentationService::new(files.clone()).with_images(Arc::new(DownImages));
+    let (slide, shape) = first_text_shape(DECK);
+
+    let edit = service
+        .edit_with_preview(
+            receipt(AccessLevel::Edit),
+            &[EditOp::SetText {
+                slide,
+                shape,
+                cell: None,
+                text: "Saved anyway".into(),
+            }],
+            EditPreview::ChangedSlides { owner: owner() },
+        )
+        .await
+        .unwrap();
+
+    assert!(edit.preview.is_none());
+    assert_eq!(files.count(), 2, "the edit is saved");
+    assert!(texts(&files.latest()).iter().any(|t| t == "Saved anyway"));
+}
+
+#[tokio::test]
+async fn a_render_id_that_is_not_a_file_id_is_not_looked_up() {
+    let service =
+        PresentationService::new(MemoryFiles::with(DECK)).with_images(Arc::new(DownImages));
+
+    for id in ["", "../other", "a/b", "file%2F1"] {
+        let png = service
+            .rendered_image(receipt(AccessLevel::View), id)
+            .await
+            .unwrap();
+        assert_eq!(png, None, "{id}");
+    }
 }

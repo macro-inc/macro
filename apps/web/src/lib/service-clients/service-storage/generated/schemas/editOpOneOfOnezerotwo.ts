@@ -4,18 +4,22 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfOnezerotwoGrouping } from './editOpOneOfOnezerotwoGrouping';
+import type { ChartCellEdit } from './chartCellEdit';
 import type { EditOpOneOfOnezerotwoOp } from './editOpOneOfOnezerotwoOp';
+import type { EditOpOneOfOnezerotwoRanges } from './editOpOneOfOnezerotwoRanges';
 
 /**
- * Changes a chart's type (the chart must be `editable` in the outline).
+ * Writes cells of a chart's embedded workbook, as its Edit Data grid
+does, and optionally moves the chart's data to other cells
+(`ranges`, which also adds or removes series). The chart's caches
+are then read back from the workbook. The chart must have `data` in
+the outline.
  */
 export type EditOpOneOfOnezerotwo = {
-  /** `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted). */
-  grouping?: EditOpOneOfOnezerotwoGrouping;
-  /** `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`. */
-  kind: string;
+  /** Cells to write on the chart's data sheet. */
+  cells: ChartCellEdit[];
   op: EditOpOneOfOnezerotwoOp;
+  ranges?: EditOpOneOfOnezerotwoRanges;
   /**
    * Graphic frame id.
    * @minimum 0

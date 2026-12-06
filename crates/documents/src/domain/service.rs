@@ -125,6 +125,9 @@ pub struct DocumentServiceImpl<
     /// Whether Word documents are read from their rooms; without it, from
     /// their uploads.
     pub docx_live: Option<std::sync::Arc<dyn crate::domain::ports::DocxLiveFlag>>,
+    /// Renders live Word documents to PDF; without it, their stored PDF
+    /// rendering (of the upload) is the PDF.
+    pub word_pdf: Option<std::sync::Arc<dyn crate::domain::ports::WordPdfConverter>>,
 }
 
 /// Blank native spreadsheets have no object upload; importing workbook bytes is
@@ -385,6 +388,7 @@ impl<
             macro_event_broker,
             audience: None,
             docx_live: None,
+            word_pdf: None,
         }
     }
 
@@ -404,11 +408,7 @@ impl<
     #[tracing::instrument(name = "docx.live_text", skip(self), fields(chars), err)]
     async fn live_word_text(&self, document_id: &str) -> Result<Option<String>, DocumentError> {
         // Held until the text is read: each read holds the room's state.
-        let _read = LIVE_WORD_READS
-            .acquire()
-            .await
-            .map_err(|e| DocumentError::Internal(e.into()))?;
-        let Some(snapshot) = self.live_word_state(document_id).await? else {
+        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
         let text =
@@ -422,10 +422,24 @@ impl<
         Ok(text)
     }
 
+    /// Render live Word documents to PDF with `converter`.
+    #[must_use]
+    pub fn with_word_pdf(
+        mut self,
+        converter: std::sync::Arc<dyn crate::domain::ports::WordPdfConverter>,
+    ) -> Self {
+        self.word_pdf = Some(converter);
+        self
+    }
+
     /// The room's state of a Word document read from its room, or `None`
     /// when its upload is the document: not a Word document, the flag is off
     /// for its owner, or nobody has opened it.
-    async fn live_word_state(&self, document_id: &str) -> Result<Option<Vec<u8>>, DocumentError> {
+    /// Holds one of the process's live reads while the state is read.
+    async fn live_word_state(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<(Vec<u8>, tokio::sync::SemaphorePermit<'static>)>, DocumentError> {
         if self.docx_live.is_none() {
             return Ok(None);
         }
@@ -439,10 +453,39 @@ impl<
         {
             return Ok(None);
         }
-        self.sync_service_client
+        // Only reads that will fetch a room wait for a slot.
+        let read = LIVE_WORD_READS
+            .acquire()
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?;
+        let snapshot = self
+            .sync_service_client
             .current_state(document_id)
             .await
-            .map_err(DocumentError::Internal)
+            .map_err(DocumentError::Internal)?;
+        Ok(snapshot.map(|snapshot| (snapshot, read)))
+    }
+
+    /// A Word document's live paragraphs with their block ids, or `None` when
+    /// its upload is the document (not a Word document, the flag is off for
+    /// its owner, or nobody has opened it). Search indexes these.
+    #[tracing::instrument(name = "docx.live_blocks", skip(self), fields(blocks), err)]
+    pub async fn live_word_blocks(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<crate::domain::word_blocks::LiveWordBlocks>, DocumentError> {
+        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
+            return Ok(None);
+        };
+        let blocks =
+            tokio::task::spawn_blocking(move || crate::domain::docx_live::room_blocks(&snapshot))
+                .await
+                .map_err(|e| DocumentError::Internal(e.into()))?
+                .map_err(DocumentError::Internal)?;
+        if let Some(blocks) = &blocks {
+            tracing::Span::current().record("blocks", blocks.blocks.len());
+        }
+        Ok(blocks)
     }
 
     /// Whether Word documents `owner` owns are read from their rooms.
@@ -1688,6 +1731,41 @@ impl<
             .collect::<Vec<_>>()
             .join(" ");
         Ok((!name.is_empty()).then_some(name))
+    }
+
+    #[tracing::instrument(
+        name = "docx.live_pdf",
+        skip_all,
+        fields(document_id = %entity_access_receipt.entity().entity_id, docx_bytes, pdf_bytes),
+        err
+    )]
+    async fn live_word_pdf(
+        &self,
+        entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Option<Vec<u8>>, DocumentError> {
+        let Some(converter) = &self.word_pdf else {
+            return Ok(None);
+        };
+        let document_id = &entity_access_receipt.entity().entity_id;
+        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
+            return Ok(None);
+        };
+        let built =
+            tokio::task::spawn_blocking(move || crate::domain::docx_live::room_docx(&snapshot))
+                .await
+                .map_err(|e| DocumentError::Internal(e.into()))?
+                .map_err(DocumentError::Internal)?;
+        let Some(built) = built else {
+            return Ok(None);
+        };
+        let span = tracing::Span::current();
+        span.record("docx_bytes", built.docx.len());
+        let pdf = converter
+            .convert(document_id, built.docx)
+            .await
+            .map_err(DocumentError::Internal)?;
+        span.record("pdf_bytes", pdf.len());
+        Ok(Some(pdf))
     }
 
     async fn get_document_text(

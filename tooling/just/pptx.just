@@ -14,29 +14,29 @@ pptx-cli:
 # Render LibreOffice reference PNGs for the corpus (unchanged decks are skipped).
 pptx-refs: pptx-cli
     mkdir -p "{{ pptx_work }}"
-    {{ pptx_corpus }} fontconfig --out "{{ pptx_work }}/fonts.conf"
+    "{{ pptx_corpus }}" fontconfig --out "{{ pptx_work }}/fonts.conf"
     {{ pptx_scripts }}/with_libreoffice.sh python3 {{ pptx_scripts }}/render_references.py "{{ pptx_work }}/refs" crates/pptx_engine/tests/corpus/generated/*.pptx crates/pptx_engine/tests/corpus/wild/*.pptx --jobs {{ pptx_jobs }} --fontconfig "{{ pptx_work }}/fonts.conf"
 
 # Score the corpus against the references; extra arguments go to `pptx_corpus score` (e.g. --update).
 pptx-score *args: pptx-cli
-    {{ pptx_corpus }} score --refs "{{ pptx_work }}/refs" --out "{{ pptx_work }}/report" "$@"
+    "{{ pptx_corpus }}" score --refs "{{ pptx_work }}/refs" --out "{{ pptx_work }}/report" "$@"
 
 # Edit, save, and undo every deck, and check LibreOffice opens each edited deck.
 pptx-roundtrip: pptx-cli
-    {{ pptx_scripts }}/with_libreoffice.sh {{ pptx_corpus }} roundtrip --out "{{ pptx_work }}/roundtrip" --libreoffice
+    {{ pptx_scripts }}/with_libreoffice.sh "{{ pptx_corpus }}" roundtrip --out "{{ pptx_work }}/roundtrip" --libreoffice
 
-# References, score, round-trip, the M4 benchmark, then a row in PPTX_WORK/scoreboard.md. Fails if score or round-trip fails.
+# References, score, round-trip, the M4 benchmark, then a row in PPTX_WORK/scoreboard.md. Fails if score, round-trip, or the row fails.
 pptx-loop: pptx-refs
     #!/usr/bin/env bash
     set -uo pipefail
     work="{{ pptx_work }}"
     rm -f "$work/report/scores.json"
-    {{ pptx_corpus }} score --refs "$work/refs" --out "$work/report" | tee "$work/score.log"
+    "{{ pptx_corpus }}" score --refs "$work/refs" --out "$work/report" | tee "$work/score.log"
     score=${PIPESTATUS[0]}
-    {{ pptx_scripts }}/with_libreoffice.sh {{ pptx_corpus }} roundtrip --out "$work/roundtrip" --libreoffice | tee "$work/roundtrip.log"
+    {{ pptx_scripts }}/with_libreoffice.sh "{{ pptx_corpus }}" roundtrip --out "$work/roundtrip" --libreoffice | tee "$work/roundtrip.log"
     roundtrip=${PIPESTATUS[0]}
     rm -f "$work/bench.json"
-    {{ pptx_corpus }} bench --runs 3 --out "$work/bench.json" | tee "$work/bench.log"
-    python3 {{ pptx_scripts }}/scoreboard.py "$work/scoreboard.md" --scores "$work/report/scores.json" --score-exit "$score" --roundtrip-log "$work/roundtrip.log" --roundtrip-exit "$roundtrip" --bench "$work/bench.json"
+    "{{ pptx_corpus }}" bench --runs 3 --out "$work/bench.json" | tee "$work/bench.log"
+    python3 {{ pptx_scripts }}/scoreboard.py "$work/scoreboard.md" --scores "$work/report/scores.json" --score-exit "$score" --roundtrip-log "$work/roundtrip.log" --roundtrip-exit "$roundtrip" --bench "$work/bench.json" || exit 1
     echo "scoreboard: $work/scoreboard.md, report: $work/report/report.html"
     [ "$score" -eq 0 ] && [ "$roundtrip" -eq 0 ]

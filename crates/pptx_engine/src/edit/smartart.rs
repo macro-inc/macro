@@ -151,6 +151,8 @@ fn drawing_part(pres: &mut Presentation, slide_part: &str, data: &str) -> Result
         .iter()
         .filter(|r| r.rel_type == rel_type::DIAGRAM_DRAWING)
         .map(|r| slide.rels.resolve(r))
+        // A relationship to a missing part is no cached drawing.
+        .filter(|d| pres.package().has_part(d))
         .find(|d| d.chars().filter(char::is_ascii_digit).collect::<String>() == digits))
 }
 

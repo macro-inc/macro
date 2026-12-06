@@ -72,7 +72,9 @@ test('every ribbon dropdown is a tidy menu and gives the keyboard back', async (
     const count = await triggers.count();
     for (let i = 0; i < count; i++) {
       const trigger = triggers.nth(i);
-      if (!(await trigger.isEnabled())) continue;
+      // Hidden: the button a group folds into, while it isn't folded.
+      if (!(await trigger.isVisible()) || !(await trigger.isEnabled()))
+        continue;
       const name = (await trigger.getAttribute('aria-label')) ?? `#${i}`;
       await trigger.click();
       await expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -127,4 +129,62 @@ test('arrow keys in a flyout stay in the flyout', async ({ page }) => {
   await page.getByTestId('pptx-effects-shadow').focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('pptx-effects-reflection')).toBeFocused();
+});
+
+test('Line spacing lists PowerPoint’s values and ticks the current one', async ({
+  page,
+}) => {
+  await open(page);
+  await selectTitle(page);
+  const trigger = page.getByRole('button', { name: 'Line spacing' }).first();
+  await trigger.click();
+  const menu = page.locator('[data-ribbon-menu]');
+  await expect(menu.getByRole('menuitemradio')).toHaveText([
+    '1.0',
+    '1.15',
+    '1.5',
+    '2.0',
+    '2.5',
+    '3.0',
+  ]);
+  await menu.getByRole('menuitemradio', { name: '1.5' }).click();
+  await trigger.click();
+  await expect(
+    menu.getByRole('menuitemradio', { name: '1.5' })
+  ).toHaveAttribute('aria-checked', 'true');
+  await expect(
+    menu.locator('[role="menuitemradio"][aria-checked="true"]')
+  ).toHaveCount(1);
+});
+
+test('Arrange opens Align and Rotate beside it, as PowerPoint does', async ({
+  page,
+}) => {
+  await open(page);
+  await selectTitle(page);
+  await page.getByTestId('pptx-arrange').click();
+  const menu = page.locator('[data-ribbon-menu]');
+  // Their commands are not in the menu itself.
+  await expect(menu.getByRole('menuitem', { name: 'Align top' })).toHaveCount(
+    0
+  );
+  await page.getByTestId('pptx-arrange-align').hover();
+  await expect(menu.getByRole('menuitem', { name: 'Align top' })).toBeVisible();
+  await page.getByTestId('pptx-arrange-rotate').hover();
+  await expect(menu.getByRole('menuitem', { name: 'Align top' })).toHaveCount(
+    0
+  );
+  const rotate = menu.getByRole('menuitem', { name: 'Rotate right 90°' });
+  await expect(rotate).toBeVisible();
+  await rotate.click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await page.evaluate(async () =>
+            window.pptxFixture.engine()?.outline()
+          )
+        )?.slides[0].shapes.find((s) => s.id === 2)?.rotation
+    )
+    .toBe(90);
 });

@@ -164,6 +164,9 @@ if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
       ;;
     agent)
       rm -f /run/sudoers.d/macro
+      # A computer that was a person's under an earlier identity keeps no
+      # macrod or harnessd (their units are part of macro-person.target).
+      systemctl stop macro-person.target
       ;;
     *)
       echo "macro-restore: identity.role is '$role', not person or agent" >&2

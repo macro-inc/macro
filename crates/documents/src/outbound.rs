@@ -1,5 +1,7 @@
 //! Outbound adapters for the documents domain.
 
+#[cfg(feature = "ai_tools")]
+pub mod convert_word_pdf;
 #[cfg(feature = "service")]
 pub mod document_sync;
 
@@ -31,6 +33,8 @@ pub mod s3_upload_url;
 pub mod s3_utf8_object_reader;
 #[cfg(feature = "outbound")]
 pub mod scan_state_file;
+#[cfg(feature = "ai_tools")]
+pub mod static_file_images;
 #[cfg(feature = "outbound")]
 pub mod sync_service_probe;
 

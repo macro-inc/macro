@@ -137,6 +137,9 @@ def png_size(path: Path) -> tuple[int, int]:
     return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
 
 
+# Bumped when how references are rendered changes, so cached ones are redone.
+REFERENCE_POLICY = 2
+
 EOT_MAGIC = 0x504C
 EOT_XOR = 0x10000000
 EOT_COMPRESSED = 0x4
@@ -184,16 +187,22 @@ def embedding_allowed(font: bytes) -> bool:
         rec = 12 + 16 * i
         if font[rec:rec + 4] == b"OS/2":
             off = int.from_bytes(font[rec + 8:rec + 12], "big")
+            if off + 10 > len(font):
+                # An OS/2 record pointing outside the file: unreadable, so restricted.
+                return False
+            version = int.from_bytes(font[off:off + 2], "big")
             fs_type = int.from_bytes(font[off + 8:off + 10], "big")
-            if fs_type & 0x0200:
+            # Versions 0 and 1 define only bits 0-3.
+            if version >= 2 and fs_type & 0x0200:
                 return False
             return fs_type & 0x000F in (0, 1) or bool(fs_type & 0x000C)
     return True
 
 
-def embedded_fonts(src: Path, out_dir: Path) -> list[str]:
+def embedded_fonts(src: Path, out_dir: Path, families: list[str] | None = None) -> list[str]:
     """Writes the deck's usable embedded fonts into out_dir; returns their
-    sha256s, in list order (empty when there are none)."""
+    sha256s, in list order (empty when there are none). The families they
+    provide are appended to `families`."""
     from xml.etree import ElementTree as ET
 
     written: list[str] = []
@@ -210,20 +219,25 @@ def embedded_fonts(src: Path, out_dir: Path) -> list[str]:
                 r.get("Id"): r.get("Target")
                 for r in ET.fromstring(z.read("ppt/_rels/presentation.xml.rels")).iter(f"{NS_PKG_REL}Relationship")
             }
-            for slot in lst.iter():
-                rid = slot.get(f"{NS_R}id")
-                target = rels.get(rid) if rid else None
-                if not target:
-                    continue
-                part = os.path.normpath(target.lstrip("/") if target.startswith("/") else f"ppt/{target}")
-                if part not in names:
-                    continue
-                font = unwrap_font(z.read(part), part)
-                if font is None or not embedding_allowed(font):
-                    continue
-                out_dir.mkdir(parents=True, exist_ok=True)
-                (out_dir / f"embedded-{len(written)}.ttf").write_bytes(font)
-                written.append(hashlib.sha256(font).hexdigest())
+            for entry in lst.iter(f"{NS_P}embeddedFont"):
+                font_el = entry.find(f"{NS_P}font")
+                typeface = font_el.get("typeface", "").strip() if font_el is not None else ""
+                for slot in entry:
+                    rid = slot.get(f"{NS_R}id")
+                    target = rels.get(rid) if rid else None
+                    if not target:
+                        continue
+                    part = os.path.normpath(target.lstrip("/") if target.startswith("/") else f"ppt/{target}")
+                    if part not in names:
+                        continue
+                    font = unwrap_font(z.read(part), part)
+                    if font is None or not embedding_allowed(font):
+                        continue
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    (out_dir / f"embedded-{len(written)}.ttf").write_bytes(font)
+                    written.append(hashlib.sha256(font).hexdigest())
+                    if typeface and families is not None and typeface not in families:
+                        families.append(typeface)
     except (OSError, zipfile.BadZipFile, ET.ParseError):
         return []
     return written
@@ -238,12 +252,25 @@ def embedded_fonts_digest(src: Path) -> str | None:
     return hashlib.sha256(",".join(digests).encode()).hexdigest() if digests else None
 
 
-def deck_fontconfig(base: str | None, fonts_dir: Path, conf: Path) -> None:
-    """A fontconfig file: the base configuration plus the deck's fonts."""
+def deck_fontconfig(base: str | None, fonts_dir: Path, conf: Path, families: list[str]) -> None:
+    """A fontconfig file: the base configuration plus the deck's fonts. The
+    base's substitution rules for families the deck embeds are left out:
+    fontconfig applies them before matching, so embedded Calibri would
+    otherwise still be drawn with Carlito."""
     from xml.sax.saxutils import escape
 
     if base:
-        include = f'<include ignore_missing="no">{escape(str(Path(base).resolve()))}</include>'
+        embedded = {escape(f.lower()) for f in families}
+
+        def substitutes_embedded(line: str) -> bool:
+            # The rule's source family (its test), not its replacement.
+            test = re.search(r'<test name="family"[^>]*><string>([^<]*)</string>', line)
+            return "<match" in line and test is not None and test.group(1).lower() in embedded
+
+        kept = [line for line in Path(base).read_text().splitlines() if not substitutes_embedded(line)]
+        filtered = conf.with_name("base-fonts.conf")
+        filtered.write_text("\n".join(kept) + "\n")
+        include = f'<include ignore_missing="no">{escape(str(filtered))}</include>'
     elif os.environ.get("FONTCONFIG_FILE"):
         include = f'<include ignore_missing="yes">{escape(os.environ["FONTCONFIG_FILE"])}</include>'
     else:
@@ -270,6 +297,7 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
                 and old.get("fontconfig_sha256")
                 == (sha256_file(Path(args.fontconfig)) if args.fontconfig else None)
                 and old.get("embedded_fonts_sha256") == embedded_fonts_digest(src)
+                and old.get("reference_policy") == REFERENCE_POLICY
                 and old.get("ok")
             ):
                 return {"file": str(src), "status": "cached", "meta": old}
@@ -299,10 +327,11 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
         env = dict(os.environ)
         if args.fontconfig:
             env["FONTCONFIG_FILE"] = str(Path(args.fontconfig).resolve())
-        embedded = embedded_fonts(src, tmp_path / "fonts")
+        embedded_families: list[str] = []
+        embedded = embedded_fonts(src, tmp_path / "fonts", embedded_families)
         if embedded:
             conf = tmp_path / "fonts.conf"
-            deck_fontconfig(args.fontconfig, tmp_path / "fonts", conf)
+            deck_fontconfig(args.fontconfig, tmp_path / "fonts", conf, embedded_families)
             env["FONTCONFIG_FILE"] = str(conf)
         try:
             proc = subprocess.run(
@@ -368,6 +397,7 @@ def render_one(src: Path, out_root: Path, args, soffice: str, lo_version: str) -
         "pdf_filter": PDF_FILTER,
         "fontconfig_sha256": sha256_file(Path(args.fontconfig)) if args.fontconfig else None,
         "embedded_fonts_sha256": hashlib.sha256(",".join(embedded).encode()).hexdigest() if embedded else None,
+        "reference_policy": REFERENCE_POLICY,
         "ok": bool(pngs),
     }
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
