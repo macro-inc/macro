@@ -1,0 +1,37 @@
+connect/docs/decisions.md
+  s_e0f0703a357411::t_da2587c6e90429 105,107-112
+connect/audits/2026-11-17-privacy-policy.md
+  s_e0f0703a357411::t_da2587c6e90429 3-6
+connect/docs/roadmap.md
+  s_e0f0703a357411::t_da2587c6e90429 42,544,565-570,572
+connect/docs/plan.md
+  s_e0f0703a357411::t_da2587c6e90429 47-48
+connect/submissions/slack.md
+  s_e0f0703a357411::t_da2587c6e90429 66
+connect/tooling/import/records/edits.tsv
+  s_e0f0703a357411::t_33545c173de8bf 3-4
+connect/docs/testing.md
+  s_e0f0703a357411::t_da2587c6e90429 251,273-274,276,367-368
+connect/STATUS.md
+  s_e0f0703a357411::t_da2587c6e90429 75-76,178
+connect/tooling/import/records/nopay.tsv
+  s_e0f0703a357411::t_da2587c6e90429 1-34
+connect/docs/runbooks/bootstrap.md
+  s_e0f0703a357411::t_da2587c6e90429 93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "addc634ace5ac07a59fde1cde26bcdeb93d04c13",
+  "prompts": {},
+  "sessions": {
+    "s_e0f0703a357411": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e09835cc-8af9-4a8b-a0da-bcff8124f958",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
