@@ -24,7 +24,18 @@ fn every_purchasable_seat_plan_is_a_paid_billing_tier() {
         tiers,
         vec![PlanTier::Premium, PlanTier::Business, PlanTier::Max]
     );
-    assert!(tiers.iter().all(|tier| tier.is_paid()));
+    // The catalog derives `purchasable` from `is_paid` (main derived it from
+    // `SeatPlan::PURCHASABLE`), so the two sets must be equal, not just nested.
+    let paid: Vec<_> = [
+        PlanTier::Free,
+        PlanTier::Premium,
+        PlanTier::Business,
+        PlanTier::Max,
+    ]
+    .into_iter()
+    .filter(|tier| tier.is_paid())
+    .collect();
+    assert_eq!(tiers, paid);
 }
 
 #[sqlx::test(
