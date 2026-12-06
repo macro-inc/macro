@@ -20,6 +20,8 @@ use sqlx::PgPool;
 use std::sync::{Arc, Mutex};
 
 mod agent_dm;
+#[cfg(feature = "properties")]
+mod agent_eligibility;
 mod agent_enabled;
 mod channel_announcements;
 mod profile_fanout;

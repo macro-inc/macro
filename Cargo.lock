@@ -3959,6 +3959,7 @@ dependencies = [
  "model-entity",
  "model-error-response",
  "model_owner",
+ "properties",
  "rand 0.9.4",
  "rdkafka",
  "rootcause",

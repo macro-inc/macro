@@ -594,3 +594,29 @@ impl WholeDayDates for WholeDayDatesOn {
         Box::pin(std::future::ready(true))
     }
 }
+
+/// Whether an in-app agent may go in a task's or project's Agent field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentEligibilityVerdict {
+    /// A runnable agent the setter may use.
+    Eligible,
+    /// A bot that doesn't run as an agent, such as classic Macro.
+    NotAnAgent,
+    /// No such bot, or it was deleted.
+    Unavailable,
+    /// Private to another person, or to a team the setter isn't in.
+    NotYours,
+}
+
+/// The bots domain's answer to which agents a person may put to work on a
+/// task or project: the agents the assignment picker offers and the trigger
+/// starts. Hosts hold it as `Arc<dyn AgentEligibility>`, hence the boxed future.
+pub trait AgentEligibility: std::fmt::Debug + Send + Sync + 'static {
+    /// `setter` is the person setting the field, or `None` for an internal
+    /// write, which only needs a runnable agent.
+    fn eligibility<'a>(
+        &'a self,
+        setter: Option<&'a MacroUserIdStr<'static>>,
+        agent: bot_id::BotId,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<AgentEligibilityVerdict>> + Send + 'a>>;
+}

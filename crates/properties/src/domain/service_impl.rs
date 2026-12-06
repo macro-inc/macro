@@ -1,6 +1,7 @@
 //! Service implementation for properties.
 
 mod activity_visibility;
+mod agent_field;
 mod helpers;
 mod options;
 mod start_and_due;
@@ -54,7 +55,8 @@ use super::model::{
     UpdatePropertyOptionOutcome, ViewReceipt,
 };
 use super::ports::{
-    InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
+    AgentEligibility, InitiativeAssigneeService, NotificationService, PermissionService,
+    PropertiesRepo,
 };
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
@@ -137,6 +139,7 @@ where
     notification_service: Option<N>,
     event_broker: B,
     initiative_assignees: Option<Arc<dyn InitiativeAssigneeService>>,
+    agent_eligibility: Option<Arc<dyn AgentEligibility>>,
 }
 
 impl<R, P, N> PropertiesServiceImpl<R, P, N>
@@ -157,6 +160,7 @@ where
             notification_service,
             event_broker: NoopMacroEventBroker,
             initiative_assignees: None,
+            agent_eligibility: None,
         }
     }
 }
@@ -179,6 +183,7 @@ where
             notification_service: self.notification_service,
             event_broker,
             initiative_assignees: self.initiative_assignees,
+            agent_eligibility: self.agent_eligibility,
         }
     }
 
@@ -188,6 +193,13 @@ where
         initiative_assignees: Arc<dyn InitiativeAssigneeService>,
     ) -> Self {
         self.initiative_assignees = Some(initiative_assignees);
+        self
+    }
+
+    /// Supply the bots domain's answer to which agents a setter may put in
+    /// the Agent field. Without it, every write naming an agent is refused.
+    pub fn with_agent_eligibility(mut self, agent_eligibility: Arc<dyn AgentEligibility>) -> Self {
+        self.agent_eligibility = Some(agent_eligibility);
         self
     }
 
@@ -928,6 +940,15 @@ where
                 "This property cannot be attached to this entity type".to_string(),
             ));
         }
+
+        if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID {
+            agent_field::reject_agents_in_assignees(property_value.as_ref())?;
+        }
+        let property_value = if property_definition_id == SystemPropertyKey::AGENT_UUID {
+            self.validate_agent(access, property_value).await?
+        } else {
+            property_value
+        };
 
         // Relationship writes update both sides transactionally and return the
         // primary entity's canonical assignment from that transaction.

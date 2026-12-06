@@ -24,7 +24,7 @@ pub use domain::model::{
     PropertyOptionInfo, PropertyTargetKey, ViewReceipt, canonical_entity_type,
 };
 pub use domain::ports::{
-    InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
+    AgentEligibility, AgentEligibilityVerdict, InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
 };
 pub use domain::service::{PropertiesService, TeamReceipt};
 pub use domain::service_impl::PropertiesServiceImpl;

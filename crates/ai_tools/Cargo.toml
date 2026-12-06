@@ -44,7 +44,7 @@ bot_id = { path = "../bot_id" }
 async-trait.workspace = true
 axum = { workspace = true, features = ["macros"] }
 aws-sdk-sqs.workspace = true
-bots = { path = "../bots", default-features = false, features = ["ai_tools", "outbound"] }
+bots = { path = "../bots", default-features = false, features = ["ai_tools", "outbound", "properties"] }
 harnesses = { path = "../harnesses", default-features = false, features = ["outbound"] }
 hosted_runtimes = { path = "../hosted_runtimes", default-features = false, features = ["outbound"] }
 calendar_scheduling = { path = "../calendar_scheduling", features = ["ai_tools", "postgres", "calendar", "client"] }
