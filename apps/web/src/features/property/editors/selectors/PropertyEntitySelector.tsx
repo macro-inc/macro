@@ -868,7 +868,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return !!slot?.createAgent && !slot.hasOwnAgents() && !search();
   };
   // Opened from an Agent pill: show the Agents section and highlight its
-  // first agent, once the rows are in.
+  // first agent, once the rows are in. The section is last, so a list that
+  // fits doesn't scroll and keeps the People heading; one that doesn't
+  // scrolls just far enough to show every agent (with its heading, one row's
+  // allowance), or puts the heading at the top when the agents alone overflow.
   let startedAtAgents = !props.config.agentSlot?.startAtAgents;
   createEffect(() => {
     if (startedAtAgents) return;
@@ -876,7 +879,16 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     if (index < 0) return;
     startedAtAgents = true;
     setSelectedIndex(index);
-    queueMicrotask(() => list?.scrollToIndex(index, { align: 'start' }));
+    const rows = sortedEntities().length;
+    const rowHeight = isTouchDevice() ? TOUCH_ROW_HEIGHT : ROW_HEIGHT;
+    queueMicrotask(() => {
+      const viewport = scrollContainerRef?.clientHeight ?? 0;
+      if ((rows - index + 1) * rowHeight <= viewport) {
+        list?.scrollToIndex(rows - 1, { align: 'nearest' });
+      } else {
+        list?.scrollToIndex(index, { align: 'start' });
+      }
+    });
   });
 
   return (
