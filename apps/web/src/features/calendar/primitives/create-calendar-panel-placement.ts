@@ -88,22 +88,42 @@ export function createCalendarPanelPlacement(options: {
     version();
     return options.dock()?.getBoundingClientRect();
   };
-  const maxHeight = () => {
+  const visibleBounds = () => {
     version();
+    const pane =
+      options.kind === 'composer'
+        ? options.boundary()?.getBoundingClientRect()
+        : undefined;
+    return {
+      left: Math.max(0, pane?.left ?? 0),
+      top: Math.max(0, pane?.top ?? 0),
+      right: Math.min(window.innerWidth, pane?.right ?? window.innerWidth),
+      bottom: Math.min(window.innerHeight, pane?.bottom ?? window.innerHeight),
+    };
+  };
+  const maxWidth = () => {
+    if (docked()) return dockRect()?.width;
+    const bounds = visibleBounds();
+    return Math.max(0, bounds.right - bounds.left - 32);
+  };
+  const maxHeight = () => {
     if (docked()) return dockRect()?.height;
-    return Math.max(0, window.innerHeight - 32);
+    const bounds = visibleBounds();
+    return Math.max(0, bounds.bottom - bounds.top - 32);
   };
   const floatingAnchor = (rect: DOMRectReadOnly) => {
-    // Size against the whole viewport first, then move up. Limiting height to
-    // the space below the anchor would make bottom-of-screen cards collapse.
+    // Size against the visible pane first, then move up. Limiting height to
+    // the space below the anchor would make bottom-of-pane cards collapse.
     const height = Math.min(
       options.surface()?.getBoundingClientRect().height ?? 0,
       maxHeight() ?? 0
     );
-    const maximumTop = Math.max(16, window.innerHeight - 16 - height);
+    const bounds = visibleBounds();
+    const minimumTop = bounds.top + 16;
+    const maximumTop = Math.max(minimumTop, bounds.bottom - 16 - height);
     return new DOMRect(
       rect.x,
-      Math.min(maximumTop, Math.max(16, rect.y)),
+      Math.min(maximumTop, Math.max(minimumTop, rect.y)),
       rect.width,
       rect.height
     );
@@ -128,5 +148,5 @@ export function createCalendarPanelPlacement(options: {
       Math.max(8, ((boundary?.width ?? window.innerWidth) - 384) / 2);
     return floatingAnchor(new DOMRect(left, (boundary?.top ?? 0) + 108, 0, 0));
   };
-  return { drag, docked, dockRect, anchorRect, maxHeight };
+  return { drag, docked, dockRect, anchorRect, maxWidth, maxHeight };
 }

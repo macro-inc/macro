@@ -33,7 +33,7 @@ pub fn deploy_sdk_docs() -> Workflow {
             Job::default()
                 .name("Deploy SDK documentation")
                 .cond(github().git_ref().eq("refs/heads/main"))
-                .runs_on(runners::Runner::Small.to_string())
+                .runs_on(runners::Runner::Small.with_priority(runners::JobPriority::Production))
                 .permissions(Permissions {
                     contents: Some(Level::Read),
                     ..Default::default()

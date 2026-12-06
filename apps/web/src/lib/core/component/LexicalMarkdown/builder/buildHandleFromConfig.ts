@@ -197,6 +197,7 @@ export function buildHandleFromConfig(config: EditorConfig): EditorHandle {
           onCreateMention: config.mentions.onCreate,
           onRemoveMention: config.mentions.onRemove,
           sourceDocumentId: config.mentions.sourceDocumentId,
+          keepsAsText: config.mentions.keepsAsText,
         })
       );
     }
@@ -309,6 +310,7 @@ export function buildHandleFromConfig(config: EditorConfig): EditorHandle {
       codePlugin({
         accessories: accessoryStore,
         setAccessories: setAccessoryStore,
+        promptBlocks: config.code.promptBlocks,
       })
     );
   }

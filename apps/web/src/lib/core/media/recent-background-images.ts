@@ -4,13 +4,10 @@ import { RecoverableIDB } from '../../persistence/recoverable-idb';
 export const MAX_RECENT_IMAGES = 5;
 export const MAX_RECENT_IMAGE_LENGTH = 2 * 1024 * 1024;
 const STORE = 'images';
-const database = new RecoverableIDB(
-  'macro-recent-background-images',
-  1,
-  (db) => {
-    db.createObjectStore(STORE);
-  }
-);
+const DATABASE = 'macro-recent-background-images';
+const database = new RecoverableIDB(DATABASE, 1, (db) => {
+  db.createObjectStore(STORE);
+});
 
 export type RecentBackgroundImage = { id: string; path: string };
 
@@ -57,4 +54,23 @@ export function removeRecentBackgroundImage(path: string) {
       };
     }
   );
+}
+
+/** Whether the database may exist; opening it would create it. */
+async function mayExist(): Promise<boolean> {
+  try {
+    if (typeof indexedDB.databases !== 'function') return true;
+    return (await indexedDB.databases()).some(({ name }) => name === DATABASE);
+  } catch {
+    return true;
+  }
+}
+
+/** The list is device-wide, not per account: logout empties it. */
+export async function clearRecentBackgroundImages(): Promise<void> {
+  if (!(await mayExist())) return;
+  return database.run<void>(STORE, 'readwrite', (tx, finish) => {
+    tx.objectStore(STORE).clear();
+    finish(undefined);
+  });
 }

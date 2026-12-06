@@ -29,13 +29,19 @@ import {
   tasksProjectsRoute,
   tasksSplitRoute,
 } from '@app/routes/routes';
+import { navigateToSidebarView } from '@components/app/app-sidebar/sidebar';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { cleanup, render } from '@solidjs/testing-library';
 import { createSignal, For, type Setter, Show } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SplitLayoutContext } from '../context';
 import { useEntryState } from '../entry-state';
-import { createSplitLayout, type SplitManager } from '../layoutManager';
+import {
+  createSplitLayout,
+  SplitEvent,
+  type SplitManager,
+} from '../layoutManager';
+import { useSplitPanelOrThrow } from '../layoutUtils';
 import { createAppPanePolicy } from '../split-router/app-pane-policy';
 import {
   resolveContentLocation,
@@ -50,6 +56,7 @@ const mocks = vi.hoisted(() => ({
   selection: (): string[] => [],
   setSelection: undefined as Setter<string[]> | undefined,
   retaining: (): boolean => true,
+  mountCauses: [] as string[],
 }));
 
 vi.mock('../layoutUtils', async () => {
@@ -86,6 +93,8 @@ vi.mock('@service-connection/websocket', () => ({
 }));
 
 function EntrySelection() {
+  const { handle } = useSplitPanelOrThrow();
+  mocks.mountCauses.push(handle.lastNavigationCause());
   const [selection, setSelection] = useEntryState<string[]>('view.selection', {
     default: [],
   });
@@ -220,6 +229,21 @@ afterEach(() => {
   cleanup();
   mocks.manager = undefined;
   mocks.setSelection = undefined;
+  mocks.mountCauses = [];
+});
+
+describe('navigation cause', () => {
+  it('is already the history step when a view mounts on Back and Forward', async () => {
+    const { router } = setup();
+    const pane = router.panes()[0]!;
+    await router.navigatePane(pane, '/search');
+    mocks.mountCauses = [];
+
+    await router.navigatePane(pane, -1);
+    await router.navigatePane(pane, 1);
+
+    expect(mocks.mountCauses).toEqual(['history-back', 'history-forward']);
+  });
 });
 
 describe('opt-in view restoration', () => {
@@ -295,6 +319,64 @@ describe('opt-in view restoration', () => {
       'view-channels'
     );
     expect(activate).not.toHaveBeenCalled();
+    unregister();
+  });
+
+  it('finds the pane holding a hosted detail and brings it up with the keyboard when the list opens it again', async () => {
+    const { router, manager } = setup('/home/~/channels/channel-one');
+    const [, holderPane] = router.panes();
+    const [list, holder] = manager.splits();
+    const unregister = router.claims.register(() => [
+      {
+        owner: holderPane!,
+        pane: holderPane!,
+        claim: 'block:channel:channel-one',
+        activate: () => manager.activateSplit(holder!.id),
+      },
+    ]);
+    // The channel as Channels hosts it, as a hosted detail opens.
+    const channel = {
+      type: 'component',
+      id: 'channels',
+      entryMetadata: {
+        route: paneRoute(
+          { id: channelsSplitRoute.id, params: {} },
+          { id: channelDetailRoute.id, params: { channelId: 'channel-one' } }
+        ),
+      },
+    } as const;
+    expect(manager.paneShowing(channel, list!.id)?.id).toBe(holder!.id);
+    expect(manager.paneShowing(channel, holder!.id)).toBeUndefined();
+    manager.activateSplit(list!.id);
+
+    // An open that doesn't ask for the keyboard brings the split up only.
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).not.toBe(SplitEvent.ReturnFocus);
+
+    // A Shift open from the list: no duplicate, so the claim yields, and the
+    // split it brings up takes the keyboard.
+    manager.activateSplit(list!.id);
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      focusShownPane: true,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(router.panes()).toHaveLength(2);
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).toBe(SplitEvent.ReturnFocus);
     unregister();
   });
 
@@ -732,5 +814,69 @@ describe('opt-in view restoration', () => {
     expect(router.entry(pane)?.location.route.matches.at(-1)?.id).toBe(
       'view-channels'
     );
+  });
+});
+
+describe('Search from the sidebar', () => {
+  const routeId = (router: ReturnType<typeof setup>['router'], index: number) =>
+    router.entry(router.panes()[index]!)?.location.route.matches.at(-1)?.id;
+
+  it('starts empty after leaving a search, which Back still returns to', async () => {
+    const { router, manager } = setup('/home');
+    const pane = router.panes()[0]!;
+    await router.navigatePane(pane, '/search');
+    mocks.setSelection?.(['quarterly']);
+    await router.navigatePane(pane, '/home');
+
+    navigateToSidebarView({
+      viewId: 'search',
+      shiftKey: false,
+      openWithSplit: manager.openWithSplit,
+    });
+    await router.settled();
+    expect(routeId(router, 0)).toBe('view-search');
+    expect(mocks.selection()).toEqual([]);
+
+    await router.navigatePane(pane, -1);
+    await router.navigatePane(pane, -1);
+    expect(routeId(router, 0)).toBe('view-search');
+    expect(mocks.selection()).toEqual(['quarterly']);
+  });
+
+  it('brings up the split already showing Search as it is', async () => {
+    const { router, manager } = setup('/home/~/search');
+    mocks.setSelection?.(['quarterly']);
+    const [home, search] = manager.splits();
+    manager.activateSplit(home!.id);
+
+    const opened = navigateToSidebarView({
+      viewId: 'search',
+      shiftKey: false,
+      openWithSplit: manager.openWithSplit,
+    });
+    await router.settled();
+
+    expect(opened?.id).toBe(search!.id);
+    expect(manager.activeSplitId()).toBe(search!.id);
+    expect(router.panes()).toHaveLength(2);
+    expect(routeId(router, 0)).toBe('view-home');
+    expect(mocks.selection()).toEqual(['quarterly']);
+  });
+
+  it('opens another empty Search with Shift', async () => {
+    const { router, manager } = setup('/home/~/search');
+    mocks.setSelection?.(['quarterly']);
+    manager.activateSplit(manager.splits()[0]!.id);
+
+    navigateToSidebarView({
+      viewId: 'search',
+      shiftKey: true,
+      openWithSplit: manager.openWithSplit,
+    });
+    await router.settled();
+
+    expect(router.panes()).toHaveLength(3);
+    expect(routeId(router, 2)).toBe('view-search');
+    expect(mocks.selection()).toEqual([]);
   });
 });

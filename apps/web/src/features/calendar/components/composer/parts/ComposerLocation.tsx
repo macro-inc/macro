@@ -21,7 +21,7 @@ export function ComposerLocation(
         class={
           props.plain
             ? 'min-h-8 rounded-lg border-0 bg-transparent px-3 py-0 shadow-none hover:bg-hover focus-within:bg-active'
-            : 'focus-within:border-accent focus-within:ring-[1.5px] focus-within:ring-accent'
+            : undefined
         }
       >
         <TextField.TextArea

@@ -6,6 +6,11 @@ export type SortConfig<T, TId extends string = string> = {
   desc?: boolean;
   /** True when the comparator output is negated relative to its natural order. */
   reversed?: boolean;
+  /**
+   * The reversed comparator, for a sort that keeps part of its order when
+   * reversed (unnamed rows last, ties newest first); otherwise `fn` negated.
+   */
+  reversedFn?: (a: T, b: T) => number;
 };
 
 /** Sort state return type with strongly typed IDs */
@@ -48,7 +53,7 @@ export const createSortState = <
     if (!entry.reversed) return base;
     return {
       ...base,
-      fn: (a, b) => -base.fn(a, b),
+      fn: base.reversedFn ?? ((a, b) => -base.fn(a, b)),
       reversed: true,
     };
   };

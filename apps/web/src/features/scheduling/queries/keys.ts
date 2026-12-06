@@ -8,6 +8,7 @@ export const schedulingKeys = createQueryKeys('scheduling', {
   ) => [id, token, date, timeZone],
   receipt: (id: string, token: string) => [id, token],
   settings: (scope: string) => [scope],
+  defaultLink: (user: string) => [user],
   bookings: (scope: string, from: string, to: string) => [scope, from, to],
   insights: (scope: string, from: string, to: string) => [scope, from, to],
   publicProfile: (id: string) => [id],

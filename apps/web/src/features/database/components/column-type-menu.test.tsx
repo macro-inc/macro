@@ -188,7 +188,32 @@ it.each([
   }
 );
 
-it.each(['USER', 'DOCUMENT', 'TASK'] as const)(
+it('turns an empty column into a Projects column', async () => {
+  const { changeType } = renderHeader(column, {
+    status: 'ready',
+    version: 7,
+    casts: [
+      {
+        target: {
+          dataType: 'ENTITY',
+          isMultiSelect: false,
+          specificEntityType: 'INITIATIVE',
+          relation: false,
+        },
+        cast: { verdict: 'safe' },
+      },
+    ],
+  });
+  await openTypeMenu();
+
+  choose(await screen.findByRole('menuitem', { name: 'Projects' }));
+  expect(changeType).toHaveBeenCalledWith('price', {
+    to: { type: 'entity', target: 'INITIATIVE', multi: false },
+    baseVersion: 7,
+  });
+});
+
+it.each(['USER', 'DOCUMENT', 'TASK', 'INITIATIVE'] as const)(
   'marks a multi-valued %s reference as current without rewriting it',
   async (specificEntityType) => {
     const { changeType, convert } = renderHeader({

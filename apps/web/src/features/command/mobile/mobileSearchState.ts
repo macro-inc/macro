@@ -6,9 +6,11 @@ import { createControlledOpenSignal } from '@core/util/createControlledOpenSigna
 import { Telemetry } from '@macro-inc/observability';
 import { type Accessor, batch, createSignal } from 'solid-js';
 import { shouldUseUniversalInputForSearch } from '../core/universal-input-mode';
+import type { EntitySearchCategory } from '../queries/entity-search';
 
 export type MobileSearchSnapshot = {
   query: string;
+  category?: EntitySearchCategory;
   mode: 'name' | 'full-text';
   universalInputActive?: boolean;
   /** What the opener's tokens in `query` stand for, by id. */
@@ -18,8 +20,15 @@ export type MobileSearchSnapshot = {
 export interface MobileSearchSession {
   /** A promoted input stays in composer mode until cleared; UI checks the rollout flag. */
   universalInputActive: Accessor<boolean>;
+  /**
+   * What the category pills limit the search to, without typed search; with
+   * it, `type:` in the query does.
+   */
+  category: Accessor<EntitySearchCategory>;
+  setCategory: (category: EntitySearchCategory) => void;
   mode: Accessor<'name' | 'full-text'>;
-  searchFullText: () => void;
+  /** `category` is the one the results show: the pills' or the query's `type:`. */
+  searchFullText: (category: EntitySearchCategory) => void;
 
   /** query (the dock input's live value) */
   query: Accessor<string>;
@@ -47,6 +56,9 @@ export function createMobileSearchSession(
         bindings()
       )
   );
+  const [category, writeCategory] = createSignal<EntitySearchCategory>(
+    initial?.category ?? 'all'
+  );
   const [mode, setMode] = createSignal<'name' | 'full-text'>(
     initial?.mode ?? 'name'
   );
@@ -62,10 +74,17 @@ export function createMobileSearchSession(
       );
       if (!value.trim()) setMode('name');
     });
-  const searchFullText = () => {
-    if (!query().trim()) return;
+  const setCategory = (value: EntitySearchCategory) =>
+    batch(() => {
+      writeCategory(value);
+      if (value === 'projects') setMode('name');
+    });
+  const searchFullText = (shown: EntitySearchCategory) => {
+    // Projects have names only.
+    if (!query().trim() || shown === 'projects') return;
     const span = Telemetry.span('mobile.search.full_text');
     try {
+      span.setAttr('search.category', shown);
       span.setAttr('search.query_length', query().trim().length);
       setMode('full-text');
     } finally {
@@ -78,10 +97,13 @@ export function createMobileSearchSession(
     query,
     setQuery,
     bindings,
+    category,
+    setCategory,
     mode,
     searchFullText,
     snapshot: () => ({
       query: query(),
+      category: category(),
       mode: mode(),
       universalInputActive: universalInputActive(),
       bindings: bindings(),
@@ -122,7 +144,8 @@ export function createMobileSearchState() {
     query: () => session().query(),
     setQuery: (value: string) => session().setQuery(value),
     mode: () => session().mode(),
-    searchFullText: () => session().searchFullText(),
+    searchFullText: (category: EntitySearchCategory) =>
+      session().searchFullText(category),
   };
 }
 

@@ -8,8 +8,8 @@ import { TaskPropertyControl } from '@entity/extractors-property/task-property-c
 import { downloadFile } from '@filesystem/download';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { queryReadyGate } from '@queries/gate';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import { useDocumentAccessLevelQuery } from '@queries/storage/document-metadata';
-import { mapGraphqlProperties } from '@service-storage/graphql-soup';
 import { cn } from '@ui/utils/classname';
 import { type Accessor, createMemo, type JSX, Suspense } from 'solid-js';
 import type { ReportTask, TaskLabelParts } from './components/time-key-label';

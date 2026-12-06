@@ -4,6 +4,7 @@ import {
   ViewSidebar,
 } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
+import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import {
   type ChannelPreviewSelection,
@@ -21,7 +22,6 @@ import { ChannelLoading } from '@channel/Channel/ChannelLoading';
 import { useChannelByIdQuery } from '@channel/Channel/channel-entity';
 import { ChannelAccessDenied } from '@channel/ChannelAccessDenied';
 import { ChannelUnavailable } from '@channel/components/ChannelUnavailable';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { isPendingDirectMessageId } from '@channel/primitives/pending-direct-messages';
 import { prefetchChannelTarget } from '@channel/queries/prefetch-channel-target';
 import {
@@ -31,11 +31,11 @@ import {
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
-import { useIsAuthenticated } from '@core/context/user';
+import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { type ChannelEntity, ListEntityMetadataQueryProvider } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
 import { useFavoritesData } from '@queries/favorites/favorites';
 import {
@@ -48,9 +48,11 @@ import {
   onCleanup,
   onMount,
   Show,
+  Suspense,
   useContext,
 } from 'solid-js';
 import { ChannelsViewProvider, useChannelsView } from './channels-view-context';
+import { ChannelsViewSkeleton } from './channels-view-skeleton';
 import { ChannelDetailView } from './components/ChannelDetailView';
 import { MAX_PINNED_CHANNELS } from './components/ChannelPins';
 import { ChannelsMobileView } from './components/ChannelsMobileView';
@@ -59,9 +61,11 @@ import { ChannelsViewMain } from './components/ChannelsViewMain';
 import { ChannelThreadsView } from './components/ChannelThreadsView';
 import { PendingDirectMessageDetail } from './components/PendingDirectMessageDetail';
 import { ChannelsRail } from './components/rail/ChannelsRail';
+import { RailListSkeleton } from './components/rail/ChannelsRailSection';
 import { createSectionSearchSource } from './components/rail/next/channel-discovery-source';
 import { MobileSectionsView } from './components/rail/next/mobile/MobileSectionsView';
 import { createChannelDetail } from './primitives/create-channel-detail';
+import { chatListSources, useListedInChat } from './primitives/teammate-dms';
 import {
   type ChannelsSources,
   deduplicateChannels,
@@ -76,6 +80,7 @@ import { channelsTour } from './tour';
 const ChannelSourcesContext =
   createContext<ReturnType<typeof useChannelsSources>>();
 
+import { Skeleton } from '@ui';
 import type { ChannelsViewStateOptions } from './types';
 
 export type ChannelsViewProps = {
@@ -191,6 +196,7 @@ function MobileChannelsList(props: {
 
 function DesktopChannelsRail(props: {
   sources: ChannelsSources;
+  listedInChat: (channel: ChannelEntity) => boolean;
   localChannels: Accessor<ChannelEntity[]>;
   searchOpen: boolean;
   onSearchOpenChange: (open: boolean) => void;
@@ -198,9 +204,11 @@ function DesktopChannelsRail(props: {
   const listChannels = props.localChannels;
   const { sectionsEnabled } = useChannelsView();
   const [searchQuery, setSearchQuery] = createSignal('');
+  const userId = useUserId();
   const searchSource = createChannelSearchSource({
     additionalLocalChannels: listChannels,
     text: searchQuery,
+    viewerId: userId,
     enabled: () => props.searchOpen && !sectionsEnabled(),
     scope: () => 'search',
     source: () => props.sources.search,
@@ -210,6 +218,7 @@ function DesktopChannelsRail(props: {
     text: searchQuery,
     recent: () => props.sources.search,
     localChannels: listChannels,
+    viewerId: userId,
   });
   return (
     <ChannelsRail
@@ -217,6 +226,8 @@ function DesktopChannelsRail(props: {
         ...props.sources,
         search: sectionsEnabled() ? sectionSearch : searchSource,
       }}
+      localChannels={listChannels}
+      listedInChat={props.listedInChat}
       searchQuery={searchQuery()}
       onSearchQueryChange={setSearchQuery}
       searchOpen={props.searchOpen}
@@ -307,6 +318,9 @@ function ChannelsViewRoot(props: {
     (group) => state.sortBy[group],
     localChannels
   );
+  // The lists leave agent teammates' DMs to the Agents view.
+  const listedInChat = useListedInChat();
+  const listSources = chatListSources(sources, listedInChat);
   onMount(() => {
     panel.handle.setDisplayName('Channels');
     panel.handle.updateMeta?.({ splitPanelLayout: 'composable' });
@@ -318,32 +332,36 @@ function ChannelsViewRoot(props: {
         <Show
           when={!sectionsLoading()}
           fallback={
-            <div class="grid size-full place-items-center">
-              <SpinnerIcon
-                aria-hidden={false}
-                aria-label="Loading channels"
-                class="size-5 animate-spin"
-              />
+            <div class="flex size-full min-h-0">
+              <div class="w-64 shrink-0 pt-12 touch:w-full">
+                <RailListSkeleton
+                  variant="channel"
+                  label="Loading channels"
+                  count={8}
+                />
+              </div>
             </div>
           }
         >
           <Show when={!mobileLayout()}>
             <ViewShell.Aside>
-              <DebugSuspense
-                name="ChannelsView.rail"
+              <Suspense
                 fallback={
-                  <SpinnerIcon
-                    aria-hidden={false}
-                    aria-label="Loading channels"
-                    class="size-5 animate-spin"
-                  />
+                  <div class="pt-12">
+                    <RailListSkeleton
+                      variant="channel"
+                      label="Loading channels"
+                      count={8}
+                    />
+                  </div>
                 }
               >
                 <Show
                   when={isTouchDevice()}
                   fallback={
                     <DesktopChannelsRail
-                      sources={sources}
+                      sources={listSources}
+                      listedInChat={listedInChat}
                       localChannels={localChannels}
                       searchOpen={railSearchOpen()}
                       onSearchOpenChange={setRailSearchOpen}
@@ -353,13 +371,13 @@ function ChannelsViewRoot(props: {
                   <ChannelsTouchSidebar>
                     <MaybeSoupEntityActionDrawerManager>
                       <MobileChannelsList
-                        sources={sources}
+                        sources={listSources}
                         localChannels={localChannels}
                       />
                     </MaybeSoupEntityActionDrawerManager>
                   </ChannelsTouchSidebar>
                 </Show>
-              </DebugSuspense>
+              </Suspense>
             </ViewShell.Aside>
           </Show>
           <ChannelsViewMain
@@ -372,15 +390,22 @@ function ChannelsViewRoot(props: {
               when={!mobileLayout()}
               fallback={
                 <MaybeSoupEntityActionDrawerManager>
-                  <DebugSuspense
-                    name="ChannelsView.mobile"
-                    fallback={<SpinnerIcon class="size-5 animate-spin" />}
+                  <Suspense
+                    fallback={
+                      <div class="touch:pt-(--mobile-content-inset-top)">
+                        <RailListSkeleton
+                          variant="channel"
+                          label="Loading conversations"
+                          count={8}
+                        />
+                      </div>
+                    }
                   >
                     <MobileChannelsList
-                      sources={sources}
+                      sources={listSources}
                       localChannels={localChannels}
                     />
-                  </DebugSuspense>
+                  </Suspense>
                 </MaybeSoupEntityActionDrawerManager>
               }
             >
@@ -388,13 +413,22 @@ function ChannelsViewRoot(props: {
               <Show
                 when={!threadsTab()}
                 fallback={
-                  <DebugSuspense name="ChannelsView.threads">
+                  <Suspense
+                    fallback={
+                      <Skeleton.List
+                        label="Loading threads"
+                        variant="thread"
+                        count={6}
+                        class="p-3"
+                      />
+                    }
+                  >
                     <DesktopChannelThreads sources={sources} />
-                  </DebugSuspense>
+                  </Suspense>
                 }
               >
                 <ChannelSourcesContext.Provider value={sources}>
-                  <DebugSuspense name="ChannelsView.outlet">
+                  <Suspense fallback={<ChannelLoading />}>
                     <SplitRouter.Outlet
                       fallback={() => (
                         <>
@@ -421,7 +455,7 @@ function ChannelsViewRoot(props: {
                         </>
                       )}
                     />
-                  </DebugSuspense>
+                  </Suspense>
                 </ChannelSourcesContext.Provider>
               </Show>
             </Show>
@@ -510,10 +544,7 @@ function ChannelDetailRouteContent() {
   };
 
   return (
-    <DebugSuspense
-      name="ChannelsView.detail-content"
-      fallback={<ChannelLoading />}
-    >
+    <Suspense fallback={<ChannelLoading />}>
       <Show
         when={visibleChannel()}
         fallback={
@@ -556,9 +587,14 @@ function ChannelDetailRouteContent() {
           </div>
         )}
       </Show>
-    </DebugSuspense>
+    </Suspense>
   );
 }
+
+// Loaded once an agent is invited, not with every conversation.
+const AgentDraftDetail = lazy(async () => ({
+  default: (await import('./components/AgentDraftDetail')).AgentDraftDetail,
+}));
 
 export function ChannelDetailRouteView() {
   const { selectedChannel } = useChannelsView();
@@ -567,16 +603,30 @@ export function ChannelDetailRouteView() {
     const id = selectedChannel()?.id;
     return isPendingDirectMessageId(id) ? id : undefined;
   };
+  // Nor does an agent still being invited.
+  const draftId = () => {
+    const id = selectedChannel()?.id;
+    return isAgentDraftId(id) ? id : undefined;
+  };
 
   return (
-    <DebugSuspense
-      name="ChannelsView.detail-route"
-      fallback={<ChannelLoading />}
-    >
-      <Show when={pendingId()} keyed fallback={<ChannelDetailRouteContent />}>
-        {(id) => <PendingDirectMessageDetail pendingId={id} />}
+    <Suspense fallback={<ChannelLoading />}>
+      <Show
+        when={draftId()}
+        keyed
+        fallback={
+          <Show
+            when={pendingId()}
+            keyed
+            fallback={<ChannelDetailRouteContent />}
+          >
+            {(id) => <PendingDirectMessageDetail pendingId={id} />}
+          </Show>
+        }
+      >
+        {(id) => <AgentDraftDetail draftId={id} />}
       </Show>
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
@@ -586,7 +636,7 @@ export function ChannelsView(props: ChannelsViewProps) {
   // The selection lives in the provider, which needs the shell around it.
   const [asideList, setAsideList] = createSignal<() => ChannelsAsideList>();
   return (
-    <DebugSuspense name="ChannelsView.root">
+    <Suspense fallback={<ChannelsViewSkeleton />}>
       <SplitPanel.Root>
         <SplitPanel.Body>
           <ViewShell.Root
@@ -606,6 +656,6 @@ export function ChannelsView(props: ChannelsViewProps) {
           </ViewShell.Root>
         </SplitPanel.Body>
       </SplitPanel.Root>
-    </DebugSuspense>
+    </Suspense>
   );
 }

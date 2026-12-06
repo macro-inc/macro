@@ -2,7 +2,7 @@ import type { BlockName } from '@core/block';
 import { itemToResolvedBlockName } from '@core/constant/allBlocks';
 import { getProfilePictureUrl } from '@core/signal/profilePicture';
 import type { EntityType } from '@core/types';
-import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
+import { getDisplayName, getShownEmail, tryMacroId } from '@core/user';
 import { getItemPreview, isAccessiblePreviewItem } from '@queries/preview';
 import { stringToItemType } from '@service-storage/client';
 import { raceTimeout, until } from '@solid-primitives/promise';
@@ -28,7 +28,8 @@ export const DefaultUserNameResolver: UserNameResolver = async (id: string) => {
     RESOLVER_TIMEOUT
   );
   if (resolvedName) return resolvedName;
-  return macroId ? macroIdToEmail(macroId) : id || undefined;
+  if (!macroId) return id || undefined;
+  return getShownEmail(macroId) ?? getDisplayName(macroId);
 };
 
 export const DefaultUserAvatarResolver: UserAvatarResolver = async (

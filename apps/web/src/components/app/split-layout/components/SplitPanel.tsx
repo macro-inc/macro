@@ -22,6 +22,7 @@ import { getSafeAreaInset } from '@core/mobile/safeAreaInsets';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, cn, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createSignal, Show, Suspense } from 'solid-js';
 import { createMutable } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
@@ -226,7 +227,14 @@ export function SplitPanel(props: SplitPanelProps) {
         },
       }}
     >
-      <Suspense>
+      <Suspense
+        fallback={
+          <Skeleton.Pane
+            label={t('common.loading')}
+            class="touch:pt-(--mobile-content-inset-top)"
+          />
+        }
+      >
         <Show
           when={ownsCollectionState()}
           fallback={
@@ -456,7 +464,7 @@ export function SplitPanel(props: SplitPanelProps) {
                 </Button>
               </Show>
               <Show when={isTouchDevice()}>
-                <Suspense>
+                <Suspense fallback={null}>
                   <MobilePageActionRow />
                 </Suspense>
               </Show>

@@ -6,6 +6,8 @@ import {
   screen,
   within,
 } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ImportJob } from '../core/import-job';
 import { ImportJobsTray } from './import-jobs-tray';
@@ -29,6 +31,42 @@ function tray(
 }
 
 describe('import jobs tray', () => {
+  it('leaves the keyboard where it was when an import is dismissed', async () => {
+    const user = userEvent.setup();
+    const [jobs, setJobs] = createSignal<ImportJob[]>([
+      {
+        key: 'jira:failed:1',
+        source: 'jira',
+        phase: { kind: 'failed', errorKind: null },
+        sessionId: undefined,
+        dismissable: true,
+      },
+    ]);
+    render(() => (
+      <>
+        <input aria-label="Search" />
+        <ImportJobsTray
+          jobs={jobs()}
+          expanded
+          onExpandedChange={vi.fn()}
+          onOpen={vi.fn()}
+          onDismiss={(job) =>
+            setJobs((current) => current.filter((j) => j.key !== job.key))
+          }
+          onReconnect={vi.fn()}
+        />
+      </>
+    ));
+    const field = screen.getByRole('textbox', { name: 'Search' });
+    field.focus();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Dismiss the Jira import' })
+    );
+    expect(screen.queryByRole('region', { name: 'Imports' })).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
   it('says why an import failed, with no progress ring', () => {
     tray([
       {
@@ -143,6 +181,7 @@ describe('failed import labels', () => {
       'connection_unavailable',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',

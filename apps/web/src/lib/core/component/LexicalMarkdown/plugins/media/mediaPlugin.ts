@@ -1,7 +1,6 @@
 import { blockNameToFileExtensionSet } from '@core/constant/allBlocks';
 import { staticFileIdEndpoint } from '@core/constant/servers';
 import { heicConversionService } from '@core/heic/service';
-import type { FetchError } from '@core/service';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ResultError } from '@core/util/result';
 import {
@@ -24,7 +23,10 @@ import {
   VideoNode,
 } from '@macro-inc/lexical-core';
 import { Telemetry } from '@macro-inc/observability';
-import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
+import {
+  type BinaryDocumentError,
+  fetchBinaryDocumentData,
+} from '@queries/storage/binary-document';
 import { fileExtension } from '@service-storage/util/filename';
 import {
   $createNodeSelection,
@@ -145,7 +147,7 @@ export async function getMediaUrl(src: {
   type: string;
   id: string;
   url: string;
-}): Promise<Result<string, ResultError<FetchError | 'INVALID_DOCUMENT'>[]>> {
+}): Promise<Result<string, ResultError<BinaryDocumentError>[]>> {
   if (src.type === 'local' || src.type === 'url') return ok(src.url);
   if (src.type === 'sfs') {
     const url = staticFileIdEndpoint(src.id);

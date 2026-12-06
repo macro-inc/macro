@@ -23,6 +23,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { SettingsSearchResults } from './components/settings-search-results';
 import { SettingsSearchTarget } from './components/settings-search-target';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import {
   type SettingsSearchResult,
   searchSettings,
@@ -41,6 +42,8 @@ type MobileSettingsSheetProps = {
   macroComputers?: boolean;
   /** Whether search lists the Agent pings setting; see `searchSettings`. */
   agentNotifications?: boolean;
+  /** Whether search lists linked WhatsApp settings; see `searchSettings`. */
+  whatsappLinked?: boolean;
   name: string;
   email: string;
   avatar: JSX.Element;
@@ -60,6 +63,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       outlook: props.outlook,
       macroComputers: props.macroComputers,
       agentNotifications: props.agentNotifications,
+      whatsappLinked: props.whatsappLinked,
     })
   );
   let mainScrollTop = 0;
@@ -94,6 +98,14 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       }}
       side="bottom"
       closeOnOutsidePointerStrategy="pointerdown"
+      onOutsidePointer={(event) => {
+        // Managed dialogs portal outside the settings drawer. Their controls own the tap.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[role="dialog"]')
+        )
+          event.preventDefault();
+      }}
     >
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
@@ -257,12 +269,9 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
                   >
                     <Suspense
                       fallback={
-                        <div
-                          role="status"
-                          class="p-8 text-center text-sm text-ink-muted"
-                        >
-                          {t('settingsNav.loadingSettings')}
-                        </div>
+                        <SettingsPageSkeleton
+                          label={t('settingsNav.loadingSettings')}
+                        />
                       }
                     >
                       <Show

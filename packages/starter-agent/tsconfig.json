@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "lib": ["ESNext"],
-    "types": ["bun"],
+    "types": ["bun", "@macro-inc/teammate/behavior/prompt/markdown.d.ts"],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
@@ -17,6 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["index.ts", "cli.ts", "behavior", "test"],
-  "exclude": ["behavior/capabilities/dashboard/page"]
+  "include": ["cli.ts", "capabilities", "test"]
 }

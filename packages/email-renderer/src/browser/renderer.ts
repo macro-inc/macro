@@ -57,7 +57,6 @@ export function mountEmailBody(
     const font = settings.normalizeFonts
       ? '*:not(code):not(pre):not(code *):not(pre *):not([data-macro-btn]){font-family:system-ui,sans-serif!important;font-size:inherit!important;line-height:1.5!important;}'
       : '';
-    style.textContent = `:host{display:block;contain:content}${EMAIL_BODY_CONTAINMENT_CSS}${font}`;
     const content = document.createElement('div');
     content.innerHTML = prepared.html;
     const adaptColors = applySenderColorScheme(
@@ -65,6 +64,12 @@ export function mountEmailBody(
       settings.theme,
       settings.adaptColors
     );
+    // A host page's selection tint follows its own theme, which can match the
+    // white panel and leave selected text looking unselected.
+    const selection = adaptColors
+      ? ''
+      : ':host>div::selection{background-color:Highlight;color:HighlightText}';
+    style.textContent = `:host{display:block;contain:content}${EMAIL_BODY_CONTAINMENT_CSS}${font}${selection}`;
     for (const anchor of content.querySelectorAll<
       HTMLAnchorElement | HTMLAreaElement
     >('a, area')) {

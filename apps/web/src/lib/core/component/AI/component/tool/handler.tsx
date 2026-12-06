@@ -123,6 +123,10 @@ import { getThreadHandler } from './GetThread';
 import {
   createImportEntityHandler,
   deleteImportEntityHandler,
+  importFromAsanaHandler,
+  importFromAttioHandler,
+  importFromClickupHandler,
+  importFromGoogleDriveHandler,
   importFromHubspotHandler,
   importFromJiraHandler,
   importFromLinearHandler,
@@ -154,6 +158,7 @@ import {
 import {
   editPresentationHandler,
   readPresentationHandler,
+  renderPresentationHandler,
 } from './Presentation';
 import {
   bulkSetEntityPropertyOptionsHandler,
@@ -232,6 +237,7 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   EditSpreadsheet: editSpreadsheetHandler,
   ReadPresentation: readPresentationHandler,
   EditPresentation: editPresentationHandler,
+  RenderPresentation: renderPresentationHandler,
   ReadDesign: readDesignHandler,
   ReadPhotoshopDocument: readPhotoshopDocumentHandler,
   ReadIllustratorDocument: readIllustratorDocumentHandler,
@@ -275,7 +281,11 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ImportFromNotion: importFromNotionHandler,
   ImportFromLinear: importFromLinearHandler,
   ImportFromJira: importFromJiraHandler,
+  ImportFromAsana: importFromAsanaHandler,
   ImportFromHubspot: importFromHubspotHandler,
+  ImportFromAttio: importFromAttioHandler,
+  ImportFromClickup: importFromClickupHandler,
+  ImportFromGoogleDrive: importFromGoogleDriveHandler,
   ImportNotionPage: importNotionPageHandler,
   ConnectMcpServer: connectMcpServerHandler,
   GetCompany: getCompanyHandler,

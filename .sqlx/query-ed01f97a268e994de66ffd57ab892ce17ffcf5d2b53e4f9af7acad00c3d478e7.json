@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT requested.github_key AS \"requested_key!\",\n                       requested.repository_id AS \"requested_repository_id!\",\n                       matched.github_key AS \"github_key!\", matched.review_decision,\n                       matched.requested_reviewer_github_user_ids AS \"requested_reviewer_github_user_ids!\",\n                       matched.reviews AS \"reviews!\", matched.code_review_stack\n                FROM unnest($1::text[], $2::bigint[], $3::bigint[])\n                    AS requested(github_key, repository_id, number)\n                CROSS JOIN LATERAL (\n                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack\n                    FROM (\n                        SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack\n                        FROM github_pull_request\n                        WHERE requested.repository_id > 0\n                          AND repository_id = requested.repository_id AND number = requested.number\n                        LIMIT 1\n                    ) AS identity\n                    WHERE lower(github_key) = lower(requested.github_key)\n                    UNION ALL\n                    SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack\n                    FROM github_pull_request\n                    WHERE requested.repository_id = 0 AND github_key = requested.github_key\n                ) AS matched\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "requested_key!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "requested_repository_id!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "github_key!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "review_decision",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "requested_reviewer_github_user_ids!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "reviews!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "code_review_stack",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ed01f97a268e994de66ffd57ab892ce17ffcf5d2b53e4f9af7acad00c3d478e7"
+}

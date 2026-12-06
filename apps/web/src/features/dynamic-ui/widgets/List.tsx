@@ -6,36 +6,27 @@ import {
   type LoadableType,
   useReferenceItem,
 } from '@app/features/agent-cards/components/reference-card';
-import {
-  compileToAst,
-  defineQueryFilters,
-  type Query,
-  queryStateFrom,
-} from '@app/features/next-soup/filters/filter-store';
+import type { Query } from '@app/features/next-soup/filters/filter-store';
 import type { FieldFilters } from '@app/features/next-soup/filters/filter-store/types';
-import { soupItemMatchesQuery } from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesQuery } from '@app/features/next-soup/filters/query-filters';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import {
-  EntityIcon,
-  type EntityIconSelector,
-} from '@core/component/EntityIcon';
+import type { EntityIconSelector } from '@core/component/EntityIcon';
 import { ListEntityMetadataQueryProvider } from '@entity';
 import { ListEntity, ListLayoutProvider } from '@entity/composed/ListEntity';
 import { Entity } from '@entity/entity';
 import { type EntityData, isTaskEntity } from '@entity/types/entity';
 import type { WithNotification } from '@entity/types/notification';
-import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
-import {
-  type SoupApiItemFilter,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import type { GroupMeta } from '@queries/soup/grouped/types';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { formatDocumentName } from '@service-storage/util/filename';
-import { cn } from '@ui';
-import { createMemo, For, type JSX, Show, Suspense } from 'solid-js';
+import { createMemo, For, Match, Show, Suspense, Switch } from 'solid-js';
+import { messageTarget } from '../core/preview-entity';
 import type { EntityRef, WidgetOf } from '../view';
+import { ChannelMessageRow } from './ChannelMessageRow';
+import { listSoupInput } from './list-input';
+import { PlainRow } from './PlainRow';
 import { TaskResultRow } from './TaskResultRow';
 
 /**
@@ -49,16 +40,17 @@ import { TaskResultRow } from './TaskResultRow';
  *
  * `ListEntity` takes a full `EntityData` (not a bare `{ id, type }` ref) and the
  * task pills read `entity.properties`. Both come from the soup item query: we
- * compile the widget's source into a soup AST and let `useSoupAstItemsQuery`
+ * compile the widget's source into a Soup input and let `useSoupItemsQuery`
  * return ready-to-render `EntityData[]` (properties pre-attached). The only
  * composition root supplies responsive layout and shared row metadata; leaf
  * rows remain query-free. `Entity.Properties` brings its own
  * `PropertiesProvider`, and the split-panel / soup-view contexts are optional.
  *
- *  - `items` mode: resolve the supplied refs → EntityData via an id-filtered AST.
- *    A ref the query does not return - a kind soup cannot filter by id, like a
+ *  - `items` mode: resolve the supplied refs → EntityData via an id-filtered
+ *    Soup input. A ref the query does not return - a kind soup cannot filter by id, like a
  *    database, or an item it has not indexed yet, deleted, or out of the
- *    viewer's reach - still shows, as a {@link ReferenceRow} loaded by id. An
+ *    viewer's reach - still shows, as a {@link ReferenceRow} loaded by id (a
+ *    channel message or thread through its channel, `ChannelMessageRow`). An
  *    items list never reads "Nothing matches", and one with no refs is not drawn.
  *  - `query` mode: drive the same query straight from `source.query`.
  */
@@ -123,26 +115,10 @@ function refsToQuery(refs: EntityRef[]): Query {
   return { include };
 }
 
-/** Compile a widget `Query` into the soup AST body the items query expects. */
-function compileQuery(query: Query): SoupAstItemsQueryArgs['body'] {
-  // `defineQueryFilters` NIL-fills the entity targets the query doesn't
-  // reference, so soup doesn't fan out and fetch every document/channel/etc.
-  return compileToAst(queryStateFrom(defineQueryFilters(query)));
-}
-
-const GROUP_BY_BY_NAME: Record<
-  NonNullable<ListProps['groupBy']>,
-  GroupByField
-> = {
-  date: { type: 'date' },
-  entity_type: { type: 'entity_type' },
-  project: { type: 'project' },
-};
-
 // Cached query meta outlives the widget; the gate closes over the plain query
 // snapshot only, never the component scope.
-function queryItemFilter(source: Query): SoupApiItemFilter {
-  return (item) => soupItemMatchesQuery(item, source);
+function queryItemFilter(source: Query): SoupEntityFilter {
+  return (entity) => entityMatchesQuery(entity, source);
 }
 
 /** Keep task titles readable while retaining live properties and split navigation. */
@@ -174,67 +150,6 @@ function Row(props: { entity: WithNotification<EntityData> }) {
   );
 }
 
-/** A row with its icon, title and a line about it, opening when it can. */
-function PlainRow(props: {
-  icon: EntityIconSelector;
-  title: string;
-  meta: string;
-  onOpen?: (event: MouseEvent) => void;
-  muted?: boolean;
-  deleted?: boolean;
-}) {
-  const body = (): JSX.Element => (
-    <>
-      <span class="mt-0.5 size-4 shrink-0">
-        <EntityIcon targetType={props.icon} size="sm" />
-      </span>
-      <span class="min-w-0 flex-1">
-        <span
-          class={cn(
-            'block truncate text-sm font-medium',
-            props.deleted && 'line-through'
-          )}
-        >
-          {props.title}
-        </span>
-        <span class="mt-1 block truncate text-xs text-ink-extra-muted">
-          {props.meta}
-        </span>
-      </span>
-    </>
-  );
-  return (
-    <div data-card-row class="min-w-0">
-      <Show
-        when={props.onOpen}
-        fallback={
-          <div
-            class={cn(
-              'mx-1 flex min-w-0 items-start gap-2 rounded-xl px-2 py-2',
-              props.muted && 'opacity-60'
-            )}
-          >
-            {body()}
-          </div>
-        }
-      >
-        {(onOpen) => (
-          <button
-            type="button"
-            class={cn(
-              'mx-1 flex w-full min-w-0 items-start gap-2 rounded-xl px-2 py-2 text-left touch:min-h-[44px] not-touch:hover:bg-list-hover focus-visible:bg-list-hover'
-            )}
-            aria-label={`Open ${props.title}`}
-            onClick={(event) => onOpen()(event)}
-          >
-            {body()}
-          </button>
-        )}
-      </Show>
-    </div>
-  );
-}
-
 /** A ref loaded by id with the viewer's own access; never shows what they cannot see. */
 function LoadedReferenceRow(props: { type: LoadableType; id: string }) {
   const item = useReferenceItem(() => props);
@@ -257,13 +172,13 @@ function kindLabel(type: EntityRef['type']): string {
 }
 
 /**
- * A ref the soup query did not return. A kind cards can load shows by id; any
- * other kind still shows, as an unavailable row, so no ref is dropped.
+ * A ref the soup query did not return. A channel message loads through its
+ * channel and a kind cards can load shows by id; any other kind still shows,
+ * as an unavailable row, so no ref is dropped.
  */
 function ReferenceRow(props: { entity: EntityRef }) {
   return (
-    <Show
-      when={REFERENCE_TYPE_BY_TYPE[props.entity.type]}
+    <Switch
       fallback={
         <PlainRow
           icon="default"
@@ -273,13 +188,27 @@ function ReferenceRow(props: { entity: EntityRef }) {
         />
       }
     >
-      {(type) => <LoadedReferenceRow type={type()} id={props.entity.id} />}
-    </Show>
+      <Match when={messageTarget(props.entity)}>
+        {(target) => (
+          <ChannelMessageRow
+            channelId={target().channelId}
+            messageId={target().messageId}
+          />
+        )}
+      </Match>
+      <Match when={REFERENCE_TYPE_BY_TYPE[props.entity.type]}>
+        {(type) => <LoadedReferenceRow type={type()} id={props.entity.id} />}
+      </Match>
+    </Switch>
   );
 }
 
 /** The icon a collection's header takes: the rows' own kind, or a mix. */
-function collectionIcon(kinds: readonly string[]): EntityIconSelector {
+function collectionIcon(types: readonly string[]): EntityIconSelector {
+  // Listed messages and threads show their channel's icon.
+  const kinds = types.map((type) =>
+    type === 'channel_message' || type === 'channel_thread' ? 'channel' : type
+  );
   const kind = kinds[0];
   if (!kind || kinds.some((other) => other !== kind)) return 'files';
   return kind as EntityIconSelector;
@@ -323,17 +252,13 @@ function Rows(props: ListProps) {
   // `groupBy` orders the returned entities by the requested facet (the grouped
   // select flattens groups into `data.entities` in group order).
   const notificationSource = useGlobalNotificationSource();
-  const itemsQuery = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 200 },
-      body: compileQuery(query()),
-      groupBy: props.groupBy ? GROUP_BY_BY_NAME[props.groupBy] : undefined,
-    }),
+  const itemsQuery = useSoupItemsQuery(
+    () => listSoupInput(query(), props.groupBy),
     () => {
       // Unlike the soup view, this query has no client `itemFilter`, so the
       // normalized cache would prepend ANY optimistically/WS-inserted entity
       // into it (a new task landing in an email-scoped list, etc.). Gate inserts
-      // on the same `Query` that produced the AST so only matching items appear.
+      // on the same `Query` that produced the input so only matching rows appear.
       return { meta: { itemFilter: queryItemFilter(query()) } };
     }
   );

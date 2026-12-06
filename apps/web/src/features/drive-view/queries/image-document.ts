@@ -1,8 +1,7 @@
-import { throwOnErr } from '@core/util/result';
-import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
+import type { Span } from '@macro-inc/observability';
+import { loadDocumentFile } from '@queries/storage/binary-document';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
-import { fetchBinary } from '@service-storage/util/fetchBinary';
 
 export type ImageDocumentData = {
   documentMetadata: DocumentMetadata;
@@ -11,14 +10,13 @@ export type ImageDocumentData = {
 };
 
 export async function loadImageDocument(
-  documentId: string
+  documentId: string,
+  span?: Span
 ): Promise<ImageDocumentData> {
-  const data = await throwOnErr(() => fetchBinaryDocumentData(documentId));
-  const file = await throwOnErr(() => fetchBinary(data.blobUrl, 'blob'));
+  const { documentMetadata, userAccessLevel, blob } = await loadDocumentFile(
+    documentId,
+    span
+  );
 
-  return {
-    documentMetadata: data.documentMetadata,
-    userAccessLevel: data.userAccessLevel,
-    file,
-  };
+  return { documentMetadata, userAccessLevel, file: blob };
 }

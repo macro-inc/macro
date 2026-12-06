@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE task_date_firings\n            SET wake_at = $3\n            WHERE task_id = $1\n              AND ($2::text IS NULL OR date_kind = $2)\n              AND wake_at > $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "64bd8cafb346c7225da24b6b2ca419603f64104b71e797ba1e2dfda7766fb9b9"
+}

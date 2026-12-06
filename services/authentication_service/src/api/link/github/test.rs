@@ -4,7 +4,7 @@ use axum::{
     http::{StatusCode, header::RETRY_AFTER},
     response::IntoResponse,
 };
-use github::domain::models::GithubError;
+use github_core::models::GithubError;
 use http_body_util::BodyExt;
 use upstream_error::{UpstreamError, UpstreamFailure};
 use utoipa::OpenApi;

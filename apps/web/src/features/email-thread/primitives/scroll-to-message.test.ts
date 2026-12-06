@@ -90,19 +90,18 @@ describe('isTruncatedMiddleMessage', () => {
 
 describe('threadMessageIsExpanded', () => {
   const readMessage = {
-    chronologicalIndex: 1,
-    listLength: 3,
+    shownExpanded: false,
     isUnread: false,
     hasDraft: false,
   };
   const reasonsToOpen = [
-    { chronologicalIndex: 2 },
+    { shownExpanded: true },
     { isUnread: true },
     { hasDraft: true },
     { expansionOverride: true },
   ];
 
-  it('opens the newest message and unread, draft, or manually expanded cards', () => {
+  it('opens the newest message and arrivals when shown, and unread, draft, or manually expanded cards', () => {
     expect(threadMessageIsExpanded(readMessage)).toBe(false);
     for (const reason of reasonsToOpen) {
       expect(

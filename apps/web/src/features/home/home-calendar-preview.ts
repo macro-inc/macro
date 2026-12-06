@@ -32,6 +32,10 @@ export function useHomeCalendarPreview(withTab: WithTab) {
   const [openCalendarSearch] = createSearchParams(calendarSearch);
   const [calendarRefocus, setCalendarRefocus] = createSignal(0);
   const calendarOpen = () => typeof calendarParams.period === 'string';
+  const calendarEventId = () =>
+    calendarOpen()
+      ? calendarSearchTarget(openCalendarSearch).eventId
+      : undefined;
 
   const openCalendarEvent = (
     entity: CalendarPreviewSelection,
@@ -87,5 +91,5 @@ export function useHomeCalendarPreview(withTab: WithTab) {
     }
   };
 
-  return { calendarOpen, calendarRefocus, openCalendarEvent };
+  return { calendarOpen, calendarEventId, calendarRefocus, openCalendarEvent };
 }

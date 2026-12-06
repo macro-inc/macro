@@ -1,10 +1,10 @@
 import { openReminderComposer } from '@app/features/reminders/reminder-composer';
-import { enableReminders, isFeatureEnabled } from '@core/constant/featureFlags';
 import type { EntityData } from '@entity';
 import type {
   EntityActionListState,
   EntityActionNavigationHandler,
 } from './entity-action-context';
+import { movesOnWithout, stayOnOpenEntity } from './open-entity';
 
 type MakeCreateReminderOptions = {
   onEmailSaved?: () => void | Promise<void>;
@@ -16,7 +16,7 @@ export const makeCreateReminderAction = (
   const canExecute = (
     entity: EntityData
   ): entity is Extract<EntityData, { type: 'email' }> =>
-    isFeatureEnabled(enableReminders) && entity.type === 'email';
+    entity.type === 'email';
 
   const execute = (entities: EntityData[]) => {
     const [entity] = entities;
@@ -37,7 +37,7 @@ export const makeCreateReminderAction = (
   ) => {
     const [entity] = entities;
     if (!entity || !canExecute(entity)) return;
-    openReminderComposer(entity, {
+    return openReminderComposer(entity, {
       onCreated: async () => {
         // A hosted email view owns pagination and its navigation history.
         if (options?.onEmailSaved) {
@@ -45,6 +45,11 @@ export const makeCreateReminderAction = (
           return;
         }
         if (opts.advances) {
+          const snoozed = new Set([entity.id]);
+          if (!movesOnWithout(soup, snoozed)) {
+            stayOnOpenEntity(soup, snoozed);
+            return;
+          }
           const next = [1, -1]
             .map((direction) =>
               soup.navigate.peekOffset(direction, {

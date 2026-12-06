@@ -65,6 +65,7 @@ describe('consolidated website redirects', () => {
     expect(Object.keys(downloadRedirects).sort()).toEqual([
       '/download/linux',
       '/download/mac',
+      '/download/mac-intel',
     ]);
     for (const [from, to] of Object.entries(downloadRedirects)) {
       expect(to).toMatch(

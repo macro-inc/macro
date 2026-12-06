@@ -48,7 +48,8 @@ vi.mock('@core/util/cookies', () => ({
   hasLoginCookie: () => mocks.hasLoginCookie,
 }));
 
-vi.mock('@core/util/fetchWithToken', () => ({
+vi.mock('@core/util/fetchWithToken', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/util/fetchWithToken')>()),
   confirmSessionExpired: mocks.confirmSessionExpired,
 }));
 
@@ -362,6 +363,20 @@ describe('BasePathComponent', () => {
       expect(mocks.navigate).toHaveBeenCalledWith(DEFAULT_ROUTE, {
         replace: true,
       });
+    });
+  });
+
+  it('opens the top item of the sidebar when the person moved one above Home', async () => {
+    localStorage.setItem(
+      'macro:sidebar:prefs',
+      JSON.stringify({ version: 2, hidden: [], order: ['mail', 'home'] })
+    );
+    mocks.fetchUserInfo.mockResolvedValue({ authenticated: true });
+
+    renderRoute();
+
+    await vi.waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/mail', { replace: true });
     });
   });
 

@@ -274,6 +274,7 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "block2 0.6.2",
  "clap",
@@ -300,6 +301,7 @@ dependencies = [
  "objc2-ui-kit",
  "objc2-user-notifications",
  "reqwest",
+ "rfd",
  "rootcause",
  "rustls-platform-verifier",
  "semver",
@@ -313,6 +315,7 @@ dependencies = [
  "tauri-plugin-android-auth",
  "tauri-plugin-android-mobile",
  "tauri-plugin-android-push",
+ "tauri-plugin-app-review",
  "tauri-plugin-auth",
  "tauri-plugin-call-kit",
  "tauri-plugin-deep-link",
@@ -347,6 +350,7 @@ dependencies = [
  "uuid",
  "webauthn-authenticator-rs",
  "webauthn-rs-proto",
+ "windows 0.61.3",
  "zbus",
 ]
 
@@ -1037,7 +1041,7 @@ dependencies = [
  "apollo-parser",
  "cache-schema",
  "chrono",
- "database_sql",
+ "database_sql_engine",
  "item-filter-index",
  "lru",
  "macro_user_id",
@@ -1050,6 +1054,7 @@ dependencies = [
  "strum 0.27.2",
  "subsequence_match",
  "thiserror 2.0.21",
+ "tracing",
  "uuid",
  "zlib-rs",
 ]
@@ -1531,6 +1536,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6245d59a3e82a7fc217c5828a6692dbc6dfb63a0c8c90495621f7b9d79704a0e"
 
 [[package]]
+name = "convert_case"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49"
+dependencies = [
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "cookie"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1992,15 +2006,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
-name = "database_sql"
+name = "database_id"
+version = "0.1.0"
+dependencies = [
+ "id_newtype",
+ "serde",
+ "specta",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "database_sql_engine"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "databases_types",
  "filter_ast",
  "item_filters",
  "logos",
  "maybe_send",
- "models_databases",
  "nom 8.0.0",
  "serde",
  "serde-wasm-bindgen",
@@ -2009,6 +2034,23 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "databases_types"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "database_id",
+ "fractional_index",
+ "macro_user_id",
+ "nom 8.0.0",
+ "serde",
+ "specta",
+ "strum 0.27.2",
+ "thiserror 2.0.21",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]
@@ -2193,7 +2235,7 @@ version = "0.99.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6edb4b64a43d977b8e99788fe3a04d483834fba1215a7e02caa415b626497f7f"
 dependencies = [
- "convert_case",
+ "convert_case 0.4.0",
  "proc-macro2",
  "quote",
  "rustc_version",
@@ -2278,6 +2320,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
 ]
 
@@ -3449,6 +3493,7 @@ dependencies = [
 name = "graphql_cache_plugin"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "cache-core",
  "cache-turso",
  "predicate-index",
@@ -3456,7 +3501,9 @@ dependencies = [
  "serde_json",
  "soup-filter-cache-adapter",
  "tauri",
+ "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "uuid",
 ]
@@ -4088,6 +4135,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "id_newtype"
+version = "0.1.0"
+dependencies = [
+ "macro_uuid",
+ "nutype",
+ "uuid",
+]
+
+[[package]]
 name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4507,6 +4563,27 @@ checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
 dependencies = [
  "bitflags 2.13.2",
  "serde",
+]
+
+[[package]]
+name = "kinded"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21677048d7aa2c4c73e7edac4a9d5aee810a3987ccef2762c8449ffd0b92f8d2"
+dependencies = [
+ "kinded_macros",
+]
+
+[[package]]
+name = "kinded_macros"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6eaa04e7e45e39b21765756cc9544a4eb4a7f41abefbe77e6256a1649789551d"
+dependencies = [
+ "convert_case 0.11.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -5047,23 +5124,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "models_databases"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "fractional_index",
- "macro_user_id",
- "macro_uuid",
- "nom 8.0.0",
- "serde",
- "specta",
- "strum 0.27.2",
- "thiserror 2.0.21",
- "utoipa",
- "uuid",
-]
-
-[[package]]
 name = "muda"
 version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5451,6 +5511,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cabcc654086861f9e1bc5115258de62ef92c79b20f4615a1b0cc57c4e82027d4"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "nutype"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae5a3dbe7b39891991de649985f7930fea69131fc7492d1cf2621d279ad56f77"
+dependencies = [
+ "nutype_macros",
+]
+
+[[package]]
+name = "nutype_macros"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea8ebf0265a233787dc277bd299f7facf14954a4e8a40c7c3435d8a58c9cd522"
+dependencies = [
+ "cfg-if",
+ "kinded",
+ "proc-macro2",
+ "quote",
+ "rustc_version",
+ "syn 2.0.119",
+ "urlencoding",
 ]
 
 [[package]]
@@ -7049,6 +7133,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "rfd"
+version = "0.15.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef2bee61e6cffa4635c72d7d81a84294e28f0930db0ddcb0f66d10244674ebed"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "js-sys",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7979,6 +8084,7 @@ dependencies = [
  "graphql_soup_filter_input",
  "indexmap 2.14.2",
  "item-filter-index",
+ "maybe_send",
  "predicate-index",
  "serde",
  "serde_json",
@@ -8523,6 +8629,14 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-app-review"
+version = "0.1.0"
+dependencies = [
  "tauri",
  "tauri-plugin",
 ]
@@ -9317,6 +9431,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",

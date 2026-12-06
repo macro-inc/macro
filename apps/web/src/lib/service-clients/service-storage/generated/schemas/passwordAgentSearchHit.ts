@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PasswordAgentItemAccess } from './passwordAgentItemAccess';
+import type { PasswordAgentSearchHitCredentialUse } from './passwordAgentSearchHitCredentialUse';
 import type { PasswordAgentSearchHitUrl } from './passwordAgentSearchHitUrl';
 import type { PasswordItemId } from './passwordItemId';
 import type { PasswordItemKind } from './passwordItemKind';
@@ -15,6 +16,7 @@ import type { PasswordItemKind } from './passwordItemKind';
 export interface PasswordAgentSearchHit {
   /** Current access. */
   access: PasswordAgentItemAccess;
+  credentialUse?: PasswordAgentSearchHitCredentialUse;
   /** Item id. */
   id: PasswordItemId;
   /** Stored kind. */

@@ -39,9 +39,9 @@ const isSettingsActive = () => {
 
 /**
  * Opens the Downloads settings page (desktop installers and the phone app's
- * QR codes). Drawn like the update button's glyph, without its comet, and
- * hidden wherever the page is unavailable. The desktop app is already
- * installed, so it keeps the page in Settings but not on the rail.
+ * QR codes). Drawn like Help and Settings beside it, and hidden wherever the
+ * page is unavailable. The desktop app is already installed, so it keeps the
+ * page in Settings but not on the rail.
  */
 export const DownloadsButton = () => {
   const analytics = useAnalytics();
@@ -74,9 +74,7 @@ export const DownloadsButton = () => {
         data-sidebar-next-item="downloads"
         {...pressHandlers(open)}
       >
-        <span class="pointer-events-none flex size-7 items-center justify-center rounded-full bg-accent-bg text-accent">
-          <DownloadIcon class="size-4" aria-hidden="true" />
-        </span>
+        <NavGlyph icon={DownloadIcon} class="size-6" />
       </Button>
     </Show>
   );

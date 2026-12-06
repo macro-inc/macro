@@ -1,7 +1,8 @@
 import { AgentRuntime } from '@app/features/runtime-sharing/views/AgentRuntime';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
-import { isAgentAccount, tryMacroId } from '@core/user';
+import { getShownEmailFor, isAgentAccount, tryMacroId } from '@core/user';
+import { copyFromMenu } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { AgentTag } from './AgentTag';
@@ -72,13 +73,14 @@ function UserCardBody(props: {
   onAction: (action: UserCardAction) => void;
 }) {
   const actions = useUserCardActions(() => props.user);
+  const email = () => getShownEmailFor(props.user.id, props.user.email);
 
   const avatarProps = () => {
     if (props.user.id) {
       return { id: props.user.id, photoUrl: props.user.photoUrl } as const;
     }
     return {
-      email: props.user.email || '?',
+      email: email() || '?',
       photoUrl: props.user.photoUrl,
     } as const;
   };
@@ -100,17 +102,13 @@ function UserCardBody(props: {
               {props.user.displayName}
             </div>
             <Show when={isAgentAccount(tryMacroId(props.user.id ?? ''))}>
-              <AgentTag />
+              <AgentTag userId={props.user.id ?? undefined} />
             </Show>
           </div>
-          <Show
-            when={
-              props.user.email && props.user.email !== props.user.displayName
-            }
-          >
-            <div class="truncate text-sm text-ink-muted">
-              {props.user.email}
-            </div>
+          <Show when={email() !== props.user.displayName && email()}>
+            {(shown) => (
+              <div class="truncate text-sm text-ink-muted">{shown()}</div>
+            )}
           </Show>
         </div>
       </div>
@@ -134,11 +132,17 @@ function UserCardBody(props: {
                 <MobileDrawer.Item
                   data-user-card-action={action.id}
                   onClick={async (event) => {
-                    try {
-                      await action.onSelect(event);
-                    } catch {
-                      // The action reports the failure; keep the sheet open.
-                      return;
+                    // The action reports a failure; keep the sheet open. A
+                    // copy closes the sheet like any action, with no toast.
+                    if (action.copies) {
+                      const run = () => action.onSelect(event);
+                      if (!(await copyFromMenu(run))) return;
+                    } else {
+                      try {
+                        await action.onSelect(event);
+                      } catch {
+                        return;
+                      }
                     }
                     props.onAction(action);
                   }}

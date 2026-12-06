@@ -21,7 +21,7 @@ export function AgentBadge(props: AgentBadgeProps) {
 
   return (
     <Show when={isAgent()}>
-      <AgentTag class={props.class} />
+      <AgentTag userId={message().sender_id} class={props.class} />
     </Show>
   );
 }

@@ -43,9 +43,9 @@ function FolderQueryFixture() {
   const touch = navigator.maxTouchPoints > 0;
   document.documentElement.dataset.touchDevice = String(touch);
   const label = () => (tab() === 'spam' ? 'Not spam' : 'Restore');
-  const query = useSoupAstItemsQuery(
+  const query = useSoupItemsQuery(
     () =>
-      buildEmailQuery({
+      buildEmailSoupInput({
         tab: tab(),
         inboxIds: undefined,
         facets: {},
@@ -176,10 +176,10 @@ function Fixture() {
 
 // Initialize row components before app query adapters, matching app bootstrap
 // order and avoiding the existing barrel-import cycles in the Vite fixture.
-const { buildEmailQuery } = await import(
+const { buildEmailSoupInput } = await import(
   '../../../src/features/email-view/queries/email-query'
 );
-const { useSoupAstItemsQuery } = await import(
+const { useSoupItemsQuery } = await import(
   '../../../src/lib/queries/soup/items'
 );
 const { useRestoreEmailFolderMutation } = await import(

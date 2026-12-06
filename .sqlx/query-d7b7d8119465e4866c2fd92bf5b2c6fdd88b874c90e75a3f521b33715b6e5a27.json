@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO agent_session_source (\n            id, kind, actor_user_id, actor_bot_id, on_behalf_of_user_id, acting_session_id,\n            root_user_id, root_routine_id, message_id, task_id, project_id, routine_id,\n            routine_firing, event_id, depth\n        )\n        VALUES (\n            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,\n            CASE\n                WHEN $6::uuid IS NOT NULL THEN COALESCE(\n                    (\n                        SELECT acting.depth\n                        FROM agent_session session\n                        JOIN agent_session_source acting ON acting.id = session.source_id\n                        WHERE session.id = $6\n                    ),\n                    0\n                ) + 1\n                ELSE\n                    CASE WHEN $4::uuid IS NOT NULL OR $2 = 'dispatched' THEN 1 ELSE 0 END\n                    + CASE WHEN EXISTS (\n                        SELECT 1 FROM team_agents\n                        WHERE user_id = COALESCE(CASE WHEN $4::uuid IS NULL THEN $3 END, $5)\n                    ) THEN 1 ELSE 0 END\n            END\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7b7d8119465e4866c2fd92bf5b2c6fdd88b874c90e75a3f521b33715b6e5a27"
+}

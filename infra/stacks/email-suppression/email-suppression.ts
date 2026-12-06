@@ -5,7 +5,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 
 const BASE_NAME = 'email_suppression_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/email_suppression_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${BASE_NAME}/bootstrap.zip`;
 
 export type EmailSuppressionLambdaEnvVars = {

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                outbox.id,\n                outbox.backfill_job_id,\n                job.email_link_id,\n                job.kind\n            FROM calendar_sync_outbox outbox\n            JOIN calendar_backfill_jobs job ON job.id = outbox.backfill_job_id\n            WHERE outbox.published_at IS NULL\n            ORDER BY outbox.routine, outbox.armed_at, outbox.id\n            FOR UPDATE OF outbox SKIP LOCKED\n            LIMIT $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "backfill_job_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "email_link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0cc83f9b64e29b6e672bbe95d7f5d4a69aefd43f2cccd11369600050293d9d3b"
+}

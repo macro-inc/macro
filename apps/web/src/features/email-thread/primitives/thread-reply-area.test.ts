@@ -38,14 +38,13 @@ function setup(touch: boolean) {
       bottomReply: { open: bottomOpen, setOpen: setBottomOpen },
       mobileReply: {
         open: () => mobileId() !== undefined,
-        openForMessage: setMobileId,
         close: () => setMobileId(undefined),
       },
     });
     return {
       area,
       draft,
-      close: () => setMobileId(undefined),
+      openMobile: setMobileId,
       bottomOpen,
       mobileId,
       setThreadId,
@@ -59,54 +58,53 @@ function setup(touch: boolean) {
 }
 
 describe('thread reply placement', () => {
-  it.each([false, true])(
-    'opens cached drafts without the thread reset overriding them (touch=%s)',
-    (touch) => {
-      const state = setup(touch);
-      expect(state.bottomOpen()).toBe(!touch);
-      expect(state.mobileId()).toBe(touch ? 'parent' : undefined);
-      const next = message('next');
-      const nextDraft = message('next-draft', {
-        is_draft: true,
-        replying_to_id: 'next',
-      });
-      batch(() => {
-        state.setThreadId('second');
-        state.setMessages([next]);
-        state.setAllMessages([next, nextDraft]);
-        state.setDrafts({ next: nextDraft });
-      });
-      expect(state.area.info()?.draft?.db_id).toBe('next-draft');
-      expect(state.bottomOpen()).toBe(!touch);
-      expect(state.mobileId()).toBe(touch ? 'next' : undefined);
-      batch(() => {
-        state.setThreadId('third');
-        state.setDrafts({});
-      });
-      expect(state.bottomOpen()).toBe(false);
-      expect(state.mobileId()).toBeUndefined();
-    }
-  );
+  it('opens cached drafts inline on desktop without the thread reset overriding them', () => {
+    const state = setup(false);
+    expect(state.bottomOpen()).toBe(true);
+    const next = message('next');
+    const nextDraft = message('next-draft', {
+      is_draft: true,
+      replying_to_id: 'next',
+    });
+    batch(() => {
+      state.setThreadId('second');
+      state.setMessages([next]);
+      state.setAllMessages([next, nextDraft]);
+      state.setDrafts({ next: nextDraft });
+    });
+    expect(state.area.info()?.draft?.db_id).toBe('next-draft');
+    expect(state.bottomOpen()).toBe(true);
+    batch(() => {
+      state.setThreadId('third');
+      state.setDrafts({});
+    });
+    expect(state.bottomOpen()).toBe(false);
+  });
 
-  it('keeps a closed touch composer closed when the saved draft updates', () => {
+  it('never opens a saved draft on touch, but keeps the reply row for it', () => {
     const state = setup(true);
-    const parent = message('parent');
-    expect(state.mobileId()).toBe('parent');
-    state.close();
+    expect(state.mobileId()).toBeUndefined();
+    expect(state.area.mobileMessage()?.db_id).toBe('parent');
+
     state.setDrafts({
       parent: { ...state.draft, updated_at: '2026-10-31T19:13:00.000Z' },
     });
-    state.setMessages([{ ...parent }]);
     expect(state.mobileId()).toBeUndefined();
-
-    // A draft that appears before the composer was ever shown still opens it.
     batch(() => {
       state.setThreadId('second');
       state.setDrafts({});
     });
-    expect(state.mobileId()).toBeUndefined();
     state.setDrafts({ parent: state.draft });
-    expect(state.mobileId()).toBe('parent');
+    expect(state.mobileId()).toBeUndefined();
+    expect(state.bottomOpen()).toBe(false);
+  });
+
+  it('closes an open touch composer when the thread changes', () => {
+    const state = setup(true);
+    state.openMobile('parent');
+    expect(state.area.mobileMessage()).toBeUndefined();
+    state.setThreadId('second');
+    expect(state.mobileId()).toBeUndefined();
   });
 
   it('uses draft-only threads while respecting ownership and settlement gates', () => {

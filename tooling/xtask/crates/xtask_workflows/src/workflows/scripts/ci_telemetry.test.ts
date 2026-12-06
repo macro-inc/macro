@@ -65,7 +65,7 @@ function job(overrides: Partial<Job> = {}): Job {
     created_at: at(0, 40),
     started_at: at(1),
     completed_at: at(5),
-    labels: ['namespace-profile-linux-large;overrides.cache-tag=x'],
+    labels: ['namespace-profile-linux-large;overrides.cache-tag=x;job.priority=10'],
     steps: [],
     ...overrides,
   };
@@ -121,7 +121,7 @@ describe('classifyFiles', () => {
   });
 
   test('nested crates count separately', () => {
-    const paths = Array.from({ length: 4 }, (_, i) => `crates/client/c${i}/src/lib.rs`);
+    const paths = Array.from({ length: 4 }, (_, i) => `crates/clients/c${i}/src/lib.rs`);
     assert.deepEqual(classifyFiles(paths), ['rust-medium', 4]);
   });
 

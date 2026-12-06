@@ -1,5 +1,5 @@
 //! `Deploy Sync Service` — deploys the `sync_service` Cloudflare Worker
-//! (`services/sync-service`) via wrangler, applying its D1 migrations first.
+//! (`services/sync_service`) via wrangler, applying its D1 migrations first.
 //! Unlike [`crate::workflows::deploy_ai_editing_worker`] this worker is Rust, so
 //! the job needs a toolchain and the wasm target. Call/dispatch-only: push
 //! deploys to dev come through [`crate::workflows::deploy_on_push`] (which owns
@@ -66,7 +66,11 @@ pub fn deploy_sync_service() -> Workflow {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy to Cloudflare")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::SYNC_SERVICE_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::SYNC_SERVICE_CACHE_TAG)
+                .with_environment_priority(environment()),
+        )
         .add_step(steps::checkout(false, false))
         .add_step(steps::mount_wasm_cache_volume())
         .add_step(steps::setup_rust_light())
@@ -98,14 +102,14 @@ fn setup_node() -> Step<Use> {
 fn install_deps() -> Step<Run> {
     Step::new("Install dependencies")
         .run("npm ci")
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
 }
 
 /// Fail before migrations or deployment if commenter validation cannot authenticate.
 fn check_secrets() -> Step<Run> {
     Step::new("Check required secrets")
         .run("node scripts/check-deploy-secrets.mjs \"$DEPLOY_ENVIRONMENT\"")
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))
@@ -156,7 +160,7 @@ fn read_worker_state() -> Step<Run> {
     Step::new("Compare with the live worker")
         .run("../../.github/scripts/sync-worker-state.sh")
         .id(WORKER_STATE.id())
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("ENVIRONMENT", environment()))
         .add_env(("WORKER_KEY", WORKER_KEY.outputs.key.read()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
@@ -171,7 +175,7 @@ fn apply_d1_migrations() -> Step<Run> {
             "npx wrangler d1 migrations apply USER_PEER_MAPPING --env \"$DEPLOY_ENVIRONMENT\" --remote",
         )
         .if_condition(worker_changed())
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CI", "true"))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
@@ -182,7 +186,7 @@ fn deploy_step() -> Step<Run> {
     Step::new("Deploy with wrangler")
         .run("npx wrangler deploy --env \"$DEPLOY_ENVIRONMENT\" --message \"inputs:$WORKER_KEY\"")
         .if_condition(worker_changed())
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("WORKER_KEY", WORKER_KEY.outputs.key.read()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))

@@ -17,7 +17,7 @@ export interface FormBlockHeaderProps {
   preview: ReturnType<typeof createPreview>;
   openShare: () => void;
   openRespond: () => void;
-  copyRespondLink: () => void;
+  copyRespondLink: () => Promise<boolean>;
 }
 
 /** Whether the viewer edits the form, so it shows viewers and actions. */

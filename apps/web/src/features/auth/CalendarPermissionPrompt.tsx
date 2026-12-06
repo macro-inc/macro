@@ -43,6 +43,7 @@ export function CalendarPermissionPrompt() {
       (linksQuery.isSuccess ? linksQuery.data.links : []).filter(
         (link) =>
           link.macro_id === userId() &&
+          link.provider !== 'IMAP' &&
           link.needs_calendar_permission &&
           !link.needs_reauth &&
           !link.calendar_disabled
@@ -56,13 +57,19 @@ export function CalendarPermissionPrompt() {
     // above means "don't know yet", not "no inbox needs this" — stored
     // dismissals must survive that window.
     itemsLoaded: () => linksQuery.isSuccess && userId() !== undefined,
+    // Read as the toast renders, so a language that arrives or changes
+    // after the prompt opens reaches its title and buttons too.
     toast: (link, dismiss) => ({
-      title: calendarStoppedSyncing(link)
-        ? t('calendarPrompt.stoppedTitle')
-        : t('calendarPrompt.enableTitle'),
+      get title() {
+        return calendarStoppedSyncing(link)
+          ? t('calendarPrompt.stoppedTitle')
+          : t('calendarPrompt.enableTitle');
+      },
       icon: CalendarIcon,
       color: 'var(--color-accent)',
-      dismissLabel: t('common.notNow'),
+      get dismissLabel() {
+        return t('calendarPrompt.notNow');
+      },
       content(): string {
         return calendarStoppedSyncing(link)
           ? t('calendarPrompt.stoppedContent', { email: link.email_address })
@@ -70,9 +77,11 @@ export function CalendarPermissionPrompt() {
       },
       actions: [
         {
-          label: calendarStoppedSyncing(link)
-            ? t('calendarPrompt.stoppedAction')
-            : t('calendarPrompt.enableAction'),
+          get label() {
+            return calendarStoppedSyncing(link)
+              ? t('calendarPrompt.stoppedAction')
+              : t('calendarPrompt.enableAction');
+          },
           onClick: () => {
             // Suppress re-prompting until the grant upgrades; on native the
             // page stays mounted while the OAuth flow runs.

@@ -1,6 +1,28 @@
-import { SettingsSelect } from '@app/features/settings/components/settings-select';
-import { ToggleSwitch } from '@ui';
+import { PhoneMenuChoice } from '@app/features/calendar/components/composer/phone-menu/PhoneMenuChoice';
+import { SheetGroup } from '@components/app/mobile/SheetGroup';
+import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
+import CaretIcon from '@icon/system/regular/caret-down.svg';
+import { Button, ToggleSwitch } from '@ui';
 import type { JSX } from 'solid-js';
+import { createUniqueId, For, Show } from 'solid-js';
+
+/**
+ * The phone settings pages' scroll area. Its end clears the dock, or a
+ * persistent prompt (Enable notifications) where one reaches higher, so the
+ * last rows can scroll out from under it.
+ */
+export function CalendarSettingsScroll(props: { children: JSX.Element }) {
+  return (
+    <div
+      class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)]"
+      style={{
+        'padding-bottom': `calc(var(--mobile-content-inset-bottom, 0px) + max(2rem, ${mobilePromptReach() + 16}px))`,
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
 
 export function CalendarSettingsGroup(props: {
   title: string;
@@ -11,7 +33,7 @@ export function CalendarSettingsGroup(props: {
       <h2 class="px-4 text-xs font-medium text-ink-extra-muted">
         {props.title}
       </h2>
-      <div class="bg-surface rounded-4xl p-1">{props.children}</div>
+      <SheetGroup class="rounded-4xl bg-surface">{props.children}</SheetGroup>
     </section>
   );
 }
@@ -49,13 +71,72 @@ export function CalendarSettingsSwitch(props: {
 export function CalendarSettingsSelect(props: {
   label: string;
   value?: string;
-  options: { id: string; name: string }[];
+  options: { id: string; name: string; description?: string }[];
   disabled?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onChange: (value: string) => void;
 }) {
+  const id = createUniqueId();
+  const valueId = createUniqueId();
+  let trigger: HTMLButtonElement | undefined;
+  const close = () => {
+    props.onOpenChange(false);
+    trigger?.focus({ preventScroll: true });
+  };
   return (
-    <CalendarSettingsRow label={props.label}>
-      <SettingsSelect {...props} class="min-w-0 max-w-[55%]" />
-    </CalendarSettingsRow>
+    <div
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !props.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <Button
+        variant="row"
+        size="sheet-row"
+        fullWidth
+        class="grid grid-cols-[minmax(0,1fr)_16px] gap-x-3 whitespace-normal px-3 text-left font-normal"
+        aria-label={props.label}
+        aria-expanded={props.open && !props.disabled}
+        aria-controls={id}
+        aria-describedby={valueId}
+        disabled={props.disabled}
+        onClick={(event) => {
+          trigger = event.currentTarget;
+          props.onOpenChange(!props.open);
+        }}
+      >
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span class="min-w-0 wrap-break-word">{props.label}</span>
+          <span
+            id={valueId}
+            class="ml-auto min-w-0 wrap-break-word text-ink-muted"
+          >
+            {props.options.find((option) => option.id === props.value)?.name ??
+              '…'}
+          </span>
+        </span>
+        <CaretIcon class="size-4 text-ink-subtle" />
+      </Button>
+      <Show when={props.open && !props.disabled}>
+        <div id={id} class="pb-2 pl-[42px] pr-3">
+          <For each={props.options}>
+            {(option) => (
+              <PhoneMenuChoice
+                label={option.name}
+                detail={option.description}
+                selected={option.id === props.value}
+                onChoose={() => {
+                  props.onChange(option.id);
+                  close();
+                }}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
   );
 }

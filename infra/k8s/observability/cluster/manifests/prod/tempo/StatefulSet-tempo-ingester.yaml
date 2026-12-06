@@ -23,7 +23,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 1f3a085dfbb8481f31e12fa48952fa15b1a0ea35478ee38557d31829493b0282
+        checksum/config: ee089f12743e1e05ba4b18ea9728f895244404dd911deb4f3e7eb60543f42597
         storage/size: 10Gi
       labels:
         app.kubernetes.io/component: ingester
@@ -50,7 +50,7 @@ spec:
             - -config.file=/conf/tempo.yaml
           env:
             - name: GOMEMLIMIT
-              value: 3481MiB
+              value: 4352MiB
             - name: GOGC
               value: "80"
           image: docker.io/grafana/tempo:2.10.7
@@ -80,10 +80,10 @@ spec:
             timeoutSeconds: 1
           resources:
             limits:
-              memory: 4Gi
+              memory: 5Gi
             requests:
               cpu: 50m
-              memory: 2Gi
+              memory: 3Gi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

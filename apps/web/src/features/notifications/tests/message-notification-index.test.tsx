@@ -52,8 +52,10 @@ vi.mock('@app/lib/urql-solid', () => ({ createUrqlQuery: mocks.createQuery }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client,
   hasGraphqlCacheHost: () => mocks.cacheHost,
-  mapGraphqlNotification: (n: unknown) => n,
   subscribeGraphqlSoupReconnected: () => () => {},
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
+  mapGraphqlNotification: (n: unknown) => n,
 }));
 vi.mock('@service-storage/graphql-soup-websocket', () => ({
   subscribeToGraphqlNotificationPatches: mocks.subscribe,

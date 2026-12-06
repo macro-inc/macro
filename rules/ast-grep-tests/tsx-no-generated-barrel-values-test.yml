@@ -1,0 +1,19 @@
+id: tsx-no-generated-barrel-values
+valid:
+  - |
+    import { EntityType } from '@service-storage/generated/schemas/entityType';
+  - |
+    import type { GithubPullRequest, SoupProperty } from '@service-storage/generated/schemas';
+  - |
+    import type { ClaudeSignedIn } from './generated/schemas';
+  - |
+    import { ChannelSortTimestamp } from '@service-search/generated/models/channelSortTimestamp';
+invalid:
+  - |
+    import { EntityType } from '@service-storage/generated/schemas';
+  - |
+    import { type AgentActivityPage, EntityType } from '@service-agent-harness/generated/schemas';
+  - |
+    import { ChannelSortTimestamp } from '@service-search/generated/models';
+  - |
+    import { PlanTier } from './generated/schemas';

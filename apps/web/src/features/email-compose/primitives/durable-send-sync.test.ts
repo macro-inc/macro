@@ -187,6 +187,84 @@ it.each(['standalone', 'reply'] as const)(
 );
 
 it.each(['standalone', 'reply'] as const)(
+  'saves no new %s draft when a save queued behind a slow one runs after the send',
+  async (kind) => {
+    const { context } = durableContext();
+    const slow = Promise.withResolvers<DraftSaveResult>();
+    let firstSave: SaveEmailDraft | undefined;
+    vi.mocked(context.drafts.saveDraft).mockImplementation(async (input) => {
+      if (firstSave) return queued(input);
+      firstSave = input;
+      return await slow.promise;
+    });
+    const saveLocalDraft = context.drafts.saveLocalDraft;
+    if (!saveLocalDraft) throw new Error('durable context saves locally');
+    const draftIds = () =>
+      new Set([
+        ...vi
+          .mocked(context.drafts.saveDraft)
+          .mock.calls.map(
+            ([input]) => input.clientHandles?.draftId ?? input.draft.db_id
+          ),
+        ...vi
+          .mocked(saveLocalDraft)
+          .mock.calls.map(
+            ([input]) => input.clientHandles?.draftId ?? input.draft.db_id
+          ),
+      ]);
+    const root = mount(kind, context);
+    try {
+      root.edit('Agenda');
+      await vi.advanceTimersByTimeAsync(600);
+      // The next save waits behind the first, which is still on the wire.
+      root.edit('Agenda for Thursday');
+      await vi.advanceTimersByTimeAsync(600);
+      await root.send();
+      expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+      const sentDraft = [...draftIds()];
+      expect(sentDraft).toHaveLength(1);
+
+      slow.resolve(queued(firstSave!));
+      await vi.advanceTimersByTimeAsync(600);
+      expect([...draftIds()]).toEqual(sentDraft);
+    } finally {
+      root.dispose();
+    }
+  }
+);
+
+it.each(['standalone', 'reply'] as const)(
+  'reports what fails after the %s send was accepted',
+  async (kind) => {
+    const { context } = durableContext();
+    vi.mocked(context.drafts.saveDraft).mockImplementation(async (input) =>
+      queued(input)
+    );
+    vi.mocked(context.delivery.sendMessage).mockResolvedValue({
+      draftId: 'sent',
+      threadId: 'thread',
+      inboxId: 'inbox',
+      sendAttemptId: 'attempt',
+    });
+    const failure = new Error('could not follow the send');
+    context.delivery.watchSend = vi.fn(() => {
+      throw failure;
+    });
+    const root = mount(kind, context);
+    try {
+      root.edit('Agenda');
+      await vi.advanceTimersByTimeAsync(600);
+      await root.send();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+      expect(context.notices.reportError).toHaveBeenCalledWith(failure);
+    } finally {
+      root.dispose();
+    }
+  }
+);
+
+it.each(['standalone', 'reply'] as const)(
   'sends the latest %s text once after reconnecting finds an unconfirmed offline save',
   async (kind) => {
     const { context, settle } = durableContext();
