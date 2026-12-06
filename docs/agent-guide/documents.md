@@ -1625,20 +1625,9 @@ Layout and test hooks:
   `pptx-presenter-media-toggle`, `pptx-presenter-media-stop`, seek
   `pptx-presenter-media-seek`, time `pptx-presenter-media-time`). With the
   audience window closed, the console's copy plays the sound.
-- **Keyboard** on the stage: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y),
-  Cmd/Ctrl+S saves now, Cmd/Ctrl+A selects all, Shift+Cmd/Ctrl+C and V copy
-  and paste formatting, Cmd/Ctrl+C/X/V copy, cut, and
-  paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
-  duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
-  [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
-  one, or before the first with Shift+Tab, it leaves the stage), F6 and
-  Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
-  (`data-pptx-region`; the rail's tab stop is the current slide's
-  thumbnail, which the arrows move), PageUp/PageDown
-  change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
-  Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
-  slide number and a zoom slider (`pptx-zoom` fits the slide).
+- **Keyboard**: PowerPoint's shortcuts, with Cmd for Ctrl on a Mac; see
+  [the table](#presentation-keyboard-shortcuts) below. The status bar shows
+  the slide number and a zoom slider (`pptx-zoom` fits the slide).
 - **Print** (`pptx-print-open` beside Download, or Cmd/Ctrl+P) opens
   `pptx-print`: layout (`pptx-print-layout-slides|notes|handouts3|handouts6`),
   all/current/range slides (`pptx-print-range`, e.g. `1-3, 5`), hidden slides,
@@ -1646,6 +1635,115 @@ Layout and test hooks:
   dialog; **Save as PDF** (`pptx-print-pdf`) downloads a PDF directly.
   `pptx-print-summary` shows the page count or progress.
 - **Speaker notes** (`pptx-notes`) sit below the slide.
+
+<a id="presentation-keyboard-shortcuts"></a>
+**Keyboard shortcuts.** Microsoft's "Keyboard shortcuts in PowerPoint", in
+one table (`block-pptx/core/shortcuts.ts`). The app's hotkey system runs it
+(the shortcut sheet lists it); on a touch device, where that system is off,
+the editor runs the same table itself, so an iPad's hardware keyboard keeps
+every shortcut. Where two rows share keys, what is selected decides: with
+nothing selected, Cmd/Ctrl+arrows move slides and Cmd/Ctrl+= zooms; with
+shapes or text, they nudge and set subscript. On a Mac, Cmd+] and [ promote
+and demote a paragraph while typing (Option+Shift+arrows extend the
+selection by a word there) and step the font a point otherwise. Shift+F3
+replaces only the letters that change, so formatting, links and equations
+stay.
+
+| Action | Windows, Linux | macOS |
+| --- | --- | --- |
+| **Slides and files** | | |
+| New slide | Ctrl+M | Cmd+M |
+| Duplicate slide | Ctrl+Shift+D | Cmd+Shift+D |
+| Next slide | Page Down | Page Down |
+| Previous slide | Page Up | Page Up |
+| Move slide up (nothing selected) | Ctrl+Up | Cmd+Up |
+| Move slide down (nothing selected) | Ctrl+Down | Cmd+Down |
+| Move slide to the beginning (nothing selected) | Ctrl+Shift+Up | Cmd+Shift+Up |
+| Move slide to the end (nothing selected) | Ctrl+Shift+Down | Cmd+Shift+Down |
+| Save | Ctrl+S | Cmd+S |
+| Save a copy (download) | Ctrl+Shift+S | Cmd+Shift+S |
+| Print | Ctrl+P | Cmd+P |
+| Undo | Ctrl+Z | Cmd+Z |
+| Redo | Ctrl+Y, Ctrl+Shift+Z | Cmd+Y, Cmd+Shift+Z |
+| Find | Ctrl+F | Cmd+F |
+| Replace | Ctrl+H, Ctrl+Shift+H | Cmd+H, Cmd+Shift+H |
+| **View and review** | | |
+| Slide show from the beginning | F5 | F5 |
+| Slide show from the current slide | Shift+F5 | Shift+F5 |
+| Presenter View | Alt+F5 | Option+F5 |
+| Presenter View from the current slide | Alt+Shift+F5 | Option+Shift+F5 |
+| Zoom in (nothing selected) | Ctrl+=, Ctrl+Shift+=, Ctrl+keypad + | Cmd+=, Cmd+Shift+=, Cmd+keypad + |
+| Zoom out | Ctrl+- | Cmd+- |
+| Fit slide to window | Ctrl+Alt+O, Ctrl+0 | Cmd+Option+O, Cmd+0 |
+| Show guides | Alt+F9 | Option+F9 |
+| Show gridlines | Shift+F9 | Shift+F9 |
+| Selection Pane | Alt+F10 | Option+F10 |
+| Spelling | F7 | F7 |
+| New comment | Ctrl+Alt+M | Cmd+Option+M |
+| **Objects** | | |
+| Insert link | Ctrl+K | Cmd+K |
+| Insert equation | Alt+= | Option+= |
+| Format the selected object | Ctrl+Shift+1 | Cmd+Shift+1 |
+| Format the slide background | Ctrl+Shift+2 | Cmd+Shift+2 |
+| Select all objects, or all text while typing | Ctrl+A | Cmd+A |
+| Duplicate | Ctrl+D | Cmd+D |
+| Group | Ctrl+G | Cmd+G |
+| Ungroup | Ctrl+Shift+G | Cmd+Shift+G |
+| Bring forward | Ctrl+Shift+] | Cmd+Shift+] |
+| Send backward | Ctrl+Shift+[ | Cmd+Shift+[ |
+| Rotate 15° clockwise | Alt+Right | Option+Right |
+| Rotate 15° counterclockwise | Alt+Left | Option+Left |
+| Nudge left half a point | Ctrl+Left | Cmd+Left |
+| Nudge right half a point | Ctrl+Right | Cmd+Right |
+| Nudge up half a point | Ctrl+Up | Cmd+Up |
+| Nudge down half a point | Ctrl+Down | Cmd+Down |
+| Nudge left 10 points | Ctrl+Shift+Left | Cmd+Shift+Left |
+| Nudge right 10 points | Ctrl+Shift+Right | Cmd+Shift+Right |
+| Nudge up 10 points | Ctrl+Shift+Up | Cmd+Shift+Up |
+| Nudge down 10 points | Ctrl+Shift+Down | Cmd+Shift+Down |
+| Make 1 point wider | Shift+Right | Shift+Right |
+| Make 1 point narrower | Shift+Left | Shift+Left |
+| Make 1 point taller | Shift+Up | Shift+Up |
+| Make 1 point shorter | Shift+Down | Shift+Down |
+| Next title or body placeholder | Ctrl+Enter | Cmd+Enter |
+| Copy formatting | Ctrl+Shift+C | Cmd+Shift+C |
+| Paste formatting | Ctrl+Shift+V | Cmd+Shift+V |
+| **Text** | | |
+| Bold | Ctrl+B | Cmd+B |
+| Italic | Ctrl+I | Cmd+I |
+| Underline | Ctrl+U | Cmd+U |
+| Subscript | Ctrl+= | Cmd+= |
+| Superscript | Ctrl+Shift+= | Cmd+Shift+= |
+| Clear character formatting | Ctrl+Space | Control+Space |
+| Change case | Shift+F3 | Shift+F3 |
+| Choose a font | Ctrl+Shift+F | Cmd+Shift+F |
+| Increase font size | Ctrl+Shift+> | Cmd+Shift+> |
+| Decrease font size | Ctrl+Shift+< | Cmd+Shift+< |
+| Increase font size by 1 point | Ctrl+] | Cmd+] |
+| Decrease font size by 1 point | Ctrl+[ | Cmd+[ |
+| Align left | Ctrl+L | Cmd+L |
+| Center | Ctrl+E | Cmd+E |
+| Align right | Ctrl+R | Cmd+R |
+| Justify | Ctrl+J | Cmd+J |
+| Promote paragraph (while typing) | Alt+Shift+Left | Cmd+[ |
+| Demote paragraph (while typing) | Alt+Shift+Right | Cmd+] |
+| **Without modifiers** | | |
+| Nudge 1 point | Arrow keys | Arrow keys |
+| Select the next or previous object (past the last or first, leave the stage) | Tab, Shift+Tab | Tab, Shift+Tab |
+| Move between the ribbon, slide rail, stage, notes and status bar (`data-pptx-region`; the rail's tab stop is the current slide's thumbnail, which the arrows move) | F6, Shift+F6 | F6, Shift+F6 |
+| Edit the selected object's text | Enter, F2 | Return, F2 |
+| Back to the object, then clear the selection | Esc | Esc |
+| Delete the selected objects | Delete, Backspace | Delete |
+| Copy, cut, paste objects or text | Ctrl+C, Ctrl+X, Ctrl+V | Cmd+C, Cmd+X, Cmd+V |
+| Up or down a paragraph (while typing) | Ctrl+Up, Ctrl+Down | Option+Up, Option+Down |
+| Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
+| Show tabs only | Ctrl+F1 | Ctrl+F1 |
+
+Not bound, because the browser keeps them: new presentation (Ctrl+N, and
+the Mac's Cmd+Shift+N for a new slide), the font dialog's Ctrl+T, close and
+quit (Ctrl+W, Ctrl+Q), the Mac's view keys (Cmd+1–4), and Ctrl+Tab in a
+table cell. Not bound yet: Regroup, Paste Special, the animation painter,
+moving paragraphs up and down, and Shift+F4 (press Enter in the Find box).
 
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
 and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
