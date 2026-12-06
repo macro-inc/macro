@@ -24,7 +24,7 @@ source: written
 
 # fix(teammate): one owner DM per mail turn, with no internal message ids
 
-[#14379](https://github.com/macro-inc/macro/pull/14379), merged YYYY-MM-DD.
+[#14379](https://github.com/macro-inc/macro/pull/14379), opened 2026-12-06.
 
 ## Symptom
 
