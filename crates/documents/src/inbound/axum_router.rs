@@ -10,8 +10,10 @@
 //!   read, calculate and edit a native spreadsheet, by operations or instructions
 //! - `POST /create_spreadsheet` — create a native spreadsheet
 //! - `GET /{document_id}/presentation`, `POST .../presentation/edits`,
-//!   `POST .../presentation/copy`, `PUT .../presentation/file` — read, edit,
-//!   copy, or save (on top of an expected version) a PowerPoint deck
+//!   `POST .../presentation/copy`, `POST .../presentation/render`,
+//!   `GET .../presentation/renders/{file_id}`, `PUT .../presentation/file` —
+//!   read, edit, copy, render, or save (on top of an expected version) a
+//!   PowerPoint deck
 //! - `GET /{document_id}/word`, `POST .../word/edits` — read or edit an uploaded
 //!   Word document's live copy
 //! - `GET /{document_id}/design`, `/photoshop`, `/illustrator` — read a design
@@ -305,7 +307,7 @@ pub struct CanvasRouteDeps {
     /// Records model usage of edits by instructions.
     pub recorder: Arc<dyn ai_usage::UsageRecorder>,
     /// Keeps rendered images as the caller's static files.
-    pub images: Arc<dyn crate::domain::canvas::CanvasImageStore>,
+    pub images: Arc<dyn crate::domain::rendered_images::RenderedImageStore>,
 }
 
 // Manual Clone impl so T, Svc, and Auth don't need to be Clone.
@@ -499,6 +501,14 @@ where
         .route(
             "/{document_id}/presentation/copy",
             axum::routing::post(presentation::copy_presentation_handler::<T, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/presentation/render",
+            axum::routing::post(presentation::render_presentation_handler::<T, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/presentation/renders/{file_id}",
+            axum::routing::get(presentation::get_presentation_render_handler::<T, Svc, Auth>),
         )
         .route(
             "/{document_id}/presentation/file",

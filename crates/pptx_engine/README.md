@@ -202,7 +202,10 @@ like Loro's JavaScript text). Each shared text keeps the XML it was read from
 and the hash of its content, and writes that XML back while the content is
 unchanged, so the corpus test also checks that format 2 saves the same bytes
 as format 1. The engine reads both formats and refuses newer ones; it writes
-format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
+web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
+new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
+`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
 
 ### Fonts
 
@@ -292,8 +295,9 @@ one that differs from PowerPoint (pattern fills, for example).
   edited in a layout the engine lays out. Only the layouts listed under
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
-- Combination, scatter, bubble, stock, surface, and radar charts take
-  formatting edits but not data or type edits.
+- Combination, scatter, bubble, stock, surface, and radar charts take data
+  edits only through their workbook cells, and no type edits. A stock
+  chart keeps its series.
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and

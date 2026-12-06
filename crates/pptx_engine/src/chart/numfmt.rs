@@ -17,6 +17,34 @@ pub(crate) fn format(v: f64, code: &str, date1904: bool) -> String {
     render(section, value, date1904)
 }
 
+/// The color a format code's section for `v` sets (`[Red]`, `[Color3]`).
+pub(crate) fn color(v: f64, code: &str) -> Option<crate::model::color::Rgba> {
+    if !v.is_finite() {
+        return None;
+    }
+    let parsed: Vec<Section> = split_sections(code)
+        .iter()
+        .map(|s| parse_section(s))
+        .collect();
+    pick_section(&parsed, v).0.color
+}
+
+/// The colors of Excel's `[Black]`..`[Yellow]` tags and the first eight
+/// `[ColorN]` entries of its default palette, as RGB hex.
+fn named_color(tag: &str) -> Option<&'static str> {
+    Some(match tag {
+        "black" | "color1" => "000000",
+        "white" | "color2" => "FFFFFF",
+        "red" | "color3" => "FF0000",
+        "green" | "color4" => "00FF00",
+        "blue" | "color5" => "0000FF",
+        "yellow" | "color6" => "FFFF00",
+        "magenta" | "color7" => "FF00FF",
+        "cyan" | "color8" => "00FFFF",
+        _ => return None,
+    })
+}
+
 /// Whether a format code shows values as percentages.
 pub(crate) fn is_percent(code: &str) -> bool {
     split_sections(code).first().is_some_and(|s| {
@@ -184,12 +212,14 @@ impl Cond {
 struct Section {
     tokens: Vec<Tok>,
     cond: Option<Cond>,
+    color: Option<crate::model::color::Rgba>,
 }
 
 fn parse_section(s: &str) -> Section {
     let chars: Vec<char> = s.chars().collect();
     let mut toks: Vec<Tok> = Vec::new();
     let mut cond = None;
+    let mut color = None;
     let mut i = 0;
     let lit = |toks: &mut Vec<Tok>, s: &str| {
         if let Some(Tok::Lit(prev)) = toks.last_mut() {
@@ -245,7 +275,12 @@ fn parse_section(s: &str) -> Section {
                         "h" | "hh" => toks.push(Tok::Date(DatePart::Hour)),
                         "m" | "mm" => toks.push(Tok::Date(DatePart::Minute)),
                         "s" | "ss" => toks.push(Tok::Date(DatePart::Second)),
-                        _ => {} // Colors and other tags.
+                        tag => {
+                            // Colors; other tags (locales, calendars) draw nothing.
+                            if let Some(hex) = named_color(tag) {
+                                color = crate::model::color::Rgba::from_hex(hex);
+                            }
+                        }
                     }
                 }
                 i = end + 1;
@@ -308,7 +343,11 @@ fn parse_section(s: &str) -> Section {
         i += 1;
     }
     resolve_minutes(&mut toks);
-    Section { tokens: toks, cond }
+    Section {
+        tokens: toks,
+        cond,
+        color,
+    }
 }
 
 /// `m`/`mm` after an hour or before a second means minutes.
@@ -361,7 +400,7 @@ fn pick_section(sections: &[Section], v: f64) -> (Section, f64) {
             None => (
                 Section {
                     tokens: vec![Tok::General],
-                    cond: None,
+                    ..Section::default()
                 },
                 v,
             ),

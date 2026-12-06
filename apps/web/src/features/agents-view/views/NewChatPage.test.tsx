@@ -147,6 +147,8 @@ vi.mock('../../usage/chat-usage', () => ({
   createChatUsage: () => ({ meter: () => null, notice: () => null }),
 }));
 vi.mock('@queries/auth/ai-billing', () => ({
+  invalidateAiBillingSummary: async () => {},
+  setAiBillingSummary: async () => {},
   useAiBillingSummaryQuery: () => ({
     isSuccess: true,
     get data() {
