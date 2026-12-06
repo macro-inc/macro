@@ -9,6 +9,10 @@ paths:
   - "apps/web/src/features/property/tags/EntityTagSubmenu.tsx"
   - "apps/web/src/features/property/tags/EntityTagSubmenu.test.tsx"
   - "apps/web/src/features/property/tags/tag-picker-session.ts"
+  - "apps/web/src/features/property/tags/browser-test/submenu-data.ts"
+  - "apps/web/src/features/property/tags/browser-test/submenu.browser.e2e.ts"
+  - "apps/web/src/features/property/tags/browser-test/submenu.html"
+  - "apps/web/src/features/property/tags/browser-test/submenu.tsx"
   - "apps/web/tests/email-e2e/ways-organise-title.spec.ts"
   - "apps/web/tests/email-e2e/states-list-long.spec.ts"
   - "apps/web/tests/email-e2e/states-settings-accounts.spec.ts"
@@ -63,8 +67,12 @@ run of the test against bundles built before and after #14127.
 
 ## Prevention
 
-"every way to tag a thread" covers the real menu after the subject and
-fails without the submenu's own boundary.
+`tags/browser-test/submenu.browser.e2e.ts` opens Add tag from a real menu
+with the backend held. It fails without the submenu's own boundary (the
+view shows its fallback), without the staged-only write (closing a picker
+that is still loading removes the item's tag) and without the single add (a
+second Enter adds a second tag). "every way to tag a thread" covers the
+same menu after an email's subject.
 
 ## Prior art
 
