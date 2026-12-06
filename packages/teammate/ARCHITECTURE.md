@@ -152,7 +152,7 @@ its trace.
 ## Server events
 
 Macro keeps one ordered, durable log per agent of the server events that wake
-it (`crates/teammate_events`): a message, mail, a person taking or handing back
+it (`crates/ai/teammates/teammate_events`): a message, mail, a person taking or handing back
 control of its computer, credits back, and `events.overflowed` when it fell
 too far behind. `events/sources/teammate-events.ts` reads it with muppet's
 `serverEvents`, long-polling `macro.me.teammateEvents` (`teammateEvents`):

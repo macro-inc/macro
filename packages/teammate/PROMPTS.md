@@ -237,14 +237,14 @@ constraint; ✗ = must move)
 |---|---|---|---|---|
 | ✗ | `# How you run` framework (events, code mode, own your code, state, judgement) | `packages/muppet/core/prompt.ts:5`, prepended by `muppet/runtimes/pieces.ts:55` | every wake's system prompt, ships with the image | starter agent prompt files; muppet's runtime takes the composed prompt and adds nothing (`systemPromptFor` drops `framework`) |
 | ✗ | `## Your scripts` / `## Your catalog` headers and wording | `muppet/runtimes/pieces.ts:61–64` | every wake | muppet exposes the catalog as data (`state.code.catalog`, `script`); the starter agent's composer words it |
-| ✓ (PR 3) | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/agent_git/src/domain/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: job and personality; the name stays in `agent.json`); the identity area words it until the teammate writes its own identity |
+| ✓ (PR 3) | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/ai/teammates/agent_git/core/src/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: job and personality; the name stays in `agent.json`); the identity area words it until the teammate writes its own identity |
 | ✗ | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` (gateway rewrites the Anthropic request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the starter agent asks for pending notices (an API call, or an event source) and words them itself; the gateway stops rewriting requests. Interim: at least explain the tag in the starter agent |
 | ✗ | `computer-use-linux` MCP server and its tool descriptions | `nix/macro-box/_agent.nix:154` (`MUPPET_MCP_SERVERS_JSON`) | every wake's tool list | the starter agent declares the servers it uses (image only provides the binary); tool docs it can't change stay the tool's, but how and when to use them goes in the starter agent's browser/computer prompt |
 | ✓ | Image skills (`nix/macro-box/skills/*/SKILL.md`) | `_guest.nix:83` → `/etc/skel/.claude/skills` | never: Pi loads only the packaged skills (`context/pi.ts`) | — |
 | ✓ | The brain's own base prompt | — | none: Pi sends the composed prompt as given (`context/pi.ts`, `systemPrompt`); its built-in tools' own descriptions stay | — |
 | ✓ | Call briefing (`bin/agent` output) | starter agent | calls | already in the starter agent |
 
-**How changes reach existing teammates: they don't.** `crates/agent_git`
+**How changes reach existing teammates: they don't.** `crates/ai/teammates/agent_git`
 copies the whole template, `AGENT.md` and every `prompt.ts` included, into a
 teammate's repo once, at Create (`template.rs:27`, `service.rs:180`); it
 renders only `agent.json` and `identity.md` (since PR 3, `config/persona.json`). After that the repo is the
@@ -378,7 +378,7 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
 | Today | Change | Where |
 |---|---|---|
 | muppet `framework` prompt | muppet runtime option to take the full system prompt (old teammates keep today's default) | `muppet/runtimes/pieces.ts` + `apiLevel` bump |
-| Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/agent_git/src/domain/template.rs` |
+| Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/ai/teammates/agent_git/core/src/template.rs` |
 | Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
 | Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `context/startup.ts` |
 

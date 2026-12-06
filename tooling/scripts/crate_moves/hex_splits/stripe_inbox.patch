@@ -1,0 +1,2098 @@
+diff --git a/crates/billing/stripe_inbox/AGENTS.md b/crates/billing/stripe_inbox/AGENTS.md
+index 2820c33bbab..5c5f47dc516 100644
+--- a/crates/billing/stripe_inbox/AGENTS.md
++++ b/crates/billing/stripe_inbox/AGENTS.md
+@@ -29,7 +29,9 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
+ 
+ ## Boundaries
+ 
+-- Depends on: `async-stripe` (ids and raw reads), `macro_user_id`.
++- Depends on: `stripe_provider` (the core names Stripe ids through
++  `StripeTypes`), `stripe_sdk_types` and `async-stripe` (adapters and the
++  facade: the SDK's ids, raw reads), `macro_user_id`.
+ - Used by: `services/authentication_service` (webhook, worker, audit,
+   `POST /internal/stripe_inbox/replay`).
+ 
+@@ -38,16 +40,26 @@ holds. Design: `docs/architecture/stripe-event-inbox.md`.
+ - Add a consumer: `Consumer` + its `event_types` → the `stripe_consumer`
+   enum in a migration → the host's `EventConsumers::apply`.
+ - Support a new endpoint API version: a fixture per event type in
+-  `fixtures/` and a translator test → `SUPPORTED_API_VERSIONS`. Events in
++  `core/fixtures/` and a translator test → `SUPPORTED_API_VERSIONS`. Events in
+   an unsupported version dead-letter.
+ 
+ ## Checks
+ 
+-- `cargo test -p stripe_inbox` (`SQLX_OFFLINE` unset; DB tests need a
+-  migrated MacroDB).
++- `cargo test -p stripe_inbox_core` (translator, audit, backoff; no DB).
++- `cargo test -p stripe_inbox_outbound` (`SQLX_OFFLINE` unset; the inbox
++  tests need a migrated MacroDB).
++- `cargo check -p stripe_inbox_core` on its own: its normal graph must not
++  reach `async-stripe`.
+ 
+ ## Gotchas
+ 
++- The core is generic over `P: StripeTypes` wherever it names a Stripe id
++  or status; the facade's `domain` pins every such type to `StripeSdk`, so
++  callers see `stripe::` types and the SDK's parsing, serde and errors.
++  Port traits carry the parameter: implement `EventConsumers<StripeSdk>`.
++  Never give the core a normal dependency on `async-stripe`: it brings the
++  SDK's HTTP runtime.
++
+ - Consumers must be idempotent: a cursor advances after the apply returns,
+   so a crash replays the last event. Stripe writes use
+   `Idempotency-Key = <consumer>:<event_id>:<action>`.
+diff --git a/crates/billing/stripe_inbox/Cargo.toml b/crates/billing/stripe_inbox/Cargo.toml
+index 3cd44dc9b25..b5697298c6f 100644
+--- a/crates/billing/stripe_inbox/Cargo.toml
++++ b/crates/billing/stripe_inbox/Cargo.toml
+@@ -9,3 +9,5 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ stripe_inbox_core = { workspace = true, default-features = false }
+ stripe_inbox_inbound = { workspace = true, default-features = false }
+ stripe_inbox_outbound = { workspace = true, default-features = false }
++serde_json = { workspace = true }
++stripe_sdk_types = { workspace = true }
+diff --git a/crates/billing/stripe_inbox/core/AGENTS.md b/crates/billing/stripe_inbox/core/AGENTS.md
+index 340f068ec40..e2cb3b30acb 100644
+--- a/crates/billing/stripe_inbox/core/AGENTS.md
++++ b/crates/billing/stripe_inbox/core/AGENTS.md
+@@ -6,7 +6,9 @@ Part of `stripe_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the domain:
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: nothing in the family; `stripe_provider` for the Stripe
++  types it is generic over (`P: StripeTypes`). Tests use the SDK binding
++  `stripe_sdk_types::StripeSdk` as a dev-dependency.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/billing/stripe_inbox/core/Cargo.toml b/crates/billing/stripe_inbox/core/Cargo.toml
+index 6cfe1917108..063b907b013 100644
+--- a/crates/billing/stripe_inbox/core/Cargo.toml
++++ b/crates/billing/stripe_inbox/core/Cargo.toml
+@@ -14,6 +14,7 @@ rand = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
++stripe_provider = { workspace = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "sync", "time"] }
+@@ -22,4 +23,10 @@ tracing-opentelemetry = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++async-stripe = { workspace = true, default-features = false, features = [
++  "billing",
++  "checkout",
++  "runtime-tokio-hyper",
++] }
++stripe_sdk_types = { workspace = true }
+ tokio = { workspace = true, features = ["test-util"] }
+diff --git a/crates/billing/stripe_inbox/core/src/audit.rs b/crates/billing/stripe_inbox/core/src/audit.rs
+index b83937bbde4..4ddcfe09968 100644
+--- a/crates/billing/stripe_inbox/core/src/audit.rs
++++ b/crates/billing/stripe_inbox/core/src/audit.rs
+@@ -4,10 +4,11 @@
+ //! never changes anything; fixing one is an operator's replay.
+ 
+ use std::collections::{HashMap, HashSet};
++use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+ use chrono::{DateTime, Utc};
+-use stripe::{EventId, SubscriptionId};
++use stripe_provider::StripeTypes;
+ use uuid::Uuid;
+ 
+ use super::model::{EventType, PAYLOAD_RETENTION, SubscriptionFacts};
+@@ -76,22 +77,25 @@ pub struct AuditReport {
+ }
+ 
+ /// Runs the audit on whichever replica claims it.
+-pub struct AuditService<Repo, Reader, Domains> {
++pub struct AuditService<P, Repo, Reader, Domains> {
++    stripe: PhantomData<fn() -> P>,
+     repo: Repo,
+     reader: Arc<Reader>,
+     domains: Arc<Domains>,
+     replica: Uuid,
+ }
+ 
+-impl<Repo, Reader, Domains> AuditService<Repo, Reader, Domains>
++impl<P, Repo, Reader, Domains> AuditService<P, Repo, Reader, Domains>
+ where
+-    Repo: AuditRepo,
+-    Reader: StripeReader,
+-    Domains: DomainAudit,
++    P: StripeTypes,
++    Repo: AuditRepo<P>,
++    Reader: StripeReader<P>,
++    Domains: DomainAudit<P>,
+ {
+     /// An audit reading Stripe through `reader` (paced for the audit).
+     pub fn new(repo: Repo, reader: Arc<Reader>, domains: Arc<Domains>) -> Self {
+         Self {
++            stripe: PhantomData,
+             repo,
+             reader,
+             domains,
+@@ -159,7 +163,7 @@ where
+         report: &mut AuditReport,
+     ) -> Result<Vec<Mismatch>, rootcause::Report> {
+         let mut mismatches = Vec::new();
+-        let mut starting_after: Option<EventId> = None;
++        let mut starting_after: Option<P::EventId> = None;
+         loop {
+             let page = self
+                 .reader
+@@ -169,13 +173,13 @@ where
+             let listed = page
+                 .data
+                 .iter()
+-                .map(translate::listed_event)
++                .map(translate::listed_event::<P>)
+                 .collect::<Result<Vec<_>, _>>()
+                 .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
+             report.events += listed.len();
+ 
+-            let ids: Vec<EventId> = listed.iter().map(|event| event.id.clone()).collect();
+-            let stored: HashSet<EventId> = self
++            let ids: Vec<P::EventId> = listed.iter().map(|event| event.id.clone()).collect();
++            let stored: HashSet<P::EventId> = self
+                 .repo
+                 .stored_event_ids(&ids)
+                 .await
+@@ -240,7 +244,7 @@ where
+         report: &mut AuditReport,
+     ) -> Result<Vec<Mismatch>, rootcause::Report> {
+         let mut mismatches = Vec::new();
+-        let mut starting_after: Option<SubscriptionId> = None;
++        let mut starting_after: Option<P::SubscriptionId> = None;
+         loop {
+             let page = self
+                 .reader
+@@ -249,7 +253,7 @@ where
+                 .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
+             let mut listed = Vec::with_capacity(page.data.len());
+             for snapshot in &page.data {
+-                match translate::subscription_facts(snapshot) {
++                match translate::subscription_facts::<P>(snapshot) {
+                     Ok(facts) => listed.push(facts),
+                     Err(error) => {
+                         tracing::warn!(error = %error, "stripe audit could not read a subscription");
+@@ -258,14 +262,14 @@ where
+             }
+             report.subscriptions += listed.len();
+ 
+-            let ids: Vec<SubscriptionId> = listed.iter().map(|facts| facts.id.clone()).collect();
++            let ids: Vec<P::SubscriptionId> = listed.iter().map(|facts| facts.id.clone()).collect();
+             let held = self
+                 .repo
+                 .subscription_snapshots(&ids)
+                 .await
+                 .map_err(storage)?;
+             for (snapshot, observed_at) in held {
+-                let Ok(held) = translate::subscription_facts(&snapshot) else {
++                let Ok(held) = translate::subscription_facts::<P>(&snapshot) else {
+                     continue;
+                 };
+                 let Some(stripe) = listed.iter().find(|facts| facts.id == held.id) else {
+@@ -275,8 +279,8 @@ where
+                     mismatches.push(Mismatch {
+                         kind: MismatchKind::StaleSnapshot,
+                         object_id: stripe.id.to_string(),
+-                        stripe_value: Some(serde_json::json!({ "status": stripe.status.as_str() })),
+-                        macro_value: Some(serde_json::json!({ "status": held.status.as_str() })),
++                        stripe_value: Some(serde_json::json!({ "status": stripe.status.as_ref() })),
++                        macro_value: Some(serde_json::json!({ "status": held.status.as_ref() })),
+                     });
+                 }
+             }
+@@ -310,8 +314,11 @@ where
+ /// Whether the held snapshot disagrees with Stripe on what consumers act
+ /// on: the status, or an item's price or quantity. Items both sides show
+ /// are compared; the item sets only when both lists are complete.
+-pub fn snapshot_drifted(stripe: &SubscriptionFacts, held: &SubscriptionFacts) -> bool {
+-    let items = |facts: &SubscriptionFacts| -> HashMap<String, (String, Option<u64>)> {
++pub fn snapshot_drifted<P: StripeTypes>(
++    stripe: &SubscriptionFacts<P>,
++    held: &SubscriptionFacts<P>,
++) -> bool {
++    let items = |facts: &SubscriptionFacts<P>| -> HashMap<String, (String, Option<u64>)> {
+         facts
+             .items
+             .iter()
+diff --git a/crates/billing/stripe_inbox/core/src/audit/test.rs b/crates/billing/stripe_inbox/core/src/audit/test.rs
+index 1f712c9bd52..a183ed0822d 100644
+--- a/crates/billing/stripe_inbox/core/src/audit/test.rs
++++ b/crates/billing/stripe_inbox/core/src/audit/test.rs
+@@ -1,7 +1,8 @@
+ use std::sync::Mutex;
+ 
+ use serde_json::{Value, json};
+-use stripe::CustomerId;
++use stripe::{CustomerId, EventId, SubscriptionId};
++use stripe_sdk_types::StripeSdk;
+ 
+ use super::*;
+ use crate::model::Consumer;
+@@ -28,7 +29,7 @@ fn subscription(id: &str, status: &str, price: &str) -> Value {
+     })
+ }
+ 
+-impl AuditRepo for Held {
++impl AuditRepo<StripeSdk> for Held {
+     type Err = Never;
+ 
+     async fn claim_run(
+@@ -106,7 +107,7 @@ impl AuditRepo for Held {
+ /// Stripe with three events and two subscriptions, each on two pages.
+ struct Listed;
+ 
+-impl StripeReader for Listed {
++impl StripeReader<StripeSdk> for Listed {
+     async fn retrieve_subscription(&self, _id: &SubscriptionId) -> Result<Value, StripeReadError> {
+         Err(StripeReadError::RateLimited)
+     }
+@@ -181,10 +182,10 @@ impl StripeReader for Listed {
+ /// Domain state that disagrees about one subscription.
+ struct Domains;
+ 
+-impl DomainAudit for Domains {
++impl DomainAudit<StripeSdk> for Domains {
+     async fn check(
+         &self,
+-        subscription: &SubscriptionFacts,
++        subscription: &SubscriptionFacts<StripeSdk>,
+         _last_invoice_failed: bool,
+     ) -> Result<Vec<Mismatch>, rootcause::Report> {
+         Ok(if subscription.id.as_str() == "sub_Current" {
+@@ -203,7 +204,8 @@ impl DomainAudit for Domains {
+ #[tokio::test]
+ async fn the_audit_records_missing_events_unconsumed_types_drift_and_domain_findings() {
+     let held = Held::default();
+-    let audit = AuditService::new(held.clone(), Arc::new(Listed), Arc::new(Domains));
++    let audit =
++        AuditService::<StripeSdk, _, _, _>::new(held.clone(), Arc::new(Listed), Arc::new(Domains));
+ 
+     let report = audit.run_if_due().await.unwrap().unwrap();
+ 
+@@ -235,13 +237,22 @@ async fn the_audit_records_missing_events_unconsumed_types_drift_and_domain_find
+ 
+ #[test]
+ fn snapshot_drift_compares_status_and_item_prices() {
+-    let held =
+-        translate::subscription_facts(&subscription("sub_A", "active", "price_premium")).unwrap();
++    let held = translate::subscription_facts::<StripeSdk>(&subscription(
++        "sub_A",
++        "active",
++        "price_premium",
++    ))
++    .unwrap();
+     let same = held.clone();
+-    let canceled =
+-        translate::subscription_facts(&subscription("sub_A", "canceled", "price_premium")).unwrap();
++    let canceled = translate::subscription_facts::<StripeSdk>(&subscription(
++        "sub_A",
++        "canceled",
++        "price_premium",
++    ))
++    .unwrap();
+     let upgraded =
+-        translate::subscription_facts(&subscription("sub_A", "active", "price_max")).unwrap();
++        translate::subscription_facts::<StripeSdk>(&subscription("sub_A", "active", "price_max"))
++            .unwrap();
+ 
+     assert!(!snapshot_drifted(&same, &held));
+     assert!(snapshot_drifted(&canceled, &held));
+@@ -250,10 +261,15 @@ fn snapshot_drift_compares_status_and_item_prices() {
+ 
+ #[test]
+ fn snapshot_drift_compares_the_items_both_sides_show_when_a_list_is_incomplete() {
+-    let held =
+-        translate::subscription_facts(&subscription("sub_A", "active", "price_premium")).unwrap();
++    let held = translate::subscription_facts::<StripeSdk>(&subscription(
++        "sub_A",
++        "active",
++        "price_premium",
++    ))
++    .unwrap();
+     let mut repriced =
+-        translate::subscription_facts(&subscription("sub_A", "active", "price_max")).unwrap();
++        translate::subscription_facts::<StripeSdk>(&subscription("sub_A", "active", "price_max"))
++            .unwrap();
+     repriced.items_complete = false;
+     let mut more_items = held.clone();
+     more_items.items_complete = false;
+diff --git a/crates/billing/stripe_inbox/core/src/customers.rs b/crates/billing/stripe_inbox/core/src/customers.rs
+index 8bb1b0c75fe..b0b61d01838 100644
+--- a/crates/billing/stripe_inbox/core/src/customers.rs
++++ b/crates/billing/stripe_inbox/core/src/customers.rs
+@@ -1,29 +1,36 @@
+ //! Stripe customers as the inbox holds them: from `customer.*` events, or
+ //! read from Stripe once when a consumer needs one the inbox never saw.
+ 
++use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+ use chrono::Utc;
+-use stripe::CustomerId;
++use stripe_provider::StripeTypes;
+ 
+ use super::model::{ApplyError, CustomerFacts, ObjectKind, ObjectSnapshot, SubscriptionFacts};
+ use super::ports::{InboxRepo, StripeReader};
+ use super::translate;
+ 
+ /// Customer lookups for consumers.
+-pub struct StripeCustomers<Repo, Reader> {
++pub struct StripeCustomers<P, Repo, Reader> {
++    stripe: PhantomData<fn() -> P>,
+     repo: Repo,
+     reader: Arc<Reader>,
+ }
+ 
+-impl<Repo, Reader> StripeCustomers<Repo, Reader>
++impl<P, Repo, Reader> StripeCustomers<P, Repo, Reader>
+ where
+-    Repo: InboxRepo,
+-    Reader: StripeReader,
++    P: StripeTypes,
++    Repo: InboxRepo<P>,
++    Reader: StripeReader<P>,
+ {
+     /// Lookups over the inbox's snapshots, reading through `reader`.
+     pub fn new(repo: Repo, reader: Arc<Reader>) -> Self {
+-        Self { repo, reader }
++        Self {
++            stripe: PhantomData,
++            repo,
++            reader,
++        }
+     }
+ 
+     /// Every subscription of `customer` as Stripe lists it now, for a
+@@ -32,32 +39,35 @@ where
+     /// the caller must not act without it.
+     pub async fn live_subscriptions(
+         &self,
+-        customer: &CustomerId,
+-    ) -> Result<Vec<SubscriptionFacts>, ApplyError> {
++        customer: &P::CustomerId,
++    ) -> Result<Vec<SubscriptionFacts<P>>, ApplyError> {
+         self.reader
+             .customer_subscriptions(customer)
+             .await
+             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))?
+             .iter()
+-            .map(translate::subscription_facts)
++            .map(translate::subscription_facts::<P>)
+             .collect::<Result<Vec<_>, _>>()
+             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))
+     }
+ 
+     /// The customer as held, without calling Stripe.
+-    pub async fn held(&self, customer: &CustomerId) -> Result<Option<CustomerFacts>, ApplyError> {
++    pub async fn held(
++        &self,
++        customer: &P::CustomerId,
++    ) -> Result<Option<CustomerFacts<P>>, ApplyError> {
+         let held = self
+             .repo
+             .customer_snapshot(customer)
+             .await
+             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))?;
+-        held.map(|(snapshot, deleted)| translate::customer_facts(&snapshot, deleted))
++        held.map(|(snapshot, deleted)| translate::customer_facts::<P>(&snapshot, deleted))
+             .transpose()
+             .map_err(|error| ApplyError::Reject(rootcause::Report::new(error).into_dynamic()))
+     }
+ 
+     /// The customer as held, or read from Stripe once and then held.
+-    pub async fn fetch(&self, customer: &CustomerId) -> Result<CustomerFacts, ApplyError> {
++    pub async fn fetch(&self, customer: &P::CustomerId) -> Result<CustomerFacts<P>, ApplyError> {
+         if let Some(held) = self.held(customer).await? {
+             return Ok(held);
+         }
+@@ -67,7 +77,7 @@ where
+             .retrieve_customer(customer)
+             .await
+             .map_err(|error| ApplyError::Retry(rootcause::Report::new(error).into_dynamic()))?;
+-        let facts = translate::customer_facts(&snapshot, false)
++        let facts = translate::customer_facts::<P>(&snapshot, false)
+             .map_err(|error| ApplyError::Reject(rootcause::Report::new(error).into_dynamic()))?;
+         self.repo
+             .store_read(
+diff --git a/crates/billing/stripe_inbox/core/src/model.rs b/crates/billing/stripe_inbox/core/src/model.rs
+index af45da2473f..9173055781a 100644
+--- a/crates/billing/stripe_inbox/core/src/model.rs
++++ b/crates/billing/stripe_inbox/core/src/model.rs
+@@ -3,10 +3,7 @@
+ use std::collections::HashMap;
+ 
+ use chrono::{DateTime, Utc};
+-use stripe::{
+-    CheckoutSessionId, CustomerId, EventId, InvoiceId, PriceId, ProductId, SubscriptionId,
+-    SubscriptionItemId, SubscriptionStatus,
+-};
++use stripe_provider::StripeTypes;
+ use uuid::Uuid;
+ 
+ /// An in-process consumer of Stripe events. Each keeps its own cursor per
+@@ -196,11 +193,11 @@ impl std::fmt::Display for OrderingKey {
+ 
+ /// A place in one ordering key's event sequence: `(created, id)`.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct Position {
++pub struct Position<P: StripeTypes> {
+     /// The event's `created` time.
+     pub at: DateTime<Utc>,
+     /// Breaks ties inside one second.
+-    pub event_id: EventId,
++    pub event_id: P::EventId,
+ }
+ 
+ /// The kind of Stripe object the inbox keeps a snapshot of.
+@@ -245,9 +242,9 @@ pub enum DeadCause {
+ 
+ /// A verified event, parsed just enough to store and order it.
+ #[derive(Debug, Clone, PartialEq)]
+-pub struct ReceivedEvent {
++pub struct ReceivedEvent<P: StripeTypes> {
+     /// `evt_…`; the dedupe key.
+-    pub id: EventId,
++    pub id: P::EventId,
+     /// The raw type; [`EventType`] when the inbox understands it.
+     pub type_name: String,
+     /// The API version the payload is rendered in.
+@@ -266,7 +263,7 @@ pub struct ReceivedEvent {
+     pub payload: serde_json::Value,
+ }
+ 
+-impl ReceivedEvent {
++impl<P: StripeTypes> ReceivedEvent<P> {
+     /// The event type, when the inbox understands it.
+     pub fn event_type(&self) -> Option<EventType> {
+         self.type_name.parse().ok()
+@@ -275,9 +272,9 @@ impl ReceivedEvent {
+ 
+ /// A stored event, as the worker loads it.
+ #[derive(Debug, Clone, PartialEq)]
+-pub struct StoredEvent {
++pub struct StoredEvent<P: StripeTypes> {
+     /// `evt_…`.
+-    pub id: EventId,
++    pub id: P::EventId,
+     /// The event type.
+     pub event_type: EventType,
+     /// The event's `created` time.
+@@ -292,9 +289,9 @@ pub struct StoredEvent {
+     pub traceparent: Option<String>,
+ }
+ 
+-impl StoredEvent {
++impl<P: StripeTypes> StoredEvent<P> {
+     /// Where this event sits in its key's sequence.
+-    pub fn position(&self) -> Position {
++    pub fn position(&self) -> Position<P> {
+         Position {
+             at: self.created_at,
+             event_id: self.id.clone(),
+@@ -304,13 +301,13 @@ impl StoredEvent {
+ 
+ /// A leased `(consumer, key)` cursor.
+ #[derive(Debug, Clone, PartialEq)]
+-pub struct ClaimedCursor {
++pub struct ClaimedCursor<P: StripeTypes> {
+     /// The consumer.
+     pub consumer: Consumer,
+     /// The ordering key.
+     pub key: OrderingKey,
+     /// The last applied event; `None` before the first.
+-    pub applied: Option<Position>,
++    pub applied: Option<Position<P>>,
+     /// Failed attempts at the next event so far.
+     pub attempts: u32,
+     /// Bumped by every received event; release compares it to tell whether
+@@ -342,13 +339,13 @@ pub struct Attribution {
+ 
+ /// One subscription item, in either API version's shape.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct ItemFacts {
++pub struct ItemFacts<P: StripeTypes> {
+     /// The item.
+-    pub id: SubscriptionItemId,
++    pub id: P::SubscriptionItemId,
+     /// Its price.
+-    pub price: PriceId,
++    pub price: P::PriceId,
+     /// The price's product.
+-    pub product: Option<ProductId>,
++    pub product: Option<P::ProductId>,
+     /// Undiscounted price in the currency's smallest unit.
+     pub unit_amount: Option<i64>,
+     /// The price's currency.
+@@ -366,13 +363,13 @@ pub struct ItemFacts {
+ /// One subscription, typed. Both the webhook payload and API reads become
+ /// this; nothing else reads a subscription's JSON.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct SubscriptionFacts {
++pub struct SubscriptionFacts<P: StripeTypes> {
+     /// The subscription.
+-    pub id: SubscriptionId,
++    pub id: P::SubscriptionId,
+     /// Its customer.
+-    pub customer: CustomerId,
++    pub customer: P::CustomerId,
+     /// Its status.
+-    pub status: SubscriptionStatus,
++    pub status: P::SubscriptionStatus,
+     /// When it was created.
+     pub created: DateTime<Utc>,
+     /// Its currency.
+@@ -386,18 +383,15 @@ pub struct SubscriptionFacts {
+     /// Marketing attribution.
+     pub attribution: Attribution,
+     /// Its items.
+-    pub items: Vec<ItemFacts>,
++    pub items: Vec<ItemFacts<P>>,
+     /// Whether `items` holds every item.
+     pub items_complete: bool,
+ }
+ 
+-impl SubscriptionFacts {
++impl<P: StripeTypes> SubscriptionFacts<P> {
+     /// Whether the subscription grants access.
+     pub fn is_live(&self) -> bool {
+-        matches!(
+-            self.status,
+-            SubscriptionStatus::Active | SubscriptionStatus::Trialing
+-        )
++        self.status == P::ACTIVE || self.status == P::TRIALING
+     }
+ 
+     /// The recurring value, in the currency's smallest unit, when positive.
+@@ -431,22 +425,22 @@ pub enum SubscriptionEventKind {
+ 
+ /// One item's values before an update.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct PreviousItem {
++pub struct PreviousItem<P: StripeTypes> {
+     /// The item.
+-    pub id: SubscriptionItemId,
++    pub id: P::SubscriptionItemId,
+     /// Its price before the update.
+-    pub price: Option<PriceId>,
++    pub price: Option<P::PriceId>,
+     /// Its period start before the update.
+     pub period_start: Option<DateTime<Utc>>,
+ }
+ 
+ /// `previous_attributes` of a subscription update, typed.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+-pub struct PreviousAttributes {
++pub struct PreviousAttributes<P: StripeTypes> {
+     /// The status before the update.
+-    pub status: Option<SubscriptionStatus>,
++    pub status: Option<P::SubscriptionStatus>,
+     /// Items before the update, when they changed.
+-    pub items: Option<Vec<PreviousItem>>,
++    pub items: Option<Vec<PreviousItem<P>>>,
+     /// The subscription-level period start before the update.
+     pub period_start: Option<DateTime<Utc>>,
+     /// Whether the update set `macro_plan_change_at`.
+@@ -455,24 +449,23 @@ pub struct PreviousAttributes {
+ 
+ /// A subscription snapshot event.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct SubscriptionChange {
++pub struct SubscriptionChange<P: StripeTypes> {
+     /// Which event.
+     pub kind: SubscriptionEventKind,
+     /// The subscription as of the event.
+-    pub subscription: SubscriptionFacts,
++    pub subscription: SubscriptionFacts<P>,
+     /// What the update changed.
+-    pub previous: PreviousAttributes,
++    pub previous: PreviousAttributes<P>,
+ }
+ 
+-impl SubscriptionChange {
++impl<P: StripeTypes> SubscriptionChange<P> {
+     /// Whether this event is the subscription starting: its creation, or its
+     /// first payment moving it out of `incomplete`.
+     pub fn is_new(&self) -> bool {
+         match self.kind {
+             SubscriptionEventKind::Created => true,
+             SubscriptionEventKind::Updated => {
+-                self.previous.status == Some(SubscriptionStatus::Incomplete)
+-                    && self.subscription.is_live()
++                self.previous.status == Some(P::INCOMPLETE) && self.subscription.is_live()
+             }
+             SubscriptionEventKind::Deleted
+             | SubscriptionEventKind::Paused
+@@ -482,7 +475,7 @@ impl SubscriptionChange {
+ 
+     /// Whether the subscription entered `trialing` with this event.
+     pub fn started_trial(&self) -> bool {
+-        if self.subscription.status != SubscriptionStatus::Trialing {
++        if self.subscription.status != P::TRIALING {
+             return false;
+         }
+         match self.kind {
+@@ -493,18 +486,18 @@ impl SubscriptionChange {
+             | SubscriptionEventKind::Resumed => self
+                 .previous
+                 .status
+-                .is_some_and(|status| status != SubscriptionStatus::Trialing),
++                .is_some_and(|status| status != P::TRIALING),
+         }
+     }
+ }
+ 
+ /// One invoice line, in either API version's shape.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct InvoiceLine {
++pub struct InvoiceLine<P: StripeTypes> {
+     /// The subscription item it bills.
+-    pub item: Option<SubscriptionItemId>,
++    pub item: Option<P::SubscriptionItemId>,
+     /// The price it bills.
+-    pub price: Option<PriceId>,
++    pub price: Option<P::PriceId>,
+     /// Whether it is a proration.
+     pub proration: Option<bool>,
+     /// The period it bills.
+@@ -525,13 +518,13 @@ pub enum PeriodProof {
+ /// An invoice payment outcome. `invoice.paid` and
+ /// `invoice.payment_succeeded` are the same fact.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct InvoiceFacts {
++pub struct InvoiceFacts<P: StripeTypes> {
+     /// The invoice.
+-    pub id: InvoiceId,
++    pub id: P::InvoiceId,
+     /// Its customer.
+-    pub customer: Option<CustomerId>,
++    pub customer: Option<P::CustomerId>,
+     /// The subscription it bills, if any.
+-    pub subscription: Option<SubscriptionId>,
++    pub subscription: Option<P::SubscriptionId>,
+     /// Paid, or a payment attempt failed.
+     pub paid: bool,
+     /// The invoice status.
+@@ -541,16 +534,20 @@ pub struct InvoiceFacts {
+     /// Its metadata (Macro's own invoices carry `macro_purpose`).
+     pub metadata: HashMap<String, String>,
+     /// Its lines.
+-    pub lines: Vec<InvoiceLine>,
++    pub lines: Vec<InvoiceLine<P>>,
+     /// Whether `lines` holds every line.
+     pub lines_complete: bool,
+ }
+ 
+-impl InvoiceFacts {
++impl<P: StripeTypes> InvoiceFacts<P> {
+     /// What this invoice proves about `item`'s period on `subscription`:
+     /// only a complete, paid create or cycle invoice whose single matching
+     /// non-proration line bills exactly that item, price and period.
+-    pub fn period_proof(&self, subscription: &SubscriptionFacts, item: &ItemFacts) -> PeriodProof {
++    pub fn period_proof(
++        &self,
++        subscription: &SubscriptionFacts<P>,
++        item: &ItemFacts<P>,
++    ) -> PeriodProof {
+         let Some(period) = item.period else {
+             return PeriodProof::Snapshot;
+         };
+@@ -586,9 +583,9 @@ impl InvoiceFacts {
+ 
+ /// A checkout session that completed or whose delayed payment arrived.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct CheckoutFacts {
++pub struct CheckoutFacts<P: StripeTypes> {
+     /// The session.
+-    pub id: CheckoutSessionId,
++    pub id: P::CheckoutSessionId,
+     /// Whether the money arrived.
+     pub paid: bool,
+     /// The session's total.
+@@ -599,33 +596,33 @@ pub struct CheckoutFacts {
+ 
+ /// A translated event, typed.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub enum BillingInboxEvent {
++pub enum BillingInboxEvent<P: StripeTypes> {
+     /// A subscription snapshot.
+-    Subscription(SubscriptionChange),
++    Subscription(SubscriptionChange<P>),
+     /// An invoice outcome, with the newest snapshot held of its
+     /// subscription.
+     Invoice {
+         /// The invoice.
+-        invoice: InvoiceFacts,
++        invoice: InvoiceFacts<P>,
+         /// Its subscription's newest snapshot.
+-        subscription: Option<SubscriptionFacts>,
++        subscription: Option<SubscriptionFacts<P>>,
+     },
+     /// A paid checkout.
+-    Checkout(CheckoutFacts),
++    Checkout(CheckoutFacts<P>),
+ }
+ 
+ /// One event as a consumer receives it.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct Delivery {
++pub struct Delivery<P: StripeTypes> {
+     /// The event id; consumers key Stripe idempotency on it.
+-    pub event_id: EventId,
++    pub event_id: P::EventId,
+     /// The event's `created` time.
+     pub created_at: DateTime<Utc>,
+     /// The typed event.
+-    pub event: BillingInboxEvent,
++    pub event: BillingInboxEvent<P>,
+     /// The newest snapshot of every subscription of the event's customer,
+     /// for consumers that [read them](Consumer::reads_customer_subscriptions).
+-    pub customer_subscriptions: Vec<SubscriptionFacts>,
++    pub customer_subscriptions: Vec<SubscriptionFacts<P>>,
+ }
+ 
+ /// Why a consumer could not apply an event.
+@@ -657,9 +654,9 @@ pub enum ApplyOutcome {
+ 
+ /// A Stripe customer, as far as Macro needs one.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct CustomerFacts {
++pub struct CustomerFacts<P: StripeTypes> {
+     /// The customer.
+-    pub id: CustomerId,
++    pub id: P::CustomerId,
+     /// Its billing email; never used to find a Macro account unless the
+     /// customer maps to none.
+     pub email: Option<String>,
+diff --git a/crates/billing/stripe_inbox/core/src/ports.rs b/crates/billing/stripe_inbox/core/src/ports.rs
+index e19bdae789f..50e25929cc0 100644
+--- a/crates/billing/stripe_inbox/core/src/ports.rs
++++ b/crates/billing/stripe_inbox/core/src/ports.rs
+@@ -1,7 +1,7 @@
+ //! What the inbox needs from storage, from Stripe, and from its consumers.
+ 
+ use chrono::{DateTime, Utc};
+-use stripe::{CustomerId, EventId, SubscriptionId};
++use stripe_provider::StripeTypes;
+ use uuid::Uuid;
+ 
+ use super::audit::Mismatch;
+@@ -30,7 +30,7 @@ pub enum Inserted {
+ 
+ /// A failed attempt to record on a cursor.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct CursorFailure {
++pub struct CursorFailure<P: StripeTypes> {
+     /// Failed attempts so far, this one included.
+     pub attempts: u32,
+     /// When to try again.
+@@ -38,14 +38,14 @@ pub struct CursorFailure {
+     /// The error, for operators.
+     pub error: String,
+     /// Set when the cursor is dead-lettered on this event.
+-    pub dead: Option<DeadLetter>,
++    pub dead: Option<DeadLetter<P>>,
+ }
+ 
+ /// The event a cursor is dead-lettered on, and why.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct DeadLetter {
++pub struct DeadLetter<P: StripeTypes> {
+     /// The event that failed.
+-    pub event: EventId,
++    pub event: P::EventId,
+     /// Why it is dead.
+     pub cause: DeadCause,
+ }
+@@ -62,7 +62,7 @@ pub enum Replayed {
+ }
+ 
+ /// The inbox tables.
+-pub trait InboxRepo: Clone + Send + Sync + 'static {
++pub trait InboxRepo<P: StripeTypes>: Clone + Send + Sync + 'static {
+     /// The storage error.
+     type Err: std::error::Error + Send + Sync + 'static;
+ 
+@@ -73,7 +73,7 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
+     /// before the event, unless it was created before `rewind_after`.
+     fn insert(
+         &self,
+-        event: &ReceivedEvent,
++        event: &ReceivedEvent<P>,
+         wakes: &[CursorWake],
+         traceparent: Option<&str>,
+         rewind_after: DateTime<Utc>,
+@@ -85,22 +85,22 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
+         replica: Uuid,
+         limit: u32,
+         lease: chrono::Duration,
+-    ) -> impl Future<Output = Result<Vec<ClaimedCursor>, Self::Err>> + Send;
++    ) -> impl Future<Output = Result<Vec<ClaimedCursor<P>>, Self::Err>> + Send;
+ 
+     /// The key's next events of the consumer's types after `after`, in order.
+     fn pending_events(
+         &self,
+         consumer: Consumer,
+         key: &OrderingKey,
+-        after: Option<&Position>,
++        after: Option<&Position<P>>,
+         limit: u32,
+-    ) -> impl Future<Output = Result<Vec<StoredEvent>, Self::Err>> + Send;
++    ) -> impl Future<Output = Result<Vec<StoredEvent<P>>, Self::Err>> + Send;
+ 
+     /// Whether a paid outcome of `invoice_id` sorts before `before`.
+     fn invoice_paid_before(
+         &self,
+         invoice_id: &str,
+-        before: &Position,
++        before: &Position<P>,
+     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+ 
+     /// Whether a snapshot event of `object_id` sorting after `after` has
+@@ -108,7 +108,7 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
+     fn newer_snapshot_received(
+         &self,
+         object_id: &str,
+-        after: &Position,
++        after: &Position<P>,
+     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+ 
+     /// Moves the cursor from `cursor.applied` past `to` and extends the
+@@ -116,32 +116,32 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
+     /// cursor back meanwhile.
+     fn advance(
+         &self,
+-        cursor: &ClaimedCursor,
++        cursor: &ClaimedCursor<P>,
+         replica: Uuid,
+-        to: &Position,
++        to: &Position<P>,
+         lease: chrono::Duration,
+     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+ 
+     /// Records a failure and releases the lease.
+     fn fail(
+         &self,
+-        cursor: &ClaimedCursor,
++        cursor: &ClaimedCursor<P>,
+         replica: Uuid,
+-        failure: &CursorFailure,
++        failure: &CursorFailure<P>,
+     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+ 
+     /// Releases the lease: idle when no event arrived during it, due again
+     /// otherwise.
+     fn release(
+         &self,
+-        cursor: &ClaimedCursor,
++        cursor: &ClaimedCursor<P>,
+         replica: Uuid,
+     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+ 
+     /// The newest snapshot held of a subscription.
+     fn subscription_snapshot(
+         &self,
+-        id: &SubscriptionId,
++        id: &P::SubscriptionId,
+     ) -> impl Future<Output = Result<Option<serde_json::Value>, Self::Err>> + Send;
+ 
+     /// Every subscription snapshot of `customer`, or `None` when its
+@@ -149,13 +149,13 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
+     /// lack ones created before the inbox).
+     fn customer_subscriptions(
+         &self,
+-        customer: &CustomerId,
++        customer: &P::CustomerId,
+     ) -> impl Future<Output = Result<Option<Vec<serde_json::Value>>, Self::Err>> + Send;
+ 
+     /// The customer's snapshot and whether Stripe deleted it.
+     fn customer_snapshot(
+         &self,
+-        customer: &CustomerId,
++        customer: &P::CustomerId,
+     ) -> impl Future<Output = Result<Option<(serde_json::Value, bool)>, Self::Err>> + Send;
+ 
+     /// Stores snapshots read from the API at `observed_at`, each only if
+@@ -165,7 +165,7 @@ pub trait InboxRepo: Clone + Send + Sync + 'static {
+         &self,
+         snapshots: &[ObjectSnapshot],
+         observed_at: DateTime<Utc>,
+-        listed: Option<&CustomerId>,
++        listed: Option<&P::CustomerId>,
+     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+ 
+     /// Makes a cursor due again; with `skip_dead_event`, past the event that
+@@ -209,59 +209,59 @@ pub enum StripeReadError {
+ 
+ /// The few Stripe reads the inbox makes: settling ambiguity, filling a
+ /// missing snapshot, and the audit. Implementations pace their calls.
+-pub trait StripeReader: Send + Sync + 'static {
++pub trait StripeReader<P: StripeTypes>: Send + Sync + 'static {
+     /// One subscription.
+     fn retrieve_subscription(
+         &self,
+-        id: &SubscriptionId,
++        id: &P::SubscriptionId,
+     ) -> impl Future<Output = Result<serde_json::Value, StripeReadError>> + Send;
+ 
+     /// Every item of a subscription, paged.
+     fn subscription_items(
+         &self,
+-        id: &SubscriptionId,
++        id: &P::SubscriptionId,
+     ) -> impl Future<Output = Result<Vec<serde_json::Value>, StripeReadError>> + Send;
+ 
+     /// Every subscription of a customer, any status, paged.
+     fn customer_subscriptions(
+         &self,
+-        customer: &CustomerId,
++        customer: &P::CustomerId,
+     ) -> impl Future<Output = Result<Vec<serde_json::Value>, StripeReadError>> + Send;
+ 
+     /// One customer.
+     fn retrieve_customer(
+         &self,
+-        customer: &CustomerId,
++        customer: &P::CustomerId,
+     ) -> impl Future<Output = Result<serde_json::Value, StripeReadError>> + Send;
+ 
+     /// A page of events created at or after `since`, newest first.
+     fn events(
+         &self,
+         since: DateTime<Utc>,
+-        starting_after: Option<&EventId>,
++        starting_after: Option<&P::EventId>,
+     ) -> impl Future<Output = Result<Page, StripeReadError>> + Send;
+ 
+     /// A page of all subscriptions, any status.
+     fn subscriptions(
+         &self,
+-        starting_after: Option<&SubscriptionId>,
++        starting_after: Option<&P::SubscriptionId>,
+     ) -> impl Future<Output = Result<Page, StripeReadError>> + Send;
+ }
+ 
+ /// The domains that act on events. One implementation dispatches to all of
+ /// them; each consumer must be safe to apply again (its cursor advances
+ /// after it succeeds).
+-pub trait EventConsumers: Send + Sync + 'static {
++pub trait EventConsumers<P: StripeTypes>: Send + Sync + 'static {
+     /// Applies one event for `consumer`.
+     fn apply(
+         &self,
+         consumer: Consumer,
+-        delivery: &Delivery,
++        delivery: &Delivery<P>,
+     ) -> impl Future<Output = Result<(), ApplyError>> + Send;
+ }
+ 
+ /// The audit's storage.
+-pub trait AuditRepo: Clone + Send + Sync + 'static {
++pub trait AuditRepo<P: StripeTypes>: Clone + Send + Sync + 'static {
+     /// The storage error.
+     type Err: std::error::Error + Send + Sync + 'static;
+ 
+@@ -280,8 +280,8 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
+     /// Which of `ids` are stored.
+     fn stored_event_ids(
+         &self,
+-        ids: &[EventId],
+-    ) -> impl Future<Output = Result<Vec<EventId>, Self::Err>> + Send;
++        ids: &[P::EventId],
++    ) -> impl Future<Output = Result<Vec<P::EventId>, Self::Err>> + Send;
+ 
+     /// The distinct event types received since `since`.
+     fn received_types(
+@@ -292,7 +292,7 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
+     /// The snapshots held of `ids`, with when each was observed.
+     fn subscription_snapshots(
+         &self,
+-        ids: &[SubscriptionId],
++        ids: &[P::SubscriptionId],
+     ) -> impl Future<Output = Result<Vec<(serde_json::Value, DateTime<Utc>)>, Self::Err>> + Send;
+ 
+     /// Whether the customer's latest invoice outcome held is a failed
+@@ -300,7 +300,7 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
+     /// subscription live).
+     fn last_invoice_failed(
+         &self,
+-        customer: &CustomerId,
++        customer: &P::CustomerId,
+     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+ 
+     /// How many cursors of each consumer are dead-lettered.
+@@ -323,7 +323,7 @@ pub trait AuditRepo: Clone + Send + Sync + 'static {
+ }
+ 
+ /// Compares one Stripe subscription with the owning domains' state.
+-pub trait DomainAudit: Send + Sync + 'static {
++pub trait DomainAudit<P: StripeTypes>: Send + Sync + 'static {
+     /// The mismatches found; never changes anything. A domain that cannot
+     /// be read yields a [`MismatchKind::Unchecked`](super::audit::MismatchKind::Unchecked)
+     /// finding, not an error, so one unreadable account never stops the
+@@ -332,7 +332,7 @@ pub trait DomainAudit: Send + Sync + 'static {
+     /// live.
+     fn check(
+         &self,
+-        subscription: &SubscriptionFacts,
++        subscription: &SubscriptionFacts<P>,
+         last_invoice_failed: bool,
+     ) -> impl Future<Output = Result<Vec<Mismatch>, rootcause::Report>> + Send;
+ }
+diff --git a/crates/billing/stripe_inbox/core/src/service.rs b/crates/billing/stripe_inbox/core/src/service.rs
+index 75893db5298..0ea78604454 100644
+--- a/crates/billing/stripe_inbox/core/src/service.rs
++++ b/crates/billing/stripe_inbox/core/src/service.rs
+@@ -1,11 +1,12 @@
+ //! Receives verified events and applies them, per consumer and customer, in
+ //! order.
+ 
++use std::marker::PhantomData;
+ use std::sync::Arc;
+ 
+ use chrono::Utc;
+ use futures::future::join_all;
+-use stripe::{CustomerId, SubscriptionId};
++use stripe_provider::StripeTypes;
+ use tracing::Instrument;
+ use uuid::Uuid;
+ 
+@@ -66,7 +67,8 @@ pub struct PassReport {
+ }
+ 
+ /// The inbox: receive, and apply.
+-pub struct InboxService<Repo, Reader, Consumers> {
++pub struct InboxService<P, Repo, Reader, Consumers> {
++    stripe: PhantomData<fn() -> P>,
+     repo: Repo,
+     reader: Arc<Reader>,
+     consumers: Arc<Consumers>,
+@@ -74,15 +76,17 @@ pub struct InboxService<Repo, Reader, Consumers> {
+     livemode: bool,
+ }
+ 
+-impl<Repo, Reader, Consumers> InboxService<Repo, Reader, Consumers>
++impl<P, Repo, Reader, Consumers> InboxService<P, Repo, Reader, Consumers>
+ where
+-    Repo: InboxRepo,
+-    Reader: StripeReader,
+-    Consumers: EventConsumers,
++    P: StripeTypes,
++    Repo: InboxRepo<P>,
++    Reader: StripeReader<P>,
++    Consumers: EventConsumers<P>,
+ {
+     /// An inbox for a live (`livemode`) or test deployment.
+     pub fn new(repo: Repo, reader: Arc<Reader>, consumers: Arc<Consumers>, livemode: bool) -> Self {
+         Self {
++            stripe: PhantomData,
+             repo,
+             reader,
+             consumers,
+@@ -100,9 +104,9 @@ where
+         err
+     )]
+     pub async fn receive(&self, payload: &str) -> Result<Inserted, ReceiveError> {
+-        let event = translate::received_event(payload)?;
++        let event = translate::received_event::<P>(payload)?;
+         let span = tracing::Span::current();
+-        span.record("event_id", event.id.as_str());
++        span.record("event_id", event.id.as_ref());
+         span.record("event_type", event.type_name.as_str());
+         span.record("customer_id", event.ordering_key.0.as_str());
+         if event.livemode != self.livemode {
+@@ -153,7 +157,7 @@ where
+ 
+     /// Leases up to `limit` due cursors, for the worker to drain one by one
+     /// as slots free (see `inbound::worker`).
+-    pub async fn claim(&self, limit: u32) -> Result<Vec<ClaimedCursor>, rootcause::Report> {
++    pub async fn claim(&self, limit: u32) -> Result<Vec<ClaimedCursor<P>>, rootcause::Report> {
+         self.repo
+             .claim(self.replica, limit, LEASE)
+             .await
+@@ -190,7 +194,7 @@ where
+     /// Applies one leased cursor's pending events until it is caught up or
+     /// one fails. Storage errors leave the lease to expire, so another pass
+     /// retries.
+-    pub async fn drain(&self, cursor: ClaimedCursor) {
++    pub async fn drain(&self, cursor: ClaimedCursor<P>) {
+         if let Err(error) = self.drain_cursor(cursor.clone()).await {
+             tracing::error!(
+                 consumer = %cursor.consumer,
+@@ -201,7 +205,7 @@ where
+         }
+     }
+ 
+-    async fn drain_cursor(&self, mut cursor: ClaimedCursor) -> Result<(), Repo::Err> {
++    async fn drain_cursor(&self, mut cursor: ClaimedCursor<P>) -> Result<(), Repo::Err> {
+         loop {
+             let events = self
+                 .repo
+@@ -303,10 +307,10 @@ where
+ 
+     fn failure(
+         &self,
+-        cursor: &ClaimedCursor,
+-        event: &StoredEvent,
++        cursor: &ClaimedCursor<P>,
++        event: &StoredEvent<P>,
+         error: &ApplyError,
+-    ) -> CursorFailure {
++    ) -> CursorFailure<P> {
+         let attempts = cursor.attempts + 1;
+         let cause = match error {
+             ApplyError::Reject(_) => Some(DeadCause::Rejected),
+@@ -330,7 +334,7 @@ where
+     async fn apply(
+         &self,
+         consumer: Consumer,
+-        event: &StoredEvent,
++        event: &StoredEvent<P>,
+     ) -> Result<ApplyOutcome, ApplyError> {
+         // Retention cleared it: the event is older than anything Stripe
+         // still redelivers, and a later snapshot carries its state.
+@@ -338,7 +342,7 @@ where
+             tracing::info!("stripe inbox event payload cleared by retention; skipping");
+             return Ok(ApplyOutcome::Skipped);
+         };
+-        let translated = translate::translate(event.event_type, payload).map_err(reject)?;
++        let translated = translate::translate::<P>(event.event_type, payload).map_err(reject)?;
+         let position = event.position();
+ 
+         let (event_body, customer) = match translated {
+@@ -363,7 +367,7 @@ where
+                 // and a failure reported after the payment changes nothing.
+                 if self
+                     .repo
+-                    .invoice_paid_before(invoice.id.as_str(), &position)
++                    .invoice_paid_before(invoice.id.as_ref(), &position)
+                     .await
+                     .map_err(retry)?
+                 {
+@@ -412,7 +416,7 @@ where
+     }
+ 
+     /// Pages the items a snapshot left out (it carries at most ten).
+-    async fn fill_items(&self, subscription: &mut SubscriptionFacts) -> Result<(), ApplyError> {
++    async fn fill_items(&self, subscription: &mut SubscriptionFacts<P>) -> Result<(), ApplyError> {
+         let items = self
+             .reader
+             .subscription_items(&subscription.id)
+@@ -420,16 +424,19 @@ where
+             .map_err(read_failed)?;
+         let fallback_period = subscription.items.iter().find_map(|item| item.period);
+         subscription.items =
+-            translate::subscription_items(&items, fallback_period).map_err(reject)?;
++            translate::subscription_items::<P>(&items, fallback_period).map_err(reject)?;
+         subscription.items_complete = true;
+         Ok(())
+     }
+ 
+     /// The newest snapshot held of a subscription, read from Stripe once
+     /// when none is held (an invoice before any subscription event).
+-    async fn subscription(&self, id: &SubscriptionId) -> Result<SubscriptionFacts, ApplyError> {
++    async fn subscription(
++        &self,
++        id: &P::SubscriptionId,
++    ) -> Result<SubscriptionFacts<P>, ApplyError> {
+         if let Some(snapshot) = self.repo.subscription_snapshot(id).await.map_err(retry)? {
+-            return translate::subscription_facts(&snapshot).map_err(reject);
++            return translate::subscription_facts::<P>(&snapshot).map_err(reject);
+         }
+         let read_at = Utc::now();
+         let snapshot = self
+@@ -437,7 +444,7 @@ where
+             .retrieve_subscription(id)
+             .await
+             .map_err(read_failed)?;
+-        let facts = translate::subscription_facts(&snapshot).map_err(reject)?;
++        let facts = translate::subscription_facts::<P>(&snapshot).map_err(reject)?;
+         self.repo
+             .store_read(
+                 &[ObjectSnapshot {
+@@ -459,8 +466,8 @@ where
+     /// customer so subscriptions older than the inbox are held too.
+     async fn customer_subscriptions(
+         &self,
+-        customer: &CustomerId,
+-    ) -> Result<Vec<SubscriptionFacts>, ApplyError> {
++        customer: &P::CustomerId,
++    ) -> Result<Vec<SubscriptionFacts<P>>, ApplyError> {
+         let held = match self
+             .repo
+             .customer_subscriptions(customer)
+@@ -478,7 +485,7 @@ where
+                 let snapshots = listed
+                     .into_iter()
+                     .map(|snapshot| {
+-                        let facts = translate::subscription_facts(&snapshot)?;
++                        let facts = translate::subscription_facts::<P>(&snapshot)?;
+                         Ok(ObjectSnapshot {
+                             id: facts.id.to_string(),
+                             kind: ObjectKind::Subscription,
+@@ -501,7 +508,7 @@ where
+             }
+         };
+         held.iter()
+-            .map(translate::subscription_facts)
++            .map(translate::subscription_facts::<P>)
+             .collect::<Result<Vec<_>, _>>()
+             .map_err(reject)
+     }
+diff --git a/crates/billing/stripe_inbox/core/src/translate.rs b/crates/billing/stripe_inbox/core/src/translate.rs
+index 48f1be6fa85..f66e220b82b 100644
+--- a/crates/billing/stripe_inbox/core/src/translate.rs
++++ b/crates/billing/stripe_inbox/core/src/translate.rs
+@@ -8,10 +8,7 @@ use std::collections::HashMap;
+ use chrono::{DateTime, Utc};
+ use serde::Deserialize;
+ use serde_json::Value;
+-use stripe::{
+-    CheckoutSessionId, CustomerId, EventId, InvoiceId, PriceId, ProductId, SubscriptionId,
+-    SubscriptionItemId, SubscriptionStatus,
+-};
++use stripe_provider::StripeTypes;
+ use uuid::Uuid;
+ 
+ use super::model::{
+@@ -77,8 +74,9 @@ impl IdOrObject {
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawEnvelope {
+-    id: EventId,
++#[serde(bound = "")]
++struct RawEnvelope<P: StripeTypes> {
++    id: P::EventId,
+     #[serde(rename = "type")]
+     type_name: String,
+     api_version: Option<String>,
+@@ -108,9 +106,9 @@ fn timestamp(seconds: i64) -> Result<DateTime<Utc>, TranslateError> {
+ }
+ 
+ /// Parses a verified webhook body just enough to store and order it.
+-pub fn received_event(payload: &str) -> Result<ReceivedEvent, TranslateError> {
++pub fn received_event<P: StripeTypes>(payload: &str) -> Result<ReceivedEvent<P>, TranslateError> {
+     let payload: Value = serde_json::from_str(payload).map_err(malformed("event"))?;
+-    let envelope = RawEnvelope::deserialize(&payload).map_err(malformed("event"))?;
++    let envelope = RawEnvelope::<P>::deserialize(&payload).map_err(malformed("event"))?;
+     let head = RawObjectHead::deserialize(&envelope.data.object).map_err(malformed("object"))?;
+     let api_version = envelope
+         .api_version
+@@ -157,26 +155,29 @@ pub fn received_event(payload: &str) -> Result<ReceivedEvent, TranslateError> {
+ 
+ /// A translated stored event.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub enum Translated {
++pub enum Translated<P: StripeTypes> {
+     /// A subscription snapshot.
+-    Subscription(SubscriptionChange),
++    Subscription(SubscriptionChange<P>),
+     /// An invoice outcome.
+-    Invoice(InvoiceFacts),
++    Invoice(InvoiceFacts<P>),
+     /// A checkout session.
+-    Checkout(CheckoutFacts),
++    Checkout(CheckoutFacts<P>),
+     /// A customer change; projected only.
+     Customer,
+ }
+ 
+ /// Translates a stored event of a known type.
+-pub fn translate(event_type: EventType, payload: &Value) -> Result<Translated, TranslateError> {
+-    let envelope = RawEnvelope::deserialize(payload).map_err(malformed("event"))?;
++pub fn translate<P: StripeTypes>(
++    event_type: EventType,
++    payload: &Value,
++) -> Result<Translated<P>, TranslateError> {
++    let envelope = RawEnvelope::<P>::deserialize(payload).map_err(malformed("event"))?;
+     let api_version = envelope.api_version.unwrap_or_default();
+     if !SUPPORTED_API_VERSIONS.contains(&api_version.as_str()) {
+         return Err(TranslateError::UnsupportedApiVersion(api_version));
+     }
+     let object = &envelope.data.object;
+-    let subscription_change = |kind| -> Result<Translated, TranslateError> {
++    let subscription_change = |kind| -> Result<Translated<P>, TranslateError> {
+         Ok(Translated::Subscription(SubscriptionChange {
+             kind,
+             subscription: subscription_facts(object)?,
+@@ -216,23 +217,25 @@ struct RawList<T> {
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawSubscription {
+-    id: SubscriptionId,
++#[serde(bound = "")]
++struct RawSubscription<P: StripeTypes> {
++    id: P::SubscriptionId,
+     customer: IdOrObject,
+-    status: SubscriptionStatus,
++    status: P::SubscriptionStatus,
+     created: i64,
+     currency: Option<String>,
+     #[serde(default)]
+     metadata: HashMap<String, String>,
+     current_period_start: Option<i64>,
+     current_period_end: Option<i64>,
+-    items: RawList<RawItem>,
++    items: RawList<RawItem<P>>,
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawItem {
+-    id: SubscriptionItemId,
+-    price: RawPrice,
++#[serde(bound = "")]
++struct RawItem<P: StripeTypes> {
++    id: P::SubscriptionItemId,
++    price: RawPrice<P>,
+     quantity: Option<u64>,
+     #[serde(default)]
+     metadata: HashMap<String, String>,
+@@ -241,8 +244,9 @@ struct RawItem {
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawPrice {
+-    id: PriceId,
++#[serde(bound = "")]
++struct RawPrice<P: StripeTypes> {
++    id: P::PriceId,
+     product: Option<IdOrObject>,
+     unit_amount: Option<i64>,
+     currency: Option<String>,
+@@ -276,9 +280,11 @@ fn non_empty(metadata: &HashMap<String, String>, key: &str) -> Option<String> {
+ }
+ 
+ /// Translates one subscription, from an event payload or an API read.
+-pub fn subscription_facts(object: &Value) -> Result<SubscriptionFacts, TranslateError> {
+-    let raw = RawSubscription::deserialize(object).map_err(malformed("subscription"))?;
+-    let customer: CustomerId = raw
++pub fn subscription_facts<P: StripeTypes>(
++    object: &Value,
++) -> Result<SubscriptionFacts<P>, TranslateError> {
++    let raw = RawSubscription::<P>::deserialize(object).map_err(malformed("subscription"))?;
++    let customer: P::CustomerId = raw
+         .customer
+         .id()
+         .parse()
+@@ -323,19 +329,19 @@ pub fn subscription_facts(object: &Value) -> Result<SubscriptionFacts, Translate
+ /// Translates a subscription's items read page by page from the API. Those
+ /// reads carry no item period on older API versions, so `subscription_period`
+ /// fills it in.
+-pub fn subscription_items(
++pub fn subscription_items<P: StripeTypes>(
+     items: &[Value],
+     subscription_period: Option<Period>,
+-) -> Result<Vec<ItemFacts>, TranslateError> {
+-    let raw = Vec::<RawItem>::deserialize(Value::Array(items.to_vec()))
++) -> Result<Vec<ItemFacts<P>>, TranslateError> {
++    let raw = Vec::<RawItem<P>>::deserialize(Value::Array(items.to_vec()))
+         .map_err(malformed("subscription items"))?;
+     item_facts(raw, subscription_period)
+ }
+ 
+-fn item_facts(
+-    items: Vec<RawItem>,
++fn item_facts<P: StripeTypes>(
++    items: Vec<RawItem<P>>,
+     subscription_period: Option<Period>,
+-) -> Result<Vec<ItemFacts>, TranslateError> {
++) -> Result<Vec<ItemFacts<P>>, TranslateError> {
+     items
+         .into_iter()
+         .map(|item| {
+@@ -364,7 +370,7 @@ fn item_facts(
+                 .price
+                 .product
+                 .as_ref()
+-                .map(|product| product.id().parse::<ProductId>())
++                .map(|product| product.id().parse::<P::ProductId>())
+                 .transpose()
+                 .map_err(|_| TranslateError::Invalid("price product"))?;
+             let monthly = item.price.price_type.as_deref() == Some("recurring")
+@@ -386,26 +392,42 @@ fn item_facts(
+         .collect()
+ }
+ 
+-#[derive(Deserialize, Default)]
+-struct RawPrevious {
+-    status: Option<SubscriptionStatus>,
+-    items: Option<RawList<RawPreviousItem>>,
++#[derive(Deserialize)]
++#[serde(bound = "")]
++struct RawPrevious<P: StripeTypes> {
++    status: Option<P::SubscriptionStatus>,
++    items: Option<RawList<RawPreviousItem<P>>>,
+     current_period_start: Option<i64>,
+     metadata: Option<HashMap<String, Option<String>>>,
+ }
+ 
++// Written out because `derive(Default)` would require `P::SubscriptionStatus: Default`.
++impl<P: StripeTypes> Default for RawPrevious<P> {
++    fn default() -> Self {
++        Self {
++            status: None,
++            items: None,
++            current_period_start: None,
++            metadata: None,
++        }
++    }
++}
++
+ #[derive(Deserialize)]
+-struct RawPreviousItem {
+-    id: SubscriptionItemId,
++#[serde(bound = "")]
++struct RawPreviousItem<P: StripeTypes> {
++    id: P::SubscriptionItemId,
+     price: Option<IdOrObject>,
+     current_period_start: Option<i64>,
+ }
+ 
+-fn previous_attributes(previous: Option<&Value>) -> Result<PreviousAttributes, TranslateError> {
++fn previous_attributes<P: StripeTypes>(
++    previous: Option<&Value>,
++) -> Result<PreviousAttributes<P>, TranslateError> {
+     let raw = match previous {
+-        None | Some(Value::Null) => RawPrevious::default(),
++        None | Some(Value::Null) => RawPrevious::<P>::default(),
+         Some(previous) => {
+-            RawPrevious::deserialize(previous).map_err(malformed("previous attributes"))?
++            RawPrevious::<P>::deserialize(previous).map_err(malformed("previous attributes"))?
+         }
+     };
+     let items = raw
+@@ -417,7 +439,7 @@ fn previous_attributes(previous: Option<&Value>) -> Result<PreviousAttributes, T
+                 .map(|item| {
+                     let price = item
+                         .price
+-                        .map(|price| price.id().parse::<PriceId>())
++                        .map(|price| price.id().parse::<P::PriceId>())
+                         .transpose()
+                         .map_err(|_| TranslateError::Invalid("previous item price"))?;
+                     Ok(PreviousItem {
+@@ -444,8 +466,9 @@ fn previous_attributes(previous: Option<&Value>) -> Result<PreviousAttributes, T
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawInvoice {
+-    id: InvoiceId,
++#[serde(bound = "")]
++struct RawInvoice<P: StripeTypes> {
++    id: P::InvoiceId,
+     customer: Option<IdOrObject>,
+     subscription: Option<IdOrObject>,
+     parent: Option<RawInvoiceParent>,
+@@ -503,18 +526,21 @@ struct RawLinePeriod {
+     end: Option<i64>,
+ }
+ 
+-fn invoice_facts(object: &Value, paid: bool) -> Result<InvoiceFacts, TranslateError> {
+-    let raw = RawInvoice::deserialize(object).map_err(malformed("invoice"))?;
++fn invoice_facts<P: StripeTypes>(
++    object: &Value,
++    paid: bool,
++) -> Result<InvoiceFacts<P>, TranslateError> {
++    let raw = RawInvoice::<P>::deserialize(object).map_err(malformed("invoice"))?;
+     let customer = raw
+         .customer
+-        .map(|customer| customer.id().parse::<CustomerId>())
++        .map(|customer| customer.id().parse::<P::CustomerId>())
+         .transpose()
+         .map_err(|_| TranslateError::Invalid("invoice customer"))?;
+     // Newer API versions moved the subscription under `parent`.
+     let subscription = raw
+         .subscription
+         .or_else(|| raw.parent?.subscription_details?.subscription)
+-        .map(|subscription| subscription.id().parse::<SubscriptionId>())
++        .map(|subscription| subscription.id().parse::<P::SubscriptionId>())
+         .transpose()
+         .map_err(|_| TranslateError::Invalid("invoice subscription"))?;
+     let lines = raw
+@@ -532,13 +558,13 @@ fn invoice_facts(object: &Value, paid: bool) -> Result<InvoiceFacts, TranslateEr
+             let item = line
+                 .subscription_item
+                 .or(detail_item)
+-                .map(|item| item.id().parse::<SubscriptionItemId>())
++                .map(|item| item.id().parse::<P::SubscriptionItemId>())
+                 .transpose()
+                 .map_err(|_| TranslateError::Invalid("invoice line item"))?;
+             let price = line
+                 .price
+                 .or_else(|| line.pricing?.price_details?.price)
+-                .map(|price| price.id().parse::<PriceId>())
++                .map(|price| price.id().parse::<P::PriceId>())
+                 .transpose()
+                 .map_err(|_| TranslateError::Invalid("invoice line price"))?;
+             Ok(InvoiceLine {
+@@ -566,16 +592,17 @@ fn invoice_facts(object: &Value, paid: bool) -> Result<InvoiceFacts, TranslateEr
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawCheckout {
+-    id: CheckoutSessionId,
++#[serde(bound = "")]
++struct RawCheckout<P: StripeTypes> {
++    id: P::CheckoutSessionId,
+     payment_status: Option<String>,
+     amount_total: Option<i64>,
+     #[serde(default)]
+     metadata: Option<HashMap<String, String>>,
+ }
+ 
+-fn checkout_facts(object: &Value) -> Result<CheckoutFacts, TranslateError> {
+-    let raw = RawCheckout::deserialize(object).map_err(malformed("checkout session"))?;
++fn checkout_facts<P: StripeTypes>(object: &Value) -> Result<CheckoutFacts<P>, TranslateError> {
++    let raw = RawCheckout::<P>::deserialize(object).map_err(malformed("checkout session"))?;
+     Ok(CheckoutFacts {
+         id: raw.id,
+         paid: raw.payment_status.as_deref() == Some("paid"),
+@@ -586,9 +613,9 @@ fn checkout_facts(object: &Value) -> Result<CheckoutFacts, TranslateError> {
+ 
+ /// An event as Stripe's event list returns it, read only for the audit.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct ListedEvent {
++pub struct ListedEvent<P: StripeTypes> {
+     /// The event.
+-    pub id: EventId,
++    pub id: P::EventId,
+     /// Its raw type.
+     pub type_name: String,
+     /// Its `created` time.
+@@ -596,16 +623,17 @@ pub struct ListedEvent {
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawListedEvent {
+-    id: EventId,
++#[serde(bound = "")]
++struct RawListedEvent<P: StripeTypes> {
++    id: P::EventId,
+     #[serde(rename = "type")]
+     type_name: String,
+     created: i64,
+ }
+ 
+ /// Reads one entry of Stripe's event list.
+-pub fn listed_event(event: &Value) -> Result<ListedEvent, TranslateError> {
+-    let raw = RawListedEvent::deserialize(event).map_err(malformed("listed event"))?;
++pub fn listed_event<P: StripeTypes>(event: &Value) -> Result<ListedEvent<P>, TranslateError> {
++    let raw = RawListedEvent::<P>::deserialize(event).map_err(malformed("listed event"))?;
+     Ok(ListedEvent {
+         id: raw.id,
+         type_name: raw.type_name,
+@@ -614,16 +642,20 @@ pub fn listed_event(event: &Value) -> Result<ListedEvent, TranslateError> {
+ }
+ 
+ #[derive(Deserialize)]
+-struct RawCustomer {
+-    id: CustomerId,
++#[serde(bound = "")]
++struct RawCustomer<P: StripeTypes> {
++    id: P::CustomerId,
+     email: Option<String>,
+     #[serde(default)]
+     deleted: bool,
+ }
+ 
+ /// Translates one customer, from an event payload or an API read.
+-pub fn customer_facts(object: &Value, deleted: bool) -> Result<CustomerFacts, TranslateError> {
+-    let raw = RawCustomer::deserialize(object).map_err(malformed("customer"))?;
++pub fn customer_facts<P: StripeTypes>(
++    object: &Value,
++    deleted: bool,
++) -> Result<CustomerFacts<P>, TranslateError> {
++    let raw = RawCustomer::<P>::deserialize(object).map_err(malformed("customer"))?;
+     Ok(CustomerFacts {
+         id: raw.id,
+         email: raw.email.filter(|email| !email.is_empty()),
+diff --git a/crates/billing/stripe_inbox/core/src/translate/test.rs b/crates/billing/stripe_inbox/core/src/translate/test.rs
+index 0954056aea4..869a9420406 100644
+--- a/crates/billing/stripe_inbox/core/src/translate/test.rs
++++ b/crates/billing/stripe_inbox/core/src/translate/test.rs
+@@ -3,9 +3,41 @@ use std::str::FromStr;
+ use chrono::DateTime;
+ use serde_json::json;
+ 
++use stripe::{PriceId, ProductId, SubscriptionId, SubscriptionItemId, SubscriptionStatus};
++use stripe_sdk_types::StripeSdk;
++
+ use super::*;
+ use crate::model::{PeriodProof, SubscriptionEventKind};
+ 
++// The translator through the SDK's own types, as the facade pins it.
++type InvoiceFacts = crate::model::InvoiceFacts<StripeSdk>;
++type InvoiceLine = crate::model::InvoiceLine<StripeSdk>;
++type ItemFacts = crate::model::ItemFacts<StripeSdk>;
++type SubscriptionChange = crate::model::SubscriptionChange<StripeSdk>;
++type Translated = super::Translated<StripeSdk>;
++
++fn received_event(payload: &str) -> Result<ReceivedEvent<StripeSdk>, TranslateError> {
++    super::received_event(payload)
++}
++
++fn translate(event_type: EventType, payload: &Value) -> Result<Translated, TranslateError> {
++    super::translate(event_type, payload)
++}
++
++fn customer_facts(
++    object: &Value,
++    deleted: bool,
++) -> Result<crate::model::CustomerFacts<StripeSdk>, TranslateError> {
++    super::customer_facts(object, deleted)
++}
++
++fn subscription_items(
++    items: &[Value],
++    subscription_period: Option<Period>,
++) -> Result<Vec<ItemFacts>, TranslateError> {
++    super::subscription_items(items, subscription_period)
++}
++
+ const CLOVER_SUBSCRIPTION_UPDATED: &str =
+     include_str!("../../fixtures/clover_subscription_updated.json");
+ const V2019_SUBSCRIPTION_UPDATED: &str =
+diff --git a/crates/billing/stripe_inbox/inbound/Cargo.toml b/crates/billing/stripe_inbox/inbound/Cargo.toml
+index de04906edbc..fcc6b6aa5fc 100644
+--- a/crates/billing/stripe_inbox/inbound/Cargo.toml
++++ b/crates/billing/stripe_inbox/inbound/Cargo.toml
+@@ -7,6 +7,7 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ stripe_inbox_core = { workspace = true, default-features = false }
++stripe_provider = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "sync", "time"] }
+ tokio-util = { workspace = true }
+ tracing = { workspace = true }
+diff --git a/crates/billing/stripe_inbox/inbound/src/worker.rs b/crates/billing/stripe_inbox/inbound/src/worker.rs
+index 44632e9f85b..4120c889f19 100644
+--- a/crates/billing/stripe_inbox/inbound/src/worker.rs
++++ b/crates/billing/stripe_inbox/inbound/src/worker.rs
+@@ -13,6 +13,7 @@ use tracing::Instrument;
+ use stripe_inbox_core::audit::AuditService;
+ use stripe_inbox_core::ports::{AuditRepo, DomainAudit, EventConsumers, InboxRepo, StripeReader};
+ use stripe_inbox_core::service::{CLAIM_BATCH, InboxService};
++use stripe_provider::StripeTypes;
+ 
+ /// How often the worker looks for due cursors without a wake-up (retries
+ /// and a missed notification).
+@@ -24,14 +25,15 @@ pub const AUDIT_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
+ /// as each finishes, so one slow apply holds one slot, not the others. On
+ /// `stop` it claims nothing more and waits for the drains in flight; their
+ /// leases would otherwise only expire.
+-pub async fn run_inbox_worker<Repo, Reader, Consumers>(
+-    inbox: Arc<InboxService<Repo, Reader, Consumers>>,
++pub async fn run_inbox_worker<P, Repo, Reader, Consumers>(
++    inbox: Arc<InboxService<P, Repo, Reader, Consumers>>,
+     wake: Arc<Notify>,
+     stop: CancellationToken,
+ ) where
+-    Repo: InboxRepo,
+-    Reader: StripeReader,
+-    Consumers: EventConsumers,
++    P: StripeTypes,
++    Repo: InboxRepo<P>,
++    Reader: StripeReader<P>,
++    Consumers: EventConsumers<P>,
+ {
+     let mut drains = JoinSet::new();
+     loop {
+@@ -73,14 +75,15 @@ pub async fn run_inbox_worker<Repo, Reader, Consumers>(
+ }
+ 
+ /// Checks every `interval` whether the audit is due, until `stop`.
+-pub async fn run_audit<Repo, Reader, Domains>(
+-    audit: Arc<AuditService<Repo, Reader, Domains>>,
++pub async fn run_audit<P, Repo, Reader, Domains>(
++    audit: Arc<AuditService<P, Repo, Reader, Domains>>,
+     interval: Duration,
+     stop: CancellationToken,
+ ) where
+-    Repo: AuditRepo,
+-    Reader: StripeReader,
+-    Domains: DomainAudit,
++    P: StripeTypes,
++    Repo: AuditRepo<P>,
++    Reader: StripeReader<P>,
++    Domains: DomainAudit<P>,
+ {
+     loop {
+         tokio::select! {
+diff --git a/crates/billing/stripe_inbox/outbound/Cargo.toml b/crates/billing/stripe_inbox/outbound/Cargo.toml
+index bb8e66a3a1c..288b56e9d2c 100644
+--- a/crates/billing/stripe_inbox/outbound/Cargo.toml
++++ b/crates/billing/stripe_inbox/outbound/Cargo.toml
+@@ -13,6 +13,7 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true, features = ["chrono", "json", "postgres", "uuid"] }
+ stripe_inbox_core = { workspace = true, default-features = false }
++stripe_sdk_types = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "sync", "time"] }
+ tokio-util = { workspace = true }
+diff --git a/crates/billing/stripe_inbox/outbound/src/pg.rs b/crates/billing/stripe_inbox/outbound/src/pg.rs
+index 753c333c670..2be2d4d781c 100644
+--- a/crates/billing/stripe_inbox/outbound/src/pg.rs
++++ b/crates/billing/stripe_inbox/outbound/src/pg.rs
+@@ -8,13 +8,15 @@ use stripe::{CustomerId, EventId, SubscriptionId};
+ use uuid::Uuid;
+ 
+ use stripe_inbox_core::audit::Mismatch;
+-use stripe_inbox_core::model::{
+-    ClaimedCursor, Consumer, EventType, ObjectSnapshot, OrderingKey, Position, ReceivedEvent,
+-    StoredEvent,
+-};
+-use stripe_inbox_core::ports::{
+-    AuditRepo, CursorFailure, CursorWake, InboxRepo, Inserted, Replayed,
+-};
++use stripe_inbox_core::model::{Consumer, EventType, ObjectSnapshot, OrderingKey};
++use stripe_inbox_core::ports::{AuditRepo, CursorWake, InboxRepo, Inserted, Replayed};
++use stripe_sdk_types::StripeSdk;
++
++type ClaimedCursor = stripe_inbox_core::model::ClaimedCursor<StripeSdk>;
++type CursorFailure = stripe_inbox_core::ports::CursorFailure<StripeSdk>;
++type Position = stripe_inbox_core::model::Position<StripeSdk>;
++type ReceivedEvent = stripe_inbox_core::model::ReceivedEvent<StripeSdk>;
++type StoredEvent = stripe_inbox_core::model::StoredEvent<StripeSdk>;
+ 
+ #[cfg(test)]
+ mod test;
+@@ -101,7 +103,7 @@ async fn notify(connection: &mut sqlx::PgConnection) -> Result<(), sqlx::Error>
+     Ok(())
+ }
+ 
+-impl InboxRepo for PgInbox {
++impl InboxRepo<StripeSdk> for PgInbox {
+     type Err = PgInboxError;
+ 
+     async fn insert(
+@@ -660,7 +662,7 @@ impl InboxRepo for PgInbox {
+     }
+ }
+ 
+-impl AuditRepo for PgInbox {
++impl AuditRepo<StripeSdk> for PgInbox {
+     type Err = PgInboxError;
+ 
+     async fn claim_run(
+diff --git a/crates/billing/stripe_inbox/outbound/src/pg/test.rs b/crates/billing/stripe_inbox/outbound/src/pg/test.rs
+index d0255e300bd..7695bc1f9fd 100644
+--- a/crates/billing/stripe_inbox/outbound/src/pg/test.rs
++++ b/crates/billing/stripe_inbox/outbound/src/pg/test.rs
+@@ -9,10 +9,12 @@ use serde_json::{Value, json};
+ use sqlx::PgPool;
+ 
+ use super::*;
+-use stripe_inbox_core::model::{ApplyError, BillingInboxEvent, Delivery};
++use stripe_inbox_core::model::{ApplyError, BillingInboxEvent};
+ use stripe_inbox_core::ports::{EventConsumers, Page, StripeReadError, StripeReader};
+ use stripe_inbox_core::service::{InboxService, LEASE, MAX_ATTEMPTS};
+ 
++type Delivery = stripe_inbox_core::model::Delivery<StripeSdk>;
++
+ /// Stripe as the tests see it: subscriptions by id, and a count of reads.
+ #[derive(Default)]
+ struct FakeStripe {
+@@ -20,7 +22,7 @@ struct FakeStripe {
+     reads: Mutex<Vec<String>>,
+ }
+ 
+-impl StripeReader for FakeStripe {
++impl StripeReader<StripeSdk> for FakeStripe {
+     async fn retrieve_subscription(&self, id: &SubscriptionId) -> Result<Value, StripeReadError> {
+         self.reads
+             .lock()
+@@ -109,7 +111,7 @@ impl Recorder {
+     }
+ }
+ 
+-impl EventConsumers for Recorder {
++impl EventConsumers<StripeSdk> for Recorder {
+     async fn apply(&self, consumer: Consumer, delivery: &Delivery) -> Result<(), ApplyError> {
+         let stalls = self
+             .stall
+@@ -152,7 +154,7 @@ impl EventConsumers for Recorder {
+     }
+ }
+ 
+-type Inbox = InboxService<PgInbox, FakeStripe, Recorder>;
++type Inbox = InboxService<StripeSdk, PgInbox, FakeStripe, Recorder>;
+ 
+ fn inbox(pool: &PgPool) -> (Inbox, Arc<FakeStripe>, Arc<Recorder>) {
+     let stripe = Arc::new(FakeStripe::default());
+diff --git a/crates/billing/stripe_inbox/outbound/src/stripe_api.rs b/crates/billing/stripe_inbox/outbound/src/stripe_api.rs
+index 5a6513d18cf..06f202db122 100644
+--- a/crates/billing/stripe_inbox/outbound/src/stripe_api.rs
++++ b/crates/billing/stripe_inbox/outbound/src/stripe_api.rs
+@@ -13,6 +13,7 @@ use tokio::sync::Mutex;
+ use tokio::time::Instant;
+ 
+ use stripe_inbox_core::ports::{Page, StripeReadError, StripeReader};
++use stripe_sdk_types::StripeSdk;
+ 
+ /// Objects per list page; Stripe's maximum.
+ const PAGE_SIZE: u64 = 100;
+@@ -165,7 +166,7 @@ impl ListParams<'_> {
+ #[derive(Serialize)]
+ struct NoParams {}
+ 
+-impl StripeReader for StripeApiReader {
++impl StripeReader<StripeSdk> for StripeApiReader {
+     async fn retrieve_subscription(&self, id: &SubscriptionId) -> Result<Value, StripeReadError> {
+         self.get(
+             "retrieve_subscription",
+diff --git a/crates/billing/stripe_inbox/src/lib.rs b/crates/billing/stripe_inbox/src/lib.rs
+index 8dbb1f6f87e..73caa7e1476 100644
+--- a/crates/billing/stripe_inbox/src/lib.rs
++++ b/crates/billing/stripe_inbox/src/lib.rs
+@@ -7,7 +7,162 @@
+ //! - `stripe_inbox_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
+ /// The domain: models, ports and services. No I/O (`stripe_inbox_core`).
+-pub use stripe_inbox_core as domain;
++///
++/// The core is generic over the Stripe types it names; here every generic
++/// type is pinned to the SDK's (`StripeSdk`), so callers keep `stripe::`
++/// ids and status. Port traits take the parameter: implement
++/// `InboxRepo<StripeSdk>` and so on.
++pub mod domain {
++    pub use stripe_inbox_core::*;
++
++    /// The daily audit.
++    pub mod audit {
++        pub use stripe_inbox_core::audit::*;
++
++        use stripe_sdk_types::StripeSdk;
++
++        /// [`stripe_inbox_core::audit::AuditService`] over the SDK's types.
++        pub type AuditService<Repo, Reader, Domains> =
++            stripe_inbox_core::audit::AuditService<StripeSdk, Repo, Reader, Domains>;
++
++        /// [`stripe_inbox_core::audit::snapshot_drifted`] over the SDK's types.
++        pub fn snapshot_drifted(
++            stripe: &super::model::SubscriptionFacts,
++            held: &super::model::SubscriptionFacts,
++        ) -> bool {
++            stripe_inbox_core::audit::snapshot_drifted(stripe, held)
++        }
++    }
++
++    /// Customer lookups.
++    pub mod customers {
++        use stripe_sdk_types::StripeSdk;
++
++        /// [`stripe_inbox_core::customers::StripeCustomers`] over the SDK's types.
++        pub type StripeCustomers<Repo, Reader> =
++            stripe_inbox_core::customers::StripeCustomers<StripeSdk, Repo, Reader>;
++    }
++
++    /// What the inbox stores, orders by, and hands to consumers.
++    pub mod model {
++        pub use stripe_inbox_core::model::*;
++
++        use stripe_sdk_types::StripeSdk;
++
++        /// [`stripe_inbox_core::model::BillingInboxEvent`] over the SDK's types.
++        pub type BillingInboxEvent = stripe_inbox_core::model::BillingInboxEvent<StripeSdk>;
++        /// [`stripe_inbox_core::model::CheckoutFacts`] over the SDK's types.
++        pub type CheckoutFacts = stripe_inbox_core::model::CheckoutFacts<StripeSdk>;
++        /// [`stripe_inbox_core::model::ClaimedCursor`] over the SDK's types.
++        pub type ClaimedCursor = stripe_inbox_core::model::ClaimedCursor<StripeSdk>;
++        /// [`stripe_inbox_core::model::CustomerFacts`] over the SDK's types.
++        pub type CustomerFacts = stripe_inbox_core::model::CustomerFacts<StripeSdk>;
++        /// [`stripe_inbox_core::model::Delivery`] over the SDK's types.
++        pub type Delivery = stripe_inbox_core::model::Delivery<StripeSdk>;
++        /// [`stripe_inbox_core::model::InvoiceFacts`] over the SDK's types.
++        pub type InvoiceFacts = stripe_inbox_core::model::InvoiceFacts<StripeSdk>;
++        /// [`stripe_inbox_core::model::InvoiceLine`] over the SDK's types.
++        pub type InvoiceLine = stripe_inbox_core::model::InvoiceLine<StripeSdk>;
++        /// [`stripe_inbox_core::model::ItemFacts`] over the SDK's types.
++        pub type ItemFacts = stripe_inbox_core::model::ItemFacts<StripeSdk>;
++        /// [`stripe_inbox_core::model::Position`] over the SDK's types.
++        pub type Position = stripe_inbox_core::model::Position<StripeSdk>;
++        /// [`stripe_inbox_core::model::PreviousAttributes`] over the SDK's types.
++        pub type PreviousAttributes = stripe_inbox_core::model::PreviousAttributes<StripeSdk>;
++        /// [`stripe_inbox_core::model::PreviousItem`] over the SDK's types.
++        pub type PreviousItem = stripe_inbox_core::model::PreviousItem<StripeSdk>;
++        /// [`stripe_inbox_core::model::ReceivedEvent`] over the SDK's types.
++        pub type ReceivedEvent = stripe_inbox_core::model::ReceivedEvent<StripeSdk>;
++        /// [`stripe_inbox_core::model::StoredEvent`] over the SDK's types.
++        pub type StoredEvent = stripe_inbox_core::model::StoredEvent<StripeSdk>;
++        /// [`stripe_inbox_core::model::SubscriptionChange`] over the SDK's types.
++        pub type SubscriptionChange = stripe_inbox_core::model::SubscriptionChange<StripeSdk>;
++        /// [`stripe_inbox_core::model::SubscriptionFacts`] over the SDK's types.
++        pub type SubscriptionFacts = stripe_inbox_core::model::SubscriptionFacts<StripeSdk>;
++    }
++
++    /// What the inbox needs from storage, from Stripe, and from its consumers.
++    pub mod ports {
++        pub use stripe_inbox_core::ports::*;
++
++        use stripe_sdk_types::StripeSdk;
++
++        /// [`stripe_inbox_core::ports::CursorFailure`] over the SDK's types.
++        pub type CursorFailure = stripe_inbox_core::ports::CursorFailure<StripeSdk>;
++        /// [`stripe_inbox_core::ports::DeadLetter`] over the SDK's types.
++        pub type DeadLetter = stripe_inbox_core::ports::DeadLetter<StripeSdk>;
++    }
++
++    /// Receiving and applying events.
++    pub mod service {
++        pub use stripe_inbox_core::service::*;
++
++        use stripe_sdk_types::StripeSdk;
++
++        /// [`stripe_inbox_core::service::InboxService`] over the SDK's types.
++        pub type InboxService<Repo, Reader, Consumers> =
++            stripe_inbox_core::service::InboxService<StripeSdk, Repo, Reader, Consumers>;
++    }
++
++    /// Reading Stripe JSON.
++    pub mod translate {
++        pub use stripe_inbox_core::translate::*;
++
++        use stripe_sdk_types::StripeSdk;
++
++        /// [`stripe_inbox_core::translate::ListedEvent`] over the SDK's types.
++        pub type ListedEvent = stripe_inbox_core::translate::ListedEvent<StripeSdk>;
++        /// [`stripe_inbox_core::translate::Translated`] over the SDK's types.
++        pub type Translated = stripe_inbox_core::translate::Translated<StripeSdk>;
++
++        use super::model::{
++            CustomerFacts, EventType, ItemFacts, Period, ReceivedEvent, SubscriptionFacts,
++        };
++        use serde_json::Value;
++
++        /// [`stripe_inbox_core::translate::received_event`] over the SDK's types.
++        pub fn received_event(payload: &str) -> Result<ReceivedEvent, TranslateError> {
++            stripe_inbox_core::translate::received_event(payload)
++        }
++
++        /// [`stripe_inbox_core::translate::translate`] over the SDK's types.
++        pub fn translate(
++            event_type: EventType,
++            payload: &Value,
++        ) -> Result<Translated, TranslateError> {
++            stripe_inbox_core::translate::translate(event_type, payload)
++        }
++
++        /// [`stripe_inbox_core::translate::subscription_facts`] over the SDK's types.
++        pub fn subscription_facts(object: &Value) -> Result<SubscriptionFacts, TranslateError> {
++            stripe_inbox_core::translate::subscription_facts(object)
++        }
++
++        /// [`stripe_inbox_core::translate::subscription_items`] over the SDK's types.
++        pub fn subscription_items(
++            items: &[Value],
++            subscription_period: Option<Period>,
++        ) -> Result<Vec<ItemFacts>, TranslateError> {
++            stripe_inbox_core::translate::subscription_items(items, subscription_period)
++        }
++
++        /// [`stripe_inbox_core::translate::listed_event`] over the SDK's types.
++        pub fn listed_event(event: &Value) -> Result<ListedEvent, TranslateError> {
++            stripe_inbox_core::translate::listed_event(event)
++        }
++
++        /// [`stripe_inbox_core::translate::customer_facts`] over the SDK's types.
++        pub fn customer_facts(
++            object: &Value,
++            deleted: bool,
++        ) -> Result<CustomerFacts, TranslateError> {
++            stripe_inbox_core::translate::customer_facts(object, deleted)
++        }
++    }
++}
++
++/// The SDK binding the facade pins the core to.
++pub use stripe_sdk_types::StripeSdk;
+ 
+ /// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`stripe_inbox_inbound`).
+ pub use stripe_inbox_inbound as inbound;
+diff --git a/docs/architecture/stripe-event-inbox.md b/docs/architecture/stripe-event-inbox.md
+index bf134910b40..c1c77fea926 100644
+--- a/docs/architecture/stripe-event-inbox.md
++++ b/docs/architecture/stripe-event-inbox.md
+@@ -141,7 +141,7 @@ Webhook payloads arrive in the endpoint's version (`2019-12-03` on dev,
+ `2023-10-16`. The translator reads all of them into the same facts (the
+ period lives on the subscription in older versions and on each item in
+ newer ones). A webhook payload in any other version dead-letters; adding one
+-needs fixtures and tests (`crates/billing/stripe_inbox/fixtures`).
++needs fixtures and tests (`crates/billing/stripe_inbox/core/fixtures`).
+ 
+ ## Known limits
+ 
+diff --git a/services/authentication_service/src/outbound/stripe_audit.rs b/services/authentication_service/src/outbound/stripe_audit.rs
+index c70abba37e4..70ea23c69ba 100644
+--- a/services/authentication_service/src/outbound/stripe_audit.rs
++++ b/services/authentication_service/src/outbound/stripe_audit.rs
+@@ -5,6 +5,7 @@ use std::sync::Arc;
+ 
+ use roles_and_permissions::domain::model::RoleId;
+ use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
++use stripe_inbox::StripeSdk;
+ use stripe_inbox::domain::audit::{Mismatch, MismatchKind};
+ use stripe_inbox::domain::model::SubscriptionFacts;
+ use stripe_inbox::domain::ports::DomainAudit;
+@@ -19,7 +20,7 @@ pub struct StripeDomainAudit<Teams, Roles> {
+     pub identity: PgStripeIdentity,
+ }
+ 
+-impl<Teams, Roles> DomainAudit for StripeDomainAudit<Teams, Roles>
++impl<Teams, Roles> DomainAudit<StripeSdk> for StripeDomainAudit<Teams, Roles>
+ where
+     Teams: TeamRepository,
+     Roles: UserRolesAndPermissionsService,
+diff --git a/services/authentication_service/src/outbound/stripe_consumers.rs b/services/authentication_service/src/outbound/stripe_consumers.rs
+index 1d157b7364e..54422382fcc 100644
+--- a/services/authentication_service/src/outbound/stripe_consumers.rs
++++ b/services/authentication_service/src/outbound/stripe_consumers.rs
+@@ -19,6 +19,7 @@ use roles_and_permissions::domain::model::SubscriptionStatus as RoleStatus;
+ use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+ use serde::Serialize;
+ use stripe::{CustomerId, EventId, SubscriptionStatus};
++use stripe_inbox::StripeSdk;
+ use stripe_inbox::domain::customers::StripeCustomers;
+ use stripe_inbox::domain::model::{
+     ApplyError, BillingInboxEvent, CheckoutFacts, Consumer, Delivery, InvoiceFacts,
+@@ -68,15 +69,15 @@ fn idempotency_key(consumer: Consumer, event_id: &EventId, action: &str) -> Stri
+     format!("{consumer}:{event_id}:{action}")
+ }
+ 
+-impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers
++impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers<StripeSdk>
+     for StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
+ where
+     Roles: UserRolesAndPermissionsService,
+     Teams: TeamService,
+     Billing: BillingService,
+     Gtm: GtmInviteService,
+-    Repo: InboxRepo,
+-    Reader: StripeReader,
++    Repo: InboxRepo<StripeSdk>,
++    Reader: StripeReader<StripeSdk>,
+ {
+     async fn apply(&self, consumer: Consumer, delivery: &Delivery) -> Result<(), ApplyError> {
+         match (consumer, &delivery.event) {
+@@ -153,8 +154,8 @@ where
+     Teams: TeamService,
+     Billing: BillingService,
+     Gtm: GtmInviteService,
+-    Repo: InboxRepo,
+-    Reader: StripeReader,
++    Repo: InboxRepo<StripeSdk>,
++    Reader: StripeReader<StripeSdk>,
+ {
+     /// Whether Stripe deleted the customer; its subscriptions change
+     /// nothing in Macro.

@@ -1,27 +1,28 @@
 //! Delivery of committed vault access-request events: an inbox notification
 //! to reviewers for a new request, and a private `macro.passwords` hint to the
 //! requesting agent for a resolution. Neither grants anything.
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::PasswordAccessRequestedMetadata;
-use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
 use password_events::{
     AccessRequestResolution, AccessRequestResolvedMetadata, CredentialChangedMetadata,
     CredentialNeed, CredentialRequestAnsweredMetadata, CredentialRequestOutcome,
     CredentialRequestedMetadata, PasswordMacroEvent,
 };
-use passwords::domain::{
-    agent::{
-        StoredRequestStatus,
-        credential_request::{self, CredentialRequestStatus},
-        ports::{
-            AccessEvent, AccessEventSink, CredentialEvent, CredentialRequestEvent,
-            CredentialRequestEventKind,
-        },
-    },
-    models::Error,
-};
+use passwords_core::agent::credential_request;
+use passwords_core::agent::credential_request::CredentialRequestStatus;
+use passwords_core::agent::ports::CredentialRequestEvent;
+use passwords_core::agent::ports::CredentialRequestEventKind;
 use std::{collections::HashSet, sync::Arc};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
+use {
+    passwords_core::agent::StoredRequestStatus, passwords_core::agent::ports::AccessEvent,
+    passwords_core::agent::ports::AccessEventSink, passwords_core::agent::ports::CredentialEvent,
+    passwords_core::models::Error,
+};
 
 /// Adapters are supplied by main, not constructed across crate boundaries.
 pub struct PasswordAccessDelivery<I, B> {
@@ -152,7 +153,7 @@ impl<I: NotificationIngress, B> PasswordAccessDelivery<I, B> {
                 SendNotificationRequestBuilder {
                     // The owning team is the notification's entity; the item and
                     // request ids in the metadata key its row and its click target.
-                    notification_entity: model_entity::EntityType::Team
+                    notification_entity: entity_kind::EntityType::Team
                         .with_entity_string(event.team.0.to_string()),
                     secondary_notification_entity: None,
                     sender_id: Some(event.agent.clone()),

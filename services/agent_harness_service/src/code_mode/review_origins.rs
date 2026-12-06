@@ -3,12 +3,12 @@
 //! anyone else's.
 use std::sync::Arc;
 
-use agent_code_mode::domain::CodeModeError;
-use agent_code_mode::domain::reviews::{ReviewId, ReviewStore};
-use agent_harness::domain::owner_wakes::{ReviewOrigin, ReviewOriginFuture, ReviewOrigins};
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::AgentSessionId;
+use agent_code_mode_core::CodeModeError;
+use agent_code_mode_core::reviews::{ReviewId, ReviewStore};
+use agent_harness_core::owner_wakes::{ReviewOrigin, ReviewOriginFuture, ReviewOrigins};
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::AgentSessionId;
 use macro_uuid::Uuid;
 
 #[cfg(test)]
