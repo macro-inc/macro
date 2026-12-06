@@ -87,6 +87,15 @@ fn main() {
     if std::env::var_os("CACHE_DIFF_FUZZ_STAGED_HYDRATE").is_some_and(|value| value == "1") {
         println!("cargo::rustc-cfg=staged_hydrate");
     }
+    // Such a side whose cache core also stages query writes (`Engine::stage_write`) gets
+    // `cfg(staged_write)`, so `--stage-writes` can stage one ahead of an op.
+    println!("cargo::rustc-check-cfg=cfg(staged_write)");
+    if std::env::var_os("CACHE_DIFF_FUZZ_STAGED_HYDRATE").is_some_and(|value| value == "1")
+        && std::fs::read_to_string(manifest.join("../cache-core/src/engine/staged_write.rs"))
+            .is_ok_and(|source| source.contains("pub async fn stage_write("))
+    {
+        println!("cargo::rustc-cfg=staged_write");
+    }
     // A side whose storage can stop a migration after a given step
     // (`cache_turso::migration_test_hooks`) is built with CACHE_DIFF_FUZZ_MIGRATION_HOOKS=1
     // and that crate's `migration-test-hooks` feature, so `--interrupt-migration-after` can.

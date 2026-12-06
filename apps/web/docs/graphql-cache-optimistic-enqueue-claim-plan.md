@@ -203,10 +203,10 @@ Because the claim attempt is complete before `fanOut`, affected reads may start 
 
 Update `requestPriority`:
 
-- `enqueue-optimistic-mutation` is `CACHE_WRITE_PRIORITY`;
-- standalone `claim-next-mutation` is also `CACHE_WRITE_PRIORITY` because it mutates the durable lease and must outrank observational reads.
+- `enqueue-optimistic-mutation` is `LOCAL_CHANGE_PRIORITY`;
+- standalone `claim-next-mutation` is also `LOCAL_CHANGE_PRIORITY` because it mutates the durable lease and must outrank observational reads.
 
-Keep FIFO behavior among requests with equal write priority. Do not make claim a lifecycle barrier.
+Keep FIFO behavior among requests with equal priority. Do not make claim a lifecycle barrier.
 
 ## 8. CacheHost implementations
 
@@ -333,7 +333,7 @@ Add tests proving:
 
 1. affected pushes are not emitted until the composite engine promise resolves;
 2. a queued user-visible read cannot run between enqueue and initial claim;
-3. standalone claim has write priority over queued observational reads;
+3. standalone claim has local-change priority over queued observational reads;
 4. claimed/not-runnable/failed outcomes pass through unchanged;
 5. write FIFO and lifecycle barriers remain unchanged.
 

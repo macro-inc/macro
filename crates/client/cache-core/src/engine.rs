@@ -9,9 +9,11 @@ mod pass_reads;
 mod people;
 mod retirement;
 mod staged_hydrate;
+mod staged_write;
 pub use hydration::HydrationScope;
 pub use pass_reads::{PassReadSet, PassReads};
 pub use staged_hydrate::StagedHydrate;
+pub use staged_write::StagedWrite;
 #[cfg(test)]
 mod test;
 

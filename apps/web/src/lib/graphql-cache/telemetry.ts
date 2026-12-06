@@ -401,6 +401,14 @@ export type CacheTelemetryObservation = {
   proofMs?: number;
   /** A write whose view proof failed, reported even when the write was fast. */
   proofFailed?: boolean;
+  /** For a write run in slices: its prepare, the slices before its commit
+   * (projection passes and the stage), the longest of them, its commit, and
+   * the time spent answering reads between them. */
+  prepareMs?: number;
+  slices?: number;
+  longestSliceMs?: number;
+  writeCommitMs?: number;
+  readsBetweenMs?: number;
 };
 
 /** The only cohort/browser/backend dimensions permitted on exported events. */
@@ -704,6 +712,21 @@ function sanitizeObservation(
       ? { proofMs: boundedNumber(input.proofMs, 3_600_000) }
       : {}),
     ...(input.proofFailed === true ? { proofFailed: true } : {}),
+    ...(boundedNumber(input.prepareMs, 3_600_000) !== undefined
+      ? { prepareMs: boundedNumber(input.prepareMs, 3_600_000) }
+      : {}),
+    ...(boundedNumber(input.slices) !== undefined
+      ? { slices: boundedNumber(input.slices) }
+      : {}),
+    ...(boundedNumber(input.longestSliceMs, 3_600_000) !== undefined
+      ? { longestSliceMs: boundedNumber(input.longestSliceMs, 3_600_000) }
+      : {}),
+    ...(boundedNumber(input.writeCommitMs, 3_600_000) !== undefined
+      ? { writeCommitMs: boundedNumber(input.writeCommitMs, 3_600_000) }
+      : {}),
+    ...(boundedNumber(input.readsBetweenMs, 3_600_000) !== undefined
+      ? { readsBetweenMs: boundedNumber(input.readsBetweenMs, 3_600_000) }
+      : {}),
   };
 }
 
@@ -1165,6 +1188,11 @@ export function isCacheTelemetryObservation(
       'queueWaitMs',
       'proofMs',
       'proofFailed',
+      'prepareMs',
+      'slices',
+      'longestSliceMs',
+      'writeCommitMs',
+      'readsBetweenMs',
     ].includes(key)
   );
 }
