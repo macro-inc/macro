@@ -55,6 +55,7 @@ async-stripe = { workspace = true, default-features = false, features = [
 ] }
 async-stripe-webhook = { version = "1.0.0-alpha.4", default-features = false }
 aws-sdk-kms = { workspace = true }
+macro_kms = { path = "../../crates/macro_kms" }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
