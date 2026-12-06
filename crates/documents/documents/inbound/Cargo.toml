@@ -23,7 +23,6 @@ axum = {workspace = true}
 axum-extra = {workspace = true}
 base64 = {workspace = true}
 bot_id = { workspace = true }
-document_id = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 documents_core = {workspace = true, default-features = false, features = ["document_create_adapters", "schema"]}
 entity_kind = { workspace = true }
