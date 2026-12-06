@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { message } from '../../email-message/tests/messages';
 import type {
   EmailAttachmentStorage,
   EmailDraftStorage,
@@ -224,53 +225,71 @@ describe('draft attachment persistence', () => {
     expect(reopened.form.attachments.list()).toEqual([]);
   });
 
-  it('skips registration in a second composer when pending removal wins', async () => {
-    const removed = new Set<string>();
-    const original = setup(async () => {}, true);
-    const reopened = setup(
-      async () => {},
-      true,
-      undefined,
-      async () => removed
-    );
-    const forwarded = {
-      type: 'forwarded' as const,
-      attachmentId: 'menu',
-      registrationPending: true,
-      fileName: 'menu.txt',
-      mimeType: 'text/plain',
-      fileSize: 1,
-    };
-    original.form.attachments.add(forwarded);
-    reopened.form.attachments.add(forwarded);
-    const finish = Promise.withResolvers<void>();
-    original.services.removeForwardedAttachment.mockImplementationOnce(
-      async () => {
-        await finish.promise;
-        removed.add(forwarded.attachmentId);
-      }
-    );
+  it.each([true, false])(
+    'guards another composer and keeps a re-add (DELETE succeeded: %s)',
+    async (succeeded) => {
+      const removed = new Set<string>();
+      const original = setup(async () => {}, true);
+      const reopened = setup(
+        async () => {},
+        true,
+        async () =>
+          message('draft', {
+            is_draft: true,
+            attachments_forwarded: succeeded
+              ? []
+              : [{ attachment_id: 'menu', filename: 'menu.txt' }],
+          }),
+        async () => removed
+      );
+      const forwarded = {
+        type: 'forwarded' as const,
+        attachmentId: 'menu',
+        registrationPending: true,
+        fileName: 'menu.txt',
+        mimeType: 'text/plain',
+        fileSize: 1,
+      };
+      original.form.attachments.add(forwarded);
+      reopened.form.attachments.add(forwarded);
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      original.services.removeForwardedAttachment.mockImplementationOnce(
+        async () => {
+          started.resolve();
+          await finish.promise;
+          removed.add(forwarded.attachmentId);
+          if (!succeeded) throw new Error('Removal result unavailable');
+        }
+      );
 
-    const removing = original.persistence.remove(forwarded);
-    const registering = reopened.persistence.upload('draft');
-    finish.resolve();
-    expect(await removing).toBe(true);
-    await registering;
+      const removing = original.persistence.remove(forwarded);
+      await started.promise;
+      const readded = { ...forwarded, registrationIntent: 'new-forward' };
+      original.form.attachments.replace([readded]);
+      const registering = reopened.persistence.upload('draft');
+      finish.resolve();
+      if (succeeded) expect(await removing).toBe(true);
+      else await expect(removing).rejects.toThrow('Removal result unavailable');
+      await registering;
 
-    expect(original.services.removeForwardedAttachment).toHaveBeenCalledWith(
-      expect.objectContaining({ allowMissing: true })
-    );
-    expect(reopened.services.addForwardedAttachments).not.toHaveBeenCalled();
-    expect(reopened.form.attachments.list()).toEqual([]);
+      expect(original.services.removeForwardedAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ allowMissing: true })
+      );
+      expect(reopened.services.addForwardedAttachments).not.toHaveBeenCalled();
+      expect(reopened.persistence.forwardingUnverified()).toBe(true);
+      expect(reopened.form.attachments.list()).toHaveLength(1);
+      expect(await reopened.persistence.verifyForwarded()).toBe(
+        succeeded ? 'changed' : 'ready'
+      );
+      expect(reopened.form.attachments.list()).toHaveLength(succeeded ? 0 : 1);
+      expect(original.form.attachments.list()).toEqual([readded]);
 
-    reopened.form.attachments.add({
-      ...forwarded,
-      registrationIntent: 'new-forward',
-    });
-    await reopened.persistence.upload('draft');
-    expect(reopened.services.addForwardedAttachments).toHaveBeenCalledOnce();
-    expect(reopened.persistence.forwardingPending()).toBe(false);
-  });
+      await original.persistence.upload('draft');
+      expect(original.services.addForwardedAttachments).toHaveBeenCalledOnce();
+      expect(original.persistence.forwardingPending()).toBe(false);
+    }
+  );
 
   it('removes a pending forwarded file when registration failed', async () => {
     const state = setup(async () => {}, true);

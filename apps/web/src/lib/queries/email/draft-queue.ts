@@ -196,14 +196,17 @@ export async function readEmailDraft(
         if (workingCopy) {
           for (const file of missing) {
             if (savedIds.has(file.attachmentId)) continue;
-            if (
-              file.registrationPending === true &&
-              !cancelled.has(forwardedAttachmentIntentKey(file))
-            )
+            const removing = cancelled.has(forwardedAttachmentIntentKey(file));
+            if (file.registrationPending === true && !removing)
               recoverable.push(file);
-            if (file.registrationPending === false) {
+            if (file.registrationPending === false || removing) {
               if (fresh) removed.add(file.attachmentId);
-              else recoverable.push({ ...file, registrationUnverified: true });
+              else
+                recoverable.push({
+                  ...file,
+                  registrationPending: false,
+                  registrationUnverified: true,
+                });
             }
           }
           if (removed.size)

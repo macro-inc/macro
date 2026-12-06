@@ -128,7 +128,9 @@ it('retains forwarded registration only for the draft generation that registered
   expect(await runtime.readRemovedForwardedAttachments('server', 2)).toEqual(
     new Set([pending.attachmentId])
   );
-  expect((await save(2)).attachments).toEqual([]);
+  expect(await runtime.restoreLocalAttachments(await save(2))).toEqual([
+    { ...pending, registrationPending: false, registrationUnverified: true },
+  ]);
   expect(await runtime.readRemovedForwardedAttachments('server', 1)).toEqual(
     new Set()
   );

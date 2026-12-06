@@ -26,6 +26,8 @@ paths:
   - "apps/web/src/lib/queries/email/local-draft-store.ts"
   - "apps/web/src/lib/queries/email/local-drafts.test.ts"
   - "apps/web/src/lib/queries/email/local-drafts.ts"
+  - "apps/web/src/lib/queries/email/thread-fresh.test.ts"
+  - "apps/web/src/lib/queries/email/thread.ts"
   - "apps/web/tests/email-e2e/attachment-draft.spec.ts"
   - "postmortems/2026/2026-12-06-forwarded-attachment-writes.md"
 severity: user-facing
@@ -60,9 +62,9 @@ local forwards with the saved attachments when reopening. Reconcile a receipt
 missing from the cache against the saved draft. Keep the working copy editable
 during an outage. Before delivery, verify the saved attachment list and
 ask for another Send if verification changes the visible files. Retain
-removal intents in the working copy before DELETE. This stops another open
-composer from replaying the cancelled registration and lets a deliberate
-re-add register the file.
+removal intents in the working copy before DELETE. A second composer verifies
+those files before delivery, including when removal could not be confirmed.
+Removing a file leaves a newer re-add available for registration.
 
 ## How it was found
 

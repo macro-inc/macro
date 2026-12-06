@@ -1,4 +1,3 @@
-import { forwardedAttachmentIntentKey } from '@app/features/email-compose/core/draft-form-attachments';
 import type {
   DraftAttempt,
   LocalDraft,
@@ -395,11 +394,6 @@ export function createLocalDraftStore(
                     const removedForwardedAttachments = sameServerDraft
                       ? previous.removedForwardedAttachments
                       : undefined;
-                    const removedIntents = new Set(
-                      removedForwardedAttachments?.map(
-                        forwardedAttachmentIntentKey
-                      )
-                    );
                     const draft: StoredDraft = {
                       ...snapshot,
                       epoch: session.epoch,
@@ -409,15 +403,7 @@ export function createLocalDraftStore(
                       // An edit drops a discard the queue has not admitted.
                       deleteAttemptId: undefined,
                       removedForwardedAttachments,
-                      attachments: input.attachments.flatMap((attachment) => {
-                        if (
-                          attachment.type === 'forwarded' &&
-                          attachment.registrationPending !== false &&
-                          removedIntents.has(
-                            forwardedAttachmentIntentKey(attachment)
-                          )
-                        )
-                          return [];
+                      attachments: input.attachments.map((attachment) => {
                         if (
                           attachment.type === 'forwarded' &&
                           sameServerDraft &&

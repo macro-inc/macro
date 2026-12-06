@@ -129,13 +129,25 @@ export function createAttachmentPersistence(options: {
               draft.draftGeneration ?? 0
             );
           if (!stillCurrent()) return;
-          for (const file of options.attachments.list())
-            if (
-              file.type === 'forwarded' &&
-              file.registrationPending &&
-              removed?.has(forwardedAttachmentIntentKey(file))
-            )
-              options.attachments.removeForwarded(file.attachmentId);
+          if (removed?.size) {
+            // A prior DELETE might have failed after its intent was stored.
+            // Verify those files before delivery instead of replaying the POST.
+            options.attachments.replace(
+              options.attachments
+                .list()
+                .map((file) =>
+                  file.type === 'forwarded' &&
+                  file.registrationPending &&
+                  removed.has(forwardedAttachmentIntentKey(file))
+                    ? {
+                        ...file,
+                        registrationPending: false,
+                        registrationUnverified: true,
+                      }
+                    : file
+                )
+            );
+          }
           const attachments = options.attachments
             .list()
             .filter((item) => item.type === 'forwarded')
@@ -401,6 +413,16 @@ export function createAttachmentPersistence(options: {
         (options.draftGeneration?.() ?? 0) === request?.draftGeneration;
       if (attachment.type === 'forwarded') {
         const { attachmentId } = attachment;
+        const intent = forwardedAttachmentIntentKey(attachment);
+        const currentFile = () =>
+          state
+            .list()
+            .find(
+              (
+                item
+              ): item is Extract<DraftFormAttachment, { type: 'forwarded' }> =>
+                item.type === 'forwarded' && item.attachmentId === attachmentId
+            );
         if (!request || !options.confirmRemoval)
           state.removeForwarded(attachmentId);
         if (!request) return true;
@@ -410,27 +432,48 @@ export function createAttachmentPersistence(options: {
           request.draftGeneration,
           async () => {
             if (!stillCurrent()) return false;
-            const current = state
-              .list()
-              .find(
-                (item) =>
-                  item.type === 'forwarded' &&
-                  item.attachmentId === attachmentId
-              );
+            const current = currentFile();
             if (options.confirmRemoval && !current) return false;
+            if (current && forwardedAttachmentIntentKey(current) !== intent)
+              return false;
             const forwarded =
               current?.type === 'forwarded' ? current : attachment;
-            await options.services.removeForwardedAttachment({
-              ...request,
-              ...(forwarded.registrationIntent
-                ? { registrationIntent: forwarded.registrationIntent }
-                : {}),
-              allowMissing:
-                forwarded.registrationPending ||
-                forwarded.registrationUnverified,
-            });
+            try {
+              await options.services.removeForwardedAttachment({
+                ...request,
+                ...(forwarded.registrationIntent
+                  ? { registrationIntent: forwarded.registrationIntent }
+                  : {}),
+                allowMissing:
+                  forwarded.registrationPending ||
+                  forwarded.registrationUnverified,
+              });
+            } catch (error) {
+              if (stillCurrent() && options.confirmRemoval)
+                state.replace(
+                  state
+                    .list()
+                    .map((item) =>
+                      item.type === 'forwarded' &&
+                      forwardedAttachmentIntentKey(item) === intent
+                        ? {
+                            ...item,
+                            registrationPending: false,
+                            registrationUnverified: true,
+                          }
+                        : item
+                    )
+                );
+              throw error;
+            }
             if (!stillCurrent()) return false;
-            if (options.confirmRemoval) state.removeForwarded(attachmentId);
+            const remaining = currentFile();
+            if (
+              options.confirmRemoval &&
+              remaining &&
+              forwardedAttachmentIntentKey(remaining) === intent
+            )
+              state.removeForwarded(attachmentId);
             return true;
           }
         ).finally(() => setRemovals((count) => count - 1));

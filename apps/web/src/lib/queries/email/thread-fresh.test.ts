@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import type { ApiMessage, ApiThread } from '@service-email/generated/schemas';
 import { ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,7 +58,21 @@ describe('fetchFreshEmailThread', () => {
       .mockResolvedValueOnce(ok({ thread: firstPage }))
       .mockResolvedValueOnce(ok({ thread: lastPage }));
 
-    const result = await fetchFreshEmailThread('thread', 'late-draft');
+    const entered = vi.fn();
+    const capture = vi.spyOn(Telemetry, 'captureContext').mockReturnValue({
+      run(work) {
+        entered();
+        return work();
+      },
+    });
+    let result: ApiThread;
+    try {
+      result = await fetchFreshEmailThread('thread', 'late-draft');
+      expect(capture).toHaveBeenCalledOnce();
+      expect(entered).toHaveBeenCalledTimes(2);
+    } finally {
+      capture.mockRestore();
+    }
 
     expect(getThread).toHaveBeenNthCalledWith(1, {
       thread_id: 'thread',

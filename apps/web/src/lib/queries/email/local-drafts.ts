@@ -428,13 +428,6 @@ export async function restoreLocalAttachments(
       const cancelled =
         attachment.type === 'forwarded' &&
         removed.has(forwardedAttachmentIntentKey(attachment));
-      if (
-        attachment.type === 'forwarded' &&
-        attachment.registrationPending !== false &&
-        cancelled &&
-        !registeredForwarded?.has(attachment.attachmentId)
-      )
-        continue;
       attachments.push(
         attachment.type === 'forwarded'
           ? {
@@ -642,9 +635,7 @@ export async function clearRemovedForwardedReceipts(
           ...current,
           attachments: current.attachments.filter(
             (file) =>
-              file.type !== 'forwarded' ||
-              file.registrationPending !== false ||
-              !removedIds.has(file.attachmentId)
+              file.type !== 'forwarded' || !removedIds.has(file.attachmentId)
           ),
         }
       : current
