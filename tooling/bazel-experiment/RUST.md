@@ -519,6 +519,7 @@ the disk cache; first-party crates were built in that run.
 | The comment removed | same | 9418ea4c26e | 2 disk cache hits | 38 s | 20 s | 98 → 102 |
 | A comment added to a core crate (`macro_user_id/src/lib.rs`) | same | 9418ea4c26e | 235 actions run | 882 s | 870 s | 102 → 29 |
 | The comment removed | same | 9418ea4c26e | 235 disk cache hits | 29 s | 26 s | 29 → 34 |
+| `agent_git`'s build script reformatted | same | 30acfbdc930 | 14 actions run, 170 disk cache hits | 259 s | 256 s | 41 → 26 |
 | Lay out the binaries | `assemble_local_stack.sh <dir>` | d64f97e1ce4 | built | 9 s | | |
 | Boot the stack on them | `just run_local --no-doppler --binaries-dir <dir>` | d64f97e1ce4 | xtask not built | 519 s | | 74 |
 
@@ -557,6 +558,7 @@ The edit rows are what a developer feels after `git pull` or one change:
 | Binary tests added (50 targets, before the tag fixes) | `bazel test --keep_going //...` | 9418ea4c26e + binary tests | test binaries cold | 179 s | 174 s | 39 → 38 |
 | `postgres` binary tests | `bazel test $(testdb.sh flags) <18 targets>` | same | cold | 110 s | 108 s | 49 → 72 |
 | Service-free tests, binary tests included | `bazel test //...` | same | results cached (`pptx_engine` reran) | 4 s | 2 s | 35 → 34 |
+| Service-free tests after `agent_git`'s build script changed | `bazel test --keep_going //...` | 30acfbdc930 | 18 actions run, 167 disk cache hits | 181 s | 175 s | 25 → 40 |
 
 - The first row includes the 111 test binaries that failed to compile
   without a database (before the `postgres` tag).
@@ -577,6 +579,7 @@ The edit rows are what a developer feels after `git pull` or one change:
 | Nothing changed | same | 9418ea4c26e's tree | | 2 s | | 58 |
 | A lint error added to one library | `... //crates/macro_user_id:lib` | 9418ea4c26e's tree | | 6 s | 5 s | |
 | Whole workspace, pipelined | `... --@rules_rust//rust/settings:pipelined_compilation=True` | 8ca920a8750 | every action key changed: near cold | 1556 s | 1122 s | 28 → 53 |
+| Whole workspace after `agent_git`'s build script changed | `bazel build --config=clippy --keep_going //...` | 30acfbdc930 | 35 actions run, 758 disk cache hits | 235 s | 232 s | 40 → 32 |
 
 The first run executed 980 actions (530 of them clippy) and found 3858 in the
 action cache. Its one failure was `cache-diff-fuzz`'s build script (fixed
