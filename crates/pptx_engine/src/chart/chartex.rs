@@ -195,6 +195,7 @@ fn dim(cx: &Cx<'_>, node: NodeId) -> Option<Dim> {
             text,
             nums,
             format,
+            point_formats: Vec::new(),
             numeric,
             outer: levels.into_iter().skip(1).map(|l| l.0).collect(),
         },
