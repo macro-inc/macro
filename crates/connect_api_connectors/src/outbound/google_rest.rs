@@ -7,12 +7,16 @@ use std::time::Duration;
 
 use reqwest::{Method, RequestBuilder};
 use serde_json::Value;
+use tracing::field::Empty;
 use url::Url;
 
-use super::google_drive::{DriveError, checked, json_body, json_read, with_path};
+use super::rest::{
+    checked, finished, json_body, json_read, once, send, transport_error, with_path,
+};
+use crate::domain::{models::RestError, ports::GoogleRest};
 
 /// One Google REST API: its host, its versioned root path, and the name a
-/// caller reads in an error.
+/// caller reads in an error. Every one shares [`GoogleApis`]' client.
 #[derive(Clone)]
 pub struct GoogleRestApi {
     http: reqwest::Client,
@@ -23,21 +27,17 @@ pub struct GoogleRestApi {
 
 impl GoogleRestApi {
     fn new(
+        http: reqwest::Client,
         base_url: Url,
         root: &'static [&'static str],
         service: &'static str,
-    ) -> Result<Self, reqwest::Error> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(60))
-            .user_agent(connect_core::outbound::USER_AGENT)
-            .build()?;
-        Ok(Self {
+    ) -> Self {
+        Self {
             http,
             base_url,
             root,
             service,
-        })
+        }
     }
 
     fn request(
@@ -46,67 +46,77 @@ impl GoogleRestApi {
         token: &str,
         segments: &[&str],
         query: &[(&str, &str)],
-    ) -> RequestBuilder {
-        self.http
-            .request(
-                method,
-                with_path(&self.base_url, self.root, segments, query),
+    ) -> Result<RequestBuilder, RestError> {
+        let url = with_path(&self.base_url, self.root, segments, query, self.service)?;
+        Ok(self.http.request(method, url).bearer_auth(token))
+    }
+}
+
+#[async_trait::async_trait]
+impl GoogleRest for GoogleRestApi {
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = self.service, method = "GET", attempts = Empty, outcome = Empty))]
+    async fn get_json(
+        &self,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Value, RestError> {
+        finished(
+            json_read(
+                || self.request(Method::GET, token, segments, query),
+                self.service,
             )
-            .bearer_auth(token)
-    }
-
-    pub async fn get_json(
-        &self,
-        token: &str,
-        segments: &[&str],
-        query: &[(&str, &str)],
-    ) -> Result<Value, DriveError> {
-        json_read(
-            || self.request(Method::GET, token, segments, query),
-            self.service,
+            .await,
         )
-        .await
     }
 
-    pub async fn post_json(
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = self.service, method = "POST", attempts = Empty, outcome = Empty))]
+    async fn post_json(
         &self,
         token: &str,
         segments: &[&str],
         query: &[(&str, &str)],
         body: &Value,
-    ) -> Result<Value, DriveError> {
-        json_body(
-            self.request(Method::POST, token, segments, query)
-                .json(body),
-            self.service,
-        )
-        .await
+    ) -> Result<Value, RestError> {
+        finished(once(
+            async {
+                let request = self.request(Method::POST, token, segments, query)?;
+                json_body(request.json(body), self.service).await
+            }
+            .await,
+        ))
     }
 
-    pub async fn patch_json(
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = self.service, method = "PATCH", attempts = Empty, outcome = Empty))]
+    async fn patch_json(
         &self,
         token: &str,
         segments: &[&str],
         query: &[(&str, &str)],
         body: &Value,
-    ) -> Result<Value, DriveError> {
-        json_body(
-            self.request(Method::PATCH, token, segments, query)
-                .json(body),
-            self.service,
-        )
-        .await
+    ) -> Result<Value, RestError> {
+        finished(once(
+            async {
+                let request = self.request(Method::PATCH, token, segments, query)?;
+                json_body(request.json(body), self.service).await
+            }
+            .await,
+        ))
     }
 
     /// A call whose success has no body (`DELETE` answers 204).
-    pub async fn delete(&self, token: &str, segments: &[&str]) -> Result<(), DriveError> {
+    #[tracing::instrument(name = "connect.vendor.rest", skip_all, fields(service = self.service, method = "DELETE", attempts = Empty, outcome = Empty))]
+    async fn delete(&self, token: &str, segments: &[&str]) -> Result<(), RestError> {
         let service = self.service;
-        let response = self
-            .request(Method::DELETE, token, segments, &[])
-            .send()
-            .await
-            .map_err(|error| DriveError::transport(service, &error))?;
-        checked(response, service).await.map(|_| ())
+        finished(once(
+            async {
+                let response = send(self.request(Method::DELETE, token, segments, &[])?)
+                    .await
+                    .map_err(|error| transport_error(service, &error))?;
+                checked(response, service).await.map(|_| ())
+            }
+            .await,
+        ))
     }
 }
 
@@ -155,30 +165,43 @@ const YOUTUBE_ANALYTICS: (&str, &[&str], &str) = (
 );
 
 impl GoogleApis {
+    /// Google's own hosts.
     pub fn new() -> Result<Self, reqwest::Error> {
         Self::with_bases(GoogleBaseUrls::default())
+    }
+
+    /// One client for every Google REST API: built once, with the read
+    /// timeout each call had.
+    fn client() -> Result<reqwest::Client, reqwest::Error> {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(60))
+            .user_agent(connect_core::outbound::USER_AGENT)
+            .build()
     }
 
     /// One base per service, for the local vendor mocks. A service left
     /// `None` keeps its Google host; in mock mode its app isn't served, so
     /// nothing reaches it.
     pub fn with_bases(bases: GoogleBaseUrls) -> Result<Self, reqwest::Error> {
+        let http = Self::client()?;
         let api =
             |base: Option<Url>,
              (default, root, service): (&str, &'static [&'static str], &'static str)| {
                 GoogleRestApi::new(
+                    http.clone(),
                     base.unwrap_or_else(|| Url::parse(default).expect("static URL")),
                     root,
                     service,
                 )
             };
         Ok(Self {
-            tasks: api(bases.tasks, TASKS)?,
-            meet: api(bases.meet, MEET)?,
-            forms: api(bases.forms, FORMS)?,
-            drive: api(bases.drive, DRIVE)?,
-            youtube: api(bases.youtube, YOUTUBE)?,
-            youtube_analytics: api(bases.youtube_analytics, YOUTUBE_ANALYTICS)?,
+            tasks: api(bases.tasks, TASKS),
+            meet: api(bases.meet, MEET),
+            forms: api(bases.forms, FORMS),
+            drive: api(bases.drive, DRIVE),
+            youtube: api(bases.youtube, YOUTUBE),
+            youtube_analytics: api(bases.youtube_analytics, YOUTUBE_ANALYTICS),
         })
     }
 
@@ -186,17 +209,13 @@ impl GoogleApis {
     /// (`/tasks/v1/...`, `/v2/...`, `/v1/...`, `/drive/v3/...`, `/youtube/v3/...`).
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_base_url(base_url: Url) -> Result<Self, reqwest::Error> {
-        Ok(Self {
-            tasks: GoogleRestApi::new(base_url.clone(), TASKS.1, TASKS.2)?,
-            meet: GoogleRestApi::new(base_url.clone(), MEET.1, MEET.2)?,
-            forms: GoogleRestApi::new(base_url.clone(), FORMS.1, FORMS.2)?,
-            drive: GoogleRestApi::new(base_url.clone(), DRIVE.1, DRIVE.2)?,
-            youtube: GoogleRestApi::new(base_url.clone(), YOUTUBE.1, YOUTUBE.2)?,
-            youtube_analytics: GoogleRestApi::new(
-                base_url,
-                YOUTUBE_ANALYTICS.1,
-                YOUTUBE_ANALYTICS.2,
-            )?,
+        Self::with_bases(GoogleBaseUrls {
+            tasks: Some(base_url.clone()),
+            meet: Some(base_url.clone()),
+            forms: Some(base_url.clone()),
+            drive: Some(base_url.clone()),
+            youtube: Some(base_url.clone()),
+            youtube_analytics: Some(base_url),
         })
     }
 }
@@ -204,10 +223,16 @@ impl GoogleApis {
 /// A base per Google REST service, for [`GoogleApis::with_bases`].
 #[derive(Default)]
 pub struct GoogleBaseUrls {
+    /// Tasks.
     pub tasks: Option<Url>,
+    /// Meet.
     pub meet: Option<Url>,
+    /// Forms.
     pub forms: Option<Url>,
+    /// Drive, for listing forms.
     pub drive: Option<Url>,
+    /// YouTube Data.
     pub youtube: Option<Url>,
+    /// YouTube Analytics.
     pub youtube_analytics: Option<Url>,
 }

@@ -9,25 +9,15 @@ default = ["inbound", "outbound"]
 inbound = [
   "outbound",
   "dep:axum",
-  "dep:base64",
   "dep:connect_gateway",
   "dep:connect_site",
-  "dep:rand",
-  "dep:serde",
-  "dep:serde_json",
-  "dep:sha2",
-  "dep:url",
-  "dep:zeroize",
   "connect_core/inbound",
 ]
 outbound = [
-  "dep:base64",
+  "dep:macro_tower_layers",
   "dep:bytes",
   "dep:futures",
   "dep:reqwest",
-  "dep:serde_json",
-  "dep:sha2",
-  "dep:url",
   "connect_core/outbound",
 ]
 # `GoogleApis::with_base_url` and the disconnect link hash, for the whole-app
@@ -37,7 +27,7 @@ test-support = ["inbound"]
 [dependencies]
 async-trait = { workspace = true }
 axum = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
+base64 = { workspace = true }
 bytes = { workspace = true, optional = true }
 chrono = { workspace = true }
 connect_core = { path = "../connect_core", default-features = false }
@@ -45,20 +35,25 @@ connect_gateway = { path = "../connect_gateway", optional = true }
 connect_registry = { path = "../connect_registry" }
 connect_site = { path = "../connect_site", optional = true }
 futures = { workspace = true, optional = true }
-rand = { workspace = true, optional = true }
+macro_tower_layers = { path = "../macro_tower_layers", optional = true }
+rand = { workspace = true }
 reqwest = { workspace = true, optional = true }
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
-sha2 = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["time"] }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
 tracing = { workspace = true }
-url = { workspace = true, optional = true }
+url = { workspace = true }
 uuid = { workspace = true }
-zeroize = { workspace = true, optional = true }
+zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
 connect_vendor_mock = { path = "../connect_vendor_mock" }
-tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util"] }
 wiremock = { workspace = true }

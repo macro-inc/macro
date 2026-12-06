@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 use crate::router::{Components, router};
 use connect_api_connectors::outbound::slack::SlackApi;
 use connect_api_connectors::{
-    domain::SlackHomeStore, slack_home::SlackHomes, test_support::link_hash,
+    domain::SlackHomeStore, domain::slack_home::SlackHomes, test_support::link_hash,
 };
 use connect_connections::{
     domain::{GrantCipher, oauth::OAuthService},
@@ -112,7 +112,7 @@ impl Fixture {
         ));
         let homes = SlackHomes::with_window(
             store.clone(),
-            SlackApi::with_base_url(Url::parse(&slack.uri()).unwrap()).unwrap(),
+            Arc::new(SlackApi::with_base_url(Url::parse(&slack.uri()).unwrap()).unwrap()),
             bots.clone(),
             &Url::parse("https://connect.example/").unwrap(),
             WINDOW,
@@ -334,7 +334,10 @@ async fn pages_router(pool: PgPool, homes: SlackHomes) -> axum::Router {
         )
         .with_slack_home(Arc::new(homes.clone())),
     );
-    router(Components::new(&[], repository, oauth).unwrap()).layer(axum::Extension(homes))
+    router(Components {
+        slack_homes: Some(homes),
+        ..Components::new(&[], repository, oauth).unwrap()
+    })
 }
 
 async fn page(router: &axum::Router, method: Method, uri: &str) -> (StatusCode, String) {

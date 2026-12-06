@@ -2,4 +2,4 @@
 
 mod vendor_mcp;
 
-pub use vendor_mcp::VendorMcp;
+pub use vendor_mcp::{ForwardedRequest, VendorAnswer, VendorMcp, error_kind};

@@ -89,10 +89,10 @@ async fn serve(config: &Config) -> Result<(), rootcause::Report> {
     };
     // The OAuth service tells the Homes when Slack connects or disconnects,
     // and the Homes ask it for the bot: it's theirs weakly, once it exists.
-    let bots = Arc::new(connect_api_connectors::slack_home::OAuthBots::default());
-    let slack_homes = connect_api_connectors::slack_home::SlackHomes::new(
+    let bots = Arc::new(connect_api_connectors::domain::slack_home::OAuthBots::default());
+    let slack_homes = connect_api_connectors::domain::slack_home::SlackHomes::new(
         Arc::new(connect_store::PgSlackHomeStore::new(pool.clone())),
-        slack.clone(),
+        Arc::new(slack.clone()),
         bots.clone(),
         &config.public_url,
     );
@@ -135,16 +135,11 @@ async fn serve(config: &Config) -> Result<(), rootcause::Report> {
         admin,
         mailer: mailer.map(|mailer| mailer as Arc<dyn connect_accounts::domain::Mailer>),
         signup_daily_limit: config.signup_daily_limit,
+        slack_homes: Some(slack_homes),
     };
-    axum::serve(
-        listener,
-        router(components)
-            // The API connectors record tool calls through it, and the disconnect
-            // pages read its links (see `slack_home`).
-            .layer(axum::Extension(slack_homes)),
-    )
-    .with_graceful_shutdown(shutdown_signal())
-    .await?;
+    axum::serve(listener, router(components))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     Ok(())
 }
 

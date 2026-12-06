@@ -3,12 +3,13 @@
 use axum::{Json, Router, http::StatusCode, middleware, routing::get};
 use connect_accounts::inbound::AccountsState;
 use connect_admin::domain::operator::OperatorAuth;
+use connect_api_connectors::domain::slack_home::SlackHomes;
 use connect_api_connectors::inbound::ApiConnectorsState;
+use connect_api_connectors::inbound::SlackHomeState;
 use connect_api_connectors::outbound::{
     autodesk::AutodeskApi, google_drive::GoogleDriveApi, google_rest::GoogleApis,
     highlevel::HighLevelApi, slack::SlackApi,
 };
-use connect_api_connectors::slack_home::SlackHomeState;
 use connect_connections::domain::oauth::OAuthService;
 use connect_connections::domain::{ConnectionsService, Customers};
 use connect_connections::inbound::ConnectionsState;
@@ -40,6 +41,8 @@ pub struct Components {
     pub mailer: Option<Arc<dyn connect_accounts::domain::Mailer>>,
     /// Signups allowed in 24 hours; `None` closes signup.
     pub signup_daily_limit: Option<u32>,
+    /// Users' Slack App Homes, where the service runs with them.
+    pub slack_homes: Option<SlackHomes>,
 }
 
 impl Components {
@@ -66,6 +69,7 @@ impl Components {
             admin: None,
             mailer: None,
             signup_daily_limit: None,
+            slack_homes: None,
         })
     }
 }
@@ -92,14 +96,15 @@ pub fn router(c: Components) -> Router {
         oauth: c.oauth.clone(),
         customers: c.customers,
     };
-    let api_connectors = Arc::new(ApiConnectorsState {
-        google_drive: c.google_drive,
-        google_apis: c.google_apis,
-        slack: c.slack,
-        autodesk: c.autodesk,
-        highlevel: c.highlevel,
-        grants: grants.clone(),
-    });
+    let api_connectors = Arc::new(ApiConnectorsState::new(
+        c.google_drive,
+        c.google_apis,
+        c.slack,
+        c.autodesk,
+        c.highlevel,
+        grants.clone(),
+        c.slack_homes.clone(),
+    ));
     let gateway = GatewayState {
         apps: c.apps,
         grants,
@@ -112,6 +117,7 @@ pub fn router(c: Components) -> Router {
         catalog: connect_connections::inbound::catalog_entries(c.apps, &c.oauth).into(),
     };
     let slack_home = SlackHomeState {
+        homes: c.slack_homes,
         disconnects: c.oauth.clone(),
     };
 
@@ -154,7 +160,7 @@ pub fn router(c: Components) -> Router {
         .merge(connect_site::inbound::site_router(site))
         .merge(connect_connections::inbound::public_router(connections))
         .merge(connect_accounts::inbound::public_router(accounts))
-        .merge(connect_api_connectors::slack_home::slack_home_router(
+        .merge(connect_api_connectors::inbound::slack_home_router(
             slack_home,
         ))
         .merge(protected)

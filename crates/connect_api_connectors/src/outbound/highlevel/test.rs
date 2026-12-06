@@ -1,99 +1,6 @@
 use std::time::{Duration, Instant};
 
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use serde_json::{Value, json};
-
-use super::{
-    CACHE_CAP, DriveError, Resolved, TokenCache, TokenClass, refusal, resolve_location,
-    token_class, version,
-};
-
-/// A token shaped like HighLevel's, with `claims` as its payload.
-fn jwt(claims: &Value) -> String {
-    format!(
-        "eyJhbGciOiJSUzI1NiJ9.{}.c2lnbmF0dXJl",
-        URL_SAFE_NO_PAD.encode(claims.to_string())
-    )
-}
-
-fn location() -> TokenClass {
-    TokenClass::Location {
-        location_id: "loc1".into(),
-    }
-}
-
-fn company() -> TokenClass {
-    TokenClass::Company {
-        company_id: "co1".into(),
-        app_id: "app1".into(),
-    }
-}
-
-#[test]
-fn a_tokens_class_comes_from_its_payload() {
-    assert_eq!(
-        token_class(&jwt(
-            &json!({"authClass": "Location", "authClassId": "loc1", "oauthMeta": {"client": "app1"}})
-        )),
-        Ok(location())
-    );
-    assert_eq!(
-        token_class(&jwt(
-            &json!({"authClass": "Company", "authClassId": "co1", "oauthMeta": {"client": "app1"}})
-        )),
-        Ok(company())
-    );
-}
-
-#[test]
-fn a_token_connect_cant_read_is_an_error() {
-    for token in [
-        "not-a-jwt".to_owned(),
-        "a.b".to_owned(),
-        "a.b.c.d".to_owned(),
-        "a.!!!.c".to_owned(),
-        format!("a.{}.c", URL_SAFE_NO_PAD.encode("not json")),
-        jwt(&json!({"authClass": "User", "authClassId": "u1"})),
-        jwt(&json!({"authClass": "Location"})),
-        jwt(&json!({"authClass": "Location", "authClassId": ""})),
-        jwt(&json!({"authClass": "Company", "authClassId": "co1"})),
-        jwt(&json!({"authClassId": "co1", "oauthMeta": {"client": "app1"}})),
-    ] {
-        assert!(token_class(&token).is_err(), "{token}");
-    }
-}
-
-#[test]
-fn a_location_token_serves_its_own_sub_account_only() {
-    assert_eq!(
-        resolve_location(&location(), None),
-        Ok(Resolved::Own("loc1".into()))
-    );
-    assert_eq!(
-        resolve_location(&location(), Some("loc1")),
-        Ok(Resolved::Own("loc1".into()))
-    );
-    assert_eq!(
-        resolve_location(&location(), Some(" ")),
-        Ok(Resolved::Own("loc1".into()))
-    );
-    assert_eq!(
-        resolve_location(&location(), Some("loc2")),
-        Err("This connection is for sub-account loc1 only".into())
-    );
-}
-
-#[test]
-fn a_company_token_mints_for_the_sub_account_asked_for() {
-    assert_eq!(
-        resolve_location(&company(), Some("loc2")),
-        Ok(Resolved::MintFor("loc2".into()))
-    );
-    assert_eq!(
-        resolve_location(&company(), None),
-        Err("location_id is required: this connection is an agency's; call list_locations".into())
-    );
-}
+use super::{CACHE_CAP, RestError, TokenCache, refusal, version};
 
 #[test]
 fn conversations_keep_the_first_version() {
@@ -107,7 +14,7 @@ fn conversations_keep_the_first_version() {
 fn a_401_naming_a_scope_is_a_refusal_and_any_other_asks_for_a_refresh() {
     let scope = br#"{"statusCode":401,"message":"This authClass type is not allowed to access this scope. Please reach out to the Platform team to get it added."}"#;
     match refusal(401, None, scope) {
-        DriveError::Api {
+        RestError::Api {
             status: 401,
             message,
             ..
@@ -123,7 +30,7 @@ fn a_401_naming_a_scope_is_a_refusal_and_any_other_asks_for_a_refresh() {
             None,
             br#"{"message":"The token is not authorized for this scope."}"#
         ),
-        DriveError::Api { status: 401, .. }
+        RestError::Api { status: 401, .. }
     ));
     for body in [
         br#"{"statusCode":401,"message":"Invalid JWT"}"#.as_slice(),
@@ -131,14 +38,14 @@ fn a_401_naming_a_scope_is_a_refusal_and_any_other_asks_for_a_refresh() {
         b"<html>401</html>",
         b"",
     ] {
-        assert!(matches!(refusal(401, None, body), DriveError::Unauthorized));
+        assert!(matches!(refusal(401, None, body), RestError::Unauthorized));
     }
 }
 
 #[test]
 fn other_failures_read_as_highlevel_put_them() {
     let message = |error| match error {
-        DriveError::Api {
+        RestError::Api {
             service, message, ..
         } => format!("{service}: {message}"),
         other => panic!("{other:?}"),

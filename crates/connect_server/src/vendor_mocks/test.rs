@@ -1,5 +1,8 @@
 use std::{collections::BTreeMap, fs};
 
+use connect_api_connectors::domain::ports::{
+    Aps as _, DriveApi as _, GoogleRest as _, HighLevel as _, SlackWeb as _,
+};
 use connect_registry::{Status, all_apps};
 use connect_vendor_mock::manifest::{Manifest, MockedApp, OWN_CLIENT_ID, OWN_CLIENT_SECRET};
 use url::Url;
