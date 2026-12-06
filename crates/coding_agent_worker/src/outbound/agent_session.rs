@@ -2,8 +2,8 @@
 //! them. Both calls act as the harness, and control calls additionally act
 //! for the user whose mention they forward.
 
+use agent_fold::domain::log::AgentSessionId;
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_session::domain::model::AgentSessionId;
 use agent_session::inbound::axum_router::{
     ControlRequest, CreateAgentSessionRequest, CreateAgentSessionResponse,
     ThreadSessionExistsResponse,

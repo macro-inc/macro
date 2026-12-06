@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::model::AgentSessionId;
+use agent_fold::domain::log::AgentSessionId;
 use agent_trigger::domain::broker_events::{
     AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
 };

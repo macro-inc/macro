@@ -11,8 +11,8 @@ use agent_client_protocol::schema::v1::{
     Response as RpcResponse, TextContent,
 };
 use agent_client_protocol::{JsonRpcMessage as _, RawJsonRpcMessage, RawJsonRpcParams};
-use agent_session::domain::model::MACRO_PERMISSION_POLICY_META_KEY;
-use agent_session::domain::session::PermissionPolicy;
+use agent_fold::domain::log::MACRO_PERMISSION_POLICY_META_KEY;
+use agent_fold::domain::log::PermissionPolicy;
 use serde_json::Value;
 
 use crate::acp_line::{self, ToAgent};

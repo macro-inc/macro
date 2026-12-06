@@ -27,6 +27,21 @@ pub const MACRO_AGENT_SESSION_META_KEY: &str = "macro.com/agentSessionId";
 /// (`autoAccept` or `prompt`), so a runtime can tell its agent.
 pub const MACRO_PERMISSION_POLICY_META_KEY: &str = "macro.com/permissionPolicy";
 
+/// How a connection answers the agent's `session/request_permission`; its
+/// camelCase name is the [`MACRO_PERMISSION_POLICY_META_KEY`] value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::IntoStaticStr)]
+#[strum(serialize_all = "camelCase")]
+pub enum PermissionPolicy {
+    /// Approve the broadest allow option the moment the request arrives.
+    /// Right for runtimes in sandboxes this deployment owns, where nothing
+    /// the agent can touch is anyone's real machine.
+    AutoAccept,
+    /// Hold the request open until a user answers it through the control
+    /// endpoint. The turn blocks meanwhile, which is the point.
+    #[default]
+    Prompt,
+}
+
 /// Requests that hand the runtime its MCP servers and their credentials.
 const SESSION_OPENING_METHODS: [&str; 3] = ["session/new", "session/load", "session/resume"];
 

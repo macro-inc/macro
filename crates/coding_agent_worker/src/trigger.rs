@@ -3,7 +3,7 @@
 //! Pure event vocabulary, split out so it can be tested without a live stream
 //! or harness - the same shape as the harness service's own Kafka inbound.
 
-use agent_session::domain::model::AgentSessionId;
+use agent_fold::domain::log::AgentSessionId;
 use agent_trigger::domain::broker_events::{
     AgentSessionRequestedEvent, AgentTriggerEventName, AgentTriggerTopicEvent,
     NewAgentSessionEvent, OpeningMention, SessionMessage,
