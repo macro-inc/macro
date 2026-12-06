@@ -1,0 +1,5 @@
+# Source globs (macro-connect paths) the records import leaves out. Links to a
+# held file become its GitHub URL at the imported commit.
+#
+# Demo videos: binary, large, and recordings of a real consent flow.
+submissions/assets/*.mp4
