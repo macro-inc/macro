@@ -1,13 +1,17 @@
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { ComposeTaskProps } from './core/types';
 
-/** Default composer order; hosts append contextual properties to this list. */
+/**
+ * Default composer order; hosts append contextual properties to this list.
+ * The Agent pill ends the row: the People-and-Agents menu puts agents there.
+ */
 export const DEFAULT_TASK_COMPOSER_PROPERTY_IDS = [
   SYSTEM_PROPERTY_IDS.STATUS,
   SYSTEM_PROPERTY_IDS.PRIORITY,
   SYSTEM_PROPERTY_IDS.ASSIGNEES,
   SYSTEM_PROPERTY_IDS.DUE_DATE,
   SYSTEM_PROPERTY_IDS.PROJECT,
+  SYSTEM_PROPERTY_IDS.AGENT,
 ];
 
 /** Snapshot selected writable definitions alongside the task's default pins. */
