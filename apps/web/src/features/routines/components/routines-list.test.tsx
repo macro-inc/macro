@@ -33,7 +33,6 @@ vi.stubGlobal(
 );
 
 const device = vi.hoisted(() => ({ touch: false }));
-// A pointer gets the card grid; phones and tablets keep the table.
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => device.touch,
 }));
@@ -160,28 +159,22 @@ describe('routines list', () => {
     expect(props.onToggle).not.toHaveBeenCalled();
     expect(props.onOpen).not.toHaveBeenCalled();
   });
-  it('groups routines by what starts them and shows how each last ran, on touch', () => {
+  it('opens and toggles routines from their cards on touch', () => {
     device.touch = true;
-    setup();
-    const groups = screen
-      .getAllByRole('row')
-      .filter((row) =>
-        /When something happens|On a schedule/.test(row.textContent ?? '')
-      );
-    expect(groups.map((row) => row.textContent)).toEqual([
-      'When something happens1',
-      'On a schedule1',
-    ]);
-    // How AI takes part reads as a chip before what the routine does.
-    expect(screen.getAllByText('Ask AI').length).toBe(2);
-    expect(
-      screen.getByText('Label invoices · Archive newsletters')
-    ).toBeTruthy();
-    const table = screen.getByRole('table', { name: 'Routines' });
-    expect(table.textContent).toContain(
-      'Monday · Failed: No label named "Receipts" in this thread\'s inbox.'
+    const props = setup();
+    const scheduled = within(
+      screen.getByRole('region', { name: 'On a schedule' })
     );
-    expect(table.textContent).toContain('9:00 AM · Asked AI');
+    fireEvent.click(
+      scheduled.getByRole('switch', { name: 'Enabled for Morning briefing' })
+    );
+    expect(props.onToggle).toHaveBeenCalledWith(rows[0]);
+    expect(props.onOpen).not.toHaveBeenCalled();
+    const activity = within(
+      screen.getByRole('region', { name: 'When something happens' })
+    );
+    fireEvent.click(activity.getByRole('button', { name: 'Revenue signals' }));
+    expect(props.onOpen).toHaveBeenCalledWith('revenue');
   });
   it('filters your routines to those that are on and clears the filter', () => {
     setup();

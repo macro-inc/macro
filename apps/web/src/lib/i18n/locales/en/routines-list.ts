@@ -3,7 +3,6 @@ export default {
   title: 'Routines',
   showLabel: 'Show routines',
   all: 'All',
-  on: 'On',
   onOnly: 'On only',
   create: 'Create routine',
   search: 'Search routines',
@@ -17,13 +16,6 @@ export default {
   unavailable: 'Routines are unavailable',
   noMatches: 'No matching routines',
   noEnabledRoutines: 'No routines are on',
-  noRoutines: 'No routines yet',
-  createHint:
-    'Create a routine to act on new email, tasks and messages, or on a schedule.',
-  columnName: 'Name',
-  columnTrigger: 'Trigger',
-  columnSteps: 'Steps',
-  columnLastRun: 'Last run',
   emptyTitle: 'Nothing is running yet',
   emptyBody:
     'Routines you turn on show up here with their last run. Turn on one above, or describe your own.',

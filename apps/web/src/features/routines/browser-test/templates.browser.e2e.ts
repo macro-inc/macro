@@ -187,3 +187,20 @@ for (const device of DEVICES) {
     });
   });
 }
+
+test.describe('phone draft controls', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('keeps the floating New button out of the draft until it closes', async ({
+    page,
+  }) => {
+    await page.goto(`${FIXTURE}?stage=mapped&floatingNew`);
+    const create = page.getByRole('button', { name: 'Create routine' }).last();
+    await expect(create).toBeEnabled();
+    const newButton = page.getByRole('button', { name: 'New', exact: true });
+    await expect(newButton).toHaveCount(0);
+    await create.tap();
+    await expect(page.getByText('From a template')).toBeVisible();
+    await expect(newButton).toBeVisible();
+  });
+});

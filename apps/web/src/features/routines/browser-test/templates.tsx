@@ -3,6 +3,8 @@ import '@app/index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -335,7 +337,15 @@ function Draft() {
   const initial = stagedDraft(params.get('stage'));
   let current = initial;
   return (
-    <div class="@container/routine h-screen bg-page text-ink">
+    <div class="@container/routine relative h-screen bg-page text-ink">
+      <Show when={params.has('floatingNew')}>
+        <FloatRegionHost />
+        <FloatRegion region="accessory" priority={-1}>
+          <button type="button" class="pointer-events-auto ml-auto">
+            New
+          </button>
+        </FloatRegion>
+      </Show>
       <Switch>
         <Match when={created()}>{(draft) => <Created draft={draft()} />}</Match>
         <Match when={!created()}>

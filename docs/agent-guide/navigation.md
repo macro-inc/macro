@@ -1528,22 +1528,11 @@ while it has AI picks this browser hasn't shown there. Opening or leaving it
 marks them seen. The [sidebar dialog cards](setup-cards.md#suggested-routines)
 show more details and support edits inside the cards.
 
-Touch devices keep the table. Its columns are **Name**, **Trigger**,
-**Steps** and **Last run**. Rows are grouped under **When something happens**
-and **On a schedule**, each a band like the tasks list's group headers, with a
-count. Each row has an icon for its trigger's kind, the name with its
-description below it when it has one, **Trigger** (its triggers in a line,
-such as **New email received** or **Weekdays at 9:00 AM**, with an AI check
-after " · "), **Steps** (an **AI picks** chip and the options for a choice, an
-**Ask AI** chip and the gist of the instructions for an agent, otherwise the
-actions, such as **Create task · Set priority**), **Last run**, and at the end
-an on/off switch (pause or resume without opening it; turned-off rows are
-dimmed). Last run is a dot (green for a run that acted, red for a failure,
-grey for a skipped run or one that changed nothing), the time (today) or day,
-and what it did or why it failed or was skipped (**Skipped: condition not
-met**), or **Not run yet**. Last run comes with the list. Tap a row to open it.
-Below 760px wide (a phone, or the Settings sheet) rows drop Trigger and Steps,
-and Last run shows only the dot and time.
+On touch devices, **Your routines** shows one card per row, grouped under
+**When something happens** and **On a schedule**. Tap the card to open the
+routine or use its switch to turn it on or off. The routine draft has its own
+**Create routine** action at the bottom. The floating **New** button is hidden
+while the draft is open.
 
 Right-clicking a row (a long press on a tablet) opens its menu, and the row
 stays highlighted while it is open: **Open in new split** (disabled without

@@ -46,7 +46,7 @@ export function RoutineCardGrid(
   return (
     <ul
       {...props}
-      class="grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3"
+      class="grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3 touch:grid-cols-1"
     />
   );
 }

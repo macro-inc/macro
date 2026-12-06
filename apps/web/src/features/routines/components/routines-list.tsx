@@ -14,9 +14,7 @@ import {
   useSplitPanel,
 } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import ClockIcon from '@icon/system/regular/clock-clockwise.svg';
-import { Key } from '@solid-primitives/keyed';
-import { Button, ComposerSurface, Layer, Tabs, ToggleSwitch } from '@ui';
+import { Button, Tabs, ToggleSwitch } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
@@ -39,8 +37,7 @@ import {
   RoutinesEmpty,
 } from './routine-cards';
 import { RoutineSurface } from './routine-editor';
-import { RoutineListRow, RoutineRowLayout } from './routine-row';
-import { RoutineRowMenu, type RoutineRowMenuActions } from './routine-row-menu';
+import type { RoutineRowMenuActions } from './routine-row-menu';
 import { RoutineTemplateStrip } from './routine-template-strip';
 
 /** What the suggestions row needs from the routines list. */
@@ -126,17 +123,6 @@ export function RoutinesList(props: {
       (row) =>
         (!enabledOnly() || row.enabled) &&
         (matches(row) || row.children.some(matches))
-    );
-  const [expanded, setExpanded] = createSignal<string[]>([]);
-  const isExpanded = (row: RoutineRow) =>
-    expanded().includes(row.id) ||
-    // A search that finds only a sub-routine shows it.
-    (Boolean(search().trim()) && !matches(row));
-  const expand = (id: string, open: boolean) =>
-    setExpanded((ids) =>
-      open
-        ? [...ids.filter((other) => other !== id), id]
-        : ids.filter((other) => other !== id)
     );
   const groups = (): Group[] =>
     (['activity', 'schedule'] as const)
@@ -313,36 +299,17 @@ export function RoutinesList(props: {
           <Show
             when={showing() === 'discover' && props.discover}
             fallback={
-              // Desktop shows routines as cards; touch keeps the table.
-              <Show
-                when={!isTouchDevice()}
-                fallback={
-                  <RoutinesTable
-                    {...props}
-                    search={search()}
-                    enabledOnly={enabledOnly()}
-                    groups={groups()}
-                    isExpanded={isExpanded}
-                    onExpand={expand}
-                    empty={!filtered().length}
-                    listRef={(element) => (list = element)}
-                    onOpenDiscover={() => setShow('discover')}
-                    discoverHost={discoverHost}
-                  />
-                }
-              >
-                <RoutineCardsPage
-                  {...props}
-                  search={search()}
-                  enabledOnly={enabledOnly()}
-                  filter={filter()}
-                  groups={groups()}
-                  empty={!filtered().length}
-                  listRef={(element) => (list = element)}
-                  onOpenDiscover={() => setShow('discover')}
-                  discoverHost={discoverHost}
-                />
-              </Show>
+              <RoutineCardsPage
+                {...props}
+                search={search()}
+                enabledOnly={enabledOnly()}
+                filter={isTouchDevice() ? undefined : filter()}
+                groups={groups()}
+                empty={!filtered().length}
+                listRef={(element) => (list = element)}
+                onOpenDiscover={() => setShow('discover')}
+                discoverHost={discoverHost}
+              />
             }
           >
             {(discover) => discover().page(search)}
@@ -353,9 +320,7 @@ export function RoutinesList(props: {
   );
 }
 
-/** What the page and table share of the list's props. */
 type ListBodyProps = {
-  rows: RoutineRow[];
   loading: boolean;
   error: boolean;
   pendingId?: string;
@@ -435,7 +400,7 @@ export function RoutineCardsSkeleton() {
 }
 
 /**
- * The desktop page: suggestions, then the routines as cards by what starts
+ * Suggestions or templates, then the routines as cards by what starts
  * them, or where to start when there are none.
  */
 function RoutineCardsPage(props: ListBodyProps) {
@@ -448,11 +413,16 @@ function RoutineCardsPage(props: ListBodyProps) {
       aria-label={t('routinesList.listLabel')}
       aria-busy={props.loading}
       tabIndex={-1}
-      class="flex min-w-0 flex-col gap-7 outline-none"
+      class="flex min-w-0 flex-col gap-7 outline-none touch:gap-5 touch:pb-[calc(var(--mobile-content-inset-bottom,0px)+1rem)]"
     >
-      <Show when={!props.search.trim()}>{props.composer}</Show>
+      <Show when={!isTouchDevice() && !props.search.trim()}>
+        {props.composer}
+      </Show>
       <RoutinesAbove {...props} />
-      <section aria-labelledby={headingId} class="flex min-w-0 flex-col gap-5">
+      <section
+        aria-labelledby={headingId}
+        class="flex min-w-0 flex-col gap-5 touch:gap-3 touch:px-3"
+      >
         <div class="flex min-w-0 items-center justify-between gap-3">
           <h2 id={headingId} class="text-sm font-semibold text-ink">
             {t('routinesList.yourRoutines')}
@@ -491,156 +461,5 @@ function RoutineCardsPage(props: ListBodyProps) {
         </Switch>
       </section>
     </div>
-  );
-}
-
-/** The touch list: a table of routines, grouped by what starts them. */
-function RoutinesTable(
-  props: ListBodyProps & {
-    isExpanded(row: RoutineRow): boolean;
-    onExpand(id: string, expanded: boolean): void;
-  }
-) {
-  return (
-    <>
-      <RoutinesAbove {...props} />
-      <div
-        ref={props.listRef}
-        role="table"
-        aria-label={t('routinesList.listLabel')}
-        aria-busy={props.loading}
-        tabIndex={-1}
-        class="min-w-0 outline-none"
-      >
-        <div
-          role="rowgroup"
-          class="sticky top-0 z-1 mx-1 min-w-[760px] bg-panel pt-2 @max-[760px]/routines:hidden"
-        >
-          <RoutineRowLayout
-            role="row"
-            class="min-h-8 px-2 text-xs font-medium text-ink-extra-muted"
-          >
-            <span role="columnheader">{t('routinesList.columnName')}</span>
-            <span role="columnheader">{t('routinesList.columnTrigger')}</span>
-            <span role="columnheader">{t('routinesList.columnSteps')}</span>
-            <span role="columnheader">{t('routinesList.columnLastRun')}</span>
-            <span role="columnheader" class="sr-only">
-              {t('routinesList.on')}
-            </span>
-          </RoutineRowLayout>
-        </div>
-        <div
-          role="rowgroup"
-          class="min-w-[760px] pb-6 @max-[760px]/routines:min-w-0"
-        >
-          {/* Keyed by group and routine: each list update makes new row
-              objects, and a row that remounted would close its open menu. */}
-          <Key each={props.groups} by="key">
-            {(group) => (
-              <>
-                {/* A band like the tasks list's group headers. */}
-                <div role="row" class="pb-0.5 pt-3">
-                  <div role="cell" aria-colspan={5}>
-                    <Layer depth={3}>
-                      <ComposerSurface
-                        as="div"
-                        class="mx-1 flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold tracking-tight text-ink-muted touch:rounded-lg touch:border touch:border-edge-muted touch:bg-surface"
-                      >
-                        {group().title}
-                        <span class="font-normal tabular-nums text-ink-extra-muted">
-                          {group().rows.length}
-                        </span>
-                      </ComposerSurface>
-                    </Layer>
-                  </div>
-                </div>
-                <Key each={group().rows} by="id">
-                  {(row) => (
-                    <>
-                      <RoutineRowMenu
-                        row={row()}
-                        pending={props.pendingId === row().id}
-                        onToggle={props.onToggle}
-                        actions={props.menu}
-                      >
-                        <RoutineListRow
-                          row={row()}
-                          pending={props.pendingId === row().id}
-                          onOpen={props.onOpen}
-                          onToggle={props.onToggle}
-                          expanded={props.isExpanded(row())}
-                          caretGutter={props.rows.some(
-                            (other) => other.children.length > 0
-                          )}
-                          onExpand={
-                            row().children.length > 0
-                              ? (open) => props.onExpand(row().id, open)
-                              : undefined
-                          }
-                        />
-                      </RoutineRowMenu>
-                      <Show when={props.isExpanded(row())}>
-                        <Key each={row().children} by="id">
-                          {(child) => (
-                            <RoutineRowMenu
-                              nested
-                              row={child()}
-                              pending={props.pendingId === child().id}
-                              onToggle={props.onToggle}
-                              actions={props.menu}
-                            >
-                              <RoutineListRow
-                                nested
-                                caretGutter
-                                row={child()}
-                                pending={props.pendingId === child().id}
-                                onOpen={props.onOpen}
-                                onToggle={props.onToggle}
-                              />
-                            </RoutineRowMenu>
-                          )}
-                        </Key>
-                      </Show>
-                    </>
-                  )}
-                </Key>
-              </>
-            )}
-          </Key>
-        </div>
-        <Show when={props.empty}>
-          <div role="row">
-            <div
-              role="cell"
-              aria-colspan={5}
-              class="flex min-h-48 flex-col items-center justify-center gap-3 px-4 py-10 text-center text-sm text-ink-muted"
-            >
-              <ClockIcon class="size-6 text-ink-extra-muted" />
-              <p>
-                {props.loading
-                  ? t('routinesList.loading')
-                  : props.error
-                    ? t('routinesList.unavailable')
-                    : props.search.trim()
-                      ? t('routinesList.noMatches')
-                      : props.enabledOnly
-                        ? t('routinesList.noEnabledRoutines')
-                        : t('routinesList.noRoutines')}
-              </p>
-              <Show
-                when={
-                  !props.loading &&
-                  !props.error &&
-                  !props.search.trim() &&
-                  !props.enabledOnly
-                }
-              >
-                <p>{t('routinesList.createHint')}</p>
-              </Show>
-            </div>
-          </div>
-        </Show>
-      </div>
-    </>
   );
 }
