@@ -741,7 +741,7 @@
         memberDirs = builtins.concatMap (
           def: workspaceDepClosures.${def.packageName}
         ) guestBinaryDefinitions;
-        inherit crateDirSrc rootDepsSrc;
+        inherit crateDirSrc familyRootSrc rootDepsSrc;
         outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
       };
 
@@ -802,7 +802,7 @@
         name = "macro-box-teammate-guest";
         root = ../.;
         memberDirs = workspaceDepClosures.teammates_admin;
-        inherit crateDirSrc rootDepsSrc;
+        inherit crateDirSrc familyRootSrc rootDepsSrc;
         outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
       };
 
