@@ -7,11 +7,13 @@ import {
 import { lazy } from '@core/util/lazy';
 import { storageServiceClient } from '@service-storage/client';
 import { err, ok } from 'neverthrow';
+import { UnknownSkeleton } from './component/UnknownSkeleton';
 
 export const definition = defineBlock({
   name: 'unknown',
   description: 'fallback block for unknown files types',
   component: lazy(() => import('./component/Block')),
+  loading: UnknownSkeleton,
   async load(source, intent) {
     if (source.type === 'dss') {
       const maybeDocument = await loadResult(
