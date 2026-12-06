@@ -23,6 +23,25 @@ pub enum ComputerRole {
     Agent,
 }
 
+/// The deployment a computer joins, by the name Macro's services tag their
+/// spans with (`deployment.environment`, Datadog's `env`), so a computer's
+/// own spans land beside theirs. Not a secret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, strum::Display)]
+pub enum DeploymentEnvironment {
+    /// Production.
+    #[serde(rename = "prod")]
+    #[strum(serialize = "prod")]
+    Production,
+    /// Dev.
+    #[serde(rename = "dev")]
+    #[strum(serialize = "dev")]
+    Develop,
+    /// A local stack.
+    #[serde(rename = "local")]
+    #[strum(serialize = "local")]
+    Local,
+}
+
 /// Identifies one creation of a computer's guest, including retries of that
 /// creation.
 #[derive(

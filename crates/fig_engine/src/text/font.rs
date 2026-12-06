@@ -3,9 +3,9 @@
 //! style name, with variable fonts set to the style's weight, slant, width,
 //! and optical size.
 
-use super::woff;
 use crate::document::Document;
 use crate::geometry;
+use font_db::woff;
 use serde::Serialize;
 use skrifa::instance::{Location, LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};

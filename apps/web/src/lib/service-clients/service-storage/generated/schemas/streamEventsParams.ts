@@ -12,8 +12,8 @@ export type StreamEventsParams = {
    */
   scope: WebhookScope;
   /**
- * URL-encoded JSON array of webhook filters, identical to the persisted
-webhook `filters` field.
+ * URL-encoded JSON array of filters, identical to the persisted webhook
+`filters` field.
  */
   filters?: string;
 };

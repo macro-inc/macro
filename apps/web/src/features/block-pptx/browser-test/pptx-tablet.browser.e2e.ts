@@ -58,3 +58,23 @@ test('turning the tablet upright moves the open Format pane into a sheet', async
     .poll(async () => (await pane.boundingBox())?.width ?? 0)
     .toBeGreaterThan(700);
 });
+
+test('turning the tablet keeps a comment that is not posted yet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.goto(`/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0`);
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  await page.getByTestId('pptx-tab-review').click();
+  await page.getByTestId('pptx-review-new-comment').click();
+  const draft = page.getByTestId('pptx-comment-draft');
+  await draft.fill('Is this the final title?');
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId('pptx-comments-pane').boundingBox())?.width ?? 0
+    )
+    .toBeGreaterThan(700);
+  await expect(draft).toHaveValue('Is this the final title?');
+});

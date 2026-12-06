@@ -124,6 +124,36 @@ test('the Text box tab shows the title’s inherited text box and paragraph valu
   );
 });
 
+test('a fill edit keeps the fill settings it does not change', async ({
+  page,
+}) => {
+  await open(page);
+  await formatTitle(page);
+  await choose(page, 'Solid');
+  await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');
+
+  const transparency = page.getByTestId('pptx-pane-fill-transparency');
+  await transparency.fill('40');
+  await transparency.press('Enter');
+  await expect
+    .poll(async () => (await title(page))?.fillAlpha)
+    .toBeCloseTo(0.6, 2);
+  // The pane reads the transparency back from the shape.
+  await expect(transparency).toHaveValue(/^40/);
+
+  await choose(page, 'Gradient');
+  await expect
+    .poll(async () => (await title(page))?.fillGradient?.colors.length)
+    .toBe(2);
+  const colors = (await title(page))?.fillGradient?.colors;
+  const angle = page.getByTestId('pptx-pane-fill-angle');
+  await angle.fill('45');
+  await angle.press('Enter');
+  await expect
+    .poll(async () => (await title(page))?.fillGradient)
+    .toEqual({ colors, angle: 45 });
+});
+
 test('the Format pane tabs stay on one row for pictures', async ({ page }) => {
   await open(page);
   const deck = await outline(page);
@@ -187,4 +217,44 @@ test('Format background is a dialog showing the layout background the slide foll
     .toBe(false);
   await dialog.getByTestId('pptx-background-done').click();
   await expect(dialog).toBeHidden();
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 393, height: 852 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test('a color picked in the pane sheet applies and keeps the sheet open', async ({
+    page,
+  }) => {
+    await page.goto(
+      `/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0&phone`
+    );
+    await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+    // A phone opens the deck to view; Edit turns editing on.
+    await page.getByTestId('pptx-phone-edit').tap();
+    await formatTitle(page);
+    await choose(page, 'Solid');
+    await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');
+    const before = (await title(page))?.fill;
+    await page.getByTestId('pptx-pane-fill-color').tap();
+    const swatches = page.locator(
+      '[data-popper-positioner] button[aria-label]'
+    );
+    await expect(swatches.first()).toBeVisible();
+    // A swatch other than the current color.
+    const count = await swatches.count();
+    let picked = false;
+    for (let i = count - 1; i >= 0 && !picked; i--) {
+      const swatch = swatches.nth(i);
+      const label = await swatch.getAttribute('aria-label');
+      if (!label || label === 'No color') continue;
+      await swatch.tap();
+      picked = true;
+    }
+    await expect.poll(async () => (await title(page))?.fill).not.toBe(before);
+    await expect(pane(page)).toBeVisible();
+  });
 });

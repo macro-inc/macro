@@ -10,6 +10,7 @@ import type {
   ShapeOutline,
 } from '@core/pptx-engine/types';
 import { type Accessor, batch, createSignal } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import type { CommentAuthor } from '../context/pptx-editor-context';
 import type { Point } from '../core/geometry';
 import type { PresentationSession } from './create-presentation-session';
@@ -60,6 +61,11 @@ export function createComments(options: CommentsOptions) {
   const [markup, setMarkup] = createSignal(true);
   const [selected, setSelected] = createSignal<string | null>(null);
   const [draft, setDraft] = createSignal<CommentDraft | null>(null);
+  /**
+   * Text typed but not posted, by box (`draft`, or `reply:<thread id>`), so
+   * it survives the pane moving between a side pane and a sheet.
+   */
+  const [unposted, setUnposted] = createStore<Record<string, string>>({});
 
   const threads = (): CommentOutline[] =>
     session.currentSlide()?.comments ?? [];
@@ -212,7 +218,12 @@ export function createComments(options: CommentsOptions) {
     selected,
     select,
     draft,
-    cancelDraft: () => setDraft(null),
+    cancelDraft: () => {
+      setUnposted('draft', '');
+      setDraft(null);
+    },
+    unposted: (box: string) => unposted[box] ?? '',
+    setUnposted: (box: string, text: string) => setUnposted(box, text),
     threads,
     count: () => allThreads(session).length,
     author,

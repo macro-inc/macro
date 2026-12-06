@@ -72,7 +72,8 @@ import {
   RibbonTextButton,
 } from './controls';
 import { SectionMenu } from './deck-setup-controls';
-import { FontPicker, FontSizePicker } from './font-controls';
+import { FontSizePicker } from './font-controls';
+import { FontPicker } from './font-picker';
 import { useRibbon } from './ribbon';
 import { ShapeGallery } from './shape-gallery';
 import { TextDirectionMenu } from './text-direction';
@@ -437,7 +438,6 @@ export function HomeTab() {
             tooltip="Format Painter: click to paint once, double-click to keep painting (⇧⌘C / ⇧⌘V)"
             disabled={ro() || env.selection().length === 0}
             aria-pressed={env.formatPainter.active()}
-            variant={env.formatPainter.active() ? 'primary' : 'ghost'}
             data-testid="pptx-format-painter"
             onClick={() => {
               if (env.formatPainter.active()) env.formatPainter.cancel();
@@ -536,18 +536,17 @@ export function HomeTab() {
         <RibbonStack>
           <RibbonRow>
             <FontPicker
+              source={env.fontSource}
               value={text() ? f().font : undefined}
               disabled={!text()}
-              recent={env.recentFonts()}
               themeFonts={env.deck()?.themeFonts}
               onPick={(font) => fireAndForget(c.setFont(font), 'pptx-editor')}
+              onDismiss={env.refocus}
             />
             <FontSizePicker
               value={text() ? f().size : undefined}
               disabled={!text()}
-              onPick={(size) =>
-                fireAndForget(c.setFontSize(size), 'pptx-editor')
-              }
+              onPick={(size, keepFocus) => c.setFontSize(size, keepFocus)}
             />
             <RibbonButton
               aria-label="Increase font size"
@@ -555,7 +554,10 @@ export function HomeTab() {
               disabled={!text()}
               onClick={() => fireAndForget(c.stepSize(1), 'pptx-editor')}
             >
-              <span class="font-semibold text-[13px] leading-none">
+              <span
+                aria-hidden="true"
+                class="font-semibold text-[13px] leading-none"
+              >
                 A<sup>+</sup>
               </span>
             </RibbonButton>
@@ -565,7 +567,10 @@ export function HomeTab() {
               disabled={!text()}
               onClick={() => fireAndForget(c.stepSize(-1), 'pptx-editor')}
             >
-              <span class="font-semibold text-[11px] leading-none">
+              <span
+                aria-hidden="true"
+                class="font-semibold text-[11px] leading-none"
+              >
                 A<sup>−</sup>
               </span>
             </RibbonButton>

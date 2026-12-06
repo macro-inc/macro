@@ -6,10 +6,10 @@
  * label and their number box.
  */
 
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
+import { Telemetry } from '@macro-inc/observability';
 import { Button, Checkbox, Slider, Tabs } from '@ui';
 import { Select, selectTriggerClasses } from '@ui/components/Select';
 import {
@@ -19,6 +19,7 @@ import {
   createContext,
   createSignal,
   type JSX,
+  onCleanup,
   Show,
   useContext,
 } from 'solid-js';
@@ -207,24 +208,27 @@ export function PaneNumber(props: {
 
 /**
  * Applies values while a slider is dragged, one engine call at a time; the
- * whole drag is one undo step.
+ * whole drag is one undo step. Each value carries the group of the drag it
+ * came from, so a value still queued when the drag ends stays in its step.
+ * `cancel` drops a queued value, so a slider that goes away (its selection
+ * changed, the pane closed) writes nothing to what is selected next.
  */
 function liveApplier(apply: (value: number, group?: string) => unknown) {
   let group: string | undefined;
-  let running = false;
-  let pending: number | undefined;
   let drags = 0;
-  const run = async () => {
-    running = true;
-    try {
-      while (pending !== undefined) {
-        const value = pending;
-        pending = undefined;
-        await apply(value, group);
+  let waiting: { value: number; group?: string } | undefined;
+  let running: Promise<void> | undefined;
+  const drain = async () => {
+    while (waiting) {
+      const next = waiting;
+      waiting = undefined;
+      try {
+        await apply(next.value, next.group);
+      } catch (error) {
+        Telemetry.error(error, { surface: 'pptx-editor' });
       }
-    } finally {
-      running = false;
     }
+    running = undefined;
   };
   return {
     start: () => {
@@ -234,8 +238,14 @@ function liveApplier(apply: (value: number, group?: string) => unknown) {
       group = undefined;
     },
     set: (value: number) => {
-      pending = value;
-      if (!running) fireAndForget(run(), 'pptx-editor');
+      waiting = { value, group };
+      running ??= drain();
+    },
+    cancel: () => {
+      waiting = undefined;
+    },
+    flush: async () => {
+      while (running) await running;
     },
   };
 }
@@ -261,9 +271,16 @@ export function PaneSlider(props: {
    * step across a drag.
    */
   onRelease?: boolean;
+  /** Registers the drag's queued values, so commands wait for them. */
+  registerPending?: (flush: () => Promise<unknown>) => () => void;
 }) {
   const [dragging, setDragging] = createSignal<number>();
   const live = liveApplier(props.onApply);
+  const unregister = props.registerPending?.(live.flush);
+  onCleanup(() => {
+    live.cancel();
+    unregister?.();
+  });
   const shown = () => dragging() ?? props.value;
   return (
     <div class="grid min-h-7 grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs">

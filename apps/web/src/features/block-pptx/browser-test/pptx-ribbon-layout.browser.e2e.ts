@@ -178,7 +178,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
-  await page.getByTestId('pptx-chart-apply').click();
+  await page.getByTestId('pptx-chart-data-close').click();
   await expect(page.getByTestId('pptx-tab-chart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await leave(page, 'pptx-tab-chart-design');
@@ -219,7 +219,10 @@ test('groups step down right to left as PowerPoint’s do, and come back', async
   const row = page.getByTestId('pptx-ribbon-row');
   const first = row.getByRole('group', { name: 'Clipboard', exact: true });
   const last = row.getByRole('group', { name: 'Editing', exact: true });
-  const stepped = row.locator('[role="group"]:not([data-level="0"])');
+  // Ribbon groups only (a combobox is a group too).
+  const stepped = row.locator(
+    '[role="group"][data-level]:not([data-level="0"])'
+  );
   await expect(stepped).toHaveCount(0);
   // Full size: Paste is a large button, and groups show their names.
   await expect(first).toContainText('Clipboard');
@@ -300,4 +303,44 @@ test('a captioned control keeps its tooltip while disabled, to say why', async (
   await expect(remove).toBeDisabled();
   await remove.hover({ force: true });
   await expect(page.getByRole('tooltip')).toBeVisible();
+});
+
+test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-view').click();
+  const box = page.getByTestId('pptx-ribbon-zoom');
+  const status = page.getByTestId('pptx-zoom');
+  // At Fit the box shows what the slide is drawn at, as the status bar does.
+  const fit = Number.parseInt((await status.textContent()) ?? '', 10);
+  expect(fit).toBeGreaterThan(0);
+  await expect(box).toHaveValue(String(fit));
+  // Typing the shown percentage sets that zoom: Fit no longer follows the
+  // window.
+  await box.fill(String(fit));
+  await box.press('Enter');
+  const size = page.viewportSize();
+  if (!size) throw new Error('No viewport.');
+  await page.setViewportSize({
+    width: size.width - 300,
+    height: size.height - 200,
+  });
+  await expect(status).toHaveText(new RegExp(`^${fit}`));
+  await page.setViewportSize(size);
+  // Zooming in steps from that, not from 100%.
+  await page.getByRole('button', { name: 'Zoom in' }).first().click();
+  await expect
+    .poll(async () => Number.parseInt((await status.textContent()) ?? '', 10))
+    .toBeCloseTo(fit * 1.25, -0.5);
+  // Slide Sorter hides the slide; a set zoom still reads and steps as set.
+  const zoomed = Number(await box.inputValue());
+  await page.getByTestId('pptx-tab-view-sorter').click();
+  await expect(box).toHaveValue(String(zoomed));
+  await page.getByRole('button', { name: 'Zoom in' }).first().click();
+  await expect
+    .poll(async () => Number(await box.inputValue()))
+    .toBeCloseTo(zoomed * 1.25, -0.5);
+  // Fit is a command, not a toggle.
+  await expect(
+    page.getByRole('button', { name: 'Fit to window' })
+  ).not.toHaveAttribute('aria-pressed');
 });

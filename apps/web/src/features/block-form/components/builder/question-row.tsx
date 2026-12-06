@@ -1,5 +1,5 @@
-import Spinner from '@icon/system/regular/spinner.svg';
 import { Badge, cn } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { type JSX, Show } from 'solid-js';
 import { DraftInput } from './draft-input';
 import { LiveTextInput } from './live-text-input';
@@ -93,11 +93,7 @@ export function QuestionRow(props: {
           <div class="flex shrink-0 items-center gap-1.5">
             {props.editors}
             <Show when={props.busy}>
-              <Spinner
-                aria-hidden={false}
-                class="size-3.5 animate-spin text-ink-muted"
-                aria-label="Saving"
-              />
+              <Spinner size="sm" class="text-ink-muted" label="Saving" />
             </Show>
             {props.typeChip}
           </div>

@@ -53,6 +53,9 @@ export function handleEndpointError(
     {
       error: true,
       message: errorMessage,
+      // The class only, never the message, which can quote content: callers
+      // record it on their spans.
+      kind: error instanceof Error ? error.name : undefined,
     },
     { status: statusCode }
   );

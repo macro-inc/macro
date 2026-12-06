@@ -7,11 +7,13 @@
 //! (`c:strCache`, `c:numCache`) and keeps the same data in an embedded
 //! workbook for "Edit Data", so data edits rewrite both.
 
+use super::chart_cells;
 use super::chart_data;
 use super::chart_format::{self, ChartFormat};
+use super::chart_sheet::Sheet;
 use super::chart_type::{self, Target};
 use super::chart_workbook::{self, SheetData};
-use super::ops::ChartSeriesData;
+use super::ops::{ChartCellEdit, ChartDataRanges, ChartSeriesData};
 use super::parts;
 use super::shapes;
 use super::xmlutil::{LN_ORDER, SP_PR_ORDER, esc, replace_fill, solid_fill};
@@ -259,6 +261,28 @@ pub(crate) fn editable_plot(doc: &XmlDoc) -> Result<NodeId> {
     Ok(plot)
 }
 
+/// The plot area of a chart whose series' cells the Edit Data grid can bind:
+/// any plot types, any number of plots, every series with cached values.
+pub(crate) fn bindable_area(doc: &XmlDoc) -> Result<NodeId> {
+    let area = plot_area(doc)?;
+    let series = all_series(doc, area);
+    if series.is_empty() {
+        return Err(Error::InvalidEdit("the chart has no series".into()));
+    }
+    for (i, &s) in series.iter().enumerate() {
+        let values = ["val", "yVal"]
+            .iter()
+            .find_map(|tag| doc.child(s, Ns::C, tag))
+            .is_some_and(|v| has_cache(doc, v));
+        if !values {
+            return Err(Error::InvalidEdit(format!(
+                "series {i} of the chart has no cached data"
+            )));
+        }
+    }
+    Ok(area)
+}
+
 /// Whether `setChartData` and `setChartType` can rewrite a chart part.
 pub(crate) fn is_editable(doc: &XmlDoc) -> bool {
     editable_plot(doc).is_ok()
@@ -440,13 +464,36 @@ pub(crate) fn set_data(
 ) -> Result<()> {
     chart_data::validate(categories, series)?;
     let part = chart_part(pres, slide_part, shape)?;
-    editable_plot(pres.xml(&part)?.as_ref())?;
+    let sheet_name = {
+        let doc = pres.xml(&part)?;
+        editable_plot(doc.as_ref())?;
+        chart_cells::data_sheet(doc.as_ref(), plot_area(doc.as_ref())?)
+    };
+    // A chart whose formulas name its workbook's cells edits those cells in
+    // place, and its caches follow them.
+    if let (Some(book), Some(name)) = (workbook_part(pres, &part)?, sheet_name.as_deref()) {
+        let bytes = pres.pkg.read(&book)?.into_owned();
+        // A workbook whose named sheet can't be read is refused: rewriting
+        // only the chart would point it at cells nobody updated.
+        let mut sheet = Sheet::open(&bytes, name).map_err(|e| {
+            Error::InvalidEdit(format!(
+                "the chart's workbook sheet `{name}` can't be read ({e}), so its data can't be edited"
+            ))
+        })?;
+        let doc = pres.xml_mut(&part)?;
+        let plot = editable_plot(doc)?;
+        chart_cells::rewrite(doc, plot, &mut sheet, name, categories, series)?;
+        pres.pkg.write(&book, sheet.save()?, None);
+        return Ok(());
+    }
     let layout = {
         let doc = pres.xml_mut(&part)?;
         let plot = editable_plot(doc)?;
         chart_data::rewrite(doc, plot, categories, series)?
     };
-    let Some(book) = workbook_part(pres, &part)? else {
+    // Formulas naming a sheet of a workbook the deck doesn't hold (a linked
+    // file): the caches change, no workbook to update.
+    let Some(book) = workbook_part(pres, &part)?.filter(|_| sheet_name.is_none()) else {
         return Ok(());
     };
     let bytes = pres.pkg.read(&book)?.into_owned();
@@ -461,6 +508,50 @@ pub(crate) fn set_data(
         pres.pkg.write(&book, updated, None);
     }
     Ok(())
+}
+
+/// `setChartCells`: writes cells of a chart's embedded workbook and reads
+/// the chart's caches back from them.
+pub(crate) fn set_cells(
+    pres: &mut Presentation,
+    slide_part: &str,
+    shape: u32,
+    cells: &[ChartCellEdit],
+    ranges: Option<&ChartDataRanges>,
+) -> Result<()> {
+    let part = chart_part(pres, slide_part, shape)?;
+    let sheet_name = {
+        let doc = pres.xml(&part)?;
+        chart_cells::data_sheet(doc.as_ref(), bindable_area(doc.as_ref())?)
+    }
+    .ok_or_else(|| Error::InvalidEdit("the chart's data is not in its workbook's cells".into()))?;
+    let book = workbook_part(pres, &part)?
+        .ok_or_else(|| Error::InvalidEdit("the chart has no embedded workbook".into()))?;
+    let bytes = pres.pkg.read(&book)?.into_owned();
+    let mut sheet = Sheet::open(&bytes, &sheet_name)?;
+    let doc = pres.xml_mut(&part)?;
+    let area = bindable_area(doc)?;
+    chart_cells::set_cells(doc, area, &mut sheet, &sheet_name, cells, ranges)?;
+    pres.pkg.write(&book, sheet.save()?, None);
+    Ok(())
+}
+
+/// Where a chart's data lives in its embedded workbook (for the outline),
+/// when its formulas name one sheet's rows or columns: any chart type,
+/// combinations included.
+pub(crate) fn data_source(
+    pres: &mut Presentation,
+    part: &str,
+    doc: &XmlDoc,
+) -> Option<crate::inspect::ChartDataSource> {
+    let area = bindable_area(doc).ok()?;
+    let (sheet, ranges) = chart_cells::data_ranges(doc, area)?;
+    let workbook = workbook_part(pres, part).ok()??;
+    Some(crate::inspect::ChartDataSource {
+        workbook,
+        sheet,
+        ranges,
+    })
 }
 
 /// `setChartType`: rebuilds a chart's plot as another type.

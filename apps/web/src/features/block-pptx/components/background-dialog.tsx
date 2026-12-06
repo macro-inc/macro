@@ -8,6 +8,7 @@ import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { Show } from 'solid-js';
+import { mergeFill, transparencyOf } from '../core/fill';
 import { FillControls } from './fill-controls';
 import type { PaneColors } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
@@ -34,17 +35,33 @@ export function BackgroundDialog(props: {
         class="relative flex flex-col gap-4 p-4"
         data-testid="pptx-background-dialog"
       >
-        <h2 class="font-semibold text-ink text-sm">Format background</h2>
+        <Dialog.Title class="font-semibold text-ink text-sm">
+          Format background
+        </Dialog.Title>
         <Show when={env.slide()?.id} keyed>
           <div class="flex flex-col gap-2">
             <FillControls
               colors={colors()}
               kind={background()?.kind}
               color={background()?.color}
+              transparency={transparencyOf(background()?.alpha)}
+              gradient={{
+                linear: background()?.gradient?.angle !== undefined,
+                start: background()?.gradient?.colors[0],
+                end: background()?.gradient?.colors.at(-1),
+                angle: background()?.gradient?.angle,
+              }}
               inherited={background()?.own === false}
               allowReset
               disabled={env.readonly()}
-              apply={(fill) => c.setBackground(fill)}
+              registerPending={c.registerPending}
+              apply={(patch, group) =>
+                // Each selected slide keeps its own fill but for the edit.
+                c.setBackgroundEach(
+                  (bg) => patch && mergeFill(patch, bg ?? {}),
+                  group
+                )
+              }
             />
           </div>
         </Show>
@@ -52,7 +69,7 @@ export function BackgroundDialog(props: {
           <Button
             size="sm"
             variant="secondary"
-            disabled={env.readonly()}
+            disabled={env.readonly() || !c.canApplyBackgroundToAll()}
             data-testid="pptx-background-apply-all"
             onClick={() => c.applyBackgroundToAll()}
           >
@@ -67,16 +84,18 @@ export function BackgroundDialog(props: {
             Done
           </Button>
         </div>
-        <Button
+        {/* The shared close button, which a phone's drawer leaves out: it
+            closes by its handle. */}
+        <Dialog.CloseButton
+          as={Button}
           aria-label="Close"
           tooltip="Close"
           size="icon-sm"
           variant="ghost"
           class="absolute top-3 right-3"
-          onClick={props.onClose}
         >
           <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
+        </Dialog.CloseButton>
       </div>
     </Dialog>
   );
