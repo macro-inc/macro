@@ -27,9 +27,9 @@ import sys
 from pathlib import Path
 
 HEADER = (
-    "| date (UTC) | commit | scored | mean SSIM | median SSIM | < 0.7 | < 0.8 | score | roundtrip "
+    "| date (UTC) | commit | scored | mean SSIM | median SSIM | < 0.7 | < 0.8 | mean ΔE | score | roundtrip "
     "| M4 ms: paint / thumbs / edit |\n"
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
 )
 
 
@@ -91,6 +91,7 @@ def main(argv: list[str]) -> int:
     scores_path = Path(args.scores)
     rows = json.loads(scores_path.read_text()) if scores_path.is_file() else []
     ssim = [r["ssim"] for r in rows if r.get("ssim") is not None]
+    delta_e = [r["delta_e"] for r in rows if r.get("delta_e") is not None]
     if ssim:
         stats = (
             f"{len(ssim)}/{len(rows)}",
@@ -98,9 +99,10 @@ def main(argv: list[str]) -> int:
             f"{statistics.median(ssim):.4f}",
             str(sum(s < 0.7 for s in ssim)),
             str(sum(s < 0.8 for s in ssim)),
+            f"{statistics.mean(delta_e):.2f}" if delta_e else "-",
         )
     else:
-        stats = (f"0/{len(rows)}", "-", "-", "-", "-")
+        stats = (f"0/{len(rows)}", "-", "-", "-", "-", "-")
     score = "pass" if args.score_exit == 0 else f"fail (exit {args.score_exit})"
     cells = (
         dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M"),

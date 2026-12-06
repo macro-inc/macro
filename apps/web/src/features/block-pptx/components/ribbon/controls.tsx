@@ -65,7 +65,7 @@ function SheetTile(
   );
   return (
     <Button
-      variant={rest['aria-pressed'] ? 'primary' : 'ghost'}
+      variant="ghost"
       size="sm"
       class={cn(
         'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5',
@@ -100,7 +100,7 @@ export function RibbonButton(props: ButtonProps) {
   }
   return (
     <Button
-      variant={local['aria-pressed'] ? 'primary' : 'ghost'}
+      variant="ghost"
       size="icon-sm"
       aria-pressed={local['aria-pressed']}
       class={cn('size-6 rounded-md p-1 [&_svg]:size-4', local.class)}
@@ -323,6 +323,8 @@ export function RibbonSplitButton(props: {
   icon: JSX.Element;
   tooltip?: ButtonTooltip;
   disabled?: boolean;
+  /** A toggle's state (Show Comments): marks the command pressed. */
+  pressed?: boolean;
   testId?: string;
   onClick: () => void;
   /** The ▾'s name ("New slide with layout"). */
@@ -332,31 +334,48 @@ export function RibbonSplitButton(props: {
 }) {
   const level = useContext(RibbonLevelContext);
   const sheet = useContext(RibbonSheetContext);
+  // In a phone sheet, one tile opens the choices, the command itself first,
+  // as PowerPoint for iPhone and iPad does.
+  if (sheet)
+    return (
+      <RibbonPopover
+        label={props.label}
+        icon={props.icon}
+        text={props.label}
+        disabled={props.disabled}
+        testId={props.testId}
+        menuTestId={props.menuTestId}
+      >
+        {(close) => (
+          <>
+            <PopoverItem
+              label={props.label}
+              icon={<span class="flex [&_svg]:size-4">{props.icon}</span>}
+              testId={props.testId && `${props.testId}-default`}
+              checkbox={props.pressed !== undefined}
+              active={props.pressed}
+              onClick={() => {
+                close();
+                props.onClick();
+              }}
+            />
+            <PopoverSeparator />
+            {props.children(close)}
+          </>
+        )}
+      </RibbonPopover>
+    );
   // One menu for every level: it must not close when the ribbon re-measures.
   const menu = (
     <RibbonPopover
       label={props.menuLabel}
-      text={sheet || level() === 0 ? props.label : undefined}
+      text={level() === 0 ? props.label : undefined}
       disabled={props.disabled}
       testId={props.menuTestId}
     >
       {props.children}
     </RibbonPopover>
   );
-  if (sheet)
-    return (
-      <>
-        <SheetTile
-          aria-label={props.label}
-          icon={props.icon}
-          caption={props.label}
-          disabled={props.disabled}
-          data-testid={props.testId}
-          onClick={() => props.onClick()}
-        />
-        {menu}
-      </>
-    );
   return (
     <div
       class={
@@ -372,6 +391,7 @@ export function RibbonSplitButton(props: {
             aria-label={props.label}
             tooltip={props.tooltip}
             disabled={props.disabled}
+            aria-pressed={props.pressed}
             data-testid={props.testId}
             onClick={() => props.onClick()}
           >
@@ -386,6 +406,7 @@ export function RibbonSplitButton(props: {
           aria-label={props.label}
           tooltip={props.tooltip}
           disabled={props.disabled}
+          aria-pressed={props.pressed}
           data-testid={props.testId}
           class="min-h-0 w-full flex-1 rounded-md px-2 [&_svg]:size-6"
           onClick={() => props.onClick()}
@@ -540,7 +561,11 @@ export function RibbonGroup(props: {
         <div class="flex min-h-0 flex-1 items-center gap-1 [&>*]:max-h-full">
           {content()}
         </div>
-        <div class="relative flex h-4 shrink-0 items-center justify-center px-3 text-[11px] text-ink-extra-muted leading-none">
+        {/* The launcher sits in the label row's end: the name keeps clear of it. */}
+        <div
+          class="relative flex h-4 shrink-0 items-center justify-center text-[11px] text-ink-extra-muted leading-none"
+          classList={{ 'px-3': !props.launcher, 'px-5': !!props.launcher }}
+        >
           <span class="truncate">{props.label}</span>
           <Show when={props.launcher}>
             {(launch) => (
@@ -662,6 +687,8 @@ export function RibbonPopover(props: {
   text?: string;
   disabled?: boolean;
   testId?: string;
+  /** The open menu's test id (the trigger's is `testId`). */
+  menuTestId?: string;
   class?: string;
   placement?: 'bottom-start' | 'bottom-end' | 'bottom';
   /** A large trigger (icon over its caption) while the group is full size. */
@@ -690,9 +717,9 @@ export function RibbonPopover(props: {
         size="sm"
         class={
           sheet
-            ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight [&_svg]:size-5'
+            ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight'
             : large()
-              ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
+              ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
               : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
         }
         // The open menu says what the control is; a tooltip would cover it.
@@ -725,15 +752,22 @@ export function RibbonPopover(props: {
         >
           <span
             aria-hidden="true"
-            class="flex size-7 shrink-0 items-center justify-center [&_svg]:size-6"
+            class={cn(
+              'flex size-7 shrink-0 items-center justify-center',
+              sheet ? '[&_svg]:size-5' : '[&_svg]:size-6'
+            )}
           >
             {props.icon}
           </span>
-          <span class="flex min-w-0 max-w-full items-center gap-0.5">
-            <span class="line-clamp-2 min-w-0">
-              {props.text ?? props.label}
+          {/* The ▾ flows with the words, held to the last one, so a long
+              caption wraps whole ("Insert / Placeholder ▾") instead of
+              being cut or leaving the ▾ alone on a line. */}
+          <span class="line-clamp-2 min-w-0 max-w-full">
+            {props.text ?? props.label}
+            <span class="whitespace-nowrap">
+              {'\u00a0'}
+              <CaretDown class="inline size-2.5 align-middle opacity-60" />
             </span>
-            <CaretDown class="size-2.5 shrink-0 opacity-60" />
           </span>
         </Show>
       </Popover.Trigger>
@@ -742,6 +776,7 @@ export function RibbonPopover(props: {
           aria-label={props.label}
           as={Dropdown.ContentFrame}
           data-ribbon-menu
+          data-testid={props.menuTestId}
           class={cn(
             'min-w-44 max-w-[min(26rem,90vw)] p-1.5 text-xs outline-none',
             props.class
@@ -1036,6 +1071,11 @@ export function NumberField(props: {
   disabled?: boolean;
   testId?: string;
   precision?: number;
+  /**
+   * Commits a typed number even when it equals the value shown (zoom: typing
+   * the Fit percentage sets that zoom, leaving Fit).
+   */
+  commitUnchanged?: boolean;
 }) {
   const format = (value: number | undefined) =>
     value === undefined
@@ -1068,7 +1108,8 @@ export function NumberField(props: {
       Math.max(props.min ?? Number.NEGATIVE_INFINITY, n)
     );
     el.value = format(clamped);
-    if (clamped !== props.value) props.onCommit(clamped);
+    if (props.commitUnchanged || clamped !== props.value)
+      props.onCommit(clamped);
   };
   return (
     <label

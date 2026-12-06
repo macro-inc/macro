@@ -20,6 +20,7 @@ use super::ports::{
     InvoicePayment, InvoiceVoid, PaymentGateway, PendingReload, PurchaseReservation, UsageReader,
 };
 use super::pricing::AiPricing;
+use super::realtime::{NoOpUsageChangePublisher, UsageChange, UsageChangePublisher};
 use ai_usage::AiUsageEnforcement;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -65,6 +66,8 @@ pub struct BillingServiceImpl<E, U, R, P> {
     /// read is not repeated. Shared by clones so every holder of this service
     /// in a process backs off together.
     period_misses: Arc<Mutex<HashMap<String, DateTime<Utc>>>>,
+    /// Announces committed changes to live usage readers.
+    changes: Arc<dyn UsageChangePublisher>,
 }
 
 impl<E, U, R, P> BillingServiceImpl<E, U, R, P> {
@@ -82,6 +85,7 @@ impl<E, U, R, P> BillingServiceImpl<E, U, R, P> {
             billing: AiUsageBilling::Disabled,
             period_sync: None,
             period_misses: Arc::default(),
+            changes: Arc::new(NoOpUsageChangePublisher),
         }
     }
 
@@ -100,6 +104,13 @@ impl<E, U, R, P> BillingServiceImpl<E, U, R, P> {
     /// the host's `ENABLE_AI_USAGE_BILLING` policy, independently of admission.
     pub fn with_billing(mut self, billing: AiUsageBilling) -> Self {
         self.billing = billing;
+        self
+    }
+
+    /// Announce every committed change to a payer's or seat's position to
+    /// live usage readers through `changes`. Without it nothing is announced.
+    pub fn with_change_publisher(mut self, changes: Arc<dyn UsageChangePublisher>) -> Self {
+        self.changes = changes;
         self
     }
 
@@ -372,7 +383,12 @@ where
         let Some(open) = period.open_start(now) else {
             return Ok(());
         };
-        self.repo.release_open_seat(&payer, open, member).await
+        self.repo.release_open_seat(&payer, open, member).await?;
+        self.announce_payer(&payer).await;
+        self.changes
+            .publish(UsageChange::Seat(member.clone().into_owned()))
+            .await;
+        Ok(())
     }
 
     async fn snapshot_at(
@@ -521,7 +537,7 @@ where
         period: BillingPeriod,
         now: DateTime<Utc>,
         reload: ReloadCheck,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let seats = self.allowance_for_period(entitlement, period, now).await?;
         let users: Vec<_> = seats.iter().map(|seat| seat.user.clone()).collect();
         let usage = self.usage.usage_cost_cents_by_user(&users, period).await?;
@@ -536,14 +552,16 @@ where
         // Mark up the cumulative total, never an increment: the repository
         // books the difference from what earlier settlements already covered.
         let chargeable_customer_cents = self.pricing.extra_customer_cents(chargeable_cost);
-        if reload == ReloadCheck::Current {
+        let reloaded = if reload == ReloadCheck::Current {
             // Before credits are consumed, so the top-up covers this usage
             // from prepaid credits.
             self.reload_credits(entitlement, period.start, chargeable_customer_cents, now)
-                .await?;
-        }
+                .await?
+        } else {
+            false
+        };
         if chargeable_cost == 0 {
-            return Ok(());
+            return Ok(reloaded);
         }
 
         let outcome = self
@@ -569,7 +587,7 @@ where
             );
         }
 
-        Ok(())
+        Ok(reloaded || outcome.consumed_credits_cents > 0 || outcome.pending_charge.is_some())
     }
 
     /// Reserve and collect an automatic credit reload when the payer's
@@ -583,7 +601,7 @@ where
         period_start: DateTime<Utc>,
         chargeable_customer_cents: i64,
         now: DateTime<Utc>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let Some(reload) = self
             .repo
             .reserve_credit_reload(
@@ -594,19 +612,21 @@ where
             )
             .await?
         else {
-            return Ok(());
+            return Ok(false);
         };
+        // A reserved reload changes the position whatever its payment does:
+        // it counts against the monthly limit, or a failure pauses reloads.
         match self
             .collect_credit_charge(entitlement, reload, CreditReloadKind::Automatic)
             .await
         {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(true),
             Err(e @ (BillingError::Payment(_) | BillingError::NoStripeCustomer)) => {
                 tracing::warn!(
                     error = ?e,
                     "automatic credit reload failed; unfunded usage remains uncovered"
                 );
-                Ok(())
+                Ok(true)
             }
             Err(e) => Err(e),
         }
@@ -855,248 +875,8 @@ where
         })
     }
 
-    fn require_payer(entitlement: &Entitlement, user: &MacroUserIdStr<'_>) -> Result<()> {
-        if !entitlement.is_payer(user) {
-            return Err(BillingError::NotPayer);
-        }
-        if !entitlement.tier.is_paid() {
-            return Err(BillingError::FreePlan);
-        }
-        Ok(())
-    }
-}
-
-impl<E, U, R, P> OpenSeatRelease for BillingServiceImpl<E, U, R, P>
-where
-    E: EntitlementSource + Clone,
-    U: UsageReader + Clone,
-    R: BillingRepo + Clone,
-    P: PaymentGateway + Clone,
-{
-    type Err = BillingError;
-
-    async fn change_plan(
-        &self,
-        member: &MacroUserIdStr<'_>,
-        change: teams::domain::open_seat_release::SeatPlanChange,
-    ) -> Result<()> {
-        let from = change
-            .from
-            .map(Into::into)
-            .unwrap_or(super::models::PlanTier::Free);
-        let to = change.to.into();
-        if from == to {
-            return Ok(());
-        }
-        let period = if let Some((start, end)) = change.period {
-            BillingPeriod { start, end }
-        } else {
-            let entitlement = self.entitlements.entitlement(member).await?;
-            let settings = self.repo.settings(&entitlement.payer).await?;
-            self.usage_period(&entitlement, settings.period_anchor, change.at)
-                .await
-        };
-        BillingService::change_plan(
-            self,
-            member,
-            super::plan_change::PlanChange {
-                from,
-                to,
-                at: change.at,
-                period,
-            },
-        )
-        .await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn release(&self, team_id: Uuid, member: &MacroUserIdStr<'_>) -> Result<()> {
-        self.release_at(team_id, member, Utc::now()).await
-    }
-}
-
-impl<E, U, R, P> BillingService for BillingServiceImpl<E, U, R, P>
-where
-    E: EntitlementSource,
-    U: UsageReader,
-    R: BillingRepo,
-    P: PaymentGateway,
-{
-    #[tracing::instrument(skip(self), err)]
-    async fn change_plan(
-        &self,
-        user: &MacroUserIdStr<'_>,
-        change: super::plan_change::PlanChange,
-    ) -> Result<()> {
-        // History is keyed by the metered period, a month even on an annual
-        // subscription.
-        let change = super::plan_change::PlanChange {
-            period: change.period.month_containing(change.at),
-            ..change
-        };
-        if change.is_valid() {
-            self.repo
-                .record_plan_change(
-                    user,
-                    super::plan_change::RecordedPlanChange {
-                        change,
-                        previous_included_cents: change
-                            .from
-                            .is_paid()
-                            .then(|| change.from.included_ai_cents_per_seat(self.pricing)),
-                        new_included_cents: change
-                            .to
-                            .is_paid()
-                            .then(|| change.to.included_ai_cents_per_seat(self.pricing)),
-                    },
-                )
-                .await?;
-        }
-        Ok(())
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn check_allowance(&self, user: &MacroUserIdStr<'_>) -> Result<AllowanceDecision> {
-        if !self.enforcement.is_enabled() {
-            return Ok(AllowanceDecision::Allow);
-        }
-        let position = self.position(user, Utc::now()).await?;
-        if position.entitlement.unlimited {
-            return Ok(AllowanceDecision::Allow);
-        }
-        let snapshot = self.snapshot_at(user, &position).await?;
-        Ok(decide(&snapshot))
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn allowance_position(&self, user: &MacroUserIdStr<'_>) -> Result<AllowancePosition> {
-        let position = self.position(user, Utc::now()).await?;
-        let snapshot = self.snapshot_at(user, &position).await?;
-        Ok(AllowancePosition {
-            decision: decide(&snapshot),
-            tier: snapshot.tier,
-            unlimited: snapshot.unlimited,
-            remaining_cents: snapshot.remaining_cents,
-            period_start: snapshot.period_start,
-        })
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn snapshot(&self, user: &MacroUserIdStr<'_>) -> Result<UsageSnapshot> {
-        let now = Utc::now();
-        let position = self.position(user, now).await?;
-        let mut snapshot = self.snapshot_at(user, &position).await?;
-        // Summary-only read; allowance enforcement does not need monthly
-        // credit-limit facts.
-        if position.entitlement.is_metered() {
-            let month = BillingPeriod::calendar_month(now);
-            let committed_cents = self
-                .repo
-                .credit_reload_committed_cents(&position.entitlement.payer, month)
-                .await?;
-            if let Some(limit) = position.settings.auto_reload.monthly_limit_cents {
-                snapshot.auto_reload.monthly_budget = Some(AutoReloadMonthlyBudget {
-                    committed_cents,
-                    resets_at: month.end,
-                    limit_reached: limit.saturating_sub(committed_cents) < MIN_STRIPE_CHARGE_CENTS,
-                });
-            }
-            snapshot.credit_purchase = Some(CreditPurchaseSnapshot {
-                monthly_limit_cents: Self::purchase_limit_cents(
-                    &position.entitlement,
-                    &position.settings,
-                    user,
-                ),
-                committed_cents,
-                resets_at: month.end,
-            });
-        }
-        // Keep the summary consistent with the configured allowance gate.
-        if !self.enforcement.is_enabled() {
-            snapshot.blocked_reason = None;
-        }
-        Ok(snapshot)
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn settle(&self, user: &MacroUserIdStr<'_>) -> Result<()> {
-        // Guard every caller: summary reads, settings, purchases, and internal settlement.
-        if !self.billing.is_enabled() {
-            return Ok(());
-        }
-        let now = Utc::now();
-        let position = self.position(user, now).await?;
-        if !position.entitlement.is_metered() {
-            return Ok(());
-        }
-        // Closed periods first, oldest to newest, so a tail that ran past a
-        // boundary is flushed before the current period accrues. Closed-period
-        // settlement uses the freeze recorded while that period was open, not
-        // the live plan or seat list.
-        for period in self
-            .closed_periods(&position.entitlement.payer, position.period)
-            .await?
-        {
-            self.settle_period(&position.entitlement, period, now, ReloadCheck::Skip)
-                .await?;
-        }
-        self.settle_period(
-            &position.entitlement,
-            position.period,
-            now,
-            ReloadCheck::Current,
-        )
-        .await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn update_overage(
-        &self,
-        user: &MacroUserIdStr<'_>,
-        enabled: bool,
-        _limit_cents: i64,
-    ) -> Result<UsageSnapshot> {
-        let entitlement = self.entitlements.entitlement(user).await?;
-        Self::require_payer(&entitlement, user)?;
-        if enabled {
-            return Err(BillingError::DirectUsageBillingDisabled);
-        }
-        self.repo
-            .update_overage(&entitlement.payer, false, 0)
-            .await?;
-        self.snapshot(user).await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn update_auto_reload(
-        &self,
-        user: &MacroUserIdStr<'_>,
-        enabled: bool,
-        thresholds: AutoReloadThresholds,
-    ) -> Result<UsageSnapshot> {
-        let entitlement = self.entitlements.entitlement(user).await?;
-        Self::require_payer(&entitlement, user)?;
-        if !enabled {
-            self.repo
-                .update_auto_reload(&entitlement.payer, false, 0, None)
-                .await?;
-            return self.snapshot(user).await;
-        }
-        thresholds.validate()?;
-        // Preserve the stored reload opt-in, without a direct-charge cap.
-        self.repo
-            .update_auto_reload(&entitlement.payer, true, 0, Some(&thresholds))
-            .await?;
-        // A balance already under the minimum reloads now; a collection failure
-        // re-suspends reloads and is reported in the snapshot.
-        if let Err(e) = self.settle(user).await {
-            tracing::warn!(error = ?e, "settlement after enabling automatic reload failed");
-        }
-        self.snapshot(user).await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn purchase_credits(
+    /// Buy a credit pack now; see [`BillingService::purchase_credits`].
+    async fn buy_credits(
         &self,
         user: &MacroUserIdStr<'_>,
         amount_cents: i64,
@@ -1234,6 +1014,284 @@ where
         )))
     }
 
+    /// Tell live usage readers that `payer`'s shared position changed.
+    async fn announce_payer(&self, payer: &MacroUserIdStr<'_>) {
+        self.changes
+            .publish(UsageChange::Payer(payer.clone().into_owned()))
+            .await;
+    }
+
+    fn require_payer(entitlement: &Entitlement, user: &MacroUserIdStr<'_>) -> Result<()> {
+        if !entitlement.is_payer(user) {
+            return Err(BillingError::NotPayer);
+        }
+        if !entitlement.tier.is_paid() {
+            return Err(BillingError::FreePlan);
+        }
+        Ok(())
+    }
+}
+
+impl<E, U, R, P> OpenSeatRelease for BillingServiceImpl<E, U, R, P>
+where
+    E: EntitlementSource + Clone,
+    U: UsageReader + Clone,
+    R: BillingRepo + Clone,
+    P: PaymentGateway + Clone,
+{
+    type Err = BillingError;
+
+    async fn change_plan(
+        &self,
+        member: &MacroUserIdStr<'_>,
+        change: teams::domain::open_seat_release::SeatPlanChange,
+    ) -> Result<()> {
+        let from = change
+            .from
+            .map(Into::into)
+            .unwrap_or(super::models::PlanTier::Free);
+        let to = change.to.into();
+        if from == to {
+            return Ok(());
+        }
+        let period = if let Some((start, end)) = change.period {
+            BillingPeriod { start, end }
+        } else {
+            let entitlement = self.entitlements.entitlement(member).await?;
+            let settings = self.repo.settings(&entitlement.payer).await?;
+            self.usage_period(&entitlement, settings.period_anchor, change.at)
+                .await
+        };
+        BillingService::change_plan(
+            self,
+            member,
+            super::plan_change::PlanChange {
+                from,
+                to,
+                at: change.at,
+                period,
+            },
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn release(&self, team_id: Uuid, member: &MacroUserIdStr<'_>) -> Result<()> {
+        self.release_at(team_id, member, Utc::now()).await
+    }
+}
+
+impl<E, U, R, P> BillingService for BillingServiceImpl<E, U, R, P>
+where
+    E: EntitlementSource,
+    U: UsageReader,
+    R: BillingRepo,
+    P: PaymentGateway,
+{
+    #[tracing::instrument(skip(self), err)]
+    async fn change_plan(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        change: super::plan_change::PlanChange,
+    ) -> Result<()> {
+        // History is keyed by the metered period, a month even on an annual
+        // subscription.
+        let change = super::plan_change::PlanChange {
+            period: change.period.month_containing(change.at),
+            ..change
+        };
+        if change.is_valid() {
+            self.repo
+                .record_plan_change(
+                    user,
+                    super::plan_change::RecordedPlanChange {
+                        change,
+                        previous_included_cents: change
+                            .from
+                            .is_paid()
+                            .then(|| change.from.included_ai_cents_per_seat(self.pricing)),
+                        new_included_cents: change
+                            .to
+                            .is_paid()
+                            .then(|| change.to.included_ai_cents_per_seat(self.pricing)),
+                    },
+                )
+                .await?;
+            self.changes
+                .publish(UsageChange::Seat(user.clone().into_owned()))
+                .await;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn check_allowance(&self, user: &MacroUserIdStr<'_>) -> Result<AllowanceDecision> {
+        if !self.enforcement.is_enabled() {
+            return Ok(AllowanceDecision::Allow);
+        }
+        let position = self.position(user, Utc::now()).await?;
+        if position.entitlement.unlimited {
+            return Ok(AllowanceDecision::Allow);
+        }
+        let snapshot = self.snapshot_at(user, &position).await?;
+        Ok(decide(&snapshot))
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn allowance_position(&self, user: &MacroUserIdStr<'_>) -> Result<AllowancePosition> {
+        let position = self.position(user, Utc::now()).await?;
+        let snapshot = self.snapshot_at(user, &position).await?;
+        Ok(AllowancePosition {
+            decision: decide(&snapshot),
+            tier: snapshot.tier,
+            unlimited: snapshot.unlimited,
+            remaining_cents: snapshot.remaining_cents,
+            period_start: snapshot.period_start,
+        })
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn snapshot(&self, user: &MacroUserIdStr<'_>) -> Result<UsageSnapshot> {
+        let now = Utc::now();
+        let position = self.position(user, now).await?;
+        let mut snapshot = self.snapshot_at(user, &position).await?;
+        // Summary-only read; allowance enforcement does not need monthly
+        // credit-limit facts.
+        if position.entitlement.is_metered() {
+            let month = BillingPeriod::calendar_month(now);
+            let committed_cents = self
+                .repo
+                .credit_reload_committed_cents(&position.entitlement.payer, month)
+                .await?;
+            if let Some(limit) = position.settings.auto_reload.monthly_limit_cents {
+                snapshot.auto_reload.monthly_budget = Some(AutoReloadMonthlyBudget {
+                    committed_cents,
+                    resets_at: month.end,
+                    limit_reached: limit.saturating_sub(committed_cents) < MIN_STRIPE_CHARGE_CENTS,
+                });
+            }
+            snapshot.credit_purchase = Some(CreditPurchaseSnapshot {
+                monthly_limit_cents: Self::purchase_limit_cents(
+                    &position.entitlement,
+                    &position.settings,
+                    user,
+                ),
+                committed_cents,
+                resets_at: month.end,
+            });
+        }
+        // Keep the summary consistent with the configured allowance gate.
+        if !self.enforcement.is_enabled() {
+            snapshot.blocked_reason = None;
+        }
+        Ok(snapshot)
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn settle(&self, user: &MacroUserIdStr<'_>) -> Result<()> {
+        // Guard every caller: summary reads, settings, purchases, and internal settlement.
+        if !self.billing.is_enabled() {
+            return Ok(());
+        }
+        let now = Utc::now();
+        let position = self.position(user, now).await?;
+        if !position.entitlement.is_metered() {
+            return Ok(());
+        }
+        // Closed periods first, oldest to newest, so a tail that ran past a
+        // boundary is flushed before the current period accrues. Closed-period
+        // settlement uses the freeze recorded while that period was open, not
+        // the live plan or seat list.
+        let mut changed = false;
+        for period in self
+            .closed_periods(&position.entitlement.payer, position.period)
+            .await?
+        {
+            changed |= self
+                .settle_period(&position.entitlement, period, now, ReloadCheck::Skip)
+                .await?;
+        }
+        changed |= self
+            .settle_period(
+                &position.entitlement,
+                position.period,
+                now,
+                ReloadCheck::Current,
+            )
+            .await?;
+        if changed {
+            self.announce_payer(&position.entitlement.payer).await;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn update_overage(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        enabled: bool,
+        _limit_cents: i64,
+    ) -> Result<UsageSnapshot> {
+        let entitlement = self.entitlements.entitlement(user).await?;
+        Self::require_payer(&entitlement, user)?;
+        if enabled {
+            return Err(BillingError::DirectUsageBillingDisabled);
+        }
+        self.repo
+            .update_overage(&entitlement.payer, false, 0)
+            .await?;
+        self.announce_payer(&entitlement.payer).await;
+        self.snapshot(user).await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn update_auto_reload(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        enabled: bool,
+        thresholds: AutoReloadThresholds,
+    ) -> Result<UsageSnapshot> {
+        let entitlement = self.entitlements.entitlement(user).await?;
+        Self::require_payer(&entitlement, user)?;
+        if !enabled {
+            self.repo
+                .update_auto_reload(&entitlement.payer, false, 0, None)
+                .await?;
+            self.announce_payer(&entitlement.payer).await;
+            return self.snapshot(user).await;
+        }
+        thresholds.validate()?;
+        // Preserve the stored reload opt-in, without a direct-charge cap.
+        self.repo
+            .update_auto_reload(&entitlement.payer, true, 0, Some(&thresholds))
+            .await?;
+        self.announce_payer(&entitlement.payer).await;
+        // A balance already under the minimum reloads now; a collection failure
+        // re-suspends reloads and is reported in the snapshot.
+        if let Err(e) = self.settle(user).await {
+            tracing::warn!(error = ?e, "settlement after enabling automatic reload failed");
+        }
+        self.snapshot(user).await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn purchase_credits(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        amount_cents: i64,
+    ) -> Result<CreditPurchase> {
+        let purchase = self.buy_credits(user, amount_cents).await;
+        if purchase.is_ok() {
+            // Whatever it ended in, an attempt moves the payer's position (its
+            // credits, or what counts against the monthly limit). A seat's
+            // change reaches everyone billed to the buyer's payer.
+            self.changes
+                .publish(UsageChange::Seat(user.clone().into_owned()))
+                .await;
+        }
+        purchase
+    }
+
     #[tracing::instrument(skip(self, success_url, cancel_url), err)]
     async fn create_credit_checkout(
         &self,
@@ -1281,6 +1339,7 @@ where
             tracing::info!("credit purchase already booked; ignoring retry");
             return Ok(());
         }
+        self.announce_payer(payer).await;
         // Newly bought credits cover any usage that was waiting on them.
         if let Err(e) = self.settle(payer).await {
             tracing::warn!(error = ?e, "settlement after credit purchase failed");
@@ -1307,11 +1366,14 @@ where
             }
             if let Some(sync) = &self.period_sync {
                 sync.sync(payer.clone().into_owned(), facts).await?;
+                self.announce_payer(payer).await;
             }
             // Item-level policy periods do not change the legacy payer anchor.
             return Ok(());
         }
-        self.repo.set_period(payer, start, end).await
+        self.repo.set_period(payer, start, end).await?;
+        self.announce_payer(payer).await;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1334,10 +1396,12 @@ where
         // must not re-suspend a payer whose newer charge went through: the
         // newest charge's outcome decides.
         match self.repo.latest_charge_status(&payer).await? {
-            Some(OverageChargeStatus::Paid) => self.repo.clear_overage_suspension(&payer).await,
-            Some(OverageChargeStatus::Failed) => self.repo.suspend_overage(&payer).await,
-            Some(OverageChargeStatus::Pending) | None => Ok(()),
+            Some(OverageChargeStatus::Paid) => self.repo.clear_overage_suspension(&payer).await?,
+            Some(OverageChargeStatus::Failed) => self.repo.suspend_overage(&payer).await?,
+            Some(OverageChargeStatus::Pending) | None => {}
         }
+        self.announce_payer(&payer).await;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -1361,11 +1425,13 @@ where
             return Ok(());
         };
         if !paid {
-            return match resolved.kind {
-                CreditReloadKind::Automatic => self.repo.suspend_auto_reload(&resolved.payer).await,
-                CreditReloadKind::Purchase => Ok(()),
-            };
+            if resolved.kind == CreditReloadKind::Automatic {
+                self.repo.suspend_auto_reload(&resolved.payer).await?;
+            }
+            self.announce_payer(&resolved.payer).await;
+            return Ok(());
         }
+        self.announce_payer(&resolved.payer).await;
         // Resolving a paid reload atomically books its credits with the status.
         // The reloaded credits cover any usage that was waiting on them.
         if let Err(e) = self.settle(&resolved.payer).await {

@@ -45,7 +45,13 @@ impl GroupModel {
     /// Whether the series of this group are drawn as filled shapes.
     pub fn filled(&self) -> bool {
         match self.kind {
-            Kind::Bar | Kind::Area | Kind::Pie | Kind::Doughnut | Kind::Bubble => true,
+            Kind::Bar
+            | Kind::Area
+            | Kind::Pie
+            | Kind::Doughnut
+            | Kind::Bubble
+            | Kind::Treemap
+            | Kind::Sunburst => true,
             Kind::Radar => self.style == "filled",
             Kind::Line | Kind::Scatter | Kind::Stock => false,
         }

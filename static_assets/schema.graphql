@@ -973,8 +973,8 @@ type CompleteMutationRoot {
 
 """
 Root subscription object combining realtime Soup, notification,
-activity, work feed, notification inbox, registered work, channel timeline
-and agent mailbox adapters.
+activity, work feed, notification inbox, registered work, channel timeline,
+agent mailbox and AI usage adapters.
 """
 type CompleteSubscriptionRoot {
 	"""
@@ -1067,6 +1067,14 @@ type CompleteSubscriptionRoot {
 	error when the person loses the vault or falls behind.
 	"""
 	passwordVaultUpdates(vaultId: ID!): [PasswordVaultUpdate!]!
+	"""
+	The authenticated user's AI usage position each time it changes, from
+	now on: their usage or a teammate's on a shared account, credits,
+	settlement, billing settings, plan, or the period resetting. The first
+	position is not pushed; read the summary when the subscription starts
+	and again after a reconnect.
+	"""
+	aiUsageUpdates: GraphqlAiUsageUpdate!
 }
 
 """
@@ -3556,6 +3564,22 @@ type GraphqlAiResponseMetadata {
 	Response message identifier.
 	"""
 	messageId: String!
+}
+
+"""
+The subscriber's AI usage position, changed.
+"""
+type GraphqlAiUsageUpdate {
+	"""
+	The position, exactly as `GET /ai-billing/summary` answers it (its
+	snake_case fields), so a client replaces the summary it holds.
+	"""
+	snapshot: JSON!
+	"""
+	W3C `traceparent` of the server span that read it, joining the write
+	that changed it, for the client span that applies it.
+	"""
+	traceparent: String
 }
 
 """
@@ -6851,6 +6875,11 @@ type GraphqlEmailLink {
 	Inbox signature settings.
 	"""
 	settings: GraphqlEmailLinkSettings!
+	"""
+	Name in the From header of this inbox's own outgoing mail, when its
+	owner saved one. Only IMAP inboxes have one.
+	"""
+	senderName: String
 	"""
 	Whether this is the owner's primary inbox.
 	"""

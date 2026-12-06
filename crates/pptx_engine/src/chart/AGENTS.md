@@ -9,9 +9,9 @@ seed of the shared Office chart crate (MACRO-8007).
 ## Scope
 
 - Owns: parsing (`parse.rs`; Office 2016 `cx:` charts in `chartex.rs`,
-  their math in `statistics.rs`), the model, layout (title, legend, plot
-  area, axes, ticks, number formats, data labels), and drawing per chart
-  family.
+  their math in `statistics.rs`, treemaps and sunbursts drawn in
+  `tiles.rs`), the model, layout (title, legend, plot area, axes, ticks,
+  number formats, data labels), and drawing per chart family.
 - Not here: graphic frames, user shapes, and clipping → `render/chart.rs`,
   `render/chart_user_shapes.rs`; the chart outline → `inspect/chart.rs`;
   chart edits and the embedded workbook → `edit/chart*.rs`.
@@ -30,6 +30,9 @@ seed of the shared Office chart crate (MACRO-8007).
 - Rendering changes go through the corpus ratchet (`just pptx-loop`,
   `tests/corpus/README.md`); a move or refactor must leave every corpus
   fingerprint unchanged (`cargo test -p pptx_engine --test corpus`).
+  The generated `charts-office-2016` deck holds every Office 2016 kind
+  (built from `chartex/fixtures/`) with text fallbacks, so it is drawn
+  natively.
 
 ## Gotchas
 

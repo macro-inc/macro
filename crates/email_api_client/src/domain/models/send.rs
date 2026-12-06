@@ -30,8 +30,8 @@ pub struct SendRequest {
 impl SendRequest {
     /// Builds the RFC 5322 MIME representation consumed by provider adapters.
     pub fn build_mime(&self) -> Result<Vec<u8>, EmailApiError> {
+        let from = from_header(&self.from)?;
         let mut builder = MessageBuilder::new()
-            .from(contact_to_address(&self.from))
             .to(contacts_to_address_list(self.message.to.as_deref()))
             .cc(contacts_to_address_list(self.message.cc.as_deref()))
             .bcc(contacts_to_address_list(self.message.bcc.as_deref()))
@@ -92,12 +92,107 @@ impl SendRequest {
             builder.body = Some(with_calendar_body(&mut builder, calendar));
         }
 
+        let mut mime = from.into_bytes();
         builder
-            .write_to_vec()
+            .write_to(&mut mime)
             .map_err(|error| EmailApiError::Permanent {
                 message: format!("failed to build MIME message: {error}"),
-            })
+            })?;
+        Ok(mime)
     }
+}
+
+/// Longest encoded-word RFC 2047 allows: `=?utf-8?B?` + text + `?=`.
+const MAX_ENCODED_WORD: usize = 75;
+const ENCODED_WORD_OVERHEAD: usize = "=?utf-8?B??=".len();
+
+/// The `From` header line, written here rather than by mail-builder, which
+/// puts encoded-words inside a quoted-string (RFC 2047 section 5 forbids it)
+/// and emits one encoded-word of any length. A printable ASCII name becomes a
+/// quoted-string (RFC 5322 section 3.2.4); any other name becomes base64
+/// encoded-words of at most 75 characters, folded onto their own lines.
+fn from_header(contact: &ContactInfo) -> Result<String, EmailApiError> {
+    let email = contact.email.trim();
+    if email.is_empty()
+        || email
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>'))
+    {
+        return Err(EmailApiError::Permanent {
+            message: "invalid From address".to_string(),
+        });
+    }
+    let name = contact
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let Some(name) = name else {
+        return Ok(format!("From: <{email}>\r\n"));
+    };
+    let words = if name.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+        let mut quoted = String::with_capacity(name.len() + 2);
+        quoted.push('"');
+        for c in name.chars() {
+            if matches!(c, '"' | '\\') {
+                quoted.push('\\');
+            }
+            quoted.push(c);
+        }
+        quoted.push('"');
+        vec![quoted]
+    } else {
+        encoded_words(name)?
+    };
+    let mut header = String::from("From:");
+    let mut line = header.len();
+    for word in words
+        .iter()
+        .map(String::as_str)
+        .chain([format!("<{email}>").as_str()])
+    {
+        // Fold before a word that would run past 78 characters, never inside one.
+        if line > "From:".len() && line + 1 + word.len() > 78 {
+            header.push_str("\r\n");
+            line = 0;
+        }
+        header.push(' ');
+        header.push_str(word);
+        line += 1 + word.len();
+    }
+    header.push_str("\r\n");
+    Ok(header)
+}
+
+/// Split on character boundaries so no encoded-word holds part of a character.
+fn encoded_words(name: &str) -> Result<Vec<String>, EmailApiError> {
+    // Four base64 characters carry three bytes.
+    let max_bytes = (MAX_ENCODED_WORD - ENCODED_WORD_OVERHEAD) / 4 * 3;
+    let mut words = Vec::new();
+    let mut start = 0;
+    let mut end = 0;
+    for (index, c) in name.char_indices() {
+        if index + c.len_utf8() - start > max_bytes {
+            words.push(encoded_word(&name[start..end])?);
+            start = end;
+        }
+        end = index + c.len_utf8();
+    }
+    words.push(encoded_word(&name[start..end])?);
+    Ok(words)
+}
+
+fn encoded_word(text: &str) -> Result<String, EmailApiError> {
+    let encoded =
+        mail_builder::encoders::base64::base64_encode(text.as_bytes()).map_err(|error| {
+            EmailApiError::Permanent {
+                message: format!("failed to encode From name: {error}"),
+            }
+        })?;
+    let encoded = String::from_utf8(encoded).map_err(|_| EmailApiError::Permanent {
+        message: "failed to encode From name".to_string(),
+    })?;
+    Ok(format!("=?utf-8?B?{encoded}?="))
 }
 
 // Stored RFC headers retain their delimiters; mail-builder adds its own pair.

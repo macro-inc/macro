@@ -82,7 +82,7 @@ async fn primary_address_works_when_provider_is_down() {
     for requested in [None, Some(address("BASE@example.com"))] {
         assert_eq!(
             service
-                .resolve_sender(&inbox(), requested.as_ref(), true)
+                .resolve_sender(&inbox(), requested.as_ref(), None, true)
                 .await
                 .unwrap()
                 .email,
@@ -98,7 +98,12 @@ async fn aliases_are_case_insensitive_and_send_forces_fresh_validation() {
     let service = service(provider.clone());
     for refresh in [false, true] {
         let sender = service
-            .resolve_sender(&inbox(), Some(&address("Resident@example.com")), refresh)
+            .resolve_sender(
+                &inbox(),
+                Some(&address("Resident@example.com")),
+                None,
+                refresh,
+            )
             .await
             .unwrap();
         assert_eq!(sender.email, "resident@example.com");
@@ -116,7 +121,7 @@ async fn unknown_and_pending_aliases_never_fall_back_to_primary() {
     for email in ["stranger@example.com", "pending@example.com"] {
         assert!(matches!(
             service
-                .resolve_sender(&inbox(), Some(&address(email)), true)
+                .resolve_sender(&inbox(), Some(&address(email)), None, true)
                 .await,
             Err(EmailErr::InvalidSender)
         ));
@@ -131,8 +136,37 @@ async fn provider_failure_does_not_authorize_an_alias() {
     });
     assert!(matches!(
         service
-            .resolve_sender(&inbox(), Some(&address("resident@example.com")), true)
+            .resolve_sender(&inbox(), Some(&address("resident@example.com")), None, true)
             .await,
         Err(EmailErr::SendAsUnavailable)
     ));
+}
+
+#[tokio::test]
+async fn the_primary_address_carries_its_saved_name_and_an_alias_keeps_its_own() {
+    let service = service(Provider::default());
+    let name = crate::domain::models::SenderDisplayName::parse("Zoë, Base")
+        .unwrap()
+        .unwrap();
+    let primary = service
+        .resolve_sender(&inbox(), None, Some(name.clone()), true)
+        .await
+        .unwrap();
+    assert_eq!(primary.email, "base@example.com");
+    assert_eq!(primary.name.as_deref(), Some("Zoë, Base"));
+    let alias = service
+        .resolve_sender(
+            &inbox(),
+            Some(&address("resident@example.com")),
+            Some(name),
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(alias.name.as_deref(), Some("Property manager"));
+    let bare = service
+        .resolve_sender(&inbox(), None, None, true)
+        .await
+        .unwrap();
+    assert_eq!(bare.name, None);
 }
