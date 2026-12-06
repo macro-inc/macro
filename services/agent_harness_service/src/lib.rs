@@ -1582,9 +1582,9 @@ pub async fn run() -> anyhow::Result<()> {
     let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Agent teammates' event logs, read by their computers.
-    let teammate_events = Arc::new(teammate_events::domain::service::TeammateEventService::new(
-        teammate_events::outbound::pg::PgTeammateEventLog::new(pool.clone()),
-        teammate_events::outbound::pg::PgEventSignals::listen(
+    let teammate_events = Arc::new(teammate_events_core::service::TeammateEventService::new(
+        teammate_events_outbound::pg::PgTeammateEventLog::new(pool.clone()),
+        teammate_events_outbound::pg::PgEventSignals::listen(
             pool.clone(),
             &computer_tasks,
             service_shutdown.clone(),

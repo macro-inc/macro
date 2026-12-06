@@ -18,13 +18,12 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::{MacroAuthorizationExtractor, MacroAuthorizationState, UserOnly};
 use serde::{Deserialize, Serialize};
-use teammate_events::domain::error::TeammateEventError;
-use teammate_events::domain::models::LoggedEvent;
-use teammate_events::domain::service::TeammateEventReads;
+use teammate_events_core::error::TeammateEventError;
+use teammate_events_core::models::LoggedEvent;
+use teammate_events_core::service::TeammateEventReads;
 use utoipa::{IntoParams, ToSchema};
 
 /// The routes' state.
