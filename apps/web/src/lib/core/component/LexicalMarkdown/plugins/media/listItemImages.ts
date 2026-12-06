@@ -6,13 +6,26 @@ import {
   $findMatchingParent,
   $getAdjacentNode,
   $getSelection,
+  $isNodeSelection,
   $isRangeSelection,
   $setSelection,
+  COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_NORMAL,
   INSERT_PARAGRAPH_COMMAND,
   KEY_ARROW_DOWN_COMMAND,
+  KEY_BACKSPACE_COMMAND,
   type LexicalEditor,
+  type LexicalNode,
 } from 'lexical';
+
+function $isSelectableListImage(node: LexicalNode | null): node is ImageNode {
+  return (
+    node !== null &&
+    $isImageNode(node) &&
+    $isListItemNode(node.getParent()) &&
+    node.isKeyboardSelectable()
+  );
+}
 
 function $selectedListItem(): ListItemNode | null {
   const selection = $getSelection();
@@ -98,12 +111,7 @@ export function registerListItemImages(editor: LexicalEditor) {
         if (!$isRangeSelection(selection) || !selection.isCollapsed())
           return false;
         const image = $getAdjacentNode(selection.focus, false);
-        if (
-          !image ||
-          !$isImageNode(image) ||
-          !$isListItemNode(image.getParent())
-        )
-          return false;
+        if (!$isSelectableListImage(image)) return false;
 
         const imageSelection = $createNodeSelection();
         imageSelection.add(image.getKey());
@@ -112,6 +120,22 @@ export function registerListItemImages(editor: LexicalEditor) {
         return true;
       },
       COMMAND_PRIORITY_NORMAL
+    ),
+    editor.registerCommand(
+      KEY_BACKSPACE_COMMAND,
+      (event) => {
+        const selection = $getSelection();
+        if (
+          $isNodeSelection(selection) &&
+          selection.getNodes().some($isSelectableListImage)
+        ) {
+          // Let the media handler remove the image and cancel native deletion
+          // so the browser cannot also delete text at the caret.
+          event?.preventDefault();
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH
     )
   );
 }
