@@ -1,8 +1,8 @@
 use super::*;
-use email::domain::message_labels::state as label_state;
-use email::outbound::label_state_pg::PgLabelState;
-use models_email::service::pubsub::{DetailedError, FailureReason, ProcessingError};
-use models_email::{db, service};
+use email_core::message_labels::state as label_state;
+use email_outbound::label_state_pg::PgLabelState;
+use email_types::service::pubsub::{DetailedError, FailureReason, ProcessingError};
+use email_types::{db, service};
 use sqlx::{Postgres, Transaction};
 
 pub(crate) struct PgInboxSyncTransaction(pub Transaction<'static, Postgres>);
@@ -55,17 +55,20 @@ impl InboxSyncDeleteTransaction for PgInboxSyncTransaction {
         &mut self,
         message: &service::message::SimpleMessage,
     ) -> Result<MessageDeletion, Self::Err> {
-        use email::domain::scheduled_delivery::deletion::MessageDeletion as StoredDeletion;
-        email::domain::scheduled_delivery::deletion::delete_message_with_tx(&mut *self.0, message)
-            .await
-            .map(|deletion| match deletion {
-                StoredDeletion::AlreadyDeleted => MessageDeletion::AlreadyDeleted,
-                StoredDeletion::Deferred => MessageDeletion::Deferred,
-                StoredDeletion::Deleted { deleted_thread } => {
-                    MessageDeletion::Deleted { deleted_thread }
-                }
-            })
-            .map_err(Into::into)
+        use email_core::scheduled_delivery::deletion::MessageDeletion as StoredDeletion;
+        email_core::scheduled_delivery::deletion::delete_message_with_tx(
+            &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *self.0),
+            message,
+        )
+        .await
+        .map(|deletion| match deletion {
+            StoredDeletion::AlreadyDeleted => MessageDeletion::AlreadyDeleted,
+            StoredDeletion::Deferred => MessageDeletion::Deferred,
+            StoredDeletion::Deleted { deleted_thread } => {
+                MessageDeletion::Deleted { deleted_thread }
+            }
+        })
+        .map_err(Into::into)
     }
 
     async fn cleanup_contacts(
@@ -91,8 +94,30 @@ impl InboxSyncLabelTransaction for PgInboxSyncTransaction {
         &mut self,
         link_id: Uuid,
         message_id: Uuid,
+        thread_id: Uuid,
         labels: &[String],
-    ) -> Result<(), Self::Err> {
+    ) -> Result<Vec<Uuid>, Self::Err> {
+        use email_db_client::labels::thread_gain;
+
+        let user_labels: Vec<String> = labels
+            .iter()
+            .filter(|label| !service::label::system_labels::is_system(label))
+            .cloned()
+            .collect();
+
+        let mut absent = Vec::new();
+        if !user_labels.is_empty() {
+            email_db_client::labels::pending_writes::lock_thread_label_writes(
+                &mut self.0,
+                &[thread_id],
+            )
+            .await
+            .map_err(anyhow::Error::from)?;
+            absent = thread_gain::absent_from_thread(&mut self.0, link_id, thread_id, &user_labels)
+                .await
+                .map_err(anyhow::Error::from)?;
+        }
+
         email_db_client::labels::insert::insert_message_labels(
             &mut self.0,
             link_id,
@@ -101,8 +126,12 @@ impl InboxSyncLabelTransaction for PgInboxSyncTransaction {
             false,
             &[],
         )
-        .await
-        .map_err(Into::into)
+        .await?;
+
+        let carried = thread_gain::carried_by_messages(&mut self.0, &[message_id], &absent)
+            .await
+            .map_err(anyhow::Error::from)?;
+        Ok(carried.into_iter().map(|label| label.label_id).collect())
     }
 
     async fn remove_labels(

@@ -160,7 +160,8 @@ export const compose = {
       surface: 'SC-06',
       fn: ['F-098'],
       action: 'remove a recipient chip',
-      trigger: 'click chip X',
+      trigger: 'click chip X, or Tab to it + Enter/Space',
+      note: 'tested: click. The keyboard path is driven by the app browser test recipient-remove.app.e2e.ts',
       source: ['src/lib/core/component/RecipientSelector.tsx'],
     },
     {
@@ -1129,7 +1130,7 @@ export const compose = {
       surface: 'SC-04',
       fn: ['F-113'],
       action:
-        'close the touch reply: with content the Draft options sheet opens; an empty reply is discarded',
+        'close the touch reply: with content it is saved as a draft and closes, with no question; an empty reply is discarded',
       trigger: 'Go Back button, Escape, system Back',
       source: [
         'src/features/email-compose/components/mobile-reply-toolbar.tsx',

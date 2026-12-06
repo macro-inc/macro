@@ -1,6 +1,7 @@
 import { useUserId } from '@core/context/user';
 import { throwOnErr } from '@core/util/result';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { useDatabasesQuery } from '@queries/storage/databases';
 import { databasesKeys } from '@queries/storage/keys';
 import { storageServiceClient } from '@service-storage/client';
@@ -42,10 +43,12 @@ function starterDatabaseQueryOptions(
           );
         }
       }
-      if (result.databaseId)
+      if (result.databaseId) {
+        refreshCatalogSoupLists('database-starter');
         await client.invalidateQueries({
           queryKey: databasesKeys.list.queryKey,
         });
+      }
       return result;
     },
   });

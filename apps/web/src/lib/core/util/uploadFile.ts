@@ -1,6 +1,8 @@
 import {
   getNativeStagedUpload,
+  type NativeStagedUpload,
   type NativeStagedUploadSource,
+  stageForNativeUpload,
   uploadNativeStagedFileToPresignedUrl,
 } from '@core/mobile/nativeStagedUpload';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -94,8 +96,17 @@ export async function createStaticUploadFile(
   const { upload_url, id } = result.value;
   try {
     signal?.throwIfAborted();
-    if (isNativeStagedUpload(file)) {
-      await uploadNativeStagedFileToPresignedUrl(file, upload_url);
+    const staged: NativeStagedUpload | undefined = isNativeStagedUpload(file)
+      ? file
+      : await stageForNativeUpload(file.file);
+    if (staged) {
+      // Send the type the URL was signed for.
+      await uploadNativeStagedFileToPresignedUrl(
+        { ...staged, mimeType: contentType ?? staged.mimeType },
+        upload_url,
+        undefined,
+        { signal }
+      );
     } else {
       const uploadResult = await staticFileClient.uploadToPresignedUrl({
         url: upload_url,

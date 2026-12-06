@@ -67,6 +67,28 @@ describe('Button', () => {
     }
   );
 
+  it('reads a derived disabled prop from key handlers without unowned computations', () => {
+    const [native] = createSignal(true);
+    const [busy] = createSignal(false);
+    const onKeyDown = vi.fn();
+    // A conditional prop compiles to a getter that creates a memo on each
+    // read, as Kobalte triggers pass `disabled` to a Button they render.
+    render(() => (
+      <Button disabled={native() ? busy() : undefined} onKeyDown={onKeyDown}>
+        Create
+      </Button>
+    ));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Create' }), {
+      key: 'Enter',
+    });
+
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('inherits group settings only through explicit segments', () => {
     render(() => (
       <ButtonGroup variant="secondary" size="sm">

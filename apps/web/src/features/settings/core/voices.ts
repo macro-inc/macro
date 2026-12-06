@@ -39,8 +39,8 @@ export function recommendedVoice(
 }
 
 /**
- * The voice an agent speaks with until one is saved: the starter agent's
- * `defaultVoice` (`packages/starter-agent/behavior/capabilities/calls/voices.ts`).
+ * The voice an agent speaks with until one is saved: the teammate package's
+ * `defaultVoice` (`packages/teammate/behavior/capabilities/calls/voices.ts`).
  */
 export const defaultAgentVoice = 'aura-2-thalia-en';
 

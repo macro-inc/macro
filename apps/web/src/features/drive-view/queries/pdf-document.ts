@@ -1,10 +1,9 @@
 import PdfJsWorker from '@block-pdf/PdfViewer/pdfjs-worker?worker';
-import { throwOnErr } from '@core/util/result';
-import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
+import type { Span } from '@macro-inc/observability';
+import { loadDocumentFile } from '@queries/storage/binary-document';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
 import type { GetDocumentResponseDataViewLocation } from '@service-storage/generated/schemas/getDocumentResponseDataViewLocation';
-import { fetchBinary } from '@service-storage/util/fetchBinary';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 
 export type PdfDocumentData = {
@@ -14,25 +13,36 @@ export type PdfDocumentData = {
   viewLocation?: GetDocumentResponseDataViewLocation;
 };
 
-export async function loadPdfDocument(
-  documentId: string
-): Promise<PdfDocumentData> {
-  const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
-  if (!GlobalWorkerOptions.workerPort) {
-    GlobalWorkerOptions.workerPort = new PdfJsWorker();
+/** Loads pdf.js and starts its worker, once for the page. */
+export async function preparePdfJs() {
+  const pdfjs = await import('pdfjs-dist');
+  if (!pdfjs.GlobalWorkerOptions.workerPort) {
+    pdfjs.GlobalWorkerOptions.workerPort = new PdfJsWorker();
   }
+  return pdfjs;
+}
 
-  const data = await throwOnErr(() => fetchBinaryDocumentData(documentId));
-  const blob = await throwOnErr(() => fetchBinary(data.blobUrl, 'blob'));
-  const task = getDocument({
-    data: new Uint8Array(await blob.arrayBuffer()),
-    isEvalSupported: false,
-  });
+export async function loadPdfDocument(
+  documentId: string,
+  span?: Span
+): Promise<PdfDocumentData> {
+  const [{ getDocument }, file] = await Promise.all([
+    preparePdfJs(),
+    loadDocumentFile(documentId, span),
+  ]);
+  const parse = async (phase?: Span) => {
+    phase?.setAttr('file.size', file.blob.size);
+    const task = getDocument({
+      data: new Uint8Array(await file.blob.arrayBuffer()),
+      isEvalSupported: false,
+    });
+    return task.promise;
+  };
 
   return {
-    documentMetadata: data.documentMetadata,
-    userAccessLevel: data.userAccessLevel,
-    documentProxy: await task.promise,
-    viewLocation: data.viewLocation,
+    documentMetadata: file.documentMetadata,
+    userAccessLevel: file.userAccessLevel,
+    documentProxy: await (span ? span.span('pdf.parse', parse) : parse()),
+    viewLocation: file.viewLocation,
   };
 }

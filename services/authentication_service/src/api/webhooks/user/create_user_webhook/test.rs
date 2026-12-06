@@ -6,10 +6,10 @@ use std::sync::{
 use crate::service::signup_policy::SignupPolicy;
 use axum::http::StatusCode;
 use macro_user_id::email::Email;
-use model::authentication::webhooks::{
+use serde_json::Value;
+use shared_types::authentication::webhooks::{
     Event, EventInfo, FusionAuthUserWebhook, User as FusionAuthWebhookUser,
 };
-use serde_json::Value;
 
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -66,6 +66,7 @@ fn user_create_webhook(email: &str, data: Option<Value>) -> FusionAuthUserWebhoo
             linked_object_id: "linked-object-id".to_string(),
             info: EventInfo {
                 ip_address: "198.51.100.42".to_string(),
+                user_agent: None,
             },
             user: FusionAuthWebhookUser {
                 email: email.to_string(),

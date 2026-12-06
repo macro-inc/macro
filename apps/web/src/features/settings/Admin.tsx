@@ -11,6 +11,7 @@ import {
 import { enableSoupFilterPersistence } from '@core/constant/featureFlags';
 import { Button, ToggleSwitch } from '@ui';
 import { For, Show } from 'solid-js';
+import { CacheSyncDebug } from './components/cache-sync-debug';
 import { SettingsCard, SettingsPage, SettingsRow } from './primitives';
 
 function DebugSettingRow(props: { setting: DebugSettingDef }) {
@@ -39,7 +40,7 @@ export function Admin() {
   return (
     <SettingsPage
       title="Debug"
-      description="Local toggles for debugging — only visible to Macro staff."
+      description="Local toggles and diagnostics for debugging — only visible to Macro staff."
       actions={
         <Button
           variant="secondary"
@@ -71,6 +72,8 @@ export function Admin() {
           {(setting) => <DebugSettingRow setting={setting} />}
         </For>
       </SettingsCard>
+
+      <CacheSyncDebug />
     </SettingsPage>
   );
 }

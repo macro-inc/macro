@@ -1,8 +1,0 @@
-{
-	"extends": "../../tsconfig.base.json",
-	"compilerOptions": {
-		"rootDir": ".",
-		"outDir": "dist"
-	},
-	"include": ["core", "agents", "runtimes", "utilities", "examples"]
-}

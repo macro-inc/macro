@@ -2,16 +2,22 @@ import type { ChannelEntity } from '@entity/types/entity';
 import type { WithNotification } from '@entity/types/notification';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const fetchSoup = vi.hoisted(() => vi.fn());
+const fetchRecords = vi.hoisted(() => vi.fn());
 const mapEntity = vi.hoisted(() => vi.fn());
-vi.mock('@service-storage/graphql-soup', () => ({
-  fetchGraphqlSoup: fetchSoup,
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
+  fetchGraphqlSoupRecords: fetchRecords,
 }));
-vi.mock('../soup/transform-utils', () => ({
-  mapApiSoupItemToEntity: mapEntity,
+vi.mock('../soup/graphql/soup-entity', () => ({
+  graphqlSoupEntity: mapEntity,
 }));
 
 import { fetchChannelSelectionById } from './selection-by-id';
+
+const channelRecord = (id: string, notifications: unknown[] = []) => ({
+  __typename: 'GraphqlSoupChannel',
+  id,
+  notifications,
+});
 
 describe('uncached channel selection', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -19,23 +25,10 @@ describe('uncached channel selection', () => {
     'loads uncached channel membership (%s) and the complete notification edge together',
     async (isParticipant) => {
       const notifications = [{ id: 'older-mention' }, { id: 'reply' }];
-      fetchSoup.mockResolvedValue({
-        items: [
-          {
-            tag: 'channel',
-            data: {
-              channel: {
-                id: 'channel',
-                name: 'Channel',
-                channel_type: 'private',
-                owner_id: 'owner',
-              },
-              participants: [],
-              is_participant: isParticipant,
-              notifications,
-            },
-          },
-        ],
+      const record = channelRecord('channel', notifications);
+      fetchRecords.mockResolvedValue({
+        // A row of another type with the same id is never the channel.
+        items: [{ __typename: 'GraphqlSoupChat', id: 'channel' }, record],
         nextCursor: null,
       });
       const mapped: WithNotification<ChannelEntity> = {
@@ -50,17 +43,10 @@ describe('uncached channel selection', () => {
       mapEntity.mockReturnValue(mapped);
       const full = await fetchChannelSelectionById('channel');
       expect(full).toBe(mapped);
-      expect(mapEntity).toHaveBeenCalledWith(
-        expect.objectContaining({
-          tag: 'channel',
-          data: expect.objectContaining({
-            is_participant: isParticipant,
-            notifications,
-          }),
-        })
-      );
+      expect(mapEntity).toHaveBeenCalledTimes(1);
+      expect(mapEntity).toHaveBeenCalledWith(record);
       expect(full.unreadNotifications).toBeUndefined();
-      expect(fetchSoup).toHaveBeenCalledWith(
+      expect(fetchRecords).toHaveBeenCalledWith(
         expect.anything(),
         {
           input: expect.objectContaining({
@@ -78,15 +64,30 @@ describe('uncached channel selection', () => {
   );
 
   it('rejects an absent channel rather than constructing a partial selection', async () => {
-    fetchSoup.mockResolvedValue({ items: [], nextCursor: null });
+    fetchRecords.mockResolvedValue({
+      items: [channelRecord('other')],
+      nextCursor: null,
+    });
     await expect(fetchChannelSelectionById('channel')).rejects.toThrow(
       'Conversation is unavailable'
+    );
+    expect(mapEntity).not.toHaveBeenCalled();
+  });
+
+  it('rejects a channel no view may show', async () => {
+    fetchRecords.mockResolvedValue({
+      items: [channelRecord('channel')],
+      nextCursor: null,
+    });
+    mapEntity.mockReturnValue(undefined);
+    await expect(fetchChannelSelectionById('channel')).rejects.toThrow(
+      'Invalid channel selection'
     );
   });
 
   it('propagates access failures without falling back to cached metadata', async () => {
     const error = new Error('Forbidden');
-    fetchSoup.mockRejectedValue(error);
+    fetchRecords.mockRejectedValue(error);
     await expect(fetchChannelSelectionById('channel')).rejects.toBe(error);
   });
 });

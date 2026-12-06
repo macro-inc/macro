@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calendar_sync_outbox\n            SET published_at = NULL,\n                armed_at = now(),\n                routine = false\n            WHERE backfill_job_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d80c1d38b3f6fdeac955b2ee8c1ee97c4ef692ab5e17de8f3f100450014ef3cd"
+}

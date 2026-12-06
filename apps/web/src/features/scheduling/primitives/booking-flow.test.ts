@@ -1,6 +1,6 @@
 import { createRoot } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
-import { BookingRejectedError } from '../core/booking-error';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BookingRejectedError, TimeTakenError } from '../core/booking-error';
 import type { BookingReceipt } from '../core/types';
 import { type BookingSource, createBookingFlow } from './booking-flow';
 
@@ -57,36 +57,189 @@ describe('booking flow', () => {
   });
 });
 
-it('holds the original request across navigation and edited details after an uncertain response', async () => {
-  const book = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('lost response'))
-    .mockResolvedValueOnce({ token: 't' } as BookingReceipt);
-  const flow = createRoot(() =>
-    createBookingFlow({ slots: vi.fn(), book }, 'profile')
-  );
-  const start = '2026-10-02T09:00:00Z';
-  flow.select(start);
-  const details = {
-    name: 'Guest',
-    email: 'guest@example.com',
-    timeZone: 'UTC',
-    answers: {},
-  };
-  await flow.submit('event', details);
-  expect(flow.uncertain()).toBe(true);
-  flow.back();
-  flow.reset();
-  flow.select('2026-10-03T10:00:00Z');
-  await flow.chooseDate('another-event', '2026-10-03', 'UTC');
-  expect(flow.selected()).toBe(start);
-  await flow.submit('another-event', {
-    ...details,
-    email: 'different@example.com',
+const DETAILS = {
+  name: 'Guest',
+  email: 'guest@example.com',
+  timeZone: 'UTC',
+  answers: {},
+};
+
+describe('a booking without an answer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
   });
-  expect(book.mock.calls[1]).toEqual(book.mock.calls[0]);
-  expect(flow.uncertain()).toBe(false);
-  expect(flow.receipt()?.token).toBe('t');
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('resends the same request by itself and holds the time until it is answered', async () => {
+    const book = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ token: 't' } as BookingReceipt);
+    const flow = createRoot(() =>
+      createBookingFlow({ slots: vi.fn(), book }, 'profile')
+    );
+    const start = '2026-10-02T09:00:00Z';
+    flow.select(start);
+    const submitted = flow.submit('event', DETAILS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(flow.finishState()).toBe('resending');
+    expect(flow.error()).toBeUndefined();
+    flow.back();
+    flow.reset();
+    flow.select('2026-10-03T10:00:00Z');
+    await flow.chooseDate('another-event', '2026-10-03', 'UTC');
+    await flow.submit('another-event', {
+      ...DETAILS,
+      email: 'different@example.com',
+    });
+    expect(flow.selected()).toBe(start);
+    expect(book).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    await submitted;
+    expect(book).toHaveBeenCalledTimes(2);
+    expect(book.mock.calls[1]).toEqual(book.mock.calls[0]);
+    expect(flow.finishing()).toBe(false);
+    expect(flow.receipt()?.token).toBe('t');
+  });
+
+  it('says it is taking longer after four unanswered retries and still finishes', async () => {
+    const book = vi.fn().mockResolvedValue({ token: 't' } as BookingReceipt);
+    for (let i = 0; i < 5; i++)
+      book.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const flow = createRoot(() =>
+      createBookingFlow({ slots: vi.fn(), book }, 'profile')
+    );
+    flow.select('2026-10-02T09:00:00Z');
+    const submitted = flow.submit('event', DETAILS);
+    await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+    expect(book).toHaveBeenCalledTimes(4);
+    expect(flow.finishState()).toBe('resending');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(book).toHaveBeenCalledTimes(5);
+    expect(flow.finishState()).toBe('slow');
+    await vi.advanceTimersByTimeAsync(15000);
+    await submitted;
+    expect(book).toHaveBeenCalledTimes(6);
+    expect(flow.finishState()).toBeUndefined();
+    expect(flow.receipt()?.token).toBe('t');
+  });
+
+  it('stops resending after six unanswered resends until the visitor tries again', async () => {
+    const book = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    const flow = createRoot(() =>
+      createBookingFlow({ slots: vi.fn(), book }, 'profile')
+    );
+    const start = '2026-10-02T09:00:00Z';
+    flow.select(start);
+    const submitted = flow.submit('event', DETAILS);
+    await vi.advanceTimersByTimeAsync(
+      1000 + 2000 + 4000 + 8000 + 15000 + 15000
+    );
+    await submitted;
+    expect(book).toHaveBeenCalledTimes(7);
+    expect(flow.finishState()).toBe('paused');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(book).toHaveBeenCalledTimes(7);
+    flow.back();
+    expect(flow.selected()).toBe(start);
+
+    book.mockResolvedValueOnce({ token: 't' } as BookingReceipt);
+    await flow.submit('event', { ...DETAILS, email: 'different@example.com' });
+    expect(book).toHaveBeenCalledTimes(8);
+    expect(book.mock.calls[7]).toEqual(book.mock.calls[0]);
+    expect(flow.finishState()).toBeUndefined();
+    expect(flow.receipt()?.token).toBe('t');
+  });
+
+  it('holds a refused automatic resend until the visitor tries again, which settles it', async () => {
+    const book = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new BookingRejectedError())
+      .mockRejectedValueOnce(new BookingRejectedError());
+    const flow = createRoot(() =>
+      createBookingFlow({ slots: vi.fn(), book }, 'profile')
+    );
+    const start = '2026-10-02T09:00:00Z';
+    flow.select(start);
+    const submitted = flow.submit('event', DETAILS);
+    await vi.advanceTimersByTimeAsync(1000);
+    await submitted;
+    // The first send may still be reserving while its resend is refused.
+    expect(flow.finishState()).toBe('paused');
+    expect(flow.error()).toBeUndefined();
+    flow.back();
+    expect(flow.selected()).toBe(start);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(book).toHaveBeenCalledTimes(2);
+
+    await flow.submit('event', DETAILS);
+    expect(book.mock.calls[2]).toEqual(book.mock.calls[0]);
+    expect(flow.finishing()).toBe(false);
+    expect(flow.error()).toBe('rejected');
+    flow.back();
+    expect(flow.selected()).toBeUndefined();
+  });
+
+  it('holds an automatic resend refused as taken until Try again, then goes back to the times', async () => {
+    const book = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TimeTakenError())
+      .mockRejectedValueOnce(new TimeTakenError());
+    const slots = vi.fn<BookingSource['slots']>().mockResolvedValue([]);
+    const flow = createRoot(() =>
+      createBookingFlow({ slots, book }, 'profile')
+    );
+    await flow.chooseDate('event', '2026-10-02', 'UTC');
+    flow.select('2026-10-02T09:00:00Z');
+    const submitted = flow.submit('event', DETAILS);
+    await vi.advanceTimersByTimeAsync(1000);
+    await submitted;
+    expect(flow.finishState()).toBe('paused');
+    expect(flow.error()).toBeUndefined();
+    expect(slots).toHaveBeenCalledTimes(1);
+
+    await flow.submit('event', DETAILS);
+    expect(flow.error()).toBe('taken');
+    expect(flow.selected()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(slots).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes no one to a receipt that arrives after the page closed', async () => {
+    const answer = deferred<BookingReceipt>();
+    const { flow, dispose } = createRoot((dispose) => ({
+      flow: createBookingFlow(
+        { slots: vi.fn(), book: vi.fn().mockReturnValue(answer.promise) },
+        'profile'
+      ),
+      dispose,
+    }));
+    flow.select('2026-10-02T09:00:00Z');
+    const submitted = flow.submit('event', DETAILS);
+    dispose();
+    answer.resolve({ token: 't' } as BookingReceipt);
+    await submitted;
+    expect(flow.receipt()).toBeUndefined();
+  });
+
+  it('stops resending once the page closes', async () => {
+    const book = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    const { flow, dispose } = createRoot((dispose) => ({
+      flow: createBookingFlow({ slots: vi.fn(), book }, 'profile'),
+      dispose,
+    }));
+    flow.select('2026-10-02T09:00:00Z');
+    const submitted = flow.submit('event', DETAILS);
+    await vi.advanceTimersByTimeAsync(0);
+    dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await submitted;
+    expect(book).toHaveBeenCalledTimes(1);
+  });
 });
 
 it('allows a different time after a definite rejection', async () => {
@@ -94,7 +247,7 @@ it('allows a different time after a definite rejection', async () => {
     createBookingFlow(
       {
         slots: vi.fn(),
-        book: vi.fn().mockRejectedValue(new BookingRejectedError('Time taken')),
+        book: vi.fn().mockRejectedValue(new BookingRejectedError()),
       },
       'profile'
     )
@@ -106,9 +259,100 @@ it('allows a different time after a definite rejection', async () => {
     timeZone: 'UTC',
     answers: {},
   });
-  expect(flow.uncertain()).toBe(false);
+  expect(flow.finishing()).toBe(false);
   flow.back();
   expect(flow.selected()).toBeUndefined();
   flow.select('2026-10-02T10:00:00Z');
   expect(flow.selected()).toBe('2026-10-02T10:00:00Z');
+});
+
+it('takes the visitor back to the day’s times, read again, when the time was taken', async () => {
+  const first = {
+    startsAt: '2026-10-02T09:00:00Z',
+    endsAt: '2026-10-02T09:30:00Z',
+  };
+  const second = {
+    startsAt: '2026-10-02T10:00:00Z',
+    endsAt: '2026-10-02T10:30:00Z',
+  };
+  const slots = vi
+    .fn<BookingSource['slots']>()
+    .mockResolvedValueOnce([first, second])
+    .mockResolvedValueOnce([second]);
+  const flow = createRoot(() =>
+    createBookingFlow(
+      { slots, book: vi.fn().mockRejectedValue(new TimeTakenError()) },
+      'profile'
+    )
+  );
+  await flow.chooseDate('event', '2026-10-02', 'UTC');
+  flow.select(first.startsAt);
+  await flow.submit('event', {
+    name: 'Guest',
+    email: 'guest@example.com',
+    timeZone: 'UTC',
+    answers: {},
+  });
+  expect(flow.error()).toBe('taken');
+  expect(flow.selected()).toBeUndefined();
+  await vi.waitFor(() => expect(flow.slots()).toEqual([second]));
+  expect(slots).toHaveBeenLastCalledWith(
+    'profile',
+    'event',
+    '2026-10-02',
+    'UTC'
+  );
+  expect(flow.error()).toBe('taken');
+  flow.select(second.startsAt);
+  expect(flow.error()).toBeUndefined();
+});
+
+it('keeps a newer day over the reread of a taken time', async () => {
+  const reread = deferred<{ startsAt: string; endsAt: string }[]>();
+  const newer = [
+    { startsAt: '2026-10-03T09:00:00Z', endsAt: '2026-10-03T09:30:00Z' },
+  ];
+  const slots = vi
+    .fn<BookingSource['slots']>()
+    .mockResolvedValueOnce([])
+    .mockReturnValueOnce(reread.promise)
+    .mockResolvedValueOnce(newer);
+  const flow = createRoot(() =>
+    createBookingFlow(
+      { slots, book: vi.fn().mockRejectedValue(new TimeTakenError()) },
+      'profile'
+    )
+  );
+  await flow.chooseDate('event', '2026-10-02', 'UTC');
+  flow.select('2026-10-02T09:00:00Z');
+  await flow.submit('event', DETAILS);
+  await flow.chooseDate('event', '2026-10-03', 'UTC');
+  reread.resolve([
+    { startsAt: '2026-10-02T10:00:00Z', endsAt: '2026-10-02T10:30:00Z' },
+  ]);
+  await reread.promise;
+  expect(flow.slots()).toEqual(newer);
+  expect(flow.error()).toBeUndefined();
+});
+
+it('reads no times for a time taken after the page closed', async () => {
+  let refuse!: (error: unknown) => void;
+  const answer = new Promise<BookingReceipt>((_, reject) => {
+    refuse = reject;
+  });
+  const slots = vi.fn<BookingSource['slots']>().mockResolvedValue([]);
+  const { flow, dispose } = createRoot((dispose) => ({
+    flow: createBookingFlow(
+      { slots, book: vi.fn().mockReturnValue(answer) },
+      'profile'
+    ),
+    dispose,
+  }));
+  await flow.chooseDate('event', '2026-10-02', 'UTC');
+  flow.select('2026-10-02T09:00:00Z');
+  const submitted = flow.submit('event', DETAILS);
+  dispose();
+  refuse(new TimeTakenError());
+  await submitted;
+  expect(slots).toHaveBeenCalledTimes(1);
 });

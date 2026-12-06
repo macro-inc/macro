@@ -6,6 +6,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { startupAuthorityHint } from '@graphql-cache/generation-mirror';
+import { getOrCreateCacheScope } from '@graphql-cache/scope';
 import { crmAccessAuthority } from '@service-storage/crm-access-authority';
 import {
   onlineManager,
@@ -18,7 +19,6 @@ import { authKeys } from './auth/keys';
 import { traceQueriesToFlows } from './flow-trace';
 import { setupQueryPersistence } from './persistence';
 import { createQueryPersistenceScopes } from './persistence-scopes';
-import { initSoupNormalizer } from './soup/normalized-cache/normalizer';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -73,14 +73,14 @@ function crmDenialClosesPersistence(key: QueryKey): boolean {
   return policy?.endsWith(':denied') === true;
 }
 
+/** The cache scope this page's persisted query stores are named after. */
+export const queryPersistenceScope = getOrCreateCacheScope();
+
 export const queryPersistence = setupQueryPersistence({
   queryClient,
-  scopes: createQueryPersistenceScopes(buster),
+  scopes: createQueryPersistenceScopes(buster, queryPersistenceScope),
   exclude: crmDenialClosesPersistence,
 });
-
-// Subscribe to query cache events for automatic normalization of soup entities
-initSoupNormalizer(queryClient);
 
 export function useQueryClient() {
   return queryClient;

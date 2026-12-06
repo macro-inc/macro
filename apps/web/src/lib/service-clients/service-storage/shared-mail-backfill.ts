@@ -1,16 +1,21 @@
 import type { CacheHost } from '@graphql-cache/host/types';
-import { SoupSharedMailBackfillDocument } from './graphql/generated/graphql';
+import {
+  type GraphqlEmailExpr,
+  type GraphqlEntityFilterAst,
+  SoupSharedMailBackfillDocument,
+} from './graphql/generated/graphql';
+import { type GraphqlSoupInput, getGraphqlSoupCacheHost } from './graphql-soup';
 import {
   type FetchGraphqlSoupOptions,
   type GraphqlSoupHydrationPage,
-  type GraphqlSoupInput,
-  getGraphqlSoupCacheHost,
   hydrateGraphqlSoup,
-} from './graphql-soup';
+} from './graphql-soup-fetch';
 
 const identityQuery = 'query SharedMailIdentity { user { id } }';
 type IdentityData = { user: { id: string } };
 const nil = '00000000-0000-0000-0000-000000000000';
+const sharedOnly: GraphqlEmailExpr = { literal: { shared: 'ONLY' } };
+// The cache's Mail Shared view, and no other entity kind.
 const filters = {
   documentFilter: { literal: { id: nil } },
   projectFilter: { literal: { projectIdSelf: nil } },
@@ -21,8 +26,41 @@ const filters = {
   callFilter: { literal: { callId: nil } },
   crmCompanyFilter: { literal: { id: nil } },
   foreignEntityFilter: { literal: { id: nil } },
-  emailFilter: { tree: { literal: { shared: 'ONLY' } } },
-};
+  emailFilter: { tree: sharedOnly },
+} satisfies GraphqlEntityFilterAst;
+
+/**
+ * The Shared view narrowed to `threadIds`: which of these threads the cache
+ * holds as shared with the viewer, by the rule the Mail Shared tab lists them
+ * with. An empty list matches no thread.
+ */
+export function sharedThreadsFilters(
+  threadIds: readonly string[]
+): GraphqlEntityFilterAst {
+  // The cache looks a set of ids up by index but scans Mail in sort order for
+  // a single one, so a lone id gets the nil id beside it.
+  const ids = threadIds.length === 1 ? [...threadIds, nil] : threadIds;
+  return {
+    ...filters,
+    emailFilter: {
+      tree: { and: { left: sharedOnly, right: anyThread(ids) } },
+    },
+  };
+}
+
+// Balanced, since each `or` nests two of the 64 JSON levels a filter may use.
+function anyThread(threadIds: readonly string[]): GraphqlEmailExpr {
+  if (threadIds.length < 2)
+    return { literal: { threadId: threadIds[0] ?? nil } };
+  const middle = Math.floor(threadIds.length / 2);
+  return {
+    or: {
+      left: anyThread(threadIds.slice(0, middle)),
+      right: anyThread(threadIds.slice(middle)),
+    },
+  };
+}
+
 type FetchPage = (
   input: GraphqlSoupInput,
   options?: Pick<FetchGraphqlSoupOptions, 'signal'>

@@ -1,0 +1,9 @@
+id: rust-agent-session-runtimes-hold-no-admission
+valid:
+  - |
+    struct AgentState { funding: SessionFunding }
+invalid:
+  - |
+    struct AgentState { admission: Arc<dyn AiAdmissionService> }
+  - |
+    struct Inner { admission: Arc<dyn ai_billing::AiAdmissionService> }

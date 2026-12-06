@@ -5,6 +5,7 @@ import {
   ReviewNotesDock,
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
@@ -47,6 +48,7 @@ import { AgentPreviewBanner } from './AgentPreviewBanner';
 import { AgentSessionReadMarker } from './AgentSessionReadMarker';
 import { ArchivedSessionFooter } from './ArchivedSessionFooter';
 import { useAgentSessionHeader } from './agent-session-header';
+import { StaleRuntimeCredentialNotice } from './StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from './sidepanel/AgentSidePanelSections';
 import { Transcript } from './Transcript';
 
@@ -132,6 +134,7 @@ function AgentBlockContent(props: {
     pending,
     retryLoad,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
@@ -176,6 +179,11 @@ function AgentBlockContent(props: {
               centered
               title="Unable to start this agent"
               description={error()}
+              primaryAction={
+                retryStartup()
+                  ? { label: 'Retry', onClick: () => retryStartup()?.() }
+                  : undefined
+              }
             />
           )}
         </Show>
@@ -205,6 +213,7 @@ function AgentBlockContent(props: {
               title={() => metadata()?.title ?? undefined}
             />
             <AgentPreviewBanner />
+            <ConnectorsOutageBanner dismissible class="mx-4 mt-3 shrink-0" />
             {/* The Changes pane opens beside the transcript; closed, the
                 transcript keeps the whole width. */}
             <ChangesSplit>
@@ -242,6 +251,9 @@ function AgentBlockContent(props: {
                     >
                       <ChangesHandoff />
                       <ReviewNotesDock />
+                      <StaleRuntimeCredentialNotice
+                        stale={session()?.runtimeCredentialStale ?? false}
+                      />
                       <AgentComposer
                         autofocus={
                           canAutofocusSplitContent &&

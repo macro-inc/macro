@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   completedTypedTime,
   DAY_TIME_OPTIONS,
@@ -7,6 +8,7 @@ import {
   endTimeOptions,
   endValueFor,
   formatDuration,
+  formatTimeValue,
   matchTypedTime,
   parseTimeValue,
   selectedTimeOptionId,
@@ -30,24 +32,52 @@ describe('DAY_TIME_OPTIONS', () => {
   });
 });
 
-describe('dayTimeOptions', () => {
-  it('labels the same quarter-hours on the clock it is given', () => {
-    const at = (options: typeof DAY_TIME_OPTIONS, value: string) =>
-      options.find((option) => option.value === value)?.label;
-    expect(at(dayTimeOptions(false), '14:00')).toBe('14:00');
-    expect(at(dayTimeOptions(true), '14:00')).toBe('2:00 PM');
-    expect(dayTimeOptions(false).map((option) => option.value)).toEqual(
-      DAY_TIME_OPTIONS.map((option) => option.value)
-    );
-    expect(dayTimeOptions()).toBe(DAY_TIME_OPTIONS);
-  });
-
-  it('labels end times and typed times on that clock too', () => {
-    expect(endTimeOptions('13:30', false)[0]?.label).toBe('13:45');
+describe('explicit clock preference', () => {
+  it('preserves locale-style labels for native hour12 callers', () => {
+    expect(
+      dayTimeOptions(true).find((option) => option.value === '14:00')?.label
+    ).toBe('2:00 PM');
+    expect(
+      dayTimeOptions(false).find((option) => option.value === '14:00')?.label
+    ).toBe('14:00');
     expect(endTimeOptions('', false)).toBe(dayTimeOptions(false));
     expect(
       typedTimeOption(endTimeOptions('09:00', false), '3:10', false)?.label
     ).toBe('15:10');
+  });
+  it('uses the requested display without changing option values or rollover', () => {
+    const options = endTimeOptions('22:00', '24-hour');
+    expect(dayTimeOptions('24-hour')[0]).toMatchObject({
+      value: '00:00',
+      label: '00:00',
+    });
+    expect(options.find((option) => option.value === '00:00')).toMatchObject({
+      label: '00:00',
+      dayOffset: 1,
+      detail: '2h',
+    });
+    expect(formatTimeValue('15:30', '12-hour')).toBe('3:30pm');
+    expect(formatTimeValue('15:30', '24-hour')).toBe('15:30');
+  });
+
+  it('keeps typed interpretation independent of the displayed clock', () => {
+    expect(
+      typedTimeOption(endTimeOptions('20:00', '24-hour'), '9p')
+    ).toMatchObject({ value: '21:00', dayOffset: 0 });
+    expect(
+      typedTimeOption(endTimeOptions('20:00', '12-hour'), '9a')
+    ).toMatchObject({ value: '09:00', dayOffset: 1 });
+  });
+  it('retains stable clock choices and formats exact off-step typed times', () => {
+    expect(dayTimeOptions()).toBe(DAY_TIME_OPTIONS);
+    expect(dayTimeOptions('24-hour')).toBe(dayTimeOptions('24-hour'));
+    expect(endTimeOptions('', '24-hour')).toBe(dayTimeOptions('24-hour'));
+    expect(
+      typedTimeOption(endTimeOptions('09:00', '24-hour'), '3:10', '24-hour')
+    ).toMatchObject({ value: '15:10', label: '15:10' });
+    expect(
+      typedTimeOption(endTimeOptions('09:00', '12-hour'), '3:10', '12-hour')
+    ).toMatchObject({ value: '15:10', label: '3:10pm' });
   });
 });
 
@@ -65,6 +95,32 @@ describe('formatDuration', () => {
   it('combines both units otherwise', () => {
     expect(formatDuration(75)).toBe('1h 15min');
     expect(formatDuration(1425)).toBe('23h 45min');
+  });
+});
+
+describe('durations in the interface language', () => {
+  afterEach(() => {
+    setInterfaceLanguage('en');
+  });
+
+  it.each([
+    ['de', ['15 Min.', '1 Std.', '1 Std. 15 Min.']],
+    ['ja', ['15分', '1時間', '1時間15分']],
+  ] as const)('are written in %s', async (language, expected) => {
+    setInterfaceLanguage(language);
+    await interfaceLanguageReady(10_000);
+    expect([15, 60, 75].map((minutes) => formatDuration(minutes))).toEqual(
+      expected
+    );
+    const options = endTimeOptions('09:00');
+    expect([0, 3, 4].map((index) => options[index]?.detail)).toEqual(expected);
+  });
+
+  it('stay English for a host that is not translated yet', async () => {
+    setInterfaceLanguage('de');
+    await interfaceLanguageReady(10_000);
+    expect(formatDuration(75, true)).toBe('1h 15min');
+    expect(endTimeOptions('09:00', undefined, true)[3]?.detail).toBe('1h');
   });
 });
 

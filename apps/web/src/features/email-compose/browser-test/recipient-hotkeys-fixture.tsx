@@ -35,6 +35,8 @@ import { ReplyInputView } from '../views/reply-input';
 const freePlan = new URLSearchParams(location.search).has('free');
 const directoryEnabled = new URLSearchParams(location.search).has('directory');
 const mobile = new URLSearchParams(location.search).has('mobile');
+// The phone's full-screen reply, as the thread view hosts it.
+const fullScreenReply = new URLSearchParams(location.search).has('fullscreen');
 const [directoryReads, setDirectoryReads] = createSignal(0);
 const [directoryRows, setDirectoryRows] = createSignal(0);
 const scopedRecipients = () =>
@@ -71,6 +73,26 @@ const readDirectory: typeof readContactDirectory = async (
           id: 'macro|ann@example.com',
           email: 'ann@example.com',
           name: 'Ann Rivera',
+        },
+      ],
+      nextCursor: null,
+    };
+  }
+  // A contact that loads only after a reply's list has opened on its
+  // thread sender, already in To.
+  if (request.query.startsWith('thread')) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    setDirectoryRows(1);
+    return {
+      source: 'cache',
+      sync: 'partial',
+      offline: false,
+      query: request.query,
+      users: [
+        {
+          id: 'macro|thread.keeper@example.com',
+          email: 'thread.keeper@example.com',
+          name: 'Thread Keeper',
         },
       ],
       nextCursor: null,
@@ -171,6 +193,7 @@ const context: EmailComposeContext = {
       success: () => undefined,
       failure: () => undefined,
       alert: () => undefined,
+      loading: () => undefined,
       dismiss: () => {},
     },
     blockingNotice: async () => {},
@@ -292,6 +315,14 @@ function Reply(props: { replyType: ReplyType }) {
         context={context}
         sourceEntityId="thread"
         replyingTo={() => parent}
+        mobileCompose={
+          fullScreenReply
+            ? {
+                onClose: () => {},
+                registerClose: () => {},
+              }
+            : undefined
+        }
         session={{
           thread: () => ({
             db_id: 'thread',

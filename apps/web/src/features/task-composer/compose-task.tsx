@@ -29,6 +29,7 @@ import {
 } from './primitives/task-composer';
 import { DesktopTaskComposer } from './views/desktop-task-composer';
 import { MobileTaskComposer } from './views/mobile/task-composer';
+import { TaskTemplateEditorDialog } from './views/task-template-editor-dialog';
 
 function createSplitTaskComposerHost(): TaskComposerHost {
   const splitPanel = useSplitPanelOrThrow();
@@ -158,13 +159,20 @@ export function ComposeTask(props: ComposeTaskProps) {
   const composer = createTaskComposer(props, createSplitTaskComposerHost());
   return (
     <Show
-      when={isTouchDevice() && composer.isPopover()}
-      fallback={<DesktopTaskComposer composer={composer} />}
+      when={composer.isTemplateMode()}
+      fallback={
+        <Show
+          when={isTouchDevice() && composer.isPopover()}
+          fallback={<DesktopTaskComposer composer={composer} />}
+        >
+          <MobileTaskComposer
+            composer={composer}
+            templateControls={MobileTaskTemplateControls}
+          />
+        </Show>
+      }
     >
-      <MobileTaskComposer
-        composer={composer}
-        templateControls={MobileTaskTemplateControls}
-      />
+      <TaskTemplateEditorDialog composer={composer} />
     </Show>
   );
 }

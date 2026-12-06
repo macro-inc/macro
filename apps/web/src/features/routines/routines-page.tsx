@@ -1,4 +1,5 @@
 import { useViewControlHotkeys } from '@app/components/view-shell';
+import { useWorkspaceDrawerEntry } from '@app/features/agents-view/primitives/drawer-navigation';
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
@@ -16,6 +17,7 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Show, Suspense } from 'solid-js';
 import { useRoutinesDiscover } from '../routine-suggestions/routine-suggestions';
+import { RoutineCardsSkeleton } from './components/routines-list';
 import { getErrorMessage } from './core/routine-draft';
 import {
   featuredTemplates,
@@ -36,6 +38,7 @@ function RoutinesContent() {
   const userId = useUserId();
   const layout = useSplitLayout();
   const panel = useSplitPanelOrThrow();
+  const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const selectedId = () => routineIdFromContent(panel.handle.content());
   const open = (id?: string) =>
     layout.openWithSplit(routineContent(id), {
@@ -98,6 +101,7 @@ function RoutinesContent() {
         <RoutinesListView
           mobileHeader={(focusSearch) => (
             <MobileRoutinesListHeader
+              fromDrawer={fromWorkspaceDrawer()}
               onBack={() =>
                 panel.handle.canGoBack()
                   ? panel.handle.goBack()
@@ -161,6 +165,7 @@ function RoutinesTopBar() {
   const scope = useSplitHeaderScope();
   return (
     <Show when={scope}>
+      {/* Each mobile routine header owns the navigation island. */}
       <SplitHeaderScope.TopBar />
     </Show>
   );
@@ -170,11 +175,7 @@ export function RoutinesPage() {
   return (
     <SplitHeaderScope.Root when={isTouchDevice()}>
       <RoutinesTopBar />
-      <Suspense
-        fallback={
-          <div class="p-6 text-sm text-ink-muted">Loading routines…</div>
-        }
-      >
+      <Suspense fallback={<RoutineCardsSkeleton />}>
         <RoutinesContent />
       </Suspense>
     </SplitHeaderScope.Root>

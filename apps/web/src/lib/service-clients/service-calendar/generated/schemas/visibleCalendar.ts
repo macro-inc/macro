@@ -8,6 +8,7 @@ import type { CalendarCapabilities } from './calendarCapabilities';
 import type { CalendarProvider } from './calendarProvider';
 import type { EventReminderOverride } from './eventReminderOverride';
 import type { VisibleCalendarColor } from './visibleCalendarColor';
+import type { VisibleCalendarCustomColor } from './visibleCalendarCustomColor';
 import type { VisibleCalendarSyncError } from './visibleCalendarSyncError';
 
 /**
@@ -23,6 +24,10 @@ setting in Settings → Calendar, on by default for every calendar.
 The nearest thing to "this is the requester's own": a provider's
 access role only says what they may do, on a colleague's calendar too. */
   contributesToAvailability?: boolean;
+  /** The requester's own color for this calendar, as lowercase `#rrggbb`,
+shown instead of [`Self::color`]. Each viewer chooses their own, and
+provider sync never changes it. */
+  customColor?: VisibleCalendarCustomColor;
   /** Default reminders applied to events that keep `useDefault`. */
   defaultReminders: EventReminderOverride[];
   /** Connected inbox address, for grouping in multi-inbox pickers. */
@@ -33,8 +38,9 @@ access role only says what they may do, on a colleague's calendar too. */
   id: string;
   /** Whether this is its account's primary calendar. */
   isPrimary: boolean;
-  /** Whether this is one of Google's shared system calendars (holidays,
-birthdays) the account subscribes to rather than one a person maintains. */
+  /** Whether the account subscribes to this calendar as a feed: Google's
+system calendars (holidays, birthdays), and calendars added by URL in
+Google or subscribed from the web in Outlook. */
   isSubscription: boolean;
   /** Whether the grant can create and modify events on this calendar. */
   isWritable: boolean;

@@ -9,8 +9,10 @@ import { storageServiceClient } from '@service-storage/client';
 import type { GetProjectResponseData } from '@service-storage/generated/schemas/getProjectResponseData';
 import { ProjectType } from '@service-storage/generated/schemas/projectType';
 import { ok } from 'neverthrow';
+import { ProjectBlockSkeleton } from './component/project-block-skeleton';
 
 export const definition = defineBlock({
+  loading: ProjectBlockSkeleton,
   name: 'project',
   description: 'View individual folders',
   component: lazy(() => import('./component/Block')),

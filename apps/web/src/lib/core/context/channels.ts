@@ -2,6 +2,7 @@ import { useFlowTrace } from '@app/observability/flow';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { useQueryAccount } from '@queries/auth/use-query-account';
 import {
   type ChannelDirectory,
   type ChannelLookup,
@@ -148,6 +149,10 @@ function askWhileOpen(
   fireAndForget(flow ? flow.run(ask) : ask(), 'channel-viewed-at');
 }
 
+/** A lookup as last shown, with the login (`session:userId`) it was shown
+ * to: none while signed out or while a new login waits for its identity. */
+type ShownLookup = { login: string | undefined; lookup: ChannelLookup };
+
 type ChannelDirectoryProviderProps = {
   /** The directory to provide: the app entry passes
    * `createAppChannelDirectory()`, tests and fixtures their own. */
@@ -157,23 +162,63 @@ type ChannelDirectoryProviderProps = {
 /**
  * The viewer's channels for the app: one directory, read from the GraphQL
  * cache (or the network without one), shared by every reader under it.
+ * `useOptionalChannelDirectory` is undefined outside the provider, for a
+ * reader that has another way to answer (asking the server).
  */
-export const [ChannelDirectoryProvider, useChannelDirectory] =
-  createAssertedContextProvider(
-    'ChannelDirectory',
-    (props: ChannelDirectoryProviderProps): ChannelDirectory => props.directory
-  );
+export const [
+  ChannelDirectoryProvider,
+  useChannelDirectory,
+  useOptionalChannelDirectory,
+] = createAssertedContextProvider(
+  'ChannelDirectory',
+  (props: ChannelDirectoryProviderProps): ChannelDirectory => props.directory
+);
 
-/** One channel the viewer joined: `pending` while a cold directory cannot
- * tell yet, `missing` when it is not one of theirs. */
-export function useChannelLookup(
-  channelId: string | Accessor<string>
+/** One channel as the directory answers for it now: `pending` while a cold
+ * directory cannot tell yet, `missing` when it is not one the viewer joined. */
+function useDirectoryLookup(
+  channelId: Accessor<string>
 ): Accessor<ChannelLookup> {
   const directory = useChannelDirectory();
   // A by-id read the lookup starts joins the view that asked, while it loads.
   const flow = useFlowTrace();
-  const id = typeof channelId === 'string' ? () => channelId : channelId;
-  return createMemo(() => directory.lookup(id(), flow), undefined, {
+  return createMemo(() => directory.lookup(channelId(), flow), undefined, {
+    equals: sameChannelLookup,
+  });
+}
+
+const channelIdAccessor = (channelId: string | Accessor<string>) =>
+  typeof channelId === 'string' ? () => channelId : channelId;
+
+/** One channel the viewer joined: `pending` while a cold directory cannot
+ * tell yet, `missing` when it is not one of theirs. A channel it found stays
+ * found, for the same login, while the directory cannot tell again, until it
+ * answers (a failed read is tried again): the app's directory starts over
+ * empty when the cache goes away or comes back, and a channel on screen must
+ * not blink out meanwhile. */
+export function useChannelLookup(
+  channelId: string | Accessor<string>
+): Accessor<ChannelLookup> {
+  const id = channelIdAccessor(channelId);
+  const lookup = useDirectoryLookup(id);
+  const account = useQueryAccount();
+  const shown = createMemo((previous: ShownLookup | undefined): ShownLookup => {
+    const login = account();
+    const next = {
+      login: login && `${login.session}:${login.userId}`,
+      lookup: lookup(),
+    };
+    if (
+      next.lookup.status === 'pending' &&
+      next.login !== undefined &&
+      previous?.login === next.login &&
+      previous.lookup.status === 'loaded' &&
+      previous.lookup.channel.id === id()
+    )
+      return previous;
+    return next;
+  });
+  return createMemo(() => shown().lookup, undefined, {
     equals: sameChannelLookup,
   });
 }
@@ -209,7 +254,9 @@ export function useChannelLastViewed(
   channelId: string
 ): Accessor<ChannelLastViewed> {
   const directory = useChannelDirectory();
-  const lookup = useChannelLookup(channelId);
+  // Not the record `useChannelLookup` keeps while the directory starts over:
+  // that record says nothing of a view made since, and this keeps its own.
+  const lookup = useDirectoryLookup(() => channelId);
   const [answer, setAnswer] = createSignal(LAST_VIEW_PENDING);
   // Decided before the first read below, which an open may already keep.
   const asks = untrack(

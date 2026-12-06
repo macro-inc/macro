@@ -42,6 +42,7 @@ describe('execute', () => {
       error:
         "the script doesn't type-check, so it wasn't run:\nscript.ts(1,1): error TS2322: no",
       logs: '',
+      reason: 'type_errors',
     });
   });
 
@@ -56,7 +57,11 @@ describe('execute', () => {
       })
     );
     const executed = await run('source');
-    expect(executed).toMatchObject({ kind: 'failed', logs: 'before' });
+    expect(executed).toMatchObject({
+      kind: 'failed',
+      logs: 'before',
+      reason: 'threw',
+    });
     expect(executed.kind === 'failed' && executed.error).toContain('broken');
   });
 
@@ -64,13 +69,17 @@ describe('execute', () => {
     const run = execute(context, async () => {
       throw new Error("can't load");
     });
-    expect((await run('source')).kind).toBe('failed');
+    expect(await run('source')).toMatchObject({
+      kind: 'failed',
+      reason: 'load_failed',
+    });
   });
 
   test('reports a script without main', async () => {
     expect(await execute(context, loading({ x: 1 }))('source')).toMatchObject({
       kind: 'failed',
       error: 'the script must export `async function main({ context, log })`',
+      reason: 'no_main',
     });
   });
 });
@@ -124,6 +133,28 @@ describe('inSubprocess', () => {
     expect(sent).toEqual([
       { source: 'export const main = () => 42', timeoutMs: 1000 },
     ]);
+  });
+
+  test('reads back a main that returned nothing, with what it logged', async () => {
+    const run = inSubprocess({
+      timeoutMs: 1000,
+      run: async () => ({
+        kind: 'exited',
+        code: 0,
+        stdout: resultLine({
+          kind: 'succeeded',
+          output: undefined,
+          logs: '{"posted":3}',
+        }),
+        stderr: '',
+      }),
+    });
+    const result = await run('export const main = ({ log }) => { log(3) }');
+    expect(result).toEqual({
+      kind: 'succeeded',
+      output: undefined,
+      logs: '{"posted":3}',
+    });
   });
 
   test('passes on a failure the child reports', async () => {

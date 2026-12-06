@@ -463,10 +463,9 @@ describe('Agents', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
       fireEvent.click(screen.getByRole('radio', { name: 'In Cursor' }));
       expect(screen.queryByText('Settings suspended')).toBeNull();
-      expect(screen.getByText('Loading models…')).toBeTruthy();
       expect(
-        (screen.getByLabelText('Default model') as HTMLButtonElement).disabled
-      ).toBe(true);
+        screen.getByRole('status', { name: 'Loading models…' })
+      ).toBeTruthy();
 
       if (outcome === 'error') {
         rejectModels(new Error('Cursor is unavailable'));
@@ -987,7 +986,7 @@ describe('Agents', () => {
         mcp: { scope: 'owner_connections' },
         teamId: undefined,
       });
-      expect(agentMocks.toastSuccess).toHaveBeenCalledWith('Agent updated');
+      expect(agentMocks.toastSuccess).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });
@@ -1362,7 +1361,7 @@ describe('Agents', () => {
         mcp: { scope: 'owner_connections' },
         teamId: 'team-1',
       });
-      expect(agentMocks.toastSuccess).toHaveBeenCalledWith('Agent created');
+      expect(agentMocks.toastSuccess).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });
@@ -1918,6 +1917,50 @@ describe('Agents', () => {
         name: /^retired-model \(saved, unavailable\)/,
       })
     ).toBeTruthy();
+  });
+
+  it('shows and saves a Macro agent on a retired model as its replacement', async () => {
+    agentMocks.query.data = [
+      {
+        bot: {
+          id: 'agent-1',
+          kind: 'owned',
+          owner: { type: 'user', user_id: 'macro|user@example.com' },
+          name: 'Bug fixer',
+          handle: 'bug-fixer',
+          has_agent: true,
+          created_at: '2026-08-27T12:00:00Z',
+          updated_at: '2026-08-27T12:00:00Z',
+        },
+        instructions: 'Fix the root cause.',
+        harness: 'in-memory',
+        default_model: 'anthropic/claude-haiku-4-5',
+        channel_scope: 'all',
+        channel_ids: [],
+      },
+    ];
+
+    render(() => <Agents {...agentsPageProps} />);
+    const list = screen.getByRole('region', { name: 'Your agents' });
+    expect(
+      within(list).getByText('In Macro · Haiku 5.5 · All channels')
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Bug fixer' }));
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    expect(within(dialog).getByLabelText('Default model')).toHaveProperty(
+      'textContent',
+      'Haiku 5.5'
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Save changes' })
+    );
+
+    await waitFor(() =>
+      expect(agentMocks.update).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultModel: Model.haiku55 })
+      )
+    );
   });
 
   it('preselects the bound macrod harness when editing', () => {

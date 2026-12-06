@@ -23,8 +23,10 @@ import { enableAgentSessionActivity } from '@core/constant/featureFlags';
 import { openExternalUrl } from '@core/util/url';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, For, Show, Suspense } from 'solid-js';
 import { useAgentSession } from '../../context/AgentSessionContext';
+import { shownSessionModel } from '../../state/session-model';
 import { sessionStatus } from '../../state/session-status';
 import { activityCounts, latestPlan } from '../../state/session-summary';
 import { CountSummary, SessionStatusPill, TodoList } from '../../ui';
@@ -40,6 +42,10 @@ import {
 export function AgentSidePanelSections() {
   const { sessionId, session, bot, metadata, messages } = useAgentSession();
 
+  const shownModel = () => {
+    const model = metadata()?.model ?? session()?.model;
+    return model && shownSessionModel(model, session()?.harness);
+  };
   const plan = createMemo(() => latestPlan(messages()));
   const changes = useOptionalChanges();
   const files = () => changes?.model.files() ?? [];
@@ -82,7 +88,7 @@ export function AgentSidePanelSections() {
               </SidePanel.Pill>
             </SidePanel.Row>
           </Show>
-          <Show when={metadata()?.model ?? session()?.model}>
+          <Show when={shownModel()}>
             {(model) => (
               <SidePanel.Row label="Model">
                 <SidePanel.Pill>
@@ -193,13 +199,10 @@ export function AgentSidePanelSections() {
 }
 
 function SessionActivitySection(props: { sessionId: string }) {
-  const { turn } = useAgentSession();
   const source = createAgentActivitySource(() => props.sessionId);
   return (
     <AgentActivitySourceProvider value={source}>
-      <AgentActivitySection
-        live={turn() === 'running' || turn() === 'starting'}
-      />
+      <AgentActivitySection />
     </AgentActivitySourceProvider>
   );
 }
@@ -227,7 +230,9 @@ function ReferencesSectionConditional(props: { sessionId?: string }) {
           title={<SidePanel.CountTitle label="References" count={count()} />}
           order={40}
         >
-          <Suspense fallback={<SidePanel.Loading />}>
+          <Suspense
+            fallback={<Skeleton.List label="Loading references" count={2} />}
+          >
             <div class="text-xs">
               <References documentId={sessionId()} entityType="agent_session" />
             </div>

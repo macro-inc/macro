@@ -4,8 +4,14 @@ pub mod crm_cleanup;
 /// Email-owned invitation extraction.
 pub mod invitation_extraction;
 
+/// Draft reply's harness writer and rollout flag.
+pub mod draft_reply;
 /// Email provider API adapters and composition types.
 pub mod email_api;
+/// Verified-address IMAP connection reservations.
+pub mod imap_connection;
+pub mod imap_notifier;
+pub mod imap_settings;
 /// Frozen content and attachment inputs for durable Outlook draft work.
 pub mod mailbox_drafts;
 /// Verified mailbox setup storage and authentication adapters.
@@ -64,6 +70,7 @@ pub(crate) mod link_lock;
 pub mod sfs_deletion;
 /// URL-backed contact photos and self-contact refresh effects.
 pub mod sfs_upload;
+pub(crate) mod thread_reindex;
 pub mod user_deletion;
 
 /// Link-maintenance persistence, notifications, and temporary physical deletion.

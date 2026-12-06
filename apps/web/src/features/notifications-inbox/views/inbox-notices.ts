@@ -1,3 +1,4 @@
+import { createMarkedDoneNotice } from '@app/features/next-soup/actions/marked-done-notice';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -8,50 +9,38 @@ import type { InboxDecision } from '../core/inbox-row';
 /** Toasts for what the inbox did: done and cleared rows, with Undo. */
 export const INBOX_ANNOUNCEMENTS = {
   announceDone: (count: number, undo: () => Promise<void>) => {
-    const id = toast.success(t('notificationsInbox.markedDone', { count }), {
-      dismissStyle: 'icon',
-      actionLayout: 'inline',
-      actions: [
-        {
-          label: t('notificationsInbox.undo'),
-          icon: ArrowCounterClockwise,
-          onClick: () => fireAndForget(undo(), 'notifications-inbox'),
-        },
-      ],
-      duration: 3_000,
-      stack: true,
-      hideOnMobile: true,
-    });
-    return () => {
-      if (id !== undefined) toast.dismiss(id);
-    };
+    const notice = createMarkedDoneNotice(() =>
+      fireAndForget(undo(), 'notifications-inbox')
+    );
+    notice.show(t('notificationsInbox.markedDone', { count }));
+    return notice.dismiss;
   },
   announceCleared: (
     count: number,
     undo: () => Promise<void>,
     complete = true
   ) => {
-    const id =
-      count === 0 && complete
-        ? toast.success(t('notificationsInbox.clearedNothing'))
-        : toast.success(
-            complete
-              ? t('notificationsInbox.cleared', { count })
-              : t('notificationsInbox.stillClearing', { count }),
-            {
-              dismissStyle: 'icon',
-              actionLayout: 'inline',
-              actions: [
-                {
-                  label: t('notificationsInbox.undo'),
-                  icon: ArrowCounterClockwise,
-                  onClick: () => fireAndForget(undo(), 'notifications-inbox'),
-                },
-              ],
-              duration: 8_000,
-              stack: true,
-            }
-          );
+    // A clear that found nothing leaves the list as it was: nothing to say.
+    if (count === 0 && complete) return () => {};
+    const id = toast.success(
+      complete
+        ? t('notificationsInbox.cleared', { count })
+        : t('notificationsInbox.stillClearing', { count }),
+      {
+        dismissStyle: 'icon',
+        actionLayout: 'inline',
+        actions: [
+          {
+            label: t('notificationsInbox.undo'),
+            icon: ArrowCounterClockwise,
+            onClick: () => fireAndForget(undo(), 'notifications-inbox'),
+            keepFocus: true,
+          },
+        ],
+        duration: 8_000,
+        stack: true,
+      }
+    );
     return () => {
       if (id !== undefined) toast.dismiss(id);
     };

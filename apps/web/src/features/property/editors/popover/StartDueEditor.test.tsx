@@ -12,6 +12,7 @@ import {
   type PropertyRootContextValue,
 } from '../../core/context';
 import type { DateProperty } from '../../types';
+import type { DateField } from '../../utils/start-due';
 import { StartDueEditor, type StartDueEditorProps } from './StartDueEditor';
 
 vi.mock('../../utils', async () => ({
@@ -52,32 +53,49 @@ function dateProperty(
 
 const start = dateProperty('start', 'Start Date', new Date(2026, 10, 23));
 const due = dateProperty('due', 'Due Date', new Date(2026, 10, 27));
+const endOfDay = (day: number) => new Date(2026, 10, day, 23, 59, 59, 999);
 
-function setup(
-  onSave: PropertyRootContextValue['onSave'],
-  saveOther: StartDueEditorProps['saveOther'] = vi.fn(async () => {})
-) {
+function setup(options: {
+  field: DateField;
+  onSave: PropertyRootContextValue['onSave'];
+  ends?: { start?: DateProperty; due: DateProperty };
+}) {
+  const ends = options.ends ?? { start, due };
+  const saveOther = vi
+    .fn<StartDueEditorProps['saveOther']>()
+    .mockResolvedValue(undefined);
   const [editorOpen, setEditorOpen] = createSignal(true);
   const context: PropertyRootContextValue = {
-    property: () => due,
+    property: () => ends[options.field] ?? due,
     pickedEntityName: () => undefined,
     canEdit: () => true,
     editorOpen,
     openEditor: () => setEditorOpen(true),
     closeEditor: () => setEditorOpen(false),
-    onSave,
+    restoreFocus: () => {},
+    onSave: options.onSave,
   };
   render(() => (
     <PropertyRootContext.Provider value={context}>
-      <StartDueEditor field="due" other={() => start} saveOther={saveOther} />
+      <StartDueEditor
+        field={options.field}
+        other={() => ends[options.field === 'start' ? 'due' : 'start']}
+        saveOther={saveOther}
+      />
     </PropertyRootContext.Provider>
   ));
-  return { saveOther };
+  return { saveOther, editorOpen };
 }
 
-function field(name: 'Start' | 'Due') {
-  return screen.getByRole('button', { name: new RegExp(`^${name}`) })
-    .textContent;
+const search = () => screen.getByPlaceholderText(/^Set /);
+
+function pickInCalendar(date: number) {
+  fireEvent.click(screen.getByRole('option', { name: 'Pick a date…' }));
+  const cell = screen
+    .getAllByRole('gridcell', { name: String(date) })
+    .find((candidate) => !candidate.hasAttribute('disabled'));
+  if (!cell) throw new Error(`No day ${date} in this month`);
+  fireEvent.click(cell);
 }
 
 beforeEach(() => {
@@ -93,228 +111,196 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('keeps a cleared start and shows the due date again when clearing it fails', async () => {
-  const { saveOther } = setup(vi.fn(async () => Promise.reject(new Error())));
-
-  fireEvent.click(screen.getByRole('button', { name: 'Clear both' }));
-
-  await waitFor(() =>
-    expect(saveOther).toHaveBeenCalledWith(start, {
-      valueType: 'DATE',
-      value: null,
-    })
-  );
-  await waitFor(() => expect(field('Due')).toBe('DueFri, Nov 27'));
-  expect(field('Start')).toBe('StartNone');
-});
-
-it('shows both ends cleared once both saves succeed', async () => {
+it('saves only its own date from a suggestion, and closes', async () => {
   const onSave = vi.fn(async () => {});
-  setup(onSave);
+  const { saveOther, editorOpen } = setup({ field: 'due', onSave });
 
-  fireEvent.click(screen.getByRole('button', { name: 'Clear both' }));
+  fireEvent.click(screen.getByRole('option', { name: /^In 1 week/ }));
 
-  await waitFor(() =>
-    expect(onSave).toHaveBeenCalledWith(due, { valueType: 'DATE', value: null })
-  );
-  expect(field('Start')).toBe('StartNone');
-  expect(field('Due')).toBe('DueNone');
-});
-
-function pickStartInCalendar(day: number) {
-  fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
-  fireEvent.click(screen.getByText('Custom date...'));
-  fireEvent.click(screen.getByRole('button', { name: String(day) }));
-}
-
-it('saves dates in the order they were picked, even while an earlier save is pending', async () => {
-  const startSave = Promise.withResolvers<void>();
-  const saveOther = vi
-    .fn<StartDueEditorProps['saveOther']>()
-    .mockReturnValueOnce(startSave.promise)
-    .mockResolvedValue(undefined);
-  const onSave = vi.fn(async () => {});
-  setup(onSave, saveOther);
-
-  fireEvent.click(screen.getByRole('button', { name: 'Clear both' }));
-  pickStartInCalendar(25);
-  await waitFor(() => expect(saveOther).toHaveBeenCalledTimes(1));
-
-  startSave.resolve();
-  await waitFor(() => expect(saveOther).toHaveBeenCalledTimes(2));
-  expect(saveOther.mock.calls.map(([, saved]) => saved.value)).toEqual([
-    null,
-    new Date(2026, 10, 25),
-  ]);
-  expect(onSave).toHaveBeenCalledWith(due, { valueType: 'DATE', value: null });
-});
-
-it('keeps a newer pick on screen when an older save of that end fails', async () => {
-  const startSave = Promise.withResolvers<void>();
-  const saveOther = vi
-    .fn<StartDueEditorProps['saveOther']>()
-    .mockReturnValueOnce(startSave.promise)
-    .mockResolvedValue(undefined);
-  setup(
-    vi.fn(async () => {}),
-    saveOther
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: 'Clear start' }));
-  pickStartInCalendar(25);
-  startSave.reject(new Error());
-
-  await waitFor(() => expect(saveOther).toHaveBeenCalledTimes(2));
-  expect(field('Start')).toBe('StartWed, Nov 25');
-});
-
-it('gives both ends a time with Add time and saves them as timed', async () => {
-  const onSave = vi.fn(async () => {});
-  const { saveOther } = setup(onSave);
-
-  fireEvent.click(screen.getByRole('button', { name: /^Add time/ }));
-
-  await waitFor(() =>
-    expect(saveOther).toHaveBeenCalledWith(start, {
-      valueType: 'DATE',
-      value: new Date(2026, 10, 23, 11),
-      hasTime: true,
-    })
-  );
   await waitFor(() =>
     expect(onSave).toHaveBeenCalledWith(due, {
       valueType: 'DATE',
-      value: new Date(2026, 10, 27, 12),
-      hasTime: true,
+      value: new Date(2026, 10, 27, 10),
     })
   );
-  expect(field('Start')).toBe('StartMon, Nov 2311:00 AM');
-  expect(field('Due')).toBe('DueFri, Nov 2712:00 PM');
-  expect(screen.getByPlaceholderText('Set end time...')).toBeTruthy();
+  expect(saveOther).not.toHaveBeenCalled();
+  expect(editorOpen()).toBe(false);
 });
 
-it('moves the due date with a new start time, keeping the length, then asks for the end', async () => {
+it('saves the start it pulls back before the due date picked before it', async () => {
   const onSave = vi.fn(async () => {});
-  const { saveOther } = setup(onSave);
-  fireEvent.click(screen.getByRole('button', { name: /^Add time/ }));
-  fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+  const { saveOther } = setup({ field: 'due', onSave });
 
-  fireEvent.click(screen.getByRole('option', { name: '2:00 PM' }));
+  pickInCalendar(18);
 
   await waitFor(() =>
-    expect(saveOther).toHaveBeenLastCalledWith(start, {
+    expect(onSave).toHaveBeenCalledWith(due, {
       valueType: 'DATE',
-      value: new Date(2026, 10, 23, 14),
-      hasTime: true,
+      value: new Date(2026, 10, 18),
     })
   );
-  await waitFor(() =>
-    expect(onSave).toHaveBeenLastCalledWith(due, {
-      valueType: 'DATE',
-      value: new Date(2026, 10, 27, 15),
-      hasTime: true,
-    })
+  expect(saveOther).toHaveBeenCalledWith(start, {
+    valueType: 'DATE',
+    value: new Date(2026, 10, 18),
+  });
+  expect(saveOther.mock.invocationCallOrder[0]).toBeLessThan(
+    onSave.mock.invocationCallOrder[0] ?? 0
   );
-  expect(screen.getByPlaceholderText('Set end time...')).toBeTruthy();
 });
 
-it('lists end times after a same-day start with the length each gives', async () => {
-  setup(vi.fn(async () => {}));
-  fireEvent.click(screen.getByRole('button', { name: /^Add time/ }));
-  fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Change day' }));
-  fireEvent.click(screen.getByRole('button', { name: '27' }));
-
-  fireEvent.click(screen.getByRole('button', { name: /^Due/ }));
-
-  expect(screen.getByRole('option', { name: '12:00 PM 1h' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: '11:15 AM 15min' })).toBeTruthy();
-});
-
-it('makes both ends whole days again with Remove time', async () => {
+it('saves the due date it moves before a start picked past it', async () => {
   const onSave = vi.fn(async () => {});
-  const { saveOther } = setup(onSave);
-  fireEvent.click(screen.getByRole('button', { name: /^Add time/ }));
+  const { saveOther } = setup({ field: 'start', onSave });
 
-  fireEvent.click(screen.getByRole('button', { name: 'Remove time' }));
+  pickInCalendar(30);
 
   await waitFor(() =>
-    expect(saveOther).toHaveBeenLastCalledWith(start, {
+    expect(onSave).toHaveBeenCalledWith(start, {
       valueType: 'DATE',
-      value: new Date(2026, 10, 23),
+      value: new Date(2026, 10, 30),
     })
   );
-  await waitFor(() =>
-    expect(onSave).toHaveBeenLastCalledWith(due, {
-      valueType: 'DATE',
-      value: new Date(2026, 10, 27),
-    })
+  expect(saveOther).toHaveBeenCalledWith(due, {
+    valueType: 'DATE',
+    value: new Date(2026, 11, 4),
+  });
+  expect(saveOther.mock.invocationCallOrder[0]).toBeLessThan(
+    onSave.mock.invocationCallOrder[0] ?? 0
   );
-  expect(screen.getByRole('button', { name: /^Add time/ })).toBeTruthy();
 });
 
-it('updates the length in the footer while the picker stays open', async () => {
-  setup(vi.fn(async () => {}));
-  expect(screen.getByText('5 days')).toBeTruthy();
-
-  pickStartInCalendar(25);
-
-  await waitFor(() => expect(screen.getByText('3 days')).toBeTruthy());
-  expect(field('Start')).toBe('StartWed, Nov 25');
-});
-
-it('saves the due date first when a new start time passes the saved due date', async () => {
+it('saves a time on its own date only with Add time, and lists its times', async () => {
   const onSave = vi.fn(async () => {});
-  const saveOther = vi
-    .fn<StartDueEditorProps['saveOther']>()
-    .mockResolvedValue(undefined);
-  setup(onSave, saveOther);
-  fireEvent.click(screen.getByRole('button', { name: /^Add time/ }));
-  fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Change day' }));
-  fireEvent.click(screen.getByRole('button', { name: '27' }));
+  const { saveOther, editorOpen } = setup({ field: 'due', onSave });
+
+  fireEvent.click(screen.getByRole('option', { name: 'Add time' }));
+
   await waitFor(() =>
-    expect(saveOther).toHaveBeenLastCalledWith(start, {
+    expect(onSave).toHaveBeenCalledWith(due, {
       valueType: 'DATE',
       value: new Date(2026, 10, 27, 11),
       hasTime: true,
     })
   );
-
-  fireEvent.click(screen.getByRole('option', { name: '2:00 PM' }));
-
-  await waitFor(() =>
-    expect(saveOther).toHaveBeenLastCalledWith(start, {
-      valueType: 'DATE',
-      value: new Date(2026, 10, 27, 14),
-      hasTime: true,
-    })
-  );
-  const dueSave = onSave.mock.invocationCallOrder.at(-1) ?? 0;
-  const startSave = saveOther.mock.invocationCallOrder.at(-1) ?? 0;
-  expect(onSave).toHaveBeenLastCalledWith(due, {
-    valueType: 'DATE',
-    value: new Date(2026, 10, 27, 15),
-    hasTime: true,
-  });
-  expect(dueSave).toBeLessThan(startSave);
+  expect(saveOther).not.toHaveBeenCalled();
+  expect(editorOpen()).toBe(true);
+  expect(search().getAttribute('placeholder')).toBe('Set due time…');
 });
 
-it('saves the time the arrows move to over the one typed', async () => {
-  const onSave = vi.fn(async () => {});
-  setup(onSave);
-  fireEvent.click(screen.getByRole('button', { name: /^Add time/ }));
-  const input = screen.getByPlaceholderText('Set end time...');
+it('shows the date without a time again when saving Add time fails', async () => {
+  setup({
+    field: 'due',
+    onSave: vi.fn(async () => Promise.reject(new Error())),
+  });
 
-  fireEvent.input(input, { target: { value: '2p' } });
-  fireEvent.keyDown(input, { key: 'ArrowDown' });
-  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.click(screen.getByRole('option', { name: 'Add time' }));
 
   await waitFor(() =>
-    expect(onSave).toHaveBeenLastCalledWith(due, {
+    expect(search().getAttribute('placeholder')).toBe('Set due date…')
+  );
+});
+
+it('saves in the order the changes were made, even while an earlier save is pending', async () => {
+  const cleared = Promise.withResolvers<void>();
+  const onSave = vi
+    .fn<NonNullable<PropertyRootContextValue['onSave']>>()
+    .mockReturnValueOnce(cleared.promise)
+    .mockResolvedValue(undefined);
+  setup({ field: 'due', onSave });
+
+  fireEvent.keyDown(search(), { key: 'Backspace' });
+  fireEvent.click(screen.getByRole('option', { name: 'Add time' }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+
+  cleared.resolve();
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  expect(onSave.mock.calls.map(([, saved]) => saved)).toEqual([
+    { valueType: 'DATE', value: null },
+    { valueType: 'DATE', value: new Date(2026, 10, 23, 11), hasTime: true },
+  ]);
+});
+
+it('keeps a newer change on screen when an older save of the same date fails', async () => {
+  const cleared = Promise.withResolvers<void>();
+  const onSave = vi
+    .fn<NonNullable<PropertyRootContextValue['onSave']>>()
+    .mockReturnValueOnce(cleared.promise)
+    .mockResolvedValue(undefined);
+  setup({ field: 'due', onSave });
+
+  fireEvent.keyDown(search(), { key: 'Backspace' });
+  fireEvent.click(screen.getByRole('option', { name: 'Add time' }));
+  cleared.reject(new Error());
+
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  expect(search().getAttribute('placeholder')).toBe('Set due time…');
+});
+
+it("holds a whole-day due picked on a timed start's day at the end of that day, without a time", async () => {
+  const timedStart = {
+    ...start,
+    value: new Date(2026, 10, 26, 14),
+    hasTime: true,
+  };
+  const wholeDayDue = { ...due, value: endOfDay(28) };
+  const onSave = vi.fn(async () => {});
+  const { saveOther } = setup({
+    field: 'due',
+    onSave,
+    ends: { start: timedStart, due: wholeDayDue },
+  });
+
+  pickInCalendar(26);
+
+  await waitFor(() =>
+    expect(onSave).toHaveBeenCalledWith(wholeDayDue, {
       valueType: 'DATE',
-      value: new Date(2026, 10, 27, 14, 15),
-      hasTime: true,
+      value: endOfDay(26),
     })
   );
+  expect(saveOther).not.toHaveBeenCalled();
+});
+
+it('saves a timed start it pulls back with its time', async () => {
+  const timedStart = {
+    ...start,
+    value: new Date(2026, 10, 26, 14),
+    hasTime: true,
+  };
+  const wholeDayDue = { ...due, value: endOfDay(28) };
+  const onSave = vi.fn(async () => {});
+  const { saveOther } = setup({
+    field: 'due',
+    onSave,
+    ends: { start: timedStart, due: wholeDayDue },
+  });
+
+  pickInCalendar(24);
+
+  await waitFor(() =>
+    expect(onSave).toHaveBeenCalledWith(wholeDayDue, {
+      valueType: 'DATE',
+      value: endOfDay(24),
+    })
+  );
+  expect(saveOther).toHaveBeenCalledWith(timedStart, {
+    valueType: 'DATE',
+    value: new Date(2026, 10, 24, 14),
+    hasTime: true,
+  });
+});
+
+it('picks a due date for an entity without a Start Date property, leaving it alone', async () => {
+  const onSave = vi.fn(async () => {});
+  const { saveOther } = setup({ field: 'due', onSave, ends: { due } });
+
+  pickInCalendar(18);
+
+  await waitFor(() =>
+    expect(onSave).toHaveBeenCalledWith(due, {
+      valueType: 'DATE',
+      value: new Date(2026, 10, 18),
+    })
+  );
+  expect(saveOther).not.toHaveBeenCalled();
 });

@@ -5,8 +5,14 @@ import { queryReadyGate } from '@queries/gate';
 import { type Accessor, createMemo } from 'solid-js';
 
 export type ChannelParticipantsData = {
+  /** Empty until they load. */
   users: Accessor<IUser[]>;
   ids: Accessor<string[]>;
+  /** Whether `users` holds the channel's participants yet. */
+  loaded: Accessor<boolean>;
+  /** Whether reading them failed with nothing to show; `retry` reads again. */
+  failed: Accessor<boolean>;
+  retry: () => Promise<void>;
 };
 export function useChannelParticipants(
   channelId: Accessor<string>
@@ -23,5 +29,13 @@ export function useChannelParticipants(
     return query.data.map((p) => p.user_id);
   });
 
-  return { users, ids };
+  return {
+    users,
+    ids,
+    loaded: () => queryReadyGate(query),
+    failed: () => query.isError && !queryReadyGate(query),
+    retry: async () => {
+      await query.refetch();
+    },
+  };
 }

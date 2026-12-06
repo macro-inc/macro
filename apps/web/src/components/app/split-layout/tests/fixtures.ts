@@ -12,6 +12,9 @@ import {
   appRoute,
   channelDetailRoute,
   channelsSplitRoute,
+  driveSplitRoute,
+  emailSplitRoute,
+  emailThreadRoute,
   externalChatRoute,
   externalRoute,
   homeSplitRoute,
@@ -38,6 +41,8 @@ const routes: SplitRoutes = {
         homeSplitRoute,
         { ...externalRoute, children: [externalChatRoute] },
         { ...channelsSplitRoute, children: [channelDetailRoute] },
+        driveSplitRoute,
+        { ...emailSplitRoute, children: [emailThreadRoute] },
         legacyContentRoute,
         notFoundRoute,
       ],
@@ -62,7 +67,8 @@ export function createRoutedSplitLayout(
 export function createRoutedSplitLayoutWithRouter(
   orchestrator: BlockOrchestrator,
   url: string,
-  stacked = false
+  stacked = false,
+  consumeSplitBelowIntent?: () => boolean
 ): { manager: SplitManager; router: SplitRouter } {
   let manager: SplitManager | undefined;
   const router = createSplitRouter({
@@ -81,6 +87,7 @@ export function createRoutedSplitLayoutWithRouter(
     toLocation: (content) => resolveContentLocation(router.routes, content),
     toContent: splitContentFromLocation,
     stacked: () => stacked,
+    consumeSplitBelowIntent,
   });
   return { manager, router };
 }

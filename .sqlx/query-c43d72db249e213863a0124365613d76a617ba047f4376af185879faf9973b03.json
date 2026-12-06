@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT runtime_channel, runtime_version FROM hosted_runtime WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runtime_channel",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "runtime_version",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "c43d72db249e213863a0124365613d76a617ba047f4376af185879faf9973b03"
+}

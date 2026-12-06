@@ -1,0 +1,412 @@
+//! Owners' recording choices and the choices each active call started with.
+
+#[cfg(test)]
+mod test;
+
+use super::*;
+
+impl PgCallRepo {
+    #[tracing::instrument(err, skip_all)]
+    pub(super) async fn read_recording_settings(
+        &self,
+        user_id: &str,
+    ) -> Result<CallRecordingSettings, sqlx::Error> {
+        let row = sqlx::query_as!(
+            CallRecordingSettings,
+            "SELECT recording_enabled, require_consent FROM call_recording_settings WHERE user_id = $1",
+            user_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.unwrap_or_default())
+    }
+
+    #[tracing::instrument(err, skip_all)]
+    pub(super) async fn write_recording_settings(
+        &self,
+        user_id: &str,
+        settings: CallRecordingSettings,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            r#"
+            INSERT INTO call_recording_settings (user_id, recording_enabled, require_consent)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (user_id) DO UPDATE
+            SET recording_enabled = EXCLUDED.recording_enabled,
+                require_consent = EXCLUDED.require_consent,
+                updated_at = now()
+            "#,
+            user_id,
+            settings.recording_enabled,
+            settings.require_consent,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn read_call_recording(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<CallRecordingState>, sqlx::Error> {
+        let row = sqlx::query!(
+            "SELECT recording_enabled, require_consent, recording_stopped_at FROM calls WHERE id = $1",
+            call_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let periods = sqlx::query_as!(
+            RecordingPeriod,
+            r#"
+            SELECT started_at, stopped_at
+              FROM call_recording_parts
+             WHERE call_id = $1
+             ORDER BY part_index
+            "#,
+            call_id,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(Some(CallRecordingState {
+            settings: CallRecordingSettings {
+                recording_enabled: row.recording_enabled,
+                require_consent: row.require_consent,
+            },
+            stopped_at: row.recording_stopped_at,
+            periods,
+        }))
+    }
+
+    /// Takes the call's row lock, like archival and recorder attachment: a
+    /// recorder attached before this is returned to be stopped, and one
+    /// attached after it is refused. The first stop stores the stretch from
+    /// the call's start, with what the call's row knows of its recorder, as
+    /// part 0; a later one ends the part a resume started.
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn write_recording_stopped(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<StoppedCallRecording>, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        let Some(call) = sqlx::query!(
+            r#"
+            SELECT created_at, egress_id, recording_key, recording_started_at, recording_stopped_at
+              FROM calls
+             WHERE id = $1
+               FOR UPDATE
+            "#,
+            call_id,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?
+        else {
+            return Ok(None);
+        };
+
+        if let Some(stopped_at) = call.recording_stopped_at {
+            // Stopped already: the stretch it ended, to stop its recorder again.
+            let egress_id = sqlx::query_scalar!(
+                r#"
+                SELECT egress_id
+                  FROM call_recording_parts
+                 WHERE call_id = $1
+                 ORDER BY part_index DESC
+                 LIMIT 1
+                "#,
+                call_id,
+            )
+            .fetch_optional(tx.as_mut())
+            .await?
+            .flatten();
+            tx.commit().await?;
+            return Ok(Some(StoppedCallRecording {
+                stopped_at,
+                egress_id: egress_id.or(call.egress_id),
+            }));
+        }
+
+        // The clock after the lock, so a stop never precedes the resume it ends.
+        let stopped_at = sqlx::query_scalar!(
+            r#"
+            UPDATE calls
+               SET recording_stopped_at = clock_timestamp()
+             WHERE id = $1
+            RETURNING recording_stopped_at AS "stopped_at!"
+            "#,
+            call_id,
+        )
+        .fetch_one(tx.as_mut())
+        .await?;
+        let resumed_part = sqlx::query_scalar!(
+            r#"
+            UPDATE call_recording_parts
+               SET stopped_at = $2
+             WHERE call_id = $1 AND stopped_at IS NULL
+            RETURNING egress_id
+            "#,
+            call_id,
+            stopped_at,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?;
+        let egress_id = match resumed_part {
+            Some(egress_id) => egress_id,
+            None => {
+                sqlx::query!(
+                    r#"
+                    INSERT INTO call_recording_parts
+                        (call_id, part_index, started_at, stopped_at, egress_id, recording_key, recording_started_at)
+                    VALUES ($1, 0, $2, $3, $4, $5, $6)
+                    ON CONFLICT (call_id, part_index) DO NOTHING
+                    "#,
+                    call_id,
+                    call.created_at,
+                    stopped_at,
+                    call.egress_id,
+                    call.recording_key,
+                    call.recording_started_at,
+                )
+                .execute(tx.as_mut())
+                .await?;
+                call.egress_id
+            }
+        };
+        tx.commit().await?;
+        Ok(Some(StoppedCallRecording {
+            stopped_at,
+            egress_id,
+        }))
+    }
+
+    /// Takes the call's row lock like a stop. A call stopped before parts
+    /// were kept (none stored) gets its part 0 here, ending at that stop.
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn write_recording_resumed(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<ResumedCallRecording>, sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+        let Some(call) = sqlx::query!(
+            r#"
+            SELECT created_at, egress_id, recording_key, recording_started_at, recording_stopped_at
+              FROM calls
+             WHERE id = $1
+               FOR UPDATE
+            "#,
+            call_id,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?
+        else {
+            return Ok(None);
+        };
+        let last = sqlx::query_as!(
+            RecordingPartStarted,
+            r#"
+            SELECT part_index, started_at, egress_id
+              FROM call_recording_parts
+             WHERE call_id = $1
+             ORDER BY part_index DESC
+             LIMIT 1
+            "#,
+            call_id,
+        )
+        .fetch_optional(tx.as_mut())
+        .await?;
+
+        let Some(stopped_at) = call.recording_stopped_at else {
+            tx.commit().await?;
+            return Ok(Some(match last {
+                Some(part) => ResumedCallRecording::AlreadyRecording(part),
+                None => ResumedCallRecording::NeverStopped,
+            }));
+        };
+
+        let part_index = match last {
+            Some(part) => part.part_index.checked_add(1).ok_or_else(|| {
+                sqlx::Error::Protocol("the call has as many recording parts as it can".into())
+            })?,
+            None => {
+                sqlx::query!(
+                    r#"
+                    INSERT INTO call_recording_parts
+                        (call_id, part_index, started_at, stopped_at, egress_id, recording_key, recording_started_at)
+                    VALUES ($1, 0, $2, $3, $4, $5, $6)
+                    "#,
+                    call_id,
+                    call.created_at,
+                    stopped_at,
+                    call.egress_id,
+                    call.recording_key,
+                    call.recording_started_at,
+                )
+                .execute(tx.as_mut())
+                .await?;
+                1
+            }
+        };
+        let started_at = sqlx::query_scalar!(
+            r#"
+            UPDATE calls
+               SET recording_stopped_at = NULL
+             WHERE id = $1
+            RETURNING clock_timestamp() AS "started_at!"
+            "#,
+            call_id,
+        )
+        .fetch_one(tx.as_mut())
+        .await?;
+        sqlx::query!(
+            r#"
+            INSERT INTO call_recording_parts (call_id, part_index, started_at)
+            VALUES ($1, $2, $3)
+            "#,
+            call_id,
+            part_index,
+            started_at,
+        )
+        .execute(tx.as_mut())
+        .await?;
+        tx.commit().await?;
+        Ok(Some(ResumedCallRecording::Resumed(RecordingPartStarted {
+            part_index,
+            started_at,
+            egress_id: None,
+        })))
+    }
+
+    /// A stop ends the part under the part's row lock, so the recorder is
+    /// either attached first and returned to the stop, or refused.
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn write_recording_part_egress(
+        &self,
+        call_id: &Uuid,
+        part_index: i16,
+        egress_id: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let attached = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET egress_id = $3
+             WHERE call_id = $1
+               AND part_index = $2
+               AND stopped_at IS NULL
+               AND (egress_id IS NULL OR egress_id = $3)
+            "#,
+            call_id,
+            part_index,
+            egress_id,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(attached.rows_affected() > 0)
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn claim_recording_change(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+        sqlx::query_scalar!(
+            r#"
+            UPDATE calls
+               SET recording_change_until = clock_timestamp() + make_interval(secs => $2)
+             WHERE id = $1
+               AND (recording_change_until IS NULL OR recording_change_until < clock_timestamp())
+            RETURNING recording_change_until AS "until!"
+            "#,
+            call_id,
+            RECORDING_CHANGE_LEASE.as_secs_f64(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn release_recording_change(
+        &self,
+        call_id: &Uuid,
+        until: DateTime<Utc>,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query!(
+            r#"
+            UPDATE calls
+               SET recording_change_until = NULL
+             WHERE id = $1 AND recording_change_until = $2
+            "#,
+            call_id,
+            until,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    pub(super) async fn write_recording_part_key(
+        &self,
+        egress_id: &str,
+        recording_key: &str,
+    ) -> Result<Option<RecordingPartFile>, sqlx::Error> {
+        let part = sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET recording_key = $2
+             WHERE egress_id = $1
+            RETURNING call_id
+            "#,
+            egress_id,
+            recording_key,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(part) = part else {
+            return Ok(None);
+        };
+        // A resumed meeting has its record while it is live again: archived
+        // only once no session is live.
+        let archived = sqlx::query!(
+            r#"
+            SELECT channel_id FROM call_records
+             WHERE id = $1
+               AND NOT EXISTS (SELECT 1 FROM calls WHERE id = $1)
+            "#,
+            part.call_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(Some(RecordingPartFile {
+            call_id: part.call_id,
+            archived: archived.is_some(),
+            channel_id: archived.and_then(|record| record.channel_id),
+        }))
+    }
+}
+
+/// How long a stop or resume holds a call's recording at most: long enough
+/// for LiveKit's calls, short enough that one that crashed frees it soon.
+const RECORDING_CHANGE_LEASE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A call's recorded stretches, in order; empty for a call never stopped.
+pub(super) async fn read_recording_parts(
+    executor: impl sqlx::PgExecutor<'_>,
+    call_id: &Uuid,
+) -> Result<Vec<CallRecordingPart>, sqlx::Error> {
+    sqlx::query_as!(
+        CallRecordingPart,
+        r#"
+        SELECT part_index AS index, started_at, stopped_at, recording_started_at,
+               recording_key, NULL::text AS recording_url
+          FROM call_recording_parts
+         WHERE call_id = $1
+         ORDER BY part_index
+        "#,
+        call_id,
+    )
+    .fetch_all(executor)
+    .await
+}

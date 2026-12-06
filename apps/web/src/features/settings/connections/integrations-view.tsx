@@ -15,6 +15,7 @@ import {
 } from '@queries/connectors';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
@@ -27,6 +28,7 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { SettingsPage } from '../primitives';
 import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
 import { AiProviderPage } from './ai-provider';
@@ -41,7 +43,7 @@ import {
 } from './integration-items';
 import {
   IntegrationItemRow,
-  IntegrationsListHeader,
+  IntegrationsTable,
   matchesIntegration,
 } from './integrations-list';
 import { LeftoverRow, leftoverCategories } from './leftover-row';
@@ -51,6 +53,7 @@ import {
   type Leftover,
   type ProviderId,
 } from './model';
+import { ConnectorsOutageBanner } from './outage-banner';
 import { CATALOG_HIDDEN_SLUGS, OWN_ROW_APPS } from './provider-meta';
 import { SlackChannelImportFlow } from './slack-channel-import/SlackChannelImportFlow';
 import { useConnectionsModel } from './use-connections-model';
@@ -152,6 +155,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
               bodyClass="mt-6 gap-4"
               contentClass="max-w-none px-8"
             >
+              <ConnectorsOutageBanner />
               <Show when={error()}>
                 <div
                   role="status"
@@ -165,11 +169,9 @@ function ConnectionsContent(props: IntegrationsViewProps) {
               </Show>
               <Show
                 when={ready() || error()}
-                fallback={
-                  <p class="text-sm text-ink-muted">Loading integrations…</p>
-                }
+                fallback={<IntegrationsSkeleton />}
               >
-                <Suspense>
+                <Suspense fallback={<IntegrationsSkeleton />}>
                   <IntegrationsOverview
                     {...props}
                     model={model}
@@ -187,10 +189,14 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       <Show
         when={ready()}
         fallback={
-          <p class="text-sm text-ink-muted">Loading Slack connection…</p>
+          <SettingsRowsSkeleton label="Loading Slack connection" count={4} />
         }
       >
-        <Suspense>
+        <Suspense
+          fallback={
+            <SettingsRowsSkeleton label="Loading Slack channels" count={4} />
+          }
+        >
           <SlackChannelImportFlow
             connected={slackConnected()}
             onBack={() => setImportSlackChannels(false)}
@@ -322,43 +328,48 @@ function IntegrationsOverview(
           </Button>
         </Show>
       </div>
-      <div
-        role="table"
-        aria-label="Integrations"
-        class="@container/integrations -mx-3 flex min-w-0 flex-col"
-      >
-        <IntegrationsListHeader />
-        <div
-          role="rowgroup"
-          class="flex flex-col [&>[role=row]:not(:first-child)]:border-t [&>[role=row]:not(:first-child)]:border-ink/5"
-        >
-          <For each={customLeftovers()}>
-            {(leftover) => <LeftoverRow leftover={leftover} />}
-          </For>
-          <For each={inUse()}>
-            {(item) => <IntegrationItemRow item={item} />}
-          </For>
-          <For each={otherLeftovers()}>
-            {(leftover) => <LeftoverRow leftover={leftover} />}
-          </For>
-          <For each={available()}>
-            {(item) => <IntegrationItemRow item={item} />}
-          </For>
-          <Show when={props.agentToolsAvailable}>
-            <CatalogRows catalog={catalog} entries={catalogEntries} />
+      <IntegrationsTable
+        after={
+          <Show when={nothingMatches()}>
+            <p class="px-3 py-6 text-sm text-ink-muted">
+              No integrations match “{query().trim()}”.
+            </p>
           </Show>
-        </div>
-        <Show when={nothingMatches()}>
-          <p class="px-3 py-6 text-sm text-ink-muted">
-            No integrations match “{query().trim()}”.
-          </p>
+        }
+      >
+        <For each={customLeftovers()}>
+          {(leftover) => <LeftoverRow leftover={leftover} />}
+        </For>
+        <For each={inUse()}>{(item) => <IntegrationItemRow item={item} />}</For>
+        <For each={otherLeftovers()}>
+          {(leftover) => <LeftoverRow leftover={leftover} />}
+        </For>
+        <For each={available()}>
+          {(item) => <IntegrationItemRow item={item} />}
+        </For>
+        <Show when={props.agentToolsAvailable}>
+          <CatalogRows catalog={catalog} entries={catalogEntries} />
         </Show>
-      </div>
+      </IntegrationsTable>
       <AddCustomMcpDialog
         open={addingCustom()}
         onOpenChange={setAddingCustom}
         onAdded={view.showOverview}
       />
     </>
+  );
+}
+
+/** Integration cards in the page's two-column grid. */
+function IntegrationsSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading integrations"
+      class="grid grid-cols-1 gap-3 @lg:grid-cols-2"
+    >
+      <For each={[0, 1, 2, 3, 4, 5]}>
+        {() => <Skeleton.Box radius="xl" class="h-20 w-full" />}
+      </For>
+    </Skeleton.Root>
   );
 }

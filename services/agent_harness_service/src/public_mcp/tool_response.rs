@@ -19,6 +19,8 @@ const CHANNEL_IMAGE_TIMEOUT: Duration = Duration::from_secs(5);
 enum MediaKind {
     Image,
     Video,
+    /// A recorded voice memo.
+    Audio,
 }
 
 struct ChannelMedia {
@@ -37,6 +39,12 @@ pub(crate) async fn tool_result_with_media<R: MarkdownImageResolver>(
 ) -> CallToolResult {
     if tool_name == "RenderCanvas" {
         return canvas_render_result(value);
+    }
+    if value
+        .get(ai_toolset::transient_media::TRANSIENT_MEDIA_KEY)
+        .is_some()
+    {
+        return transient_images_result(value);
     }
     if !matches!(
         tool_name,
@@ -83,6 +91,17 @@ pub(crate) async fn tool_result_with_media<R: MarkdownImageResolver>(
                     ),
                 ));
             }
+            MediaKind::Audio => {
+                result.content.push(ContentBlock::resource_link(
+                    Resource::new(
+                        attachment.url,
+                        format!("Channel voice memo {}", attachment.entity_id),
+                    )
+                    .with_description(
+                        "Download this channel voice memo to listen to it with an audio-capable tool.",
+                    ),
+                ));
+            }
         }
     }
 
@@ -98,6 +117,23 @@ pub(crate) async fn tool_result_with_media<R: MarkdownImageResolver>(
             .push(ContentBlock::image(image.data, image.mime_type));
     }
     result
+}
+
+/// Transient images (`ai_toolset::transient_media`) go to the client as image
+/// blocks; the structured JSON and its text copy keep only how many there were.
+fn transient_images_result(mut value: Value) -> CallToolResult {
+    match ai_toolset::transient_media::take_transient_images(&mut value) {
+        Ok(images) => {
+            let mut result = CallToolResult::structured(value);
+            result.content.extend(
+                images
+                    .into_iter()
+                    .map(|data| ContentBlock::image(data, "image/png")),
+            );
+            result
+        }
+        Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+    }
 }
 
 /// Canvas pixels have an explicit, bounded contract; scene text cannot promote media.
@@ -158,6 +194,7 @@ fn add_media_urls(
                     let kind = match attachment.get("entityType").and_then(Value::as_str) {
                         Some("static/image") => MediaKind::Image,
                         Some("static/video") => MediaKind::Video,
+                        Some("static/audio") => MediaKind::Audio,
                         _ => continue,
                     };
                     let Some(entity_id) = attachment.get("entityId").and_then(Value::as_str) else {

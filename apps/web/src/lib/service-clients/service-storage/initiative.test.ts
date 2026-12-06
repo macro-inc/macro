@@ -13,6 +13,8 @@ vi.mock('./graphql-soup', () => ({
   getGraphqlSoupClient: () => {
     throw new Error('The test must inject a client');
   },
+}));
+vi.mock('../../queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 

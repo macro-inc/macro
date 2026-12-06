@@ -12,9 +12,19 @@ import {
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
-import type { Params } from '@service-storage/generated/schemas/params';
 import { startOfDay, subWeeks } from 'date-fns';
 import { CRM_TAB_PRESETS } from '../../crm/collection-presets';
+
+/** The server sorts a Soup view can ask for. */
+export type SoupViewSortMethod =
+  | 'viewed_at'
+  | 'created_at'
+  | 'updated_at'
+  | 'viewed_updated'
+  | 'touched_by_me'
+  | 'notified_at'
+  | 'property'
+  | 'name';
 
 type SoupFiltersPreset = {
   /** Filter data for server query */
@@ -40,7 +50,7 @@ type SoupFiltersPreset = {
    * rows. Frecency is excluded: it is a different query flavor with its own
    * client handling, not a per-tab ordering.
    */
-  sortMethod?: Exclude<NonNullable<Params['sort_method']>, 'frecency'>;
+  sortMethod?: SoupViewSortMethod;
 };
 
 // Tab preset configuration types

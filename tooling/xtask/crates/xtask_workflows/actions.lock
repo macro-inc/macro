@@ -12,6 +12,7 @@ actions/checkout                                  df4cb1c069e1874edd31b4311f1884
 actions/download-artifact                         634f93cb2916e3fdff6788551b99b062d0335ce0  v5.0.0
 actions/github-script                             f28e40c7f34bde8b3046d885e986cb6290c5673b  v7.1.0
 actions/setup-node                                49933ea5288caeca8642d1e84afbd3f7d6820020  v4.4.0
+actions/setup-python                              6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  v7.1.0
 actions/upload-artifact                           ea165f8d65b6e75b540449e92b4886f43607fa02  v4.6.2
 aws-actions/configure-aws-credentials             e7f100cf4c008499ea8adda475de1042d6975c7b  v6.2.0
 denoland/setup-deno                               22d081ff2d3a40755e97629de92e3bcbfa7cf2ed  v2.0.5

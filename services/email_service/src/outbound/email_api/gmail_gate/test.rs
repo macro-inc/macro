@@ -105,7 +105,7 @@ async fn twelve_refused_backfill_requests_wait_for_room_and_the_rest_defer() {
                 .admit(link_id, waiter, 5, BACKFILL_WAIT)
                 .await
                 .unwrap(),
-            Admission::Wait(Duration::from_millis(50))
+            Admission::Wait(Duration::from_millis(50), GateLimit::Concurrency)
         );
     }
     let deferred = Uuid::now_v7();
@@ -114,7 +114,7 @@ async fn twelve_refused_backfill_requests_wait_for_room_and_the_rest_defer() {
             .admit(link_id, deferred, 5, BACKFILL_WAIT)
             .await
             .unwrap(),
-        Admission::Refused(Duration::from_secs(1))
+        Admission::Refused(Duration::from_secs(1), GateLimit::Concurrency)
     );
 
     backfill.finish(permits.remove(0), None).await;
@@ -134,7 +134,7 @@ async fn twelve_refused_backfill_requests_wait_for_room_and_the_rest_defer() {
             .admit(link_id, deferred, 5, BACKFILL_WAIT)
             .await
             .unwrap(),
-        Admission::Wait(Duration::from_millis(50))
+        Admission::Wait(Duration::from_millis(50), GateLimit::Concurrency)
     );
     cleanup(&connection, link_id).await;
 }
@@ -291,7 +291,7 @@ async fn a_concurrency_429_lowers_the_mailbox_cap_until_it_recovers() {
     let mut backfill = RedisGmailRequestGate::new(connection.clone(), RateBudget::Backfill);
     backfill.wait = Duration::ZERO;
     let link_id = Uuid::now_v7();
-    let [_, _, cooldown, _, backfill_cooldown, limit] = keys(link_id);
+    let [_, _, cooldown, _, backfill_cooldown, limit, _] = keys(link_id);
     let concurrency_429 = EmailApiError::RateLimited {
         retry_after: None,
         origin: RateLimitOrigin::Provider { concurrency: true },
@@ -549,4 +549,233 @@ fn contacts_use_a_one_unit_shared_budget_proxy() {
 fn composite_blocklist_operations_use_the_dominant_filter_write_cost() {
     assert_eq!(gmail_operation(ApiOperationKind::BlockSender).cost(), 5);
     assert_eq!(gmail_operation(ApiOperationKind::UnblockSender).cost(), 5);
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn a_queued_live_request_waits_for_room_in_its_own_line() {
+    let connection = connection().await;
+    let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);
+    let queued = RedisGmailRequestGate::new(connection.clone(), RateBudget::LiveQueued);
+    let backfill = RedisGmailRequestGate::new(connection.clone(), RateBudget::Backfill);
+    let link_id = Uuid::now_v7();
+    let mut permits = Vec::new();
+    for _ in 0..5 {
+        permits.push(
+            live.acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+                .unwrap(),
+        );
+    }
+    for _ in 0..12 {
+        assert_eq!(
+            backfill
+                .admit(link_id, Uuid::now_v7(), 5, BACKFILL_WAIT)
+                .await
+                .unwrap(),
+            Admission::Wait(Duration::from_millis(50), GateLimit::Concurrency)
+        );
+    }
+
+    assert_eq!(
+        refusal_delay(live.acquire(link_id, ApiOperationKind::GetAttachment).await),
+        Duration::from_secs(1),
+        "a plain live request is still refused at once"
+    );
+    let mut waiting = tokio::spawn({
+        let queued = queued.clone();
+        async move {
+            queued
+                .acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+        }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "a full mailbox with backfill's line full still holds a queued request"
+    );
+    live.finish(permits.remove(0), None).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "the last slot is left to live work"
+    );
+    live.finish(permits.remove(0), None).await;
+    let admitted = tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(admitted.is_ok());
+    cleanup(&connection, link_id).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn a_queued_live_request_runs_when_the_learned_cap_is_one() {
+    let connection = connection().await;
+    let queued = RedisGmailRequestGate::new(connection.clone(), RateBudget::LiveQueued);
+    let link_id = Uuid::now_v7();
+    let (seconds, micros): (u64, u64) = redis::cmd("TIME")
+        .query_async(&mut connection.clone())
+        .await
+        .unwrap();
+    let _: () = redis::cmd("HSET")
+        .arg(&keys(link_id)[5])
+        .arg("cap")
+        .arg(1)
+        .arg("at")
+        .arg(seconds * 1_000 + micros / 1_000)
+        .query_async(&mut connection.clone())
+        .await
+        .unwrap();
+
+    let admitted = tokio::time::timeout(
+        Duration::from_secs(2),
+        queued.acquire(link_id, ApiOperationKind::GetAttachment),
+    )
+    .await
+    .expect("an idle mailbox admits a queued read at once");
+    assert!(admitted.is_ok());
+    drop(admitted);
+    cleanup(&connection, link_id).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn queued_live_requests_leave_the_last_slot_to_live_work() {
+    let connection = connection().await;
+    let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);
+    let queued = RedisGmailRequestGate::new(connection.clone(), RateBudget::LiveQueued);
+    let link_id = Uuid::now_v7();
+    let mut permits = Vec::new();
+    for _ in 0..4 {
+        permits.push(
+            queued
+                .acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+                .unwrap(),
+        );
+    }
+
+    let mut waiting = tokio::spawn({
+        let queued = queued.clone();
+        async move {
+            queued
+                .acquire(link_id, ApiOperationKind::GetAttachment)
+                .await
+        }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut waiting)
+            .await
+            .is_err(),
+        "a fifth queued request waits"
+    );
+    assert!(
+        live.acquire(link_id, ApiOperationKind::GetAttachment)
+            .await
+            .is_ok(),
+        "a plain live request still finds the slot the queued ones leave"
+    );
+    waiting.abort();
+    drop(permits);
+    cleanup(&connection, link_id).await;
+}
+
+fn refused_by(result: Result<RequestPermit, RateLimitRefusal>) -> Option<GateLimit> {
+    result.err().expect("the request should be refused").limit
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn sync_leaves_the_last_of_five_slots_to_the_owners_writes() {
+    let connection = connection().await;
+    let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);
+    let sync = RedisGmailRequestGate::new(connection.clone(), RateBudget::Sync);
+    let link_id = Uuid::now_v7();
+
+    let mut sync_permits = Vec::new();
+    for _ in 0..4 {
+        sync_permits.push(
+            sync.acquire(link_id, ApiOperationKind::GetMessage)
+                .await
+                .unwrap(),
+        );
+    }
+    assert_eq!(
+        refused_by(sync.acquire(link_id, ApiOperationKind::GetMessage).await),
+        Some(GateLimit::Concurrency)
+    );
+    let write = live
+        .acquire(link_id, ApiOperationKind::ModifyMessageLabels)
+        .await
+        .expect("the owner's write takes the slot sync leaves");
+    assert_eq!(
+        refused_by(
+            live.acquire(link_id, ApiOperationKind::ModifyMessageLabels)
+                .await
+        ),
+        Some(GateLimit::Concurrency)
+    );
+    live.finish(write, None).await;
+    for permit in sync_permits {
+        sync.finish(permit, None).await;
+    }
+    cleanup(&connection, link_id).await;
+}
+
+#[tokio::test]
+#[ignore = "requires local Redis on port 6379; uses only unique mailbox keys"]
+async fn a_refusal_names_the_limit_that_refused_it() {
+    let connection = connection().await;
+    let live = RedisGmailRequestGate::new(connection.clone(), RateBudget::Live);
+
+    // The window: a mailbox that spent its units.
+    let link_id = Uuid::now_v7();
+    let mut spent = 0;
+    while spent + GmailApiOperation::MessagesBatchModify.cost() <= UNITS_PER_WINDOW {
+        let permit = live
+            .acquire(link_id, ApiOperationKind::BatchModifyMessageLabels)
+            .await
+            .unwrap();
+        live.finish(permit, None).await;
+        spent += GmailApiOperation::MessagesBatchModify.cost();
+    }
+    let refusal: EmailApiError = live
+        .acquire(link_id, ApiOperationKind::BatchModifyMessageLabels)
+        .await
+        .err()
+        .expect("the window is spent")
+        .into();
+    assert!(matches!(
+        refusal,
+        EmailApiError::RateLimited {
+            origin: RateLimitOrigin::Gate(GateLimit::Window),
+            retry_after: Some(_),
+        }
+    ));
+    cleanup(&connection, link_id).await;
+
+    // The cooldown: a mailbox Gmail just throttled.
+    let link_id = Uuid::now_v7();
+    let throttled = live
+        .acquire(link_id, ApiOperationKind::GetMessage)
+        .await
+        .unwrap();
+    live.finish(
+        throttled,
+        Some(&EmailApiError::RateLimited {
+            retry_after: Some(Duration::from_secs(5)),
+            origin: RateLimitOrigin::Provider { concurrency: false },
+        }),
+    )
+    .await;
+    assert_eq!(
+        refused_by(live.acquire(link_id, ApiOperationKind::GetMessage).await),
+        Some(GateLimit::Cooldown)
+    );
+    cleanup(&connection, link_id).await;
 }

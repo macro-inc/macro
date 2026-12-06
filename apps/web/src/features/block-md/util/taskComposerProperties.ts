@@ -282,7 +282,7 @@ export function createTaskComposerProperties(args: {
   >([]);
   const propertyDefinitions = () => {
     const fetched = systemPropertiesQuery.isSuccess
-      ? systemPropertiesQuery.data
+      ? (systemPropertiesQuery.data ?? [])
       : [];
     return [
       ...fetched,
@@ -379,7 +379,7 @@ export function createTaskComposerProperties(args: {
       return;
     setVisiblePropertyIds((current) => [...current, id]);
   };
-  // Start Date is set through the due date's picker, never added on its own.
+  // Start Date's pill comes with the Due Date pill, never added on its own.
   const writableProperties = () =>
     availableDefinitions()
       .filter((definition) => definition.id !== SYSTEM_PROPERTY_IDS.START_DATE)
@@ -429,12 +429,17 @@ export function createTaskComposerProperties(args: {
       draftProperty
     );
 
+  // A set by path would merge the new value into the old one and keep the
+  // fields it leaves out, such as a date's time once the time is removed.
+  const setPropertyValue = (id: string, value: PropertyApiValues) =>
+    setPropertyValues({ [id]: value });
+
   const saveHandler: PropertySaveHandler = {
     saveProperty: async (property: Property, value: PropertyApiValues) => {
-      setPropertyValues(property.propertyDefinitionId, value);
+      setPropertyValue(property.propertyDefinitionId, value);
     },
     saveDate: async (property: Property, date: Date) => {
-      setPropertyValues(property.propertyDefinitionId, {
+      setPropertyValue(property.propertyDefinitionId, {
         valueType: 'DATE',
         value: date,
       });
@@ -471,6 +476,7 @@ export function createTaskComposerProperties(args: {
   return {
     propertyValues,
     setPropertyValues,
+    setPropertyValue,
     properties,
     draftProperty,
     draftProperties,

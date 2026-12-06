@@ -77,6 +77,14 @@ describe('individual settings search', () => {
     expect(rowStyle()).toBe(true);
     expect(rowStyle({ emailRowStyle: false })).toBe(false);
   });
+  it('finds the desktop download only where Downloads offers it', () => {
+    const desktopDownload = (options?: { desktopDownload: boolean }) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'download mac', options).some(
+        (result) => result.title === 'Download the desktop app'
+      );
+    expect(desktopDownload()).toBe(true);
+    expect(desktopDownload({ desktopDownload: false })).toBe(false);
+  });
   it('lists the Agent pings setting only while agent notifications are on', () => {
     const agentPings = (agentNotifications?: boolean) =>
       searchSettings(SETTINGS_TAB_GROUPS, 'agent pings', {
@@ -91,6 +99,17 @@ describe('individual settings search', () => {
         agentNotifications: false,
       })[0]
     ).toMatchObject({ tab: 'Notifications' });
+  });
+  it('lists WhatsApp on mobile only while linked WhatsApp is on', () => {
+    const whatsappOnMobile = (whatsappLinked?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'whatsapp mobile', {
+        whatsappLinked,
+      }).filter((result) => result.title === 'WhatsApp on mobile');
+
+    expect(whatsappOnMobile(true)).toMatchObject([
+      { tab: 'Notifications', target: 'whatsapp-on-mobile' },
+    ]);
+    expect(whatsappOnMobile(false)).toEqual([]);
   });
   it('finds the team members page for inviting people', () => {
     for (const query of ['invite', 'members', 'team members', 'teammates']) {

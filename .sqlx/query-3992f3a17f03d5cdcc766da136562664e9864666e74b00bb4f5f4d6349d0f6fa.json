@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT CASE\n            WHEN NOT pg_is_in_recovery()\n                OR pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn()\n            THEN now()\n            ELSE pg_last_xact_replay_timestamp()\n        END AS \"reads_as_of\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "reads_as_of",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3992f3a17f03d5cdcc766da136562664e9864666e74b00bb4f5f4d6349d0f6fa"
+}

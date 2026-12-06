@@ -31,6 +31,10 @@ spec:
           protocol: TCP
         - port: 8080
           protocol: TCP
+        - port: 12345
+          protocol: TCP
+        - port: 3000
+          protocol: TCP
       to:
         - namespaceSelector:
             matchLabels:
@@ -43,6 +47,8 @@ spec:
                   - loki
                   - tempo
                   - mimir
+                  - alloy
+                  - grafana
   podSelector: {}
   policyTypes:
     - Egress

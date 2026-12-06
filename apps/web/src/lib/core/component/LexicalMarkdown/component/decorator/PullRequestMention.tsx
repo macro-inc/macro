@@ -21,11 +21,9 @@ import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import {
   $isPullRequestMentionNode,
-  HISTORIC_TAG,
+  BACKGROUND_UPDATE_TAGS,
   isGithubPullRequestUrl,
   type PullRequestMentionDecoratorProps,
-  SKIP_DOM_SELECTION_TAG,
-  SKIP_SCROLL_INTO_VIEW_TAG,
 } from '@macro-inc/lexical-core';
 import { useGithubLinkStatusQuery } from '@queries/auth/github-link';
 import { queryReadyGate } from '@queries/gate';
@@ -38,7 +36,7 @@ import type {
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
 } from '@service-storage/generated/schemas';
-import { buttonClasses, CopyButton, cn, Surface } from '@ui';
+import { buttonClasses, CopyButton, cn, Skeleton, Surface } from '@ui';
 import {
   $getNodeByKey,
   COMMAND_PRIORITY_NORMAL,
@@ -288,7 +286,7 @@ async function copyPullRequestUrl(url: string): Promise<boolean> {
     toast.failure(t('entityActions.toastGithubLinkCopyFailed'));
     return false;
   }
-  toast.success(t('entityActions.toastGithubLinkCopied'));
+  // The card's CopyButton confirms success in place.
   return true;
 }
 
@@ -438,9 +436,16 @@ export function PullRequestPreviewCard(props: {
       <Surface depth={3} hideBorder class="menu-surface rounded-xl">
         <Suspense
           fallback={
-            <div class="p-3 flex items-center justify-center text-sm text-ink-muted">
-              Fetching PR...
-            </div>
+            <Skeleton.Root
+              label={t('documentLoading.pullRequests')}
+              class="flex items-start gap-2 p-3"
+            >
+              <Skeleton.Circle size={4} />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <Skeleton.Line size="sm" width="4/5" />
+                <Skeleton.Line size="xs" width="1/2" />
+              </span>
+            </Skeleton.Root>
           }
         >
           <PullRequestPreviewBody
@@ -550,7 +555,7 @@ function PullRequestMentionContent(props: PullRequestMentionDecoratorProps) {
         }
       },
       {
-        tag: [HISTORIC_TAG, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG],
+        tag: BACKGROUND_UPDATE_TAGS,
         discrete: true,
       }
     );

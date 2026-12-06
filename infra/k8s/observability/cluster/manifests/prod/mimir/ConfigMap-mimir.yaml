@@ -22,22 +22,34 @@ data:
       ring:
         replication_factor: 3
         tokens_file_path: "/data/ingester-tokens"
+    ingester_client:
+      grpc_client_config:
+        grpc_compression: "snappy"
     limits:
       compactor_blocks_retention_period: "30d"
-      ingestion_burst_size: 500000
-      ingestion_rate: 50000
+      enabled_promql_experimental_functions: "ts_of_first_over_time,ts_of_last_over_time"
+      ingestion_burst_size: 750000
+      ingestion_rate: 75000
       max_global_exemplars_per_user: 100000
-      max_global_series_per_user: 300000
+      max_global_series_per_metric: 50000
+      max_global_series_per_user: 450000
+      otel_native_delta_ingestion: true
+      out_of_order_time_window: "30d"
     memberlist:
       bind_port: 7946
       cluster_label: "mimir.observability"
       join_members:
         - "dns+mimir-headless.observability.svc.cluster.local:7946"
     multitenancy_enabled: false
+    query_scheduler:
+      max_outstanding_requests_per_tenant: 2000
     ruler:
+      poll_interval: "1m"
       rule_path: "/data/ruler"
     ruler_storage:
-      storage_prefix: "ruler"
+      backend: "local"
+      local:
+        directory: "/rules"
     server:
       grpc_listen_port: 9095
       http_listen_port: 8080

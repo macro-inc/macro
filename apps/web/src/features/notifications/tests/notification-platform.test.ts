@@ -9,10 +9,6 @@ vi.mock('@app/util/favicon', () => ({
   getFaviconUrl: () => 'favicon.ico',
 }));
 
-vi.mock('@macro-inc/lexical-core', () => ({
-  markdownToPlainText: (content: string) => content,
-}));
-
 vi.mock('../../theme/signals/themeSignals', () => ({
   committedThemeAccent: () => 'oklch(0.8 0.1 100deg)',
 }));
@@ -475,6 +471,44 @@ describe('platform notification sender and conversation', () => {
     expect(resolveUserAvatar).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['channel_mention', 'public', 'Ada <design>', 'design'],
+    ['channel_mention', 'directMessage', 'Ada', undefined],
+    ['channel_message_reply', 'private', 'Ada <design>', 'design'],
+    ['channel_message_reply', 'directMessage', 'Ada', undefined],
+  ] as const)(
+    'names the channel of a %s in a %s channel, and only the sender in a direct message',
+    async (tag, channelType, title, conversationName) => {
+      const result = await toPlatformNotificationData(
+        baseNotification({
+          entity_id: 'channel-1',
+          sender_id: 'macro|ada@example.com',
+          notification_event_type: tag,
+          notification_metadata: {
+            tag,
+            content: {
+              threadId: 'thread-1',
+              messageId: 'message-1',
+              messageContent: 'Ship it',
+              channelType,
+              channelName: 'design',
+            },
+          },
+        } as Partial<UnifiedNotification>),
+        async () => 'Ada',
+        async () => undefined,
+        async () => undefined
+      );
+
+      expect(result).toMatchObject({
+        title,
+        options: { body: 'Ship it' },
+        sender: { id: 'macro|ada@example.com', name: 'Ada' },
+        conversation: { id: 'channel-1', name: conversationName },
+      });
+    }
+  );
+
   function reaction(
     channelType: 'public' | 'directMessage',
     messageContent = 'Ship it\n\non Friday'
@@ -509,6 +543,19 @@ describe('platform notification sender and conversation', () => {
       options: { body: 'Reacted 🧑🏽‍💻 to: Ship it on Friday\n#design' },
       conversation: { id: 'channel-1', name: undefined },
     });
+  });
+
+  it("shows a reaction to a reply with the reply's words, not its quotes", async () => {
+    const quote =
+      '<m-reply-target>{"displayText":"A long question about the release plan"}</m-reply-target>\n\n';
+    const result = await toPlatformNotificationData(
+      reaction('directMessage', `${quote}${quote}On it`),
+      async () => 'Ada',
+      async () => 'Ada',
+      async () => undefined
+    );
+
+    expect(result?.options?.body).toBe('Reacted 🧑🏽‍💻 to: On it');
   });
 
   it('names no place for a reaction in a direct message', async () => {

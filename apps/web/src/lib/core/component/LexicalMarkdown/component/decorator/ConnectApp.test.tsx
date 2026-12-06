@@ -102,11 +102,10 @@ describe('connect-app chip', () => {
         />
       </AppConnectionContext.Provider>
     ));
-    expect(
-      screen
-        .getByRole('button', { name: 'Connect Linear' })
-        .hasAttribute('disabled')
-    ).toBe(true);
+    const chip = screen.getByRole('button', { name: 'Connect Linear' });
+    expect(chip.hasAttribute('disabled')).toBe(true);
+    // A dead chip that looks live reads as a broken button.
+    expect(chip.className).toContain('disabled:opacity-50');
     expect(connect).not.toHaveBeenCalled();
   });
 
@@ -177,7 +176,7 @@ describe('connect-app chip', () => {
     expect(mocks.openSettings).toHaveBeenCalledWith('Harness');
   });
 
-  it('renders a connect action while the harness status is loading', () => {
+  it('holds the chip with a skeleton, not a connect action, while the harness status is loading', () => {
     mocks.cursor.isLoading = true;
     mocks.cursor.data = { registered: true };
     render(() => (
@@ -190,7 +189,8 @@ describe('connect-app chip', () => {
       />
     ));
 
-    expect(screen.getByRole('button', { name: 'Connect Cursor' })).toBeTruthy();
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Cursor' })).toBeNull();
   });
 
   it.each([['codex-cloud', 'Codex']])(

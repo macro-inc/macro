@@ -204,6 +204,122 @@ test('an email with its own dark design keeps it in a dark theme, off the white 
   });
 });
 
+test('a reply signed with a table follows the theme; a designed email keeps the white panel', async ({
+  page,
+}) => {
+  const card =
+    '<table cellpadding="0"><tr><td id="cell" bgcolor="#ffffff"><img src="cid:logo" width="80"></td><td><b id="name" style="color:#1f5fa8">Alex Example</b><br><a href="https://example.com" style="color:#1f5fa8">example.com</a></td></tr></table>';
+  const reply =
+    '<p id="body" style="color:#000000">Thanks, see you Friday.</p>';
+  const emails = {
+    outlook: `${reply}<div id="Signature">${card}</div>`,
+    unmarked: `${reply}<div><br></div><div>${card}</div>`,
+    newsletter: `<table id="cell" width="600" bgcolor="#ffffff"><tr><td><p id="body">Monthly update</p></td></tr></table>`,
+    styled: `<style>.card{width:600px}</style><p id="body">View online</p><table id="cell" class="card"><tr><td>Receipt</td></tr></table>`,
+  };
+  const results = await page.evaluate((emails) => {
+    const { prepareEmailBody, mountEmailBody, hasLayoutTable, themes } =
+      window.emailRenderer;
+    return Object.fromEntries(
+      Object.entries(emails).map(([name, html]) => {
+        const body = prepareEmailBody({ html }, { showQuotedContent: true });
+        const host = document.createElement('div');
+        document.body.append(host);
+        const renderer = mountEmailBody(host, body, {
+          theme: themes.dark,
+          adaptColors: !body.hasTable,
+          normalizeFonts: false,
+        });
+        const root = host.shadowRoot!;
+        const result = {
+          hasTable: body.hasTable,
+          browserHasTable: hasLayoutTable(
+            new DOMParser().parseFromString(html, 'text/html')
+          ),
+          panel: (root.lastElementChild as HTMLElement).style.backgroundColor,
+          cell: getComputedStyle(root.querySelector('#cell')!).backgroundColor,
+          body: getComputedStyle(root.querySelector('#body')!).color,
+        };
+        renderer.dispose();
+        host.remove();
+        return [name, result];
+      })
+    );
+  }, emails);
+  for (const name of ['outlook', 'unmarked'])
+    expect(results[name]).toEqual({
+      hasTable: false,
+      browserHasTable: false,
+      panel: '',
+      cell: 'rgba(0, 0, 0, 0)',
+      body: 'oklch(0.9 0 0)',
+    });
+  expect(results.styled).toEqual({
+    hasTable: true,
+    browserHasTable: true,
+    panel: 'white',
+    cell: 'rgba(0, 0, 0, 0)',
+    body: 'rgb(0, 0, 0)',
+  });
+  expect(results.newsletter).toEqual({
+    hasTable: true,
+    browserHasTable: true,
+    panel: 'white',
+    cell: 'rgb(255, 255, 255)',
+    body: 'rgb(0, 0, 0)',
+  });
+});
+
+test('selected text on the white panel uses the system highlight, not the host tint', async ({
+  page,
+}) => {
+  const html =
+    '<table><tr><td><p>Your verification code is <b>482913</b></p></td></tr></table>';
+  const results = await page.evaluate((html) => {
+    const { prepareEmailBody, mountEmailBody, themes } = window.emailRenderer;
+    const tint = document.createElement('style');
+    tint.textContent =
+      ':root::selection{background-color:rgb(255 255 255 / 0.1)}';
+    document.head.append(tint);
+    const system = document.createElement('div');
+    system.style.backgroundColor = 'Highlight';
+    system.style.color = 'HighlightText';
+    document.body.append(system);
+    const read = (adaptColors: boolean) => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const renderer = mountEmailBody(host, prepareEmailBody({ html }), {
+        theme: themes.dark,
+        adaptColors,
+        normalizeFonts: false,
+      });
+      const selection = getComputedStyle(
+        host.shadowRoot!.querySelector('b')!,
+        '::selection'
+      );
+      const result = {
+        background: selection.backgroundColor,
+        color: selection.color,
+      };
+      renderer.dispose();
+      host.remove();
+      return result;
+    };
+    return {
+      system: {
+        background: getComputedStyle(system).backgroundColor,
+        color: getComputedStyle(system).color,
+      },
+      tint: getComputedStyle(document.body, '::selection').backgroundColor,
+      panel: read(false),
+      adapted: read(true),
+    };
+  }, html);
+  expect(results.tint).not.toBe(results.system.background);
+  expect(results.panel).toEqual(results.system);
+  expect(results.adapted.background).toBe(results.tint);
+});
+
 test('keeps custom-property names consistent with selectors and container queries', async ({
   page,
 }) => {

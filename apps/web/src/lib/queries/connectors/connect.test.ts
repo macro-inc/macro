@@ -159,7 +159,11 @@ describe('connecting through an embedded dialog', () => {
 describe('connecting on a page', () => {
   it('opens the page in the tab reserved in the click and polls until the connection exists', async () => {
     vi.useFakeTimers();
-    const tab = { closed: false, close: mocks.closeTab };
+    const tab = {
+      closed: false,
+      close: mocks.closeTab,
+      location: { href: '' },
+    };
     mocks.reservePopup.mockReturnValue(tab);
     mocks.start.mockResolvedValue(
       ok({ type: 'openUrl', url: 'https://consent.example/linear' })
@@ -187,6 +191,20 @@ describe('connecting on a page', () => {
       // click, so it must already be open.
       expect(connectConnector({ key })).toBeInstanceOf(Promise);
       expect(mocks.reservePopup).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each([
+    ['app/linear', true],
+    ['server/aHR0cHM6Ly94', false],
+  ])(
+    'links the tab to this one for %s only when Macro chose its page (%s)',
+    (key, keepOpener) => {
+      // Without it the browser refuses to retire a tab on the vendor's
+      // origin; a server added by URL picks its own page, so it gets none.
+      mocks.start.mockReturnValue(new Promise(() => {}));
+      expect(connectConnector({ key })).toBeInstanceOf(Promise);
+      expect(mocks.reservePopup).toHaveBeenCalledWith({ keepOpener });
     }
   );
 
@@ -219,6 +237,105 @@ describe('connecting on a page', () => {
     expect(await connectConnector({ key: 'app/linear' })).toBe('closed');
     expect(mocks.closeTab).toHaveBeenCalledOnce();
     expect(mocks.assignUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe('polling a page that cannot report back', () => {
+  const tab = { closed: false, close: vi.fn(), location: { href: '' } };
+  const blip = err([{ code: 'NETWORK_ERROR', message: 'Failed to fetch' }]);
+  const linear = connector('app/linear');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    tab.closed = false;
+    tab.location.href = '';
+    mocks.reservePopup.mockReturnValue(tab);
+    mocks.start.mockResolvedValue(
+      ok({ type: 'openUrl', url: 'https://consent.example/linear' })
+    );
+  });
+
+  it('sends the tab to the page that closes itself once connected', async () => {
+    mocks.complete.mockResolvedValueOnce(linear);
+    const pending = connectConnector({ key: 'app/linear' });
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe('connected');
+    expect(tab.location.href).toContain(
+      '/pipedream/mcp/connect/callback?status=connected'
+    );
+  });
+
+  it('keeps polling through a failed poll', async () => {
+    mocks.complete
+      .mockResolvedValueOnce(NOT_FOUND)
+      .mockResolvedValueOnce(blip)
+      .mockResolvedValueOnce(NOT_FOUND)
+      .mockResolvedValueOnce(linear);
+    const pending = connectConnector({ key: 'app/linear' });
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe('connected');
+    expect(mocks.complete).toHaveBeenCalledTimes(4);
+  });
+
+  it('still records the connection when the poll after the tab closes fails', async () => {
+    tab.closed = true;
+    mocks.complete.mockResolvedValueOnce(blip).mockResolvedValueOnce(linear);
+    const pending = connectConnector({ key: 'app/linear' });
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe('connected');
+  });
+
+  it('fails and retires the tab when polls fail until the deadline', async () => {
+    mocks.complete.mockResolvedValue(blip);
+    const pending = connectConnector({ key: 'app/linear' });
+    const outcome = expect(pending).rejects.toBeDefined();
+    await vi.runAllTimersAsync();
+    await outcome;
+    expect(tab.location.href).toContain(
+      '/pipedream/mcp/connect/callback?status=error'
+    );
+    expect(mocks.setData).not.toHaveBeenCalled();
+  });
+
+  it('retires a tab still open at the deadline', async () => {
+    const pending = connectConnector({ key: 'app/linear' });
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe('closed');
+    expect(tab.location.href).toContain(
+      '/pipedream/mcp/connect/callback?status=error'
+    );
+  });
+
+  describe('when the browser refuses to navigate the tab', () => {
+    // A server's tab has no opener, so once it is on another origin the
+    // browser throws instead of navigating it.
+    const refusing = {
+      closed: false,
+      location: {
+        set href(_url: string) {
+          throw new DOMException('not allowed', 'SecurityError');
+        },
+      },
+    };
+    const server = connector('server/aHR0cHM6Ly94');
+
+    beforeEach(() => {
+      mocks.reservePopup.mockReturnValue(refusing);
+    });
+
+    it('still records the connection', async () => {
+      mocks.complete.mockResolvedValueOnce(server);
+      const pending = connectConnector({ key: 'server/aHR0cHM6Ly94' });
+      await vi.runAllTimersAsync();
+      expect(await pending).toBe('connected');
+      expect(mocks.setData).toHaveBeenCalled();
+    });
+
+    it('still ends quietly at the deadline', async () => {
+      const pending = connectConnector({ key: 'server/aHR0cHM6Ly94' });
+      await vi.runAllTimersAsync();
+      expect(await pending).toBe('closed');
+    });
   });
 });
 

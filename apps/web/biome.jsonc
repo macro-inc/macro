@@ -6,8 +6,8 @@
     "root": "../.."
   },
   "files": {
-    // orval's storage zod.ts passed 1 MiB with calendar schemas and 2 MiB with databases and Slack imports
-    "maxSize": 4194304,
+    // Orval storage schemas include calendar, database, Slack, credential, and PR metadata.
+    "maxSize": 8388608,
     "includes": [
       "**/*.{ts,tsx,js,jsx}",
       "**/openapi.json",
@@ -21,6 +21,7 @@
       "!src/lib/service-clients/service-storage/graphql/generated",
       // Specta output; native diagnostic_wire_types tests check exact drift.
       "!src/observability/generated",
+      "!src/lib/tauri/generated",
       "!src/lib/filesystem",
       "!packages/_app-mobile",
       "**/generated/tools",

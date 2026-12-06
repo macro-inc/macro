@@ -20,7 +20,8 @@ produces one `review.settled` per review, carrying the final report
 (`ImportSettlement`: outcome, counts, failures, by-hand items, root folder),
 in the transaction that ends the write, including a resumed write and one
 given up on. A plan presented while planning also produces `import.planned`
-once it is ready to approve. Both name the workspace they read (`source`:
+once it is ready to approve; its prompt tells the agent to say so in one
+sentence with the plan's numbers and never to approve it in that turn. Both name the workspace they read (`source`:
 `notion`, `linear` or `jira`; absent on events stored before trackers, which
 are Notion's). Both wake the session. A settled payload is
 either an import report or the review service's own outcome; the enum is
@@ -75,7 +76,9 @@ it is deliberately excluded from the public SDK/OpenAPI surface. For example:
 }
 ```
 
-`dedupeKey` may be omitted for kind-plus-subject deduplication. Subjects are
+`subjectId` is the review id for review kinds (`review.*`, `import.planned`)
+and the app slug for `app.connected`; a review kind with any other subject is
+rejected. `dedupeKey` may be omitted for kind-plus-subject deduplication. Subjects are
 bounded to 512 bytes, keys to 1024 bytes, and typed payloads to 64 KiB.
 
 ## Identity and transcript
@@ -94,7 +97,8 @@ read the original log across load boundaries so fresh readers retain provenance;
 turn numbers are rebuilt from the runtime's replay rather than copied.
 Notifications project separately from messages: cards refresh their subject;
 other events appear as quiet timeline rows. The fold flattens the protocol’s
-`NotificationEvent` tagged enum into the existing `kind`/`payload` shape, so
+`NotificationPayload` tagged enum (named `NotificationEvent` in TypeScript)
+into the existing `kind`/`payload` shape, so
 generated web and SDK clients narrow each payload by kind while stored rows
 remain readable. `SessionEventRow` renders an icon, factual one-line summary,
 relative time with exact time on hover, and an optional host-provided review
@@ -102,8 +106,10 @@ subject action. Failed and unconfirmed outcomes use the error tone; summary
 text truncates on mobile without adding another row. A pending review response shows
 responding until agent output begins, on desktop and mobile.
 
-Only notification turns may suppress an exact `<noop/>` response, and only if
-no tool was called in that turn. This conservatively treats all tool activity
+Only notification turns may suppress a `<noop/>` response, and only if no tool
+was called in that turn. A reply that is only `<noop/>` is a silent turn; a
+`<noop/>` ending prose is dropped and the prose kept. The fold holds back a
+possible trailing tag while it streams, so it never shows. This conservatively treats all tool activity
 as potentially mutating, including tools without reliable effect annotations.
 Noop turns generate no assistant
 message, unread, push or activity bump; their outbox outcome records noop.

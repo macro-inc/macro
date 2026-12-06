@@ -1,20 +1,21 @@
 //! Composition-root adapters to existing Macro session, permission and realtime services.
-use agent_egress::domain::model::SessionToken;
-use agent_preview::domain::{
-    AgentIdentity, Preview, PreviewError,
-    ports::{Authority, Events},
-};
-use agent_session::domain::{
-    model::{AgentSession, AgentSessionId},
-    ports::AgentSessionRepo,
-};
+use agent_egress_core::model::SessionToken;
 use async_trait::async_trait;
-use entity_access::domain::{
-    models::{EntityType, ViewAccessLevel},
-    ports::EntityAccessService,
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
+use {
+    agent_preview_core::AgentIdentity, agent_preview_core::Preview,
+    agent_preview_core::PreviewError, agent_preview_core::ports::Authority,
+    agent_preview_core::ports::Events,
+};
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId,
+    agent_session_core::ports::AgentSessionRepo,
+};
+use {
+    entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
 
 pub struct MacroAuthority<Repo, Access> {
     pub sessions: Repo,
@@ -35,7 +36,7 @@ impl<Repo: AgentSessionRepo, Access: EntityAccessService> Authority
     async fn agent(&self, token: &str) -> Result<AgentIdentity, PreviewError> {
         let token = SessionToken::new(token);
         let session =
-            agent_session::domain::credentials::authenticate_session(&self.sessions, &token.hash())
+            agent_session_core::credentials::authenticate_session(&self.sessions, &token.hash())
                 .await
                 .inspect_err(|error| {
                     tracing::warn!(error = %error, "preview mcp session lookup failed");
@@ -95,7 +96,7 @@ impl Events for Realtime {
                 serde_json::json!({"agentSessionId": preview.agent_session_id}),
                 viewers
                     .iter()
-                    .map(|user| model_entity::EntityType::User.with_entity_str(user.as_ref()))
+                    .map(|user| entity_kind::EntityType::User.with_entity_str(user.as_ref()))
                     .collect(),
             )
             .await

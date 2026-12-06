@@ -24,12 +24,14 @@ export default {
   'record-emails': 'Emails',
   'record-files': 'Files',
   'record-tasks': 'Tasks',
+  'record-projects': 'Projects',
   'record-calls': 'Calls',
 
   // Project sections.
   projectSections: 'Project sections',
   'project-overview': 'Overview',
   'project-tasks': 'Tasks',
+  'project-time': 'Time',
   // A project's name in its breadcrumb and split title before it loads.
   projectFallbackName: 'Project',
 };

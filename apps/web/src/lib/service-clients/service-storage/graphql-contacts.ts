@@ -23,10 +23,8 @@ import {
   type ContactReferencePageQuery,
   type ContactReferencePageQueryVariables,
 } from './graphql/generated/graphql';
-import {
-  getGraphqlSoupNetworkClient,
-  graphqlSoupTransportDocument,
-} from './graphql-soup';
+import { getGraphqlSoupNetworkClient } from './graphql-soup';
+import { graphqlSoupTransportDocument } from './graphql-soup-transport';
 
 const PAGE_SIZE = 500;
 

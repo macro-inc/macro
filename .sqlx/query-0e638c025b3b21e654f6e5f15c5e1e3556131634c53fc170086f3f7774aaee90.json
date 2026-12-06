@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_browser_proxies\n            SET scheme = $2,\n                country = $3,\n                credentials_ciphertext = $4,\n                kms_key_id = $5,\n                encryption_version = $6,\n                expires_at = $7,\n                status = 'healthy',\n                consecutive_failures = 0,\n                last_checked_at = NULL,\n                generation = generation + 1\n            WHERE id = $1 AND generation = $8\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Text",
+        "Int2",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e638c025b3b21e654f6e5f15c5e1e3556131634c53fc170086f3f7774aaee90"
+}

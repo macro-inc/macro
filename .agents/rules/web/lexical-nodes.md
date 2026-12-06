@@ -33,3 +33,22 @@ every row and the channel visibly jumps.
 
 Check: open a channel with the node in an older message, reload, and confirm the
 scroll position does not move while the node loads.
+
+## Tag writes the person did not make
+
+A decorator or plugin that writes on its own (saving a size it measured, a URL
+it resolved, data it loaded) tags the update with `BACKGROUND_UPDATE_TAGS` from
+`@macro-inc/lexical-core` and writes only when the value changed, never just
+because it mounted. Lexical keeps a blurred editor's selection, and an untagged
+update writes it back into the page. Our Lexical patch stops that while focus
+is in another text field, but from a button, a menu or the page body the write
+still moves focus into the editor.
+
+## Move focus before moving the caret between fields
+
+Lexical is patched (`apps/web/patches/lexical-0.45.0.patch`) so an editor
+never writes its selection into the page while focus is in another text field
+(an input, a textarea, another contenteditable), unless `editor.focus()` asks.
+Code that moves the caret from one field into an editor (between the document
+title and body, both ways) focuses the editor's root, or calls
+`editor.focus()`, before or with the update.

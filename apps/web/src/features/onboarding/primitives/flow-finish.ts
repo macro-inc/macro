@@ -3,31 +3,36 @@ import {
   type PaidPlanTier,
   type PlanTier,
 } from '@app/features/paywall/plans';
+import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { type Accessor, createSignal } from 'solid-js';
 import type {
   CompletionResult,
   OnboardingContext,
 } from '../context/onboarding-context';
-import type { CheckoutTerms } from '../core/checkout';
+import type { CheckoutHandoff, CheckoutTerms } from '../core/checkout';
 import { afterOnboardingTarget, sanitizeNext } from '../core/next-target';
 import { clearFlowProgress, readSavedNext, saveNext } from './flow-storage';
 
 type FinishCapabilities = Pick<
   OnboardingContext,
-  'completeOnboarding' | 'startCheckout' | 'track' | 'notifyFailure'
+  | 'completeOnboarding'
+  | 'defaultPage'
+  | 'startCheckout'
+  | 'track'
+  | 'notifyFailure'
 >;
 
 /**
  * The "leave onboarding" workflow: complete onboarding, then land in the app
- * (the preserved `?next` deep link, or Home).
+ * (the preserved `?next` deep link, or the default page).
  */
 export function createFlowFinish(
   context: FinishCapabilities,
   options: {
     next: Accessor<string | undefined>;
     onNavigate: (target: string) => void;
-    /** Leaves the app for hosted checkout. */
-    onRedirect: (url: string) => void;
+    /** Hands hosted checkout to the browser and says whether the page stays. */
+    onRedirect: (url: string) => CheckoutHandoff;
     /** Rollup stamped onto `onboarding_v4_completed`. */
     completionRollup?: () => {
       emails_connected: number;
@@ -46,7 +51,10 @@ export function createFlowFinish(
   persistNext();
 
   const afterTarget = () =>
-    afterOnboardingTarget(options.next(), readSavedNext());
+    afterOnboardingTarget(
+      [options.next(), readSavedNext()],
+      context.defaultPage()
+    );
 
   const trackCompleted = (plan: PlanTier, planSkipped: boolean) => {
     context.track('onboarding_v4_completed', {
@@ -94,15 +102,18 @@ export function createFlowFinish(
    */
   const startPremiumCheckout = async (
     tier: PaidPlanTier,
-    terms: CheckoutTerms = 'trial'
+    terms: CheckoutTerms = 'trial',
+    interval: BillingInterval = 'month'
   ) => {
     if (finishing()) return;
     setFinishing(true);
     try {
-      const url = await context.startCheckout(tier, terms);
-      // Leave `finishing` set: the page is navigating away, and re-enabling
-      // the buttons mid-unload invites a double checkout.
-      options.onRedirect(url);
+      const url = await context.startCheckout(tier, terms, interval);
+      // While the page unloads, leave `finishing` set: re-enabling the buttons
+      // mid-unload invites a double checkout. Checkout opened in the system
+      // browser leaves this page open, and someone who closes that browser
+      // must still be able to continue free or open checkout again.
+      if (options.onRedirect(url) === 'opened-in-browser') setFinishing(false);
     } catch (error) {
       context.notifyFailure(
         error instanceof Error

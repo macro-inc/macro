@@ -28,8 +28,8 @@ type InlinePropertyValueProps = {
   canManage?: boolean;
   /** The editor the pill opens; see `PropertyValuePill`. */
   editor?: ComponentProps<typeof PropertyValuePill>['editor'];
-  /** Text shown in place of the value; see `PropertyValuePill`. */
-  valueText?: string;
+  /** A muted word before the value; see `PropertyValuePill`. */
+  prefix?: string;
 };
 
 /**
@@ -46,19 +46,27 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
     ['STRING', 'NUMBER', 'BOOLEAN', 'LINK'].includes(props.property.valueType);
   const canManage = () =>
     props.canManage && ctx.canEdit && !props.property.isMetadata;
-  const canUnlink = () =>
-    canManage() &&
-    !props.property.isRequired &&
-    !props.property.propertyId.startsWith('pending:') &&
-    hasValue(props.property);
+  const canUnlink = () => {
+    if (!canManage()) return false;
+    return (
+      !props.property.isRequired &&
+      !props.property.propertyId.startsWith('pending:') &&
+      hasValue(props.property)
+    );
+  };
   const [unlinking, setUnlinking] = createSignal(false);
-  const unlink = async () => {
-    if (unlinking()) return;
+  const clear = () => {
     const cleared = toPropertyApiValue(props.property, null);
     if (!cleared) return;
+    return () => ctx.saveHandler.saveProperty(props.property, cleared);
+  };
+  const unlink = async () => {
+    if (unlinking()) return;
+    const run = clear();
+    if (!run) return;
     setUnlinking(true);
     try {
-      await ctx.saveHandler.saveProperty(props.property, cleared);
+      await run();
     } catch {
       // The save handler reports the failure and keeps the value.
     } finally {
@@ -146,7 +154,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       entitySelfFilter={{ entityType: ctx.entityType, blockId: props.entityId }}
       editor={props.editor}
-      valueText={props.valueText}
+      prefix={props.prefix}
     />
   );
 };

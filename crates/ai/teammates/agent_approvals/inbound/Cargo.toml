@@ -1,0 +1,24 @@
+[package]
+edition = "2024"
+name = "agent_approvals_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_approvals_core = { workspace = true }
+axum = { workspace = true }
+macro_authorization_core = { workspace = true, default-features = false }
+macro_authorization_inbound = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+utoipa = { workspace = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+agent_approvals_core = { workspace = true, features = ["test-utils"] }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }

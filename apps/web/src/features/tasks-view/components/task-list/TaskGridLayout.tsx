@@ -3,6 +3,7 @@ import {
   createPriorityCollapseController,
   PriorityCollapseOverflowSensor,
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
+import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
 import {
   Entity,
   isProjectContainedEntity,
@@ -93,6 +94,7 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
+  showAssignees?: boolean;
 };
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
@@ -117,7 +119,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     TASK_LIST_COLUMNS.filter(
       (column) =>
         (column !== 'indicator' || !props.hideCheckbox) &&
-        (column !== 'initiative' || props.showProject === true)
+        (column !== 'initiative' || props.showProject === true) &&
+        (column !== 'assignees' || props.showAssignees !== false)
     );
   const propertyColumns = () =>
     columns().flatMap((id) =>
@@ -146,7 +149,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
-  // With start dates the due date cell reads as the range and edits both ends.
+  // With start dates the due date cell reads as the range and opens the Due
+  // date's own picker.
   const startDateEnabled = useStartDateEnabled();
   const startProperty = () => {
     const property =
@@ -199,6 +203,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       <Switch>
         <Match when={props.compact}>
           <NarrowLayout {...props}>
+            <TaskTimerCount taskId={props.entity.id} compact />
             <div class="w-8 min-w-0">
               <ListPropertyValue
                 entityId={props.entity.id}
@@ -274,6 +279,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   <span class="min-w-0 truncate">
                     <Entity.Title entity={props.entity} />
                   </span>
+                  <TaskTimerCount taskId={props.entity.id} />
                   <Show when={props.isShared}>
                     <span class="task-shared-badge hidden shrink-0">
                       <SharedBadgeSmall ownerId={props.entity.ownerId} />
@@ -369,7 +375,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           </Entity.Layout>
         </Match>
       </Switch>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

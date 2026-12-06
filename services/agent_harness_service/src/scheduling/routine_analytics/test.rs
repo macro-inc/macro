@@ -1,6 +1,6 @@
 use super::*;
 use macro_user_id::user_id::MacroUserIdStr;
-use scheduled_action::domain::event_trigger::EventName;
+use scheduled_action_core::event_trigger::EventName;
 use serde_json::json;
 
 fn run(trigger: RunTrigger, end: RunEnd) -> FinishedRoutineRun {
@@ -13,6 +13,7 @@ fn run(trigger: RunTrigger, end: RunEnd) -> FinishedRoutineRun {
         target: RunTarget::Agent,
         end,
         duration: chrono::Duration::milliseconds(1_500),
+        apps_to_connect: Vec::new(),
     }
 }
 

@@ -129,6 +129,31 @@ export function createGraphqlDoneOperation(args: Args) {
     else attempt.optimistic.applyUndone();
     attempt.displayDone = done;
   };
+  const rejectInitial = (
+    attempt: Attempt,
+    kind: MarkDoneWriteOutcome['kind'],
+    reason: unknown,
+    unreachable: Attempt[]
+  ) => {
+    if (kind !== 'entity-notifications' || !isUnreachable(reason)) {
+      failInitial(attempt);
+      return;
+    }
+    // The entity write needs a live answer, so it is never queued.
+    // Keep the intent and clear the rows this client knows instead.
+    if (attempt.knownNotificationIds.length > 0) {
+      unreachable.push(attempt);
+      return;
+    }
+    // An email row's own done is its archive. With no known notifications
+    // there is nothing this client can clear offline, so nothing failed.
+    if (attempt.rowIds.length === 0) {
+      attempt.state = 'noop';
+      attempt.optimistic.rollback();
+      return;
+    }
+    failInitial(attempt);
+  };
   const observeInitial = (
     outcome: MarkDoneWriteOutcome,
     unreachable: Attempt[]
@@ -138,17 +163,12 @@ export function createGraphqlDoneOperation(args: Args) {
         matches(attempt, outcome)
       )) {
         if (outcome.result.status === 'rejected') {
-          // The entity write needs a live answer, so it is never queued.
-          // Keep the intent and clear the rows this client knows instead.
-          if (
-            outcome.kind === 'entity-notifications' &&
-            attempt.knownNotificationIds.length > 0 &&
-            isUnreachable(outcome.result.reason)
-          ) {
-            unreachable.push(attempt);
-            continue;
-          }
-          failInitial(attempt);
+          rejectInitial(
+            attempt,
+            outcome.kind,
+            outcome.result.reason,
+            unreachable
+          );
           continue;
         }
         attempt.state = 'done';
@@ -258,7 +278,10 @@ export function createGraphqlDoneOperation(args: Args) {
           if (outcome.result.status === 'rejected') fail(attempt);
           else {
             attempt.state = done ? 'done' : 'undone';
-            attempt.optimistic.settle(attempt.receipt?.notificationIds);
+            // A late Redo acknowledgement must not settle the newer Undo
+            // display intent of an Undo pressed while it was in flight.
+            if (attempt.displayDone === done)
+              attempt.optimistic.settle(attempt.receipt?.notificationIds);
           }
         }
       });
@@ -292,10 +315,15 @@ export function createGraphqlDoneOperation(args: Args) {
       attempts.some(
         ({ state, rowIds }) => state === 'noop' && rowIds.length > 0
       ),
+    // A Redo in flight counts the rows it is completing.
     completedCount: () =>
       new Set(
         attempts
-          .filter(({ state }) => state === 'done')
+          .filter(
+            ({ state, receipt, displayDone }) =>
+              state === 'done' ||
+              (state === 'undone' && receipt !== undefined && displayDone)
+          )
           .flatMap(({ rowIds }) => rowIds)
       ).size,
     execute: async () => {
@@ -329,10 +357,12 @@ export function createGraphqlDoneOperation(args: Args) {
     redo: () => run(true),
     applyUndone: () =>
       batch(() => {
+        // An undone row with a receipt shows as done while its Redo is in flight.
         for (const attempt of attempts)
           if (
             attempt.state === 'pending' ||
-            (attempt.state === 'done' && attempt.receipt)
+            ((attempt.state === 'done' || attempt.state === 'undone') &&
+              attempt.receipt)
           )
             apply(attempt, false);
       }),

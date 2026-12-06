@@ -128,6 +128,24 @@ data:
     loki.process "pod_logs" {
       stage.cri { }
 
+      // Grafana's request lines (grafana.nix): the signed-in user's email
+      // (`uname`) and the page's query string (dashboard variables, searches) stay
+      // out of Loki. `userId` still tells users apart, and the referer's path
+      // still names the dashboard.
+      stage.match {
+        selector = "{namespace=\"observability\", app=\"grafana\"}"
+
+        stage.replace {
+          expression = "referer=\"?[^?\"\\s]*(\\?[^\"\\s]*)"
+          replace    = ""
+        }
+
+        stage.replace {
+          expression = "uname=([^\\s\"]+@[^\\s\"]+)"
+          replace    = "redacted"
+        }
+      }
+
       forward_to = [loki.write.loki.receiver]
     }
 
@@ -143,7 +161,7 @@ data:
       }
     }
 
-    // The backends' own metrics, from their pods on this node.
+    // The backends', Alloy's and Grafana's own metrics, from their pods on this node.
     discovery.kubernetes "backends" {
       role = "pod"
 
@@ -162,13 +180,20 @@ data:
 
       rule {
         source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
-        regex         = "loki|tempo|mimir"
+        regex         = "loki|tempo|mimir|alloy|grafana"
         action        = "keep"
+      }
+
+      // It scrapes itself.
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_instance"]
+        regex         = "derived-metrics"
+        action        = "drop"
       }
 
       rule {
         source_labels = ["__meta_kubernetes_pod_container_port_name"]
-        regex         = "http-metrics"
+        regex         = "http-metrics|grafana"
         action        = "keep"
       }
 

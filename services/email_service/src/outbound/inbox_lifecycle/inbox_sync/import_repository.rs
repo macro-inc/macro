@@ -1,13 +1,13 @@
 use super::*;
-use email::domain::message_labels::state as label_state;
-use email::domain::models::{EmailThreadPreview, PreviewCursorQuery};
-use email::domain::ports::EmailRepo;
-use email::outbound::EmailPgRepo;
-use email::outbound::label_state_pg::PgLabelCatalog;
+use email_core::message_labels::state as label_state;
+use email_core::ports::EmailRepo;
+use email_outbound::EmailPgRepo;
+use email_outbound::label_state_pg::PgLabelCatalog;
+use email_types::service;
+use email_types::service::attachment::AttachmentUploadMetadata;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::service;
-use models_email::service::attachment::AttachmentUploadMetadata;
 use std::collections::{HashMap, HashSet};
+use {email_core::models::EmailThreadPreview, email_core::models::PreviewCursorQuery};
 
 impl InboxSyncHistoryFacts for PgInboxSync {
     async fn history_id(&self, address: &str) -> Result<Option<String>, Self::Err> {
@@ -42,6 +42,28 @@ impl InboxSyncCatalog for PgInboxSync {
             .await
             .map_err(Into::into)
     }
+    async fn labelled_messages(
+        &self,
+        link: Uuid,
+        label: &str,
+        after: Uuid,
+        limit: u16,
+    ) -> Result<Vec<LabelledMessage>, Self::Err> {
+        Ok(email_db_client::labels::get::fetch_labelled_messages_page(
+            &self.0,
+            link,
+            label,
+            after,
+            i64::from(limit),
+        )
+        .await?
+        .into_iter()
+        .map(|message| LabelledMessage {
+            message_id: message.message_id,
+            thread_id: message.thread_id,
+        })
+        .collect())
+    }
 }
 impl InboxSyncMessageStore for PgInboxSync {
     async fn thread_ids(
@@ -63,14 +85,14 @@ impl InboxSyncMessageStore for PgInboxSync {
         thread: Uuid,
         message: &mut service::message::Message,
         resync: Option<&InboxSyncResync>,
-    ) -> Result<(), Self::Err> {
+    ) -> Result<Vec<Uuid>, Self::Err> {
         let resync = resync.map(
             |snapshot| email_db_client::messages::insert::ResyncSnapshot {
                 stored_labels: snapshot.stored_labels.clone(),
                 pending_labels: snapshot.pending_labels.clone(),
             },
         );
-        email_db_client::messages::insert::insert_message(
+        email_db_client::messages::insert::insert_message_gaining_labels(
             &self.0,
             thread,
             message,
@@ -89,6 +111,12 @@ impl InboxSyncMessageStore for PgInboxSync {
         email_db_client::threads::insert::insert_thread_and_messages(&self.0, thread, link)
             .await
             .map(|_| ())
+            .map_err(Into::into)
+    }
+    async fn labels_new_to_thread(&self, message: Uuid) -> Result<Vec<Uuid>, Self::Err> {
+        email_db_client::labels::thread_gain::new_to_thread(&self.0, message)
+            .await
+            .map_err(anyhow::Error::from)
             .map_err(Into::into)
     }
     async fn message_ids(&self, link: Uuid, provider: &str) -> Result<(Uuid, Uuid), Self::Err> {
@@ -161,10 +189,15 @@ impl InboxSyncNotificationFacts for PgInboxSync {
         query: PreviewCursorQuery,
         owner: MacroUserIdStr<'static>,
     ) -> Result<Vec<EmailThreadPreview>, Self::Err> {
-        EmailPgRepo::new(self.0.clone())
-            .previews_for_view_cursor(query, owner)
-            .await
-            .map_err(anyhow::Error::from)
-            .map_err(Into::into)
+        EmailPgRepo::new(
+            self.0.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                self.0.clone(),
+            )),
+        )
+        .previews_for_view_cursor(query, owner)
+        .await
+        .map_err(anyhow::Error::from)
+        .map_err(Into::into)
     }
 }

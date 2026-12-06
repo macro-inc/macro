@@ -1,10 +1,15 @@
 import { writeFileSync } from 'node:fs';
-import { ChannelView, conversationRow } from './harness/channel';
+import {
+  ChannelView,
+  conversationRow,
+  phoneConversationRow,
+} from './harness/channel';
 import {
   attach,
   attachmentsOf,
   groupMentions,
   mentionPerson,
+  mentionRows,
   paste,
   personMentions,
   reachUploadStorage,
@@ -20,6 +25,8 @@ import {
   missedLive,
   test,
 } from './harness/fixtures';
+import { Conversation } from './harness/messages';
+import type { Person, PersonKey } from './harness/people';
 import { findConversations } from './harness/sidebar';
 
 // If this fails, a person who starts writing, looks at another channel and
@@ -128,6 +135,129 @@ test('CMP-13 a message shown as sent is still sent when the page is reloaded at 
   });
 });
 
+// If this fails, a person who starts a reply to a message, looks at another
+// channel and comes back finds the reply closed, and what they wrote shows
+// only if they think to press Reply on that message again.
+test('CMP-14 a reply I was writing is still open with its text after I look at another channel and come back', async ({
+  page,
+  ada,
+  ben,
+  people,
+}) => {
+  const first = await ada.createChannel({ members: [people.ben] });
+  const second = await ada.createChannel({ members: [people.ben] });
+  const root = await ben.post(first.id, 'a question');
+  const firstView = new Conversation(page, first.id);
+  const secondView = new ChannelView(page, second.id);
+  await firstView.open();
+
+  const reply = await firstView.startReply(root.id);
+  await reply.click();
+  await page.keyboard.type('half a reply');
+  await findConversations(page, second.name);
+  await conversationRow(page, second.name).click();
+  await secondView.shown();
+
+  await findConversations(page, first.name);
+  await conversationRow(page, first.name).click();
+  await firstView.shown();
+  await expect(firstView.replyComposer(root.id)).toBeVisible();
+  await expect(firstView.replyComposer(root.id)).toHaveText('half a reply');
+  await expect(firstView.composerText).toHaveText('');
+});
+
+// If this fails, a person who comes back to a reply they were writing and
+// then replies to one of the thread's replies loses what they had written:
+// the quote of that reply takes its place.
+test('CMP-16 replying to a reply in a thread keeps the reply I came back to', async ({
+  page,
+  ada,
+  ben,
+  people,
+}) => {
+  const first = await ada.createChannel({ members: [people.ben] });
+  const second = await ada.createChannel({ members: [people.ben] });
+  const root = await ben.post(first.id, 'a question');
+  const answer = await ben.post(first.id, 'an answer', { threadId: root.id });
+  const firstView = new Conversation(page, first.id);
+  const secondView = new ChannelView(page, second.id);
+  await firstView.open();
+
+  const reply = await firstView.startReply(root.id);
+  await reply.click();
+  await page.keyboard.type('half a reply');
+  await findConversations(page, second.name);
+  await conversationRow(page, second.name).click();
+  await secondView.shown();
+  await findConversations(page, first.name);
+  await conversationRow(page, first.name).click();
+  await firstView.shown();
+  await expect(firstView.replyComposer(root.id)).toHaveText('half a reply');
+
+  await firstView.action(firstView.messageById(answer.id), 'reply');
+  await expect(firstView.replyComposer(root.id)).toContainText('an answer');
+  await expect(firstView.replyComposer(root.id)).toContainText('half a reply');
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  // If this fails, a person on a phone who starts a reply to a message, goes
+  // to another part of the app and comes back to the channel finds the
+  // composer no longer replying, and what they wrote is out of sight.
+  test('CMP-15 on a phone, a reply I was writing is still open with its text after I look at another view and come back', async ({
+    page,
+    ada,
+    ben,
+    people,
+  }) => {
+    const channel = await ada.createChannel({ members: [people.ben] });
+    const root = await ben.post(channel.id, 'a question');
+    const view = new Conversation(page, channel.id);
+    await view.open();
+
+    const reply = await view.startReplyByTouch(root.id);
+    await reply.click();
+    await page.keyboard.type('half a reply');
+    await page.getByRole('button', { name: 'Calendar' }).click();
+    await page.getByRole('button', { name: 'Chat' }).click();
+    await phoneConversationRow(page, channel.name).click();
+
+    await expect(view.messageById(root.id)).toBeVisible();
+    await expect(
+      page.getByText(`Replying to ${people.ben.name}`, { exact: true })
+    ).toBeVisible();
+    // The composer comes back folded, showing the draft; a tap opens it.
+    await page
+      .getByRole('button', { name: 'half a reply', exact: true })
+      .click();
+    await expect(view.replyComposer(root.id)).toHaveText('half a reply');
+  });
+
+  // If this fails, on a phone the @ menu shows no one, or only a DM, for a
+  // person who is not in the channel, with nothing to say why.
+  test('CMP-18 on a phone, typing the name of someone outside the channel says only participants can be mentioned', async ({
+    page,
+    ada,
+    people,
+  }) => {
+    const channel = await ada.createChannel({ members: [people.ben] });
+    const dm = await ada.directMessage(people.cy);
+    await ada.post(dm.id, 'a word before the channel');
+    const view = new ChannelView(page, channel.id);
+    await view.open();
+    // The composer is folded until it is tapped.
+    await page
+      .getByRole('button', { name: `Type @ to share with #${channel.name}` })
+      .click();
+    await expectOnlyParticipantsExplained(view, people);
+  });
+});
+
 // If this fails, a person has to click back into the composer after every
 // message, or can send nothing at all.
 test('CMP-04 the send button is off while the composer is empty, and after sending I can go on typing', async ({
@@ -186,6 +316,53 @@ test('CMP-05 a person picked from the @ menu is named in the message for both pe
       people.ben.userId
     );
   }
+});
+
+// If this fails, a person typing the name of someone who is not in the
+// channel finds no one under People, perhaps only that person's DM, a
+// conversation, with nothing to say why.
+test('CMP-17 typing the name of someone outside the channel says only participants can be mentioned', async ({
+  page,
+  ada,
+  people,
+}) => {
+  const channel = await ada.createChannel({ members: [people.ben] });
+  const dm = await ada.directMessage(people.cy);
+  await ada.post(dm.id, 'a word before the channel');
+  const view = new ChannelView(page, channel.id);
+  await view.open();
+
+  await expectOnlyParticipantsExplained(view, people);
+});
+
+// If this fails, a member typed in the @ menu before the channel's members
+// have loaded is missing from it, with nothing to say they are coming.
+test("CMP-19 the @ menu waits for the channel's members instead of listing no one", async ({
+  page,
+  ada,
+  people,
+}) => {
+  const channel = await ada.createChannel({ members: [people.ben] });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/channels/${channel.id}/participants`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const view = new ChannelView(page, channel.id);
+  await view.open();
+
+  await view.composerText.click();
+  await page.keyboard.type(`@${people.ben.firstName}`);
+  await expect(
+    page.getByRole('status', { name: 'Loading people' })
+  ).toBeVisible();
+  release();
+  await expect(
+    mentionRows(page, 'user').filter({ hasText: people.ben.email })
+  ).toBeVisible();
 });
 
 // If this fails, @here cannot be chosen, or is sent as plain text that
@@ -412,3 +589,29 @@ test('CMP-12 a message of 2,499 characters is sent whole', async ({
   }
   await expect(view.composerText).toHaveText('');
 });
+
+/**
+ * Types `@` and Ben's name, then Cy's instead, in Ada's composer in a channel
+ * of Ada and Ben, Ada having a DM with Cy: Ben is offered, and for Cy People
+ * says only participants can be mentioned, rather than going missing.
+ */
+async function expectOnlyParticipantsExplained(
+  view: ChannelView,
+  people: Record<PersonKey, Person>
+): Promise<void> {
+  const { page } = view;
+  const note = page.getByRole('note').filter({
+    hasText: 'Only participants can be mentioned here',
+  });
+  await view.composerText.click();
+  await page.keyboard.type(`@${people.ben.firstName}`);
+  await expect(
+    mentionRows(page, 'user').filter({ hasText: people.ben.email })
+  ).toBeVisible();
+  await expect(note).toHaveCount(0);
+  for (const _ of people.ben.firstName) await page.keyboard.press('Backspace');
+
+  await page.keyboard.type(people.cy.firstName);
+  await expect(note).toBeVisible();
+  await expect(mentionRows(page, 'user')).toHaveCount(0);
+}

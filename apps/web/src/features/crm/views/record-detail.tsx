@@ -23,7 +23,7 @@ import {
   Suspense,
   untrack,
 } from 'solid-js';
-import { CrmListSkeleton } from '../components/list-state';
+import { CrmRecordSkeleton } from '../components/record-skeleton';
 import { RecordTabs } from '../components/record-tabs';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmCommentTarget } from '../context/workspace-context';
@@ -32,6 +32,7 @@ import {
   CONTACT_SECTIONS,
   type CompanySection,
   type ContactSection,
+  type CrmMergeSurvivor,
   type CrmRecordRef,
   type CrmRecordSection,
 } from '../core/record';
@@ -78,6 +79,8 @@ type CrmRecordDetailProps = {
   onOpen: (records: readonly CrmRecordRef[]) => void;
   onSectionChange: (section: CrmRecordSection) => void;
   onClose: () => void;
+  /** Shows the company or contact the shown one was merged into, in its place. */
+  onMerged?: (survivor: CrmMergeSurvivor) => void;
   navigation: JSX.Element;
   onOpenPipeline?: (pipelineId: string) => void;
 };
@@ -234,6 +237,10 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                         section={companySection()}
                         headerToggle={false}
                         onOpenPipeline={props.onOpenPipeline}
+                        onShowEmails={() => props.onSectionChange('emails')}
+                        onMerged={(id) =>
+                          props.onMerged?.({ type: 'company', id })
+                        }
                         onOpenContact={(contact) =>
                           open({
                             type: 'contact',
@@ -249,6 +256,10 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                       section={contactSection()}
                       headerToggle={false}
                       onOpenPipeline={props.onOpenPipeline}
+                      onShowEmails={() => props.onSectionChange('emails')}
+                      onMerged={(id) =>
+                        props.onMerged?.({ type: 'contact', id })
+                      }
                       onOpenCompany={(companyId) => {
                         open({ type: 'company', id: companyId, name: '' });
                         return true;
@@ -313,7 +324,9 @@ function RecordContent(props: {
         fallback={error(() => fireAndForget(query.refetch(), 'crm'))}
       >
         <Suspense
-          fallback={<CrmListSkeleton label={`Loading ${props.record.type}`} />}
+          fallback={
+            <CrmRecordSkeleton label={`Loading ${props.record.type}`} />
+          }
         >
           <ParamsProvider state={params}>{props.children}</ParamsProvider>
         </Suspense>

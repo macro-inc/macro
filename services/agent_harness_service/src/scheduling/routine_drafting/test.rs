@@ -2,15 +2,15 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike as _;
-use models_search::SearchHighlight;
-use models_search::channel::{ChannelNameSearchResponse, ChannelNameSearchResponseItem};
-use models_search::document::{
+use search_types::SearchHighlight;
+use search_types::channel::{ChannelNameSearchResponse, ChannelNameSearchResponseItem};
+use search_types::document::{
     DocumentMetadata, DocumentSearchResponseItem, DocumentSearchResponseItemWithMetadata,
 };
-use models_search::project::{
+use search_types::project::{
     ProjectMetadata, ProjectSearchResponseItem, ProjectSearchResponseItemWithMetadata,
 };
-use models_search::unified::UnifiedSearchResponse;
+use search_types::unified::UnifiedSearchResponse;
 use serde_json::json;
 use uuid::Uuid;
 use wiremock::matchers::{body_partial_json, header, method, path};
@@ -169,6 +169,7 @@ async fn index_page(
                 .set_body_json(UnifiedSearchResponse {
                     results,
                     next_cursor: more.then(|| "next".to_owned()),
+                    query_filters: None,
                 })
                 .set_delay(delay),
         )

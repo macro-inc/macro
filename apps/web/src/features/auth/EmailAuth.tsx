@@ -1,5 +1,4 @@
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
-import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
+import { openAddInboxFlow } from '@app/features/inbox/AddInboxFlow';
 import { AdminConsentRequiredDialog } from '@app/features/inbox/AdminConsentRequiredDialog';
 import { ShareInboxConflictDialog } from '@app/features/inbox/ShareInboxConflictDialog';
 import { onboardingPathWithStep } from '@app/features/onboarding/core/next-target';
@@ -7,10 +6,10 @@ import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import { t } from '@app/lib/i18n';
 import { useFlow, usePending } from '@app/observability/flow';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { updateUserAuth } from '@core/auth';
 import { redirectToEmailAuth } from '@core/auth/email';
 import { publishLoginSuccess } from '@core/auth/login-events';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { toast } from '@core/component/Toast/Toast';
 import { settingsTabToSlug } from '@core/constant/settingsTabsConfig';
 import { useEmailLinks } from '@core/email-link';
@@ -23,6 +22,7 @@ import {
 } from '@core/email-link/link-outcome';
 import {
   consumeInboxLinkReturn,
+  markInboxLinkHandled,
   readInboxLinkReturn,
 } from '@core/email-link/return-layout';
 import { isMobile } from '@core/mobile/isMobile';
@@ -31,9 +31,8 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { whenSettled } from '@core/util/whenSettled';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
+import { useEmailConnectionProviders } from '@queries/auth/outlook-link';
 import {
   invalidateAllAfterLogin,
   useUserInfoQuery,
@@ -46,6 +45,7 @@ import {
   useSearchParams,
 } from '@solidjs/router';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createMemo,
   createSignal,
@@ -66,12 +66,12 @@ type EmailAuthParams = {
 export function makeEmailAuthComponents(params: EmailAuthParams) {
   return {
     EmailCallback: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailSignupCallback successPath={params.successPath} />
       </Suspense>
     ),
     EmailSignUp: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailSignUp
           callbackPath={params.callbackPath}
           successPath={params.successPath}
@@ -79,7 +79,7 @@ export function makeEmailAuthComponents(params: EmailAuthParams) {
       </Suspense>
     ),
     EmailLinkCallback: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailLinkCallback
           successPath={params.successPath}
           linkCallbackPath={params.linkCallbackPath}
@@ -138,16 +138,17 @@ function EmailSignupCallback(props: Pick<EmailAuthParams, 'successPath'>) {
     }
   );
 
-  return <LoadingBlock />;
+  return <AuthRedirecting />;
 }
 
 /**
- * Where the callback lands when there is no layout to restore: the app's home
- * view with the Connections settings page docked beside it, so a user who just
+ * Where the callback lands when there is no layout to restore: the default
+ * page with the Connections settings page docked beside it, so a user who just
  * granted access still sees the result. Only reachable when the stash is
  * missing — storage blocked, or a callback URL opened outside its own flow.
  */
-const POST_LINK_FALLBACK_ROUTE = `${DEFAULT_ROUTE}/~/settings/${settingsTabToSlug('Connected')}`;
+const postLinkFallbackRoute = () =>
+  `${defaultPage().href}/~/settings/${settingsTabToSlug('Connected')}`;
 
 /**
  * The `email_link_notice` the auth service sends an administrator back with
@@ -157,18 +158,33 @@ const ADMIN_CONSENT_GRANTED_NOTICE = 'admin_consent_granted';
 
 /**
  * The `email_link_error` values the auth service redirects back with when a
- * consent screen ends without a usable grant. Anything else is a generic
- * failure.
+ * consent screen ends without a usable grant, or the link fails after it.
+ * Anything else is a generic failure.
  */
 const ADMIN_CONSENT_REQUIRED_ERROR = 'admin_consent_required';
 const CONSENT_CANCELLED_ERROR = 'cancelled';
 /** Google's consent came back without the email permissions; nothing was connected. */
 const GMAIL_NOT_GRANTED_ERROR = 'gmail_not_granted';
+/**
+ * The consent finished after its attempt was gone: it expired, or a newer
+ * connect replaced it. Nothing was connected.
+ */
+const LINK_EXPIRED_ERROR = 'expired';
+/**
+ * The address is already connected to this account through a different
+ * Microsoft account. Nothing was connected.
+ */
+const IDENTITY_CONFLICT_ERROR = 'identity_conflict';
+/** Anything else that stopped the connect; the person can try again. */
+const LINK_FAILED_ERROR = 'failed';
 
 const KNOWN_LINK_ERRORS = [
   ADMIN_CONSENT_REQUIRED_ERROR,
   CONSENT_CANCELLED_ERROR,
   GMAIL_NOT_GRANTED_ERROR,
+  LINK_EXPIRED_ERROR,
+  IDENTITY_CONFLICT_ERROR,
+  LINK_FAILED_ERROR,
 ];
 
 const stringParam = (value: string | string[] | undefined) =>
@@ -186,7 +202,7 @@ function FinishingConnection(props: { onBack: () => void }) {
         role="status"
         class="flex max-w-sm flex-col items-center gap-3 text-center"
       >
-        <SpinnerIcon class="size-6 animate-spin motion-reduce:animate-none text-accent" />
+        <Spinner decorative class="size-6 text-accent" />
         <h1 class="text-sm font-semibold text-ink">
           Finishing account connection…
         </h1>
@@ -224,7 +240,39 @@ function promptForEmailAccess(scopes: ConsentScopes | undefined) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             toast.dismiss(toastId);
-            openAddInboxDialog({ scopes });
+            openAddInboxFlow({ scopes });
+          },
+        },
+      ],
+    },
+    {
+      persistent: true,
+      region: isMobile() ? 'mobile-prompt-region' : 'prompt-region',
+    }
+  );
+}
+
+/**
+ * A sign-in finished in a browser tab whose connect attempt had expired or
+ * been replaced by a newer connect. The account was not connected; the
+ * action starts a new connect with the permissions this one asked for.
+ */
+function announceLinkExpired(scopes: ConsentScopes | undefined) {
+  const toastId = toast.custom(
+    {
+      title: 'Account not connected',
+      icon: EnvelopeIcon,
+      color: 'var(--color-failure)',
+      titleColor: 'var(--color-failure)',
+      dismissLabel: t('common.maybeLater'),
+      content: () => 'That sign-in expired before it finished.',
+      actions: [
+        {
+          label: 'Connect again',
+          icon: ArrowCounterClockwise,
+          onClick: () => {
+            toast.dismiss(toastId);
+            openAddInboxFlow({ scopes });
           },
         },
       ],
@@ -280,11 +328,14 @@ function EmailLinkCallback(
  * announced: init also succeeds when the account chooser returned an inbox the
  * user already had, which a plain add reports as already connected.
  *
- * A consent screen that ended without a usable grant arrives with
- * `email_link_error` instead: a cancel says nothing was connected, a tenant
- * that needs admin approval gets the dialog with the approval link, a Google
- * consent that left out the email permissions gets a prompt that stays until
- * dismissed and retries the same request, and anything else gets a toast.
+ * A consent screen that ended without a usable grant, or a link that failed
+ * after it, arrives with `email_link_error` instead: a cancel says nothing was
+ * connected, a tenant that needs admin approval gets the dialog with the
+ * approval link, a Google consent that left out the email permissions gets a
+ * prompt that stays until dismissed and retries the same request, a consent
+ * whose attempt expired or was replaced by a newer connect offers to connect
+ * again, an address connected through a different Microsoft account says so,
+ * and anything else gets a toast.
  * An administrator who approved the tenant arrives with `email_link_notice`.
  *
  * Web consent navigates the page; desktop returns from the system browser via
@@ -313,9 +364,9 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     emailAddress: string;
     ownerEmail: string;
   } | null>(null);
-  const [adminConsent, setAdminConsent] = createSignal<{
-    url: string | undefined;
-  } | null>(null);
+  const [adminConsent, setAdminConsent] = createSignal(false);
+  // On returning from Microsoft, the signed-in identity may still be loading.
+  const providers = useEmailConnectionProviders(adminConsent);
 
   const navigateToSuccess = () => {
     navigate(props.successPath, { replace: true });
@@ -348,7 +399,6 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     // return straight to it. Landing in mail settings would mount the app
     // shell mid-onboarding just for NewOnboardingRedirect to bounce back.
     if (
-      !isMobile() &&
       !isNativeMobilePlatform() &&
       userInfoQuery.data?.tutorialComplete === false &&
       !userInfoQuery.data.isAgent
@@ -361,7 +411,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       navigateToSuccess();
       return;
     }
-    navigate(POST_LINK_FALLBACK_ROUTE, { replace: true });
+    navigate(postLinkFallbackRoute(), { replace: true });
   };
 
   // A task of the view flow, so the flow stays open until the outcome is on it.
@@ -451,11 +501,18 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     }
   };
 
-  // The consent screen ended without a grant. The pending link is already
-  // released server-side; this only explains the outcome and hands off.
+  // The consent screen ended without a grant, or the link failed after it.
+  // The pending link is already released server-side; this only explains the
+  // outcome and hands off.
   const handleConsentFailure = (error: string) => {
     if (error === CONSENT_CANCELLED_ERROR) {
       announceConsentCancelled();
+      navigateAfterLink();
+      return;
+    }
+    if (error === LINK_EXPIRED_ERROR) {
+      trackOutcome('expired');
+      announceLinkExpired(stashed?.scopes);
       navigateAfterLink();
       return;
     }
@@ -467,25 +524,19 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       navigateAfterLink();
       return;
     }
+    if (error === IDENTITY_CONFLICT_ERROR) {
+      trackOutcome('identity_conflict');
+      toast.failure(INBOX_IDENTITY_CONFLICT_MESSAGE);
+      navigateAfterLink();
+      return;
+    }
     if (error !== ADMIN_CONSENT_REQUIRED_ERROR) {
+      trackOutcome('failed');
       toast.failure('Failed to connect your account. Please try again.');
       navigateAfterLink();
       return;
     }
-    setAdminConsent({ url: undefined });
-    fireAndForget(loadAdminConsentUrl(), 'email-auth');
-  };
-
-  // The approval link is built server-side so the client never carries the
-  // Microsoft client id. The dialog stays open while it loads; a failure
-  // leaves the copy action disabled with an explanation.
-  const loadAdminConsentUrl = async () => {
-    const providers = await fetchEmailConnectionProviders();
-    setAdminConsent((current) =>
-      current
-        ? { ...current, url: providers.outlook_admin_consent_url ?? undefined }
-        : current
-    );
+    setAdminConsent(true);
   };
 
   // Completing consent does not depend on the old inbox list loading first.
@@ -499,7 +550,10 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       'email.link.callback.has_token',
       stringParam(searchParams.token) !== null
     );
-    if (linkId) span.setAttr('email.link.id', linkId);
+    if (linkId) {
+      span.setAttr('email.link.id', linkId);
+      markInboxLinkHandled(linkId);
+    }
     if (linkError) {
       const code = telemetryCode(linkError, KNOWN_LINK_ERRORS);
       span.setAttr('email.link.callback.error', code);
@@ -511,7 +565,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
 
     if (notice === ADMIN_CONSENT_GRANTED_NOTICE) {
       toast.success('Approved. Try connecting again.');
-      openAddInboxDialog();
+      openAddInboxFlow();
       navigateAfterLink();
       return;
     }
@@ -532,21 +586,19 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   return (
     <Switch fallback={<FinishingConnection onBack={navigateAfterLink} />}>
       <Match when={adminConsent()}>
-        {(consent) => (
-          <AdminConsentRequiredDialog
-            open
-            adminConsentUrl={consent().url}
-            onClose={() => {
-              setAdminConsent(null);
-              navigateAfterLink();
-            }}
-            onConnectDifferentAccount={() => {
-              setAdminConsent(null);
-              openAddInboxDialog();
-              navigateAfterLink();
-            }}
-          />
-        )}
+        <AdminConsentRequiredDialog
+          open
+          adminConsentUrl={providers()?.outlook_admin_consent_url ?? undefined}
+          onClose={() => {
+            setAdminConsent(false);
+            navigateAfterLink();
+          }}
+          onConnectDifferentAccount={() => {
+            setAdminConsent(false);
+            openAddInboxFlow();
+            navigateAfterLink();
+          }}
+        />
       </Match>
       <Match when={conflict()}>
         {(c) => (
@@ -592,5 +644,14 @@ function EmailSignUp(
       returnPath: withAppPrefix(props.callbackPath),
     });
   });
-  return <LoadingBlock />;
+  return <AuthRedirecting />;
+}
+
+/** A redirect in progress: the page is about to leave, so a spinner, not a skeleton. */
+function AuthRedirecting() {
+  return (
+    <div class="flex size-full items-center justify-center">
+      <Spinner size="lg" class="text-ink-muted" />
+    </div>
+  );
 }

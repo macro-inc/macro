@@ -9,10 +9,12 @@
 import type { Category } from './category';
 import type { KindName } from './kindName';
 import type { NewSuggestionAction } from './newSuggestionAction';
+import type { NewSuggestionAppearance } from './newSuggestionAppearance';
 import type { NewSuggestionPrompt } from './newSuggestionPrompt';
 import type { NewSuggestionReason } from './newSuggestionReason';
 import type { NewSuggestionRunMode } from './newSuggestionRunMode';
 import type { NewSuggestionSends } from './newSuggestionSends';
+import type { NewSuggestionTopic } from './newSuggestionTopic';
 import type { Target } from './target';
 
 /**
@@ -23,6 +25,7 @@ export interface NewSuggestion {
   /** The items it is about. */
   about?: Target[];
   action?: NewSuggestionAction;
+  appearance?: NewSuggestionAppearance;
   /** The feed's filters it shows under. */
   categories?: Category[];
   /** Names the suggestion across nights; the same key updates the same suggestion. */
@@ -46,4 +49,8 @@ dismissed. */
   summary: string;
   /** What to do, in a few words. */
   title: string;
+  /** The key of the topic it belongs to, named with
+`macro.suggestions.nameTopic` first, or null for none; left out, a
+suggestion that exists keeps the one it has. */
+  topic?: NewSuggestionTopic;
 }

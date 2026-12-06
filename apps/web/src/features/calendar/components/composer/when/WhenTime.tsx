@@ -1,0 +1,46 @@
+import { DesktopCalendarTime } from '@app/components/date-time-range/DesktopCalendarTime';
+import {
+  dayOffsetBetween,
+  selectedTimeOptionId,
+  splitLocalDateTime,
+} from '@app/components/date-time-range/time-options';
+import { t } from '@app/lib/i18n';
+import { useCalendarComposer } from '../../../context/calendar-composer-context';
+import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
+import { WhenTimeOptions } from './WhenTimeOptions';
+
+export function WhenTime(props: {
+  endpoint: 'start' | 'end';
+  compact?: boolean;
+}) {
+  const composer = useCalendarComposer();
+  const when = composer.when;
+  const key = () => (props.endpoint === 'start' ? 'start-time' : 'end-time');
+  const value = () => splitLocalDateTime(composer.state()[props.endpoint]).time;
+  return (
+    <DesktopCalendarTime
+      label={t(
+        props.endpoint === 'start' ? 'calendar.startTime' : 'calendar.endTime'
+      )}
+      value={value()}
+      format={composer.range.timeFormat}
+      options={when.timeOptions(props.endpoint)}
+      selectedId={selectedTimeOptionId(
+        value(),
+        props.endpoint === 'end'
+          ? dayOffsetBetween(composer.state().start, composer.state().end)
+          : 0
+      )}
+      disabled={composer.fieldIsDisabled(props.endpoint)}
+      open={when.state.active === key()}
+      compact={props.compact}
+      onPointerDownOutside={closeMenuWithoutCreatingEvent}
+      onOpen={(reset) => when.open(key(), reset)}
+      onClose={() => when.open('when')}
+      onChange={(option) => when.chooseTime(props.endpoint, option)}
+      renderOptions={(options) => (
+        <WhenTimeOptions {...options} date={composer.state().start} />
+      )}
+    />
+  );
+}

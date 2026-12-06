@@ -37,6 +37,7 @@ const settings: CrmEmailPrivacyResponse = {
   personal_domains: [],
   team_domain_warnings: {},
   personal_domain_warnings: {},
+  archived_team_domains: {},
   can_remove_team_domains: false,
 };
 const cleanups: (() => void)[] = [];
@@ -44,6 +45,11 @@ const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
+
+/** A mounted list's registered input. */
+function listInput(filters: object) {
+  return { initial: { filters } };
+}
 
 function mount(initial: Partial<CrmEmailPrivacyResponse> = {}) {
   return createRoot((dispose) => {
@@ -73,10 +79,12 @@ function mount(initial: Partial<CrmEmailPrivacyResponse> = {}) {
     const feedback = { success: vi.fn(), failure: vi.fn() };
     const [team, setTeam] = createSignal<string>();
     const [user, setUser] = createSignal<string>();
+    const [primaryLink, setPrimaryLink] = createSignal<string>();
     const source = createEmailPrivacySource(
       { client, privacy, feedback },
       team,
-      user
+      user,
+      primaryLink
     );
     const createStatus = (threadId: Accessor<string | undefined>) =>
       createThreadExclusionQuery(
@@ -94,6 +102,7 @@ function mount(initial: Partial<CrmEmailPrivacyResponse> = {}) {
       feedback,
       setTeam,
       setUser,
+      setPrimaryLink,
       createStatus,
       createConsent,
     };
@@ -123,6 +132,36 @@ describe('CRM email privacy query adapter', () => {
     expect(h.source.query.data?.enabled).toBe(false);
   });
 
+  it('rereads settings once a newly linked primary mailbox appears, leaving sharing off', async () => {
+    const h = mount({
+      enabled: false,
+      mailbox_email: undefined,
+      mailbox_link_id: undefined,
+    });
+    await signIn(h);
+    expect(h.source.query.data?.mailboxLinkId).toBeNull();
+    const policyKey = crmKeys.emailPolicy('scope').queryKey;
+    h.client.setQueryData(policyKey, { mailbox_email: null });
+    h.privacy.get.mockResolvedValue(
+      ok({
+        ...settings,
+        enabled: false,
+        mailbox_email: 'person@example.com',
+        mailbox_link_id: 'link-1',
+      })
+    );
+
+    h.setPrimaryLink('link-1');
+
+    await waitFor(() =>
+      expect(h.source.query.data?.mailboxLinkId).toBe('link-1')
+    );
+    expect(h.source.query.data?.enabled).toBe(false);
+    expect(h.client.getQueryState(policyKey)?.isInvalidated).toBe(true);
+    expect(h.privacy.get).toHaveBeenCalledTimes(2);
+    expect(h.privacy.update).not.toHaveBeenCalled();
+  });
+
   it('refreshes CRM records and email lists after adding an exclusion', async () => {
     const h = mount();
     await signIn(h);
@@ -141,7 +180,6 @@ describe('CRM email privacy query adapter', () => {
     });
 
     expect(h.source.query.data?.personalDomains).toEqual(['private.example']);
-    expect(h.client.getQueryState(emailsKey)?.isInvalidated).toBe(true);
     expect(h.client.getQueryState(companyKey)?.isInvalidated).toBe(true);
     expect(h.feedback.failure).not.toHaveBeenCalled();
   });
@@ -150,17 +188,33 @@ describe('CRM email privacy query adapter', () => {
     const h = mount();
     await signIn(h);
     const readers = [
-      { body: { ecd: ['example.com'] }, refresh: vi.fn(async () => {}) },
-      { body: { eca: ['person@example.com'] }, refresh: vi.fn(async () => {}) },
-      { body: { crma: 'activity' }, refresh: vi.fn(async () => {}) },
-      { body: { emailView: 'inbox' }, refresh: vi.fn(async () => {}) },
+      {
+        input: listInput({
+          emailFilter: { crmScope: { domains: ['example.com'] } },
+        }),
+        refresh: vi.fn(async () => {}),
+      },
+      {
+        input: listInput({
+          emailFilter: { crmScope: { addresses: ['person@example.com'] } },
+        }),
+        refresh: vi.fn(async () => {}),
+      },
+      {
+        input: listInput({ crmAssociation: { activity: true } }),
+        refresh: vi.fn(async () => {}),
+      },
+      {
+        input: { initial: { emailView: 'INBOX', filters: {} } },
+        refresh: vi.fn(async () => {}),
+      },
     ];
     for (const reader of readers) {
       cleanups.push(
         registerActiveGraphqlSoupQuery({
           isEnabled: () => true,
           cacheMaintained: () => true,
-          body: () => reader.body,
+          input: () => reader.input,
           refresh: reader.refresh,
         })
       );
@@ -188,6 +242,79 @@ describe('CRM email privacy query adapter', () => {
     expect(h.feedback.failure).toHaveBeenCalledWith(
       'Could not reach the server'
     );
+  });
+
+  it('says to restore the company when a team domain is refused for an archived company', async () => {
+    const h = mount();
+    await signIn(h);
+    h.privacy.update.mockResolvedValue(
+      err([{ code: 'CONFLICT', message: 'Resource conflict' }])
+    );
+    await expect(
+      h.source.update.mutateAsync({
+        action: 'remove_domain',
+        scope: 'team',
+        domain: 'archived.example.com',
+      })
+    ).rejects.toThrow();
+    expect(h.feedback.failure).toHaveBeenLastCalledWith(
+      'This domain’s company is archived. Restore the company first to remove this domain.'
+    );
+
+    // Other failures keep their own message.
+    await expect(
+      h.source.update.mutateAsync({
+        action: 'remove_domain',
+        scope: 'personal',
+        domain: 'personal.example.com',
+      })
+    ).rejects.toThrow();
+    expect(h.feedback.failure).toHaveBeenLastCalledWith('Resource conflict');
+  });
+
+  it('rereads the list after a team domain is refused for an archived company', async () => {
+    const company = '00000000-0000-4000-8000-000000000060';
+    const h = mount({
+      team_domains: ['archived.example.com'],
+      can_remove_team_domains: true,
+    });
+    await signIn(h);
+    expect(h.source.query.data?.archivedTeamDomains).toEqual({});
+    h.privacy.get.mockResolvedValue(
+      ok({
+        ...settings,
+        team_domains: ['archived.example.com'],
+        archived_team_domains: { 'archived.example.com': company },
+        can_remove_team_domains: true,
+      })
+    );
+    h.privacy.update.mockResolvedValue(
+      err([{ code: 'CONFLICT', message: 'Resource conflict' }])
+    );
+    await expect(
+      h.source.update.mutateAsync({
+        action: 'remove_domain',
+        scope: 'team',
+        domain: 'archived.example.com',
+      })
+    ).rejects.toThrow();
+    await waitFor(() =>
+      expect(h.source.query.data?.archivedTeamDomains).toEqual({
+        'archived.example.com': company,
+      })
+    );
+
+    // Other refusals don't reread the list.
+    const reads = h.privacy.get.mock.calls.length;
+    await expect(
+      h.source.update.mutateAsync({
+        action: 'remove_domain',
+        scope: 'personal',
+        domain: 'personal.example.com',
+      })
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(h.privacy.get).toHaveBeenCalledTimes(reads);
   });
 
   it('does not replace another user’s settings when an earlier mutation finishes', async () => {
@@ -332,16 +459,42 @@ it('commits a thread exception through the shared privacy refresh and paginated 
   );
   expect(nextPage.data?.threads[0].threadId).toBe('thread');
   const readers = [
-    { body: { eca: ['person@example.com'] }, refresh: vi.fn(async () => {}) },
-    { body: { ecd: ['example.com'] }, refresh: vi.fn(async () => {}) },
     {
-      body: { crma: 'activity', emailView: 'all' },
+      input: listInput({
+        emailFilter: { crmScope: { addresses: ['person@example.com'] } },
+      }),
       refresh: vi.fn(async () => {}),
     },
-    { body: { emailView: 'inbox' }, refresh: vi.fn(async () => {}) },
-    { body: { crma: 'activity' }, refresh: vi.fn(async () => {}) },
     {
-      body: { crma: { company: 'company' }, emailView: 'all' },
+      input: listInput({
+        emailFilter: { crmScope: { domains: ['example.com'] } },
+      }),
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: {
+        initial: {
+          emailView: 'ALL',
+          filters: { crmAssociation: { activity: true } },
+        },
+      },
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: { initial: { emailView: 'INBOX', filters: {} } },
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: listInput({ crmAssociation: { activity: true } }),
+      refresh: vi.fn(async () => {}),
+    },
+    {
+      input: {
+        initial: {
+          emailView: 'ALL',
+          filters: { crmAssociation: { company: 'company' } },
+        },
+      },
       refresh: vi.fn(async () => {}),
     },
   ];
@@ -350,18 +503,13 @@ it('commits a thread exception through the shared privacy refresh and paginated 
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         cacheMaintained: () => true,
-        body: () => reader.body,
+        input: () => reader.input,
         refresh: reader.refresh,
       })
     );
   }
-  const emailsKey = soupKeys.astItems({
-    params: { limit: 100, sort_method: 'updated_at' },
-    body: { ecd: ['example.com'] },
-  }).queryKey;
-  h.client.setQueryData(emailsKey, ['previously visible thread']);
   const unrelatedKeys = [
-    [...soupKeys._def, 'ordinary-inbox'],
+    soupKeys.recentlyViewed({ limit: 1 }).queryKey,
     crmKeys.company('company').queryKey,
     crmKeys.pipelines('team').queryKey,
     crmKeys.excludedEmailThreads('team', 'other-user', 1, undefined).queryKey,
@@ -381,7 +529,6 @@ it('commits a thread exception through the shared privacy refresh and paginated 
     expect(reader.refresh).toHaveBeenCalledOnce();
   for (const reader of readers.slice(2))
     expect(reader.refresh).not.toHaveBeenCalled();
-  expect(h.client.getQueryState(emailsKey)?.isInvalidated).toBe(true);
   for (const key of unrelatedKeys)
     expect(h.client.getQueryState(key)?.isInvalidated).toBe(false);
   expect(h.privacy.excludedThreads).toHaveBeenCalledTimes(2);
@@ -413,17 +560,13 @@ it('keeps a restoration saved and refreshes exception pages when a contribution 
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
       cacheMaintained: () => true,
-      body: () => ({ ecd: ['example.com'] }),
+      input: () =>
+        listInput({ emailFilter: { crmScope: { domains: ['example.com'] } } }),
       refresh: async () => {
         throw new Error('Contribution refresh failed');
       },
     })
   );
-  const emailsKey = soupKeys.astItems({
-    params: { limit: 100, sort_method: 'updated_at' },
-    body: { ecd: ['example.com'] },
-  }).queryKey;
-  h.client.setQueryData(emailsKey, ['previously visible thread']);
 
   await h.source.update.mutateAsync({
     action: 'set_thread_exclusion',
@@ -437,7 +580,6 @@ it('keeps a restoration saved and refreshes exception pages when a contribution 
   });
   expect(h.privacy.update).toHaveBeenCalledOnce();
   expect(h.privacy.excludedThreads).toHaveBeenCalledTimes(2);
-  expect(h.client.getQueryState(emailsKey)?.isInvalidated).toBe(true);
   expect(h.feedback.failure).toHaveBeenCalledOnce();
 });
 

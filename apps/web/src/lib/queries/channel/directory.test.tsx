@@ -4,6 +4,8 @@
 
 import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { createCacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
 import type {
   CacheChangeListener,
   CacheGenerationChange,
@@ -19,10 +21,8 @@ import {
   type SoupEntityInput,
   SoupUpdatesDocument,
 } from '@service-storage/graphql/generated/graphql';
-import type {
-  GraphqlSoupHydrationPage,
-  GraphqlSoupInput,
-} from '@service-storage/graphql-soup';
+import type { GraphqlSoupInput } from '@service-storage/graphql-soup';
+import type { GraphqlSoupHydrationPage } from '@service-storage/graphql-soup-fetch';
 import { render } from '@solidjs/testing-library';
 import {
   QueryClient,
@@ -31,6 +31,7 @@ import {
 } from '@tanstack/solid-query';
 import {
   type Client,
+  CombinedError,
   createClient,
   type Exchange,
   makeResult,
@@ -93,7 +94,7 @@ import {
 } from './directory';
 import { type DirectoryChannel, toDirectoryChannel } from './directory-core';
 import type { RemoveUnreadableResult } from './directory-departures';
-import { CHANNEL_DIRECTORY_CHECKPOINT_ID } from './directory-lane';
+import { CHANNEL_DIRECTORY_LANE } from './directory-lane';
 import { channelKeys } from './keys';
 import { OWN_WRITE_HOLD_MS, ownChannelWrites } from './own-writes';
 import { channelName, channelUuid } from './tests/channel-uuid';
@@ -527,6 +528,39 @@ describe('by-id reader', () => {
     expect(reader.outcomes().a).toBe('failed');
   });
 
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), false],
+    [
+      'a page leaving, seen through urql,',
+      () => new CombinedError({ networkError: new CacheNavigationError() }),
+      false,
+    ],
+    [
+      'a host disposed while it served',
+      () => new CacheHostDisposedError(),
+      true,
+    ],
+    ['any other failure', () => new Error('offline'), true],
+  ])(
+    'reports a failed read unless %s cancelled it',
+    async (_, failure, reported) => {
+      const report = vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+      onTestFinished(() => report.mockRestore());
+      const read = vi.fn<Read>(async () => {
+        throw failure();
+      });
+      const reader = mountReader(read);
+      reader.request('a');
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(reader.outcomes().a).toBe('failed');
+      const reports = report.mock.calls.filter(
+        ([, attributes]) => attributes?.surface === 'channel-directory-by-id'
+      );
+      expect(reports.length > 0).toBe(reported);
+    }
+  );
+
   it('keeps failed ids until a hidden tab is shown', async () => {
     const read = vi.fn<Read>(async () => {
       throw new Error('offline');
@@ -877,6 +911,15 @@ describe('in-memory channel directory', () => {
     expect(directory.lookup(channelUuid('zzz')).status).toBe('missing');
   });
 
+  it('never vouches that a channel it lists was not removed since', async () => {
+    // No removal reaches it after its pages were read.
+    const network = fakeNetwork([channelRecord('a')]);
+    const directory = mountMemoryDirectory(network);
+    await vi.waitFor(() => expect(directory.complete()).toBe(true));
+    expect(directory.viewsCurrent()).toBe(true);
+    expect(directory.removalsCurrent()).toBe(false);
+  });
+
   it('marks a channel the server does not return as missing before the pages land', async () => {
     const network = fakeNetwork([channelRecord('a')], { holdPages: true });
     const directory = mountMemoryDirectory(network);
@@ -1064,6 +1107,8 @@ type CachedDirectoryOptions = {
   subscribeMembership?: (
     listener: (patch: ChannelMembershipPatch) => void
   ) => () => void;
+  /** Since when soup updates have reached the cache without a break. */
+  updatesLiveSince?: () => number | undefined;
 };
 
 const CACHE_SESSION = 'session-1';
@@ -1154,7 +1199,10 @@ function mountCachedDirectory(
       (async (ids: readonly string[]) => {
         for (const id of ids) cache.records.delete(`GraphqlSoupChannel:${id}`);
         for (const listener of [...generationListeners])
-          listener({ storage: 'preserved' } as CacheGenerationChange);
+          listener({
+            storage: 'preserved',
+            queue: 'preserved',
+          } as CacheGenerationChange);
         return { removed: [...ids], unconfirmed: [] };
       })
   );
@@ -1179,6 +1227,7 @@ function mountCachedDirectory(
       sessionStartedAt: options.sessionStartedAt,
       departureRechecksMs: options.departureRechecksMs,
       subscribeMembership: options.subscribeMembership,
+      updatesLiveSince: options.updatesLiveSince,
     });
   });
   return {
@@ -1215,12 +1264,15 @@ function mountCachedDirectory(
     resetStorage(next: string) {
       generation = next;
       for (const listener of [...generationListeners])
-        listener({ storage: 'reset' } as CacheGenerationChange);
+        listener({ storage: 'reset', queue: 'reset' } as CacheGenerationChange);
     },
     /** A new cache engine over the same storage, which reads again. */
     reopen() {
       for (const listener of [...generationListeners])
-        listener({ storage: 'preserved' } as CacheGenerationChange);
+        listener({
+          storage: 'preserved',
+          queue: 'preserved',
+        } as CacheGenerationChange);
     },
   };
 }
@@ -1233,7 +1285,7 @@ function completeLane(generation: string) {
       completed: true,
       completedAt: '2026-11-20T00:00:00Z',
     },
-    CHANNEL_DIRECTORY_CHECKPOINT_ID
+    CHANNEL_DIRECTORY_LANE
   );
 }
 
@@ -1254,7 +1306,7 @@ function lanePass(
       updatedSince: finished ? startedAt : earlier,
       completedAt: finished ? startedAt : earlier,
     },
-    CHANNEL_DIRECTORY_CHECKPOINT_ID
+    CHANNEL_DIRECTORY_LANE
   );
 }
 
@@ -1350,6 +1402,38 @@ describe('cached channel directory', () => {
     expect(seen.flatMap((state) => state.ids)).not.toContain('theirs');
   });
 
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), false],
+    [
+      'a host disposed while it served',
+      () => new CacheHostDisposedError(),
+      true,
+    ],
+    ['any other failure', () => new Error('engine gone'), true],
+  ])(
+    'reports a failed listing unless %s cancelled it',
+    async (_, failure, reported) => {
+      const { directory, host, reopen } = mountCachedDirectory([]);
+      completeLane('g1');
+      await vi.waitFor(() => expect(directory.complete()).toBe(true));
+      const report = vi.spyOn(Telemetry, 'error').mockImplementation(() => {});
+      onTestFinished(() => report.mockRestore());
+      const listings = host.search.mock.calls.length;
+      host.search.mockRejectedValueOnce(failure());
+
+      reopen();
+      await vi.waitFor(() =>
+        expect(host.search.mock.calls.length).toBeGreaterThan(listings)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      const reports = report.mock.calls.filter(
+        ([, attributes]) => attributes?.surface === 'channel-directory-refresh'
+      );
+      expect(reports.length > 0).toBe(reported);
+    }
+  );
+
   it('retires what it read when the storage resets, and reads the new one', async () => {
     const { cache, directory, resetStorage } = mountCachedDirectory([]);
     cache.put(channelRecord('a'));
@@ -1390,6 +1474,133 @@ describe('cached channel directory', () => {
 
       lanePass('g1', '2026-11-21T08:00:01.000Z', 'finished');
       await vi.waitFor(() => expect(directory.viewsCurrent()).toBe(true));
+    });
+
+    it('shows removals as current only after a pass that started while soup updates reached the cache without a break', async () => {
+      let liveSince: number | undefined;
+      const { cache, directory } = mountCachedDirectory([], {
+        sessionStartedAt: Date.parse(LOADED_AT),
+        updatesLiveSince: () => liveSince,
+      });
+      cache.put(channelRecord('a'));
+      // The socket has not connected: no removal is known to reach the cache.
+      lanePass('g1', '2026-11-21T08:00:02.000Z', 'finished');
+      await vi.waitFor(() => expect(directory.viewsCurrent()).toBe(true));
+      expect(directory.removalsCurrent()).toBe(false);
+
+      liveSince = Date.parse('2026-11-21T08:00:01.000Z');
+      expect(directory.removalsCurrent()).toBe(true);
+      // Live only from the moment the pass started: a removal of a record
+      // it read before then may have been missed.
+      liveSince = Date.parse('2026-11-21T08:00:02.000Z');
+      expect(directory.removalsCurrent()).toBe(false);
+      // The socket closed, or a subscription that writes the cache ended.
+      liveSince = undefined;
+      expect(directory.removalsCurrent()).toBe(false);
+
+      // Back, and a pass that started since then finishes.
+      liveSince = Date.parse('2026-11-21T08:05:00.000Z');
+      expect(directory.removalsCurrent()).toBe(false);
+      lanePass('g1', '2026-11-21T08:05:01.000Z', 'finished');
+      await vi.waitFor(() => expect(directory.removalsCurrent()).toBe(true));
+    });
+
+    it('shows no newer pass as current from a by-id read after the full read that would have shown it failed', async () => {
+      let release!: () => void;
+      const byIdGate = new Promise<void>((done) => {
+        release = done;
+      });
+      const { cache, directory, host, hydrate } = mountCachedDirectory(
+        [channelRecord('thin')],
+        {
+          sessionStartedAt: Date.parse(LOADED_AT),
+          updatesLiveSince: () => Date.parse(LOADED_AT),
+          byIdGate,
+        }
+      );
+      cache.put(channelRecord('a'));
+      cache.put(channelRecord('thin'), { incomplete: true });
+      // Read under the last session's pass, which queues the by-id read.
+      lanePass('g1', '2026-11-20T08:00:00.000Z', 'finished');
+      await vi.waitFor(() => expect(hydrate).toHaveBeenCalled());
+      expect(directory.viewsCurrent()).toBe(false);
+
+      // This page's pass finishes, but the full read it starts fails: its
+      // records were never listed.
+      const listings = host.search.mock.calls.length;
+      host.search.mockRejectedValue(new Error('storage busy'));
+      lanePass('g1', '2026-11-21T08:00:01.000Z', 'finished');
+      await vi.waitFor(() => {
+        expect(host.search.mock.calls.length).toBeGreaterThan(listings);
+        expect(host.search.mock.settledResults.at(-1)?.type).toBe('rejected');
+      });
+
+      // The by-id read lands and publishes only the records it reread.
+      release();
+      await vi.waitFor(() =>
+        expect(ids(directory.channels()).sort()).toEqual(['a', 'thin'])
+      );
+      expect(directory.viewsCurrent()).toBe(false);
+      expect(directory.removalsCurrent()).toBe(false);
+    });
+
+    it('stays partial when a by-id read lands after the full read under the first finished pass failed', async () => {
+      let release!: () => void;
+      const byIdGate = new Promise<void>((done) => {
+        release = done;
+      });
+      const { cache, directory, host } = mountCachedDirectory(
+        [channelRecord('b')],
+        { byIdGate }
+      );
+      cache.put(channelRecord('a'));
+      await vi.waitFor(() => expect(ids(directory.channels())).toEqual(['a']));
+      expect(directory.complete()).toBe(false);
+      // A lookup reads the channel by id.
+      expect(directory.lookup(channelUuid('b')).status).toBe('pending');
+
+      const listings = host.search.mock.calls.length;
+      host.search.mockRejectedValue(new Error('storage busy'));
+      completeLane('g1');
+      await vi.waitFor(() => {
+        expect(host.search.mock.calls.length).toBeGreaterThan(listings);
+        expect(host.search.mock.settledResults.at(-1)?.type).toBe('rejected');
+      });
+
+      release();
+      await vi.waitFor(() =>
+        expect(ids(directory.channels()).sort()).toEqual(['a', 'b'])
+      );
+      // Nothing listed the cache under the finished pass.
+      expect(directory.complete()).toBe(false);
+    });
+
+    it('shows no pass of the old storage as current from a by-id read after a reset', async () => {
+      const { cache, directory, host, resetStorage } = mountCachedDirectory(
+        [channelRecord('b')],
+        {
+          sessionStartedAt: Date.parse(LOADED_AT),
+          updatesLiveSince: () => Date.parse(LOADED_AT),
+        }
+      );
+      cache.put(channelRecord('a'));
+      lanePass('g1', '2026-11-21T08:00:01.000Z', 'finished');
+      await vi.waitFor(() => expect(directory.removalsCurrent()).toBe(true));
+
+      // The new storage's first full read fails before it lists anything.
+      const listings = host.search.mock.calls.length;
+      host.search.mockRejectedValue(new Error('storage busy'));
+      resetStorage('g2');
+      await vi.waitFor(() => {
+        expect(host.search.mock.calls.length).toBeGreaterThan(listings);
+        expect(host.search.mock.settledResults.at(-1)?.type).toBe('rejected');
+      });
+
+      // A lookup's by-id read lands in the new storage.
+      directory.lookup(channelUuid('b'));
+      await vi.waitFor(() => expect(ids(directory.channels())).toContain('b'));
+      expect(directory.viewsCurrent()).toBe(false);
+      expect(directory.removalsCurrent()).toBe(false);
     });
 
     it('is not current again once the storage resets', async () => {
@@ -1988,7 +2199,7 @@ describe('cached channel directory', () => {
           pagesFetched: 1,
           scanStartedAt: '2026-11-20T00:00:00Z',
         },
-        CHANNEL_DIRECTORY_CHECKPOINT_ID
+        CHANNEL_DIRECTORY_LANE
       );
 
     it('pages the network once the lane saves nothing for half a minute', async () => {
@@ -2126,7 +2337,7 @@ describe('cached channel directory', () => {
     );
     expect(directory.complete()).toBe(false);
 
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
 
     await vi.waitFor(() => expect(directory.complete()).toBe(true));
     expect(pageAll).toHaveBeenCalledOnce();
@@ -2175,7 +2386,7 @@ describe('cached channel directory', () => {
       cache.put(channelRecord('a'));
       await vi.waitFor(() => expect(ids(directory.channels())).toEqual(['a']));
 
-      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
 
       await vi.waitFor(() =>
         expect(
@@ -2208,7 +2419,7 @@ describe('cached channel directory', () => {
     cache.put(channelRecord('removed'));
     cache.put(channelRecord('left'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(3));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
 
     // While the pages are read: a removal, a leave, a join and a rename.
@@ -2264,7 +2475,7 @@ describe('cached channel directory', () => {
     // Cached when the viewer lost it, and no removal reached the cache.
     cache.put(channelRecord('stale'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
 
     // A view stamp, or another query's page, rewrites the stale record
@@ -2299,7 +2510,7 @@ describe('cached channel directory', () => {
     cache.put(channelRecord('kept'));
     cache.put(channelRecord('stale'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     cache.put(channelRecord('stale', { viewedAt: VIEWED_2 }), {
       sourceHash: 'stale-2',
@@ -2336,7 +2547,7 @@ describe('cached channel directory', () => {
     // Cached without every field when the viewer lost it.
     cache.put(channelRecord('lost'), { incomplete: true });
     await vi.waitFor(() => expect(ids(directory.channels())).toEqual(['kept']));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     answer([directoryChannel('kept')]);
 
@@ -2365,7 +2576,7 @@ describe('cached channel directory', () => {
     cache.put(channelRecord('kept'));
     cache.put(channelRecord('lost'), { incomplete: true });
     await vi.waitFor(() => expect(ids(directory.channels())).toEqual(['kept']));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     answer([directoryChannel('kept')]);
 
@@ -2394,7 +2605,7 @@ describe('cached channel directory', () => {
     // Cached when the viewer lost it, and no removal reached the cache.
     cache.put(channelRecord('stale'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     cache.put(channelRecord('stale', { viewedAt: VIEWED_2 }), {
       sourceHash: 'stale-2',
@@ -2457,7 +2668,7 @@ describe('cached channel directory', () => {
       await held;
       return { nextCursor: null, entityIds: [] };
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     cache.put(channelRecord('stale', { viewedAt: VIEWED_2 }), {
       sourceHash: 'stale-2',
@@ -2509,7 +2720,7 @@ describe('cached channel directory', () => {
     cache.put(channelRecord('kept'));
     cache.put(channelRecord('gone'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(directory.complete()).toBe(true));
     const names = () => directory.channels().map(({ name }) => name);
     expect(names().sort()).toEqual(['channel gone', 'channel kept']);
@@ -2549,7 +2760,7 @@ describe('cached channel directory', () => {
     );
     cache.put(channelRecord('a'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(1));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(directory.complete()).toBe(true));
     expect(hydrate).not.toHaveBeenCalled();
 
@@ -2616,7 +2827,7 @@ describe('cached channel directory', () => {
       cache.put(channelRecord('a'));
       if (listed) cache.put(channelRecord('x'));
       await vi.waitFor(() => expect(directory.channels()).not.toHaveLength(0));
-      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
       await vi.waitFor(() => expect(directory.complete()).toBe(true));
       if (!listed) {
         // Joined after the walk read its page: shown once a by-id read
@@ -2680,7 +2891,7 @@ describe('cached channel directory', () => {
       cache.put(channelRecord('a'));
       cache.put(channelRecord('x'));
       await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
       await vi.waitFor(() => expect(directory.complete()).toBe(true));
       expect(hydrate).not.toHaveBeenCalled();
       if (renamed) {
@@ -2721,7 +2932,7 @@ describe('cached channel directory', () => {
         directoryChannel('gone', { channelType: 'private' }),
       ],
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
 
     // As the pages listed them until a read says otherwise, and partial
     // until the reads answer.
@@ -2774,7 +2985,7 @@ describe('cached channel directory', () => {
     // Cached when the viewer lost it, and rewritten while the pages are read.
     cache.put(channelRecord('stale'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     cache.put(channelRecord('stale', { viewedAt: VIEWED_2 }), {
       sourceHash: 'stale-2',
@@ -2814,7 +3025,7 @@ describe('cached channel directory', () => {
     // Cached when the viewer lost it, and no removal reached the cache.
     cache.put(channelRecord('stale'));
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     // A view stamp rewrites the stale record while the pages are read.
     cache.put(channelRecord('stale', { viewedAt: VIEWED_2 }), {
@@ -2853,7 +3064,7 @@ describe('cached channel directory', () => {
       hydrate.mockImplementation(async () => {
         throw new Error('offline');
       });
-      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
       await vi.advanceTimersByTimeAsync(1_000);
       expect(ids(directory.channels()).sort()).toEqual(['a', 'gone']);
       // Read once more, then given up on for now: failed, so a reader can
@@ -2895,7 +3106,7 @@ describe('cached channel directory', () => {
       hydrate.mockImplementation(async () => {
         throw new Error('offline');
       });
-      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
       await vi.advanceTimersByTimeAsync(1_000);
       expect(hydrate).toHaveBeenCalledTimes(2);
       const shown = directory.channels();
@@ -2928,7 +3139,7 @@ describe('cached channel directory', () => {
           pageAll: async () => [directoryChannel('a')],
         }
       );
-      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+      markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
       await vi.advanceTimersByTimeAsync(9_000);
       expect(directory.channels()).toEqual([]);
       expect(hydrate).not.toHaveBeenCalled();
@@ -2961,7 +3172,7 @@ describe('cached channel directory', () => {
         },
       }
     );
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() =>
       expect(ids(directory.channels()).sort()).toEqual(['a', 'gone'])
     );
@@ -2982,7 +3193,7 @@ describe('cached channel directory', () => {
       [channelRecord('a')],
       { pageAll: async () => [directoryChannel('a')] }
     );
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(directory.complete()).toBe(true));
     expect(pageAll).toHaveBeenCalledOnce();
 
@@ -3006,7 +3217,7 @@ describe('cached channel directory', () => {
         },
       }
     );
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(directory.failed()).toBe(true));
 
     resetStorage('g2');
@@ -3031,7 +3242,7 @@ describe('cached channel directory', () => {
         },
       }
     );
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(directory.complete()).toBe(true));
 
     setViewer('macro|someone-else@example.com');
@@ -3058,7 +3269,7 @@ describe('cached channel directory', () => {
         return [directoryChannel('a'), directoryChannel('b')];
       },
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
 
     await vi.waitFor(() => expect(directory.complete()).toBe(true));
     expect(ids(directory.channels()).sort()).toEqual(['a', 'b']);
@@ -3075,7 +3286,7 @@ describe('cached channel directory', () => {
         completed: true,
         completedAt: '2026-11-19T00:00:00Z',
       },
-      'channel-directory'
+      { ...CHANNEL_DIRECTORY_LANE, checkpointId: 'channel-directory' }
     );
     await vi.waitFor(() => expect(ids(directory.channels())).toEqual(['a']));
     expect(directory.complete()).toBe(false);
@@ -3090,7 +3301,7 @@ describe('cached channel directory', () => {
       byIdGate: new Promise(() => {}),
       pageAll: async () => [directoryChannel('a'), directoryChannel('b')],
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() =>
       expect(ids(directory.channels())).toEqual(['a', 'b'])
     );
@@ -3110,7 +3321,7 @@ describe('cached channel directory', () => {
         return [directoryChannel('a')];
       },
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
 
     await vi.waitFor(() => expect(directory.failed()).toBe(true));
     expect(directory.complete()).toBe(false);
@@ -3126,7 +3337,7 @@ describe('cached channel directory', () => {
     const { cache, directory, pageAll } = mountCachedDirectory([], {
       pageAll: () => new Promise(() => {}),
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(pageAll).toHaveBeenCalledOnce());
     const walk = pageAll.mock.calls[0]?.[0];
 
@@ -3143,7 +3354,7 @@ describe('cached channel directory', () => {
         throw new Error('offline');
       },
     });
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(directory.failed()).toBe(true));
 
     cache.put(channelRecord('a'));
@@ -3219,8 +3430,10 @@ describe('cached channel directory', () => {
           sourceHash: 'gone-left',
         }),
     };
-    /** The checks after a departure, short enough for real timers. */
-    const RECHECKS = [50, 200];
+    /** The checks after a departure, short enough for real timers. The
+     * first leaves `comeBack` several `vi.waitFor` polls on a busy runner;
+     * at 50 ms it could pass before the channel came back. */
+    const RECHECKS = [250, 500];
 
     /** Mounts a complete directory of `kept` and `gone`, then shows the
      * viewer leaving `gone`. */
@@ -4367,7 +4580,7 @@ describe("the viewer's own channel writes", () => {
     cache.put(channelRecord('kept'));
     cache.put(joined);
     await vi.waitFor(() => expect(directory.channels()).toHaveLength(2));
-    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_CHECKPOINT_ID, 'g1');
+    markSoupBackfillLaneFailed(VIEWER, CHANNEL_DIRECTORY_LANE, 'g1');
     await vi.waitFor(() => expect(answer).toBeDefined());
     cache.put({ ...joined, viewedAt: VIEWED_2 }, { sourceHash: 'a-2' });
     reopen();

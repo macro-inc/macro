@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, run_id, outcome AS \"outcome: Json<RecognizeOutcome>\",\n                      created_at < now() - make_interval(secs => $2) AS \"abandoned!\"\n               FROM agent_captcha_recognitions WHERE recognize_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "run_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "outcome: Json<RecognizeOutcome>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "abandoned!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "7663f2b76c048c7b3936829f8e8d0398b7de308538298de6643761ab605df468"
+}

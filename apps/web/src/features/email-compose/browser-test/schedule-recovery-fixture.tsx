@@ -46,6 +46,7 @@ export function ScheduleRecoveryFixture() {
           return undefined;
         },
         alert: setError,
+        loading: () => undefined,
         dismiss: () => {},
       },
       reportError: () => {},
