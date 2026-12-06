@@ -18258,7 +18258,17 @@
             }
           },
           "409": {
-            "description": "DOCX upload is still processing; retry the export.",
+            "description": "DOCX upload is still processing, or its live export is waiting to be built; retry the export.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The Word document is too large to export.",
             "content": {
               "application/json": {
                 "schema": {

@@ -24,6 +24,7 @@ import type {
   SlideOutline,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { type Accessor, batch, createSignal, onCleanup } from 'solid-js';
 import type {
   EditOutcome,
@@ -330,13 +331,16 @@ export function createPresentationSession(
     if (changeCount === savedCount) return;
     const target = changeCount;
     setSaveState('saving');
-    saving = (async () => {
+    saving = Telemetry.span('pptx.save', async (span) => {
+      span.setAttr('pptx.save.changes', target - savedCount);
+      span.setAttr('pptx.collaborative', engine.collaborative === true);
       try {
-        await store();
+        await store(span);
         savedCount = target;
         if (!disposed)
           setSaveState(changeCount === savedCount ? 'saved' : 'dirty');
       } catch (error) {
+        span.error(error);
         if (!disposed) setSaveState('error');
         options.notifyError(
           error instanceof Error
@@ -347,7 +351,7 @@ export function createPresentationSession(
       } finally {
         saving = undefined;
       }
-    })();
+    });
     await saving;
     if (changeCount !== savedCount) scheduleSave();
   }
@@ -364,21 +368,27 @@ export function createPresentationSession(
    * on. When another was stored since, a collaborative presentation brings
    * its changes in and tries again; anything else keeps its edits unsaved.
    */
-  async function store(): Promise<void> {
+  async function store(span: Span): Promise<void> {
     for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
       const expected = expectedVersion();
       const bytes = await engine.save();
-      const outcome = await options.persist(bytes, expected);
+      const outcome = await span.run(() => options.persist(bytes, expected));
       if ('saved' in outcome) {
+        span.setAttr('pptx.bytes', bytes.byteLength);
+        span.setAttr('pptx.save.attempts', attempt);
+        span.setAttr('pptx.save.version', outcome.saved);
         basedOn = outcome.saved;
         engine.onSaved?.(outcome.saved);
         return;
       }
-      if (!engine.collaborative || !options.fetchLatest)
+      if (!engine.collaborative || !options.fetchLatest) {
+        span.setAttr('pptx.save.attempts', attempt);
         throw new Error(CHANGED_ELSEWHERE);
+      }
       const latest = await options.fetchLatest();
       await engine.reopen(latest);
     }
+    span.setAttr('pptx.save.attempts', MAX_SAVE_ATTEMPTS);
     throw new Error(
       'This presentation keeps changing elsewhere; your edits will be saved with the next change.'
     );

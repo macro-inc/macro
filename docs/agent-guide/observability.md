@@ -611,6 +611,20 @@ Phases you will see:
   `search.names` / `search.rank` / `search.full-text`.
 - Canvas: `canvas.context`, `canvas.location`, `canvas.download` (legacy files
   only), `canvas.parse`, `canvas.sync`.
+- Presentations: `block.data` holds `pptx.load.metadata` and
+  `pptx.load.fetch` (`pptx.bytes`); then `pptx.collab` (shared session
+  loading), `pptx.open` (`pptx.engine.open` in the worker) and
+  `pptx.first_slide` (until the stage's first `pptx.render` lands). After the
+  load, `pptx.render` (`pptx.render.purpose` stage, thumbnail, show or export;
+  `pptx.render.cache` miss or stale where a cache was consulted),
+  `pptx.apply` (`pptx.apply.op_count`, `pptx.apply.op_kinds`,
+  `pptx.apply.grouped`), `pptx.undo`/`pptx.redo`, `pptx.collab.apply` and
+  `pptx.outline` are `perf` roots; `pptx.save` (with `pptx.engine.save` and
+  the upload) is unclassed. The engine worker exports no spans: each answer
+  carries its timing, recorded as a `pptx.worker` child and as
+  `pptx.worker.queue_ms` / `pptx.worker.execute_ms` on the request span, whose
+  own duration is the main thread's round trip
+  (`apps/web/src/lib/core/pptx-engine/telemetry.ts`).
 - CRM: `crm.company` / `crm.contact` keyed by record and section, with
   `crm.record` (metadata) and `crm.items` (enabled record lists), plus
   `crm.personal-views` / `crm.team-views`.
