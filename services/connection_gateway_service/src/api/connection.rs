@@ -58,11 +58,11 @@ pub async fn ws_handler(
     // token, an agent or an internal service connecting for them.
     let seen = authorization.authorization.user.is_human_session();
 
-    // This instance's heartbeat is overdue: it is about to exit, and others
-    // may take it for dead and delete the rows of any socket it takes. The
-    // client retries and lands on a healthy instance.
+    // This instance's lease has expired: it is about to exit, and others may
+    // take it for dead and delete the rows of any socket it takes. The client
+    // retries and lands on a healthy instance.
     if !ctx.connection_manager.is_accepting() {
-        tracing::debug!("refusing a socket while this gateway's heartbeat is lapsed");
+        tracing::debug!("refusing a socket after this gateway's lease expired");
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
 
@@ -110,7 +110,7 @@ async fn handle_websocket_connection(
         if ctx.connection_manager.is_accepting() {
             tracing::error!(error=?err, "unable to add initial connection entry");
         } else {
-            tracing::debug!(error=?err, "refused a socket while this gateway's heartbeat is lapsed");
+            tracing::debug!(error=?err, "refused a socket after this gateway's lease expired");
         }
         return;
     }

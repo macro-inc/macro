@@ -272,7 +272,7 @@ impl ConnectionManager {
         self.lease.holds()
     }
 
-    /// Resolves once this instance's heartbeat has lapsed and it has let its
+    /// Resolves once this instance's lease has expired and it has let its
     /// sockets go, when it must exit.
     pub fn lapsed(&self) -> WaitForCancellationFutureOwned {
         self.lease.lapsed()
@@ -364,11 +364,6 @@ impl ConnectionManager {
         sender: Sender<OutgoingMessage>,
         abort_handle: AbortHandle,
     ) -> Result<()> {
-        // A socket taken after the lease lapsed could outlive the verdict
-        // peers reach on this instance's rows.
-        if !self.lease.holds() {
-            anyhow::bail!("gateway heartbeat lapsed; not taking new connections");
-        }
         if self
             .connections
             .contains_key(connection.extra.connection_id.as_ref())
@@ -385,6 +380,16 @@ impl ConnectionManager {
         );
         self.connection_count
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        // A socket taken after the lease expired could outlive the verdict
+        // peers reach on this instance's rows. Checked once the connection
+        // is in the map, not before: the sweep expires the lease and then
+        // lists the map, so it either finds this connection or this check
+        // finds the lease expired. A check before the insert could pass, the
+        // sweep run, and the insert land after it unseen.
+        if !self.lease.holds() {
+            self.close_socket(connection.extra.connection_id.as_ref());
+            anyhow::bail!("gateway lease expired; not taking new connections");
+        }
 
         self.persistence.insert_connection_entry(connection).await?;
 
@@ -411,7 +416,7 @@ impl ConnectionManager {
     pub async fn remove_connection(&self, connection_id: &str) -> Result<()> {
         self.close_socket(connection_id);
 
-        // Once the lease has lapsed, the eviction pass deletes the rows of
+        // Once the lease has expired, the eviction pass deletes the rows of
         // every socket this instance held, with bounded concurrency, and peers
         // delete what it misses: a delete from each closing socket would only
         // repeat it, all at once.
