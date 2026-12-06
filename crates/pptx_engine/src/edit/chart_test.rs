@@ -2806,3 +2806,118 @@ fn growing_a_headerless_table_leaves_its_first_row_alone() {
     assert_eq!(a1(&before), a1(&sheet), "{sheet}");
     assert!(!sheet.contains(">Category<"), "{sheet}");
 }
+
+#[test]
+fn a_shared_formulas_master_takes_a_new_result() {
+    let (mut pres, shape, _, book) = rows_chart();
+    edit_sheet_xml(&mut pres, &book, |xml| {
+        xml.replace(
+            "<f>6.288-C2</f>",
+            "<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f>",
+        )
+        .replace("<f>7.356-D2</f>", "<f t=\"shared\" si=\"0\"/>")
+    });
+    // C2 changed, so C3 (the master) recalculated: same expression.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![
+                cell("C2", ChartCellValue::Number { value: 1.0 }),
+                cell(
+                    "C3",
+                    ChartCellValue::Formula {
+                        formula: "6.288-C2".into(),
+                        result: ChartCellResult::Number { value: 5.288 },
+                    },
+                ),
+            ],
+            ranges: None,
+        }],
+    );
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(
+        sheet.contains("<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f><v>5.288</v>"),
+        "{sheet}"
+    );
+    assert_eq!(chart(&mut pres, 0, shape).series[1].values[1], Some(5.288));
+}
+
+#[test]
+fn chart_edits_refuse_roles_a_series_cannot_have() {
+    let (mut pres, shape, _, _) = rows_chart();
+    let mut with_x = range(Some("A2"), "B2:E2");
+    with_x.x = Some("B4:E4".into());
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![],
+            ranges: Some(ChartDataRanges {
+                categories: Some("B1:E1".into()),
+                series: vec![with_x],
+            }),
+        }],
+    );
+    assert!(err.contains("only scatter and bubble"), "{err}");
+
+    // Series of a scatter chart that share x cells write them once.
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let part = chart_part_of(&mut pres, i, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        xml.replace("Sheet1!$A$9:$A$13", "Sheet1!$A$2:$A$6")
+    });
+    let mut pres = assert_integrity(&mut pres);
+    let slide = slide_id(&pres, i);
+    let scatter = chart(&mut pres, i, shape);
+    let (categories, mut series) = shown_xy(&scatter);
+    if let Some(x) = series[0].x.as_mut() {
+        x[0] = Some(100.0);
+    }
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    assert!(err.contains("share x values"), "{err}");
+}
+
+#[test]
+fn a_charts_own_data_takes_no_plots_x_values_or_sizes() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        let mut out = String::new();
+        let mut rest = xml.as_str();
+        while let Some(start) = rest.find("<c:val>") {
+            let end = start + rest[start..].find("</c:val>").unwrap() + "</c:val>".len();
+            out.push_str(&rest[..start]);
+            out.push_str("<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"2\"><c:v>3</c:v></c:pt></c:numLit></c:val>");
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
+    });
+    let c = chart(&mut pres, 0, shape);
+    let (categories, mut series) = shown(&c);
+    series[1].plot = Some(7);
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    assert!(err.contains("series 1 has a plot"), "{err}");
+}
