@@ -10,7 +10,12 @@ carry a W3C `traceparent` header. That trace ID is the join key:
 
 1. Perform the UI action.
 2. `list_network_requests` (resourceTypes xhr/fetch) → find the mutating request, e.g.
-   `POST /dss/documents/create_task`.
+   the GraphQL `CreateTask` POST a task create sends (the operation name is in the
+   request body). A write the cache queued is sent later inside a
+   `graphql.mutation_queue.attempt` span; a task create parents every attempt on its
+   `task.create` span, after a reload too, so they share its trace (the
+   `task.create` span itself is missing when the page closed before the create
+   settled).
 3. `get_network_request` with its reqid → read
    `traceparent: 00-<trace_id>-<span_id>-01` from the request headers.
 4. `tempo_get-trace` with `trace_id` and `datasourceUid: "tempo"`.
@@ -42,8 +47,10 @@ harness replica.
 - Discover services: `tempo_get-attribute-values` on `resource.service.name`.
 - Discover attribute names: `tempo_get-attribute-names`.
 - Search: `tempo_traceql-search` with e.g.
-  `{ span.url.path = "/documents/create_task" && resource.service.name = "document_storage_service" }`
-  (add `start`/`end` RFC3339 to narrow; default window is 1h). Note CORS preflights create
+  `{ name = "task.create" && resource.service.name = "web-app" }`, or the server side
+  `{ name = "task.graphql_create" }`
+  (add `start`/`end` RFC3339 to narrow; default window is 1h). When searching by
+  `span.url.path` instead, note CORS preflights create
   separate tiny traces for the same path — prefer the trace whose root is `web-app`.
 
 URL prefix → service mapping: `/dss/*` → document_storage_service,

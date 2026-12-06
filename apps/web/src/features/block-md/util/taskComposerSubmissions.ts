@@ -1,4 +1,6 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { Telemetry } from '@macro-inc/observability';
+import { isTaskCreateId } from '@queries/task-create';
 import type { QueryClient } from '@tanstack/solid-query';
 import { createSignal, onCleanup } from 'solid-js';
 import { taskSubmissionSchema } from './taskComposerDraftSchema';
@@ -67,6 +69,57 @@ export function loadTaskSubmissions(
 export function clearTaskSubmission(userId: string, id: string) {
   localStorage.removeItem(storageKey(userId, id));
   localStorage.removeItem(taskSubmissionDraftStorage(userId, id).storageKey);
+}
+
+/**
+ * Move the recovery copy saved under `fromId`, an id the server refused
+ * (`CONFLICT`): sending it again would be refused again. Its new key is local
+ * only and never a task id, so the next send is a new create under a new id,
+ * sharing only with a team the composer knows of. Returns the new key, or
+ * `undefined` when nothing moved.
+ */
+export function moveTaskSubmission(
+  userId: string,
+  fromId: string
+): string | undefined {
+  const toId = crypto.randomUUID();
+  try {
+    const parsed = taskSubmissionSchema.safeParse(
+      JSON.parse(localStorage.getItem(storageKey(userId, fromId)) ?? 'null')
+    );
+    if (!parsed.success) return undefined;
+    // The edits go first: recovery lists only the record, so a write that
+    // fails before the record lands leaves one draft, under the old key.
+    const editing = localStorage.getItem(
+      taskSubmissionDraftStorage(userId, fromId).storageKey
+    );
+    if (editing !== null)
+      localStorage.setItem(
+        taskSubmissionDraftStorage(userId, toId).storageKey,
+        editing
+      );
+    localStorage.setItem(
+      storageKey(userId, toId),
+      JSON.stringify({ ...parsed.data, id: toId })
+    );
+  } catch (error) {
+    console.warn('Failed to move a refused task draft:', error);
+    try {
+      clearTaskSubmission(userId, toId);
+    } catch {
+      // Storage is unavailable; nothing under the new key can be listed.
+    }
+    return undefined;
+  }
+  // The draft is under its new key now. Failing to clear the old one leaves
+  // a second copy, which is refused again if sent; undoing the move here
+  // could remove the only one.
+  try {
+    clearTaskSubmission(userId, fromId);
+  } catch (error) {
+    console.warn('Failed to clear a moved task draft:', error);
+  }
+  return toId;
 }
 
 /** Recovery lists exclude live attempts but retain durable input after an unconfirmed result. */
@@ -147,4 +200,31 @@ export async function submitTaskDraft<T extends { documentId: string }>(
       })
       .execute(undefined);
   });
+}
+
+/**
+ * Whether sending `current` repeats what `submission` last sent under its id,
+ * so the create can reuse that id: the server returns the task the earlier
+ * send made. A draft saved before ids were UUIDv7 never does.
+ */
+export function resendsSubmission(
+  submission: TaskComposerSubmission,
+  current: Pick<
+    TaskComposerDraft,
+    'title' | 'content' | 'propertyValues' | 'visiblePropertyIds'
+  >,
+  shareWithTeam: boolean
+): boolean {
+  return (
+    isTaskCreateId(submission.id) &&
+    current.title.trim() === submission.draft.title.trim() &&
+    current.content.trim() === submission.draft.content.trim() &&
+    deepEqual(current.propertyValues, submission.draft.propertyValues) &&
+    // The fields shown are the ones the task pins.
+    deepEqual(
+      current.visiblePropertyIds,
+      submission.draft.visiblePropertyIds
+    ) &&
+    shareWithTeam === submission.shareWithTeam
+  );
 }

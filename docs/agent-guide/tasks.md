@@ -1451,14 +1451,39 @@ restores that view's preset.
 Later flag, focus or record changes leave the open draft and associations intact,
 even between launch and mount. The next opening uses the current context.
 
-Task creation requires a connection. Before any create request, the composer
-saves a separate copy of the title, description/editor state, properties, and
-sharing choice on this device. Pending submissions do not expire and survive an
-app restart. Reopen the same task composer context and choose **Recover: <title>**
-to continue an unconfirmed draft; **Clear Draft** (**Clear** on touch) discards that recovered copy.
-Explicit logout removes these account-scoped copies. Recovery does not submit
-anything automatically: check Tasks before retrying because a lost response may
-mean the task already exists. A submission still in flight cannot be recovered
+Every create (the composer, a project's or the Tasks view's New task, a subtask,
+the universal input) names the task with a UUIDv7 chosen on the device and sends
+it through GraphQL `createTask`. With the on-device cache running, the task
+appears at once, under that id,
+before the server answers, in mounted lists whose filters can include it (a
+mounted grouped list whose filter requires another project or status than the
+task is created with gets no row and no count; other lists may show it until
+they read again); a refused create removes it again and
+the composer offers **Recover draft**. Without the cache, lists show the task
+once the create commits and they read again. Before the request, the composer saves a
+separate copy of the title, description/editor state, properties, sharing
+choice and that id on this device. Pending submissions do not expire and survive
+an app restart. Reopen the same task composer context and choose **Recover:
+<title>** to continue an unconfirmed draft; **Clear Draft** (**Clear** on
+touch) discards that recovered copy. Explicit logout removes these
+account-scoped copies. Sending a recovered draft again unchanged under its
+UUIDv7 id cannot make a second task: the server returns the task the first send
+made under that id. An edited recovered draft, or one saved before ids were
+UUIDv7, goes out under a new id, so its edits are kept; if the first send did
+land, that makes a second task, and the failure toast says to check Tasks before
+sending it again. A create the server refuses with `CONFLICT` made no task of
+this person's under its id (someone else holds it, or it names a deleted task
+or another kind of document), and the id is spent: the composer moves the saved copy to a new id,
+the toast says the task was not created, and the universal input sends its next
+attempt under a new id. The universal input sends an unchanged retry of the same
+submission under the same id; an edited one goes out under a new id. It keeps no
+draft when it closes, so reopening it starts a new submission and a new id. A send that reaches the server while an earlier send of
+the same create is still running is answered `CREATE_IN_PROGRESS`; the queue
+sends it again under the same id for about 15 s, keeping the task on screen, and
+only then reports the failure. A create that failed part way on the server
+leaves its task unfinished there; sending it again unchanged finishes that task
+under the same id. Offline, a create waits in the mutation queue and
+finishes when the queue sends it. A submission still in flight cannot be recovered
 or submitted again. Recovered drafts create one task at a time.
 
 **Create More** keeps newer input separate from its pending submission. A late
@@ -1467,7 +1492,7 @@ without replacing newer text. Continuing in a split has the same durable save.
 A confirmed create retires its saved copy before history/project follow-up work,
 so a failure in that follow-up does not present an already-created task for retry.
 
-Tasks are documents under the hood (creation hits `POST /dss/documents/create_task`), so they
+Tasks are documents under the hood (the app creates them with GraphQL `createTask`; `POST /dss/documents/create_task` remains for other callers), so they
 also show up in Files/`All` and in AI-chat document listings.
 
 To bring tasks over from Linear, Jira, Asana, and other apps, use the **Import
@@ -2112,7 +2137,7 @@ mention, and mention menu row, including completing and reopening without a relo
 
 ![Task status icons in rows, mentions, and mention menu rows](images/task-status-icons.png)
 
-The Task, Subtask, Project, and Tag entries use a wide menu with original icons and muted descriptions. Subtask opens a parent-task picker, then the normal task composer. Saving includes the selected Parent task property; if that link cannot be confirmed, keep the created task and show a warning instead of asking the user to create it again. Canceling either step creates nothing.
+The Task, Subtask, Project, and Tag entries use a wide menu with original icons and muted descriptions. Subtask opens a parent-task picker, then the normal task composer. Saving includes the selected Parent task property; if the server's answer shows the link did not take, keep the created task and show a warning instead of asking the user to create it again. A create the cache queued and could not read back afterwards is reported created without that check. Canceling either step creates nothing.
 
 ![Described task creation choices](images/creation-menu-descriptions.png)
 

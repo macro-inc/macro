@@ -15,6 +15,8 @@ import {
 import {
   clearTaskSubmission,
   createTaskSubmissionList,
+  moveTaskSubmission,
+  resendsSubmission,
   submitTaskDraft,
   taskSubmissionDraftStorage,
   taskSubmissionKey,
@@ -40,6 +42,7 @@ import {
 import type { PropertyDefinitionDomain } from '@property/types';
 import { queryReadyGate } from '@queries/gate';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
+import { taskCreateId } from '@queries/task-create';
 import { useUserTeamsQuery } from '@queries/team/teams';
 import { debounce } from '@solid-primitives/scheduled';
 import { useQueryClient } from '@tanstack/solid-query';
@@ -504,7 +507,22 @@ export function createTaskComposer(
       setErrorMessage('Please give this task a title');
       return;
     }
-    const id = recovered?.id ?? crypto.randomUUID();
+    // The create sends this id, so a recovered draft sent again unchanged
+    // returns the task its first send made. One the person edited, or one
+    // saved before ids were UUIDv7, goes out under a new id: the server would
+    // return the earlier task for the old one and drop the edits. Until the
+    // teams load, the sharing it was sent with counts as unchanged, rather
+    // than reading as made private.
+    const replaysSend =
+      recovered !== undefined &&
+      resendsSubmission(
+        recovered,
+        draftSnapshot(),
+        queryReadyGate(userTeams) ? sharesWithTeam() : recovered.shareWithTeam
+      );
+    const id = replaysSend ? recovered.id : taskCreateId();
+    // A new id shares only with a team the composer knows of.
+    const sharing = replaysSend ? recovered.shareWithTeam : sharesWithTeam();
     if (
       queryClient.isMutating({ mutationKey: taskSubmissionKey(draftOwner, id) })
     )
@@ -522,7 +540,6 @@ export function createTaskComposer(
       new Set(definitions.keys()),
       getDefaultPinnedProperties('task')
     );
-    const sharing = sharesWithTeam();
     const submission = {
       id,
       userId: draftOwner,
@@ -532,6 +549,9 @@ export function createTaskComposer(
     };
     let pendingSplit: ReturnType<typeof host.openPendingTask> | undefined;
     let started = false;
+    // Where the recovery copy waits: under the id sent, or under a new one
+    // when the server refused that id as taken.
+    let recoveryId = id;
     let createdTask: Awaited<ReturnType<typeof createTaskWithProperties>> =
       null;
     try {
@@ -542,6 +562,9 @@ export function createTaskComposer(
           if (!draftSessionActive || currentUserId() !== draftOwner)
             return null;
           started = true;
+          // The draft now waits under the new id it is sent with.
+          if (recovered && recovered.id !== id)
+            clearTaskSubmission(draftOwner, recovered.id);
           return (props.createTask ?? createTaskWithProperties)(
             taskTitle,
             taskContent,
@@ -552,10 +575,14 @@ export function createTaskComposer(
                 upsertToHistoryMutation.mutate(params);
             },
             {
+              id,
               shareWithTeam: sharing,
               pinnedPropertyDefinitionIds,
               showFailureToast: false,
               onCreated: confirm,
+              onIdSpent: () => {
+                recoveryId = moveTaskSubmission(draftOwner, id) ?? recoveryId;
+              },
               onMutate: () => {
                 discardSavedDraft();
                 if (keepOpen) {
@@ -593,20 +620,26 @@ export function createTaskComposer(
       pendingSplit?.cancel();
       toast.failure('Task creation was not confirmed', {
         subtext:
-          'Your draft is saved on this device. Check Tasks before retrying.',
-        actions: [{ label: 'Recover draft', onClick: () => recoverDraft(id) }],
+          recoveryId !== id
+            ? 'Your draft is saved on this device. The task was not created.'
+            : recovered && !replaysSend
+              ? 'Your draft is saved on this device. An earlier send may have created it: check Tasks before sending it again.'
+              : 'Your draft is saved on this device. Sending it again will not make a second task.',
+        actions: [
+          { label: 'Recover draft', onClick: () => recoverDraft(recoveryId) },
+        ],
       });
       return;
     }
-    const { documentId, initialSnapshot } = createdTask;
+    const { documentId } = createdTask;
     if (inSplit) {
-      const task = { id: documentId, optimisticSnapshot: initialSnapshot };
+      const task = { id: documentId };
       if (pendingSplit) pendingSplit.show(task);
       else host.openTask(task, { newSplit: true, referredFrom: 'launcher' });
     } else if (props.onSuccess) {
       props.onSuccess({ documentId, title: taskTitle, content: taskContent });
     } else {
-      showTaskCreatedToast(documentId, initialSnapshot, host.openTask);
+      showTaskCreatedToast(documentId, host.openTask);
     }
     linkCreatedTask({ documentId, title: taskTitle, content: taskContent });
     props.onCreateTask?.(taskTitle, taskContent);

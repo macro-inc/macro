@@ -1,11 +1,14 @@
 import { predictOptimisticMutation } from '@graphql-cache/exchange/optimistic-resolvers';
 import {
   buildSchema,
+  getNamedType,
   getOperationAST,
+  isInputObjectType,
   Kind,
   type OperationDefinitionNode,
   parse,
   print,
+  type TypeNode,
 } from 'graphql';
 import { expect, it } from 'vitest';
 import schemaSource from '../../../../../static_assets/schema.graphql?raw';
@@ -141,6 +144,8 @@ const policies = {
   DeletePasswordFolder:
     'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  CreateTask:
+    'custom: client task id, grouped bin links, and a complete Soup record',
   StartTimerWithoutSession:
     'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
   StopTimerWithoutSession:
@@ -157,6 +162,67 @@ const policies = {
   | `custom: ${string}`
   | `authoritative: ${string}`
   | `inactive: ${string}`
+>;
+
+// A mutation that makes a record (FE-81). `clientId` is the variable path of
+// the id the client chose for it; the test checks it is an ID the document
+// sends; it cannot check that the code mints that id, queues under it or sends
+// an optimistic record, so read the call site before removing a `gap`. `gap`
+// says how the create departs from the rule. A new create has a `clientId` and
+// no `gap`: the gaps are the older creates, and the list only shrinks.
+const createVerb =
+  /^(Create|Add|Insert|Log|Plan|Duplicate|Save|Send|Start)(?=[A-Z])/;
+const creates = {
+  CreateTask: { clientId: 'input.id' },
+  CreatePasswordFolder: { clientId: 'id' },
+  AddPropertyOption: { clientId: 'input.id' },
+  LogTime: { clientId: 'input.id' },
+  PlanTime: { clientId: 'input.id' },
+  LogPlannedSession: {
+    clientId: 'input.id',
+    gap: "no new id: the entry takes the planned session's, and the queue key is derived from it",
+  },
+  SaveEmailDraft: { clientId: 'input.draftId' },
+  CreateCalendarEvent: {
+    clientId: 'input.idempotencyKey',
+    gap: 'the key names the request; the server assigns the event id and the row is renamed',
+  },
+  InsertCrmPipelineRows: {
+    clientId: 'input.rows.id',
+    gap: 'queued without optimistic rows, under a key that is not a row id',
+  },
+  SendEmailMessage: {
+    clientId: 'input.attempt.attemptId',
+    gap: 'the email outbox shows the message, not the cached thread',
+  },
+  CreateCrmCompany: {
+    clientId: 'input.requestId',
+    gap: 'the id names the request; the server assigns the record id',
+  },
+  CreateCrmContact: {
+    clientId: 'input.requestId',
+    gap: 'the id names the request; the server assigns the record id',
+  },
+  CreateSavedView: {
+    clientId: 'input.id',
+    gap: 'sent without an optimistic record; the list is read again',
+  },
+  StartTimer: {
+    clientId: 'input.id',
+    gap: 'the server clock starts the timer',
+  },
+  StartTimerWithoutSession: {
+    clientId: 'input.id',
+    gap: 'the server clock starts the timer',
+  },
+  CreateInitiative: { gap: 'the server assigns the project id' },
+  CreatePropertyDefinition: { gap: 'the server assigns the definition id' },
+  DuplicateEntities: { gap: 'the server assigns the copy id' },
+} satisfies Partial<
+  Record<
+    keyof typeof policies,
+    { clientId: string; gap?: string } | { clientId?: undefined; gap: string }
+  >
 >;
 
 // Resolvers are keyed by mutation field, so these documents reach one but must
@@ -185,6 +251,7 @@ const mutations = Object.values(
       definition.operation === 'mutation'
   )
 );
+const schema = buildSchema(schemaSource);
 const policyOf = (operation: OperationDefinitionNode) =>
   policies[operation.name?.value as keyof typeof policies];
 const resolvedFields = new Set(
@@ -243,8 +310,54 @@ it.each(Object.entries(declinedByResolver))(
   }
 );
 
+it('declares how every create mutation names the record it makes', () => {
+  expect(
+    names(
+      mutations.filter((operation) =>
+        createVerb.test(operation.name?.value ?? '')
+      )
+    )
+  ).toEqual(Object.keys(creates).sort());
+});
+
+const namedTypeOf = (type: TypeNode): string =>
+  type.kind === Kind.NAMED_TYPE ? type.name.value : namedTypeOf(type.type);
+
+// The type a variable path such as `input.rows.id` ends on.
+function variablePathType(operation: OperationDefinitionNode, path: string) {
+  const [variable, ...fields] = path.split('.');
+  const definition = operation.variableDefinitions?.find(
+    (candidate) => candidate.variable.name.value === variable
+  );
+  return fields.reduce<string | undefined>((typeName, field) => {
+    const type = typeName ? schema.getType(typeName) : undefined;
+    const next = isInputObjectType(type) ? type.getFields()[field] : undefined;
+    return next && getNamedType(next.type).name;
+  }, definition && namedTypeOf(definition.type));
+}
+
+it.each(Object.entries<{ clientId?: string; gap?: string }>(creates))(
+  'creates %s under an id the client chose, or says why not',
+  (name, create) => {
+    const operation = mutations.find(
+      (mutation) => mutation.name?.value === name
+    );
+    const policy = policies[name as keyof typeof policies];
+    expect(operation).toBeDefined();
+    if (create.clientId) {
+      expect(variablePathType(operation!, create.clientId)).toBe('ID');
+    }
+    // A create that follows the rule shows its record, so it is never
+    // authoritative; one that is authoritative says what it waits for.
+    expect(
+      policy.startsWith('authoritative:') ? create.gap : 'optimistic'
+    ).toBeTruthy();
+    expect(create.clientId ?? create.gap).toBeTruthy();
+  }
+);
+
 it('types resolver arguments with every schema argument of their field', () => {
-  const fields = buildSchema(schemaSource).getMutationType()?.getFields();
+  const fields = schema.getMutationType()?.getFields();
   for (const resolver of soupOptimisticResolvers) {
     const variables = getOperationAST(resolver.document)?.variableDefinitions;
     expect(

@@ -204,6 +204,54 @@ describe('GraphQL mutation retries', () => {
     });
   });
 
+  describe('task creates', () => {
+    const refusal = (code: string) =>
+      new CombinedError({
+        graphQLErrors: [{ message: 'refused', extensions: { code } }],
+      });
+    const create = (operationName = 'CreateTask') => ({
+      transactionId: '1',
+      uuid: crypto.randomUUID(),
+      operationName,
+    });
+
+    it('sends a create again while an earlier send of it is running, four times', () => {
+      const mutation = create();
+      for (let attempt = 0; attempt < 4; attempt++)
+        expect(
+          shouldRetryGraphqlMutation(refusal('CREATE_IN_PROGRESS'), mutation)
+        ).toBe(true);
+      expect(
+        shouldRetryGraphqlMutation(refusal('CREATE_IN_PROGRESS'), mutation)
+      ).toBe(false);
+    });
+
+    it.each(['CONFLICT', 'INTERNAL', 'NOT_FOUND', 'INVALID', 'FORBIDDEN'])(
+      'does not send a create again after %s',
+      (code) => {
+        expect(shouldRetryGraphqlMutation(refusal(code), create())).toBe(false);
+      }
+    );
+
+    it('retries CREATE_IN_PROGRESS only on a task create', () => {
+      expect(
+        shouldRetryGraphqlMutation(
+          refusal('CREATE_IN_PROGRESS'),
+          create('SaveEmailDraft')
+        )
+      ).toBe(false);
+    });
+
+    it.each(['constructor', 'toString'])(
+      'fails a refusal on an operation named %s without throwing',
+      (operationName) => {
+        expect(
+          shouldRetryGraphqlMutation(refusal('INTERNAL'), create(operationName))
+        ).toBe(false);
+      }
+    );
+  });
+
   describe('calendar writes', () => {
     const answer = (...retryable: boolean[]) =>
       new CombinedError({

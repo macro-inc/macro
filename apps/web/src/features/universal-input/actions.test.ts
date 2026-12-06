@@ -8,6 +8,7 @@ import {
   $getRoot,
   createEditor,
 } from 'lexical';
+import { ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeBase64Utf8 } from '../email-compose/core/decode-base64';
@@ -25,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   taskValues: {} as Record<string, PropertyApiValues>,
   taskDefinitions: new Map<string, PropertyDefinition>(),
   definitionsWait: vi.fn<() => Promise<void>>(),
+  taskIdWait: vi.fn<() => Promise<void>>(),
+  generatedTaskIds: 0,
   accountCurrent: true,
   referencesUnavailable: false,
   saveEmail: vi.fn(),
@@ -171,6 +174,8 @@ vi.mock('@app/features/block-md/queries/create-document-with-tags', () => ({
 }));
 vi.mock('@app/features/block-md/util/taskComposerProperties', () => ({
   createTaskWithProperties: mocks.task,
+  taskCreatePayload: (title: string, content: string, properties: unknown) =>
+    JSON.stringify([title, content, properties]),
   defaultTaskPropertyValues: () => ({}),
 }));
 vi.mock('./queries/task-field-source', () => ({
@@ -183,8 +188,13 @@ vi.mock('./queries/task-field-source', () => ({
     values: () => ({ values: mocks.taskValues, unresolved: [] }),
   }),
 }));
-vi.mock('@core/util/create', () => ({
-  createTaskWithInitialSnapshot: mocks.taskSnapshot,
+vi.mock('@queries/task-create', () => ({
+  taskCreateId: (id?: string) => id ?? `task-${++mocks.generatedTaskIds}`,
+  taskCreateIdFor: async (submissionId: string, payload: string) => {
+    await mocks.taskIdWait();
+    return `${submissionId}:${payload}`;
+  },
+  createTask: mocks.taskSnapshot,
 }));
 vi.mock('@app/features/email-compose/compose-adapter', () => ({
   createEmailComposeContext: () => ({
@@ -290,10 +300,14 @@ beforeEach(() => {
   mocks.attachments = [];
   mocks.note.mockResolvedValue({ documentId: 'note' });
   mocks.task.mockResolvedValue({ documentId: 'task' });
-  mocks.taskSnapshot.mockResolvedValue({ documentId: 'task' });
+  mocks.taskSnapshot.mockResolvedValue(
+    ok({ kind: 'committed', task: { id: 'task', properties: [] } })
+  );
   mocks.taskValues = {};
   mocks.taskDefinitions = new Map();
   mocks.definitionsWait.mockResolvedValue(undefined);
+  mocks.taskIdWait.mockResolvedValue(undefined);
+  mocks.generatedTaskIds = 0;
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
   mocks.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -522,16 +536,17 @@ describe('destination adapters', () => {
       >('@app/features/block-md/util/taskComposerProperties');
       mocks.task.mockImplementationOnce(real.createTaskWithProperties);
       await execute(input('task'));
-      expect(mocks.taskSnapshot).toHaveBeenCalledWith(
+      const [task] = mocks.taskSnapshot.mock.calls[0] ?? [];
+      expect(task.properties).toEqual([
         expect.objectContaining({
-          propertyValues: [
-            {
-              propertyId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
-              value: { type: 'multi_entity_reference', references: refs },
-            },
-          ],
-        })
-      );
+          definitionId: SYSTEM_PROPERTY_IDS.ASSIGNEES,
+          input: {
+            multiEntityReference: ids.map((entityId) =>
+              expect.objectContaining({ entityId })
+            ),
+          },
+        }),
+      ]);
     }
   );
   it('saves then sends email through the shared delivery lifecycle', async () => {
@@ -583,6 +598,69 @@ describe('destination adapters', () => {
     expect(composeDraftInput(draft, inboxId, clientHandles).draftId).toBe(
       clientHandles.draftId
     );
+  });
+  it('retries a task under its id, and an edited one under a new id', async () => {
+    mocks.task.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const submission = input('task');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await expect(actions.submit(submission)).rejects.toThrow();
+      submission.fields.title = 'Edited';
+      await actions.submit(submission);
+    });
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[0]).toMatch(/^retry-id:/);
+    expect(ids[2]).toMatch(/^retry-id:.*Edited/);
+  });
+  it('sends a submission from a new instance under its earlier id, and an edited one under a new id', async () => {
+    mocks.task.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const submission = input('task');
+    const sendOnce = () =>
+      withActions(submission, async (actions) => {
+        await expect(actions.submit(submission)).rejects.toThrow();
+      });
+    await sendOnce();
+    await sendOnce();
+    submission.fields.title = 'Edited';
+    await withActions(submission, (actions) => actions.submit(submission));
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+  it('sends a task again under a new id once the server refuses its id', async () => {
+    mocks.task
+      .mockImplementationOnce(async (...args) => {
+        args[5]?.onIdSpent?.();
+        return null;
+      })
+      .mockResolvedValueOnce({ documentId: 'task' });
+    const submission = input('task');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await actions.submit(submission);
+    });
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids[0]).toMatch(/^retry-id:/);
+    expect(ids[1]).toBe('task-1');
+  });
+  it('sends a task under another new id when its replacement is refused too', async () => {
+    const spend = async (...args: Parameters<typeof mocks.task>) => {
+      args[5]?.onIdSpent?.();
+      return null;
+    };
+    mocks.task
+      .mockImplementationOnce(spend)
+      .mockImplementationOnce(spend)
+      .mockResolvedValueOnce({ documentId: 'task' });
+    const submission = input('task');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await actions.submit(submission);
+    });
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids.slice(1)).toEqual(['task-1', 'task-2']);
   });
   it('retries a failed save under the same draft handle', async () => {
     mocks.saveEmail.mockRejectedValueOnce(new Error('offline'));
@@ -938,6 +1016,23 @@ describe('destination adapters', () => {
     const started = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     mocks.definitionsWait.mockImplementation(async () => {
+      started.resolve();
+      await release.promise;
+    });
+    const submitting = execute(input('task'));
+    await started.promise;
+    mocks.accountCurrent = false;
+    const rejected = expect(submitting).rejects.toThrow(
+      'Query account changed'
+    );
+    release.resolve();
+    await rejected;
+    expect(mocks.task).not.toHaveBeenCalled();
+  });
+  it('does not create a task after the submitting account changes while its id is made', async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    mocks.taskIdWait.mockImplementation(async () => {
       started.resolve();
       await release.promise;
     });
