@@ -422,6 +422,62 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
+  it.each(['', 'background-color: var(--md-highlight-blue);'])(
+    'round-trips a highlighted code slice ending in a backslash (%s)',
+    (style) => {
+      const editor = createEditorFromText([
+        { formats: ['code'], text: 'pre' },
+        { formats: ['code', 'highlight'], style, text: 'foo \\' },
+        { formats: ['code'], text: 'post' },
+      ]);
+
+      const internal = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+      const reloaded = importMarkdown(internal, ALL_TRANSFORMERS);
+      const expected = [
+        { formats: ['code'], text: 'pre' },
+        { formats: ['code', 'highlight'], text: 'foo \\' },
+        { formats: ['code'], text: 'post' },
+      ];
+      expect(readTextSpecs(reloaded)).toEqual(expected);
+      expect(
+        reloaded.read(() => $getRoot().getAllTextNodes()[1].getStyle())
+      ).toBe(style);
+
+      const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
+      expect(external).toBe(
+        '`pre`<mark data-highlight="true">`foo \\`</mark>`post`'
+      );
+      expect(readTextSpecs(importMarkdown(external, ALL_TRANSFORMERS))).toEqual(
+        expected
+      );
+    }
+  );
+
+  it.each(['x&#61;y', 'x=y', 'x&amp;y'])(
+    'preserves highlighted %s through Markdown storage and paste',
+    (text) => {
+      const editor = createEditorFromText([
+        {
+          formats: ['highlight'],
+          style: 'background-color: var(--md-highlight-blue);',
+          text,
+        },
+      ]);
+      const copy = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
+      expect(readTextSpecs(importMarkdown(copy, ALL_TRANSFORMERS))).toEqual([
+        { formats: ['highlight'], text },
+      ]);
+      const saved = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+      const reloaded = importMarkdown(saved, ALL_TRANSFORMERS);
+      expect(readTextSpecs(reloaded)).toEqual([
+        { formats: ['highlight'], text },
+      ]);
+      expect(
+        reloaded.read(() => $getRoot().getAllTextNodes()[0].getStyle())
+      ).toBe('background-color: var(--md-highlight-blue);');
+    }
+  );
+
   it('preserves a plain highlight through external Markdown copy and combined paste', () => {
     const editor = createEditorFromText([
       { formats: ['highlight'], text: 'word' },

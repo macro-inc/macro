@@ -3,6 +3,7 @@ import {
   type TextMatchTransformer,
 } from '@lexical/markdown';
 import {
+  $createTextNode,
   $isTextNode,
   type LexicalNode,
   type TextFormatType,
@@ -91,12 +92,14 @@ function wrapWithHtmlTags(
 ): string {
   // A literal closing tag in the text must not end its own wrapper.
   if (wrapsColor(formats)) {
+    if (!inlineCode) inner = inner.replace(ENTITY_AMPERSAND, '&#38;');
     inner = inner.replace(
       /<\/?(?:span|mark)\b/gi,
       (tag) => `&#60;${tag.slice(1)}`
     );
     if (!inlineCode) inner = inner.replaceAll('==', '&#61;&#61;');
   }
+
   const openingTags = formats.map(({ openTag }) => openTag).join('');
   const closingTags = formats
     .toReversed()
@@ -166,6 +169,26 @@ const MARK_FORMAT: HtmlTextFormat = {
 };
 
 const HIGHLIGHT_MARK_IMPORTER = createHtmlTextFormatImporter(MARK_FORMAT);
+
+const ENTITY_SUFFIX = String.raw`#(?:\d+|x[\da-f]+);|[a-z][a-z\d]*;`;
+const ENTITY_AMPERSAND = new RegExp(`&(?=${ENTITY_SUFFIX})`, 'gi');
+const ESCAPED_LITERAL_ENTITY = new RegExp(`&#38;(${ENTITY_SUFFIX})`, 'i');
+
+const LITERAL_ENTITY_IMPORTER: TextMatchTransformer = {
+  dependencies: [],
+  importRegExp: ESCAPED_LITERAL_ENTITY,
+  regExp: ESCAPED_LITERAL_ENTITY,
+  replace: (node, [, suffix]) => {
+    // Keep the entity spelling together in a new node so the enclosing
+    // Markdown import cannot unescape it a second time.
+    node.replace(
+      $createTextNode(`&${suffix}`)
+        .setFormat(node.getFormat())
+        .setStyle(node.getStyle())
+    );
+  },
+  type: 'text-match',
+};
 
 // Attribute assignments contain single equals signs that can interrupt
 // Lexical's delimiter scan for a surrounding ==highlight== run.
@@ -262,8 +285,17 @@ function isStyledInlineCode(node: LexicalNode | null, external: boolean) {
   );
 }
 
-function wrapInlineCode(content: string, tags: readonly HtmlTagPair[]) {
-  const code = content.replaceAll('`', '\\`');
+function wrapInlineCode(
+  content: string,
+  tags: readonly HtmlTagPair[],
+  external: boolean
+) {
+  let code = content.replaceAll('`', '\\`');
+  if (!external) {
+    // A backslash can extend the span across the == delimiter into the next
+    // code run. The numeric escape is decoded after parsing the span.
+    code = code.replace(/\\+$/, (slashes) => '&#92;'.repeat(slashes.length));
+  }
   return wrapWithHtmlTags(`\`${code}\``, tags, true);
 }
 
@@ -283,7 +315,7 @@ function exportStyledInlineCode(
   if (!markdown.includes(placeholder)) {
     const slice = /^([^`]*)`(.*)`([^`]*)$/.exec(markdown);
     if (!slice) return markdown;
-    return `${slice[1]}${wrapInlineCode(slice[2], tags)}${slice[3]}`;
+    return `${slice[1]}${wrapInlineCode(slice[2], tags, external)}${slice[3]}`;
   }
   const [before, after] = markdown.split(placeholder);
   const previous = node.getPreviousSibling();
@@ -300,7 +332,7 @@ function exportStyledInlineCode(
     $isTextNode(next) &&
     next.hasFormat('code') &&
     !isStyledInlineCode(next, external);
-  const wrappedCode = wrapInlineCode(node.getTextContent(), tags);
+  const wrappedCode = wrapInlineCode(node.getTextContent(), tags, external);
   return `${closePrevious ? '`' : ''}${prefix}${wrappedCode}${suffix}${reopenNext ? '`' : ''}`;
 }
 
@@ -344,6 +376,7 @@ export const HTML_TEXT_FORMAT_TRANSFORMERS = [
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
   HIGHLIGHT_MARK_IMPORTER,
+  LITERAL_ENTITY_IMPORTER,
 ];
 
 export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
@@ -355,4 +388,5 @@ export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
     MARK_FORMAT,
     /<mark(?: data-highlight="true")?>(.*?)<\/mark>/i
   ),
+  LITERAL_ENTITY_IMPORTER,
 ];
