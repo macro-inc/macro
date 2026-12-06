@@ -14,6 +14,8 @@ export function RoutineDescribe(props: {
   /** Why the request in `initialValue` couldn't be drafted. */
   initialError?: string;
   disabled?: boolean;
+  /** A compact form embedded in the routines overview. */
+  inline?: boolean;
 }) {
   const [description, setDescription] = createSignal(props.initialValue ?? '');
   const [pending, setPending] = createSignal(false);
@@ -32,25 +34,39 @@ export function RoutineDescribe(props: {
     }
   };
   return (
-    <section aria-label="Describe your routine" class="grid gap-2">
-      {/* One box on the surface above the dialog's, as the template cards
-          are; the field fills it and the button sits inside it. */}
-      <Card variant="filled" depth={3} class="relative">
+    <section aria-label={t('routineDrafts.describe')} class="grid gap-2">
+      <Card
+        variant={props.inline ? 'raised' : 'filled'}
+        depth={props.inline ? undefined : 3}
+        class={
+          props.inline ? 'flex-row items-center gap-2 px-3 py-2' : 'relative'
+        }
+      >
         <TextField
+          class={props.inline ? 'min-w-0 flex-1' : undefined}
           value={description()}
           onChange={setDescription}
           disabled={props.disabled || pending()}
         >
           <TextField.Label class="sr-only">
-            Describe your routine
+            {t('routineDrafts.describe')}
           </TextField.Label>
           <TextField.TextArea
-            autoResize
-            rows={2}
+            autoResize={!props.inline}
+            rows={props.inline ? 1 : 2}
             // Phones focus on intent: the keyboard would cover the templates.
-            autofocus={!isTouchDevice()}
-            class="min-h-28 border-transparent bg-transparent px-3.5 pb-12 pt-3 text-[15px] leading-[22px] not-touch:shadow-none"
-            placeholder="Describe what should happen, and when. “When an invoice arrives, label it Finance and make a task to pay it.”"
+            autofocus={!props.inline && !isTouchDevice()}
+            variant={props.inline ? 'embedded' : 'default'}
+            class={
+              props.inline
+                ? 'max-h-32 field-sizing-content keyboard:focus-visible:rounded-sm keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-focus'
+                : 'min-h-28 border-transparent bg-transparent px-3.5 pb-12 pt-3 text-[15px] leading-[22px] not-touch:shadow-none'
+            }
+            placeholder={t(
+              props.inline
+                ? 'routineDrafts.inlinePlaceholder'
+                : 'routineDrafts.describePlaceholder'
+            )}
             onKeyDown={(event: KeyboardEvent) => {
               // Enter that confirms an IME candidate isn't a request yet, and
               // on touch Enter is a new line: the button drafts.
@@ -67,15 +83,19 @@ export function RoutineDescribe(props: {
             }}
           />
         </TextField>
-        <div class="absolute bottom-2.5 right-2.5">
+        <div
+          class={props.inline ? 'shrink-0' : 'absolute bottom-2.5 right-2.5'}
+        >
           <Button
-            size="md"
+            size={props.inline ? 'sm' : 'md'}
             variant="primary"
             disabled={props.disabled || pending() || !description().trim()}
             onClick={() => fireAndForget(submit(), 'routines')}
           >
             <SparkleIcon class="size-3.5" />
-            {pending() ? 'Drafting…' : 'Draft it'}
+            {pending()
+              ? t('routineDrafts.draftingRequest')
+              : t('routineDrafts.draftIt')}
           </Button>
         </div>
       </Card>
@@ -89,3 +109,5 @@ export function RoutineDescribe(props: {
     </section>
   );
 }
+
+import { t } from '@app/lib/i18n';

@@ -12,20 +12,30 @@ import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
 import { useHasPaidAccess } from '@core/auth/license';
 import { defaultModelForPlan } from '@core/component/AI/constant';
 import { toast } from '@core/component/Toast/Toast';
-import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
+import {
+  enableRoutineBackgroundDrafts,
+  enableRoutineStarterTemplates,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { Show, Suspense } from 'solid-js';
+import { onCleanup, Show, Suspense } from 'solid-js';
 import { useRoutinesDiscover } from '../routine-suggestions/routine-suggestions';
+import { RoutineDescribe } from './components/routine-describe';
 import { RoutineCardsSkeleton } from './components/routines-list';
-import { getErrorMessage } from './core/routine-draft';
+import { clampDescription, getErrorMessage } from './core/routine-draft';
 import {
   featuredTemplates,
   newRoutineDraft,
   type RoutineTemplate,
 } from './core/routine-templates';
 import { useRoutineCatalog } from './queries/catalog';
+import {
+  discardDraftJob,
+  reportDraftJob,
+  startDraftJob,
+} from './queries/draft-jobs';
 import { createRoutineListSource } from './queries/routine-sources';
+import { RoutineAiComposer, useComposerContext } from './routine-ai-composer';
 import { RoutineDetail } from './routine-detail';
 import { startRoutineDraft } from './routine-draft-start';
 import { routineContent, routineIdFromContent } from './routine-navigation';
@@ -34,16 +44,73 @@ import { useRoutineRowMenuActions } from './routine-row-menu-actions';
 import { MobileRoutinesListHeader } from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
 
+/** Start a draft here, with progress and review in the existing creator. */
+function RoutinesDraftInput(props: {
+  defaultModel: string;
+  onProgress(): void;
+  onReview(): void;
+}) {
+  const background = useFeatureFlag(enableRoutineBackgroundDrafts);
+  const context = useComposerContext({
+    defaultModel: () => props.defaultModel,
+    decisionsEnabled: () => true,
+  });
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+  const describe = async (description: string) => {
+    const job = await startDraftJob(description, context());
+    if (typeof job === 'string') return job;
+    if (job.state === 'failed' && !disposed) {
+      discardDraftJob(job.id);
+      return job.message;
+    }
+    // The shared progress and toast surfaces already see jobs still drafting.
+    if (job.state !== 'drafting') await reportDraftJob(job);
+    if (!disposed) props.onProgress();
+    return undefined;
+  };
+  return (
+    <Show
+      when={background().enabled}
+      fallback={
+        <RoutineAiComposer
+          inline
+          disabled={background().loading}
+          current={() =>
+            newRoutineDraft(undefined, {
+              defaultModel: props.defaultModel,
+              codeSteps: true,
+            })
+          }
+          apply={(draft, description) => {
+            startRoutineDraft({
+              ...draft,
+              description: clampDescription(description),
+            });
+            props.onReview();
+          }}
+          defaultModel={props.defaultModel}
+          decisionsEnabled
+        />
+      }
+    >
+      <RoutineDescribe inline onDescribe={describe} />
+    </Show>
+  );
+}
+
 function RoutinesContent() {
   const userId = useUserId();
   const layout = useSplitLayout();
   const panel = useSplitPanelOrThrow();
   const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const selectedId = () => routineIdFromContent(panel.handle.content());
-  const open = (id?: string) =>
+  const open = (id?: string, activate = true) =>
     layout.openWithSplit(routineContent(id), {
       handle: panel.handle,
-      activate: true,
+      activate,
       search: {},
     });
   let focusSearch: (() => void) | undefined;
@@ -75,9 +142,11 @@ function RoutinesContent() {
   const hasPaidAccess = useHasPaidAccess();
   const catalog = useRoutineCatalog();
   const discover = useRoutinesDiscover();
+  let creator: ReturnType<typeof layout.popoverSplit>;
   /** New routine: describe it, pick a template, or start fresh. */
   function create() {
-    layout.popoverSplit({
+    if (creator?.isOpen()) return;
+    creator = layout.popoverSplit({
       type: 'component',
       id: 'routine-compose',
       params: { onStart: () => open('new') },
@@ -116,6 +185,15 @@ function RoutinesContent() {
           registerSearchFocus={(focus) => (focusSearch = focus)}
           onCreate={() => create()}
           onOpen={(id) => open(id)}
+          composer={
+            <RoutinesDraftInput
+              defaultModel={defaultModelForPlan(hasPaidAccess())}
+              onProgress={() => {
+                if (panel.isPanelActive()) create();
+              }}
+              onReview={() => open('new', panel.isPanelActive())}
+            />
+          }
           templates={
             starterTemplates().enabled ? featuredTemplates(catalog(), true) : []
           }

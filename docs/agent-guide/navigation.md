@@ -1479,6 +1479,9 @@ count) on the left and **Create routine** and search on the right;
 With a pointer, the **All** and **On** views center their content in a
 width-constrained column. The **Your routines** section groups cards under
 **When something happens** and **On a schedule**, each heading with its count.
+Above suggestions on **All**, describe a routine and choose **Draft it** or
+press Enter. Background drafts show progress in **New routine**. When a draft
+is ready, its editor opens for review before saving.
 The grid fits up to three cards per row and drops columns in narrower panes.
 A card shows a tile with the routine's icon tinted by its colour (or its
 trigger's area, grey while off), its name with room for two lines, its

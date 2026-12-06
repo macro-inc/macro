@@ -82,6 +82,8 @@ export function RoutinesList(props: {
   onOpen: (id: string, history?: boolean) => void;
   onToggle: (row: RoutineRow) => void;
   onRetry: () => void;
+  /** A draft form above the desktop All view's suggestions. */
+  composer?: JSX.Element;
   /** What each row's context menu does; absent where rows have none. */
   menu?: RoutineRowMenuActions;
   /**
@@ -339,6 +341,7 @@ type ListBodyProps = {
   onCreate: () => void;
   onOpen: (id: string, history?: boolean) => void;
   onToggle: (row: RoutineRow) => void;
+  composer?: JSX.Element;
   menu?: RoutineRowMenuActions;
   templates?: RoutineTemplate[];
   onTemplate?: (template: RoutineTemplate) => void;
@@ -419,6 +422,9 @@ function RoutineCardsPage(props: ListBodyProps) {
       tabIndex={-1}
       class="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-7 px-4 pt-5 pb-6 outline-none"
     >
+      <Show when={props.show === 'all' && !props.search.trim()}>
+        {props.composer}
+      </Show>
       <RoutinesAbove {...props} />
       <Switch
         fallback={

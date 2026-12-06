@@ -20,6 +20,8 @@ export function RoutinesListView(props: {
   registerSearchFocus?: (focus: () => void) => void;
   onCreate(): void;
   onOpen(id: string): void;
+  /** A draft form above the desktop All view's suggestions. */
+  composer?: JSX.Element;
   /** Templates to start from, above the list. */
   templates?: RoutineTemplate[];
   onTemplate?: (template: RoutineTemplate) => void;
@@ -48,6 +50,7 @@ export function RoutinesListView(props: {
       onRetry={() => fireAndForget(props.source.refresh(), 'routines')}
       onCreate={props.onCreate}
       onOpen={props.onOpen}
+      composer={props.composer}
       pendingId={props.source.pendingId()}
       onToggle={toggle}
       templates={props.templates}

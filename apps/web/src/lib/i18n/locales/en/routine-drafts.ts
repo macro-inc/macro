@@ -1,4 +1,10 @@
 export default {
+  describe: 'Describe your routine',
+  inlinePlaceholder: 'Describe a routine you want to automate…',
+  describePlaceholder:
+    'Describe what should happen, and when. “When an invoice arrives, label it Finance and make a task to pay it.”',
+  draftIt: 'Draft it',
+  draftingRequest: 'Drafting…',
   drafting: 'Drafting routine',
   draftingMany: { other: 'Drafting {{count}} routines' },
   findingNames: 'Looking up what it names',
