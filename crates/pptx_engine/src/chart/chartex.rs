@@ -71,13 +71,17 @@ fn lum(c: crate::model::color::Rgba, (m, o): (f64, f64)) -> crate::model::color:
     out
 }
 
-/// Office 2016's automatic text where a part leaves it unset: gray, not
-/// bold, at `size`.
-fn default_text(spec: &mut TextSpec, palette: &Palette, size: f32) {
+/// The text a part leaves unset: the chart-wide `cx:txPr` where it sets
+/// a property, else Office 2016's automatic text (gray, not bold, at
+/// `size`). A chart-wide size scales titles by Office's 14 : 9 ratio.
+fn default_text(spec: &mut TextSpec, global: &TextSpec, palette: &Palette, size: f32) {
+    let g = &global.props;
     let p = &mut spec.props;
-    p.size.get_or_insert(size);
-    p.bold.get_or_insert(false);
-    p.color.get_or_insert(lum(palette.tx1, TEXT_LUM));
+    p.size
+        .get_or_insert(g.size.map_or(size, |s| s * size / TEXT_SIZE));
+    p.bold.get_or_insert(g.bold.unwrap_or(false));
+    p.color
+        .get_or_insert(g.color.unwrap_or_else(|| lum(palette.tx1, TEXT_LUM)));
 }
 
 /// The chart kinds of `cx:series/@layoutId`.
@@ -203,25 +207,26 @@ pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
         });
         axes.push(a);
     }
+    let global = cx.tx_pr(root);
     for a in &mut axes {
-        default_text(&mut a.text, &palette, TEXT_SIZE);
+        default_text(&mut a.text, &global, &palette, TEXT_SIZE);
     }
     let mut groups = groups;
     for g in &mut groups {
         for s in &mut g.series {
             if let Some(l) = &mut s.labels {
-                default_text(&mut l.all.text, &palette, TEXT_SIZE);
+                default_text(&mut l.all.text, &global, &palette, TEXT_SIZE);
             }
         }
     }
     let title = cx.kid(chart, "title").map(|t| {
         let mut t = title(&cx, t);
-        default_text(&mut t.tx_pr, &palette, TITLE_SIZE);
+        default_text(&mut t.tx_pr, &global, &palette, TITLE_SIZE);
         t
     });
     let legend = cx.kid(chart, "legend").map(|l| {
         let mut l = legend(&cx, l);
-        default_text(&mut l.text, &palette, TEXT_SIZE);
+        default_text(&mut l.text, &global, &palette, TEXT_SIZE);
         l
     });
     let font = theme.resolve_typeface("+mn-lt");
@@ -235,7 +240,7 @@ pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
         data_table: None,
         legend,
         space_shape: cx.shape(root),
-        text: cx.tx_pr(root),
+        text: global,
         style: 2,
         blanks: Blanks::Gap,
         date1904: false,
@@ -466,8 +471,9 @@ fn axis(cx: &Cx<'_>, node: NodeId, light: &crate::model::fill::LineProps) -> Opt
                 .and_then(|s| s.parse::<f64>().ok())
                 .filter(|x| x.is_finite())
         };
-        a.min = num("min");
-        a.max = num("max");
+        // An absent bound keeps the axis default (the percent axis's 0–100%).
+        a.min = num("min").or(a.min);
+        a.max = num("max").or(a.max);
         a.major_unit = num("majorUnit").filter(|u| *u > 0.0);
         a.minor_unit = num("minorUnit").filter(|u| *u > 0.0);
     } else {
@@ -701,14 +707,25 @@ fn binning(cx: &Cx<'_>, layout: Option<NodeId>) -> Binning {
     }
 }
 
+/// The most decimals a bin edge label shows.
+const MAX_EDGE_DECIMALS: usize = 9;
+
 /// Text of a bin edge: one digit finer than the bins are wide, as Excel
-/// labels them, or in the data's number format.
+/// labels them, and at least as fine as the edge itself (bins starting at
+/// 0.25 label 10.25, not 10); or in the data's number format.
 fn edge_text(v: f64, width: Option<f64>, format: Option<&str>) -> String {
     if let Some(code) = format.filter(|c| !c.eq_ignore_ascii_case("general")) {
         return super::numfmt::format(v, code, false);
     }
     let step = width.filter(|w| *w > 0.0).map_or(1.0, |w| w / 10.0);
-    let decimals = (-step.log10()).ceil().max(0.0) as usize;
+    let by_width = (-step.log10()).ceil().clamp(0.0, MAX_EDGE_DECIMALS as f64) as usize;
+    let by_edge = (0..MAX_EDGE_DECIMALS)
+        .find(|&d| {
+            let x = v * 10f64.powi(d as i32);
+            (x - x.round()).abs() <= 1e-9 * x.abs().max(1.0)
+        })
+        .unwrap_or(MAX_EDGE_DECIMALS);
+    let decimals = by_width.max(by_edge);
     format!("{v:.decimals$}")
 }
 

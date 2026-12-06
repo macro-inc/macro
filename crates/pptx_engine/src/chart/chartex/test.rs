@@ -262,6 +262,44 @@ fn a_box_and_whisker_draws_a_box_per_category() {
 }
 
 #[test]
+fn an_empty_val_scaling_keeps_the_percent_axis_bounds() {
+    let xml = include_str!("fixtures/clusteredColumn_pareto.xml").replace(
+        r#"<cx:axis id="2"><cx:valScaling max="1" min="0"/>"#,
+        r#"<cx:axis id="2"><cx:valScaling/>"#,
+    );
+    let m = model(&xml).expect("a pareto");
+    let percent = m.axis(super::PERCENT_AXIS).unwrap();
+    assert_eq!((percent.min, percent.max), (Some(0.0), Some(1.0)));
+}
+
+#[test]
+fn chart_wide_text_fills_what_parts_leave_unset() {
+    let red = r#"<cx:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="2000" b="1"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></cx:txPr></cx:chartSpace>"#;
+    let xml = include_str!("fixtures/clusteredColumn.xml").replace("</cx:chartSpace>", red);
+    let m = model(&xml).expect("a histogram");
+    for a in &m.axes {
+        let p = &a.text.props;
+        assert_eq!(p.size, Some(20.0));
+        assert_eq!(p.bold, Some(true));
+        assert_eq!(p.color.map(|c| (c.r, c.g, c.b)), Some((1.0, 0.0, 0.0)));
+    }
+    let plain = model(include_str!("fixtures/clusteredColumn.xml")).unwrap();
+    assert_eq!(plain.axes[0].text.props.size, Some(super::TEXT_SIZE));
+    assert_eq!(plain.axes[0].text.props.bold, Some(false));
+}
+
+#[test]
+fn bin_edges_show_their_own_digits_within_a_bound() {
+    use super::edge_text;
+    assert_eq!(edge_text(10.0, Some(10.0), None), "10");
+    assert_eq!(edge_text(10.25, Some(10.0), None), "10.25");
+    assert_eq!(edge_text(0.5, Some(1.0), None), "0.5");
+    assert_eq!(edge_text(10.25, Some(10.0), Some("0")), "10");
+    // A width too small to label still gives a short label.
+    assert!(edge_text(5e-322, Some(5e-324), None).len() <= 2 + super::MAX_EDGE_DECIMALS);
+}
+
+#[test]
 fn every_office_2016_fixture_parses_or_falls_back() {
     // Kinds not drawn yet keep their fallback (`None`).
     for (xml, drawn) in [
