@@ -31,7 +31,9 @@ bunx playwright test --config src/features/block-pptx/browser-test/playwright.co
 ```
 
 They cover rendering (thumbnails, native charts, real-world decks), typing
-with undo and autosave, dragging and resizing, inserting text boxes, adding
+with undo and autosave, selecting text by click, double-click, triple-click,
+drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
+resizing, inserting text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
 local changes, and read-only viewing. `pptx-ribbon-layout.browser.e2e.ts`
 opens every ribbon tab, contextual ones included, at the widths of a 1440px
