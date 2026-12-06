@@ -22294,7 +22294,6 @@ name = "teammate_events"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "genai_telemetry",
  "hosted_runtimes",
  "macro_db_migrator",
  "macro_user_id",

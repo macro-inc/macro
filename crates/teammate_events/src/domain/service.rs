@@ -67,7 +67,7 @@ impl<Log: TeammateEventLog, Signals: EventSignals> TeammateEventReads
             "teammate.event.list",
             after = tracing::field::Empty,
             wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX),
-            waited = false,
+            waited = tracing::field::Empty,
             count = tracing::field::Empty,
         );
         async {
@@ -80,10 +80,11 @@ impl<Log: TeammateEventLog, Signals: EventSignals> TeammateEventReads
             };
             tracing::Span::current().record("after", after);
             let mut events = self.log.list_after(agent, after, PAGE_SIZE).await?;
+            let waited = subscription.is_some() && events.is_empty();
+            tracing::Span::current().record("waited", waited);
             if let Some(subscription) = subscription.as_mut()
-                && events.is_empty()
+                && waited
             {
-                tracing::Span::current().record("waited", true);
                 let deadline = tokio::time::Instant::now() + wait;
                 while events.is_empty()
                     && tokio::time::timeout_at(deadline, subscription.changed())
