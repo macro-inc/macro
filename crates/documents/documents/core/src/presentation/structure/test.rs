@@ -2,10 +2,11 @@ use super::*;
 use pptx_engine::Presentation;
 
 const FINANCIAL: &[u8] = include_bytes!(
-    "../../../../../pptx_engine/tests/corpus/generated/tables-financial-statement.pptx"
+    "../../../../../../engines/pptx/pptx_engine/tests/corpus/generated/tables-financial-statement.pptx"
 );
-const SECTIONED: &[u8] =
-    include_bytes!("../../../../../pptx_engine/tests/corpus/generated/slide-features.pptx");
+const SECTIONED: &[u8] = include_bytes!(
+    "../../../../../../engines/pptx/pptx_engine/tests/corpus/generated/slide-features.pptx"
+);
 
 fn outline(bytes: &[u8]) -> DeckOutline {
     Presentation::open(bytes.to_vec())
