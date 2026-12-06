@@ -104,6 +104,8 @@ test('selects shapes with a marquee and aligns them', async ({ page }) => {
   const count = await page.getByTestId('pptx-selection-outline').count();
   expect(count).toBeGreaterThan(4);
   await page.getByTestId('pptx-arrange').click();
+  // Align opens beside the Arrange menu, as in PowerPoint.
+  await page.getByTestId('pptx-arrange-align').hover();
   await page.getByRole('menuitem', { name: 'Align top' }).click();
   await expect
     .poll(async () => {
