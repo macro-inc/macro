@@ -5,22 +5,32 @@ load("//bazel/js:web_inputs.bzl", "WEB_INPUT_TARGETS", "web_inputs")
 # The web app's tracked sources. The wasm-pack output directories (gitignored,
 # written by `bun run dev:prepare`) are excluded: :wasm builds them. tauri/ is
 # the native shell's Rust and Swift/Kotlin code, which no JS tool here reads.
+SRCS_EXCLUDE = [
+    ".cache/**",
+    "BUILD.bazel",
+    "coverage/**",
+    "dist/**",
+    "playwright-report/**",
+    "tauri/**",
+    "test-results/**",
+    "src/lib/core/*/wasm/**",
+    "src/lib/graphql-cache/wasm/**",
+]
+
 filegroup(
     name = "srcs",
-    srcs = glob(
-        ["**"],
-        exclude = [
-            ".cache/**",
-            "BUILD.bazel",
-            "coverage/**",
-            "dist/**",
-            "playwright-report/**",
-            "tauri/**",
-            "test-results/**",
-            "src/lib/core/*/wasm/**",
-            "src/lib/graphql-cache/wasm/**",
-        ],
-    ),
+    srcs = glob(["**"], exclude = SRCS_EXCLUDE),
+)
+
+# The Vitest actions' sources: all of them but scripts/agent-fold.test.ts, which
+# runs `just build-agent-fold-wasm` itself, a cargo build of
+# crates/folds/agent_fold on a cache miss. That needs the Rust workspace, the
+# Rust side's graph (not an input here); CI runs the recipe before the tests.
+# Vitest's --exclude does not reach the `scripts` project, so the file is left
+# out of the work tree instead.
+filegroup(
+    name = "test_srcs",
+    srcs = glob(["**"], exclude = SRCS_EXCLUDE + ["scripts/agent-fold.test.ts"]),
 )
 
 # The tauri/ files web scripts and their tests read (bazel/js/web_inputs.bzl).
@@ -31,15 +41,21 @@ web_inputs()
 wasm_pack_pkgs(name = "wasm")
 
 # Everything apps/web's tools can read outside node_modules.
+OTHER_SRCS = [
+    ":wasm",
+    "//:web_root_files",
+    "//packages:srcs",
+    "//services/ai_editing_service:srcs",
+] + WEB_INPUT_TARGETS
+
 filegroup(
     name = "all_srcs",
-    srcs = [
-        ":srcs",
-        ":wasm",
-        "//:web_root_files",
-        "//packages:srcs",
-        "//services/ai_editing_service:srcs",
-    ] + WEB_INPUT_TARGETS,
+    srcs = [":srcs"] + OTHER_SRCS,
+)
+
+filegroup(
+    name = "all_test_srcs",
+    srcs = [":test_srcs"] + OTHER_SRCS,
 )
 
 # `bun run check` (what `just check full` runs for JS): tsc over apps/web.
@@ -65,14 +81,7 @@ js_run(
 # Workers are capped for a shared machine. Vitest's module cache lives in the
 # Bazel state directory, shared by every worktree as CI shares it across jobs;
 # it is keyed by module content and the transform toolchain (vitest.config.ts).
-#
-# One file is left out: scripts/agent-fold.test.ts runs `just
-# build-agent-fold-wasm` itself, a cargo build of crates/folds/agent_fold on
-# a cache miss, which needs the Rust workspace (not an input here; the Rust
-# side's graph). CI runs that recipe before the tests.
 VITEST_SHARDS = 3
-
-VITEST_EXCLUDE = ["**/scripts/agent-fold.test.ts"]
 
 [
     js_run(
@@ -85,12 +94,15 @@ VITEST_EXCLUDE = ["**/scripts/agent-fold.test.ts"]
             "--testTimeout=15000",
             "--maxWorkers=16",
             "--shard=%d/%d" % (shard, VITEST_SHARDS),
-        ] + ["--exclude=" + pattern for pattern in VITEST_EXCLUDE],
+        ],
         cpus = 16,
         cwd = "apps/web",
         env = {"VITEST_MODULE_CACHE_DIR": "{state}/vitest-modules"},
         mnemonic = "JsTest",
-        srcs = [":all_srcs"],
+        # Failing tests are a result, not a build error: cached, and reported
+        # by `bazel test //apps/web:vitest_N_test`.
+        record_status = True,
+        srcs = [":all_test_srcs"],
     )
     for shard in range(1, VITEST_SHARDS + 1)
 ]
@@ -142,7 +154,8 @@ js_run(
 [
     js_check_test(
         name = name + "_test",
-        log = ":" + name,
+        size = "small",
+        result = ":" + name,
     )
     for name in [
         "biome",

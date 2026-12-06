@@ -204,7 +204,11 @@ mark('total', started);
 writeSync(log, `\nrunner: ${timings.join(', ')}\n`);
 closeSync(log);
 
-if (code !== 0) {
+if (spec.status) {
+  // A test action: the result (pass or fail) is the output, cached like any
+  // other; js_check_test turns it into the test's verdict.
+  writeFileSync(spec.status, `${code}\n`);
+} else if (code !== 0) {
   process.stderr.write(readFileSync(spec.log, 'utf8').slice(-20000));
   process.exit(code);
 }

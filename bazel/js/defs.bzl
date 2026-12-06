@@ -28,6 +28,11 @@ def _pair(f):
         return []
     return [f.path, f.short_path]
 
+JsResultInfo = provider(
+    doc = "A js_run action's log and, for record_status, its exit-code file.",
+    fields = ["log", "status"],
+)
+
 def _js_run_impl(ctx):
     name = ctx.label.name
     log = ctx.actions.declare_file(name + ".log")
@@ -36,6 +41,12 @@ def _js_run_impl(ctx):
 
     outputs = [log]
     out_pairs = []
+    status = None
+    if ctx.attr.record_status:
+        if ctx.attr.out_dir or ctx.attr.out_files:
+            fail("record_status keeps a failed run's result, so it takes no outputs besides the log")
+        status = ctx.actions.declare_file(name + ".status")
+        outputs.append(status)
     if ctx.attr.out_dir:
         out = ctx.actions.declare_directory(name)
         outputs.append(out)
@@ -53,7 +64,7 @@ def _js_run_impl(ctx):
     ctx.actions.write(inputs_list, listing)
 
     spec = ctx.actions.declare_file(name + ".spec.json")
-    ctx.actions.write(spec, json.encode_indent({
+    fields = {
         "argv": ctx.attr.argv,
         "bun": ctx.file._bun.path,
         "cwd": ctx.attr.cwd,
@@ -67,7 +78,10 @@ def _js_run_impl(ctx):
         "npm_stamp": ctx.file._npm_stamp.path,
         "outputs": out_pairs,
         "work": work,
-    }))
+    }
+    if status:
+        fields["status"] = status.path
+    ctx.actions.write(spec, json.encode_indent(fields))
 
     ctx.actions.run(
         executable = ctx.executable._node,
@@ -85,7 +99,9 @@ def _js_run_impl(ctx):
         # spawn bash, just and coreutils from) and nothing else the tools read.
         use_default_shell_env = True,
     )
-    return [DefaultInfo(files = depset(outputs[1:] or [log]))]
+    if status:
+        return [DefaultInfo(files = depset([log, status])), JsResultInfo(log = log, status = status)]
+    return [DefaultInfo(files = depset(outputs[1:] or [log])), JsResultInfo(log = log, status = None)]
 
 js_run = rule(
     implementation = _js_run_impl,
@@ -99,6 +115,7 @@ js_run = rule(
         "mnemonic": attr.string(default = "JsRun"),
         "out_dir": attr.string(doc = "A directory the tool writes (work-tree relative), output as <name>/."),
         "out_files": attr.string_dict(doc = "Work-tree relative file -> output file name."),
+        "record_status": attr.bool(doc = "Record the tool's exit code as <name>.status and succeed: for tests, whose failures are cached results that js_check_test reports, not build errors. No outputs besides the log."),
         "srcs": attr.label_list(allow_files = True),
         "_bun": attr.label(default = "@bun_linux_x64//:bun", allow_single_file = True),
         "_node": attr.label(default = "@node//:bin/node", allow_single_file = True, executable = True, cfg = "exec"),
@@ -109,18 +126,30 @@ js_run = rule(
 )
 
 def _js_check_test_impl(ctx):
-    # The checked action already failed the build if the tool failed; this test
-    # passes once it exists and prints the tool's log, so `bazel test` covers
-    # js_run checks and reports them as cached when nothing changed.
+    # A check's action fails the build when the tool fails, so its test passes
+    # once the log exists. A record_status action (Vitest) always succeeds and
+    # this test exits with the tool's code. Either way the expensive work is a
+    # cached build action and `bazel test` only reads its result.
+    result = ctx.attr.result[JsResultInfo]
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    log = ctx.file.log
-    ctx.actions.write(script, "#!/bin/sh\ntail -n 40 '%s'\n" % log.short_path, is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = [log]))]
+    files = [result.log]
+    lines = [
+        "#!/bin/sh",
+        "log='%s'" % result.log.short_path,
+        "# Vitest's failed files, then the end of the log (its summary).",
+        "grep -E '^ +FAIL ' \"$log\" | sort -u",
+        "tail -n 40 \"$log\"",
+    ]
+    if result.status:
+        files.append(result.status)
+        lines.append("exit \"$(cat '%s')\"" % result.status.short_path)
+    ctx.actions.write(script, "\n".join(lines) + "\n", is_executable = True)
+    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = files))]
 
 js_check_test = rule(
     implementation = _js_check_test_impl,
-    doc = "A test that passes when the js_run `log` it depends on was built.",
-    attrs = {"log": attr.label(mandatory = True, allow_single_file = True)},
+    doc = "A test that reports a js_run target's result: its log, and its exit code for record_status.",
+    attrs = {"result": attr.label(mandatory = True, providers = [JsResultInfo])},
     test = True,
 )
 
