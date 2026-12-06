@@ -1,6 +1,7 @@
 //! Converts model fills and lines into display-list paints and strokes.
 
 use super::image::prepare;
+
 use super::scene::{LineCap, LineJoin, Paint, Raster, Stroke};
 use crate::model::color::Rgba;
 use crate::model::fill::{
@@ -16,22 +17,45 @@ pub trait ImageSource {
 
     /// The picture for an image part with `effects` applied and, when
     /// `bordered`, a transparent pixel around it. Implementations may cache it.
+    /// `halvings` first halves its size that many times (see [`halvings`]).
     fn prepared(
         &mut self,
         part: &str,
         effects: &[BlipEffect],
         bordered: bool,
+        halvings: u32,
     ) -> Option<Arc<Raster>> {
         let base = self.raster(part)?;
-        if effects.is_empty() && !bordered {
+        if effects.is_empty() && !bordered && halvings == 0 {
             return Some(base);
         }
-        Some(Arc::new(prepare(&base, effects, bordered)))
+        Some(Arc::new(prepare(&base, effects, bordered, halvings)))
+    }
+
+    /// Width and height of the decoded picture for an image part, in pixels.
+    fn size(&mut self, part: &str) -> Option<(u32, u32)> {
+        self.raster(part).map(|r| (r.width, r.height))
+    }
+
+    /// Output pixels per point of the raster being drawn, when known: then
+    /// pictures drawn much smaller than their size are prepared smaller.
+    fn pixels_per_point(&self) -> Option<f32> {
+        None
     }
 }
 
-/// Transparent pixels a bordered picture adds on each side.
-const BORDER: u32 = 1;
+/// Most times a picture is halved before drawing.
+const MAX_HALVINGS: u32 = 10;
+
+/// How many times to halve a picture drawn at `drawn` output pixels per
+/// picture pixel so it stays at least twice as large as drawn (the
+/// sampler's bicubic filter does the rest): none from a quarter size up.
+pub fn halvings(drawn: f32) -> u32 {
+    if !(drawn > 0.0 && drawn < 0.25) {
+        return 0;
+    }
+    ((1.0 / drawn).log2().floor() as u32 - 1).min(MAX_HALVINGS)
+}
 
 /// Points per image pixel for pictures without DPI information (96 DPI).
 pub const PT_PER_PX: f32 = 0.75;
@@ -204,9 +228,9 @@ fn image_paint(
     images: &mut dyn ImageSource,
 ) -> Option<Paint> {
     let part = img.part.as_deref()?;
-    // Only the prepared picture is requested: on a cache hit nothing is
-    // decoded, and sizes come from it (effects keep the size; the border adds
-    // `BORDER` pixels per side).
+    // The size alone, so a prepared picture already cached decodes nothing.
+    let (iw, ih) = images.size(part)?;
+    let (iw, ih) = (iw as f32, ih as f32);
     match &img.mode {
         ImageMode::Stretch(fill_rect) => {
             let dest = Rect::from_ltrb(
@@ -215,24 +239,28 @@ fn image_paint(
                 bbox.right() - bbox.w * fill_rect.r,
                 bbox.bottom() - bbox.h * fill_rect.b,
             );
-            let bordered = images.prepared(part, &img.effects, true)?;
-            let (iw, ih) = (
-                bordered.width.saturating_sub(2 * BORDER) as f32,
-                bordered.height.saturating_sub(2 * BORDER) as f32,
-            );
             let s = &img.src_rect;
             let (sx0, sy0) = (s.l * iw, s.t * ih);
             let (sx1, sy1) = ((1.0 - s.r) * iw, (1.0 - s.b) * ih);
             let (sw, sh) = ((sx1 - sx0).abs().max(1e-3), (sy1 - sy0).abs().max(1e-3));
+            let level = images.pixels_per_point().map_or(0, |ppp| {
+                let per_pixel = ((dest.w / sw) * (dest.h / sh)).abs().sqrt();
+                halvings(world.mean_scale() as f32 * per_pixel * ppp)
+            });
+            let bordered = images.prepared(part, &img.effects, true, level)?;
+            // A smaller picture's pixels map onto the full one's by `k`.
+            let kx = f64::from(bordered.width.saturating_sub(2).max(1)) / f64::from(iw);
+            let ky = f64::from(bordered.height.saturating_sub(2).max(1)) / f64::from(ih);
             let t = world
                 .pre_concat(&Affine::translate(f64::from(dest.x), f64::from(dest.y)))
                 .pre_concat(&Affine::scale(
                     f64::from(dest.w / sw),
                     f64::from(dest.h / sh),
                 ))
+                .pre_concat(&Affine::scale(1.0 / kx, 1.0 / ky))
                 .pre_concat(&Affine::translate(
-                    -f64::from(sx0) - 1.0,
-                    -f64::from(sy0) - 1.0,
+                    -f64::from(sx0) * kx - 1.0,
+                    -f64::from(sy0) * ky - 1.0,
                 ));
             Some(Paint::Image {
                 image: bordered,
@@ -249,8 +277,6 @@ fn image_paint(
             flip: _,
             align,
         } => {
-            let tile = images.prepared(part, &img.effects, false)?;
-            let (iw, ih) = (tile.width as f32, tile.height as f32);
             let (tw, th) = (iw * PT_PER_PX * sx, ih * PT_PER_PX * sy);
             let (ax, ay) = match align.as_str() {
                 "t" => (bbox.w / 2.0 - tw / 2.0, 0.0),
@@ -273,7 +299,7 @@ fn image_paint(
                     f64::from(PT_PER_PX * sy),
                 ));
             Some(Paint::Image {
-                image: tile,
+                image: images.prepared(part, &img.effects, false, 0)?,
                 transform: t,
                 repeat: true,
                 opacity: 1.0,

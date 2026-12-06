@@ -116,3 +116,31 @@ fn huge_color_counts_read_only_indexable_entries() {
     // Without a pixel offset, the stored count only pushes the data out of range.
     assert!(decode_dib(&dib, None).is_ok());
 }
+
+#[test]
+fn halving_averages_each_two_by_two_and_rounds_odd_sizes_up() {
+    let px = |v: u8| [v, v, v, 255];
+    let r = Raster {
+        width: 3,
+        height: 2,
+        pixels: [px(0), px(100), px(7), px(200), px(100), px(9)].concat(),
+    };
+    let h = halve(&r);
+    assert_eq!((h.width, h.height), (2, 1));
+    // (0 + 100 + 200 + 100) / 4 = 100; the odd column averages its own two.
+    assert_eq!(&h.pixels[..4], &[100, 100, 100, 255]);
+    assert_eq!(&h.pixels[4..], &[8, 8, 8, 255]);
+}
+
+#[test]
+fn pictures_are_halved_only_while_still_drawn_at_most_half_size() {
+    use crate::render::paint::halvings;
+    assert_eq!(halvings(1.0), 0);
+    assert_eq!(halvings(0.3), 0);
+    assert_eq!(halvings(0.25), 0);
+    assert_eq!(halvings(0.24), 1);
+    assert_eq!(halvings(0.2), 1);
+    assert_eq!(halvings(0.1), 2);
+    assert_eq!(halvings(0.05), 3);
+    assert_eq!(halvings(0.0), 0);
+}
