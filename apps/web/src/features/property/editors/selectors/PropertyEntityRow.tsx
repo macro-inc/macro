@@ -51,6 +51,8 @@ export function PropertyEntityRow(props: {
   divider: boolean;
   /** A section's heading above the row. */
   heading?: string;
+  /** Muted text after the name in place of "Agent", for agent rows. */
+  detail?: string;
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
@@ -163,7 +165,9 @@ export function PropertyEntityRow(props: {
             </Show>
           </span>
           <Show when={isBotPrincipalId(props.entity.id)}>
-            <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+            <span class="shrink-0 text-xs text-ink-muted">
+              {props.detail ?? 'Agent'}
+            </span>
           </Show>
         </div>
         <Show when={!props.multiselect && props.selected}>

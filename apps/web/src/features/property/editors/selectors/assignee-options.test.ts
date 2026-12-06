@@ -1,6 +1,7 @@
 import type { IUser } from '@core/user';
 import { describe, expect, it } from 'vitest';
 import {
+  agentMenuSections,
   assigneeOptions,
   assigneeSections,
   outsideTeamTest,
@@ -150,5 +151,48 @@ describe('assigneeSections', () => {
     expect(
       assigneeSections([viewer, teammate, contractor], 0, isOutside)
     ).toEqual({ outside: 2, agents: -1 });
+  });
+});
+
+describe('agentMenuSections', () => {
+  const secondAgent = 'bot|00000000-0000-0000-0000-000000000102';
+  const isOutside = outsideTeamTest(team, viewer);
+
+  it('heads people and agents even with nobody outside the team', () => {
+    expect(
+      agentMenuSections([viewer, teammate, agent, secondAgent], 0, isOutside)
+    ).toEqual({ people: 0, outside: -1, agents: 2 });
+  });
+
+  it('heads people outside the team in place of People when they lead', () => {
+    expect(agentMenuSections([contractor, agent], 0, isOutside)).toEqual({
+      people: -1,
+      outside: 0,
+      agents: 1,
+    });
+    expect(
+      agentMenuSections([viewer, contractor, agent], 0, isOutside)
+    ).toEqual({ people: 0, outside: 1, agents: 2 });
+  });
+
+  it('starts Agents at the first agent past the pinned picks', () => {
+    expect(agentMenuSections([teammate, viewer, agent], 1, isOutside)).toEqual({
+      people: 0,
+      outside: -1,
+      agents: 2,
+    });
+  });
+
+  it('has no Agents heading without agents, and no People without people', () => {
+    expect(agentMenuSections([viewer], 0, undefined)).toEqual({
+      people: 0,
+      outside: -1,
+      agents: -1,
+    });
+    expect(agentMenuSections([agent], 0, undefined)).toEqual({
+      people: -1,
+      outside: -1,
+      agents: 0,
+    });
   });
 });
