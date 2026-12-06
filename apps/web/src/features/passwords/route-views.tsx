@@ -1,5 +1,3 @@
-import { ViewShell } from '@app/components/view-shell';
-import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useBeforeLeave } from '@app/lib/split-router';
@@ -25,6 +23,10 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { createMemo, Match, onCleanup, Show, Suspense, Switch } from 'solid-js';
 import { PasswordsProvider } from './context/passwords-context';
+import {
+  PasswordsSkeleton,
+  PasswordsViewSkeleton,
+} from './passwords-view-skeleton';
 import { createAgentRequestSource } from './queries/agent-requests';
 import { createSessionImportResume } from './queries/import-resume';
 import { passwordRecipients } from './queries/recipients';
@@ -38,32 +40,6 @@ import {
   type PasswordsFocus,
   VaultView,
 } from './views/vault-view';
-
-function PasswordsSkeleton() {
-  return (
-    <ViewShell.Root
-      class="h-full min-h-0"
-      asidePreferenceKey="passwords"
-      aside={{ preserveDuringResize: false }}
-      main={{ preferredWidth: 480 }}
-      resizable
-    >
-      <ViewSkeleton.Sidebar
-        title={t('passwords.title')}
-        createLabel={t('passwords.newItem')}
-      >
-        <ViewSkeleton.Rows label={t('passwords.loading')} class="mt-3" />
-      </ViewSkeleton.Sidebar>
-      <ViewSkeleton.Main
-        title={t('passwords.all')}
-        controls={[t('passwords.newItem'), 1]}
-        searchPlaceholder={t('passwords.search')}
-      >
-        <ViewSkeleton.Rows label={t('passwords.loading')} class="px-2" />
-      </ViewSkeleton.Main>
-    </ViewShell.Root>
-  );
-}
 
 function PasswordsTeamView() {
   // Agent access requests are agent teammates': none while that flag is off
@@ -222,7 +198,7 @@ export const PasswordsRouteView = withAuth(() => {
     <Show
       when={flag().enabled}
       fallback={
-        <Show when={!flag().loading}>
+        <Show when={!flag().loading} fallback={<PasswordsViewSkeleton />}>
           <RedirectSplit to={{ type: 'component', id: 'home' }} />
         </Show>
       }

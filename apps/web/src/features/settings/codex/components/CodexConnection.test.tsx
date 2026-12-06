@@ -84,9 +84,9 @@ describe('Codex connection', () => {
         environmentsLoading
       />
     ));
-    expect(screen.getByRole('status').textContent).toBe(
-      'Loading environments…'
-    );
+    expect(
+      screen.getByRole('status', { name: 'Loading environments' })
+    ).toBeTruthy();
     expect(screen.queryByLabelText('Branch')).toBeNull();
     expect(screen.getByText('Choose an environment')).toBeTruthy();
   });

@@ -13,6 +13,7 @@ import {
 } from '@app/components/view-shell/ListHeader';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
+import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { ConnectorImportSidebar } from '@app/features/connector-import/connector-import';
 import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
@@ -35,6 +36,7 @@ import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, ButtonGroup, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Result } from 'neverthrow';
 import {
   createEffect,
@@ -470,7 +472,16 @@ export function CrmWorkspaceView(props: {
           leading={<ViewSidebar.Toggle action="expand" presentation="pill" />}
         />
         <Show when={canAccess() && !pipelineId() && !activityTab()}>
-          <Suspense>
+          <Suspense
+            fallback={
+              <Skeleton.Root label="Loading filters">
+                <Skeleton.Box
+                  radius="full"
+                  class="size-(--mobile-chrome-button-size)"
+                />
+              </Skeleton.Root>
+            }
+          >
             <MobileFilterDrawer />
           </Suspense>
         </Show>
@@ -479,7 +490,14 @@ export function CrmWorkspaceView(props: {
       <Show
         when={canAccess() && !peopleActive() && !pipelineId() && !activityTab()}
       >
-        <Suspense>
+        <Suspense
+          fallback={
+            <Skeleton.Root label="Loading filters" class="flex gap-2">
+              <Skeleton.Box radius="full" class="h-8 w-20" />
+              <Skeleton.Box radius="full" class="h-8 w-24" />
+            </Skeleton.Root>
+          }
+        >
           <SoupFiltersBar />
         </Suspense>
       </Show>
@@ -584,7 +602,7 @@ export function CrmWorkspaceView(props: {
         list={
           <>
             <Show when={canAccess()}>
-              <Suspense>
+              <Suspense fallback={null}>
                 <CrmEmailOptInBanner />
               </Suspense>
             </Show>
@@ -706,7 +724,9 @@ export function CrmWorkspaceView(props: {
                             size="md"
                           >
                             <SoupViewContextSort grouped />
-                            <Suspense>
+                            <Suspense
+                              fallback={<ViewSkeleton.Control control={1} />}
+                            >
                               <CompanyViewsMenu grouped hideLabel />
                             </Suspense>
                             <Show when={listsEnabled() && activeList()}>
@@ -747,7 +767,7 @@ export function CrmWorkspaceView(props: {
                       />
                     </ListHeader>
                     <Show when={!peopleActive()}>
-                      <Suspense>
+                      <Suspense fallback={null}>
                         <CrmFilterChips onReset={() => navigate(active())} />
                       </Suspense>
                     </Show>
@@ -770,7 +790,7 @@ export function CrmWorkspaceView(props: {
         <Show
           when={canAccess() && (!isTouchDevice() || !inlinePreviewLayout())}
         >
-          <Suspense>
+          <Suspense fallback={null}>
             <CrmEmailOptInBanner />
           </Suspense>
         </Show>

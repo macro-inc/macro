@@ -34,10 +34,17 @@ fn arabic_and_hebrew_letters_come_from_the_bundled_faces() {
 #[test]
 fn condensed_families_squeeze_regular_substitutes() {
     let f = Fonts::new(fonts());
+    // Arial Narrow's stand-in is already condensed (the engine's synthetic
+    // Liberation Sans Narrow), so it isn't squeezed again.
     let narrow = f.select("Arial Narrow", false, false).unwrap();
-    assert!((f.width_factor("Arial Narrow", narrow.face) - 0.82).abs() < 1e-6);
+    assert_eq!(f.db().family(narrow.face), "Liberation Sans Narrow");
+    assert!((f.width_factor("Arial Narrow", narrow.face) - 1.0).abs() < 1e-6);
     let arial = f.select("Arial", false, false).unwrap();
     assert!((f.width_factor("Arial", arial.face) - 1.0).abs() < 1e-6);
+    let n = |font: Font| f.glyph(font, 'n').advance;
+    assert!((n(narrow) - 0.82 * n(arial)).abs() < 1e-6);
+    // A regular-width face standing in for a condensed family is squeezed.
+    assert!((f.width_factor("Helvetica Narrow", arial.face) - 0.82).abs() < 1e-6);
     let lucida = f.select("Lucida Sans", false, false).unwrap();
     assert!((f.width_factor("Lucida Sans", lucida.face) - 0.965).abs() < 1e-6);
 }

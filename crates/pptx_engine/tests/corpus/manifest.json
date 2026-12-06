@@ -1,10 +1,10 @@
 {
   "schema": "pptx_engine corpus manifest v1",
   "totals": {
-    "files": 54,
-    "generated": 36,
+    "files": 55,
+    "generated": 37,
     "wild": 18,
-    "bytes": 15644939
+    "bytes": 15673661
   },
   "files": [
     {
@@ -908,6 +908,28 @@
         "text",
         "theme-fonts",
         "underline-styles"
+      ]
+    },
+    {
+      "path": "generated/text-fonts-substitutes.pptx",
+      "kind": "generated",
+      "sha256": "15c79248c8ca21a6b5c46d025a1e90c92f81188c967ac926d93edb074950e6ee",
+      "bytes": 28722,
+      "slides": 1,
+      "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
+      "provenance": "Synthetic deck written by scripts/generate_corpus.py from code-generated content (no third-party material); same license as this repository.",
+      "description": "Georgia (drawn with Gelasio) and Arial Narrow (Liberation Sans condensed to Arial Narrow's widths) in four styles, and paragraphs wrapping in fixed-width boxes, so line breaks show the widths.",
+      "features": [
+        "4:3",
+        "autofit",
+        "font-substitution",
+        "fonts",
+        "text"
+      ],
+      "curated_features": [
+        "font-substitution",
+        "fonts",
+        "text"
       ]
     },
     {

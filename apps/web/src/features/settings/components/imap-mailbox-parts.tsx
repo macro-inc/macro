@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { type TranslationKey, t } from '@app/lib/i18n';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
@@ -7,7 +6,7 @@ import type {
   FolderRole,
   FolderSetting,
 } from '@service-email/generated/schemas';
-import { Checkbox, Dropdown } from '@ui';
+import { Checkbox, Dropdown, Skeleton } from '@ui';
 import { For, Show } from 'solid-js';
 import {
   outsideSync,
@@ -43,19 +42,19 @@ export function ImapServerSummary(props: { settings: AccountMailSettings }) {
 /** Placeholder for the server line and the first folder rows. */
 export function ImapSettingsSkeleton() {
   return (
-    <ListSkeleton.Root label={t('imap.loadingSettings')} class="grid gap-4">
-      <ListSkeleton.Bar class="h-3 w-3/4" />
+    <Skeleton.Root label={t('imap.loadingSettings')} class="grid gap-4">
+      <Skeleton.Line size="sm" width="3/4" />
       <div class="grid gap-5 pt-2">
         <For each={[0, 1, 2]}>
           {() => (
             <div class="flex items-center justify-between gap-3">
-              <ListSkeleton.Bar class="h-3 w-32" />
-              <ListSkeleton.Bar class="size-4 rounded" />
+              <Skeleton.Line size="sm" width={128} />
+              <Skeleton.Box radius="sm" class="size-4" />
             </div>
           )}
         </For>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
