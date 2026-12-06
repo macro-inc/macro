@@ -62,7 +62,8 @@ captions to icons, rightmost first, when a tab doesn't fit. The ribbon is
 PowerPoint's classic one: groups named underneath, large, small, stacked and
 split buttons; a tab too wide steps groups down from the right (small
 buttons, icons, then one button that opens the group), and Show tabs only
-(Ctrl+F1) opens the body over the slide.
+(Ctrl+F1) opens the body over the slide. The same file checks that View ▸
+Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.

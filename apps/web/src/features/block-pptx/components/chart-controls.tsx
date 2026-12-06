@@ -699,7 +699,6 @@ export function ChartDesignTab(props: {
         <RibbonTextButton
           large
           aria-label="Data labels"
-          variant={chart()?.dataLabels ? 'primary' : 'ghost'}
           aria-pressed={!!chart()?.dataLabels}
           disabled={ro()}
           onClick={() =>
