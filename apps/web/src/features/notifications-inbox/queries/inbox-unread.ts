@@ -17,6 +17,24 @@ import type { InboxUnreadCount } from '../core/inbox-unread';
 import { toRowType } from './decode';
 
 const RESUBSCRIBE_DELAY_MS = 3_000;
+const RESUBSCRIBE_DELAY_MAX_MS = 60_000;
+
+/**
+ * How long to wait before opening a stream again after `failures` in a row.
+ * Opening one makes the server count the whole inbox, so the wait doubles
+ * while streams keep failing, and each client waits a different part of it
+ * so that they do not all return at once.
+ */
+export const resubscribeDelay = (
+  failures: number,
+  random: () => number = Math.random
+): number => {
+  const ceiling = Math.min(
+    RESUBSCRIBE_DELAY_MAX_MS,
+    RESUBSCRIBE_DELAY_MS * 2 ** Math.max(0, failures - 1)
+  );
+  return Math.round(ceiling * (0.5 + random() / 2));
+};
 
 const CHAT_COUNT_REFUSED = /(?:Cannot query|Unknown) field ["']chatCount["']/;
 const NAVIGATION_REFUSED =
@@ -51,7 +69,8 @@ export type NavigationUnreadCounts = {
   channels?: number;
   /**
    * The threads Mail lists as unread Important. Undefined from a server
-   * that sends only the inbox's rows.
+   * that sends only the inbox's rows, and while the server cannot count
+   * Mail.
    */
   mail?: number;
 };
@@ -103,13 +122,18 @@ const NAVIGATION_SOURCES: readonly Source<NavigationUnreadCounts>[] = [
     refused: (error) => refuses(error, NAVIGATION_REFUSED),
     decode: (data) => {
       const payload = data?.navigationUnreadUpdates as
-        | { inbox: readonly WireCount[]; channels: number; mail: number }
+        | {
+            inbox: readonly WireCount[];
+            channels: number;
+            mail?: number | null;
+          }
         | undefined;
       if (!payload) return undefined;
       return {
         inbox: toCounts(payload.inbox),
         channels: payload.channels,
-        mail: payload.mail,
+        // Null while the server cannot count Mail.
+        mail: payload.mail ?? undefined,
       };
     },
   },
@@ -127,6 +151,8 @@ type UnreadOptions = {
   enabled: Accessor<boolean>;
   /** Subscribes to transport reconnects, after which changes may be missed. */
   onReconnected: (listener: () => void) => () => void;
+  /** A number in [0, 1) that spreads resubscribes apart. */
+  random?: () => number;
 };
 
 /**
@@ -136,7 +162,8 @@ type UnreadOptions = {
  * time they change, so there is nothing to read first and nothing to merge:
  * the latest payload is the answer. A stream that errors, or a transport
  * that reconnects, may have missed a change; opening the stream again
- * fetches the counts afresh.
+ * fetches the counts afresh. A stream that keeps erroring is opened again
+ * after a growing, jittered wait (`resubscribeDelay`).
  *
  * The web app can go live before the new server tasks serve, and a server
  * can be rolled back under it. One that refuses a source is asked the next,
@@ -157,6 +184,8 @@ function createUnread<T extends object>(
   const follow = (client: Client) => {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let stopStream: (() => void) | undefined;
+    // Stream errors since the last payload.
+    let failures = 0;
 
     const openStream = (index: number) => {
       const source = sources[index];
@@ -173,11 +202,16 @@ function createUnread<T extends object>(
               return;
             }
             unsubscribe();
-            retry = setTimeout(startStream, RESUBSCRIBE_DELAY_MS);
+            failures += 1;
+            retry = setTimeout(
+              startStream,
+              resubscribeDelay(failures, options.random)
+            );
             return;
           }
           const next = source.decode(result.data);
           if (!next) return;
+          failures = 0;
           latest.set(client, next);
           setCounts(() => next);
         })
@@ -220,7 +254,11 @@ function createUnread<T extends object>(
 const latestInbox = new WeakMap<Client, readonly InboxUnreadCount[]>();
 const latestNavigation = new WeakMap<Client, NavigationUnreadCounts>();
 
-/** The unread rows of the viewer's whole inbox by kind, kept live. */
+/**
+ * The unread rows of the viewer's whole inbox by kind, kept live. The
+ * navigation reads `createNavigationUnread`; this stays as the reader of the
+ * stream every deployed server has, which the navigation falls back to.
+ */
 export function createInboxUnread(
   options: UnreadOptions
 ): Accessor<readonly InboxUnreadCount[] | undefined> {

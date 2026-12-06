@@ -7,7 +7,11 @@ import { type Client, CombinedError } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject, onEnd, onStart, pipe } from 'wonka';
-import { createInboxUnread, createNavigationUnread } from './inbox-unread';
+import {
+  createInboxUnread,
+  createNavigationUnread,
+  resubscribeDelay,
+} from './inbox-unread';
 
 function setup() {
   const streams: ReturnType<typeof makeSubject<unknown>>[] = [];
@@ -272,7 +276,7 @@ describe('createInboxUnread', () => {
   });
 });
 
-function setupNavigation() {
+function setupNavigation(random?: () => number) {
   const streams: ReturnType<typeof makeSubject<unknown>>[] = [];
   const documents: unknown[] = [];
   const client = {
@@ -290,12 +294,72 @@ function setupNavigation() {
       client: () => client,
       enabled: () => true,
       onReconnected: () => () => {},
+      random,
     });
   });
   return { counts, streams, documents, dispose };
 }
 
+describe('resubscribeDelay', () => {
+  it('doubles from three seconds to a minute, and waits at least half', () => {
+    const longest = [1, 2, 3, 4, 5, 6, 20].map((failures) =>
+      resubscribeDelay(failures, () => 1)
+    );
+    expect(longest).toEqual([
+      3_000, 6_000, 12_000, 24_000, 48_000, 60_000, 60_000,
+    ]);
+    expect(resubscribeDelay(1, () => 0)).toBe(1_500);
+    expect(resubscribeDelay(20, () => 0)).toBe(30_000);
+  });
+});
+
 describe('createNavigationUnread', () => {
+  it('waits longer each time the stream errors, until a payload arrives', () => {
+    vi.useFakeTimers();
+    // The longest wait of each step, so the timings below are exact.
+    const { counts, streams, dispose } = setupNavigation(() => 1);
+    const ended = {
+      error: new CombinedError({ networkError: new Error('unavailable') }),
+    };
+
+    streams[0].next(ended);
+    vi.advanceTimersByTime(3_000);
+    expect(streams).toHaveLength(2);
+
+    streams[1].next(ended);
+    vi.advanceTimersByTime(3_000);
+    expect(streams).toHaveLength(2);
+    vi.advanceTimersByTime(3_000);
+    expect(streams).toHaveLength(3);
+
+    streams[2].next(ended);
+    vi.advanceTimersByTime(11_999);
+    expect(streams).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(streams).toHaveLength(4);
+
+    // A payload ends the run of failures: the next wait is the first again.
+    streams[3].next({
+      data: { navigationUnreadUpdates: { inbox: [], channels: 0, mail: 1 } },
+    });
+    streams[3].next(ended);
+    vi.advanceTimersByTime(3_000);
+    expect(streams).toHaveLength(5);
+    expect(counts()).toEqual({ inbox: [], channels: 0, mail: 1 });
+    dispose.run();
+  });
+
+  it('keeps the other counts when the server cannot count Mail', () => {
+    const { counts, streams, dispose } = setupNavigation();
+    streams[0].next({
+      data: {
+        navigationUnreadUpdates: { inbox: [], channels: 2, mail: null },
+      },
+    });
+    expect(counts()).toEqual({ inbox: [], channels: 2, mail: undefined });
+    dispose.run();
+  });
+
   it('holds every count from one payload', () => {
     const { counts, streams, documents, dispose } = setupNavigation();
     expect(documents).toEqual([NavigationUnreadUpdatesDocument]);
