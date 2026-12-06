@@ -30,7 +30,7 @@ export function ComposerTitle(
       <TextField.TextArea
         ref={props.inputRef}
         variant="title"
-        class="rounded-none placeholder:text-ink-extra-muted focus-visible:ring-0"
+        class="rounded-none placeholder:text-ink-extra-muted"
         rows={1}
         autoResize
         submitOnEnter={submitOnEnter()}

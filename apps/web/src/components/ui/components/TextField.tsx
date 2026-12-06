@@ -90,7 +90,8 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
         'flex w-full resize-none text-ink caret-current outline-none',
         treatment(),
         'placeholder:text-ink-placeholder',
-        local.variant !== 'embedded' && inputOutlineFocusClasses,
+        // Borderless treatments mark focus with the caret alone.
+        (local.variant ?? 'default') === 'default' && inputOutlineFocusClasses,
         'aria-invalid:border-failure aria-invalid:ring-2 aria-invalid:ring-failure/20',
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
         local.class
