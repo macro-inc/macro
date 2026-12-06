@@ -5,11 +5,7 @@
  * Slide Master view edits masters and layouts with the same stage.
  */
 
-import {
-  ContextMenuContent,
-  MenuItem,
-  MenuSeparator,
-} from '@core/component/ContextMenu';
+import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
 import type {
   CellRef,
   ShapeOutline,
@@ -75,6 +71,7 @@ import { GuidesOverlay } from '../components/guides';
 import { LinkDialog } from '../components/link-dialog';
 import { MasterRail } from '../components/master-rail';
 import { MediaPlayButton, MediaPlayer } from '../components/media-player';
+import { MenuContent, MenuSub } from '../components/menu';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
@@ -179,6 +176,10 @@ import {
 import { createEquationEditor } from '../primitives/create-equation-editor';
 import { createFormatPainter } from '../primitives/create-format-painter';
 import { createGuides } from '../primitives/create-guides';
+import {
+  createLatestSender,
+  type LatestSender,
+} from '../primitives/create-latest-sender';
 import {
   createMasterView,
   pageAddressedEngine,
@@ -514,6 +515,7 @@ export function PptxEditor() {
   };
   const equations = createEquationEditor({
     engine,
+    registerPending: session.registerPending,
     selected: selectedEq,
     apply: async (ops, group) => {
       const result = await session.apply(ops, group);
@@ -654,6 +656,7 @@ export function PptxEditor() {
   // SmartArt: the selected graphic and node, the Text Pane, and its edits.
   const smartArt = createSmartArt({
     apply: (ops, group) => session.apply(ops, group),
+    registerPending: session.registerPending,
     slide: session.currentSlide,
     selection: () => editor.selection(),
     select: (id) => editor.select(id),
@@ -1650,6 +1653,40 @@ export function PptxEditor() {
   // ---- panes, find, slide show -----------------------------------------------
 
   const [notesVisible, setNotesVisible] = createSignal(true);
+  /**
+   * Speaker notes typing: each keystroke is applied at once (the latest
+   * value while one is in flight), one undo step per burst.
+   */
+  const notesSenders = new Map<number, LatestSender<string>>();
+  const notesTyping = {
+    type: (slideId: number, text: string) => {
+      let sender = notesSenders.get(slideId);
+      if (!sender) {
+        sender = createLatestSender(
+          async (value: string) => {
+            const current = session
+              .outline()
+              ?.slides.find((s) => s.id === slideId);
+            if ((current?.notes ?? '') === value) return;
+            await session.apply(
+              [{ op: 'setNotes', slide: slideId, text: value }],
+              `notes:${slideId}`
+            );
+          },
+          (error) => Telemetry.error(error, { surface: 'pptx-notes' })
+        );
+        notesSenders.set(slideId, sender);
+      }
+      sender.push(text);
+    },
+    flush: () => Promise.all([...notesSenders.values()].map((s) => s.flush())),
+    done: async () => {
+      await notesTyping.flush();
+      notesSenders.clear();
+      session.breakGroup();
+    },
+  };
+  session.registerPending(notesTyping.flush);
   const [pane, setPane] = createSignal<PaneSection | null>(null);
   const [find, setFind] = createSignal<{ replace: boolean } | null>(null);
   // ---- animations -----------------------------------------------------------
@@ -1922,13 +1959,16 @@ export function PptxEditor() {
     return {
       selection: edit?.bounds
         ? edit.bounds
-        : multiple && bounds
-          ? ({ ...bounds, rotation: 0 } as Box)
-          : list[0]
-            ? boxOf(list[0])
-            : undefined,
+        : multiple && d?.active && d.kind === 'rotate'
+          ? // The group's box turns with the pointer while it is dragged.
+            editor.dragPreview(d)
+          : multiple && bounds
+            ? ({ ...bounds, rotation: 0 } as Box)
+            : list[0]
+              ? boxOf(list[0])
+              : undefined,
       outlines: multiple ? list.map(boxOf) : undefined,
-      rotatable: list.length === 1,
+      rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
           ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
@@ -2431,29 +2471,22 @@ export function PptxEditor() {
               }
             />
             <MenuSeparator />
-            <ContextMenu.Sub overlap gutter={2}>
-              <ContextMenu.SubTrigger class="group flex w-full cursor-default items-center gap-1.5 rounded-lg p-1.5 px-2 text-left text-ink text-sm outline-none data-[highlighted]:bg-ink/5">
-                Layout
-              </ContextMenu.SubTrigger>
-              <ContextMenu.Portal>
-                <ContextMenuContent submenu class="w-56">
-                  <For each={session.outline()?.layouts ?? []}>
-                    {(layout) => (
-                      <MenuItem
-                        text={layout.name}
-                        disabled={readonly()}
-                        onClick={() =>
-                          fireAndForget(
-                            commands.setLayout(layout.name),
-                            'pptx-editor'
-                          )
-                        }
-                      />
-                    )}
-                  </For>
-                </ContextMenuContent>
-              </ContextMenu.Portal>
-            </ContextMenu.Sub>
+            <MenuSub text="Layout" icon={<Layout class="size-4" />}>
+              <For each={session.outline()?.layouts ?? []}>
+                {(layout) => (
+                  <MenuItem
+                    text={layout.name}
+                    disabled={readonly()}
+                    onClick={() =>
+                      fireAndForget(
+                        commands.setLayout(layout.name),
+                        'pptx-editor'
+                      )
+                    }
+                  />
+                )}
+              </For>
+            </MenuSub>
             <MenuItem
               text="Format background…"
               icon={PaintBucket}
@@ -2901,7 +2934,7 @@ export function PptxEditor() {
                         </Show>
                       </ContextMenu.Trigger>
                       <ContextMenu.Portal>
-                        <ContextMenuContent class="w-64">
+                        <MenuContent>
                           <Show
                             when={
                               masterActive() && menuTarget().kind === 'canvas'
@@ -3056,7 +3089,7 @@ export function PptxEditor() {
                               }}
                             />
                           </Show>
-                        </ContextMenuContent>
+                        </MenuContent>
                       </ContextMenu.Portal>
                     </ContextMenu>
                     <SmartArtStage
@@ -3291,16 +3324,8 @@ export function PptxEditor() {
                 slideId={slide().id}
                 notes={slide().notes ?? ''}
                 readonly={readonly()}
-                onCommit={(slideId, text) => {
-                  const current = session
-                    .outline()
-                    ?.slides.find((s) => s.id === slideId);
-                  if ((current?.notes ?? '') !== text)
-                    fireAndForget(
-                      session.apply([{ op: 'setNotes', slide: slideId, text }]),
-                      'pptx-editor'
-                    );
-                }}
+                onType={notesTyping.type}
+                onDone={notesTyping.done}
               />
             )}
           </Show>

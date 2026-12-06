@@ -694,7 +694,7 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
         ShapeKind::Frame(Graphic::Chart(_)) => (ShapeKindName::Chart, None),
         ShapeKind::Frame(Graphic::Diagram(_)) => (ShapeKindName::Diagram, None),
         ShapeKind::Frame(Graphic::Ole { .. }) => (ShapeKindName::Object, None),
-        ShapeKind::Frame(Graphic::Unknown) => (ShapeKindName::Other, None),
+        ShapeKind::Frame(Graphic::Fallback(_) | Graphic::Unknown) => (ShapeKindName::Other, None),
         ShapeKind::Shape => {
             let text_box = doc
                 .path(s.node, Ns::P, &["nvSpPr", "cNvSpPr"])

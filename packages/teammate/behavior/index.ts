@@ -43,9 +43,8 @@ import { chatCapabilities } from './capabilities/chat/index.ts';
 import { credentialsContext } from './capabilities/credentials/context.ts';
 import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
-import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
-import { limits, logs } from './capabilities/heartbeat/config.ts';
+import { logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import {
   counted,
@@ -53,7 +52,11 @@ import {
   wakesBusy,
 } from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
-import { repositoryOf, restartPortsOf } from './capabilities/heartbeat/live.ts';
+import {
+  commitOf,
+  repositoryOf,
+  restartPortsOf,
+} from './capabilities/heartbeat/live.ts';
 import {
   nextWakeReporter,
   type ReportNextWake,
@@ -269,15 +272,16 @@ export const assistant = (
   // commits with git's commit): batched and paced, under the same git lock
   // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
-  const repository = () =>
-    repositoryOf({
-      ...base,
-      ...heartbeat.decorations,
-      schedules: scheduled.decorations.schedules,
-      chat: chat.decorations.chat,
-    });
+  const repositoryNeeds = () => ({
+    ...base,
+    ...heartbeat.decorations,
+    schedules: scheduled.decorations.schedules,
+    chat: chat.decorations.chat,
+  });
+  const repository = () => repositoryOf(repositoryNeeds());
   const commits = committer({
-    commit: (message) => commit(repository(), message, limits.commitLockWait),
+    // After each, HEAD is checked against the boot (`commitOf`).
+    commit: (message) => commitOf(repositoryNeeds())(message),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.

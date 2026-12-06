@@ -368,14 +368,24 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     }
     return editor.selection();
   };
-  const each = (build: (slide: number, shape: ShapeOutline) => EditOp) => {
+  const each = (
+    build: (slide: number, shape: ShapeOutline) => EditOp,
+    group?: string
+  ) => {
     const s = slide();
     if (!s) return Promise.resolve(null);
-    return apply(targets().map((shape) => build(s.id, shape)));
+    return apply(
+      targets().map((shape) => build(s.id, shape)),
+      group
+    );
   };
 
-  const setFill = (fill: FillSpec) =>
-    each((s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }));
+  /** Fills the selected shapes; edits sharing `group` are one undo step. */
+  const setFill = (fill: FillSpec, group?: string) =>
+    each(
+      (s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }),
+      group
+    );
   const fillColor = (color: string | null) =>
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
@@ -755,23 +765,25 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       'pptx-editor'
     );
   };
-  const setBackground = (fill: FillSpec | null, all = false) => {
+  const setBackground = (
+    fill: FillSpec | null,
+    all = false,
+    group?: string
+  ) => {
     const deck = session.outline();
     const s = slide();
     lastBackground = fill;
-    if (!deck || !s) return;
+    if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
       : selectedSlides().map((x) => x.id);
-    fireAndForget(
-      apply(
-        ids.map((id) => ({
-          op: 'setBackground' as const,
-          slide: id,
-          fill: fill ?? undefined,
-        }))
-      ),
-      'pptx-editor'
+    return apply(
+      ids.map((id) => ({
+        op: 'setBackground' as const,
+        slide: id,
+        fill: fill ?? undefined,
+      })),
+      group
     );
   };
 
@@ -1457,6 +1469,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   return {
     canEdit,
+    /** Edits still on their way to the engine; undo and redo wait for them. */
+    registerPending: session.registerPending,
     animate,
     updateAnimations,
     moveAnimation,
