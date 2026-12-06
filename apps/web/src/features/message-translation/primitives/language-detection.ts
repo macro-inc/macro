@@ -1,0 +1,96 @@
+import { fireAndForget } from '@core/util/fireAndForget';
+import { fromPromise } from 'neverthrow';
+import { detectLanguage, type LanguageDetector } from '../core/detect-language';
+import { emailExclusionRules } from '../core/email-exclusions';
+
+export type Detection = { language: string | undefined };
+
+const MAX_CACHED = 2_000;
+const NON_TEXT = new Set(['script', 'style', 'template']);
+const detections = new Map<string, Detection>();
+let detector: Promise<LanguageDetector> | undefined;
+
+async function importDetector(): Promise<LanguageDetector> {
+  const { eld } = await import('eld/extrasmall');
+  return eld;
+}
+
+/** The detector loads once, on the first eligible message, in its own chunk. */
+async function loadDetector() {
+  detector ??= importDetector();
+  const loaded = await fromPromise(detector, () => undefined);
+  if (loaded.isErr()) detector = undefined;
+  return loaded.unwrapOr(undefined);
+}
+
+/** FNV-1a, so an edit gets a new entry without keeping message text as a key. */
+function contentHash(text: string) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++)
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+export function detectionKey(messageId: string, content: string) {
+  return `${messageId}:${content.length}:${contentHash(content)}`;
+}
+
+export function cachedDetection(key: string) {
+  return detections.get(key);
+}
+
+function remember(key: string, detection: Detection) {
+  if (detections.size >= MAX_CACHED)
+    detections.delete(detections.keys().next().value ?? '');
+  detections.set(key, detection);
+}
+
+const whenIdle = (run: () => void): (() => void) => {
+  if (typeof requestIdleCallback === 'undefined') {
+    const timer = setTimeout(run, 50);
+    return () => clearTimeout(timer);
+  }
+  const handle = requestIdleCallback(run, { timeout: 2_000 });
+  return () => cancelIdleCallback(handle);
+};
+
+/**
+ * Detect in idle time, after the message renders; never over the network.
+ * Returns a cancel for when the message or its content changes first.
+ */
+export function scheduleDetection(
+  key: string,
+  text: () => string,
+  onDetected: (detection: Detection) => void
+): () => void {
+  let current = true;
+  const detect = async () => {
+    const loaded = await loadDetector();
+    if (!current || !loaded) return;
+    const detection = { language: detectLanguage(loaded, text()) };
+    remember(key, detection);
+    onDetected(detection);
+  };
+  const cancel = whenIdle(() => fireAndForget(detect(), 'message-translation'));
+  return () => {
+    current = false;
+    cancel();
+  };
+}
+
+/** Visible email prose: signatures, quoted history, hidden text and code removed. */
+export function emailDetectionText(html: string): string {
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  for (const element of [...body.querySelectorAll('*')]) {
+    if (!element.isConnected) continue;
+    if (NON_TEXT.has(element.localName)) {
+      element.remove();
+      continue;
+    }
+    const rule = emailExclusionRules.find((candidate) =>
+      candidate.match(element)
+    );
+    if (rule && (rule.mode === 'skip' || rule.id === 'code')) element.remove();
+  }
+  return body.textContent ?? '';
+}

@@ -67,6 +67,7 @@ export default {
   translate: 'Translate',
   showOriginal: 'Show original',
   translationFailed: 'Could not translate this message',
+  alreadyInLanguage: 'Already in {{language}}',
   translationFailedDescription: 'The original is unchanged. Please try again.',
   timezone: 'Timezone',
   searchTimezones: 'Search timezones',

@@ -20,7 +20,6 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
   const translation = createEmailTranslation({
     html: () => props.message.body_html_sanitized ?? '',
     messageId: () => props.message.db_id,
-    sourceLanguage: () => props.message.detected_language,
     enabled: () =>
       props.translationEnabled !== false &&
       (showFullHTML() || !props.message.body_macro),
@@ -60,7 +59,6 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
                   target="internal"
                   surface="email"
                   messageId={props.message.db_id}
-                  sourceLanguage={props.message.detected_language}
                   controlMount={props.translationMount}
                   enabled={props.translationEnabled}
                   promptBlocks={false}
@@ -75,7 +73,6 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
               target="internal"
               surface="email"
               messageId={props.message.db_id}
-              sourceLanguage={props.message.detected_language}
               controlMount={props.translationMount}
               enabled={props.translationEnabled}
               promptBlocks={false}

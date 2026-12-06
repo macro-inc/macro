@@ -4,17 +4,17 @@ Display-only, message-scoped translation hosted by the cognition API.
 
 ## Scope
 
-- `domain/service.rs` owns source authorization, validation, cache identity, deduplication, batching, retries, admission and ordered results.
+- `domain/service.rs` owns authorization, validation, cache identity, deduplication, batching, retries, admission and ordered results.
 - `TranslationSource` resolves the real parent and current access through owning message/email services before returning stored text. Repeat on cache hits so deleted or inaccessible messages cannot reuse entries.
 - `domain/source_text.rs` projects stored Markdown (the extensions the app renders; no smart punctuation) and HTML to plain text; composer links become their label, other mentions are omitted, and code may stay because request placeholders split the text into runs.
 - `domain/validation.rs`: each request block is strictly the wire format (keys are short decimal ids; no comment, attribute or key carries text) and its text runs between placeholders occur in order in one stored source, so the endpoint is not a free translator; model output must keep every key exactly once with the same tag, link ancestor and non-empty link contents. The client normalizes markup itself.
 - `inbound/axum_router.rs` authenticates and applies the Redis-backed per-user hourly limit; it never decides entity access.
 - `outbound/redis_cache.rs` expires blocks after 24 hours; keys include message kind/id, target language, block, prompt version and model.
-- `outbound/gemini.rs` makes content-free, metered Gemini 4 Hydrogen completions with provider-default thinking.
-- Cognition mounts `/translate/segments`; `agent_harness_service` owns OpenAPI. Requests contain `{message, blocks, targetLanguage}`. Enforce the [feature budget](../../apps/web/src/features/message-translation/AGENTS.md#contract) before source reads; a single block may exceed it.
-- Send uncached blocks in one numbered model batch with one system prompt. Retry malformed envelopes once. Return the validated HTML or `null` per block, in input order; never cache failures or discard valid siblings.
-- Share the four-call concurrency bound across requests; admit and meter every attempt.
-- `translate.segments` records IDs, counts, locale, model, cache hits/misses and retries, never content.
+- `outbound/gemini.rs` makes metered Gemini 4 Hydrogen completions with provider-default thinking.
+- Cognition mounts `/translate/segments`; `agent_harness_service` owns OpenAPI. Requests are `{message, blocks, targetLanguage}`; the model detects the source and may answer `{"already_in_target": true}` (cached as identity blocks). Responses are `{alreadyInTarget, blocks}`. Enforce the [feature budget](../../apps/web/src/features/message-translation/AGENTS.md#contract) before source reads; a single block may exceed it.
+- Send uncached blocks in one numbered batch with one system prompt. Retry malformed envelopes once. Return validated HTML or `null` per block, in input order; never cache failures or discard valid siblings.
+- Share the four-call bound across requests; admit and meter every attempt.
+- `translate.segments` records IDs, counts, locale, model, cache hits/misses, retries and `already_in_target`, never content.
 
 ## Add a node
 

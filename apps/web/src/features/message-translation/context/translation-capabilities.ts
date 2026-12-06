@@ -7,4 +7,6 @@ export type TranslationCapabilities = {
   scope: Accessor<string | undefined>;
   translate: TranslateSegments;
   onError: (error: TranslationError) => void;
+  /** The model found the content already in the viewer's language. */
+  onAlreadyInTarget: (language: string) => void;
 };

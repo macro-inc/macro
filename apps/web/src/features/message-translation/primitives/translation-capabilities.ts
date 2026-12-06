@@ -21,6 +21,15 @@ export function createTranslationCapabilities() {
       toast.failure(t('common.translationFailed'), {
         subtext: t('common.translationFailedDescription'),
       }),
+    onAlreadyInTarget: (language) =>
+      toast.success(
+        t('common.alreadyInLanguage', {
+          language:
+            new Intl.DisplayNames([interfaceLanguage()], {
+              type: 'language',
+            }).of(language) ?? language,
+        })
+      ),
   };
   return { capabilities, enabled: () => flag().enabled };
 }

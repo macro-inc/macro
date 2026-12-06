@@ -6,7 +6,6 @@ import { prepareMessageTranslation } from './translation-editor';
 type Message = {
   id: string;
   content: string;
-  detected_language?: string | null;
 };
 
 /** The row owns one state shared by its normal body and timestamp props. */
@@ -29,7 +28,7 @@ export function createMessageTranslation(options: {
         type: options.surface ?? 'channel',
         id: options.message().id,
       }),
-      sourceLanguage: () => options.message().detected_language,
+      detectionText: content,
       prepare: () => prepareMessageTranslation(content(), setTranslatedState),
     });
   });

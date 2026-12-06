@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import {
-  isDifferentLanguage,
-  type TranslationTarget,
-} from '@app/features/message-translation/core/translation';
+  detectLanguage,
+  shouldOfferTranslation,
+} from '@app/features/message-translation/core/detect-language';
+import type { TranslationTarget } from '@app/features/message-translation/core/translation';
 import { normalizedHtml } from '@app/features/message-translation/core/translation-html';
 import { createTranslation } from '@app/features/message-translation/primitives/create-translation';
 import { htmlTranslationTarget } from '@app/features/message-translation/primitives/html-target';
@@ -14,8 +15,11 @@ import {
 import { blockBatches } from '@app/features/message-translation/queries/translate-segments';
 import { ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { splitMarkdownSections } from './markdown-sections';
+
+const FRENCH =
+  "Bonjour à tous, je voulais vous remercier pour votre aide pendant la réunion d'hier.";
 
 describe('splitMarkdownSections', () => {
   it('keeps text without headings or fences whole', () => {
@@ -154,12 +158,27 @@ describe('keyed translation blocks', () => {
     expect(blockBatches([])).toEqual([]);
   });
 
-  it('compares language and script, and never offers unknown languages', () => {
-    expect(isDifferentLanguage('fr', 'en')).toBe(true);
-    expect(isDifferentLanguage('en-GB', 'en')).toBe(false);
-    expect(isDifferentLanguage('zh-Hant', 'zh-Hans')).toBe(true);
-    expect(isDifferentLanguage(null, 'en')).toBe(false);
-    expect(isDifferentLanguage('not a tag', 'en')).toBe(false);
+  it('offers a different language or script, never unknown or related languages', () => {
+    expect(shouldOfferTranslation('fr', 'en')).toBe(true);
+    expect(shouldOfferTranslation('en', 'en-GB')).toBe(false);
+    expect(shouldOfferTranslation('zh', 'zh-Hant')).toBe(true);
+    expect(shouldOfferTranslation(undefined, 'en')).toBe(false);
+    expect(shouldOfferTranslation('not a tag', 'en')).toBe(false);
+    expect(shouldOfferTranslation('no', 'da')).toBe(false);
+    expect(shouldOfferTranslation('id', 'ms')).toBe(false);
+    expect(shouldOfferTranslation('sk', 'cs')).toBe(false);
+  });
+
+  it('detects prose of at least ten letters, ignoring code, mentions and links', async () => {
+    const { eld } = await import('eld/extrasmall');
+    expect(detectLanguage(eld, FRENCH)).toBe('fr');
+    expect(detectLanguage(eld, 'Bonjour')).toBeUndefined();
+    expect(
+      detectLanguage(
+        eld,
+        'Merci https://example.com/une-tres-longue-adresse `const valeur = un;`'
+      )
+    ).toBeUndefined();
   });
 
   it('keeps email layout, attributed wrappers, link destinations and exclusions', () => {
@@ -342,10 +361,12 @@ describe('keyed translation blocks', () => {
     language: () => 'en',
     scope: () => 'test',
     enabled: () => true,
-    sourceLanguage: () => 'fr',
+    detectionText: () => FRENCH,
+    onAlreadyInTarget: () => {},
     surface: 'channel' as const,
     message: () => ({ type: 'channel' as const, id: 'id' }),
   };
+  const noTranslations = { alreadyInTarget: false, translations: [] };
 
   it('lazily discovers an excluded-only message without a request or error', async () => {
     let prepared = 0;
@@ -363,7 +384,7 @@ describe('keyed translation blocks', () => {
         },
         translate: async () => {
           requests++;
-          return ok([]);
+          return ok(noTranslations);
         },
         onError: () => {
           errors++;
@@ -371,6 +392,7 @@ describe('keyed translation blocks', () => {
       }),
     }));
     expect(prepared).toBe(0);
+    await vi.waitFor(() => expect(translation.visible()).toBe(true));
     await translation.toggle();
     expect(prepared).toBe(1);
     expect(requests).toBe(0);
@@ -397,7 +419,7 @@ describe('keyed translation blocks', () => {
           prepare: () => prepared,
           translate: async () => {
             requests++;
-            return ok([]);
+            return ok(noTranslations);
           },
           onError: () => {
             changes++;
@@ -405,6 +427,7 @@ describe('keyed translation blocks', () => {
         }),
       };
     });
+    await vi.waitFor(() => expect(translation.visible()).toBe(true));
     const pending = translation.toggle();
     expect(translation.pending()).toBe(true);
     setContent('Replacement');
@@ -422,6 +445,38 @@ describe('keyed translation blocks', () => {
     await pending;
     expect(requests).toBe(0);
     expect(changes).toBe(0);
+    dispose();
+  });
+
+  it('restores the original and reports content already in the viewer language', async () => {
+    let restored = 0;
+    let reported: string | undefined;
+    const { translation, dispose } = createRoot((dispose) => ({
+      dispose,
+      translation: createTranslation({
+        ...translationOptions,
+        message: () => ({ type: 'channel' as const, id: 'already' }),
+        content: () => 'Bonjour',
+        prepare: () => ({
+          blocks: ['Bonjour'],
+          exclusions: {},
+          apply: () => {},
+          restore: () => {
+            restored++;
+          },
+        }),
+        translate: async () => ok({ alreadyInTarget: true, translations: [] }),
+        onError: () => {},
+        onAlreadyInTarget: (language) => {
+          reported = language;
+        },
+      }),
+    }));
+    await vi.waitFor(() => expect(translation.visible()).toBe(true));
+    await translation.toggle();
+    expect(reported).toBe('en');
+    expect(restored).toBe(1);
+    expect(translation.translated()).toBe(false);
     dispose();
   });
 });

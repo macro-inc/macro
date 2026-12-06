@@ -17,7 +17,6 @@ type MarkdownProps = ComponentProps<typeof StaticMarkdown> & {
   surface: 'channel' | 'email';
   enabled?: boolean;
   messageId?: string;
-  sourceLanguage?: string | null;
   controlMount?: Accessor<HTMLElement | undefined>;
 };
 
@@ -27,7 +26,6 @@ export function TranslatableMarkdown(props: MarkdownProps) {
     message: () => ({
       id: props.messageId ?? '',
       content: props.markdown,
-      detected_language: props.sourceLanguage,
     }),
     enabled: () => props.enabled !== false && !!props.messageId,
     surface: props.surface,

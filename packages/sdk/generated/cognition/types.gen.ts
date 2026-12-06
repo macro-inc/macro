@@ -2766,6 +2766,21 @@ export type TranslateRequest = {
 };
 
 /**
+ * Ordered results for one request.
+ */
+export type TranslateResponse = {
+    /**
+     * True when the model found the content already in the target language;
+     * every block is then null and the client keeps the original.
+     */
+    alreadyInTarget: boolean;
+    /**
+     * Validated HTML or null per block, in input order.
+     */
+    blocks: Array<string | null>;
+};
+
+/**
  * Stable error code with no input or model response content.
  */
 export type TranslationErrorBody = {
@@ -5213,9 +5228,9 @@ export type TranslateMessageSegmentsError = TranslateMessageSegmentsErrors[keyof
 
 export type TranslateMessageSegmentsResponses = {
     /**
-     * Translations or null in input order
+     * Translations or null in input order, or already in the target language
      */
-    200: Array<string | null>;
+    200: TranslateResponse;
 };
 
 export type TranslateMessageSegmentsResponse = TranslateMessageSegmentsResponses[keyof TranslateMessageSegmentsResponses];

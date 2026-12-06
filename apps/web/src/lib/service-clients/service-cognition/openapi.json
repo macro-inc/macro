@@ -3756,7 +3756,7 @@
     "/translate/segments": {
       "post": {
         "tags": ["translation"],
-        "summary": "Translate segments to an app locale; response entries are validated HTML or null for failed blocks.",
+        "summary": "Translate segments to an app locale; blocks are validated HTML or null for failed blocks, unless the content is already in the target language.",
         "operationId": "translate_message_segments",
         "requestBody": {
           "content": {
@@ -3770,14 +3770,11 @@
         },
         "responses": {
           "200": {
-            "description": "Translations or null in input order",
+            "description": "Translations or null in input order, or already in the target language",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": ["string", "null"]
-                  }
+                  "$ref": "#/components/schemas/TranslateResponse"
                 }
               }
             }
@@ -8835,6 +8832,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "TranslateResponse": {
+        "type": "object",
+        "description": "Ordered results for one request.",
+        "required": ["alreadyInTarget", "blocks"],
+        "properties": {
+          "alreadyInTarget": {
+            "type": "boolean",
+            "description": "True when the model found the content already in the target language;\nevery block is then null and the client keeps the original."
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": ["string", "null"]
+            },
+            "description": "Validated HTML or null per block, in input order."
+          }
+        }
       },
       "TranslationErrorBody": {
         "type": "object",

@@ -229,6 +229,7 @@ use utoipa::OpenApi;
                 web_search::domain::models::WebFetchResponse,
                 web_search::inbound::axum_router::WebErrorBody,
                 message_translation::domain::TranslateRequest,
+                message_translation::domain::TranslateResponse,
                 message_translation::inbound::axum_router::TranslationErrorBody,
                 skills::inbound::axum_router::SkillsMatchType,
                 skills::inbound::axum_router::SkillListing,

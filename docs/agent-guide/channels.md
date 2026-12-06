@@ -6,9 +6,13 @@ With `enable-message-translation` enabled, messages in another language show a
 small translation icon beside the timestamp. Grouped messages show their own
 compact timestamp and action on the right, including standalone thread replies.
 Thread parents use the same timestamp placement. Its tooltip is **Translate**. The
-target is the viewer's interface language. The button appears only when the
-language stored with the message is known and differs from that target. Short or
-uncertain text remains unknown; the browser never runs language detection.
+target is the viewer's interface language. The browser detects each rendered
+message's language in idle time (no request) and shows the button only when it
+differs from that target. Text under ten letters or an uncertain result shows
+no button, and closely related languages (Danish/Norwegian, Croatian/Serbian/
+Bosnian/Slovene, Czech/Slovak, Malay/Indonesian) count as the same. If the
+model finds the message already in the target language, the original stays and
+an **Already in <language>** toast appears.
 
 Press Translate and wait for the spinner. Prose and link labels translate in
 place; inline formatting can move with the grammar. Mentions, link destinations,
@@ -23,8 +27,8 @@ Verify a main timeline message, a thread parent, and a thread reply on desktop
 and at 390px with touch emulation. Check long text, mixed formatting, keyboard
 activation, and restoring the original. Change the interface language or leave
 the view during a pending translation: no stale result should replace content.
-With the flag off, no translation control or request appears. New posts and edits
-receive language metadata at ingestion; existing messages are not backfilled.
+With the flag off, no translation control or request appears, and the language
+detector never loads.
 
 ## Deleting a channel
 

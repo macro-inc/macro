@@ -15,7 +15,7 @@ use super::validation::{normalized_text, source_contains, valid_translation};
 /// Provider model pinned for consistent cache and pricing.
 pub const MODEL: &str = "google/gemini-4-hydrogen";
 /// Change this when translation instructions or payload format change.
-pub const PROMPT_VERSION: &str = "6";
+pub const PROMPT_VERSION: &str = "7";
 // The shared budget in apps/web/src/features/message-translation/AGENTS.md. A
 // single block may exceed it: the client sends an oversized block alone.
 const MAX_BATCH_CHARACTERS: usize = 12_000;
@@ -64,6 +64,17 @@ pub struct TranslateRequest {
     pub blocks: Vec<String>,
     /// App locale code, such as `fr` or `zh-Hant`.
     pub target_language: String,
+}
+
+/// Ordered results for one request.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateResponse {
+    /// True when the model found the content already in the target language;
+    /// every block is then null and the client keeps the original.
+    pub already_in_target: bool,
+    /// Validated HTML or null per block, in input order.
+    pub blocks: Vec<Option<String>>,
 }
 
 /// Reads canonical stored text only after current message access succeeds.
@@ -145,6 +156,20 @@ struct ModelResult {
     text: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AlreadyInTarget {
+    already_in_target: bool,
+}
+
+/// The model either translates every block or reports the batch already in the target language.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ModelReply {
+    Same(AlreadyInTarget),
+    Translated(Vec<ModelResult>),
+}
+
 impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
     /// Bind the cache, model, admission service, and authorized source reader.
     pub fn new(
@@ -173,13 +198,14 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         model = MODEL,
         cache_hits = tracing::field::Empty,
         cache_misses = tracing::field::Empty,
-        retries = tracing::field::Empty
+        retries = tracing::field::Empty,
+        already_in_target = tracing::field::Empty
     ))]
     pub async fn translate(
         &self,
         user: MacroUserIdStr<'static>,
         request: TranslateRequest,
-    ) -> Result<Vec<Option<String>>, TranslationError> {
+    ) -> Result<TranslateResponse, TranslationError> {
         let language = Language::from_str(&request.target_language)
             .map_err(|_| TranslationError::InvalidRequest)?;
         let characters = request
@@ -259,6 +285,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             let input =
                 serde_json::to_string(&input).map_err(|_| TranslationError::InvalidRequest)?;
             let mut translated = None;
+            let mut same = false;
             for attempt in 0..=1 {
                 self.admission
                     .admit(&user, AiFeature::MessageTranslation)
@@ -268,7 +295,15 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
                     .complete(user.clone(), &system, &input)
                     .await
                     .map_err(|_| TranslationError::Provider)?;
-                if let Ok(batch) = serde_json::from_str::<Vec<ModelResult>>(&raw) {
+                let reply = serde_json::from_str::<ModelReply>(&raw);
+                if let Ok(ModelReply::Same(AlreadyInTarget {
+                    already_in_target: true,
+                })) = reply
+                {
+                    same = true;
+                    break;
+                }
+                if let Ok(ModelReply::Translated(batch)) = reply {
                     let mut by_id = HashMap::new();
                     let valid = batch.len() == misses.len()
                         && batch.into_iter().all(|item| {
@@ -287,11 +322,17 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             }
             // A malformed envelope leaves every block original. An invalid individual
             // block does not discard its valid siblings or enter the cache.
+            // Content already in the target language is cached as itself, so a
+            // repeat request reports the same without a model call.
             for (index, key) in misses {
-                let valid = translated
-                    .as_mut()
-                    .and_then(|batch| batch.remove(&index))
-                    .filter(|value| valid_translation(&request.blocks[index], value));
+                let valid = if same {
+                    Some(request.blocks[index].clone())
+                } else {
+                    translated
+                        .as_mut()
+                        .and_then(|batch| batch.remove(&index))
+                        .filter(|value| valid_translation(&request.blocks[index], value))
+                };
                 if let Some(value) = valid {
                     self.cache
                         .put(&key, &value)
@@ -309,7 +350,18 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             }
         }
         span.record("failed_blocks", failures as i64);
-        Ok(results)
+        let already_in_target = results
+            .iter()
+            .zip(&request.blocks)
+            .all(|(result, block)| result.as_deref() == Some(block.as_str()));
+        span.record("already_in_target", already_in_target);
+        if already_in_target {
+            results.fill(None);
+        }
+        Ok(TranslateResponse {
+            already_in_target,
+            blocks: results,
+        })
     }
 }
 

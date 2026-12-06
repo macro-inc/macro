@@ -24,7 +24,10 @@ export function blockBatches(blocks: readonly string[]): string[][] {
   return batches;
 }
 
-const TranslationResponse = z.array(z.string().nullable());
+const TranslationResponse = z.object({
+  alreadyInTarget: z.boolean(),
+  blocks: z.array(z.string().nullable()),
+});
 
 export const translateSegments: TranslateSegments = async (
   message,
@@ -38,7 +41,10 @@ export const translateSegments: TranslateSegments = async (
   );
   if (result.isErr()) return err({ kind: 'request' });
   const parsed = TranslationResponse.safeParse(result.value);
-  if (!parsed.success || parsed.data.length !== blocks.length)
+  if (!parsed.success || parsed.data.blocks.length !== blocks.length)
     return err({ kind: 'invalid-response' });
-  return ok(parsed.data);
+  return ok({
+    alreadyInTarget: parsed.data.alreadyInTarget,
+    translations: parsed.data.blocks,
+  });
 };
