@@ -8,7 +8,7 @@ import microsoftTeamsLogo from '@icon/microsoft-teams-color.svg?url';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CameraIcon from '@icon/system/regular/video-camera.svg';
 import NoCameraIcon from '@icon/system/regular/video-camera-slash.svg';
-import { Button, CopyButton } from '@ui';
+import { Button, CopyButton, cn } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -200,6 +200,11 @@ export function CalendarCallSummary(props: {
   editable?: boolean;
   /** Off where the surrounding layout draws the mark in its own column. */
   showMark?: boolean;
+  /**
+   * Starts the text at the row's own edge, as beside another list's icon
+   * column: the hover reaches a little before the text, never over the icon.
+   */
+  flush?: boolean;
   start?: string;
   end?: string;
   accountEmail?: string;
@@ -264,7 +269,10 @@ export function CalendarCallSummary(props: {
               ref={props.triggerRef}
               variant="row"
               size="select"
-              class="h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
+              class={cn(
+                'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
+                props.flush && '-ml-2.25 w-[calc(100%+--spacing(2.25))] pl-2'
+              )}
               fullWidth
               disabled={props.disabled}
               aria-label={label()}

@@ -587,11 +587,10 @@ export function EventDetails(props: {
             <span class="flex h-8 items-center justify-center">
               <CallMark kind={meeting().kind} />
             </span>
-            {/* Pulled back by the row button's inset so its text lines up
-              with the other rows' text. */}
-            <div class="-my-1.5 -ml-3.25 min-w-0">
+            <div class="-my-1.5 min-w-0">
               <CalendarCallSummary
                 showMark={false}
+                flush
                 choice={meeting().kind}
                 call={meeting()}
                 start={props.event.start}
@@ -651,21 +650,19 @@ export function EventDetails(props: {
  * are icon buttons for the header row's trailing edge — the copy-emails and
  * email-guests pair Google Calendar puts there — rendered beside the
  * disclosure trigger rather than inside it, since a button cannot nest one.
- * `notice` is a muted line above the list, such as why it cannot grow.
  * `guestListHidden` replaces the count, which would only count the guests
  * the organizer lets the viewer see.
  */
 export function EventAttendeesSection(props: {
   attendees: CalendarAttendee[];
   actions?: JSX.Element;
-  notice?: string;
   guestListHidden?: boolean;
 }) {
   return (
     <Show when={props.attendees.length > 0}>
       <Collapsible
         defaultOpen
-        class="border-edge-muted text-sm text-ink-muted sm:border-t sm:text-xs"
+        class="border-edge-divider text-sm text-ink-muted sm:border-t sm:text-xs"
       >
         <div class="flex items-center pr-2">
           <Collapsible.Trigger class="group flex min-w-0 flex-1 items-center gap-4 py-4 pl-4 pr-2 text-left hover:bg-hover hover:text-ink sm:gap-3">
@@ -685,14 +682,6 @@ export function EventAttendeesSection(props: {
           <div class="flex shrink-0 items-center gap-1">{props.actions}</div>
         </div>
         <Collapsible.Content class="data-closed:hidden">
-          <Show when={props.notice}>
-            {(notice) => (
-              <div class="flex gap-4 pl-4 pr-4 pt-1.5 sm:gap-3">
-                <span aria-hidden="true" class="size-5 shrink-0 sm:size-4" />
-                <p class="text-ink-extra-muted">{notice()}</p>
-              </div>
-            )}
-          </Show>
           <div class="flex gap-4 pb-3 pl-4 pt-1.5 sm:gap-3">
             <span aria-hidden="true" class="size-5 shrink-0 sm:size-4" />
             <ScrollableAttendeeList attendees={props.attendees} />
