@@ -185,6 +185,20 @@ function Fixture() {
                   </div>
                 </main>
               </div>
+              {/* A control outside the document for outside-press checks. */}
+              <button
+                type="button"
+                data-testid="outside-button"
+                class="fixed right-6 top-6"
+                onClick={(e) => {
+                  const button = e.currentTarget;
+                  button.dataset.clicks = String(
+                    Number(button.dataset.clicks ?? 0) + 1
+                  );
+                }}
+              >
+                Outside
+              </button>
               <output data-testid="document-markdown" hidden>
                 {markdown()}
               </output>

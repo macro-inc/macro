@@ -29,7 +29,16 @@ type TextStyleMenuProps = {
   /** The selection's colors and alignment, or null without a range selection. */
   state: TextStyleState | null;
   disabled: boolean;
-  /** Returns focus to the editor once the menu closes. */
+  focus: MenuFocus;
+};
+
+/**
+ * Where focus goes when a toolbar menu closes: back to the editor after a
+ * pick or Esc, and left alone after a press outside the menu.
+ */
+export type MenuFocus = {
+  onPointerDownOutside: () => void;
+  onFocusOutside: (event: CustomEvent<{ originalEvent: FocusEvent }>) => void;
   onCloseAutoFocus: (event: Event) => void;
 };
 
@@ -102,7 +111,7 @@ export function ColorMenu(props: TextStyleMenuProps) {
   };
 
   return (
-    <Dropdown>
+    <Dropdown modal={false}>
       <Dropdown.Trigger
         variant="ghost"
         size="sm"
@@ -122,7 +131,7 @@ export function ColorMenu(props: TextStyleMenuProps) {
         </span>
         <CaretDown class="size-3 shrink-0" />
       </Dropdown.Trigger>
-      <Dropdown.Content class="w-50" onCloseAutoFocus={props.onCloseAutoFocus}>
+      <Dropdown.Content class="w-50" {...props.focus}>
         <Dropdown.Group>
           <Dropdown.GroupLabel>Text</Dropdown.GroupLabel>
           <ColorRow
@@ -194,7 +203,7 @@ export function AlignMenu(props: TextStyleMenuProps) {
     ALIGN_OPTIONS.find((option) => option.value === alignment()) ??
     ALIGN_OPTIONS[0];
   return (
-    <Dropdown>
+    <Dropdown modal={false}>
       <Dropdown.Trigger
         variant="ghost"
         size="sm"
@@ -209,10 +218,7 @@ export function AlignMenu(props: TextStyleMenuProps) {
         <Dynamic component={current().icon} class="size-4 shrink-0" />
         <CaretDown class="size-3 shrink-0" />
       </Dropdown.Trigger>
-      <Dropdown.Content
-        class="w-[150px]"
-        onCloseAutoFocus={props.onCloseAutoFocus}
-      >
+      <Dropdown.Content class="w-[150px]" {...props.focus}>
         <Dropdown.Group>
           <For each={ALIGN_OPTIONS}>
             {(option) => (

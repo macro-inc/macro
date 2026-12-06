@@ -185,9 +185,8 @@ export function MarkdownPopup(props: {
     // toolbar even when focus sat on a toolbar button.
     const onPointerDown = ({ target }: PointerEvent) => {
       if (!popupVisible() || !(target instanceof Element)) return;
-      if (menuRef()?.contains(target)) return;
+      if (inToolbar(target)) return;
       if (editor.getRootElement()?.contains(target)) return;
-      if (target.closest('[role="menu"]')) return;
       setPopupVisible(false);
     };
     window.addEventListener('pointerdown', onPointerDown, true);
@@ -264,11 +263,27 @@ export function MarkdownPopup(props: {
   // The toolbar stays out of the way while the mouse is still selecting, and
   // Esc puts it away until the selection changes.
   const [mouseSelecting, setMouseSelecting] = createSignal(false);
+  // The toolbar, or a menu opened from it (directly or through a submenu).
+  const inToolbar = (element: Element) => {
+    let current: Element | null = element;
+    for (let depth = 0; current && depth < 5; depth++) {
+      if (menuRef()?.contains(current)) return true;
+      const labelledBy: string | null | undefined = current
+        .closest('[role="menu"]')
+        ?.getAttribute('aria-labelledby');
+      current = labelledBy ? document.getElementById(labelledBy) : null;
+    }
+    return false;
+  };
   // The selection Esc dismissed the toolbar for, if any.
   const [dismissedFor, setDismissedFor] = createSignal<string | null>(null);
   const dismissed = () => dismissedFor() !== null;
+  // Without a range selection (a table cell selection) there is nothing to
+  // remember, so the toolbar just closes.
   const dismissToolbar = () => {
-    setDismissedFor(editor.read($selectionSignature) ?? null);
+    const signature = editor.read($selectionSignature);
+    if (signature === null) setPopupVisible(false);
+    else setDismissedFor(signature);
   };
   const wantsPopup = () => popupVisible() && !mouseSelecting() && !dismissed();
   // Shows once the selection has settled; hides at once.
@@ -368,21 +383,22 @@ export function MarkdownPopup(props: {
       if (e.pointerType === 'mouse' && e.button === 0) setMouseSelecting(true);
     }),
     // Esc in the editor only puts the toolbar away; focus and the selection
-    // stay. Without the toolbar, Esc keeps its usual meaning.
+    // stay. Without the toolbar or a range selection (Esc collapses a table
+    // cell selection), Esc keeps its usual meaning.
     editor.registerCommand(
       KEY_ESCAPE_COMMAND,
       (e) => {
         if (!showPopup()) return false;
+        const signature = $selectionSignature();
+        if (signature === null) return false;
         e.preventDefault();
-        dismissToolbar();
+        setDismissedFor(signature);
         return true;
       },
       COMMAND_PRIORITY_CRITICAL
     ),
     registerRootEventListener(editor, 'focusout', ({ relatedTarget }) => {
-      if (relatedTarget && relatedTarget instanceof Node) {
-        if (menuRef()?.contains(relatedTarget)) return;
-      }
+      if (relatedTarget instanceof Element && inToolbar(relatedTarget)) return;
       setPopupVisible(false);
     }),
     editor.registerCommand(
@@ -742,9 +758,8 @@ export function MarkdownPopup(props: {
         if (tabbing) setPopupVisible(false);
         return;
       }
-      if (menuRef()?.contains(next)) return;
+      if (inToolbar(next)) return;
       if (editor.getRootElement()?.contains(next)) return;
-      if (next.closest('[role="menu"]')) return;
       setPopupVisible(false);
     };
     const measureToolbar = (el: HTMLDivElement) => {

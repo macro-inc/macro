@@ -17,6 +17,7 @@ import {
   KEY_DOWN_COMMAND,
   type LexicalCommand,
   type LexicalEditor,
+  SKIP_SELECTION_FOCUS_TAG,
 } from 'lexical';
 import { match } from 'ts-pattern';
 import {
@@ -61,12 +62,14 @@ type TextStylePluginProps = {
 
 /**
  * The range selection a style command applies to. Each change gets its own
- * undo step rather than merging with the pick before it.
+ * undo step rather than merging with the pick before it, and a pick from a
+ * menu leaves focus in the menu.
  */
 function $styleSelection() {
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return null;
   $addUpdateTag(HISTORY_PUSH_TAG);
+  $addUpdateTag(SKIP_SELECTION_FOCUS_TAG);
   return selection;
 }
 

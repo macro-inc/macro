@@ -262,6 +262,32 @@ test('3. color picks keep the menu open and round-trip through markdown', async 
   );
 });
 
+test('11. a press outside an open menu reaches what it presses', async ({
+  page,
+}) => {
+  await openFixture(page);
+  const toolbar = page.getByRole('toolbar');
+  const outside = page.getByTestId('outside-button');
+
+  // Esc closes only the menu and hands focus back to the editor.
+  await selectText(page, colorParagraph);
+  await page.getByRole('button', { name: colorButtonName }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(toolbar).toBeVisible();
+  await expect(documentEditor(page)).toBeFocused();
+
+  // The first press outside closes menu and toolbar and lands on its target.
+  await page.getByRole('button', { name: colorButtonName }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await outside.click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(toolbar).toBeHidden();
+  await expect(outside).toHaveAttribute('data-clicks', '1');
+  await expect(outside).toBeFocused();
+});
+
 test('4. Shift+Mod+H starts with yellow and repeats the last menu pick', async ({
   page,
 }) => {

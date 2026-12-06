@@ -95,7 +95,7 @@ import { useMarkdownDocument } from '../context/markdown-document-context';
 import { CommentButton } from './CommentButton';
 import { MediaSelector } from './MediaSelector';
 import { TableInsert } from './TableInsert';
-import { AlignMenu, ColorMenu } from './TextStyleMenus';
+import { AlignMenu, ColorMenu, type MenuFocus } from './TextStyleMenus';
 
 /**
  * Below this editor column width the selection toolbar moves Underline,
@@ -107,6 +107,16 @@ const COMPACT_TOOLBAR_COLUMN_WIDTH = 560;
  * Whether the selection toolbar is in its compact layout: the editor column
  * is narrower than 560px.
  */
+/**
+ * Whether focus sits on something outside the toolbar and its menus, as after
+ * a press elsewhere closed them.
+ */
+function focusMovedAway() {
+  const active = document.activeElement;
+  if (!active || active === document.body) return false;
+  return !active.closest('[role="toolbar"], [role="menu"]');
+}
+
 export function createCompactToolbar(
   editor: Accessor<LexicalEditor | undefined>
 ): Accessor<boolean> {
@@ -806,9 +816,9 @@ export function FormatTools(props: {
   const OverflowInlineFormats: InlineFormat[] = ['superscript', 'subscript'];
   const PopupOverflowMenu = (overflowProps: {
     compact: boolean;
-    onCloseAutoFocus: (event: Event) => void;
+    focus: MenuFocus;
   }) => (
-    <Dropdown>
+    <Dropdown modal={false}>
       <Dropdown.Trigger
         variant="ghost"
         size={buttonSize()}
@@ -817,7 +827,7 @@ export function FormatTools(props: {
       >
         <DotsThreeLarge class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
       </Dropdown.Trigger>
-      <Dropdown.Content onCloseAutoFocus={overflowProps.onCloseAutoFocus}>
+      <Dropdown.Content {...overflowProps.focus}>
         <Show when={!buttonIsDisabled()}>
           <Dropdown.Group>
             <For
@@ -931,20 +941,32 @@ export function FormatTools(props: {
 
   if (props.withinPopup) {
     const compact = createCompactToolbar(editor);
-    // A closing menu returns focus to the editor, not to its trigger, even
-    // when the toolbar mounted after the editor took focus. A click that
-    // closed it on another control keeps focus there.
-    const focusEditor = (event: Event) => {
-      event.preventDefault();
-      requestAnimationFrame(() => {
-        const active = document.activeElement;
-        const stray =
-          active &&
-          active !== document.body &&
-          !active.closest('[role="toolbar"]');
-        if (stray) return;
+    // A menu closed by a pick or Esc returns focus to the editor, not to its
+    // trigger, even when the toolbar mounted after the editor took focus. A
+    // press outside leaves focus on whatever was pressed; the menus are not
+    // modal, so that press reaches its target.
+    let closedOutside = false;
+    const menuFocus: MenuFocus = {
+      onPointerDownOutside: () => {
+        closedOutside = true;
+      },
+      // A pick that splits the selected text moves the native selection,
+      // and with it focus, into the editor. Like a modal menu, keep focus on
+      // the item so the menu stays open and keeps its keys.
+      onFocusOutside: (event) => {
+        const root = (lastFocusedEditor() ?? editor())?.getRootElement();
+        const { target, relatedTarget } = event.detail.originalEvent;
+        if (!(target instanceof Node) || !root?.contains(target)) return;
+        event.preventDefault();
+        if (relatedTarget instanceof HTMLElement) relatedTarget.focus();
+      },
+      onCloseAutoFocus: (event) => {
+        event.preventDefault();
+        const pressedOutside = closedOutside;
+        closedOutside = false;
+        if (pressedOutside || focusMovedAway()) return;
         (lastFocusedEditor() ?? editor())?.focus();
-      });
+      },
     };
     const InlineButton = (buttonProps: { format: InlineFormat }) => (
       <InlineFormatButton
@@ -998,13 +1020,13 @@ export function FormatTools(props: {
           editor={editor()}
           state={textStyle()}
           disabled={buttonIsDisabled()}
-          onCloseAutoFocus={focusEditor}
+          focus={menuFocus}
         />
         <AlignMenu
           editor={editor()}
           state={textStyle()}
           disabled={buttonIsDisabled()}
-          onCloseAutoFocus={focusEditor}
+          focus={menuFocus}
         />
         <Toolbar.Divider />
         <Button
@@ -1031,7 +1053,7 @@ export function FormatTools(props: {
         </Button>
         {props.commentButton}
         <Toolbar.Divider />
-        <PopupOverflowMenu compact={compact()} onCloseAutoFocus={focusEditor} />
+        <PopupOverflowMenu compact={compact()} focus={menuFocus} />
       </div>
     );
   } else {
