@@ -246,6 +246,7 @@ export function Ribbon(props: {
       <div
         class="flex shrink-0 flex-col border-edge-muted border-b bg-panel"
         data-testid="pptx-toolbar"
+        data-pptx-region="ribbon"
         onPointerDown={holdFocus}
         onMouseDown={holdFocus}
       >
@@ -263,6 +264,7 @@ export function Ribbon(props: {
                   type="button"
                   role="tab"
                   aria-selected={current()?.id === tab.id}
+                  data-pptx-region-focus={current()?.id === tab.id || undefined}
                   data-testid={`pptx-tab-${tab.id}`}
                   class="relative h-8 shrink-0 whitespace-nowrap px-2.5 font-medium text-xs"
                   classList={{

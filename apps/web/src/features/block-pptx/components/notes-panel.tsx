@@ -50,6 +50,7 @@ export function NotesPanel(props: {
       <textarea
         id="pptx-notes"
         data-testid="pptx-notes"
+        data-pptx-region="notes"
         class="min-h-0 flex-1 resize-none bg-transparent px-3 py-1 text-ink text-sm outline-none placeholder:text-ink-placeholder"
         placeholder={props.readonly ? 'No notes' : 'Click to add notes'}
         readOnly={props.readonly}

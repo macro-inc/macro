@@ -196,6 +196,7 @@ import { createSpellingPane } from '../primitives/create-spelling-pane';
 import { createThumbnails } from '../primitives/create-thumbnails';
 import { createViewOptions } from '../primitives/create-view-options';
 import { shapePicture } from '../primitives/export-pictures';
+import { cycleRegion } from '../primitives/region-focus';
 
 const STAGE_MARGIN = 32;
 
@@ -455,6 +456,17 @@ export function PptxEditor() {
   const focusInput = () => input?.focus({ preventScroll: true });
   const focusStage = () => stage?.focus({ preventScroll: true });
   const refocus = () => (editor.editing() ? focusInput() : focusStage());
+  /**
+   * The editor control focused last (the ribbon button, thumbnail or stage a
+   * dialog or the show was opened from); closing them returns focus there.
+   */
+  let lastFocus: HTMLElement | null = null;
+  const returnFocus = () => {
+    const target = lastFocus;
+    if (target?.isConnected && target !== stage && !stage?.contains(target))
+      target.focus({ preventScroll: true });
+    else refocus();
+  };
 
   const startEditing = async (shape: number, at?: Point, unit?: SelectUnit) => {
     setTableRange(null);
@@ -1318,11 +1330,18 @@ export function PptxEditor() {
       return;
     }
     if (key === 'Tab') {
-      // Tab walks through the shapes on the slide, as in PowerPoint.
+      // Tab walks through the shapes on the slide, as in PowerPoint; past the
+      // last one (or before the first) it leaves the stage.
       const shapes = session.currentSlide()?.shapes ?? [];
-      if (shapes.length === 0) return;
-      e.preventDefault();
       const at = shapes.findIndex((s) => s.id === editor.selected());
+      const leaving =
+        shapes.length === 0 ||
+        (at >= 0 && (e.shiftKey ? at === 0 : at === shapes.length - 1));
+      if (leaving) {
+        editor.setSelection([]);
+        return;
+      }
+      e.preventDefault();
       const next = (at + (e.shiftKey ? -1 : 1) + shapes.length) % shapes.length;
       editor.select(shapes[at < 0 && e.shiftKey ? shapes.length - 1 : next].id);
       return;
@@ -1455,13 +1474,37 @@ export function PptxEditor() {
         !active || active === document.body || root.contains(active);
       if (!inEditor || active === stage) return;
       if (active?.closest('[role="menu"],[role="dialog"]')) return;
-      // Buttons keep their own Enter, Space, and Tab behavior.
+      // Buttons keep their own Enter, Space, and Tab behavior, and Tab from
+      // the page moves focus: only the focused stage walks the shapes.
+      if (e.key === 'Tab') return;
       const onControl = active && active !== document.body;
-      if (onControl && ['Enter', ' ', 'Tab'].includes(e.key)) return;
+      if (onControl && ['Enter', ' '].includes(e.key)) return;
       onStageKeyDown(e);
     };
     document.addEventListener('keydown', onDocumentKeyDown);
     onCleanup(() => document.removeEventListener('keydown', onDocumentKeyDown));
+    const onFocusIn = (e: FocusEvent) => {
+      // Dialogs and the show are what focus returns from, not to.
+      if (
+        e.target instanceof HTMLElement &&
+        !e.target.closest('[role="dialog"],[role="menu"]')
+      )
+        lastFocus = e.target;
+    };
+    root.addEventListener('focusin', onFocusIn);
+    onCleanup(() => root.removeEventListener('focusin', onFocusIn));
+    // F6 moves between the ribbon, rail, stage, notes and status bar.
+    const onRegionKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F6' || presenting() !== null) return;
+      const active = document.activeElement;
+      const inEditor =
+        !active || active === document.body || root.contains(active);
+      if (!inEditor) return;
+      e.preventDefault();
+      cycleRegion(root, e.shiftKey);
+    };
+    document.addEventListener('keydown', onRegionKey);
+    onCleanup(() => document.removeEventListener('keydown', onRegionKey));
   });
 
   const onInputKeyDown = (e: KeyboardEvent) => {
@@ -2694,6 +2737,7 @@ export function PptxEditor() {
                         ref={stage}
                         tabIndex={0}
                         data-testid="pptx-stage"
+                        data-pptx-region="stage"
                         data-owns-arrow-keys
                         class="absolute inset-0 outline-none"
                         classList={{
@@ -2793,6 +2837,7 @@ export function PptxEditor() {
                         <textarea
                           ref={input}
                           data-testid="pptx-text-input"
+                          tabIndex={-1}
                           aria-label="Slide text"
                           class="pointer-events-none absolute h-4 w-px resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0 outline-none"
                           style={inputPosition()}
@@ -3247,7 +3292,11 @@ export function PptxEditor() {
               />
             )}
           </Show>
-          <div class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs">
+          <div
+            class="flex h-6 shrink-0 items-center gap-3 border-edge-muted border-t bg-panel px-3 text-ink-muted text-xs"
+            data-testid="pptx-status-bar"
+            data-pptx-region="status"
+          >
             <span data-testid="pptx-status-slide">
               <Show
                 when={!masterActive()}
@@ -3385,7 +3434,7 @@ export function PptxEditor() {
           }
           onClose={() => {
             smartArt.dialog.setOpen(false);
-            queueMicrotask(refocus);
+            queueMicrotask(returnFocus);
           }}
         />
       </Show>
@@ -3469,14 +3518,14 @@ export function PptxEditor() {
         slide={session.currentSlide()}
         selectedCount={selectedSlideIds().length}
         readonly={readonly()}
-        onClosed={() => queueMicrotask(refocus)}
+        onClosed={() => queueMicrotask(returnFocus)}
       />
       <Show when={presenting() && session.deck()}>
         {(deck) => {
           const onExit = (index: number) => {
             setPresenting(null);
             if (!masterActive()) editor.goToSlide(index);
-            queueMicrotask(focusStage);
+            queueMicrotask(returnFocus);
           };
           return (
             <Show
