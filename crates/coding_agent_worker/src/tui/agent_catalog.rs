@@ -151,12 +151,17 @@ pub trait CommandLookup {
     fn resolve(&self, command: &str) -> Option<&Path>;
     /// Directory macrod installs npm ACP adapters under, when there is one.
     fn adapter_root(&self) -> Option<&Path>;
+    /// The herdr macrod runs inside, if any.
+    #[cfg(unix)]
+    fn herdr(&self) -> Result<Option<crate::herdr::HerdrSession>, crate::herdr::HcBinMissing>;
 }
 
 /// Commands discovered on the process's `PATH`.
 pub struct PathCommands {
     found: std::collections::HashMap<&'static str, PathBuf>,
     adapter_root: Option<PathBuf>,
+    #[cfg(unix)]
+    herdr: Result<Option<crate::herdr::HerdrSession>, crate::herdr::HcBinMissing>,
 }
 
 impl PathCommands {
@@ -187,6 +192,8 @@ impl PathCommands {
         Self {
             found,
             adapter_root,
+            #[cfg(unix)]
+            herdr: crate::herdr::HerdrSession::detect(),
         }
     }
 }
@@ -198,6 +205,11 @@ impl CommandLookup for PathCommands {
 
     fn adapter_root(&self) -> Option<&Path> {
         self.adapter_root.as_deref()
+    }
+
+    #[cfg(unix)]
+    fn herdr(&self) -> Result<Option<crate::herdr::HerdrSession>, crate::herdr::HcBinMissing> {
+        self.herdr.clone()
     }
 }
 
