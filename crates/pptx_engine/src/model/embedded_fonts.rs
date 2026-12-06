@@ -63,8 +63,6 @@ pub enum EmbeddedFontStatus {
     PreviewPrint,
     /// Not drawn: its license forbids embedding.
     Restricted,
-    /// Not drawn: compressed in a form the engine does not decode.
-    Compressed,
     /// Not drawn: the part is missing or is not a font.
     Unreadable,
 }
@@ -439,7 +437,6 @@ fn decode(bytes: &[u8], part: &str) -> Decoded {
             };
             (status, Some(Arc::new(sfnt)))
         }
-        Err(UnwrapError::Compressed) => (EmbeddedFontStatus::Compressed, None),
         Err(UnwrapError::Unrecognized) => (EmbeddedFontStatus::Unreadable, None),
     }
 }
