@@ -1628,18 +1628,18 @@ async fn mounted_mcp_preserves_process_readiness_and_bearer_protection() {
 
 #[derive(Clone)]
 struct KeyOwners(std::sync::Arc<std::sync::atomic::AtomicBool>);
-impl macro_authorization::UserApiKeyAuthorizationRepo for KeyOwners {
+impl macro_authorization_core::ports::UserApiKeyAuthorizationRepo for KeyOwners {
     type Err = &'static str;
     async fn find_key_owner(
         &self,
         key: &str,
-    ) -> Result<Option<macro_authorization::ResolvedApiKeyUser>, Self::Err> {
+    ) -> Result<Option<macro_authorization_core::models::ResolvedApiKeyUser>, Self::Err> {
         if !["fixture-user-key", "fixture-manager-key"].contains(&key)
             || !self.0.load(std::sync::atomic::Ordering::SeqCst)
         {
             return Ok(None);
         }
-        Ok(Some(macro_authorization::ResolvedApiKeyUser {
+        Ok(Some(macro_authorization_core::models::ResolvedApiKeyUser {
             macro_user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(
                 "macro|agent@example.com",
             )
@@ -1647,7 +1647,7 @@ impl macro_authorization::UserApiKeyAuthorizationRepo for KeyOwners {
             fusion_user_id: "agent-fusion".into(),
             organization_id: None,
             account_manager: (key == "fixture-manager-key").then(|| {
-                macro_authorization::AccountManagerCredential {
+                macro_authorization_core::models::AccountManagerCredential {
                     grant_id: uuid::Uuid::nil(),
                     manager_user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(
                         "macro|manager@example.com",
@@ -1671,7 +1671,9 @@ async fn user_key_authenticates_its_owner_rejects_managed_keys_and_honors_revoca
     let active = Arc::new(AtomicBool::new(true));
     let app = super::mounted_mcp_router(
         Some(Arc::new(
-            macro_authorization::UserApiKeyAuthorizerService::new(KeyOwners(active.clone())),
+            macro_authorization_core::user_api_key_authorizer::UserApiKeyAuthorizerService::new(
+                KeyOwners(active.clone()),
+            ),
         )),
         Harness::new().service,
         JwtValidationArgs::new_testing(),
@@ -1749,9 +1751,9 @@ async fn jwt_bearer_still_authenticates_its_user_with_api_key_support_enabled() 
     .unwrap();
     let app = super::mounted_mcp_router(
         Some(Arc::new(
-            macro_authorization::UserApiKeyAuthorizerService::new(KeyOwners(Arc::new(
-                AtomicBool::new(false),
-            ))),
+            macro_authorization_core::user_api_key_authorizer::UserApiKeyAuthorizerService::new(
+                KeyOwners(Arc::new(AtomicBool::new(false))),
+            ),
         )),
         Harness::new().service,
         JwtValidationArgs::new_testing(),
@@ -1825,7 +1827,7 @@ async fn a_program_cannot_drive_the_sign_in_broker() {
     for mut request in requests {
         let route = format!("{} {}", request.method(), request.uri().path());
         request.headers_mut().insert(
-            macro_authorization::CODE_EXECUTION_HEADER,
+            macro_authorization_inbound::CODE_EXECUTION_HEADER,
             "1".parse().unwrap(),
         );
 
@@ -1841,7 +1843,7 @@ async fn a_program_cannot_drive_the_sign_in_broker() {
 
     let mut health = Request::get("/health").body(Body::empty()).unwrap();
     health.headers_mut().insert(
-        macro_authorization::CODE_EXECUTION_HEADER,
+        macro_authorization_inbound::CODE_EXECUTION_HEADER,
         "1".parse().unwrap(),
     );
     assert_eq!(send(&flow.harness, health).await.status, StatusCode::OK);

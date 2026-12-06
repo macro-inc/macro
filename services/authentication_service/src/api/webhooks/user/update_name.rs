@@ -4,13 +4,18 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
 use macro_db_client::user::update_user_name::update_user_name;
 
-use model::{authentication::webhooks::update_name::UpdateNameWebhook, response::EmptyResponse};
+use shared_types::{
+    authentication::webhooks::update_name::UpdateNameWebhook, response::EmptyResponse,
+};
 
 use sqlx::{Pool, Postgres};
 

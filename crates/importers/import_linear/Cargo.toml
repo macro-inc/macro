@@ -1,0 +1,23 @@
+[package]
+name = "import_linear"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+strum = { workspace = true }
+async-trait = { workspace = true }
+http = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+import_tracker_core = {workspace = true, default-features = false}
+import_tracker_outbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
+tokio = { workspace = true, features = ["test-util"] }

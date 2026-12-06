@@ -1,5 +1,4 @@
 import { channelWebhookUrl } from '@channel/Bots/webhook';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -9,7 +8,7 @@ import {
   useChannelBotsQuery,
   useRemoveBotFromChannelMutation,
 } from '@queries/channel/channel-bots';
-import { Button, Panel } from '@ui';
+import { Button, Panel, Skeleton } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { BotInviteSelect } from '../Bots/BotInviteSelect';
 import { ChannelBotRow } from './ChannelBotRow';
@@ -76,9 +75,12 @@ export function ChannelBotsPanel(props: {
     <Show
       when={!botsQuery.isLoading}
       fallback={
-        <div class="flex min-h-0 flex-1 items-center justify-center">
-          <LoadingSpinner class="size-9 p-2" />
-        </div>
+        <Skeleton.List
+          label="Loading bots"
+          variant="entity"
+          count={4}
+          class="min-h-0 flex-1"
+        />
       }
     >
       <Show

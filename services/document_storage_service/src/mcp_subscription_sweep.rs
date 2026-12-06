@@ -2,7 +2,7 @@
 
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
-use webhook::domain::mcp::{ports::McpSubscriptionRepo, service::McpSubscriptionSweeper};
+use webhook_core::mcp::{ports::McpSubscriptionRepo, service::McpSubscriptionSweeper};
 
 /// Between rounds. Expired rows are never matched or delivered, so the sweep
 /// only bounds how long they take space.

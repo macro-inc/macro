@@ -26,7 +26,7 @@ oldest event when one is kept). Either one means resuming clients replay
 less than 2 minutes in that process. Usually a family's rate rose (or
 `public-event-stream-email` was turned on): find it from the topics'
 `aws.kafka.messages_in_per_sec`. Turn the email flag back off, or raise
-`FEED_CAPACITY` in `crates/event_stream/src/domain/feed.rs` with the memory
+`FEED_CAPACITY` in `crates/platform/events/event_stream/core/src/feed.rs` with the memory
 estimate in the architecture doc's "Memory" section.
 
 ## Fan-out lag

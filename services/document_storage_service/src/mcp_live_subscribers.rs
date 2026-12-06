@@ -3,7 +3,7 @@
 
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
-use webhook::domain::mcp::{live_subscribers::McpLiveSubscribers, ports::McpSubscriptionRepo};
+use webhook_core::mcp::{live_subscribers::McpLiveSubscribers, ports::McpSubscriptionRepo};
 
 /// Between refreshes: how long a new subscription can wait before its events
 /// are matched in this replica.
