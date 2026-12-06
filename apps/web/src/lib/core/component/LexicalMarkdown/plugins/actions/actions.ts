@@ -59,6 +59,7 @@ import { TRY_INSERT_MEDIA_UPLOAD_COMMAND } from '../media';
 import { INSERT_DOCUMENT_MENTION_COMMAND } from '../mentions/mentionsPlugin';
 import { NODE_TRANSFORM } from '../node-transform';
 import { TRY_INSERT_TABLE_PICKER_COMMAND } from '../tables';
+import { TRY_INSERT_DATABASE_PICKER_COMMAND } from './database-picker';
 import { type Action, ActionCategory, type ActionContext } from './types';
 
 async function trackSlashCreatedMention(
@@ -405,6 +406,11 @@ export const ACTIONS: Action[] = [
         let placeholderKey: NodeKey | undefined;
         try {
           if (!editor.isEditable()) return;
+          // A mounted picker lets the person choose before anything is created.
+          if (
+            editor.dispatchCommand(TRY_INSERT_DATABASE_PICKER_COMMAND, context)
+          )
+            return;
           // Anchor and show feedback before the creation module downloads.
           editor.update(
             () => {

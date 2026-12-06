@@ -16,7 +16,12 @@ import {
 } from 'lexical';
 import { err, ok, type Result } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { insertNewDatabase } from './insert-database';
+import { takeDatabaseMountFocus } from './database-title-focus';
+import { embedDatabase, insertNewDatabase } from './insert-database';
+import {
+  $capturePendingEmbedAnchor,
+  type PendingEmbedAnchor,
+} from './pending-embed';
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -238,4 +243,80 @@ describe('creating a database in a document', () => {
         );
     }
   );
+});
+
+describe('embedding a chosen database at a pending embed', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.track.mockResolvedValue('mention-1');
+  });
+
+  function anchored() {
+    const editor = documentEditor();
+    let anchor!: PendingEmbedAnchor;
+    editor.read(() => {
+      const captured = $capturePendingEmbedAnchor();
+      if (!captured) throw new Error('No anchor');
+      anchor = captured;
+    });
+    return { editor, anchor };
+  }
+
+  it('embeds where the command ran, even after the caret moved, without creating', async () => {
+    const { editor, anchor } = anchored();
+    editor.update(() => $getRoot().selectEnd(), { discrete: true });
+    const key = await embedDatabase(editor, {
+      anchor,
+      databaseId: 'existing',
+      name: 'Roadmap',
+      context: { sourceDocumentId: 'doc-1', sourceBlockName: 'md' },
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.track).toHaveBeenCalledWith('doc-1', 'database', 'existing');
+    editor.read(() => {
+      const children = $getRoot().getChildren();
+      expect(children.map((node) => node.getTextContent())).toEqual([
+        'Before. ',
+        expect.any(String),
+        'After.',
+      ]);
+      const card = children[1];
+      if (!$isDocumentCardNode(card)) throw new Error('Missing card');
+      expect(card.getKey()).toBe(key);
+      expect(card.getDocumentId()).toBe('existing');
+    });
+    expect(takeDatabaseMountFocus(editor, key ?? '')).toBeUndefined();
+  });
+
+  it('asks a created database to focus its title when it mounts', async () => {
+    const { editor, anchor } = anchored();
+    const key = await embedDatabase(editor, {
+      anchor,
+      databaseId: 'db-1',
+      name: 'Untitled database',
+      mountFocus: 'title',
+    });
+    expect(takeDatabaseMountFocus(editor, key ?? '')).toBe('title');
+    expect(takeDatabaseMountFocus(editor, key ?? '')).toBeUndefined();
+  });
+
+  it('writes nothing and releases the mention once the block is gone', async () => {
+    const { editor, anchor } = anchored();
+    editor.update(
+      () =>
+        $getRoot()
+          .clear()
+          .append($createParagraphNode().append($createTextNode('Other'))),
+      { discrete: true }
+    );
+    const key = await embedDatabase(editor, {
+      anchor,
+      databaseId: 'existing',
+      name: 'Roadmap',
+      context: { sourceDocumentId: 'doc-1' },
+    });
+    expect(key).toBeUndefined();
+    expect(editor.read(() => $getRoot().getTextContent())).toBe('Other');
+    expect(mocks.untrack).toHaveBeenCalledExactlyOnceWith('doc-1', 'mention-1');
+  });
 });

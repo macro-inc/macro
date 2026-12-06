@@ -16,4 +16,18 @@ export default {
   missingContact: 'Missing contact',
   missingDatabase: 'Missing database',
   missingCall: 'Missing call',
+  // Stand-in for a database the person is still choosing, and its picker.
+  pendingDatabaseTitle: 'New database',
+  pendingDatabaseHint: 'Pick a source, or press Esc to remove',
+  creatingDatabase: 'Creating database…',
+  databasePickerLabel: 'Choose a database',
+  databasePickerSearch: 'Search or name a new database…',
+  databasePickerNewEmpty: 'New empty database',
+  databasePickerCreateNamed: 'Create "{{name}}"',
+  databasePickerExisting: 'Existing databases',
+  databasePickerShowMore: 'Show more',
+  databasePickerLoading: 'Loading databases',
+  databasePickerLoadFailed: 'Your databases could not be loaded.',
+  databasePickerCreateFailed: 'Your database could not be created. Try again.',
+  databasePickerEmbedFailed: 'The database could not be inserted. Try again.',
 };
