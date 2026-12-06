@@ -235,7 +235,8 @@ sources changed).
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
   baseline ratchet, and runs edit round-trip checks over the whole corpus.
-  See [tests/corpus/README.md](tests/corpus/README.md).
+  `just pptx-loop` runs all of it with the pinned LibreOffice. See
+  [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
   `apps/web/src/features/block-pptx/browser-test`.
 
