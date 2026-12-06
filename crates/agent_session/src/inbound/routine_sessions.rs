@@ -118,7 +118,9 @@ impl IntoResponse for ApiError {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             RoutineSessionError::Forbidden => StatusCode::FORBIDDEN,
-            RoutineSessionError::PersonaUnavailable => StatusCode::NOT_FOUND,
+            RoutineSessionError::PersonaUnavailable | RoutineSessionError::SessionNotFound => {
+                StatusCode::NOT_FOUND
+            }
             RoutineSessionError::RuntimeUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             RoutineSessionError::SessionMismatch
             | RoutineSessionError::ModelMismatch

@@ -160,10 +160,16 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
         let Some(bot_id) = handle.agent else {
             return Ok(());
         };
-        self.sessions
+        match self
+            .sessions
             .cancel(session_action(owner, handle, bot_id))
-            .await?;
-        Ok(())
+            .await
+        {
+            // A preparation that failed may never have made the session:
+            // then there is nothing to stop.
+            Ok(()) | Err(RoutineSessionError::SessionNotFound) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 

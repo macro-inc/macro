@@ -464,6 +464,31 @@ async fn offline_external_agent_validates_but_cannot_prepare() {
     );
 }
 
+/// A run whose agent's machine never answered has no session, and the
+/// scheduler still asks after it and stops it: it hears the session is not
+/// there, not that the service failed.
+#[tokio::test]
+async fn a_session_preparation_never_made_is_not_found() {
+    let fx = Fixture::new(false);
+    let action = RoutineSessionAction {
+        session_id: AgentSessionId::new(),
+        ..fx.action()
+    };
+    assert_eq!(
+        fx.service.status(action.clone()).await.unwrap_err(),
+        RoutineSessionError::SessionNotFound
+    );
+    assert_eq!(
+        fx.service.cancel(action.clone()).await.unwrap_err(),
+        RoutineSessionError::SessionNotFound
+    );
+    assert_eq!(
+        fx.service.activity(action).await.unwrap_err(),
+        RoutineSessionError::SessionNotFound
+    );
+    assert!(fx.controls.events.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn every_subsequent_operation_checks_owner_and_persona_before_controls_or_history() {
     let fx = Fixture::new(true);
