@@ -356,3 +356,51 @@ the agent. The command prints whether the guest installed it and fails if not.
   `computer.agent.deliver` (`redelivery = true`, `delivered`) on the replica
   holding macrod's socket and the auth service's
   `team_agents.redeliver_enrollment`.
+
+## Grow a host's storage pool
+
+The pool `tank` takes the host's whole durable disk (`<host>-durable`,
+`/dev/disk/by-id/google-durable`) with `autoexpand=on`, so it grows online
+when the disk does: no restart, no detach, computers keep running. Growing the
+disk and changing its performance both write production infrastructure and
+need approval.
+
+1. Change `firecracker-host:durableDisk.sizeGb` in the host's
+   `infra/stacks/firecracker-host/Pulumi.<stack>.yaml` in a pull request.
+   Merge it together with the resize, so `pulumi preview` shows no diff
+   afterwards and a later `pulumi up` does not try to change the disk back
+   (shrinking means replacing the disk, which its protection blocks).
+2. Resize the disk (grow only; GCP refuses a smaller size):
+
+   ```sh
+   gcloud compute disks resize <host>-durable --size <GB> --zone <zone>
+   ```
+
+3. On the host, `lsblk /dev/disk/by-id/google-durable` shows the new size.
+   ZFS sees it and, with `autoexpand=on`, rewrites its own partition table and
+   grows the pool by itself. If `lsblk` still shows the old size, rescan the
+   NVMe controller (`echo 1 | sudo tee /sys/class/nvme/<nvmeN>/rescan_controller`).
+   If the pool has not grown after a minute, expand it by hand with the vdev
+   name `zpool status tank` prints:
+
+   ```sh
+   sudo zpool online -e tank <vdev>
+   ```
+
+**Verify:** `zpool list tank` shows the new `SIZE` and more `FREE`;
+`zpool status tank` is `ONLINE` with no errors; the agent stayed up and no
+computer restarted. **Rollback:** none, a disk only grows; a pool cannot
+shrink either, so size in steps.
+
+Hyperdisk Balanced IOPS and throughput are provisioned apart from size and
+also change online. Change `provisionedIops` / `provisionedThroughput` in the
+same `Pulumi.<stack>.yaml` in the same way, and:
+
+```sh
+gcloud compute disks update <host>-durable --zone <zone> \
+  --provisioned-iops <IOPS> --provisioned-throughput <MiB/s>
+```
+
+GCP limits how often a Hyperdisk's size and provisioned performance can
+change (hours between changes; see its "Modify a Hyperdisk" page for the
+current interval and the per-GiB limits), so make each change in one step.
