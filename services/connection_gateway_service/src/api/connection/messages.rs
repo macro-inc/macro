@@ -7,6 +7,7 @@ use crate::{
         websocket::ToWebsocketMessage,
     },
     service::{
+        connection::ExpiryRefresh,
         entity_grants::{Admission, EntityGrants},
         fanout,
         stream_event::handle_stream_events,
@@ -35,11 +36,22 @@ pub async fn handle_websocket_stream(
         GRANT_REVALIDATION_INTERVAL,
     );
     revalidation.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut expiry = ExpiryRefresh::new();
 
     loop {
         tokio::select! {
             msg = stream.next() => match msg {
                 Some(Ok(msg)) => {
+                    // Any frame, keepalive pings included, shows the socket is
+                    // open, so its entries must outlive the TTL.
+                    if expiry.due() {
+                        connection_context
+                            .api_context
+                            .connection_manager
+                            .refresh_expiry(connection_context.connection_id)
+                            .await
+                            .ok();
+                    }
                     if let Err(e) =
                         handle_message(connection_context, msg, &sender, &mut grants).await
                     {

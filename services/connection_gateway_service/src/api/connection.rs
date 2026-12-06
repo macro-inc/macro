@@ -57,8 +57,16 @@ pub async fn ws_handler(
     // token, an agent or an internal service connecting for them.
     let seen = authorization.authorization.user.is_human_session();
 
+    let sockets = ctx.connection_manager.clone();
     ws.on_upgrade(move |socket| {
-        handle_websocket_connection(socket, ctx, config, macro_user_id, user_context, seen)
+        sockets.track_socket(handle_websocket_connection(
+            socket,
+            ctx,
+            config,
+            macro_user_id,
+            user_context,
+            seen,
+        ))
     })
 }
 
@@ -140,6 +148,11 @@ async fn handle_websocket_connection(
                 }).ok();
         }
         () = mark_seen => {}
+        // The instance is stopping: clean up below as on a client close, so
+        // the deploy leaves no entries behind.
+        () = ctx.connection_manager.draining() => {
+            tracing::debug!("closing the socket: instance is stopping");
+        }
     }
 
     ctx.connection_manager

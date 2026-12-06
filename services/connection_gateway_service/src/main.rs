@@ -47,6 +47,10 @@ use stream::outbound::redis_pg::{RedisPostgresStreamManager, RedisPostgresStream
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower_http::cors::CorsLayer;
 
+/// How long a stopping instance waits for its sockets to close and delete
+/// their rows. ECS kills the task 10 s after SIGTERM (`stopTimeout`).
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(6);
+
 #[tokio::main]
 #[tracing::instrument(ret, err)]
 async fn main() -> Result<()> {
@@ -158,6 +162,7 @@ async fn main() -> Result<()> {
     )));
 
     let correlation = agent_correlation::inbound::CorrelationState::new(pgpool.clone(), jwt_args);
+    let connections = context.connection_manager.clone();
     let app = router(AppState {
         context,
         config: Arc::clone(&config),
@@ -185,13 +190,14 @@ async fn main() -> Result<()> {
         .context("failed to bind to port")?;
 
     let served = axum::serve(listener, app.into_make_service())
+        .with_graceful_shutdown(macro_entrypoint::shutdown_signal())
         .await
         .context("failed to serve");
 
-    // Reached only when serving fails: there is no graceful shutdown, so a
-    // stopped instance exits without this and its last round of seen marks
-    // (at most `FLUSH_EVERY`) is never written. Its clients reconnect to
-    // another instance, which marks them again on connect.
+    // Upgraded sockets do not hold up the graceful shutdown above, so they
+    // are still open here: close them and delete their entries before ECS
+    // kills the task, or every deploy leaves them to receive sends.
+    connections.drain(DRAIN_TIMEOUT).await;
     shutdown.cancel();
     background.close();
     background.wait().await;
