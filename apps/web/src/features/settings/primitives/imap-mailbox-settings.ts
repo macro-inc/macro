@@ -13,18 +13,19 @@ import {
   afterConflictReload,
   currentDraft,
   type FolderDraft,
-  folderChange,
   type SelectableRole,
   saveError,
+  settingsChange,
   withIncluded,
   withRole,
 } from '../core/imap-folder-settings';
 
 /**
- * One IMAP inbox's folder settings: the saved settings from the query cache,
- * the person's unsaved role and sync choices on top of them, and saving those
- * choices at the revision they were read at. A conflicting save reloads the
- * settings and drops the choices made on the old revision.
+ * One IMAP inbox's settings: the saved settings from the query cache, the
+ * person's unsaved sender name and role and sync choices on top of them, and
+ * saving what changed, folders at the revision they were read at. A
+ * conflicting save reloads the settings and drops the folder choices made on
+ * the old revision; an unsaved name stays.
  */
 export function createImapMailboxSettings(linkId: () => string) {
   const account = useQueryAccount();
@@ -33,6 +34,8 @@ export function createImapMailboxSettings(linkId: () => string) {
   );
   const save = useSaveImapMailboxSettingsMutation();
   const [edits, setEdits] = createSignal<FolderDraft>();
+  // Undefined until the person edits the name; kept across a folder conflict.
+  const [nameEdit, setNameEdit] = createSignal<string>();
   const [error, setError] = createSignal<TranslationKey>();
   // A conflict whose reload failed: saving waits for newer settings.
   const [staleRevision, setStaleRevision] = createSignal<number>();
@@ -70,6 +73,9 @@ export function createImapMailboxSettings(linkId: () => string) {
       const saved = settings();
       return !!saved && !save.isPending && saved.revision !== staleRevision();
     },
+    /** The sender name as the field shows it. */
+    senderName: () => nameEdit() ?? settings()?.displayName ?? '',
+    setSenderName: setNameEdit,
     roleOverride: (folderId: string) => draft()?.roles[folderId],
     included: (folderId: string) => !draft()?.excluded.includes(folderId),
     setRole(folderId: string, role: SelectableRole | undefined) {
@@ -80,19 +86,26 @@ export function createImapMailboxSettings(linkId: () => string) {
     },
     /** Resolves true once saved; otherwise the error says why. */
     async save(operation: UiOperation): Promise<boolean> {
+      const saved = settings();
       const current = draft();
-      if (!current || save.isPending || current.revision === staleRevision())
+      if (
+        !saved ||
+        !current ||
+        save.isPending ||
+        current.revision === staleRevision()
+      )
         return false;
       setError(undefined);
       const result = await catchToResult(() =>
         save.mutateAsync({
           linkId: linkId(),
           span: operation.span,
-          change: folderChange(current),
+          change: settingsChange(saved, current, nameEdit()),
         })
       );
       if (result.isOk()) {
         setEdits(undefined);
+        setNameEdit(undefined);
         return true;
       }
       const reason = saveError(imapRefusalCode(result.error));

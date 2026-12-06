@@ -1,7 +1,7 @@
 use macro_user_id::email::EmailStr;
 
 use crate::domain::{
-    models::{ContactInfo, EmailErr, Link},
+    models::{ContactInfo, EmailErr, Link, SenderDisplayName},
     senders::SendAsAddress,
 };
 
@@ -10,10 +10,12 @@ use super::EmailServiceImpl;
 impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
     /// Base-address sends do not depend on the settings API. Never substitute the
     /// primary address when an explicitly requested alias is invalid/unavailable.
+    /// `primary_name` is the inbox's own saved From name (IMAP only).
     pub(super) async fn resolve_sender(
         &self,
         link: &Link,
         requested: Option<&EmailStr<'_>>,
+        primary_name: Option<SenderDisplayName>,
         refresh: bool,
     ) -> Result<ContactInfo, EmailErr> {
         let primary = link.email_address.0.as_ref();
@@ -22,7 +24,7 @@ impl<T, U, E, CS, Eam, B> EmailServiceImpl<T, U, E, CS, Eam, B> {
         else {
             return Ok(ContactInfo {
                 email: primary.to_owned(),
-                name: None,
+                name: primary_name.map(SenderDisplayName::into_string),
                 photo_url: None,
             });
         };

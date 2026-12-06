@@ -192,6 +192,7 @@ members = [
   "crates/ai_engine",
   "crates/docx_engine",
   "crates/fig_engine",
+  "crates/font_db",
   "crates/pptx_engine",
   "crates/psd_engine",
   "crates/predicate_index",

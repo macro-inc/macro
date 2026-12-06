@@ -10,6 +10,8 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { createGoogleFontSource } from '@core/fonts/google-source';
 import type {
   CollabEntries,
   DeckOutline,
@@ -19,6 +21,7 @@ import type {
 import { LoroDoc } from 'loro-crdt';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import { PaneFrameContext, SidePaneFrame } from '../components/pane-controls';
 import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
   type PptxEditorContext,
@@ -31,6 +34,7 @@ import {
   openCollaborativePresentation,
   openWorkerPresentation,
 } from '../queries/presentation-engine';
+import { SheetPaneFrame } from '../views/mobile/pane-sheet';
 import { PptxEditor } from '../views/pptx-editor';
 import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';
@@ -247,6 +251,10 @@ function Fixture() {
     }),
     autosaveDelay: autosave === null ? undefined : Number(autosave),
     currentUser: () => ({ name: params.get('author') ?? 'Alex Morgan' }),
+    // Downloads from Google Fonts only when asked, so regressions stay offline.
+    googleFonts: params.has('googleFonts')
+      ? createGoogleFontSource()
+      : undefined,
   });
 
   return (
@@ -311,9 +319,13 @@ function Fixture() {
           }
         >
           {(e) => (
-            <PptxEditorProvider context={context(e)}>
-              <PptxEditor />
-            </PptxEditorProvider>
+            <PaneFrameContext.Provider
+              value={params.has('phone') ? SheetPaneFrame : SidePaneFrame}
+            >
+              <PptxEditorProvider context={context(e)}>
+                <PptxEditor />
+              </PptxEditorProvider>
+            </PaneFrameContext.Provider>
           )}
         </Show>
       </main>
@@ -322,6 +334,9 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// `?theme=Macro Light` (or another theme's name) draws the editor in it.
+const theme = params.get('theme');
+if (theme) applyTheme(theme);
 // The app mounts blocks under split-layout's Suspense; a resource the
 // editor reads while it loads would replace the whole block with nothing.
 render(

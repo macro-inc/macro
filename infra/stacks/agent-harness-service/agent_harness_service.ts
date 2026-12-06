@@ -64,7 +64,8 @@ type Args = {
   /**
    * The bucket of teammate runtime releases (`TEAMMATE_RUNTIME_BUCKET`): the
    * service reads its release records and presigns bundle downloads under
-   * `agent-runtime-bundles/`, and nothing else in it.
+   * `agent-runtime-bundles/`, presigns image file downloads under
+   * `firecracker-images/`, and touches nothing else in it.
    */
   teammateRuntimeBucket: string;
   /**
@@ -263,7 +264,11 @@ export class AgentHarnessService extends pulumi.ComponentResource {
             {
               Effect: 'Allow',
               Action: ['s3:GetObject'],
-              Resource: [`${teammateRuntimeBucketArn}/agent-runtime-bundles/*`],
+              // Image files are only presigned for hosts to download.
+              Resource: [
+                `${teammateRuntimeBucketArn}/agent-runtime-bundles/*`,
+                `${teammateRuntimeBucketArn}/firecracker-images/*`,
+              ],
             },
             {
               Effect: 'Allow',

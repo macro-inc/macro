@@ -100,6 +100,7 @@ export function response(ids: readonly number[]): SoupQuery {
           isPrimary: true,
           needsReauth: false,
           draftIsSignal: false,
+          senderName: null,
           settings: { signature: null, signatureOnRepliesForwards: false },
         },
       ],
