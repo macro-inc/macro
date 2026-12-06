@@ -1,0 +1,66 @@
+crates/properties/src/domain/test.rs
+  s_4b68d0dd815d40::t_9535a69a71a502 3
+crates/bots/Cargo.toml
+  s_4b68d0dd815d40::t_d7e1a7d913a937 103
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 47-55,81
+crates/bots/src/domain/mod.rs
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 3-5
+services/agent_harness_service/src/scheduling.rs
+  s_4b68d0dd815d40::t_cc0b30a3996030 1336-1341
+crates/bots/src/domain/assignee_agents/test.rs
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 1-103
+crates/properties/src/domain/service_impl/agent_assignees.rs
+  s_4b68d0dd815d40::t_f213917dc64915 1-13,17-141
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 14-16
+crates/ai_tools/src/tool_context.rs
+  s_4b68d0dd815d40::t_cc0b30a3996030 1442-1446
+services/agent_trigger_service/src/main.rs
+  s_4b68d0dd815d40::t_f6b6c555a5ae46 26
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 172-174
+  s_4b68d0dd815d40::t_cc0b30a3996030 171,251-253
+crates/bots/src/domain/assignee_agents.rs
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 34-36
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 1-33,37-80
+crates/properties/src/domain/test/agent_assignees.rs
+  s_4b68d0dd815d40::t_950bdeb356f770 314,336,343
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 249-252,260,330-332,351-358,457-463
+  s_4b68d0dd815d40::t_1a829c5c366cd5 393,396,402-404,408-412
+  s_4b68d0dd815d40::t_04e79ba5604b59 1-12,14-19,22-32,36-56,59-82,84-87,89-248,253-259,261-313,315-329,333-335,337-342,344-350,359-392,394-395,397-401,405-407,413-456,464-494
+  s_4b68d0dd815d40::t_29acb9d315a08c 13,20-21,33-35,57-58,83,88
+services/agent_harness_service/src/trigger.rs
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 177-179
+  s_4b68d0dd815d40::t_cc0b30a3996030 176,263-265
+  s_4b68d0dd815d40::t_571e8b04b43889 19
+services/document_storage_service/src/server.rs
+  s_4b68d0dd815d40::t_cc0b30a3996030 631-633
+crates/properties/src/domain/service_impl.rs
+  s_4b68d0dd815d40::t_13fc5f38ca0e06 975-976
+  s_4b68d0dd815d40::t_fad16b40f484fc 4,58-59,142,163,186,199-202
+  s_4b68d0dd815d40::t_bd377ab16718a0 973-974,977-978
+  s_4b68d0dd815d40::t_a5d2fdb5af3a1c 203-205,972
+crates/properties/src/domain/test/initiatives.rs
+  s_4b68d0dd815d40::t_3d71ab2864091c 182
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 183-191
+crates/properties/src/lib.rs
+  s_4b68d0dd815d40::t_9535a69a71a502 27-28
+Cargo.lock
+  s_4b68d0dd815d40::t_e34be6a509ba27 3945,3966
+crates/properties/src/domain/ports.rs
+  s_4b68d0dd815d40::t_806285ee41753e 560-582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "28ee2b9a9902d1fb661d834e6c2d6d0595f0d75b",
+  "prompts": {},
+  "sessions": {
+    "s_4b68d0dd815d40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7f23a96-fd3d-44ba-8dc3-e8bb02fc31ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
