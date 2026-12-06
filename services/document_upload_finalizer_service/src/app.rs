@@ -1,10 +1,15 @@
-use documents::domain::legacy_office_upgrade::{
-    LegacyOfficeUpgradeRepoPort, LegacyOfficeUpgradeStoragePort, LegacyOfficeUpgrader,
-};
-use documents::domain::ports::markdown::MarkdownInitializationPort;
-use documents::domain::upload_finalize::{UploadFinalizeDocumentPort, UploadedDocumentFinalizer};
-use model::document::FileType;
+use documents_core::ports::markdown::MarkdownInitializationPort;
 use s3_key::{DocumentKey, UpgradedOfficeFormat};
+use shared_types::document::FileType;
+use {
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgradeRepoPort,
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgradeStoragePort,
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgrader,
+};
+use {
+    documents_core::upload_finalize::UploadFinalizeDocumentPort,
+    documents_core::upload_finalize::UploadedDocumentFinalizer,
+};
 
 use crate::ports::{DocumentObjectReader, DocumentUploadMetadataPort};
 
