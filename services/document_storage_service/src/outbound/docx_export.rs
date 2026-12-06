@@ -5,17 +5,16 @@ use std::io::{Cursor, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
-use documents_hex::domain::docx_export::{
-    DocxExportStore, DocxLiveCopy, LiveBuild, UploadWithoutParts,
-};
-use documents_hex::domain::docx_live::room_docx;
-use documents_hex::domain::ports::DocxLiveFlag;
-use documents_hex::outbound::docx_live_flag::FlaggedDocxLive;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use model::document::BomPart;
+use documents_core::docx_export::{DocxExportStore, DocxLiveCopy, LiveBuild, UploadWithoutParts};
+use documents_core::docx_live::room_docx;
+use documents_core::ports::DocxLiveFlag;
+use documents_outbound::docx_live_flag::FlaggedDocxLive;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use model_owner::Owner;
-use s3_key::{build_original_docx_key, document_key_url_path};
+use s3_key::build_original_docx_key;
+use s3_key::document_key_url_path;
 use sha2::{Digest, Sha256};
+use shared_types::document::BomPart;
 use sync_service_client::document_state::DocumentStateError;
 use tokio::sync::Semaphore;
 use tracing::Instrument;

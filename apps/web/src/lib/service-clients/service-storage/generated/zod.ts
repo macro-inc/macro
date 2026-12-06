@@ -4377,6 +4377,20 @@ export const guestCallChatReadThreadResponse = zod
                           .describe(
                             'A moment in a video, and optionally a region of the frame shown then.'
                           ),
+                        zod
+                          .object({
+                            block_id: zod
+                              .string()
+                              .describe('Durable editor node identifier.'),
+                            block_type: zod
+                              .string()
+                              .nullish()
+                              .describe(
+                                'The block type captured by the editor, trimmed and bounded.'
+                              ),
+                            type: zod.enum(['markdown_block']),
+                          })
+                          .describe('A whole block in a Markdown document.'),
                       ])
                       .describe(
                         "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -83659,6 +83673,20 @@ export const messageTimelineResponse = zod
                             .describe(
                               'A moment in a video, and optionally a region of the frame shown then.'
                             ),
+                          zod
+                            .object({
+                              block_id: zod
+                                .string()
+                                .describe('Durable editor node identifier.'),
+                              block_type: zod
+                                .string()
+                                .nullish()
+                                .describe(
+                                  'The block type captured by the editor, trimmed and bounded.'
+                                ),
+                              type: zod.enum(['markdown_block']),
+                            })
+                            .describe('A whole block in a Markdown document.'),
                         ])
                         .describe(
                           "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -84128,6 +84156,20 @@ export const entityMessageCreateBody = zod
               .describe(
                 'A moment in a video, and optionally a region of the frame shown then.'
               ),
+            zod
+              .object({
+                block_id: zod
+                  .string()
+                  .describe('Durable editor node identifier.'),
+                block_type: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The block type captured by the editor, trimmed and bounded.'
+                  ),
+                type: zod.enum(['markdown_block']),
+              })
+              .describe('A whole block in a Markdown document.'),
           ])
           .describe('Location supplied when creating a document discussion.'),
       ])
@@ -85894,6 +85936,20 @@ export const entityMessageGetThreadResponse = zod
                   .describe(
                     'A moment in a video, and optionally a region of the frame shown then.'
                   ),
+                zod
+                  .object({
+                    block_id: zod
+                      .string()
+                      .describe('Durable editor node identifier.'),
+                    block_type: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The block type captured by the editor, trimmed and bounded.'
+                      ),
+                    type: zod.enum(['markdown_block']),
+                  })
+                  .describe('A whole block in a Markdown document.'),
               ])
               .describe(
                 "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -86064,6 +86120,20 @@ export const entityMessageDeleteThreadResponse = zod
               .describe(
                 'A moment in a video, and optionally a region of the frame shown then.'
               ),
+            zod
+              .object({
+                block_id: zod
+                  .string()
+                  .describe('Durable editor node identifier.'),
+                block_type: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The block type captured by the editor, trimmed and bounded.'
+                  ),
+                type: zod.enum(['markdown_block']),
+              })
+              .describe('A whole block in a Markdown document.'),
           ])
           .describe(
             "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -86247,6 +86317,20 @@ export const entityMessagePatchThreadResponse = zod
               .describe(
                 'A moment in a video, and optionally a region of the frame shown then.'
               ),
+            zod
+              .object({
+                block_id: zod
+                  .string()
+                  .describe('Durable editor node identifier.'),
+                block_type: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The block type captured by the editor, trimmed and bounded.'
+                  ),
+                type: zod.enum(['markdown_block']),
+              })
+              .describe('A whole block in a Markdown document.'),
           ])
           .describe(
             "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -86667,6 +86751,24 @@ export const messageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A moment in a video, and optionally a region of the frame shown then.'
+                                    ),
+                                  zod
+                                    .object({
+                                      block_id: zod
+                                        .string()
+                                        .describe(
+                                          'Durable editor node identifier.'
+                                        ),
+                                      block_type: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          'The block type captured by the editor, trimmed and bounded.'
+                                        ),
+                                      type: zod.enum(['markdown_block']),
+                                    })
+                                    .describe(
+                                      'A whole block in a Markdown document.'
                                     ),
                                 ])
                                 .describe(
@@ -87373,6 +87475,24 @@ export const messageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A moment in a video, and optionally a region of the frame shown then.'
+                                    ),
+                                  zod
+                                    .object({
+                                      block_id: zod
+                                        .string()
+                                        .describe(
+                                          'Durable editor node identifier.'
+                                        ),
+                                      block_type: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          'The block type captured by the editor, trimmed and bounded.'
+                                        ),
+                                      type: zod.enum(['markdown_block']),
+                                    })
+                                    .describe(
+                                      'A whole block in a Markdown document.'
                                     ),
                                 ])
                                 .describe(

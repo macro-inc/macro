@@ -1,6 +1,6 @@
-use email::domain::mailbox::settings::*;
-use email_api_client::domain::{models::*, ports::*, service::mailbox::MailboxApiService};
-use models_email::service::{label::Label, link::UserProvider};
+use email_api_client_core::{models::*, ports::*, service::mailbox::MailboxApiService};
+use email_core::mailbox::settings::*;
+use email_types::service::{label::Label, link::UserProvider};
 use uuid::Uuid;
 
 pub struct ProviderMailboxSettings<R, T, L> {
@@ -53,7 +53,7 @@ where
                 created_at: chrono::Utc::now(),
                 message_list_visibility: None,
                 label_list_visibility: None,
-                type_: Some(models_email::service::label::LabelType::User),
+                type_: Some(email_types::service::label::LabelType::User),
             }),
         }
     }
@@ -85,7 +85,7 @@ where
         remaining: Vec<String>,
     ) -> Result<(), EmailApiError> {
         if mailbox.provider == UserProvider::Imap {
-            use email::domain::mailbox::commands::MailboxCommandGateway;
+            use email_core::mailbox::commands::MailboxCommandGateway;
             return self
                 .imap
                 .apply(
@@ -153,10 +153,10 @@ where
 
 async fn imap_category_messages(
     gateway: &super::email_api::imap::ImapMailboxGateway,
-    mailbox: email::domain::mailbox::MailboxKey,
+    mailbox: email_core::mailbox::MailboxKey,
     name: &str,
 ) -> Result<Vec<CategoryMessage>, EmailApiError> {
-    use email::domain::mailbox::{MailboxGateway, commands::MailboxCommandGateway};
+    use email_core::mailbox::{MailboxGateway, commands::MailboxCommandGateway};
     let folders = match gateway.folders(mailbox).await? {
         MailFolderCatalog::Folders(folders) => folders,
         MailFolderCatalog::NoMailbox { .. } => return Err(EmailApiError::NotFound),

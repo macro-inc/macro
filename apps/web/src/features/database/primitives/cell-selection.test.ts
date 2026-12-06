@@ -180,4 +180,89 @@ describe('cell positions', () => {
       dispose();
     });
   });
+
+  it('lets Shift-click open cells opted into shift-open instead of extending a cell range', () => {
+    createRoot((dispose) => {
+      const firstCell = document.createElement('div');
+      firstCell.dataset.gridCell = '';
+      const secondCell = document.createElement('div');
+      secondCell.dataset.gridCell = '';
+      const shiftOpenButton = document.createElement('button');
+      shiftOpenButton.setAttribute('data-cell-shift-open', '');
+      secondCell.appendChild(shiftOpenButton);
+      const ordinaryButton = document.createElement('button');
+      secondCell.appendChild(ordinaryButton);
+
+      const selection = createCellSelection({
+        rows: () => ['one', 'two'],
+        columns: () => ['name'],
+        canSelectRow: () => true,
+        cellAt: (target) => {
+          if (target instanceof Node && firstCell.contains(target))
+            return { rowId: 'one', columnId: 'name' };
+          if (target instanceof Node && secondCell.contains(target))
+            return { rowId: 'two', columnId: 'name' };
+          return undefined;
+        },
+        onChange: () => {},
+        focus: () => {},
+        focusCell: () => {},
+      });
+
+      const downOnFirst = new MouseEvent('pointerdown', {
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+      }) as PointerEvent;
+      Object.defineProperty(downOnFirst, 'target', { value: firstCell });
+      selection.pointerDown(downOnFirst);
+
+      // Shift-clicking an opted-in mention opener must not select a range or suppress click.
+      const shiftDownOpen = new MouseEvent('pointerdown', {
+        button: 0,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }) as PointerEvent;
+      Object.defineProperty(shiftDownOpen, 'target', {
+        value: shiftOpenButton,
+      });
+      selection.pointerDown(shiftDownOpen);
+      expect(shiftDownOpen.defaultPrevented).toBe(false);
+      expect(selection.range()).toBeUndefined();
+      const clickOpen = new MouseEvent('click', {
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      selection.click(clickOpen);
+      expect(clickOpen.defaultPrevented).toBe(false);
+
+      // Ordinary cells keep Shift-click range selection unchanged.
+      const shiftDownOrdinary = new MouseEvent('pointerdown', {
+        button: 0,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }) as PointerEvent;
+      Object.defineProperty(shiftDownOrdinary, 'target', {
+        value: ordinaryButton,
+      });
+      selection.pointerDown(shiftDownOrdinary);
+      expect(shiftDownOrdinary.defaultPrevented).toBe(true);
+      expect(selection.range()).toEqual({
+        anchor: { rowId: 'one', columnId: 'name' },
+        focus: { rowId: 'two', columnId: 'name' },
+      });
+      const clickOrdinary = new MouseEvent('click', {
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      selection.click(clickOrdinary);
+      expect(clickOrdinary.defaultPrevented).toBe(true);
+
+      dispose();
+    });
+  });
 });

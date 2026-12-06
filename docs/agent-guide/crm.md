@@ -331,13 +331,15 @@ with the same filters and list scroll position, and Forward reopens the record.
 The top breadcrumb reads `<Companies, People, list or pipeline> > <record>`;
 click the first segment to return the same way. Selecting another sidebar entry
 shows that list in place of the details; selecting the record's own list returns
-to it. Shift-click still opens the record in a separate split, also inside
-Customers. On desktop, every other way to a company or contact opens it inside
-Customers too: `/app/company/<uuid>` and `/app/contact/<uuid>` links (which
-**Copy link** still copies), `@` mentions, search and Command-K results,
-favorites, and CRM discussion notifications. A contact opens under People, so its
-breadcrumb returns to People. A split already showing that record is brought
-forward instead. The old id of a company or contact merged into another (an
+to it. Shift-click (or Shift+Enter) opens the record in a separate split, also
+inside Customers, unless another split already shows that record. On desktop,
+every way to a company or contact — Companies, People, pipeline rows, record
+links, `/app/company/<uuid>` and `/app/contact/<uuid>` links (which **Copy
+link** still copies), `@` mentions, search and Command-K results, favorites,
+and CRM discussion notifications — brings forward and focuses a split already
+showing that record instead of opening a second copy, on both plain clicks and
+Shift-clicks. A contact opened on its own opens under People, so its breadcrumb
+returns to People. The old id of a company or contact merged into another (an
 old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
@@ -794,7 +796,10 @@ form or stage requirements. **Import CSV** is not offered; **Export CSV** is.
 In a company or contact pipeline, the first column is a required company/contact reference. Clicking a filled
 reference, or pressing Enter on it, opens that company or contact; on desktop it
 opens in place with the pipeline name in its breadcrumb (choose it to return),
-and on mobile in its own view. The same applies to the reference shown as a
+and on mobile in its own view. Shift-click or Shift+Enter opens it in a separate
+split on desktop. On both plain and Shift opens, a record already open in
+another split brings forward and focuses that split instead of opening a
+duplicate. The same applies to the reference shown as a
 board card's or record panel's title. To change which record a row references,
 focus the cell and press F2 or start typing; an empty reference cell opens the
 picker on click. The same company or contact can occur in multiple rows in a

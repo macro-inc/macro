@@ -1,0 +1,176 @@
+diff --git a/crates/agents/harnesses/Cargo.toml b/crates/agents/harnesses/Cargo.toml
+index f84d3d65fda..70a47a80825 100644
+--- a/crates/agents/harnesses/Cargo.toml
++++ b/crates/agents/harnesses/Cargo.toml
+@@ -21,7 +21,7 @@ inbound = [
+   "harnesses_inbound/inbound",
+   "harnesses_outbound?/inbound",
+ ]
+-outbound = ["ports", "harnesses_core/outbound", "dep:harnesses_outbound"]
++outbound = ["ports", "dep:harnesses_outbound"]
+ ports = []
+ schema = ["harnesses_core/schema", "harnesses_outbound?/schema"]
+ test-utils = ["ports", "harnesses_core/test-utils"]
+diff --git a/crates/agents/harnesses/core/Cargo.toml b/crates/agents/harnesses/core/Cargo.toml
+index 0f80834df29..8145f2d1792 100644
+--- a/crates/agents/harnesses/core/Cargo.toml
++++ b/crates/agents/harnesses/core/Cargo.toml
+@@ -5,9 +5,8 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-default = ["inbound", "outbound"]
++default = ["inbound"]
+ inbound = ["schema"]
+-outbound = ["dep:sqlx", "harnessd_protocol/sqlx"]
+ schema = ["dep:utoipa", "harnessd_protocol/schema", "macro_user_id/schema"]
+ test-utils = ["dep:mockall"]
+ 
+@@ -17,17 +16,16 @@ anyhow = { workspace = true }
+ bearer_token = { workspace = true }
+ bot_id = { workspace = true, features = ["schema"] }
+ chrono = { workspace = true }
+-computer_id = { workspace = true, features = ["schema", "sqlx"] }
++computer_id = { workspace = true, features = ["schema"] }
+ constant_time_eq = { workspace = true }
+-harness_id = { workspace = true, features = ["schema", "sqlx"] }
++harness_id = { workspace = true, features = ["schema"] }
+ harnessd_protocol = { workspace = true }
+ hex = { workspace = true }
+ macro_user_id = { workspace = true }
+ mockall = { workspace = true, optional = true }
+-pairing_id = { workspace = true, features = ["schema", "sqlx"] }
++pairing_id = { workspace = true, features = ["schema"] }
+ rand = { workspace = true }
+ serde = { workspace = true }
+-sqlx = { workspace = true, optional = true, features = ["json"] }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
+diff --git a/crates/agents/harnesses/core/src/account_logins.rs b/crates/agents/harnesses/core/src/account_logins.rs
+index 39d91f652ff..5c3f151ed45 100644
+--- a/crates/agents/harnesses/core/src/account_logins.rs
++++ b/crates/agents/harnesses/core/src/account_logins.rs
+@@ -84,11 +84,6 @@ impl AccountLoginChange {
+ 
+ /// The last expiry notice sent for a login (`account_notice_stage`).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "account_notice_stage", rename_all = "snake_case")
+-)]
+ pub enum AccountNoticeStage {
+     /// The sign-in expires soon.
+     ExpiresSoon,
+diff --git a/crates/agents/harnesses/inbound/Cargo.toml b/crates/agents/harnesses/inbound/Cargo.toml
+index c08418c9b22..a60a9f90678 100644
+--- a/crates/agents/harnesses/inbound/Cargo.toml
++++ b/crates/agents/harnesses/inbound/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-default = ["inbound", "harnesses_core/outbound", "harnesses_core/default"]
++default = ["inbound", "harnesses_core/default"]
+ inbound = ["macro_authorization/axum", "harnesses_core/schema", "harnesses_core/inbound"]
+ 
+ [dependencies]
+diff --git a/crates/agents/harnesses/outbound/Cargo.toml b/crates/agents/harnesses/outbound/Cargo.toml
+index f9781826ddb..5c8ac8a8746 100644
+--- a/crates/agents/harnesses/outbound/Cargo.toml
++++ b/crates/agents/harnesses/outbound/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-default = ["inbound", "harnesses_core/outbound", "harnesses_core/default"]
++default = ["inbound", "harnesses_core/default"]
+ inbound = ["schema", "harnesses_core/inbound"]
+ schema = ["macro_user_id/schema", "harnesses_core/schema"]
+ 
+@@ -18,7 +18,8 @@ chrono = { workspace = true }
+ computer_id = { workspace = true, features = ["schema", "sqlx"] }
+ entity_access_db_utils = { workspace = true }
+ harness_id = { workspace = true, features = ["schema", "sqlx"] }
+-harnesses_core = { workspace = true, default-features = false, features = ["outbound"] }
++harnessd_protocol = { workspace = true, features = ["sqlx"] }
++harnesses_core = { workspace = true, default-features = false }
+ macro_user_id = { workspace = true }
+ pairing_id = { workspace = true, features = ["schema", "sqlx"] }
+ permissions_types = { workspace = true }
+@@ -31,3 +32,7 @@ uuid = { workspace = true }
+ [dev-dependencies]
+ harness_id = { workspace = true, features = ["test-utils"] }
+ macro_db_migrator = { workspace = true }
++
++# Turns on sqlx::Type for AgentProvider, which the queries bind; no path names the crate.
++[package.metadata.cargo-shear]
++ignored = ["harnessd_protocol"]
+diff --git a/crates/agents/harnesses/outbound/src/pg_harness_repo.rs b/crates/agents/harnesses/outbound/src/pg_harness_repo.rs
+index 4544ce58f49..8964387e752 100644
+--- a/crates/agents/harnesses/outbound/src/pg_harness_repo.rs
++++ b/crates/agents/harnesses/outbound/src/pg_harness_repo.rs
+@@ -23,8 +23,8 @@ use uuid::Uuid;
+ 
+ use harnesses_core::{
+     account_logins::{
+-        AccountLoginChange, AccountLoginNotice, AccountNoticeStage, AgentProvider,
+-        ComputerAccountLogin, HarnessAccountLogin,
++        AccountLoginChange, AccountLoginNotice, AccountNoticeStage as DomainAccountNoticeStage,
++        AgentProvider, ComputerAccountLogin, HarnessAccountLogin,
+     },
+     models::{
+         ClaudeMode, Harness, HarnessAccess, HarnessAgent, HarnessOwner, HarnessResident,
+@@ -443,7 +443,7 @@ impl HarnessRepo for PgHarnessRepo {
+                 signed_in_at: row.signed_in_at,
+                 expires_at: row.expires_at,
+                 last_notice: row.notice_stage.map(|stage| AccountLoginNotice {
+-                    stage,
++                    stage: stage.into(),
+                     expires_at: row.notice_expires_at,
+                 }),
+             })
+@@ -462,7 +462,7 @@ impl HarnessRepo for PgHarnessRepo {
+             WHERE id = $1
+             "#,
+             login_id,
+-            notice.stage as AccountNoticeStage,
++            AccountNoticeStage::from(notice.stage) as AccountNoticeStage,
+             notice.expires_at,
+         )
+         .execute(&self.pool)
+@@ -945,3 +945,33 @@ impl HarnessRepo for PgHarnessRepo {
+             .collect())
+     }
+ }
++
++/// The Postgres `account_notice_stage` enum, mirroring the domain's
++/// [`DomainAccountNoticeStage`].
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "account_notice_stage", rename_all = "snake_case")]
++enum AccountNoticeStage {
++    ExpiresSoon,
++    ExpiresToday,
++    Expired,
++}
++
++impl From<AccountNoticeStage> for DomainAccountNoticeStage {
++    fn from(stage: AccountNoticeStage) -> Self {
++        match stage {
++            AccountNoticeStage::ExpiresSoon => Self::ExpiresSoon,
++            AccountNoticeStage::ExpiresToday => Self::ExpiresToday,
++            AccountNoticeStage::Expired => Self::Expired,
++        }
++    }
++}
++
++impl From<DomainAccountNoticeStage> for AccountNoticeStage {
++    fn from(stage: DomainAccountNoticeStage) -> Self {
++        match stage {
++            DomainAccountNoticeStage::ExpiresSoon => Self::ExpiresSoon,
++            DomainAccountNoticeStage::ExpiresToday => Self::ExpiresToday,
++            DomainAccountNoticeStage::Expired => Self::Expired,
++        }
++    }
++}

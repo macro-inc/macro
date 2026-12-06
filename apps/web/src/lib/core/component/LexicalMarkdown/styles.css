@@ -666,6 +666,13 @@ mark {
   padding-bottom: 2px;
 }
 
+/* A block whose whole-block discussion is selected. */
+.md-comment-block-selected {
+  outline: 2px solid oklch(from var(--color-yellow) l c h / 0.5);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .md-no-comments {
   .md-mark.comment {
     background: unset !important;

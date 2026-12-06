@@ -6,7 +6,7 @@ import {
   agentContextRequest,
 } from '../src/endpoints/agent-context';
 
-// The wire examples in crates/trigger_context/src/test.rs.
+// The wire examples in crates/types/models/trigger_context/src/test.rs.
 const followUpWire = {
   kind: 'follow_up',
   addressed_by: 'explicit_reply',
@@ -98,7 +98,7 @@ const callStartedRoutineWire = {
   triggers: [{ type: 'events', events: ['call.started'] }],
   firing: {
     type: 'event',
-    // The `call` is the wire example in crates/trigger_context/src/test.rs.
+    // The `call` is the wire example in crates/types/models/trigger_context/src/test.rs.
     event: {
       event: 'call_started',
       call: {
@@ -137,7 +137,7 @@ const callEndedRoutineWire = {
   triggers: [{ type: 'events', events: ['call.ended'] }],
   firing: {
     type: 'event',
-    // The `call` is the wire example in crates/trigger_context/src/test.rs.
+    // The `call` is the wire example in crates/types/models/trigger_context/src/test.rs.
     event: {
       event: 'call_ended',
       call: {
@@ -290,5 +290,38 @@ describe('POST /agent-context', () => {
       parent: { type: 'channel', id: 'c1' },
     });
     expect(response.status).toBe(400);
+  });
+
+  it('renders a Markdown block anchor from the trigger wire format', async () => {
+    const post = endpoint();
+    for (const [blockType, description] of [
+      ['image', 'a comment on the image block'],
+      [undefined, 'a comment on the Markdown block'],
+    ] as const) {
+      const response = await post({
+        promptMarkdown: 'please review',
+        trigger: {
+          ...followUpWire,
+          discussion: {
+            ...followUpWire.discussion,
+            surface: {
+              type: 'document_comment',
+              id: 'doc-1',
+              name: 'Notes',
+              anchor: {
+                type: 'markdown_block',
+                block_id: 'aB_1-cDe',
+                block_type: blockType,
+              },
+            },
+          },
+        },
+      });
+
+      expect(response.status).toBe(200);
+      const { markdown } = (await response.json()) as { markdown: string };
+      expect(markdown).toContain('aB_1-cDe');
+      expect(markdown).toContain(description);
+    }
   });
 });

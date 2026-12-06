@@ -216,7 +216,7 @@ Runtime releases publish themselves. Every push to `main` that touches
 the runtime's inputs runs **Teammate runtime release**, which releases a
 commit on `main` that is the newest release's commit or a descendant of it,
 through `teammates_admin runtime publish` straight to the bucket with the
-workflow's key (`hosted_runtimes::domain::runtime_publish`; no control plane
+workflow's key (`hosted_runtimes_core::runtime_publish`; no control plane
 writes releases). It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
 major.minor has it. Otherwise it builds the runtime and stops when that
@@ -244,7 +244,7 @@ rollout below and the release publish the same `<sha>/` bundle key: when a
 build is not byte-for-byte reproducible, the second publish for that commit
 fails, which is expected. The harness's release rollout pass reads the
 catalog from `TEAMMATE_RUNTIME_BUCKET`
-(`hosted_runtimes::domain::runtime_release`).
+(`hosted_runtimes_core::runtime_release`).
 
 #### Release channels
 
