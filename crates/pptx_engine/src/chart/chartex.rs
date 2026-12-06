@@ -749,6 +749,7 @@ fn histogram(
         text: shown.iter().map(|&i| Some(labels[i].clone())).collect(),
         nums: vec![None; shown.len()],
         format: None,
+        point_formats: Vec::new(),
         numeric: false,
         outer: Vec::new(),
     };
@@ -757,6 +758,7 @@ fn histogram(
         text: shown.iter().map(|&i| Some(values[i].to_string())).collect(),
         nums: shown.iter().map(|&i| Some(values[i])).collect(),
         format: aggregate.then(|| val.format.clone()).flatten(),
+        point_formats: Vec::new(),
         numeric: true,
         outer: Vec::new(),
     };
@@ -793,6 +795,7 @@ fn histogram(
                 text: cumulative.iter().map(|c| Some(c.to_string())).collect(),
                 nums: cumulative.iter().map(|&c| Some(c)).collect(),
                 format: Some("0%".to_owned()),
+                point_formats: Vec::new(),
                 numeric: true,
                 outer: Vec::new(),
             }),
