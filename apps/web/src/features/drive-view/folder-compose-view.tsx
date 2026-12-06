@@ -8,6 +8,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { onMount, Suspense } from 'solid-js';
 import type { FolderDraft, FolderSubmission } from './core/folder-composer';
 import { createFolderCommands } from './queries/folder-creation';
@@ -78,7 +79,7 @@ export function FolderComposeView(props: FolderComposeProps) {
   return (
     <SplitPanel.Root class="bg-transparent">
       <SplitPanel.Body>
-        <Suspense>
+        <Suspense fallback={<FolderComposerSkeleton />}>
           <CreateFolder
             commands={commands}
             showUploads={!isTouchDevice()}
@@ -119,5 +120,22 @@ export function FolderComposeView(props: FolderComposeProps) {
         </Suspense>
       </SplitPanel.Body>
     </SplitPanel.Root>
+  );
+}
+
+/** The folder composer's header, name, tags, and drop area. */
+function FolderComposerSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading new folder"
+      class="flex h-full min-h-0 flex-col gap-4 p-4"
+    >
+      <Skeleton.Box radius="full" class="size-8 self-end" />
+      <span class="flex flex-col gap-4 px-2">
+        <Skeleton.Line size="lg" width="1/3" />
+        <Skeleton.Box radius="full" class="h-6 w-20" />
+      </span>
+      <Skeleton.Box radius="lg" class="mx-2 min-h-60 flex-1" />
+    </Skeleton.Root>
   );
 }

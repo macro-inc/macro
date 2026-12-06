@@ -1,4 +1,3 @@
-import { ContentLoading } from '@components/app/ContentLoading';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { useQuery } from '@tanstack/solid-query';
 import { Match, Suspense, Switch } from 'solid-js';
@@ -7,6 +6,7 @@ import {
   textPreviewQueryOptions,
 } from '../queries/text-preview';
 import { UnknownContent } from './UnknownContent';
+import { UnknownSkeleton, UnknownTextSkeleton } from './UnknownSkeleton';
 
 const UnknownTextContent = lazyNamed(
   () => import('./UnknownTextContent'),
@@ -39,11 +39,11 @@ export function UnknownFilePreview(props: {
       }
     >
       <Match when={preview.isLoading}>
-        <ContentLoading />
+        <UnknownSkeleton />
       </Match>
       <Match when={text()}>
         {(value) => (
-          <Suspense fallback={<ContentLoading />}>
+          <Suspense fallback={<UnknownTextSkeleton />}>
             <UnknownTextContent text={value()} />
           </Suspense>
         )}

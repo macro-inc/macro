@@ -5,6 +5,7 @@ import type {
 } from '../../behavior/capabilities/chat/entry.ts';
 import { replyPrompt } from '../../behavior/capabilities/chat/prompt.ts';
 import { request } from '../../behavior/capabilities/later/index.ts';
+import { userIdOf } from '../../behavior/context/user-id.ts';
 import type { WorkRequest } from '../../behavior/contracts.ts';
 import { type Check, check, type Outcome, posts } from '../fixture.ts';
 import { evalAgent } from '../run.ts';
@@ -12,7 +13,7 @@ import type { Site } from '../site.ts';
 import type { Channel, Handed, Message, Seed } from '../world/state.ts';
 
 export const owner = 'macro|owner@eval.example';
-export const me = `macro|${evalAgent.email}`;
+export const me = userIdOf(evalAgent.email, 'evalAgent.email');
 export const lee = 'macro|lee@eval.example';
 export const sam = 'macro|sam@eval.example';
 export const priya = 'macro|priya@eval.example';
@@ -56,6 +57,7 @@ export const seed = (extra: Partial<Seed> = {}): Seed => ({
   channels: [],
   messages: [],
   email: {},
+  inbox: {},
   handed: [],
   people: {},
   captcha: 'none',
