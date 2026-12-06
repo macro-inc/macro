@@ -789,8 +789,14 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 />
                               </Show>
                               <div class="body">
-                                {/* Integrations shows its own copy. */}
-                                <Show when={page() !== 'connections'}>
+                                {/* Integrations shows its own copy; the new
+                                    conversation page puts it above the
+                                    greeting, so it never moves the composer. */}
+                                <Show
+                                  when={
+                                    page() !== 'connections' && page() !== 'new'
+                                  }
+                                >
                                   <ConnectorsOutageBanner
                                     dismissible
                                     class="mx-4 mt-3 shrink-0"
@@ -854,6 +860,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                       availabilityLoading={rosterSource.availabilityLoading()}
                                       onStart={startConversation}
                                       onOpenRoster={openRoster}
+                                      notice={
+                                        <ConnectorsOutageBanner dismissible />
+                                      }
                                       belowComposer={
                                         <TutorialPill
                                           tutorial="agents"
