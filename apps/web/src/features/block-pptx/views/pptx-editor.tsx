@@ -1123,6 +1123,18 @@ export function PptxEditor() {
     const slide = session.currentSlide();
     return slide ? hitTest(slide.shapes, at) : undefined;
   };
+  // A press anywhere off the slide (the Format button, a sheet) between two
+  // taps on a shape makes the second a tap of its own, not a double tap.
+  onMount(() => {
+    const forgetShapeTap = (e: PointerEvent) => {
+      if (!(e.target instanceof Node && stage?.contains(e.target)))
+        lastShapeTap = null;
+    };
+    document.addEventListener('pointerdown', forgetShapeTap, true);
+    onCleanup(() =>
+      document.removeEventListener('pointerdown', forgetShapeTap, true)
+    );
+  });
 
   /** Where an armed Insert ▸ Text box press started, while it is held. */
   let textBoxStart: Point | null = null;
@@ -2946,6 +2958,7 @@ export function PptxEditor() {
     paste: pasteCommand,
     formatPainter: painter,
     openFormatPane,
+    formatPaneOpen: () => pane() !== null,
     openLink: () => fireAndForget(openLinkDialog(), 'pptx-editor'),
     selectionPane: { open: selectionPane, toggle: toggleSelectionPane },
     view,
