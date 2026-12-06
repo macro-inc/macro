@@ -3,7 +3,8 @@
 Messaging and anchored discussions on channels, documents and other entities:
 models, authorization, mentions, notification policy, and HTTP, Postgres and
 delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
-`broker`, `delivery`, `inbound`, `outbound`, `ports`, `schema`): check
+`broker`, `consumer`, `delivery`, `inbound`, `outbound`, `ports`, `realtime`,
+`schema`): check
 `[features]` before adding a dependency edge. Every adapter calls
 `MessageServiceApi` (`src/domain/api.rs`).
 
@@ -39,6 +40,7 @@ delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
   threads in one statement: the root key isn't deferrable.
 - Message writes take the parent admission (four per parent; a two-second wait is retryable `Contended`) before a connection, through commit.
 - Channel writes append to the change log (`channel_change_db_utils`) last before commit.
-- Change pages hold 200 rows with tombstones and changed reply roots; a pruned position, a reset or a lag over 1,000 needs a fresh snapshot.
-- `thread_page` pages replies by `(import_order NULLS LAST, created_at, id)` (thread-order index); `get_thread` keeps the full REST read.
-- `post_once`/`patch_once`/`delete_once`/`react_once` serve replaying callers: a repeat returns the stored message (an id minted up to 30 days ago; compare stored attachment types, mentions unordered). `WrittenMessage.seq` is the write's committed seq, or for a replay the counter read before the message, never after.
+- Change pages hold 200 rows (tombstones and changed reply roots); a pruned position, reset or lag over 1,000 needs a fresh snapshot.
+- `thread_page` pages replies by `(import_order NULLS LAST, created_at, id)`; `get_thread` reads the whole thread.
+- `post_once`/`patch_once`/`delete_once`/`react_once` serve replaying callers; `WrittenMessage.seq` is the committed seq, or for a replay the counter read before the message.
+- Every `ChannelMessageDelivery` root wraps its realtime in `ChannelTimelineRealtime` ([live updates](../../docs/architecture/channel-timeline-updates.md)).

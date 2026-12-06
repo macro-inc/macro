@@ -10,6 +10,7 @@ Typed publish and consume over Macro's Kafka event topics, ports and adapters
 
 ## Gotchas
 
+- `EventBrokerError::TooLarge` is a record over Kafka's size limit, which no retry delivers; other failed deliveries are `Publish` or `PublishTimeout`.
 - `MacroEventBrokerService` counts every `send_event` in the OTel counter
   `event_broker.publishes` (`topic`, `event_type`, `outcome`), read by the
   Search freshness dashboard. `event_type` is the payload's `event_type` tag; an

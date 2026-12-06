@@ -8,6 +8,7 @@ writes, and channel activity mutations. The normalized cache stores
 - `src/reads.rs`: request context over the REST messages service and access.
 - `src/inputs.rs`: lossless microsecond/UUID timeline and import-aware cursors.
 - `src/objects.rs`: message, thread, call and activity response mapping.
+- `src/subscription.rs`: `channelTimelineUpdates`, the viewer's live changes in the `channelChanges` shape.
 - `src/writes.rs`: send, edit, delete and react mutations for the web client's
   durable queue; each returns a `GraphqlChannelMessageWrite` (the message, for
   a reply its root with the thread summary that counts it, and their `seq`).
@@ -19,6 +20,7 @@ writes, and channel activity mutations. The normalized cache stores
 - DSS inserts `ChannelGraphqlContext` for HTTP and websockets, with the same
   primary-backed messages service as REST. Mutations need a `ChannelWriteActor`
   (HTTP only) and a personal session: agents, bots and tokens use REST.
+- DSS inserts `ChannelTimelineSubscriptions` over its process-local fan-out; the resolver reads no database and answers `SERVICE_UNAVAILABLE` while the process receives no updates.
 
 ## Checks
 
@@ -35,6 +37,7 @@ writes, and channel activity mutations. The normalized cache stores
   identities and changed-reply roots.
 - Reply keys include `import_order NULLS LAST`; keep microseconds, with UUIDs
   breaking equal-time ties.
+- Map messages with `GraphqlChannelMessage::from_change` in both the changes page and the live update.
 - Mutations are replayed by the client's queue, through `post_once`,
   `patch_once`, `delete_once` and `react_once`. `seq` is a floor every returned
   record includes (the write's own, or for a replay the channel's read before

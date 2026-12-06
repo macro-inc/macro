@@ -326,3 +326,41 @@ impl EventAccess for MessageTopicEvent {
         }))
     }
 }
+
+/// Events on the channel timeline topic (`macro.channel_timeline`), the
+/// per-viewer fan-out behind the `channelTimelineUpdates` subscription.
+#[cfg(feature = "broker")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "event_type", content = "metadata")]
+pub enum ChannelTimelineTopicEvent {
+    /// A committed channel change, hydrated and addressed to its participants.
+    #[serde(rename = "channel_timeline.updated")]
+    Updated(super::timeline_updates::AddressedChannelTimelineUpdate),
+}
+
+#[cfg(feature = "broker")]
+impl TopicEvent for ChannelTimelineTopicEvent {
+    type Topic = macro_event_topics::MacroChannelTimelineTopic;
+    const SCHEMA_VERSION: u8 = 1;
+}
+
+#[cfg(feature = "broker")]
+impl EventAccess for ChannelTimelineTopicEvent {
+    type PublicPayload = macro_event_broker::access::Unexposed;
+
+    fn access(
+        &self,
+    ) -> Result<
+        macro_event_broker::access::Access<'_, Self::PublicPayload>,
+        macro_event_broker::access::AccessError,
+    > {
+        use macro_event_broker::access::Access;
+
+        Ok(match self {
+            Self::Updated(_) => Access::Internal {
+                reason: "per-viewer channel timeline fan-out for GraphQL subscriptions, \
+                         projected from committed channel changes",
+            },
+        })
+    }
+}

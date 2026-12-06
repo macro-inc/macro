@@ -123,7 +123,8 @@ pub const INTERNAL_TOPICS: &[&str] = &[
     MacroSoupRealtimeTopic::TOPIC_STR,
     // Retired; no event type exists in this repository any more.
     MacroAgentSessionLogTopic::TOPIC_STR,
-    // Registered ahead of its producer; no event type exists yet.
+    // Per-viewer channel timeline fan-out for GraphQL subscriptions
+    // (`messages`), projected from committed channel changes.
     MacroChannelTimelineTopic::TOPIC_STR,
     // Id-only hints for the web app's live vault view; every event is
     // internal and none changes an access fact streams cache.

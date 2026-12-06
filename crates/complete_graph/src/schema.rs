@@ -28,7 +28,7 @@ use graphql_ai_usage::AiUsageSubscriptionRoot;
 use graphql_calendar::{CalendarMutationRoot, GraphqlCalendarQuery};
 use graphql_channel::{
     ChannelActivityAuthorizer, ChannelActivityMutationService, ChannelMutationRoot,
-    NoOpChannelActivityMutationService,
+    ChannelTimelineSubscriptionRoot, NoOpChannelActivityMutationService,
 };
 use graphql_common::{GraphqlSoupEntityType, parse_id, require_authorized_user};
 use graphql_crm::CrmMutationRoot;
@@ -168,8 +168,8 @@ impl<
 }
 
 /// Root subscription object combining realtime Soup, notification,
-/// activity, work feed, notification inbox, agent mailbox and AI usage
-/// adapters.
+/// activity, work feed, notification inbox, registered work, channel timeline,
+/// agent mailbox and AI usage adapters.
 #[derive(MergedSubscription)]
 pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>(
     SoupSubscriptionRoot<R, EAS, Auth, St, NR, PR, ER, FR, AR, AcR>,
@@ -178,6 +178,7 @@ pub struct CompleteSubscriptionRoot<R, NS, AS, EAS, Auth, St, NR, PR, ER, FR, AR
     WorkFeedSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     NotificationInboxSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
     RegisteredWorkSubscriptionRoot<SoupEdges<NR, PR, ER, FR, AR, AcR>>,
+    ChannelTimelineSubscriptionRoot,
     TeamAgentMailSubscriptionRoot,
     graphql_passwords::PasswordsSubscriptionRoot,
     AiUsageSubscriptionRoot,
@@ -519,6 +520,7 @@ where
             WorkFeedSubscriptionRoot::default(),
             NotificationInboxSubscriptionRoot::default(),
             RegisteredWorkSubscriptionRoot::default(),
+            ChannelTimelineSubscriptionRoot,
             TeamAgentMailSubscriptionRoot,
             graphql_passwords::PasswordsSubscriptionRoot,
             AiUsageSubscriptionRoot,
