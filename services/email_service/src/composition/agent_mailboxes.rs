@@ -4,25 +4,25 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
-use agent_mailbox::domain::admin::MailboxAdmin;
-use agent_mailbox::domain::arrivals::MailArrivals;
-use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
-use agent_mailbox::domain::service::AgentMailboxService;
-use agent_mailbox::domain::snapshots::MailSnapshots;
-use agent_mailbox::inbound::webhook::webhook_url;
-use agent_mailbox::outbound::broker::BrokerMailEvents;
-use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{
+use agent_mailbox_core::admin::MailboxAdmin;
+use agent_mailbox_core::arrivals::MailArrivals;
+use agent_mailbox_core::models::{WalkOutcome, WalkRound};
+use agent_mailbox_core::service::AgentMailboxService;
+use agent_mailbox_core::snapshots::MailSnapshots;
+use agent_mailbox_inbound::webhook::webhook_url;
+use agent_mailbox_outbound::broker::BrokerMailEvents;
+use agent_mailbox_outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
+use agent_mailbox_outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
+use agent_mailbox_outbound::pg::{
     PgAgentDirectory, PgAgentMailboxRepository, PgArrivalOutbox, PgMailSnapshots,
 };
-use agent_mailbox::outbound::rollout::CreatorRollout;
+use agent_mailbox_outbound::rollout::CreatorRollout;
 use anyhow::Context;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use hosted_runtimes::outbound::pg::PgComputerAgents;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_env::Environment;
-use macro_service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
-use teammate_events::outbound::pg::PgTeammateEventWriter;
+use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
+use teammate_events_outbound::pg::PgTeammateEventWriter;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 

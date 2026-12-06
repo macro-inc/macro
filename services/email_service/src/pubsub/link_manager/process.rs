@@ -1,13 +1,13 @@
 use crate::pubsub::link_manager::context::LinkManagerContext;
 use anyhow::Context;
-use email::domain::mailbox::link_manager::LinkManagerDisposition;
-use models_email::service::pubsub::LinkManagerMessage;
+use email_core::mailbox::link_manager::LinkManagerDisposition;
+use email_types::service::pubsub::LinkManagerMessage;
 use sqs_worker::cleanup_message;
 
 #[cfg(test)]
 mod test;
 #[cfg(test)]
-use email_api_client::domain::models::{AccessToken, EmailApiError};
+use email_api_client_core::models::{AccessToken, EmailApiError};
 
 /// Process one decoded delivery and perform the acknowledgement selected by the domain.
 #[tracing::instrument(skip(ctx, message, decoded), err)]

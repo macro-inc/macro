@@ -13,7 +13,7 @@ workspace-hack).
 ## Recipes
 
 - A new subcommand's use case lives in the owning domain crate behind its ports, tested there (like
-  `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
+  `agent_mailbox_core::admin`); this binary has no SQL, raw provider calls or policy. Add
   `src/<area>.rs` and a `main.rs` variant.
 - Every area but `runtime publish` runs under `agent-harness-service`'s Doppler config, through the
   harness, which holds the grants, catalog and bucket. Each command's use and refusals:

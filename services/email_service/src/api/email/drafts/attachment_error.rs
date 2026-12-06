@@ -3,8 +3,8 @@ use axum::{
     http::{StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
 };
-use email::domain::draft_attachments::AttachmentError;
-use model::response::ErrorResponse;
+use email_core::draft_attachments::AttachmentError;
+use shared_types::response::ErrorResponse;
 
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
