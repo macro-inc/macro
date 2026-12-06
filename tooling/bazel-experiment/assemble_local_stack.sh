@@ -29,7 +29,10 @@ target=//:local_stack_bins
 
 \cd "$repo"
 "$bazel" build "$@" "$target"
-mapfile -t outputs < <("$bazel" cquery "$@" --output=files "$target" 2>/dev/null)
+# cquery inherits `test` options from .bazelrc, among them the test feature
+# profile: name the build's profile, or cquery analyzes another configuration
+# and the next build discards the analysis cache.
+mapfile -t outputs < <("$bazel" cquery --//bazel/rust:profile=local "$@" --output=files "$target" 2>/dev/null)
 mkdir -p "$dir"
 
 python3 -I - "$repo" "$dir" "${outputs[@]}" <<'EOF'
@@ -46,16 +49,20 @@ wanted = sorted(b for b, _ in local_stack()[0])
 
 
 def interpreter(path: Path) -> str | None:
-    """The ELF PT_INTERP of a 64-bit little-endian executable."""
-    data = path.read_bytes()
-    if data[:4] != b"\x7fELF":
-        return None
-    phoff, = struct.unpack_from("<Q", data, 0x20)
-    phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
-    for i in range(phnum):
-        p_type, _, p_offset, _, _, p_filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * phentsize)
-        if p_type == 3:
-            return data[p_offset : p_offset + p_filesz].rstrip(b"\0").decode()
+    """The ELF PT_INTERP of a 64-bit little-endian executable (reads the headers, not the whole binary)."""
+    with path.open("rb") as f:
+        head = f.read(64)
+        if head[:4] != b"\x7fELF":
+            return None
+        phoff, = struct.unpack_from("<Q", head, 0x20)
+        phentsize, phnum = struct.unpack_from("<HH", head, 0x36)
+        f.seek(phoff)
+        table = f.read(phentsize * phnum)
+        for i in range(phnum):
+            p_type, _, p_offset, _, _, p_filesz = struct.unpack_from("<IIQQQQ", table, i * phentsize)
+            if p_type == 3:
+                f.seek(p_offset)
+                return f.read(p_filesz).rstrip(b"\0").decode()
     return None
 
 
@@ -70,6 +77,10 @@ for name in wanted:
     if not interp or not interp.startswith("/nix/store/"):
         problems.append(f"{name}: dynamic linker {interp!r} is not under /nix/store")
     out = dest / name
+    # Linking changes the output's ctime, so the next build re-hashes it
+    # (seconds for the whole set): leave an entry that is already this output.
+    if out.exists() and os.path.samefile(src, out):
+        continue
     tmp = dest / f".{name}.tmp"
     tmp.unlink(missing_ok=True)
     try:

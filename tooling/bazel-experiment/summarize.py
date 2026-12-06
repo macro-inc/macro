@@ -6,16 +6,19 @@
 One row per (scenario, tool) over the measured runs (warm-up runs are listed
 separately). When a scenario has both a `current` and a `bazel` row, a
 head-to-head table compares their median wall times (and the `.fixedinput`
-variant of the current row, when there is one). When results/kache-runs.jsonl
-exists (kache_runs.py), the main table shows kache's median hit rate. Only runs
-of the same code as each scenario's latest run count (commits that differ only
-under tooling/bazel-experiment/ are the same code) unless --all-commits is given.
+variant of the current row, when there is one); PAIRS adds comparisons between
+differently named scenarios. When results/kache-runs.jsonl exists
+(kache_runs.py), the main table shows kache's median hit rate. Only runs of the
+same code as each scenario's latest run count unless --all-commits is given:
+commits that differ only under tooling/bazel-experiment/ are the same code, and
+for the current tool so are commits that differ only in Bazel's own files.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import subprocess
 from collections import defaultdict
@@ -35,13 +38,45 @@ EXCLUDED = {
 }
 
 
+# Files only Bazel reads. A change to them is not a change to what the current
+# tooling builds, so current-tool runs on either side of one are the same code.
+BAZEL_ONLY = [
+    ":(exclude,glob)**/BUILD.bazel",
+    ":(exclude,glob)**/*.bzl",
+    ":(exclude,glob)*.MODULE.bazel",
+    ":(exclude)MODULE.bazel",
+    ":(exclude)MODULE.bazel.lock",
+    ":(exclude)REPO.bazel",
+    ":(exclude).bazelrc",
+    ":(exclude).bazelversion",
+    ":(exclude).bazelignore",
+    ":(exclude)bazel",
+]
+
+# Comparisons between differently named scenarios: (bazel scenario, current
+# scenario, what the pair means).
+PAIRS = [
+    (
+        "test.rust.crates.rerun",
+        "test.rust.crates",
+        "both run every test: nextest has no result cache, so its warm run is a rerun",
+    ),
+    (
+        "test.web.vitest.shards.incr",
+        "test.web.vitest.shards",
+        "both run all three shards: Vitest has no result cache, and Bazel's edit invalidates every shard",
+    ),
+]
+
+
 @cache
-def same_code(a: str, b: str) -> bool:
-    """True when commits a and b differ only in the benchmark tooling."""
+def same_code(a: str, b: str, tool: str) -> bool:
+    """True when commits a and b differ only in files that don't change the tool's measurement."""
     if a == b:
         return True
+    paths = [".", ":(exclude)tooling/bazel-experiment"] + (BAZEL_ONLY if tool == "current" else [])
     diff = subprocess.run(
-        ["git", "-C", str(REPO), "diff", "--quiet", a, b, "--", ".", ":(exclude)tooling/bazel-experiment"],
+        ["git", "-C", str(REPO), "diff", "--quiet", a, b, "--", *paths],
         capture_output=True,
         check=False,
     )
@@ -90,7 +125,7 @@ def main() -> None:
     if not args.all_commits:
         for key, rows in groups.items():
             latest = rows[-1]["commit"]
-            groups[key] = [r for r in rows if same_code(r["commit"], latest)]
+            groups[key] = [r for r in rows if same_code(r["commit"], latest, key[1])]
 
     def hit_rate(rows: list) -> str:
         rates = [
@@ -104,6 +139,8 @@ def main() -> None:
     print("| scenario | tool | cache | n | median wall | min–max wall | median CPU (user+sys) | max RSS | exit | load 1m (before) | kache hits | commit |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     medians: dict[tuple, float] = {}
+    # Every scenario's median and its context, failed runs included, for the head-to-head.
+    summary: dict[tuple, dict] = {}
     warmups = []
     for key in order:
         rows = groups[key]
@@ -116,6 +153,13 @@ def main() -> None:
         med = statistics.median(walls)
         if ok:
             medians[key] = med
+        summary[key] = {
+            "median": med,
+            "ok": bool(ok),
+            "n": len(ok) if ok else len(measured),
+            "commit": measured[-1]["commit_short"],
+            "load": statistics.median(r["loadavg_before"][0] for r in measured),
+        }
         exits = sorted({r["exit_code"] for r in measured})
         loads = [r["loadavg_before"][0] for r in measured]
         rss = max(r["max_rss_kb"] for r in measured) / 1024 / 1024
@@ -138,29 +182,71 @@ def main() -> None:
                 f"| {r['exit_code']} | {r['loadavg_before'][0]:.0f} | {hit_rate([r])} |"
             )
 
-    pairs = [s for s, t in order if t == "current" and (s, "bazel") in medians and (s, "current") in medians]
+    pairs = [(s, s, "") for s, t in order if t == "current" and (s, "bazel") in summary]
+    pairs += [(b, c, why) for b, c, why in PAIRS if (b, "bazel") in summary and (c, "current") in summary]
     if pairs:
-        print("\nHead to head (median wall, successful runs only):\n")
+        print("\nHead to head (median wall of successful runs; n, commit and median 1-minute load per side):\n")
         print("| scenario | current | current, input fixed | bazel | bazel / current | bazel / fixed |")
         print("|---|---|---|---|---|---|")
-        for s in pairs:
-            c, b = medians[(s, "current")], medians[(s, "bazel")]
-            f = medians.get((s + ".fixedinput", "current"))
-            print(
-                f"| {s} | {fmt_s(c)} | {fmt_s(f)} | {fmt_s(b)} | {b / c:.2f}× "
-                f"| {f'{b / f:.2f}×' if f else '–'} |"
-            )
 
-    sizes = [r for r in lines if r.get("sizes")]
-    if sizes:
-        print("\nDisk footprint (latest):\n")
-        print("| path | on disk | apparent |")
-        print("|---|---|---|")
-        for label, v in sizes[-1]["sizes"].items():
-            if not v.get("exists", True):
-                print(f"| {label} | absent | |")
-            else:
-                print(f"| {label} | {v['disk_bytes'] / 2**30:.1f} GiB | {v['apparent_bytes'] / 2**30:.1f} GiB |")
+        def cell(x: dict | None) -> str:
+            if x is None:
+                return "–"
+            failed = "" if x["ok"] else " **failed**"
+            return f"{fmt_s(x['median'])}{failed} <sub>n={x['n']} {x['commit']} load {x['load']:.0f}</sub>"
+
+        def ratio(b: dict, c: dict | None) -> str:
+            if c is None:
+                return "–"
+            both = b["ok"] == c["ok"]
+            return f"{b['median'] / c['median']:.2f}×" + ("" if both else " (one side failed)")
+
+        notes = []
+        for b_name, c_name, why in pairs:
+            b, c = summary[(b_name, "bazel")], summary[(c_name, "current")]
+            f = summary.get((c_name + ".fixedinput", "current"))
+            label = b_name if b_name == c_name else f"{b_name} (bazel) vs {c_name} (current)¹"
+            if why:
+                notes.append(f"{label.removesuffix('¹')}: {why}")
+            print(f"| {label} | {cell(c)} | {cell(f)} | {cell(b)} | {ratio(b, c)} | {ratio(b, f)} |")
+        if notes:
+            print("\n¹ " + "\n¹ ".join(notes))
+
+    for tool, other in (("bazel", "current"), ("current", "bazel")):
+        paired = {b if tool == "bazel" else c for b, c, _ in pairs}
+        alone = [
+            s for s, t in order
+            if t == tool and (s, tool) in summary and s not in paired
+            and not s.endswith(".fixedinput") and not s.startswith("footprint.")
+        ]
+        if alone:
+            print(f"\nScenarios with no {other} counterpart ({tool} only): " + ", ".join(f"`{s}`" for s in alone) + ".")
+
+    latest_sizes = {}
+    for r in lines:
+        if r.get("sizes"):
+            latest_sizes[r["tool"]] = r
+    if latest_sizes:
+        print("\nDisk footprint (latest record per tool):\n")
+        print("| tool | path | on disk | apparent | commit |")
+        print("|---|---|---|---|---|")
+        for tool, r in latest_sizes.items():
+            for label, v in r["sizes"].items():
+                if not v.get("exists", True):
+                    print(f"| {tool} | {label} | absent | | {r['commit_short']} |")
+                else:
+                    print(
+                        f"| {tool} | {label} | {v['disk_bytes'] / 2**30:.1f} GiB "
+                        f"| {v['apparent_bytes'] / 2**30:.1f} GiB | {r['commit_short']} |"
+                    )
+            collected = r.get("collected") or ""
+            if m := re.search(r'"store_bytes":\s*(\d+)', collected):
+                print(f"| {tool} | kache store (shared, `kache stats`) | {int(m.group(1)) / 2**30:.1f} GiB | | {r['commit_short']} |")
+            if m := re.search(r"output_base apparent=(\d+) disk=(\d+)", collected):
+                print(
+                    f"| {tool} | this worktree's output base | {int(m.group(2)) / 2**30:.1f} GiB "
+                    f"| {int(m.group(1)) / 2**30:.1f} GiB | {r['commit_short']} |"
+                )
 
     if unstarted:
         print("\nRuns that never started (no measurement):\n")

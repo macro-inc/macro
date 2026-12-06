@@ -74,7 +74,7 @@ else
 import sys; sys.path.insert(0, sys.argv[1])
 from stack import stack_bins
 print("\n".join(b for b, _ in stack_bins()))' "$here")
-  mapfile -t outputs < <("$bazel" cquery --output=files "$target" 2>/dev/null)
+  mapfile -t outputs < <("$bazel" cquery --//bazel/rust:profile=local --output=files "$target" 2>/dev/null)
   for name in "${wanted[@]}"; do
     src=""
     for out in "${outputs[@]}"; do

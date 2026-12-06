@@ -139,13 +139,16 @@ Found while measuring; each changes what a number means.
   `run_local`'s own Nix calls (computers, teammate runtime) pay the same.
   `env.devshell` and `env.devshell.dirty` measure both; a developer editing
   code is in the second case.
-- **kache under load.** With the store over its size limit and evicting, and
-  the machine loaded, a hit costs about a second (hash, look up, restore) and
-  a store tens of seconds. A miss stores inline, before rustc's caller sees
-  it finish: a linked service binary of ~250 MB took about 3 minutes to store
-  here, against under 10 s to build. The first cached cold build was slower
-  than the uncached one despite a 94% hit rate. `results/kache-runs.jsonl` has
-  the breakdown per run.
+- **kache's stores wait on the file system here.** A miss stores inline,
+  before rustc's caller sees it finish, and stores took 30–184 s while the
+  units compiled in seconds. Their time doesn't depend on size: 13 stores from
+  0 to 247 MB finished within 4 s of each other after about 150 s. The kache
+  store and `target/` share one ZFS dataset whose module setting
+  `zfs_bclone_wait_dirty=1` makes a block clone of just-written data wait for
+  the next transaction-group sync. So the first cached cold build was slower
+  than the uncached one despite a 94% hit rate, and every miss in a warm
+  session pays that wait. It is a property of this host, not of kache or
+  Cargo. `results/kache-runs.jsonl` has the breakdown per run.
 - **The full Vitest suite doesn't run unsharded.** `bun run test` in
   `apps/web` aborts: Vitest's main process reaches Node's ~4 GB heap limit
   partway through. CI splits the suite into 3 shards
@@ -165,10 +168,49 @@ Found while measuring; each changes what a number means.
 
 ## Bazel side
 
-`run_bazel_local.sh` boots the local stack from Bazel-built binaries:
-`bazel build //:local_stack_bins`, assemble a flat directory of executables
-named by cargo bin, then
-`just run_local --no-doppler --detach --binaries-dir <dir> --instance bench-bazel --traces off`.
-Its header lists the assumptions it makes about the Bazel targets, which the
-bazel-rust worker owns. The `bazel:*` scenarios use the same names as the
-current ones, so `summarize.py` prints a head-to-head table.
+The `bazel:*` scenarios run the commands `RUST.md` and `js/README.md`
+document, through the launcher `tooling/bazel-experiment/bazel`, under the
+current scenarios' names, so `summarize.py` pairs them; its `PAIRS` list adds
+comparisons between differently named scenarios.
+
+- **Same job cap.** `.bazelrc` sets `--jobs=32` and `--local_resources=cpu=32`,
+  the current side's `BENCH_JOBS`. Web actions declare their CPUs against that
+  budget: each Vitest shard runs 16 workers (so two shards run at once, where
+  the current side runs the three one after another with 32), and Biome and
+  oxlint 8 threads each, the same flags as the current-side `check.web.lint`.
+- **Local stack.** `run_bazel_local.sh` builds `//:local_stack_bins`,
+  `assemble_local_stack.sh` hard-links each output into a flat directory named
+  by cargo bin, then it runs
+  `just run_local --no-doppler --detach --binaries-dir <dir> --instance bench-bazel --traces off`.
+  `rebuild_bazel_local.sh` is the Bazel flow's `just run_local rebuild`:
+  run_local adopts a prebuilt set with `just stack update --binaries-dir` only
+  when the directory's path changes, so rebuilds alternate between two
+  directories, and adopting a set recreates every service container (Cargo's
+  rebuild restarts only the services whose binaries changed).
+- **Assembling cost the next build a re-hash** until fixed mid-run: a new hard
+  link changes the output's ctime, so Bazel re-hashed every binary on the
+  next build (about 6 s), and the interpreter check read each whole binary.
+  `assemble_local_stack.sh` now leaves entries that already are the output
+  and reads only the ELF headers; its `cquery` also names the build's feature
+  profile (cquery inherits `.bazelrc`'s `test` options).
+- **Cold builds** run in their own state directory (`bazel-experiment-cold`:
+  output root, server, dev-shell profile), so this worktree's warm output base
+  is never expunged. They keep the shared repository cache, as Cargo's
+  registry is warm on the current side, and read the shared disk cache only
+  for `build.stack.cold.cached`. The directory is deleted afterwards.
+- **Fresh worktrees** get their own output base and server under the shared
+  output root; the scenario expunges it before removing the worktree.
+- **Test results are cached** in the output base and the shared disk cache, so
+  a warm `bazel test` reports cached results, including ones another worktree
+  produced. `*.rerun` scenarios pass `--nocache_test_results`. Tests tagged
+  `postgres`, `redis` or `checkout` are filtered out by `.bazelrc`, as the
+  current side doesn't run service-backed tests either.
+- **Feature profiles share one output tree.** `bazel test` builds first-party
+  crates with the `test` profile's features and `bazel build` with the
+  `local` profile's, so switching between them drops the analysis cache and
+  redoes the crates whose features differ (`build.stack.after_test`,
+  `test.rust.crates.after_build`).
+- **Vitest failures are results.** The shards record failing tests as a
+  cached result and the `_test` targets report them, so both sides exit
+  non-zero on the same 9 pre-existing failing files; the head-to-head marks
+  those rows failed rather than dropping them.

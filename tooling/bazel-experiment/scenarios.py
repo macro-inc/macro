@@ -723,6 +723,32 @@ BAZEL_SCENARIOS: list[Scenario] = [
         edits=[(CORE, "rust")],
         groups=["test", "incr"],
     ),
+    # Profile flips: `bazel test` builds first-party crates with the test
+    # profile's features, `bazel build` with the local profile's.
+    Scenario(
+        "build.stack.after_test",
+        f"{BZ} build {BZ_STACK}",
+        "warm",
+        "local-stack binaries, nothing edited, straight after `bazel test` of the core crate: the test profile "
+        "gives first-party crates other features, so the build drops the analysis cache and redoes the crates "
+        "whose features differ (disk-cache hits when it holds them)",
+        tool="bazel",
+        prepare=f"{BZ} build {BZ_STACK}",
+        setup=f"{BZ} test {BZ_CORE_TESTS}",
+        timeout=7200,
+        groups=["build"],
+    ),
+    Scenario(
+        "test.rust.crates.after_build",
+        f"{BZ} test {BZ_TESTS}",
+        "warm",
+        "the core crate's and contacts_service's tests, nothing edited, straight after a local-stack build "
+        "(the profile flip back; results cached)",
+        tool="bazel",
+        prepare=f"{BZ} test {BZ_TESTS}",
+        setup=f"{BZ} build {BZ_STACK}",
+        groups=["test"],
+    ),
     Scenario(
         "test.web.vitest.shards",
         f"{BZ} test {BZ_VITEST}",
