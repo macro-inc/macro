@@ -1,0 +1,22 @@
+crates/properties/src/domain/service_impl/agent_assignees.rs
+  s_4b68d0dd815d40::t_fd28616bb84548 138-150,153-156,179-180,188
+crates/properties/src/domain/test/agent_assignees.rs
+  s_4b68d0dd815d40::t_fd28616bb84548 258-276,387,436,456,545,550
+  s_4b68d0dd815d40::t_85d94c22a46fb7 257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5a452010f0df8c027a377c4edb30398feb90a288",
+  "prompts": {},
+  "sessions": {
+    "s_4b68d0dd815d40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7f23a96-fd3d-44ba-8dc3-e8bb02fc31ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
