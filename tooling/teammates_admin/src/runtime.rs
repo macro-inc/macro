@@ -83,6 +83,16 @@ pub enum RuntimeCommandLine {
         #[arg(long)]
         yes: bool,
     },
+    /// Clear the hold of an update that ended `needs_operator`, once you
+    /// settled its computer by hand (the guest reports the selected runtime
+    /// and no transaction left), so it no longer holds that computer.
+    ClearHold {
+        /// The update.
+        id: Uuid,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Release the runtime `main` builds to the catalog, straight to the
     /// runtime bucket with CI's key (the release workflow's): plan first,
     /// then publish the built bundle. Feature `release` only.
@@ -246,6 +256,19 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             .await?;
             context.print(&outcome, human)
         }
+        RuntimeCommandLine::ClearHold { id, yes } => {
+            confirm::confirmed(
+                yes,
+                &format!("Clear the operator hold of runtime update {id}"),
+                &id.to_string(),
+            )?;
+            let outcome = runtime(
+                &control_plane,
+                RuntimeCommand::ClearHold { id, confirm: id },
+            )
+            .await?;
+            context.print(&outcome, human)
+        }
         // `main` runs it before choosing an environment.
         #[cfg(feature = "release")]
         RuntimeCommandLine::Publish(_) => Err(Failure::new(
@@ -350,6 +373,9 @@ pub fn human(outcome: &RuntimeOutcome) -> String {
         }
         RuntimeOutcome::Abandoned { id } => {
             format!("runtime update {id} abandoned: it no longer holds its computer")
+        }
+        RuntimeOutcome::HoldCleared { id } => {
+            format!("runtime update {id}: its hold is cleared, so it no longer holds its computer")
         }
     }
 }

@@ -176,6 +176,8 @@ pub struct EmailInboxDetails {
     pub mailbox_unavailable: bool,
     /// Inbox signature settings.
     pub settings: UserEmailLinkSettings,
+    /// Name in the From header of the inbox's own outgoing mail (IMAP only).
+    pub sender_name: Option<super::SenderDisplayName>,
     /// Whether this is the owner's primary inbox.
     pub is_primary: bool,
     /// Latest initial backfill status, when one exists.
@@ -218,6 +220,8 @@ pub struct UserEmailLink {
     pub needs_reauth: bool,
     /// Inbox signature settings.
     pub settings: UserEmailLinkSettings,
+    /// Name in the From header of the inbox's own outgoing mail (IMAP only).
+    pub sender_name: Option<super::SenderDisplayName>,
     /// Whether this is the owner's primary inbox.
     pub is_primary: bool,
     /// Whether the recorded Google grant lacks the calendar capability.
@@ -252,6 +256,7 @@ impl UserEmailLink {
             ),
             needs_reauth: details.needs_reauth,
             settings: details.settings,
+            sender_name: details.sender_name,
             is_primary: details.is_primary,
             needs_calendar_permission: details.needs_calendar_permission,
             calendar_disabled: details.calendar_disabled,

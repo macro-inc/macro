@@ -488,12 +488,18 @@ pub fn resolve_shape(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Option<Sh
         move |id: &str| rels.target_part(id)
     };
 
-    // Fill: explicit spPr fill anywhere in the chain, else the style matrix.
-    let explicit_fill = chain.iter().find_map(|(p, n)| {
-        let s = sp_pr(&p.doc, *n)?;
-        let resolver = rels_of(p);
-        find_fill(&p.doc, s, &colors, &resolver)
-    });
+    // Fill: the slide background for `useBgFill` (ECMA-376 §19.3.1.43),
+    // else an explicit spPr fill anywhere in the chain, else the style matrix.
+    let background = doc.attr_bool(node, "useBgFill") == Some(true);
+    let explicit_fill = if background {
+        Some(background_fill(ctx))
+    } else {
+        chain.iter().find_map(|(p, n)| {
+            let s = sp_pr(&p.doc, *n)?;
+            let resolver = rels_of(p);
+            find_fill(&p.doc, s, &colors, &resolver)
+        })
+    };
     let fill = explicit_fill.unwrap_or_else(|| {
         style_ref("fillRef")
             .and_then(|(idx, color)| {

@@ -752,6 +752,42 @@ test('find and replace, shared with everyone', async ({ browser }) => {
   }
 });
 
+test('a search hit opens the document at its match', async ({ browser }) => {
+  const documentId = crypto.randomUUID();
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  logErrors(page, 'alice');
+  try {
+    await open(page, documentId, ALICE);
+    // "Agreement" appears from the title on; the hit is in a later paragraph,
+    // so the find bar must select the match there, not the first one.
+    const opened = await page.evaluate(() =>
+      window.docxFixture?.openAt?.('This Agreement shall remain', 'agreement')
+    );
+    expect(opened).toBe(true);
+    await expect(page.locator('[data-docx-find-query]')).toHaveValue(
+      'agreement'
+    );
+    await expect(page.locator('.docx-find-current')).toHaveCount(1);
+    // The current match is the hit's, not the title's: the caret sits in
+    // that paragraph and the bar counts on from there.
+    const caretParagraph = () =>
+      page.evaluate(async () => {
+        const editor = window.docxFixture?.editor();
+        const at = editor?.state()?.selection?.anchor.block;
+        const paragraphs = (await editor?.paragraphs()) ?? [];
+        return paragraphs.find((p) => p.id === at)?.text ?? '';
+      });
+    await expect.poll(caretParagraph).toMatch(/^This Agreement shall remain/);
+    await expect(page.locator('[data-docx-find-status]')).not.toHaveText(
+      /^1 of /
+    );
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-search-hit.png` });
+  } finally {
+    await context.close();
+  }
+});
+
 test('toolbar formatting and table commands reach collaborators', async ({
   browser,
 }) => {

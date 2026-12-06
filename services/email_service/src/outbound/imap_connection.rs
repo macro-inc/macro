@@ -2,7 +2,7 @@
 
 use email::domain::inbox_entitlement::InboxConnectionFacts;
 use email::domain::mailbox::imap_connection::*;
-use email::domain::models::UserProvider;
+use email::domain::models::{SenderDisplayName, UserProvider};
 use imap_engine::domain::{
     inbound::ImapAccounts,
     models::{Binding, ConnectRequest, Discovery, Verification, VerifyRequest},
@@ -423,8 +423,8 @@ impl ImapConnectionRepository for PgImapConnections {
         }
         let inserted = sqlx::query!(
             r#"
-            INSERT INTO email_imap_connection_attempts (id, user_id, credential_owner, email, link_id, verification_id, expected_generation, sync_generation, grant_generation)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO email_imap_connection_attempts (id, user_id, credential_owner, email, link_id, verification_id, expected_generation, sync_generation, grant_generation, sender_name)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (id)
                 DO NOTHING
             "#,
@@ -437,6 +437,7 @@ impl ImapConnectionRepository for PgImapConnections {
             expected,
             sync,
             grant,
+            input.display_name.as_ref().map(SenderDisplayName::as_str),
         ).execute(&mut *tx).await.map_err(failure)?;
         if inserted.rows_affected() == 0 {
             // The global request ID can belong to an unrelated reservation.
@@ -600,6 +601,29 @@ impl ImapConnectionRepository for PgImapConnections {
             attempt.binding.link_id,
             attempt.binding.sync_generation.get(),
             attempt.binding.grant_generation.get(),
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(failure)?;
+        // A name given while connecting replaces the saved one; none keeps it.
+        sqlx::query!(
+            r#"
+            INSERT INTO email_imap_link_state (link_id, sender_name)
+            SELECT
+                link_id,
+                sender_name
+            FROM
+                email_imap_connection_attempts
+            WHERE
+                id = $2
+                AND link_id = $1
+                AND sender_name IS NOT NULL
+            ON CONFLICT (link_id)
+                DO UPDATE SET
+                    sender_name = EXCLUDED.sender_name
+            "#,
+            attempt.binding.link_id,
+            attempt.id,
         )
         .execute(&mut *tx)
         .await

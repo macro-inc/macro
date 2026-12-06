@@ -7,8 +7,63 @@ use std::pin::Pin;
 
 use chrono::{DateTime, Utc};
 
+use macro_user_id::user_id::MacroUserIdStr;
+
 use crate::domain::ids::{ComputerId, HostId};
+use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::overcommit::{HostAgentLimits, HostOvercommit, MemoryReport, WakeAdmission};
+
+/// Why a wake is asked for, kept with the request until the computer wakes.
+/// When several ask before it does, the first asker's is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WakeRequest {
+    /// What asked.
+    pub cause: WakeReason,
+    /// The asker's W3C trace context, so the wake joins its trace.
+    pub traceparent: Option<String>,
+}
+
+/// A hibernated computer's pending wake, as the overcommit pass reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestedWake {
+    /// The computer.
+    pub computer_id: ComputerId,
+    /// What first asked; `None` for a request stored before causes were.
+    pub cause: Option<WakeReason>,
+    /// The first asker's W3C trace context.
+    pub traceparent: Option<String>,
+}
+
+/// What asking for an agent teammate's wake found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum AgentWakeRequest {
+    /// No live computer runs the agent.
+    NotAComputer,
+    /// Its computer is not hibernated, so it needs no wake.
+    Awake,
+    /// Its computer is hibernated; the wake is asked for and the overcommit
+    /// pass carries it out once the transaction commits.
+    Requested,
+}
+
+/// Asks for the wake of the computer that runs an agent teammate inside
+/// the caller's transaction, so the request commits with whatever made the
+/// agent need waking (`crates/teammate_events`).
+pub trait AgentWakeRequests<Transaction>: Send + Sync {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Ask, inside `transaction`, for a wake of the live computer that runs
+    /// `agent`, if it is hibernated. Merges with a request already pending.
+    fn request_agent_wake_in(
+        &self,
+        transaction: &mut Transaction,
+        agent: &MacroUserIdStr<'_>,
+        request: &WakeRequest,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<AgentWakeRequest, Self::Err>> + Send;
+}
 
 /// A host's memory as its fleet measured it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,10 +148,12 @@ pub trait OvercommitRepo: Send + Sync {
 
     /// Ask for a hibernated computer to wake; the overcommit pass admits it
     /// as soon as its host has room. Returns whether it is hibernated (a
-    /// computer holding memory needs no wake).
+    /// computer holding memory needs no wake). A request already pending
+    /// keeps its time, cause and trace context.
     fn request_wake(
         &self,
         computer_id: ComputerId,
+        request: &WakeRequest,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
@@ -105,7 +162,7 @@ pub trait OvercommitRepo: Send + Sync {
     fn wakes_requested(
         &self,
         host: HostId,
-    ) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<RequestedWake>, Self::Err>> + Send;
 
     /// Record when the computer's agent next has something scheduled, as its
     /// guest reported it; `None` when nothing is.

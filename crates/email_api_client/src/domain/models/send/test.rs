@@ -233,3 +233,110 @@ fn a_calendar_file_or_an_inline_image_stays_an_attachment() {
     assert!(mime.contains("filename=\"Office tour.ics\""), "{mime}");
     assert!(mime.contains("Content-ID: <logo@example.com>"), "{mime}");
 }
+
+fn from_line(from: ContactInfo) -> (String, mailparse::MailAddr) {
+    let mut request = message(Vec::new());
+    request.from = from;
+    let mime = request.build_mime().unwrap();
+    let parsed = mailparse::parse_mail(&mime).unwrap();
+    let raw = parsed
+        .headers
+        .iter()
+        .filter(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
+        .map(|header| String::from_utf8(header.get_value_raw().to_vec()).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(raw.len(), 1, "exactly one From header");
+    let header = parsed
+        .headers
+        .iter()
+        .find(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
+        .unwrap();
+    let mut addresses = mailparse::addrparse_header(header).unwrap();
+    assert_eq!(addresses.len(), 1);
+    (raw[0].clone(), addresses.remove(0))
+}
+
+fn single(addr: mailparse::MailAddr) -> mailparse::SingleInfo {
+    match addr {
+        mailparse::MailAddr::Single(info) => info,
+        mailparse::MailAddr::Group(_) => panic!("From is one mailbox"),
+    }
+}
+
+#[test]
+fn from_without_a_name_is_the_bare_address() {
+    let (raw, addr) = from_line(ContactInfo {
+        email: "me@example.com".to_string(),
+        name: None,
+        photo_url: None,
+    });
+    assert_eq!(raw, "<me@example.com>");
+    let info = single(addr);
+    assert_eq!(info.display_name, None);
+    assert_eq!(info.addr, "me@example.com");
+}
+
+#[test]
+fn from_quotes_ascii_names_and_escapes_quotes_and_backslashes() {
+    let (raw, addr) = from_line(contact(
+        "me@example.com",
+        r#"Lovelace, Ada "Countess" \ Byron"#,
+    ));
+    assert_eq!(
+        raw,
+        r#""Lovelace, Ada \"Countess\" \\ Byron" <me@example.com>"#
+    );
+    let info = single(addr);
+    assert_eq!(
+        info.display_name.as_deref(),
+        Some(r#"Lovelace, Ada "Countess" \ Byron"#)
+    );
+    assert_eq!(info.addr, "me@example.com");
+}
+
+#[test]
+fn from_encodes_non_ascii_names_as_unquoted_encoded_words() {
+    let (raw, addr) = from_line(contact("me@example.com", "Zoë Ångström, Ltd"));
+    assert!(raw.starts_with("=?utf-8?B?"), "{raw}");
+    assert!(!raw.contains('"'), "encoded-words are never quoted: {raw}");
+    let info = single(addr);
+    assert_eq!(info.display_name.as_deref(), Some("Zoë Ångström, Ltd"));
+    assert_eq!(info.addr, "me@example.com");
+}
+
+#[test]
+fn a_long_non_ascii_name_folds_into_short_encoded_words() {
+    let name = "山田太郎".repeat(25);
+    let mut request = message(Vec::new());
+    request.from = contact("me@example.com", &name);
+    let mime = String::from_utf8(request.build_mime().unwrap()).unwrap();
+    let header: Vec<&str> = mime
+        .split("\r\n")
+        .skip_while(|line| !line.starts_with("From:"))
+        .take_while(|line| line.starts_with("From:") || line.starts_with(' '))
+        .collect();
+    assert!(header.len() > 1);
+    for line in &header {
+        assert!(line.len() <= 78, "{line}");
+        for word in line.split(' ').filter(|word| word.starts_with("=?")) {
+            assert!(word.len() <= 75, "{word}");
+        }
+    }
+    let (_, addr) = from_line(contact("me@example.com", &name));
+    assert_eq!(single(addr).display_name.as_deref(), Some(name.as_str()));
+}
+
+#[test]
+fn a_from_name_cannot_inject_a_header() {
+    let mut request = message(Vec::new());
+    request.from = contact("me@example.com", "Ada\r\nBcc: victim@example.com");
+    let mime = String::from_utf8(request.build_mime().unwrap()).unwrap();
+    assert!(!mime.contains("victim@example.com"), "{mime}");
+    let mut request = message(Vec::new());
+    request.from = ContactInfo {
+        email: "me@example.com>\r\nBcc: victim@example.com".to_string(),
+        name: None,
+        photo_url: None,
+    };
+    assert!(request.build_mime().is_err());
+}

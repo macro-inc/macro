@@ -67,9 +67,9 @@ const TRUE_METRICS: &[(&str, [f32; 6])] = &[
 ];
 
 /// Arabic families drawn with a Noto substitute: how wide their letters
-/// are relative to the substitute's, and their space (em), measured from
-/// the originals so lines break where Word breaks them.
-const ARABIC_WIDTHS: &[(&str, f32, f32)] = &[("simplified arabic", 0.875, 0.317)];
+/// are relative to the substitute's shaped (OpenType) forms, and their space
+/// (em), measured from the originals so lines break where Word breaks them.
+const ARABIC_WIDTHS: &[(&str, f32, f32)] = &[("simplified arabic", 0.872, 0.317)];
 
 /// Families drawn by squeezing their wider substitute: Arial Narrow is
 /// Arial at 82% of its width; Lucida Sans runs a little narrower than the

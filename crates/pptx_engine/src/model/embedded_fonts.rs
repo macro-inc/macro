@@ -63,8 +63,6 @@ pub enum EmbeddedFontStatus {
     PreviewPrint,
     /// Not drawn: its license forbids embedding.
     Restricted,
-    /// Not drawn: compressed in a form the engine does not decode.
-    Compressed,
     /// Not drawn: the part is missing or is not a font.
     Unreadable,
 }
@@ -157,6 +155,24 @@ impl Presentation {
             .collect())
     }
 
+    /// The OpenType bytes of a font the presentation embeds for `family`
+    /// and draws (its regular face when it has one), for a host that shows
+    /// the family's name in it.
+    pub fn embedded_font_data(&mut self, family: &str) -> Option<Arc<Vec<u8>>> {
+        let fonts = self.embedded_fonts().ok()?;
+        // Compared as the font database compares families.
+        let wanted = family.trim().to_lowercase();
+        let drawn = || {
+            fonts
+                .iter()
+                .filter(|f| f.status.is_used() && f.typeface.trim().to_lowercase() == wanted)
+        };
+        drawn()
+            .find(|f| f.slot == FontSlot::Regular)
+            .or_else(|| drawn().next())
+            .and_then(|f| f.data.clone())
+    }
+
     /// The database to lay out and draw this presentation with: `base` when
     /// it embeds no usable fonts, else `base` plus its embedded faces (built
     /// once per revision of `base`). `None` means use `base` as it is.
@@ -203,15 +219,12 @@ impl Presentation {
         Some(db)
     }
 
-    /// The Latin font families the presentation's text names (slides,
-    /// layouts, masters, notes, and the theme's heading and body fonts), most
-    /// used first, then by name. Theme references (`+mj-lt`) count as the
-    /// theme's fonts.
-    pub fn font_families(&mut self) -> Vec<String> {
-        // The slides of the slide list with their layouts and masters, each
-        // with the theme its master uses, then the presentation part (its
-        // default text styles) and the notes pages with the presentation's
-        // theme.
+    /// The parts whose text a presentation shows or inherits, each with the
+    /// theme it resolves theme fonts against: the slides of the slide list
+    /// with their layouts and masters (each master's theme), then the
+    /// presentation part (its default text styles) and the notes pages
+    /// (the presentation's theme).
+    fn text_parts(&mut self) -> Vec<(PartRef, Arc<Theme>)> {
         let mut parts: Vec<(PartRef, Arc<Theme>)> = Vec::new();
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for entry in self.slides.clone() {
@@ -246,6 +259,38 @@ impl Presentation {
                 parts.push((part, Arc::clone(&deck_theme)));
             }
         }
+        parts
+    }
+
+    /// Every character the presentation's text uses (slides, layouts,
+    /// masters, notes), each once, in first-seen order: for hosts that load
+    /// only the parts of a font (its script subsets) the text needs.
+    pub fn text_characters(&mut self) -> String {
+        let mut seen: BTreeSet<char> = BTreeSet::new();
+        let mut text = String::new();
+        for (part, _) in self.text_parts() {
+            let doc = &part.doc;
+            for node in doc.descendants(doc.root()) {
+                if !doc.is(node, Ns::A, "t") {
+                    continue;
+                }
+                for ch in doc.text(node).chars() {
+                    if !ch.is_control() && seen.insert(ch) {
+                        text.push(ch);
+                    }
+                }
+            }
+        }
+        text
+    }
+
+    /// The Latin font families the presentation's text names (slides,
+    /// layouts, masters, notes, and the theme's heading and body fonts), most
+    /// used first, then by name. Theme references (`+mj-lt`) count as the
+    /// theme's fonts.
+    pub fn font_families(&mut self) -> Vec<String> {
+        let parts = self.text_parts();
+        let deck_theme = self.theme_for(None);
         let mut counts: Vec<(String, usize)> = Vec::new();
         let mut count = |family: &str| {
             let family = family.trim();
@@ -392,7 +437,6 @@ fn decode(bytes: &[u8], part: &str) -> Decoded {
             };
             (status, Some(Arc::new(sfnt)))
         }
-        Err(UnwrapError::Compressed) => (EmbeddedFontStatus::Compressed, None),
         Err(UnwrapError::Unrecognized) => (EmbeddedFontStatus::Unreadable, None),
     }
 }
