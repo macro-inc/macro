@@ -1613,6 +1613,11 @@ export type ImapConnectRequest = {
      */
     confirmedHosts: Array<string>;
     /**
+     * Name for the From header of outgoing mail. Absent or blank leaves a
+     * reconnected link's saved name as it is.
+     */
+    displayName?: string | null;
+    /**
      * Mailbox address; a reconnect must repeat its link's address.
      */
     emailAddress: string;
@@ -1658,6 +1663,13 @@ export type ImapConnectionOffer = 'none' | 'gmail' | 'outlook' | 'imap';
  */
 export type ImapDiscoverRequest = {
     emailAddress: string;
+};
+
+/**
+ * The engine's server and folder settings, plus the sender name Macro keeps.
+ */
+export type ImapMailboxSettings = AccountMailSettings & {
+    displayName?: null | SenderDisplayName;
 };
 
 export type ImapSuggestion = {
@@ -2505,6 +2517,12 @@ export type SendOutcome = (SentMessage & {
 export type SendState = 'queued' | 'sending' | 'sent' | 'failed';
 
 /**
+ * A trimmed, non-empty sender name with no control or line-breaking
+ * characters, so it can never break out of a header line.
+ */
+export type SenderDisplayName = string;
+
+/**
  * A message the provider accepted for delivery.
  */
 export type SentMessage = {
@@ -2723,23 +2741,29 @@ export type UnresolvedSignatureImagesError = {
 };
 
 /**
- * Replace all routing overrides atomically. A stale revision returns a conflict.
+ * A partial edit. Folder fields travel together: send all three to replace
+ * folder routing at `expectedRevision`, or none to leave it. `displayName`
+ * left out keeps the saved name; `null` or a blank string clears it.
  */
-export type UpdateFolderSettings = {
+export type UpdateImapMailboxSettings = {
+    /**
+     * Sender name: a string sets it, `null` or blank clears it, absent keeps it.
+     */
+    displayName?: string | null;
     /**
      * Empty set re-enables all folders.
      */
-    excludedFolderIds: Array<string>;
+    excludedFolderIds?: Array<string> | null;
     /**
-     * Version returned by the last settings read.
+     * Version returned by the last settings read; required with folder fields.
      */
-    expectedRevision: number;
+    expectedRevision?: number | null;
     /**
      * Empty map restores automatic folder routing.
      */
-    roleOverrides: {
+    roleOverrides?: {
         [key: string]: FolderRole;
-    };
+    } | null;
 };
 
 export type UpdateLabelBatchRequest = {
@@ -4378,13 +4402,13 @@ export type GetImapMailboxSettingsErrors = {
 export type GetImapMailboxSettingsError = GetImapMailboxSettingsErrors[keyof GetImapMailboxSettingsErrors];
 
 export type GetImapMailboxSettingsResponses = {
-    200: AccountMailSettings;
+    200: ImapMailboxSettings;
 };
 
 export type GetImapMailboxSettingsResponse = GetImapMailboxSettingsResponses[keyof GetImapMailboxSettingsResponses];
 
 export type UpdateImapMailboxSettingsData = {
-    body: UpdateFolderSettings;
+    body: UpdateImapMailboxSettings;
     path: {
         link_id: string;
     };
@@ -4401,7 +4425,7 @@ export type UpdateImapMailboxSettingsErrors = {
 export type UpdateImapMailboxSettingsError = UpdateImapMailboxSettingsErrors[keyof UpdateImapMailboxSettingsErrors];
 
 export type UpdateImapMailboxSettingsResponses = {
-    200: AccountMailSettings;
+    200: ImapMailboxSettings;
 };
 
 export type UpdateImapMailboxSettingsResponse = UpdateImapMailboxSettingsResponses[keyof UpdateImapMailboxSettingsResponses];
