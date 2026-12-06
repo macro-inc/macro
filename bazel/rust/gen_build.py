@@ -88,7 +88,7 @@ E2E_TESTS = {"email_e2e": "all", "connectors_e2e": "integration"}
 SQLX_TEST = re.compile(r"\bsqlx::test\b")
 # A sqlx query macro: a binary's test modules can use one without
 # #[sqlx::test] (a pool from a test helper), and its query has no .sqlx entry.
-QUERY_MACRO = re.compile(r"\bquery(?:_as|_scalar)?(?:_file)?(?:_unchecked)?!\s*\(")
+QUERY_MACRO = re.compile(r"\bquery(?:_file)?(?:_as|_scalar)?(?:_unchecked)?!\s*\(")
 
 # Library tests that connect to Redis on 127.0.0.1:6379 (testdb.sh's Redis, as
 # in CI) and have no #[sqlx::test]: tagged `redis`, filtered like `postgres`.
@@ -709,7 +709,8 @@ def is_foreign(f: Path, pkg_dir: Path) -> bool:
 
 TEST_ATTR = re.compile(r"#\[\s*(?:[\w:]+::)?(?:test|rstest|test_case)\b")
 # `mod x;` with the attributes on the lines before it (for `#[path]`).
-MOD_DECL = re.compile(r"((?:^[ \t]*#\[[^\n]*\][ \t]*\n)*)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.M)
+# The indentation tells a declaration inside a block (rustfmt'd code).
+MOD_DECL = re.compile(r"((?:^[ \t]*#\[[^\n]*\][ \t]*\n)*)^([ \t]*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.M)
 
 
 def crate_texts(root: Path) -> tuple[list[str], bool]:
@@ -717,10 +718,9 @@ def crate_texts(root: Path) -> tuple[list[str], bool]:
     and whether every such module was found.
 
     Follows Rust's file layout (`x.rs` or `x/mod.rs`; a non-root `y.rs` keeps its
-    children in `y/`) and `#[path]` on the module. A module declared inside an
-    inline `mod {}` block (openapi binaries pick parts of the tree that way)
-    resolves to a file that doesn't exist, so the walk reports itself
-    incomplete.
+    children in `y/`) and `#[path]` on the module. A module declared inside a
+    block, such as an inline `mod {}` (openapi binaries pick parts of the tree
+    that way), isn't followed: the walk reports itself incomplete.
     """
     seen = set()
     texts = []
@@ -733,7 +733,10 @@ def crate_texts(root: Path) -> tuple[list[str], bool]:
         seen.add(f)
         text = f.read_text(errors="replace")
         texts.append(text)
-        for attrs, m in MOD_DECL.findall(text):
+        for attrs, indent, m in MOD_DECL.findall(text):
+            if indent:
+                complete = False
+                continue
             if path := PATH_ATTR.search(attrs):
                 # Relative to the declaring file's directory; the file then owns
                 # its directory, as a mod.rs does.

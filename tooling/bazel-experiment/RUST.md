@@ -423,9 +423,11 @@ loopback port 55434. It takes about 9 s. `testdb.sh flags` prints:
   CI writes a `.env` per crate (`just setup_test_envs`); a test's runfiles are
   not the crate directory, so the variables are passed directly.
 
-The containers are named after the checkout (`bazel-experiment-testdb-<dir>`),
-so `down` removes only this worktree's; a failed `up` removes what it started,
-and `flags` refuses to print URLs unless both containers are running.
+The containers are named after the checkout
+(`bazel-experiment-testdb-<dir>-<hash of its path>`), so `down` removes only
+this worktree's. `up` refuses to start while they exist and removes what it
+started if it fails; `flags` and `urls` (which `per_process_test.sh` reads)
+refuse unless both are running, and take the ports from the containers.
 `TESTDB_NAME`, `TESTDB_PG_PORT` and `TESTDB_REDIS_PORT` give a second worktree
 its own pair (the tests that hard-code 6379 then fail).
 

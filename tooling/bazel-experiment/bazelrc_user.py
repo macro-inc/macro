@@ -102,8 +102,11 @@ def dev_env(repo: Path, state: Path) -> dict:
 def write_atomic(path: Path, content: str) -> None:
     """Replace a file whole, so a concurrent reader never sees half of it."""
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(content)
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(content)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def clean(name: str, value: str, repo: Path) -> str:
