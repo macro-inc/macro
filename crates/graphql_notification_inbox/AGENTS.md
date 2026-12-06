@@ -18,8 +18,12 @@ shared live feed client serves both.
   counts Mail only when one is an email thread; keep per-batch work that
   cheap. Each number is the row count of its view's unread list: change a
   list's filter and its count together (`navigation_unread.rs`).
+- A failed Mail count never ends the stream (an ended stream makes every
+  client subscribe again, each a full inbox count): `mail` stays at its last
+  value, null at first, and is counted again after `MAIL_RETRY_AFTER`.
 - `notification_inbox.unread_drift_checks{view,outcome}` compares the
-  maintained counts with a full count, per stream, every 15 minutes.
+  maintained counts with a full count every 15 minutes, on one stream in
+  `DRIFT_CHECKED_STREAMS`: a full count is the dearest read here.
 - Clears run on a tracked task (`run_started_clear` replies after a short
   wait); stalled ones resume through `recover_clears`, which the composition
   root spawns once.

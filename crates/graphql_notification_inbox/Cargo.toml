@@ -17,6 +17,7 @@ macro_user_id = { path = "../macro_user_id" }
 model-entity = { path = "../model-entity" }
 notification_inbox = { path = "../notification_inbox" }
 opentelemetry = { workspace = true, features = ["metrics"] }
+rand = { workspace = true }
 soup = { path = "../soup", default-features = false, features = ["ports"] }
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }

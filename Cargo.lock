@@ -10494,6 +10494,7 @@ dependencies = [
  "model-entity",
  "notification_inbox",
  "opentelemetry",
+ "rand 0.9.4",
  "soup",
  "tokio",
  "tokio-util",

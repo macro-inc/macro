@@ -29391,7 +29391,7 @@ export type NotificationInboxUnreadUpdatesWithoutChatSubscription = { notificati
 export type NavigationUnreadUpdatesSubscriptionVariables = Exact<{ [key: string]: never; }>;
 
 
-export type NavigationUnreadUpdatesSubscription = { navigationUnreadUpdates: { channels: number, mail: number, inbox: Array<{ rowType: NotificationInboxRowType, count: number, chatCount: number }> } };
+export type NavigationUnreadUpdatesSubscription = { navigationUnreadUpdates: { channels: number, mail: number | null, inbox: Array<{ rowType: NotificationInboxRowType, count: number, chatCount: number }> } };
 
 export type NotificationStateCacheWriteSubscriptionVariables = Exact<{ [key: string]: never; }>;
 

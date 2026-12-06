@@ -31,6 +31,8 @@ struct FakeCounts {
     recounts: Mutex<Vec<usize>>,
     /// Counts of Mail.
     mail_counts: AtomicU32,
+    /// Whether a count of Mail fails.
+    mail_fails: AtomicBool,
 }
 
 impl UnreadCounts for FakeCounts {
@@ -58,7 +60,13 @@ impl UnreadCounts for FakeCounts {
     fn unread_mail(&self, _viewer: FeedViewer) -> BoxFuture<'_, Result<u32, FeedError>> {
         self.mail_counts.fetch_add(1, Ordering::SeqCst);
         let mail = self.mail.load(Ordering::SeqCst);
-        Box::pin(async move { Ok(mail) })
+        let fails = self.mail_fails.load(Ordering::SeqCst);
+        Box::pin(async move {
+            if fails {
+                return Err(FeedError::InvalidInput("mail is down"));
+            }
+            Ok(mail)
+        })
     }
 }
 
@@ -97,14 +105,20 @@ fn thread_changed(n: u128) -> FeedTrigger {
 async fn next_shown(
     stream: &mut (impl Stream<Item = Result<NavigationUnread, FeedError>> + Unpin),
 ) -> [u32; 3] {
-    stream.next().await.unwrap().unwrap().shown()
+    stream
+        .next()
+        .await
+        .unwrap()
+        .unwrap()
+        .shown()
+        .map(|shown| shown.expect("every view counted"))
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_burst_of_changes_is_answered_by_one_recount_and_one_payload() {
     let counts = Arc::new(FakeCounts::default());
     let (send, triggers) = mpsc::channel(4096);
-    let stream = follow(counts.clone(), viewer(), triggers, WINDOW);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
     futures::pin_mut!(stream);
     assert_eq!(next_shown(&mut stream).await, [0, 0, 0]);
 
@@ -142,7 +156,7 @@ async fn a_burst_of_changes_is_answered_by_one_recount_and_one_payload() {
 async fn sustained_changes_recount_at_most_once_a_window() {
     let counts = Arc::new(FakeCounts::default());
     let (send, triggers) = mpsc::channel(4096);
-    let stream = follow(counts.clone(), viewer(), triggers, WINDOW);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
     futures::pin_mut!(stream);
     assert_eq!(next_shown(&mut stream).await, [0, 0, 0]);
 
@@ -187,7 +201,7 @@ async fn mail_is_counted_only_when_a_thread_changed() {
     let counts = Arc::new(FakeCounts::default());
     counts.mail.store(3, Ordering::SeqCst);
     let (send, triggers) = mpsc::channel(16);
-    let stream = follow(counts.clone(), viewer(), triggers, WINDOW);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
     futures::pin_mut!(stream);
     assert_eq!(next_shown(&mut stream).await, [0, 0, 3]);
 
@@ -211,7 +225,7 @@ async fn mail_is_counted_only_when_a_thread_changed() {
 async fn missed_changes_count_everything_again() {
     let counts = Arc::new(FakeCounts::default());
     let (send, triggers) = mpsc::channel(16);
-    let stream = follow(counts.clone(), viewer(), triggers, WINDOW);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
     futures::pin_mut!(stream);
     assert_eq!(next_shown(&mut stream).await, [0, 0, 0]);
 
@@ -227,7 +241,13 @@ async fn missed_changes_count_everything_again() {
 async fn a_drift_check_replaces_counts_that_missed_a_change() {
     let counts = Arc::new(FakeCounts::default());
     let (send, triggers) = mpsc::channel(16);
-    let stream = follow(counts.clone(), viewer(), triggers, WINDOW);
+    let stream = follow(
+        counts.clone(),
+        viewer(),
+        triggers,
+        WINDOW,
+        Some(DRIFT_CHECK_EVERY),
+    );
     futures::pin_mut!(stream);
     assert_eq!(next_shown(&mut stream).await, [0, 0, 0]);
 
@@ -249,6 +269,83 @@ async fn a_drift_check_replaces_counts_that_missed_a_change() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_stream_that_does_not_check_for_drift_never_counts_everything_again() {
+    let counts = Arc::new(FakeCounts::default());
+    let (send, triggers) = mpsc::channel(16);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
+    futures::pin_mut!(stream);
+    assert_eq!(next_shown(&mut stream).await, [0, 0, 0]);
+
+    tokio::time::sleep(DRIFT_CHECK_EVERY * 4).await;
+    counts.unread_channels(1);
+    send.send(channel_changed(0)).await.unwrap();
+    assert_eq!(next_shown(&mut stream).await, [1, 1, 0]);
+    assert_eq!(counts.full_counts.load(Ordering::SeqCst), 1);
+    assert_eq!(counts.mail_counts.load(Ordering::SeqCst), 1);
+}
+
+/// Mail being down must not take the other numbers with it or make the
+/// client subscribe again, which would count the whole inbox each time.
+#[tokio::test(start_paused = true)]
+async fn a_failed_mail_count_keeps_the_stream_and_the_last_number() {
+    let counts = Arc::new(FakeCounts::default());
+    counts.mail.store(3, Ordering::SeqCst);
+    let (send, triggers) = mpsc::channel(16);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
+    futures::pin_mut!(stream);
+    assert_eq!(next_shown(&mut stream).await, [0, 0, 3]);
+
+    // Mail goes down as a thread and a channel change.
+    counts.mail_fails.store(true, Ordering::SeqCst);
+    counts.mail.store(2, Ordering::SeqCst);
+    counts.unread_channels(1);
+    send.send(thread_changed(1)).await.unwrap();
+    send.send(channel_changed(0)).await.unwrap();
+    assert_eq!(next_shown(&mut stream).await, [1, 1, 3]);
+    assert_eq!(counts.mail_counts.load(Ordering::SeqCst), 2);
+
+    // Mail is back. A thread change inside the wait asks it nothing; when
+    // the wait ends the stream counts it with no further trigger.
+    counts.mail_fails.store(false, Ordering::SeqCst);
+    send.send(thread_changed(2)).await.unwrap();
+    let before = Instant::now();
+    assert_eq!(next_shown(&mut stream).await, [1, 1, 2]);
+    assert!(before.elapsed() >= MAIL_RETRY_AFTER - WINDOW * 2);
+    assert_eq!(counts.mail_counts.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        counts.full_counts.load(Ordering::SeqCst),
+        1,
+        "never reopened"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_opens_without_mail_and_sends_it_once_counted() {
+    let counts = Arc::new(FakeCounts::default());
+    counts.mail.store(4, Ordering::SeqCst);
+    counts.mail_fails.store(true, Ordering::SeqCst);
+    counts.unread_channels(2);
+    let (_send, triggers) = mpsc::channel(16);
+    let stream = follow(counts.clone(), viewer(), triggers, WINDOW, None);
+    futures::pin_mut!(stream);
+
+    let first = stream.next().await.unwrap().unwrap();
+    assert_eq!(first.shown(), [Some(2), Some(2), None]);
+
+    // While mail stays down it is asked once per wait, not in a loop.
+    let waited = tokio::time::timeout(MAIL_RETRY_AFTER * 3 + WINDOW, stream.next()).await;
+    assert!(waited.is_err(), "nothing changed, so nothing is sent");
+    assert_eq!(
+        counts.mail_counts.load(Ordering::SeqCst),
+        4,
+        "the opening count and one per wait"
+    );
+
+    counts.mail_fails.store(false, Ordering::SeqCst);
+    assert_eq!(next_shown(&mut stream).await, [2, 2, 4]);
+}
+
 #[test]
 fn a_channel_with_several_unread_rows_is_one_conversation() {
     let row = |row_type, in_chat| UnreadRow { row_type, in_chat };
@@ -264,7 +361,10 @@ fn a_channel_with_several_unread_rows_is_one_conversation() {
         // Replies alone are unread in the inbox, not in Chat.
         (channel(1), vec![row(InboxRowType::ChannelThread, false)]),
     ]));
-    let unread = NavigationUnread { inbox, mail: 250 };
+    let unread = NavigationUnread {
+        inbox,
+        mail: Some(250),
+    };
 
-    assert_eq!(unread.shown(), [4, 1, 100]);
+    assert_eq!(unread.shown(), [Some(4), Some(1), Some(100)]);
 }

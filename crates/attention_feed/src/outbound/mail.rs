@@ -29,7 +29,7 @@ where
         self.email
             .count_unread_important_threads(user)
             .await
-            .map_err(|error| rootcause::report!("failed to count unread mail: {error}"))
+            .map_err(|error| Report::new(error).into_dynamic())
     }
 
     async fn set_archived(

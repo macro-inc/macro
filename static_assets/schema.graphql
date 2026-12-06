@@ -911,9 +911,10 @@ type CompleteSubscriptionRoot {
 	What the navigation shows as unread beside Notifications, Channels
 	and Mail: the current counts at once, then the counts again each
 	time they change, on this device or another. Each payload is
-	complete. Changes within a second arrive as one payload. The stream
-	ends with an error when its sources end or a count fails, after which
-	the client resubscribes.
+	complete. Changes within a second arrive as one payload. `mail` is
+	null while Mail cannot be counted. The stream ends with an error when
+	its sources end or the inbox's count fails, after which the client
+	resubscribes.
 	"""
 	navigationUnreadUpdates: NavigationUnread!
 	"""
@@ -14283,9 +14284,10 @@ type NavigationUnread {
 	channels: Int!
 	"""
 	The threads Mail lists as unread Important, across every inbox the
-	viewer reads.
+	viewer reads. Null while Mail could not be counted: the other numbers
+	still hold, and a payload with the count follows.
 	"""
-	mail: Int!
+	mail: Int
 }
 
 """

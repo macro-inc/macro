@@ -426,18 +426,19 @@ pub struct GraphqlNavigationUnread {
     /// top-level message or a mention of the viewer.
     channels: i32,
     /// The threads Mail lists as unread Important, across every inbox the
-    /// viewer reads.
-    mail: i32,
+    /// viewer reads. Null while Mail could not be counted: the other numbers
+    /// still hold, and a payload with the count follows.
+    mail: Option<i32>,
 }
 
 impl GraphqlNavigationUnread {
     /// The payload for the inbox's unread rows and Mail's count.
-    pub(crate) fn new(inbox: &UnreadRows, mail: u32) -> Self {
+    pub(crate) fn new(inbox: &UnreadRows, mail: Option<u32>) -> Self {
         let to_i32 = |count: u32| i32::try_from(count).unwrap_or(i32::MAX);
         Self {
             inbox: GraphqlNotificationInboxUnreadCount::list(inbox),
             channels: to_i32(inbox.chat_conversations()),
-            mail: to_i32(mail),
+            mail: mail.map(to_i32),
         }
     }
 }
