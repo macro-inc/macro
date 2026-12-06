@@ -28,8 +28,60 @@ struct ParsedBlock {
     // Every run is checked separately: joining across an atom would invent adjacency.
     runs: Vec<String>,
     has_text: bool,
+    padding: (String, String),
+    atom_padding: HashMap<String, (String, String)>,
 }
 
+struct OutputState {
+    has_prose: bool,
+    ends_in_space: bool,
+}
+
+fn whitespace(text: &str, leading: bool) -> String {
+    if leading {
+        text[..text.len() - text.trim_start().len()].to_owned()
+    } else {
+        text[text.trim_end().len()..].to_owned()
+    }
+}
+
+fn edge_whitespace(element: ElementRef<'_>, leading: bool) -> String {
+    let child = if leading {
+        element.children().next()
+    } else {
+        element.children().last()
+    };
+    match child.map(|child| (child, child.value())) {
+        Some((_, Node::Text(text))) => whitespace(text, leading),
+        Some((child, Node::Element(_))) => ElementRef::wrap(child)
+            .map(|child| edge_whitespace(child, leading))
+            .unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+fn atom_whitespace(mut element: ElementRef<'_>, leading: bool) -> String {
+    loop {
+        let sibling = if leading {
+            element.next_sibling()
+        } else {
+            element.prev_sibling()
+        };
+        if let Some(sibling) = sibling {
+            return match sibling.value() {
+                Node::Text(text) => whitespace(text, leading),
+                Node::Element(_) => ElementRef::wrap(sibling)
+                    .map(|sibling| edge_whitespace(sibling, leading))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+        }
+        match element.parent().and_then(ElementRef::wrap) {
+            Some(parent) if parent.value().name() != "p" => element = parent,
+            _ => return String::new(),
+        }
+    }
+}
 fn key_kind(key: &str) -> Option<KeyKind> {
     if !key.is_ascii() || key.len() < 2 {
         return None;
@@ -153,11 +205,29 @@ fn parse_input(block: &str) -> Option<ParsedBlock> {
         runs.push(current);
     }
     let has_text = runs.iter().any(|run| !normalized_text(run).is_empty());
+    let atom_padding = root
+        .descendants()
+        .filter_map(ElementRef::wrap)
+        .filter(|element| element.value().name() == "span")
+        .filter_map(|element| {
+            element.value().attr("k").map(|key| {
+                (
+                    key.to_owned(),
+                    (
+                        atom_whitespace(element, false),
+                        atom_whitespace(element, true),
+                    ),
+                )
+            })
+        })
+        .collect();
     Some(ParsedBlock {
         key: key.to_owned(),
         keys,
         runs,
         has_text,
+        padding: (edge_whitespace(root, true), edge_whitespace(root, false)),
+        atom_padding,
     })
 }
 
@@ -205,7 +275,7 @@ fn collect_output(
     seen: &mut HashSet<String>,
     parent_link: Option<&str>,
     output: &mut String,
-    prose: &mut bool,
+    state: &mut OutputState,
     plain: bool,
 ) -> Option<()> {
     let tag = element.value().name();
@@ -226,9 +296,18 @@ fn collect_output(
     let formatting = matches!(tag, "b" | "strong" | "i" | "em" | "s" | "u");
     match kind {
         Some(KeyKind::Atom) if tag == "span" && element.children().next().is_none() => {
+            let padding = input.atom_padding.get(key?)?;
+            if !state.ends_in_space {
+                escape_text(&padding.0, output);
+            }
             output.push_str("<span k=\"");
             output.push_str(key?);
             output.push_str("\" translate=\"no\"></span>");
+            state.ends_in_space = false;
+            if atom_whitespace(element, true).is_empty() {
+                escape_text(&padding.1, output);
+                state.ends_in_space = !padding.1.is_empty();
+            }
             return Some(());
         }
         Some(KeyKind::Link) if tag == "a" && !plain => {}
@@ -254,7 +333,10 @@ fn collect_output(
     for child in element.children() {
         match child.value() {
             Node::Text(text) => {
-                *prose |= text.chars().any(|character| !character.is_whitespace());
+                state.has_prose |= text.chars().any(|character| !character.is_whitespace());
+                if !text.is_empty() {
+                    state.ends_in_space = text.ends_with(char::is_whitespace);
+                }
                 escape_text(text, output);
             }
             Node::Element(_) => collect_output(
@@ -263,7 +345,7 @@ fn collect_output(
                 seen,
                 next_parent,
                 output,
-                prose,
+                state,
                 plain || !keep,
             )?,
             _ => return None,
@@ -289,22 +371,23 @@ pub fn valid_result(block: &str, text: &str) -> Option<String> {
         return None;
     }
     let mut output = format!("<p k=\"{}\">", input.key);
-    // Split paragraphs retain their separators even if the model trims them.
-    let source_text = input.runs.concat();
-    let output_text = root.text().collect::<String>();
-    if !output_text.starts_with(char::is_whitespace) {
-        escape_text(
-            &source_text[..source_text.len() - source_text.trim_start().len()],
-            &mut output,
-        );
+    // Preserve outer split separators without moving whitespace across an atom.
+    if edge_whitespace(root, true).is_empty() {
+        escape_text(&input.padding.0, &mut output);
     }
     let mut seen = HashSet::new();
     seen.insert(input.key.clone());
-    let mut prose = false;
+    let mut state = OutputState {
+        has_prose: false,
+        ends_in_space: output.ends_with(char::is_whitespace),
+    };
     for child in root.children() {
         match child.value() {
             Node::Text(text) => {
-                prose |= text.chars().any(|character| !character.is_whitespace());
+                state.has_prose |= text.chars().any(|character| !character.is_whitespace());
+                if !text.is_empty() {
+                    state.ends_in_space = text.ends_with(char::is_whitespace);
+                }
                 escape_text(text, &mut output);
             }
             Node::Element(_) => collect_output(
@@ -313,17 +396,17 @@ pub fn valid_result(block: &str, text: &str) -> Option<String> {
                 &mut seen,
                 None,
                 &mut output,
-                &mut prose,
+                &mut state,
                 false,
             )?,
             _ => return None,
         }
     }
-    if !prose || seen.len() != input.keys.len() {
+    if !state.has_prose || seen.len() != input.keys.len() {
         return None;
     }
-    if !output_text.ends_with(char::is_whitespace) {
-        escape_text(&source_text[source_text.trim_end().len()..], &mut output);
+    if edge_whitespace(root, false).is_empty() && !state.ends_in_space {
+        escape_text(&input.padding.1, &mut output);
     }
     output.push_str("</p>");
     Some(output)
