@@ -16,13 +16,16 @@ http_archive(
     urls = ["https://github.com/oven-sh/bun/releases/download/bun-v1.3.13/bun-linux-x64.zip"],
 )
 
-# Node runs tsc, Vite and Vitest, as `bun run` does (their bins use `#!/usr/bin/env node`).
-http_archive(
-    name = "node_linux_x64",
-    build_file_content = 'exports_files(["bin/node"])',
+node = use_repo_rule("//bazel/js:node.bzl", "node")
+
+# Node runs tsc, Vite and Vitest, as `bun run` does (their bins use
+# `#!/usr/bin/env node`): the Nix dev shell's when --repo_env=JS_NODE names it
+# (its ICU differs from the nodejs.org build's, see node.bzl), else this one.
+node(
+    name = "node",
     sha256 = "55aa7153f9d88f28d765fcdad5ae6945b5c0f98a36881703817e4c450fa76742",
     strip_prefix = "node-v24.18.0-linux-x64",
-    urls = ["https://nodejs.org/dist/v24.18.0/node-v24.18.0-linux-x64.tar.xz"],
+    url = "https://nodejs.org/dist/v24.18.0/node-v24.18.0-linux-x64.tar.xz",
 )
 
 bun_install = use_repo_rule("//bazel/js:bun_install.bzl", "bun_install")
