@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM email_labels l\n            USING email_links k\n            WHERE\n                k.id = l.link_id\n                AND l.link_id = $1\n                AND k.provider = 'IMAP'\n                AND left(l.provider_label_id, 1) = '$'\n                AND NOT EXISTS (\n                    SELECT\n                        1\n                    FROM\n                        email_message_labels m\n                    WHERE\n                        m.label_id = l.id)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "733eecc9c79960d6a7a5b4fd6be187ab3068b26c59784124596276672d8ee78f"
+}

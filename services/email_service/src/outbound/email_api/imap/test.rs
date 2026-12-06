@@ -203,3 +203,150 @@ async fn a_corrupt_imap_source_does_not_hide_the_other_recent_messages() {
     assert_eq!(recent[0].subject.as_deref(), Some("Still readable"));
     assert_eq!(engine.calls_to("recent_inbox").len(), 1);
 }
+
+#[test]
+fn a_dollar_tag_that_is_a_flag_is_the_servers_keyword_but_a_gmail_label_stays() {
+    let flags = ["\\Seen", "$HasAttachment", "hello"].map(String::from);
+    assert_eq!(
+        user_tags(
+            ["$HasAttachment", "hello", "$money"]
+                .map(String::from)
+                .to_vec(),
+            &flags
+        ),
+        ["hello", "$money"]
+    );
+}
+
+async fn imap_link_with_tags(db: &PgPool) -> (Uuid, Uuid) {
+    let link = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, grant_generation)
+            VALUES ($1, 'macro|imap@example.com', 'imap-owner', 'imap@example.com', 'IMAP', 1)
+        "#,
+        link,
+    ).execute(db).await.unwrap();
+    let thread = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        thread,
+        link
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    let message = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id) VALUES ($1, $2, $3)",
+        message,
+        thread,
+        link
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    for name in ["$HasAttachment", "$X-ME-Annot-2", "hello"] {
+        let label = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO email_labels (id, link_id, provider_label_id, name, type) VALUES ($1, $2, $3::text, $3::text, 'User')",
+            label,
+            link,
+            name
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2)",
+            message,
+            label
+        )
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    (link, message)
+}
+
+async fn tag_names(db: &PgPool, link: Uuid, message: Uuid) -> (Vec<String>, Vec<String>) {
+    let catalog = sqlx::query_scalar!(
+        "SELECT provider_label_id FROM email_labels WHERE link_id = $1 ORDER BY provider_label_id",
+        link
+    )
+    .fetch_all(db)
+    .await
+    .unwrap();
+    let carried = sqlx::query_scalar!(
+        r#"SELECT l.provider_label_id FROM email_message_labels m JOIN email_labels l ON l.id = m.label_id
+            WHERE m.message_id = $1 ORDER BY l.provider_label_id"#,
+        message
+    )
+    .fetch_all(db)
+    .await
+    .unwrap();
+    (catalog, carried)
+}
+
+fn settings(gmail_extensions: bool) -> serde_json::Value {
+    let endpoint = serde_json::json!({
+        "host": "imap.example.com", "port": 993, "tls": "implicit", "username": "imap@example.com"
+    });
+    serde_json::json!({
+        "features": { "gmailExtensions": gmail_extensions },
+        "imap": endpoint, "smtp": endpoint, "revision": 1,
+        "provider": null, "helpUrl": null, "folders": []
+    })
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_catalog_pass_removes_dollar_keywords_imported_as_tags_without_writing_to_the_server(
+    db: PgPool,
+) {
+    let (link, message) = imap_link_with_tags(&db).await;
+    let engine = FakeImapEngine::new();
+    engine.reply("folders", Ok(serde_json::json!([])));
+    engine.reply("mail_settings", Ok(settings(false)));
+    let mailbox = MailboxKey {
+        link_id: link,
+        sync_generation: 1,
+        grant_generation: 1,
+    };
+    gateway(engine.clone(), db.clone())
+        .folders(mailbox)
+        .await
+        .unwrap();
+    let hello = vec!["hello".to_owned()];
+    assert_eq!(tag_names(&db, link, message).await, (hello.clone(), hello));
+    assert!(engine.calls_to("apply").is_empty());
+
+    // Converged: the next pass reads nothing from the engine.
+    engine.reply("folders", Ok(serde_json::json!([])));
+    gateway(engine.clone(), db).folders(mailbox).await.unwrap();
+    assert_eq!(engine.calls_to("mail_settings").len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_gmail_inbox_keeps_its_dollar_labels_and_its_server_is_read_once(db: PgPool) {
+    let (link, message) = imap_link_with_tags(&db).await;
+    let engine = FakeImapEngine::new();
+    engine.reply("folders", Ok(serde_json::json!([])));
+    engine.reply("folders", Ok(serde_json::json!([])));
+    engine.reply("mail_settings", Ok(settings(true)));
+    let mailbox = MailboxKey {
+        link_id: link,
+        sync_generation: 1,
+        grant_generation: 2,
+    };
+    for _ in 0..2 {
+        gateway(engine.clone(), db.clone())
+            .folders(mailbox)
+            .await
+            .unwrap();
+    }
+    let all = ["$HasAttachment", "$X-ME-Annot-2", "hello"]
+        .map(String::from)
+        .to_vec();
+    assert_eq!(tag_names(&db, link, message).await, (all.clone(), all));
+    assert_eq!(engine.calls_to("mail_settings").len(), 1);
+}

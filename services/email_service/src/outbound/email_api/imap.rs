@@ -28,6 +28,53 @@ pub struct ImapMailboxGateway {
     pub health: email::outbound::mailbox_pg::PgMailboxSync,
 }
 
+/// Inbox credentials whose `$` tags stay, so their server is read only once.
+static KEYWORD_CLEANUP_SKIPPED: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<(uuid::Uuid, i64)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+impl ImapMailboxGateway {
+    /// Drop the `$` keywords this inbox imported as tags before they were
+    /// recognized as the server's. Gmail labels are tags even when they start
+    /// with `$`, so a Gmail account, or one whose server is unknown, is left as is.
+    #[tracing::instrument(skip_all, fields(mailbox.link_id = %mailbox.link_id), err)]
+    async fn prune_internal_keyword_tags(&self, mailbox: MailboxKey) -> Result<(), EmailApiError> {
+        let unavailable = |_| EmailApiError::Transient {
+            message: "IMAP keyword cleanup unavailable".into(),
+        };
+        let credentials = (mailbox.link_id, mailbox.grant_generation);
+        if KEYWORD_CLEANUP_SKIPPED
+            .lock()
+            .is_ok_and(|set| set.contains(&credentials))
+        {
+            return Ok(());
+        }
+        if !self
+            .health
+            .has_internal_keyword_labels(mailbox.link_id)
+            .await
+            .map_err(unavailable)?
+        {
+            return Ok(());
+        }
+        let settings = self.engine.mail_settings(binding(mailbox)).await;
+        let settings = self.record(mailbox, settings).await?;
+        if settings
+            .features
+            .is_none_or(|features| features.gmail_extensions)
+        {
+            if let Ok(mut set) = KEYWORD_CLEANUP_SKIPPED.lock() {
+                set.insert(credentials);
+            }
+            return Ok(());
+        }
+        self.health
+            .prune_internal_keyword_labels(mailbox.link_id)
+            .await
+            .map_err(unavailable)
+    }
+}
+
 pub(super) fn binding(mailbox: MailboxKey) -> models::Binding {
     models::Binding {
         link_id: mailbox.link_id,
@@ -116,9 +163,10 @@ impl MailboxGateway for ImapMailboxGateway {
     #[tracing::instrument(skip_all, fields(mailbox.link_id = %mailbox.link_id), err)]
     async fn folders(&self, mailbox: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
         let result = self.engine.folders(binding(mailbox), self.class).await;
-        let folders = self
-            .record(mailbox, result)
-            .await?
+        let listed = self.record(mailbox, result).await?;
+        // Convergent cleanup; a failure is retried by the next catalog pass.
+        let _ = self.prune_internal_keyword_tags(mailbox).await;
+        let folders = listed
             .into_iter()
             .map(|folder| {
                 Ok(MailFolder {
@@ -208,7 +256,7 @@ impl MailboxGateway for ImapMailboxGateway {
             calendar_parts_unavailable: false,
             state: mailbox_state(&source.flags, role),
             folder_id: Some(folder),
-            tags: source.tags,
+            tags: user_tags(source.tags, &source.flags),
             version: Some(source.version),
             // Per-version draft content is an Outlook baseline; IMAP drafts
             // keep comparing versions.
@@ -361,6 +409,15 @@ pub(crate) fn error(error: models::Error) -> EmailApiError {
     }
 }
 
+/// Tags without the `$` keywords an engine read before recognizing them as the
+/// server's. A tag that is also a flag is a keyword; a Gmail label is not one,
+/// so Gmail labels pass unchanged.
+fn user_tags(tags: Vec<String>, flags: &[String]) -> Vec<String> {
+    tags.into_iter()
+        .filter(|tag| !(tag.starts_with('$') && flags.contains(tag)))
+        .collect()
+}
+
 fn imap_organization_snapshot(
     source: models::Message,
     folders: &[MailFolder],
@@ -370,7 +427,7 @@ fn imap_organization_snapshot(
     Ok(MailboxOrganization {
         state: mailbox_state(&source.flags, role),
         folder_id: Some(folder),
-        tags: source.tags,
+        tags: user_tags(source.tags, &source.flags),
         version: Some(source.version),
         is_sent: source.is_sent,
     })

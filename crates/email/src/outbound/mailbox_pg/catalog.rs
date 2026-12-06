@@ -406,6 +406,109 @@ impl PgMailboxSync {
     }
 }
 
+/// Message-label rows one cleanup transaction removes.
+const INTERNAL_KEYWORD_BATCH: i64 = 500;
+/// Cleanup transactions one catalog pass runs.
+const INTERNAL_KEYWORD_BATCHES: usize = 20;
+
+impl PgMailboxSync {
+    /// Whether an IMAP inbox still has `$` keywords imported as tags.
+    pub async fn has_internal_keyword_labels(&self, link_id: Uuid) -> Result<bool, MailboxError> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT
+                EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        email_labels l
+                        JOIN email_links k ON k.id = l.link_id
+                    WHERE
+                        l.link_id = $1
+                        AND k.provider = 'IMAP'
+                        AND left(l.provider_label_id, 1) = '$') AS "present!"
+            "#,
+            link_id,
+        )
+        .fetch_one(&self.db)
+        .await
+        .map_err(db_error)
+    }
+
+    /// Remove `$` keywords an IMAP inbox imported as tags before they were
+    /// recognized as the server's (`$HasAttachment`, Fastmail `$X-ME-*`).
+    /// Local rows only: nothing is written to the server. Small transactions,
+    /// each pass converging until nothing is left; idempotent.
+    #[tracing::instrument(skip_all, name = "email.imap.internal_keyword_cleanup", fields(
+        mailbox.link_id = %link_id,
+        cleanup.message_labels = tracing::field::Empty,
+        cleanup.labels = tracing::field::Empty,
+    ), err)]
+    pub async fn prune_internal_keyword_labels(&self, link_id: Uuid) -> Result<(), MailboxError> {
+        let mut message_labels = 0;
+        for _ in 0..INTERNAL_KEYWORD_BATCHES {
+            let removed = sqlx::query!(
+                r#"
+                DELETE FROM email_message_labels ml
+                USING (
+                    SELECT
+                        m.message_id,
+                        m.label_id
+                    FROM
+                        email_labels l
+                        JOIN email_links k ON k.id = l.link_id
+                        JOIN email_message_labels m ON m.label_id = l.id
+                    WHERE
+                        l.link_id = $1
+                        AND k.provider = 'IMAP'
+                        AND left(l.provider_label_id, 1) = '$'
+                    LIMIT $2) doomed
+                WHERE
+                    ml.message_id = doomed.message_id
+                    AND ml.label_id = doomed.label_id
+                "#,
+                link_id,
+                INTERNAL_KEYWORD_BATCH,
+            )
+            .execute(&self.db)
+            .await
+            .map_err(db_error)?
+            .rows_affected();
+            message_labels += removed;
+            if removed < INTERNAL_KEYWORD_BATCH as u64 {
+                break;
+            }
+        }
+        let labels = sqlx::query!(
+            r#"
+            DELETE FROM email_labels l
+            USING email_links k
+            WHERE
+                k.id = l.link_id
+                AND l.link_id = $1
+                AND k.provider = 'IMAP'
+                AND left(l.provider_label_id, 1) = '$'
+                AND NOT EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        email_message_labels m
+                    WHERE
+                        m.label_id = l.id)
+            "#,
+            link_id,
+        )
+        .execute(&self.db)
+        .await
+        .map_err(db_error)?
+        .rows_affected();
+        let span = tracing::Span::current();
+        span.record("cleanup.message_labels", message_labels);
+        span.record("cleanup.labels", labels);
+        Ok(())
+    }
+}
+
 fn role_name(role: FolderRole) -> &'static str {
     match role {
         FolderRole::Inbox => "inbox",
