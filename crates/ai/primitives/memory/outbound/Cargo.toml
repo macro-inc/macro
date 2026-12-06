@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "memory_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_loop = { workspace = true }
+agent_prompts = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+memory_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_outbound = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+jev_classifier_core = {workspace = true, default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

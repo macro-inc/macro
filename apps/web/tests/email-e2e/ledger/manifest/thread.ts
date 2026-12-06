@@ -521,6 +521,18 @@ export const thread = {
       ],
       viewports: ['phone'],
     },
+    {
+      id: 'AL-915',
+      surface: 'SL-35',
+      fn: ['F-119'],
+      action: 'delete a saved reply draft without opening it',
+      trigger: 'tap the trash beside the "Draft" preview row under a message',
+      source: [
+        'src/features/email-thread/components/draft-reply-preview.tsx',
+        'src/features/email-thread/primitives/discard-reply-draft.ts',
+      ],
+      viewports: ['phone'],
+    },
     // SL-36
     {
       id: 'AL-168',
@@ -713,7 +725,7 @@ export const thread = {
       surface: 'SL-40',
       fn: ['F-157'],
       action:
-        'Connect calendar (starts the add-inbox flow with calendar scope)',
+        "Connect calendar (asks the inbox's own consent for calendar access, or connects a Google account with mail and calendar)",
       trigger: 'card "Connect calendar" button when no calendar is connected',
       source: [CARD, INVITATION],
     },
@@ -962,6 +974,21 @@ export const thread = {
         'src/features/email-thread/thread-completion-adapter.tsx#Failed to undo',
       ],
       note: 'tested: "Marked as not done" with Undo and "Failed to undo"; the same toast is raised from the header and title menu of an open thread (was STL-612, STL-613). "Marked as done" from an open thread is not asserted here',
+    },
+    {
+      id: 'STL-998',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      state:
+        'toast "This thread already has a draft"; "Failed to draft a reply" with Try again',
+      trigger:
+        'Draft reply on a thread whose latest message has a reply draft, or one being written; the request fails',
+      source: ['src/features/email-thread/draft-reply-adapter.tsx'],
+      toasts: [
+        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyExists',
+        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyFailed',
+      ],
+      flag: 'enable-email-draft-reply',
     },
     {
       id: 'STL-075',
@@ -1232,7 +1259,7 @@ export const thread = {
       trigger: 'Add to calendar succeeds',
       source: [INVITATION],
       toasts: [
-        'src/features/email-thread/calendar-invitation.tsx#Added to your calendar',
+        'src/features/email-thread/calendar-invitation.tsx#calendar.addedToCalendar',
       ],
       flag: 'enable-calendar-add-shared-event',
       needs: 'the calendar service',
@@ -1404,7 +1431,7 @@ export const thread = {
       surface: 'SL-44',
       fn: ['F-120', 'F-140'],
       state:
-        'operation descriptions, e.g. "This draft changed in your mailbox. Choose which version to keep…", "Delivery could not be confirmed…", "Your mail provider rejected this send…"',
+        'operation descriptions, e.g. "This draft changed in your mailbox. Choose which version to keep…", "Delivery could not be confirmed…", "This message was not submitted. Try sending again."',
       trigger: 'per operation state and issue',
       source: ['src/features/email-message/core/message-operation.ts'],
     },

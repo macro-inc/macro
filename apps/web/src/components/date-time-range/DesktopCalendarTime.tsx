@@ -1,7 +1,7 @@
 import { formatLocale } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { Popover, type PopoverContentOptions } from '@kobalte/core/popover';
-import { cn, Dropdown, Input } from '@ui';
+import { cn, Dropdown, Input, MenuLayer } from '@ui';
 import type { JSX } from 'solid-js';
 import {
   createEffect,
@@ -232,26 +232,28 @@ export function DesktopCalendarTime(props: {
       </div>
       <Show when={open()}>
         <ScopedPortal scope="local">
-          <Popover.Content
-            class="menu-surface z-action-menu min-w-48 p-1 outline-none"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-            onPointerDownOutside={props.onPointerDownOutside}
-            // Focusing the field opens its list, and that focus reaches the
-            // list as focus outside it: it must not close the list again.
-            onFocusOutside={(event) => {
-              const target = event.detail.originalEvent.target;
-              if (target instanceof Node && anchor?.contains(target))
+          <MenuLayer>
+            <Popover.Content
+              class="menu-surface z-action-menu min-w-48 p-1 outline-none"
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onCloseAutoFocus={(event) => event.preventDefault()}
+              onPointerDownOutside={props.onPointerDownOutside}
+              // Focusing the field opens its list, and that focus reaches the
+              // list as focus outside it: it must not close the list again.
+              onFocusOutside={(event) => {
+                const target = event.detail.originalEvent.target;
+                if (target instanceof Node && anchor?.contains(target))
+                  event.preventDefault();
+              }}
+              onEscapeKeyDown={(event) => {
                 event.preventDefault();
-            }}
-            onEscapeKeyDown={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              closeTime();
-            }}
-          >
-            {optionsView()}
-          </Popover.Content>
+                event.stopPropagation();
+                closeTime();
+              }}
+            >
+              {optionsView()}
+            </Popover.Content>
+          </MenuLayer>
         </ScopedPortal>
       </Show>
     </Popover>

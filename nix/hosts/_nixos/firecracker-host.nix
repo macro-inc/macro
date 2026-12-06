@@ -178,7 +178,7 @@ in
       goldenRootDiskGib = lib.mkOption {
         type = lib.types.ints.positive;
         example = 32;
-        description = "Size a golden's rootfs is grown to before its boot: the root disk computers are sold with (the guest grows its filesystem at boot, not at restore). Must equal ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs (each tier's root_disk_gib in domain/size.rs).";
+        description = "Size a golden's rootfs is grown to before its boot: the root disk computers are sold with (the guest grows its filesystem at boot, not at restore). Must equal ROOT_DISK_GIB in crates/ai/teammates/hosted_runtimes/core/src/image.rs (each tier's root_disk_gib in domain/size.rs).";
       };
       arcMaxBytes = lib.mkOption {
         type = lib.types.ints.positive;
@@ -263,7 +263,8 @@ in
       description = ''
         WireGuard tunnel the control plane reaches the API through (as in
         incus-host.nix): the gateway initiates, the host only answers. Null
-        serves the API on the NIC to `apiSources` (dev only, S-17).
+        serves the API on the NIC to `apiSources` (S-17: dev, and production
+        until its gateway exists).
       '';
       type = lib.types.nullOr (
         lib.types.submodule {

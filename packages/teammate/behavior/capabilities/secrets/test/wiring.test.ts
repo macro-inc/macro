@@ -8,7 +8,11 @@ import {
 } from '@macro-inc/muppet/utilities/schedules';
 import type { Base } from '../../../context/index.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
-import { secretsHandlers } from '../../../events/handlers/secrets.ts';
+import {
+  type Following,
+  secretsHandlers,
+} from '../../../events/handlers/secrets.ts';
+import { secretsSources } from '../../../events/sources/secrets.ts';
 import { pollEvery, pollSchedule } from '../config.ts';
 import { secretsContext } from '../context.ts';
 import { secretsCapabilities } from '../index.ts';
@@ -17,14 +21,20 @@ import { polling } from '../ports.ts';
 // Never called: it only has to compile, as behavior/index.ts will compose it.
 export const composed = (
   base: Base,
-  scheduled: ReturnType<typeof scheduling>
-) =>
-  behavior()
+  scheduled: ReturnType<typeof scheduling>,
+  following: Pick<Following, 'chat' | 'receipts' | 'wakes'>
+) => {
+  const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const events = secretsSources(secrets.decorations);
+  return behavior()
     .decorate(base)
+    .decorate(following)
     .use(scheduled)
-    .use(secretsContext(base, scheduled.decorations.schedules))
+    .use(secrets)
     .use(secretsCapabilities)
-    .use(secretsHandlers(scheduled));
+    .use(events)
+    .use(secretsHandlers(scheduled, events));
+};
 
 test('polling is one schedule, set once while anything is pending and removed after', async () => {
   const schedules = scheduler({

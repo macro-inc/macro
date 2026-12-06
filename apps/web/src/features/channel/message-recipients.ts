@@ -1,4 +1,5 @@
 import { selectConversationRecipients } from '@app/features/agent-dms/core/personas';
+import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
 import type { CombinedRecipientItem, WithCustomUserInput } from '@core/user';
 import type { RecipientSourceInput } from '@core/user/recipient-source';
 import type { useSendMessageToPeople } from '@core/util/channels';
@@ -65,6 +66,8 @@ export function postToExistingChannel(
   args: ChannelPost & {
     /** The span name, one per surface. */
     span: string;
+    /** What the returned `navigateToChannel` opens the channel as. */
+    referredFrom?: ReferredFrom;
   }
 ) {
   return Telemetry.span(args.span, async (span) => {
@@ -74,7 +77,11 @@ export function postToExistingChannel(
       content: args.content,
       mentions: args.mentions,
       attachments: args.attachments,
-      navigate: { navigate: false, mergeHistory: true },
+      navigate: {
+        navigate: false,
+        mergeHistory: true,
+        referredFrom: args.referredFrom,
+      },
       parentSpan: Telemetry.captureContext(),
     });
     span.setAttr(`${args.span}.outcome`, sent ? 'sent' : 'failed');

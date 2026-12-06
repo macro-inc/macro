@@ -1,6 +1,8 @@
+import { dmPartnerId } from '@app/features/channels-view/core/teammate-dms';
 import { t } from '@app/lib/i18n';
 import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
+import { useChannel } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { isAgentAccount, tryMacroId } from '@core/user';
 import { throwOnErr } from '@core/util/result';
@@ -16,15 +18,20 @@ import {
   teamAgentRunState,
 } from '../core/team-agent-setup';
 
-/** The agent account on the other side of a DM, if it is one. */
+/** The agent account on the other side of the viewer's 1:1 DM, if it is one. */
 export function useDmAgentAccount(channelId: () => string) {
   const userId = useUserId();
+  const channel = useChannel(channelId);
   const participants = useChannelParticipants(channelId);
   return () => {
-    const ids = participants.ids();
-    const other = ids.find((id) => id !== userId());
-    // A DM has two people; only an agent account can be a team agent.
-    if (!other || ids.length !== 2) return undefined;
+    const channelType = channel()?.channelType;
+    if (!channelType) return undefined;
+    const other = dmPartnerId(
+      { channelType, participantIds: participants.ids() },
+      userId()
+    );
+    // Only an agent account can be a team agent.
+    if (!other) return undefined;
     return isAgentAccount(tryMacroId(other)) ? other : undefined;
   };
 }

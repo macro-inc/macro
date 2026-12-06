@@ -2,8 +2,8 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import Image from '@icon/system/regular/image.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { useBinaryDocumentQuery } from '@queries/storage/binary-document';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
 
 export function ImageDocumentCardHeader(props: { fileName: string }) {
@@ -28,7 +28,7 @@ export function ImageDocumentPreviewStatus(props: {
       role="status"
     >
       <Show when={!props.failed}>
-        <LoadingSpinner class="size-4 animate-spin" />
+        <Spinner decorative class="size-4" />
       </Show>
       <span>
         {props.failed

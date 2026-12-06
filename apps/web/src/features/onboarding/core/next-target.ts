@@ -43,13 +43,14 @@ export function onboardingRedirectPath(target: string): string {
   return search ? `/onboarding?${search}` : '/onboarding';
 }
 
-/** Where leaving onboarding lands: the first valid deep link, else Home. */
+/** Where leaving onboarding lands: the first valid deep link, else `fallback`. */
 export function afterOnboardingTarget(
-  ...candidates: readonly unknown[]
+  candidates: readonly unknown[],
+  fallback: string
 ): string {
   for (const candidate of candidates) {
     const next = sanitizeNext(candidate);
     if (next) return next;
   }
-  return DEFAULT_ROUTE;
+  return fallback;
 }

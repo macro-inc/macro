@@ -42,6 +42,7 @@ export function useInboxPicker(args: {
 
   return {
     options,
+    loading: () => linksQuery.isPending,
     hasMultiple: () => options().length > 1,
     activeIds,
     onChange: (ids: string[]) =>

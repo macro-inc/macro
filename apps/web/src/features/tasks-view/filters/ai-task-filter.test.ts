@@ -1,9 +1,10 @@
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type AiTaskFilterCatalog,
   type AiTaskFilterReply,
+  buildAiTaskFilterOutputSchema,
   buildAiTaskFilterRequest,
-  buildAiTaskFilterResponseFormat,
   parseAiTaskFilterResponse,
   resolveAiTaskFilterPlan,
 } from './ai-task-filter';
@@ -24,30 +25,31 @@ const reply: AiTaskFilterReply = {
 };
 
 describe('task filter extraction', () => {
-  it('requests strict JSON without a personal catalog or fixed viewer disclosure', () => {
+  it('requests a tool-free structured answer without a personal catalog or fixed viewer disclosure', () => {
     const request = buildAiTaskFilterRequest('  high priority  ', {
       ...catalog,
       viewer: 'macro|viewer@example.com',
     });
-    expect(request.messages.at(-1)).toEqual({
-      role: 'user',
-      content: 'high priority',
-    });
-    expect(request.messages[0].content).not.toContain(
+    expect(request.prompt).toBe('high priority');
+    expect(request.model).toBe(FREE_DEFAULT_MODEL);
+    expect(request.toolset).toEqual({ type: 'none' });
+    expect(request.additional_instructions).not.toContain(
       'macro|viewer@example.com'
     );
-    expect(request.messages[0].content).toContain(TASK_VIEWER);
-    expect(buildAiTaskFilterResponseFormat().json_schema.strict).toBe(true);
-    expect(parseAiTaskFilterResponse(JSON.stringify(reply))).toEqual(reply);
+    expect(request.additional_instructions).toContain(TASK_VIEWER);
+    expect(buildAiTaskFilterOutputSchema().schema).toMatchObject({
+      additionalProperties: false,
+    });
+    expect(parseAiTaskFilterResponse(reply)).toEqual(reply);
   });
   it('rejects malformed replies and invalid enums before resolving people', () => {
     for (const value of [
       undefined,
-      'not json',
-      '[]',
-      '{}',
-      JSON.stringify({ ...reply, status: ['archived'] }),
-      JSON.stringify({ ...reply, extra: true }),
+      'not an object',
+      [],
+      {},
+      { ...reply, status: ['archived'] },
+      { ...reply, extra: true },
     ])
       expect(parseAiTaskFilterResponse(value)).toBeUndefined();
   });

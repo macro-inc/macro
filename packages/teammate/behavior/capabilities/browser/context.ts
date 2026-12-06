@@ -24,8 +24,9 @@ import type {
   StoredSecret,
   StoreSecret,
 } from '../../contracts.ts';
+import { useApproval } from '../approvals/context.ts';
 import { screenPorts } from '../screen/context.ts';
-import { behaviorSettingsPorts } from '../settings/context.ts';
+import { checkoutBehaviorSettings } from '../settings/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -38,6 +39,7 @@ import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
 import { type BrowserExit, exitReader } from './exit.ts';
 import { writeField } from './fast/platform.ts';
+import { withMandate } from './mandate.ts';
 import { browserSession } from './session.ts';
 import { screenArgv } from './shot.ts';
 
@@ -230,7 +232,7 @@ const makePorts = (base: Base): BrowserPorts => {
       step: (action) =>
         base.trace('browser.request', async (span) => {
           span.set('browser.step', action.kind);
-          return send(action, span.traceparent());
+          return send(withMandate(action), span.traceparent());
         }),
       save: (input) =>
         base.trace('browser.request', async (span) => {
@@ -264,11 +266,7 @@ const makePorts = (base: Base): BrowserPorts => {
     }
   };
   // Read at each typing, so a changed setting holds from the next field on.
-  const behaviorSettings = behaviorSettingsPorts({
-    disk: base.disk,
-    root: base.config.root,
-    join: base.join,
-  });
+  const behaviorSettings = checkoutBehaviorSettings(base);
   const session = browserSession({
     endpoint: config.endpoint,
     downloads: config.downloads,
@@ -278,6 +276,8 @@ const makePorts = (base: Base): BrowserPorts => {
     captureScreen,
     keyDelayMs: async () =>
       (await behaviorSettings.read()).settings.typingKeyDelayMs,
+    useApproval: (approval, danger) =>
+      useApproval(base.macro, approval, danger),
   });
   const guarded = (action: Step, parent?: string) =>
     busy.hold(() =>
@@ -323,7 +323,7 @@ const makePorts = (base: Base): BrowserPorts => {
       parent
     );
   base.side.serve(routeName, bridgeHandler(guarded, save));
-  return { ...shared, step: (action) => guarded(action), save };
+  return { ...shared, step: (action) => guarded(withMandate(action)), save };
 };
 
 /** One set of ports per context: the agent's process keeps one session, and serves only it. */

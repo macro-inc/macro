@@ -6,6 +6,7 @@ import {
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
 } from '@queries/connectors';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import { type ConnectionState, StatusDot } from '../integration-ui';
@@ -145,7 +146,13 @@ export function AiProviderPage(props: {
           row()?.importAvailable
         }
       >
-        <Suspense>
+        <Suspense
+          fallback={
+            <Skeleton.Root label="Loading Slack channels">
+              <Skeleton.Box radius="xl" class="h-40 w-full" />
+            </Skeleton.Root>
+          }
+        >
           <SlackChannelImportCard />
         </Suspense>
       </Show>

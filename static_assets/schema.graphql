@@ -851,7 +851,8 @@ type CompleteMutationRoot {
 
 """
 Root subscription object combining realtime Soup, notification,
-activity, work feed, notification inbox and agent mailbox adapters.
+activity, work feed, notification inbox, agent mailbox and AI usage
+adapters.
 """
 type CompleteSubscriptionRoot {
 	"""
@@ -935,6 +936,14 @@ type CompleteSubscriptionRoot {
 	error when the person loses the vault or falls behind.
 	"""
 	passwordVaultUpdates(vaultId: ID!): [PasswordVaultUpdate!]!
+	"""
+	The authenticated user's AI usage position each time it changes, from
+	now on: their usage or a teammate's on a shared account, credits,
+	settlement, billing settings, plan, or the period resetting. The first
+	position is not pushed; read the summary when the subscription starts
+	and again after a reconnect.
+	"""
+	aiUsageUpdates: GraphqlAiUsageUpdate!
 }
 
 """
@@ -2168,6 +2177,14 @@ type EmailMessageOperation {
 	The reason the operation needs attention, when one is available.
 	"""
 	issue: EmailMessageOperationIssue
+	"""
+	Optional definite failure detail; old rows retain an unknown reason.
+	"""
+	sendRejectionReason: EmailSendRejectionReason
+	"""
+	Optional pre-body SMTP command refusal, with a recipient position rather than an address.
+	"""
+	sendRefusal: EmailSubmissionRefusal
 }
 
 """
@@ -2337,6 +2354,20 @@ type EmailSendAttemptPayload {
 }
 
 """
+Definite non-submission evidence, without changing existing issue enum values.
+"""
+enum EmailSendRejectionReason {
+	"""
+	The provider explicitly refused the transaction before message data.
+	"""
+	PROVIDER_REJECTED
+	"""
+	No message data was submitted after the bounded connection retry.
+	"""
+	CONNECTION_UNAVAILABLE
+}
+
+"""
 Authoritative delivery state; acceptance is not proof of provider delivery.
 """
 enum EmailSendStatus {
@@ -2364,6 +2395,56 @@ enum EmailSendStatus {
 	This attempt cannot deliver.
 	"""
 	CANCELLED
+}
+
+"""
+Optional command detail that older clients can ignore.
+"""
+type EmailSubmissionRefusal {
+	"""
+	Command whose reply refused submission.
+	"""
+	phase: EmailSubmissionRefusalPhase!
+	"""
+	Zero-based position in the message's To, Cc, then Bcc envelope.
+	"""
+	recipientIndex: Int
+	"""
+	SMTP reply class, absent for a local capability failure.
+	"""
+	replyClass: EmailSubmissionRefusalClass
+}
+
+"""
+Sanitized refusal class; automatic resubmission remains forbidden.
+"""
+enum EmailSubmissionRefusalClass {
+	"""
+	Temporary refusal.
+	"""
+	TEMPORARY
+	"""
+	Permanent refusal.
+	"""
+	PERMANENT
+}
+
+"""
+SMTP command that refused the envelope before message data.
+"""
+enum EmailSubmissionRefusalPhase {
+	"""
+	MAIL FROM was refused.
+	"""
+	SENDER
+	"""
+	A RCPT TO was refused; the entire envelope was abandoned.
+	"""
+	RECIPIENT
+	"""
+	DATA or the advertised message capabilities refused the body.
+	"""
+	MESSAGE
 }
 
 """
@@ -3300,6 +3381,22 @@ type GraphqlAiResponseMetadata {
 	Response message identifier.
 	"""
 	messageId: String!
+}
+
+"""
+The subscriber's AI usage position, changed.
+"""
+type GraphqlAiUsageUpdate {
+	"""
+	The position, exactly as `GET /ai-billing/summary` answers it (its
+	snake_case fields), so a client replaces the summary it holds.
+	"""
+	snapshot: JSON!
+	"""
+	W3C `traceparent` of the server span that read it, joining the write
+	that changed it, for the client span that applies it.
+	"""
+	traceparent: String
 }
 
 """
@@ -5082,7 +5179,7 @@ type GraphqlContact {
 	name: String
 	"""
 	Keys of the viewer's lists this person is in (`teammates`, `interacted`,
-	`invited`, `gmail`, `outlook`; more may be added), each once. Empty for
+	`invited`, `gmail`, `outlook`, `imap`; more may be added), each once. Empty for
 	the viewer, and for a person in no list.
 	"""
 	lists: [String!]!
@@ -6154,6 +6251,11 @@ type GraphqlEmailLink {
 	"""
 	settings: GraphqlEmailLinkSettings!
 	"""
+	Name in the From header of this inbox's own outgoing mail, when its
+	owner saved one. Only IMAP inboxes have one.
+	"""
+	senderName: String
+	"""
 	Whether this is the owner's primary inbox.
 	"""
 	isPrimary: Boolean!
@@ -6293,6 +6395,10 @@ enum GraphqlEmailProvider {
 	Microsoft Outlook and Microsoft 365.
 	"""
 	OUTLOOK
+	"""
+	A mailbox connected over IMAP and SMTP.
+	"""
+	IMAP
 }
 
 """

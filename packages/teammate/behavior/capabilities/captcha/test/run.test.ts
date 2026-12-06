@@ -11,6 +11,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
+import { Macro } from '@macro-inc/sdk';
 import { chromium as playwright } from 'playwright-core';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
@@ -120,9 +121,14 @@ const solveOn = async ({
   }),
   ownerAsked = false,
   asks = [],
+  harnessIdFile,
+  macro = () => Promise.reject(new Error('no web app in this test')),
 }: {
   /** Collects each time the solve asked a person to take over. */
   readonly asks?: string[];
+  /** What `state/harness-id` holds, as the guest daemon writes it; none by default. */
+  readonly harnessIdFile?: string;
+  readonly macro?: () => Promise<Macro>;
   readonly tries?: Tries;
   readonly ownerAsked?: boolean;
   readonly harness?: typeof fixture;
@@ -136,6 +142,8 @@ const solveOn = async ({
 } = {}) => {
   const directory = await mkdtemp(join(tmpdir(), 'captcha-run-'));
   directories.push(directory);
+  if (harnessIdFile !== undefined)
+    await writeFile(join(directory, 'harness-id'), harnessIdFile);
   const advisory = join(directory, 'screen-driver');
   advisoryNow = advisory;
   const clock = fixedClock('2026-01-05T10:00:00Z');
@@ -220,7 +228,7 @@ const solveOn = async ({
       config: { me: 'agent-1@example.invalid' },
       relay: () =>
         Promise.resolve({ url: harness.origin, token: 'relay-capability' }),
-      macro: () => Promise.reject(new Error('no web app in this test')),
+      macro,
       trace,
       jobs,
       clock,
@@ -644,6 +652,38 @@ test('a solver that throws ends the run as a solver failure and hands the check 
     { kind: 'captcha', phase: 'start' },
     { kind: 'captcha', phase: 'end' },
   ]);
+});
+
+test("a check that goes to a person carries the owner's take-over link, from the harness id the guest daemon writes", async () => {
+  const found = {
+    targetId: 'tab-1',
+    url: 'about:blank',
+    pageUrl: `${fixture.origin}/recaptcha`,
+    challenge: {
+      kind: 'recaptchaV2',
+      siteKey: recaptchaTestKey,
+      invisible: false,
+      enterprise: false,
+    },
+  };
+  const { answer } = await solveOn({
+    currentTab: async () => 'tab-1',
+    withTab: <Value>(_targetId: string, use: (page: Page) => Promise<Value>) =>
+      use === (findChallenge as unknown)
+        ? Promise.resolve(found as Value)
+        : Promise.reject(new Error('the tab is out of reach')),
+    // `teammates_admin guest`'s `screen.identify`: the id and a newline.
+    harnessIdFile: '01970000-0000-7000-8000-000000000a01\n',
+    macro: async () =>
+      new Macro({
+        auth: { type: 'user', apiKey: 'mak_test' },
+        webAppUrl: 'https://macro.example/',
+      }),
+  });
+  expect(answer.outcome).toBe('solverFailed');
+  expect(answer.screen).toBe(
+    'https://macro.example/app/screen/01970000-0000-7000-8000-000000000a01?mode=drive'
+  );
 });
 
 test('after three tries at one page in half an hour the check goes to a person, and the owner asking again starts the tries over', async () => {

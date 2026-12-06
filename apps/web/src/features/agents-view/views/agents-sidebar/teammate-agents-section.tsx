@@ -1,7 +1,6 @@
 // Rows, badge, fold and states follow the personified agents list of
 // #12978, here over the team's agent teammates.
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
 import {
   type AgentDraft,
@@ -10,6 +9,7 @@ import {
   forgetAgentDraft,
 } from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
+import { dmPartnerId } from '@app/features/channels-view/core/teammate-dms';
 import { notRunningLabel } from '@app/features/settings/core/team-agent-setup';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
 import {
@@ -34,6 +34,7 @@ import {
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Dropdown, pressHandlers } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -245,19 +246,19 @@ function AgentDraftRow(props: {
 
 function TeammateSkeleton() {
   return (
-    <ListSkeleton.Root label={t('teamAgents.railLoading')} class="shrink-0">
+    <Skeleton.Root label={t('teamAgents.railLoading')} class="shrink-0">
       <For each={[0, 1]}>
         {() => (
-          <ListSkeleton.Row class="h-auto gap-3 py-2">
-            <ListSkeleton.Bar class="size-[42px] shrink-0" />
-            <span class="flex min-w-0 flex-1 flex-col gap-2.5">
-              <ListSkeleton.Bar class="h-3 w-2/5" />
-              <ListSkeleton.Bar class="h-2.5 w-4/5" />
+          <div class="flex min-w-0 items-center gap-3 px-(--sidebar-item-inset) py-2">
+            <Skeleton.Box radius="lg" class="size-[42px]" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <Skeleton.Line size="sm" width="2/5" />
+              <Skeleton.Line size="xs" width="4/5" />
             </span>
-          </ListSkeleton.Row>
+          </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -312,12 +313,15 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     const found = new Map<string, TeammateDm>();
     if (!viewer || agentIds.size === 0) return found;
     for (const channel of directory.channels()) {
-      if (channel.channelType !== 'direct_message') continue;
-      const members = channel.participants.filter(
-        ({ leftAt }) => leftAt === null
+      const other = dmPartnerId(
+        {
+          channelType: channel.channelType,
+          participantIds: channel.participants
+            .filter(({ leftAt }) => leftAt === null)
+            .map(({ userId }) => userId),
+        },
+        viewer
       );
-      if (members.length !== 2) continue;
-      const other = members.find(({ userId }) => userId !== viewer)?.userId;
       if (!other || !agentIds.has(other) || found.has(other)) continue;
       const message = channel.latestMessage;
       const shown = message && !message.deletedAt ? message : undefined;

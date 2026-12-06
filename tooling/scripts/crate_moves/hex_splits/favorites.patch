@@ -1,0 +1,183 @@
+diff --git a/crates/entities/favorites/core/Cargo.toml b/crates/entities/favorites/core/Cargo.toml
+index 09a23ec1c96..085bc9a6488 100644
+--- a/crates/entities/favorites/core/Cargo.toml
++++ b/crates/entities/favorites/core/Cargo.toml
+@@ -6,16 +6,16 @@ version = "0.1.0"
+ 
+ [features]
+ ai_tools = ["ports"]
+-inbound = ["dep:utoipa", "entity_access/inbound", "ports"]
++inbound = ["dep:utoipa", "ports"]
+ outbound = ["ports"]
+-ports = ["dep:entity_access", "dep:tracing"]
++ports = ["dep:entity_access_core", "dep:tracing"]
+ postgres = ["outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/entities/favorites/core/src/mutation_service/test.rs b/crates/entities/favorites/core/src/mutation_service/test.rs
+index e2115108c91..0911169507a 100644
+--- a/crates/entities/favorites/core/src/mutation_service/test.rs
++++ b/crates/entities/favorites/core/src/mutation_service/test.rs
+@@ -2,7 +2,7 @@ use std::{collections::HashSet, sync::Mutex};
+ 
+ use chrono::Utc;
+ use cowlike::CowLike;
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity as AccessEntity,
+         EntityAccessReceipt, EntityPermission, ParticipantRole, RequiredPermission, TeamRole,
+diff --git a/crates/entities/favorites/core/src/ports.rs b/crates/entities/favorites/core/src/ports.rs
+index 4338f33d7af..70aa37af81c 100644
+--- a/crates/entities/favorites/core/src/ports.rs
++++ b/crates/entities/favorites/core/src/ports.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::collections::HashSet;
+ 
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         AccessError, EntityAccessReceipt, EntityPermission, RequiredPermission, ViewAccessLevel,
+         ViewOnly,
+diff --git a/crates/entities/favorites/core/src/service.rs b/crates/entities/favorites/core/src/service.rs
+index ecd26356247..85886cdc5af 100644
+--- a/crates/entities/favorites/core/src/service.rs
++++ b/crates/entities/favorites/core/src/service.rs
+@@ -5,7 +5,7 @@ mod test;
+ 
+ use std::collections::HashSet;
+ 
+-use entity_access::domain::models::EntityAccessReceipt;
++use entity_access_core::models::EntityAccessReceipt;
+ use entity_kind::Entity;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+diff --git a/crates/entities/favorites/core/src/service/test.rs b/crates/entities/favorites/core/src/service/test.rs
+index bc94ccd3138..d279449e1ec 100644
+--- a/crates/entities/favorites/core/src/service/test.rs
++++ b/crates/entities/favorites/core/src/service/test.rs
+@@ -2,7 +2,7 @@ use std::collections::HashSet;
+ use std::sync::{Arc, Mutex};
+ 
+ use chrono::Utc;
+-use entity_access::domain::models::EntityAccessReceipt;
++use entity_access_core::models::EntityAccessReceipt;
+ use entity_kind::{Entity, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+diff --git a/crates/entities/favorites/inbound/Cargo.toml b/crates/entities/favorites/inbound/Cargo.toml
+index a4599b5954c..ff13dc18a11 100644
+--- a/crates/entities/favorites/inbound/Cargo.toml
++++ b/crates/entities/favorites/inbound/Cargo.toml
+@@ -18,6 +18,7 @@ inbound = [
+   "dep:axum-extra",
+   "dep:macro_authorization",
+   "dep:model_error_response",
++  "dep:thiserror",
+   "dep:utoipa",
+   "entity_access/inbound",
+   "favorites_core/ports",
+@@ -39,6 +40,7 @@ macro_authorization = { workspace = true, optional = true, features = ["axum"] }
+ model_error_response = { workspace = true, optional = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
++thiserror = { workspace = true, optional = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true, optional = true }
+diff --git a/crates/entities/favorites/inbound/src/axum_router.rs b/crates/entities/favorites/inbound/src/axum_router.rs
+index 459bfb6fabe..18fb2ea8b49 100644
+--- a/crates/entities/favorites/inbound/src/axum_router.rs
++++ b/crates/entities/favorites/inbound/src/axum_router.rs
+@@ -171,7 +171,7 @@ pub async fn list_favorites_handler<S, AccessSvc, Auth>(
+     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Query(filter): Query<FavoriteFilter>,
+-) -> Result<Json<FavoritesList>, FavoritesError>
++) -> Result<Json<FavoritesList>, FavoritesApiError>
+ where
+     S: FavoritesService,
+     AccessSvc: EntityAccessService,
+@@ -203,7 +203,7 @@ where
+ pub async fn add_favorite_handler<S, AccessSvc, Auth>(
+     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
+     access: EntityBodyAccessLevelExtractor<FavoriteView, AccessSvc, AddFavoriteRequest, Auth>,
+-) -> Result<Json<Favorite>, FavoritesError>
++) -> Result<Json<Favorite>, FavoritesApiError>
+ where
+     S: FavoritesService,
+     AccessSvc: EntityAccessService,
+@@ -235,7 +235,7 @@ pub async fn remove_favorite_by_entity_handler<S, AccessSvc, Auth>(
+     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(params): Path<RemoveFavoriteByEntityParams>,
+-) -> Result<Json<()>, FavoritesError>
++) -> Result<Json<()>, FavoritesApiError>
+ where
+     S: FavoritesService,
+     AccessSvc: EntityAccessService,
+@@ -268,7 +268,7 @@ pub async fn reorder_favorites_handler<S, AccessSvc, Auth>(
+     State(state): State<FavoritesRouterState<S, AccessSvc, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(req): Json<ReorderFavoritesRequest>,
+-) -> Result<Json<()>, FavoritesError>
++) -> Result<Json<()>, FavoritesApiError>
+ where
+     S: FavoritesService,
+     AccessSvc: EntityAccessService,
+@@ -286,9 +286,15 @@ where
+     Ok(Json(()))
+ }
+ 
+-impl IntoResponse for FavoritesError {
++/// HTTP response mapping for favorites use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct FavoritesApiError(#[from] FavoritesError);
++
++impl IntoResponse for FavoritesApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let Self(error) = self;
++        let status_code = match &error {
+             FavoritesError::NotFound => StatusCode::NOT_FOUND,
+             FavoritesError::UnsupportedEntityType(_) | FavoritesError::BadRequest(_) => {
+                 StatusCode::BAD_REQUEST
+@@ -297,9 +303,9 @@ impl IntoResponse for FavoritesError {
+             FavoritesError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             FavoritesError::Internal(_) => {
+-                tracing::error!(error=?self, "favorites internal server error");
++                tracing::error!(error=?error, "favorites internal server error");
+                 "internal server error".to_string()
+             }
+             error => error.to_string(),
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index 32616ab9bc2..5321d339a03 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -180,10 +180,10 @@ Postgres repo.
+ - **Trash auto-purge:** `services/deleted_item_poller` purges trashed items after
+   30 days only for kinds it knows; its `AGENTS.md` has the recipe. Forms,
+   databases, and pipelines are not there yet, so their trash is never emptied.
+-- **Favorites (optional):** `crates/entities/favorites/src/domain/mutation_service.rs`
++- **Favorites (optional):** `crates/entities/favorites/core/src/mutation_service.rs`
+   `validate_favoritable` is exhaustive; recent kinds return unsupported. If you
+   enable favorites, join your table in `list_favorites`
+-  (`crates/entities/favorites/src/outbound/pg_favorites_repo.rs`) so a favorite of a
++  (`crates/entities/favorites/outbound/src/pg_favorites_repo.rs`) so a favorite of a
+   deleted entity stops listing, as documents, projects, and agent sessions do.
+   Nothing reaps the `favorite` rows themselves; a delete-time cleanup is still
+   worth adding when the kind is deleted in bulk.

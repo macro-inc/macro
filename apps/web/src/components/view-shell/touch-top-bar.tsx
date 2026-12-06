@@ -147,7 +147,9 @@ export function TopBarTitle(props: ParentProps<{ class?: string }>) {
         props.class
       )}
     >
-      {props.children}
+      <div class="flex min-w-0 max-w-full items-center gap-1 truncate [&>svg]:shrink-0">
+        {props.children}
+      </div>
     </HeaderIsland>
   );
 }

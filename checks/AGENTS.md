@@ -1,10 +1,8 @@
 # checks
 
-## What it is
-
 Repository rules as Python scripts, one rule per file in `checks/python/`,
 with their tests in `tests/`, all run by `run.py`. How to add one:
-[README.md](README.md).
+[README.md](README.md); when to add one: `.agents/rules/checks.md`.
 
 ## Checks
 

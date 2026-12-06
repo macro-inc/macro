@@ -31,7 +31,11 @@ const everything: AboutPorts = {
   vault: async () => ({ kind: 'open' }),
   spentToday: async () => 1.234,
   pausedForCredits: async () => false,
-  skills: async () => ['sign-up', 'log-in'],
+  skills: async () => ['sign-up', 'log-in', 'write-brain-tests'],
+  ownCapabilities: async () => [
+    { name: 'weather', tested: true },
+    { name: 'habits', tested: false },
+  ],
   voice: async () => 'aura-2-orion-en',
 };
 
@@ -77,7 +81,11 @@ test('a teammate with everything set up is told all of it, from its live state',
       whenOutOfCredits:
         'When your owner is out of AI credits your runs stop: your owner is told once, people who message you get a short line, and you carry on by yourself once credits are back.',
     },
-    skills: ['sign-up', 'log-in'],
+    skills: ['sign-up', 'log-in', 'write-brain-tests'],
+    yourCapabilities: [
+      { name: 'weather', tested: true },
+      { name: 'habits', tested: false },
+    ],
     yourLibraries:
       'When a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet or another installed package) blocks you, patch it: patchLibrary, then recordPatch, then land the branch (the patch-library skill has the steps). A patch takes effect at your next restart, and one that no longer applies after an update is left off and shown to you. Never package.json or build config.',
     yoursToChange:

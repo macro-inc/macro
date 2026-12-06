@@ -38,12 +38,7 @@ import {
 import { createMemo, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
-import {
-  PrDescriptionSkeleton,
-  PrMetadataSkeleton,
-  PrTimelineSkeleton,
-  PrTitleSkeleton,
-} from '../component/PrSkeletons';
+import { PrDetailSkeleton, PrTimelineSkeleton } from '../component/PrSkeletons';
 import { PrSplitHeader } from '../component/PrSplitHeader';
 import {
   PR_PILL_CLASS,
@@ -79,18 +74,6 @@ type PrDetailBodyProps = {
   discussionSource: ReturnType<typeof createPrDiscussionSource>;
   onRetry: () => void;
 };
-
-function PrDetailSkeleton() {
-  return (
-    <>
-      <PrTitleSkeleton />
-      <div class="spacer h-3" />
-      <PrMetadataSkeleton />
-      <PrDescriptionSkeleton />
-      <PrTimelineSkeleton />
-    </>
-  );
-}
 
 export function PrDetailBody(props: PrDetailBodyProps) {
   const notificationSource = useGlobalNotificationSource();
@@ -322,7 +305,7 @@ export function StandalonePrDetail(props: { foreignEntityId: string }) {
   );
 }
 
-function PrTitle(props: {
+export function PrTitle(props: {
   prRef: PrRef;
   pullRequest?: GithubPullRequestWithDetails;
 }) {
@@ -333,7 +316,7 @@ function PrTitle(props: {
   );
 }
 
-function PrMetadata(props: {
+export function PrMetadata(props: {
   prRef: PrRef;
   pullRequest?: GithubPullRequestWithDetails;
 }) {
@@ -426,7 +409,9 @@ function PrMetadata(props: {
   );
 }
 
-function PrDescription(props: { pullRequest?: GithubPullRequestWithDetails }) {
+export function PrDescription(props: {
+  pullRequest?: GithubPullRequestWithDetails;
+}) {
   const description = createMemo(() => {
     const raw = props.pullRequest?.description;
     if (!raw) return null;

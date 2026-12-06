@@ -1,8 +1,18 @@
 import { usePreference } from '@app/preferences/use-preference';
+import type { SplitHandle } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { batch, createEffect, createRenderEffect, on, untrack } from 'solid-js';
+import type { EntityData } from '@entity';
+import {
+  type Accessor,
+  batch,
+  createEffect,
+  createRenderEffect,
+  on,
+  untrack,
+} from 'solid-js';
+import type { SoupRow, SoupState } from '../next-soup/create-soup-state';
 import type { Query } from '../next-soup/filters/filter-store';
 import type { SetPredicatesInput } from '../next-soup/filters/filter-store/predicates-store';
 import {
@@ -27,13 +37,51 @@ import {
 } from './primitives/people-visibility';
 import { createSettingsPage } from './primitives/settings-page';
 
-export function createCrmWorkspace(
-  crm: CrmContext,
+export type CrmWorkspaceSoupContext = Pick<
+  CrmWorkspace,
+  | 'soup'
+  | 'source'
+  | 'queryFilters'
+  | 'searchText'
+  | 'setSearchText'
+  | 'activeTab'
+  | 'setActiveTab'
+> &
+  Pick<ReturnType<typeof createSoupViewState>['context'], 'initialize'>;
+
+type CrmWorkspaceDeps<TContext extends CrmWorkspaceSoupContext> = {
+  soup: SoupState;
+  panel: {
+    splitHotkeyScope: string;
+    isPanelActive: Accessor<boolean>;
+    panelRef: Accessor<HTMLElement | null>;
+    handle: Pick<
+      SplitHandle,
+      'currentEntryState' | 'setDisplayName' | 'captureEntryState'
+    >;
+  };
+  persistFilters: Accessor<boolean>;
+  createSoupView: (args: {
+    filterPersistence: Accessor<boolean>;
+    soup: SoupState;
+    extensions: {
+      filterContext: () => { crmRemovedPeopleTeamId: string | undefined };
+    };
+  }) => { context: TContext; rows: Accessor<SoupRow[]> };
+  sortPref: readonly [Accessor<string[]>, (ids: string[]) => void];
+  openTeamSettings: () => void;
+  openCompany: (entity: EntityData, newSplit: boolean) => void;
+};
+
+export function createCrmWorkspaceWithDeps<
+  TContext extends CrmWorkspaceSoupContext,
+>(
+  crm: Pick<CrmContext, 'createTeamSource' | 'isTeamAdmin' | 'userId'>,
   route: CrmRoute,
-  sharedView?: CrmViewConfig
+  sharedView: CrmViewConfig | undefined,
+  deps: CrmWorkspaceDeps<TContext>
 ) {
-  const soup = useSoup();
-  const panel = useSplitPanelOrThrow();
+  const { soup, panel } = deps;
   const team = crm.createTeamSource();
   const isAdmin = crm.isTeamAdmin();
   const peopleVisibility = createPeopleVisibility({
@@ -45,9 +93,8 @@ export function createCrmWorkspace(
     isAdmin,
     activeTab: route.tab,
   });
-  const [persistFilters] = useSoupFilterPersistence();
-  const state = createSoupViewState({
-    filterPersistence: persistFilters,
+  const state = deps.createSoupView({
+    filterPersistence: deps.persistFilters,
     soup,
     extensions: {
       filterContext: () => ({
@@ -56,6 +103,7 @@ export function createCrmWorkspace(
     },
   });
   const soupView = state.context;
+  const setSoupActiveTab = soupView.setActiveTab;
   const companySearch = createCompanySearch({
     filters: soupView.queryFilters,
     searchService: soupView.setSearchText,
@@ -90,10 +138,7 @@ export function createCrmWorkspace(
 
   const persistedActiveTab = entryState?.['soup.tab'] as string | undefined;
 
-  const [sortPref, setSortPref] = usePreference<string[]>(
-    'macro:pref:soup:companies:sort',
-    { default: [] }
-  );
+  const [sortPref, setSortPref] = deps.sortPref;
   const initialCrmView = sharedView;
 
   // A default saved view only applies to a fresh Customers entry. Restored
@@ -151,7 +196,7 @@ export function createCrmWorkspace(
         initialSortIds as Parameters<typeof soup.sort.setAll>[0]
       );
 
-      soupView.setActiveTab(initialActiveTab);
+      setSoupActiveTab(initialActiveTab);
       if (initialActiveTab !== untrack(route.tab)) {
         route.setTab(initialActiveTab, { replace: true });
       }
@@ -167,7 +212,7 @@ export function createCrmWorkspace(
           untrack(soupView.activeTab) ?? VIEW_TAB_PRESETS.companies.default;
         if (target === current) return;
         batch(() => {
-          soupView.setActiveTab(target);
+          setSoupActiveTab(target);
           if (target in VIEW_TAB_PRESETS.companies.tabs) {
             const tabPreset = getViewPreset('companies', target);
             if (tabPreset) {
@@ -209,7 +254,7 @@ export function createCrmWorkspace(
   ) => {
     const previous =
       untrack(soupView.activeTab) ?? VIEW_TAB_PRESETS.companies.default;
-    const resolved = soupView.setActiveTab(next);
+    const resolved = setSoupActiveTab(next);
     const target =
       (typeof next === 'function' ? resolved : next) ??
       VIEW_TAB_PRESETS.companies.default;
@@ -220,9 +265,16 @@ export function createCrmWorkspace(
   };
   // Setter<string | undefined> has a zero-argument overload a wrapper cannot match.
   const wrappedSetActiveTab = setActiveTab as CrmWorkspace['setActiveTab'];
-  state.context.setActiveTab = wrappedSetActiveTab;
+  // Keep SoupViewStateProvider's context separate from soupView so wrapping
+  // setActiveTab never overwrites the underlying setter it delegates to.
+  const providerState = {
+    ...state,
+    context: {
+      ...soupView,
+      setActiveTab: wrappedSetActiveTab,
+    },
+  };
 
-  const { openSettings } = useSettingsState();
   const settings = createSettingsPage(() =>
     [
       route.tab(),
@@ -245,16 +297,7 @@ export function createCrmWorkspace(
       isActive: panel.isPanelActive,
       focus: () => panel.panelRef()?.focus(),
       captureEntryState: () => panel.handle.captureEntryState(),
-      openCompany: (entity, newSplit) => {
-        fireAndForget(
-          openEntityInSplitFromUnifiedList(entity, {
-            openInNewSplit: newSplit,
-            splitHandle: panel.handle,
-            referredFrom: 'companies',
-          }),
-          'open-entity-in-split'
-        );
-      },
+      openCompany: deps.openCompany,
       settings: {
         ...settings,
         open: () => {
@@ -263,9 +306,46 @@ export function createCrmWorkspace(
           settings.open();
         },
       },
-      openTeamSettings: () => openSettings('Team'),
+      openTeamSettings: deps.openTeamSettings,
       record: route,
     },
   };
-  return { state, context, applyDefaultCrmView, withReplaceHistory };
+  return {
+    state: providerState,
+    context,
+    applyDefaultCrmView,
+    withReplaceHistory,
+  };
+}
+
+export function createCrmWorkspace(
+  crm: CrmContext,
+  route: CrmRoute,
+  sharedView?: CrmViewConfig
+) {
+  const soup = useSoup();
+  const panel = useSplitPanelOrThrow();
+  const [persistFilters] = useSoupFilterPersistence();
+  const sortPref = usePreference<string[]>('macro:pref:soup:companies:sort', {
+    default: [],
+  });
+  const { openSettings } = useSettingsState();
+  return createCrmWorkspaceWithDeps(crm, route, sharedView, {
+    soup,
+    panel,
+    persistFilters,
+    createSoupView: createSoupViewState,
+    sortPref,
+    openTeamSettings: () => openSettings('Team'),
+    openCompany: (entity, newSplit) => {
+      fireAndForget(
+        openEntityInSplitFromUnifiedList(entity, {
+          openInNewSplit: newSplit,
+          splitHandle: panel.handle,
+          referredFrom: 'companies',
+        }),
+        'open-entity-in-split'
+      );
+    },
+  });
 }

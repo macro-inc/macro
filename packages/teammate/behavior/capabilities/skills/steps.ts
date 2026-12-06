@@ -232,6 +232,7 @@ export const realKit = (ports: KitPorts): Kit => {
     vault: { usable: ports.vault.usable, newLogin: ports.vault.newLogin },
     mailbox: {
       address: async () => (await mailbox.info()).address,
+      expect: ({ fromDomain, until }) => mailbox.expect(fromDomain, until),
       code: (query) => lookFor(query, codeIn),
       link: (query) => lookFor(query, linkIn),
     },

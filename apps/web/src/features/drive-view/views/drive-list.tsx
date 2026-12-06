@@ -25,7 +25,6 @@ import {
   ListLayoutProvider,
 } from '@entity';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, EmptyStatePanel } from '@ui';
 import {
@@ -41,6 +40,10 @@ import {
   Switch,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
+import {
+  DriveContentSkeleton,
+  DriveLoadingMoreRows,
+} from '../components/redesign/drive-empty-state';
 import { useDriveView } from '../context/drive-context';
 import { driveShareProvenanceLabel } from '../core/drive-share-provenance';
 
@@ -315,16 +318,7 @@ export function DriveList() {
                   source.items().length === 0
                 }
               >
-                <div
-                  role="status"
-                  class="grid min-h-0 flex-1 place-items-center text-ink-muted"
-                >
-                  <SpinnerIcon
-                    aria-hidden={false}
-                    aria-label="Loading files"
-                    class="size-5 animate-spin"
-                  />
-                </div>
+                <DriveContentSkeleton mode="list" class="flex-1" />
               </Match>
               <Match when={forceEmptyState() || source.items().length === 0}>
                 <Show
@@ -395,7 +389,9 @@ export function DriveList() {
                       <TutorialRow tutorial="drive" />
                     </Show>
                   </div>
-                  <Suspense>
+                  <Suspense
+                    fallback={<DriveContentSkeleton mode="list" class="p-0" />}
+                  >
                     <Virtualizer
                       ref={(handle) => {
                         setVirtualizer(handle);
@@ -514,13 +510,7 @@ export function DriveList() {
                           </div>
                           <Show when={index() === source.items().length - 1}>
                             <Show when={source.isLoadingMore()}>
-                              <div
-                                role="status"
-                                class="flex items-center gap-2 p-3 text-xs text-ink-muted"
-                              >
-                                <SpinnerIcon class="size-3 animate-spin" />
-                                Loading more…
-                              </div>
+                              <DriveLoadingMoreRows />
                             </Show>
                             <Show when={source.error()}>
                               <div

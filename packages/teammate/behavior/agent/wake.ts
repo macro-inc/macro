@@ -234,24 +234,16 @@ export const toolGate = ({
 export const wakeSpan = 'agent.wake';
 export const wakeIdAttribute = 'agent.wake_id';
 
-/** How a wake that ran out of time fails, whichever brain ran it. */
-export const timedOutPrefix = 'timed out after ';
-
-/** Whether a wake's error is it running out of time. */
-export const wakeTimedOut = (error: string): boolean =>
-  error.startsWith(timedOutPrefix);
-
 /**
- * How a wake called off (`WakeStops`, a job cancelled) ends. Muppet's wake
- * has no kind for it, so it ends `failed` with this error, which nothing
- * reads as a fault: the job runner settles the job from the cancel on its
- * digest, never from this.
+ * How a wake called off (`WakeStops`, a job cancelled) ends: `failed` for
+ * reason `cancelled`, which nothing reads as a fault: the job runner settles
+ * the job from the cancel on its digest, never from this.
  */
-export const cancelledError = 'cancelled: called off';
-
-/** Whether a wake's error is it being called off. */
-export const wakeCancelled = (error: string): boolean =>
-  error === cancelledError;
+export const cancelledWake = {
+  kind: 'failed',
+  reason: 'cancelled',
+  error: 'called off',
+} as const satisfies Woke;
 
 /**
  * The wakes running in the agent's process that can be called off, by wake

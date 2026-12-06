@@ -12,7 +12,8 @@ import BellIcon from '@icon/system/regular/bell-simple.svg';
 import BellSlashIcon from '@icon/system/regular/bell-slash.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { For, Show } from 'solid-js';
+import { Key } from '@solid-primitives/keyed';
+import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { formatSnoozeDeadline, snoozePresets } from '../core/snooze';
 
@@ -155,24 +156,27 @@ export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
           disabled={props.disabled}
         />
         <ContextMenuContent submenu class="min-w-64">
-          <For each={muteOptions(props)}>
+          {/* Kept by id: a host passes new props whenever its data refreshes,
+              and items drawn again for the new options would take the
+              keyboard, and the key pressed, from the one a person is on. */}
+          <Key each={muteOptions(props)} by="id">
             {(option) => (
               <>
-                <Show when={option.separatorBefore}>
+                <Show when={option().separatorBefore}>
                   <MenuSeparator />
                 </Show>
                 <ContextMenu.Item
                   class={MENU_ITEM_CLASS}
                   disabled={props.disabled}
-                  data-mute-option={option.id}
-                  aria-checked={option.checked}
-                  onSelect={option.select}
+                  data-mute-option={option().id}
+                  aria-checked={option().checked}
+                  onSelect={() => option().select()}
                 >
-                  <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                  <Show when={option.checked}>
+                  <span class="min-w-0 flex-1 truncate">{option().label}</span>
+                  <Show when={option().checked}>
                     <CheckIcon class="ml-auto size-4 shrink-0" />
                   </Show>
-                  <Show when={option.deadline}>
+                  <Show when={option().deadline}>
                     {(deadline) => (
                       <span class="ml-auto shrink-0 text-right text-xs whitespace-nowrap text-ink-extra-muted">
                         {deadline()}
@@ -182,7 +186,7 @@ export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
                 </ContextMenu.Item>
               </>
             )}
-          </For>
+          </Key>
         </ContextMenuContent>
       </ContextMenu.Sub>
     </Show>
@@ -191,19 +195,20 @@ export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
 
 /** The same choices inside a host drawer's drill-in page. */
 export function NotificationMuteOptions(props: MuteOptionsProps) {
+  // Kept by id, as in the menu: a tap ends on the item it started on.
   return (
-    <For each={muteOptions(props)}>
+    <Key each={muteOptions(props)} by="id">
       {(option) => (
         <MobileDrawer.Item
           disabled={props.disabled}
-          data-mute-option={option.id}
-          onClick={option.select}
+          data-mute-option={option().id}
+          onClick={() => option().select()}
         >
-          <span class="min-w-0 flex-1">{option.label}</span>
-          <Show when={option.checked}>
+          <span class="min-w-0 flex-1">{option().label}</span>
+          <Show when={option().checked}>
             <CheckIcon class="ml-auto size-4 shrink-0" />
           </Show>
-          <Show when={option.deadline}>
+          <Show when={option().deadline}>
             {(deadline) => (
               <span class="ml-auto shrink-0 text-right text-xs whitespace-nowrap text-ink-muted">
                 {deadline()}
@@ -212,7 +217,7 @@ export function NotificationMuteOptions(props: MuteOptionsProps) {
           </Show>
         </MobileDrawer.Item>
       )}
-    </For>
+    </Key>
   );
 }
 
