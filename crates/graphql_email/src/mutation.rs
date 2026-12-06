@@ -566,6 +566,7 @@ fn saved_draft_message(saved: SavedUserDraft) -> Message {
         cc: draft.cc,
         bcc: draft.bcc,
         labels,
+        detected_language: None,
         body_text: draft.body_text,
         body_html_sanitized: draft.body_html,
         body_macro: draft.body_macro,

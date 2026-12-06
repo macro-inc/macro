@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT restore_body_text, restore_body_html, restore_body_macro FROM email_send_attempts WHERE user_id = $1 AND link_id = $2 AND attempt_id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "restore_body_text",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "restore_body_html",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "restore_body_macro",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "665622eca411e7803a01f6cdeb477f248e011eb52b21af570b0d74fd7d159158"
+}

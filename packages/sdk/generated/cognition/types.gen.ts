@@ -54,7 +54,7 @@ export type AddServerRequest = {
  * Everything we use AI for. The wire / DB form of each variant is its
  * `snake_case` name.
  */
-export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session' | 'routine_condition' | 'routine_code_upgrade' | 'email_draft_reply' | 'email_draft_reply_free';
+export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'message_translation' | 'non_billable_agent_session' | 'routine_condition' | 'routine_code_upgrade' | 'email_draft_reply' | 'email_draft_reply_free';
 
 /**
  * A structured part within an assistant message.
@@ -2747,6 +2747,51 @@ export type TrackImportOutcome = 'staged' | 'recorded_imported' | 'already_impor
  */
 export type TrackImportStatus = 'staged' | 'imported';
 
+/**
+ * Message-scoped batch request. Each block has one keyed paragraph root.
+ */
+export type TranslateRequest = {
+    /**
+     * Keyed HTML paragraphs in display order.
+     */
+    blocks: Array<string>;
+    /**
+     * Source message, authorized afresh even when every block is cached.
+     */
+    message: TranslationMessage;
+    /**
+     * App locale code, such as `fr` or `zh-Hant`.
+     */
+    targetLanguage: string;
+};
+
+/**
+ * Stable error code with no input or model response content.
+ */
+export type TranslationErrorBody = {
+    /**
+     * Stable machine-readable error.
+     */
+    code: string;
+};
+
+/**
+ * The message whose currently accessible content is being translated.
+ */
+export type TranslationMessage = {
+    /**
+     * Persisted message identifier.
+     */
+    id: string;
+    type: 'channel';
+} | {
+    /**
+     * Persisted email identifier.
+     */
+    id: string;
+    type: 'email';
+};
+
 export type UpdateChannelSharePermission = {
     accessLevel?: null | AccessLevel;
     /**
@@ -5129,6 +5174,51 @@ export type StartManagedConnectorConnectResponses = {
 };
 
 export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
+
+export type TranslateMessageSegmentsData = {
+    body: TranslateRequest;
+    path?: never;
+    query?: never;
+    url: '/translate/segments';
+};
+
+export type TranslateMessageSegmentsErrors = {
+    400: TranslationErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    402: TranslationErrorBody;
+    /**
+     * Source message is missing, deleted, or inaccessible
+     */
+    404: TranslationErrorBody;
+    /**
+     * Request exceeds 256 KiB
+     */
+    413: TranslationErrorBody;
+    /**
+     * Per-user hourly rate limit exceeded
+     */
+    429: unknown;
+    /**
+     * Rate limiter unavailable
+     */
+    500: unknown;
+    502: TranslationErrorBody;
+    503: TranslationErrorBody;
+};
+
+export type TranslateMessageSegmentsError = TranslateMessageSegmentsErrors[keyof TranslateMessageSegmentsErrors];
+
+export type TranslateMessageSegmentsResponses = {
+    /**
+     * Translations or null in input order
+     */
+    200: Array<string | null>;
+};
+
+export type TranslateMessageSegmentsResponse = TranslateMessageSegmentsResponses[keyof TranslateMessageSegmentsResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

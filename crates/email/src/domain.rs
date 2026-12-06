@@ -24,6 +24,9 @@ pub mod invitation_resolution;
 pub mod invitations;
 #[cfg(feature = "mailbox")]
 pub mod mailbox;
+/// Current, authorized stored bodies for one email message.
+#[cfg(feature = "ports")]
+pub mod message_body;
 /// Optimistic message-label batches and provider-write compensation.
 #[cfg(feature = "ports")]
 pub mod message_labels;

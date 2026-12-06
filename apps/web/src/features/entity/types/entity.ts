@@ -118,6 +118,7 @@ type ChannelEntityLatestMessage = {
   messageId: string;
   threadId?: string | null;
   content: string;
+  detectedLanguage?: string | null;
   senderId: string;
   createdAt: DateValue;
   mentions: string[];
@@ -195,6 +196,7 @@ export type ChannelMessageEntity = EntityBase & {
   threadId?: string;
   senderId: string;
   content: string;
+  detectedLanguage?: string | null;
   target?: ChannelEntityTarget;
 };
 
@@ -208,6 +210,7 @@ export type ChannelThreadEntity = EntityBase & {
   senderId: string;
   sender: SoupMessageSender;
   content: string;
+  detectedLanguage?: string | null;
   attachments: SoupMessageAttachment[];
   reactions: SoupCountedReaction[];
   editedAt?: DateValue | null;

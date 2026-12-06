@@ -20,7 +20,7 @@ fn sample_channel(is_participant: bool) -> SoupChannel {
             bot_participants: Box::default(),
             is_participant,
         },
-        latest_message: LatestMessage::default(),
+        latest_message: Box::default(),
         viewed_at: None,
         interacted_at: None,
     }

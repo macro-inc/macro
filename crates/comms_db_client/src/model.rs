@@ -24,6 +24,7 @@ pub struct Message {
     pub sender_id: MacroUserIdStr<'static>,
     /// String content of the message.
     pub content: String,
+    pub detected_language: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
     /// the time that the message was edited

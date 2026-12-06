@@ -105,6 +105,11 @@ fn api_router(api_context: ApiContext) -> Router {
         api_context.web_rate_limiter.clone(),
         authorization_state.clone(),
     );
+    let translation_state = message_translation::inbound::axum_router::TranslationRouterState::new(
+        api_context.translation_service.clone(),
+        api_context.web_rate_limiter.clone(),
+        authorization_state.clone(),
+    );
 
     let activity_state = activity::inbound::axum_router::ActivityRouterState::new(
         api_context.tool_service_context.activity_service.clone(),
@@ -173,6 +178,7 @@ fn api_router(api_context: ApiContext) -> Router {
             image_generation::inbound::axum_router::image_generation_router(image_generation_state),
         )
         .merge(web_search::inbound::axum_router::web_router(web_state))
+        .merge(message_translation::inbound::axum_router::translation_router(translation_state))
         .merge(activity::inbound::axum_router::activity_router(
             activity_state,
         ))

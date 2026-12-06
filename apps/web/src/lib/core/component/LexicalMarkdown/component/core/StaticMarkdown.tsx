@@ -1267,7 +1267,12 @@ const context = createContext<{
 }>({ editor: null, theme: () => baseTheme, lazy: () => true });
 
 /** Render a saved Lexical tree directly, preserving formats absent from Markdown. */
-export function StaticLexical(props: { serializedState: string }) {
+export function StaticLexical(props: {
+  serializedState: string;
+  theme?: EditorThemeClasses;
+  singleLine?: boolean;
+  promptBlocks?: boolean;
+}) {
   const inherited = useContext(context);
   const editor =
     inherited.editor ?? newStaticRenderingEditor({ theme: inherited.theme() });
@@ -1276,7 +1281,9 @@ export function StaticLexical(props: { serializedState: string }) {
     return state.read(() =>
       Document({
         rootNode: $getRoot(),
-        theme: inherited.theme(),
+        theme: props.theme ?? inherited.theme(),
+        singleLine: props.singleLine,
+        promptBlocks: props.promptBlocks,
         lazy: false,
       })
     );

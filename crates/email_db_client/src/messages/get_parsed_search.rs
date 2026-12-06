@@ -27,7 +27,7 @@ pub async fn get_parsed_search_message_by_id(
             m.id, m.provider_id, m.global_id, m.link_id, m.thread_id, m.provider_thread_id, m.provider_history_id,
             m.replying_to_id, m.internal_date_ts, m.snippet, m.size_estimate, m.subject, m.from_name,
             m.from_contact_id, m.sent_at, m.has_attachments, m.is_read, m.is_starred, m.is_sent, m.is_draft,
-            m.body_text as body_text,
+            m.body_text as body_text, m.detected_language,
             m.body_html_sanitized as body_html_sanitized,
             NULL::TEXT as body_macro,
             m.headers_jsonb, m.created_at, m.updated_at
@@ -110,7 +110,7 @@ pub async fn get_parsed_search_messages_by_thread_ids(
             headers_jsonb,
             created_at,
             updated_at,
-            body_text as body_text,
+            body_text as body_text, detected_language,
             body_html_sanitized as body_html_sanitized,
             NULL::TEXT as body_macro
         FROM email_messages
@@ -231,7 +231,7 @@ pub async fn get_parsed_search_messages_page_by_thread_id(
             created_at,
             updated_at,
             -- No body attributes
-            body_text as body_text,
+            body_text as body_text, detected_language,
             body_html_sanitized as body_html_sanitized,
             NULL::TEXT as body_macro
         FROM email_messages

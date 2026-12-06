@@ -248,6 +248,7 @@ fn call_record(
     started_at: DateTime<Utc>,
 ) -> call::domain::models::CallRecord {
     call::domain::models::CallRecord {
+        imported: false,
         discussion: call::domain::models::CallDiscussion::CallChat {
             call_id: uuid::Uuid::nil(),
         },
@@ -522,6 +523,7 @@ fn channel_thread_message(
         sender_id: "macro|test@example.com".to_string(),
         bot_profile: None,
         content: "thread parent".to_string(),
+        detected_language: None,
         created_at: DateTime::default(),
         updated_at,
         edited_at: None,
@@ -535,6 +537,7 @@ fn channel_thread_message(
                 sender_id: "macro|other@example.com".to_string(),
                 bot_profile: None,
                 content: "thread reply".to_string(),
+                detected_language: None,
                 created_at: DateTime::default() + Days::new(1),
                 updated_at: DateTime::default() + Days::new(1),
                 edited_at: None,

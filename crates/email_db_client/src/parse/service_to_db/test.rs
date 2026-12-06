@@ -46,6 +46,7 @@ fn message_with(from: Option<ContactInfo>, to: Vec<ContactInfo>) -> message::Mes
         bcc: vec![],
         labels: vec![],
         body_text: None,
+        detected_language: None,
         body_html_sanitized: None,
         body_macro: None,
         attachments: vec![],
@@ -168,5 +169,36 @@ fn oversized_synced_contact_names_are_truncated() {
     assert_eq!(
         mapped.name.as_ref().unwrap().chars().count(),
         column_limits::CONTACT_NAME
+    );
+}
+
+#[test]
+fn content_language_precedes_detection_only_when_valid() {
+    let text = "This message contains enough English words to identify its language reliably.";
+    let declared = serde_json::json!([{"name": "CONTENT-LANGUAGE", "value": "fr-CA"}]);
+    assert_eq!(
+        super::detected_language(Some(&declared), Some(text), None, None).as_deref(),
+        Some("fr")
+    );
+
+    let ambiguous = serde_json::json!([{"name": "Content-Language", "value": "fr, en"}]);
+    assert_eq!(
+        super::detected_language(Some(&ambiguous), Some(text), None, None),
+        language_detection::detect(text)
+    );
+}
+
+#[test]
+fn detection_follows_the_body_the_email_reader_displays() {
+    let english = "This message contains enough English words to identify its language reliably.";
+    let french = "Bonjour, nous vous remercions pour votre message et nous vous répondrons très prochainement.";
+    let html = format!("<p>{english}</p>");
+    assert_eq!(
+        super::detected_language(None, Some(french), Some(&html), None).as_deref(),
+        Some("en")
+    );
+    assert_eq!(
+        super::detected_language(None, Some(english), Some(&html), Some(french)).as_deref(),
+        Some("fr")
     );
 }

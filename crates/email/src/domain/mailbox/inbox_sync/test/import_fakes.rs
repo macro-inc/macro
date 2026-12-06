@@ -490,6 +490,7 @@ pub(super) fn received_message(link_id: Uuid, thread_db_id: Uuid) -> Message {
         cc: vec![],
         bcc: vec![],
         labels: vec![],
+        detected_language: None,
         body_text: Some("body".to_string()),
         body_html_sanitized: None,
         body_macro: None,

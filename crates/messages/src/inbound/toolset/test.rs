@@ -74,6 +74,7 @@ fn message(id: Uuid, thread_id: Option<Uuid>, sender: ChannelSender<'static>) ->
         triggered_via: None,
         triggered_by: None,
         content: format!("comment {id}"),
+        detected_language: None,
         created_at: at(),
         updated_at: at(),
         edited_at: None,

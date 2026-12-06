@@ -191,6 +191,7 @@ fn message() -> Message {
         guest_name: None,
         imported_author: None,
         content: "Message".into(),
+        detected_language: None,
         created_at: Utc::now(),
         updated_at: Utc::now(),
         edited_at: None,

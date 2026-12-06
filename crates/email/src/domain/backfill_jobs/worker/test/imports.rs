@@ -47,6 +47,7 @@ fn stored() -> SimpleMessage {
         link_id: LINK,
         subject: None,
         snippet: None,
+        detected_language: None,
         from_contact_id: None,
         provider_history_id: None,
         internal_date_ts: None,

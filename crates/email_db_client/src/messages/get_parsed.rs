@@ -34,6 +34,7 @@ struct ParsedMessageRow {
     is_sent: bool,
     is_draft: bool,
     body_text: Option<String>,
+    detected_language: Option<String>,
     body_html_sanitized: Option<String>,
     body_macro: Option<String>,
     headers_jsonb: Option<JsonValue>,
@@ -65,6 +66,7 @@ impl From<ParsedMessageRow> for db::message::Message {
             is_sent: row.is_sent,
             is_draft: row.is_draft,
             body_text: row.body_text,
+            detected_language: row.detected_language,
             body_html_sanitized: row.body_html_sanitized,
             body_macro: row.body_macro,
             headers_jsonb: row.headers_jsonb,
@@ -91,7 +93,7 @@ pub async fn get_parsed_message_by_id(
             m.draft_generation, m.id, m.provider_id, m.global_id, m.link_id, m.thread_id, m.provider_thread_id, m.provider_history_id,
             m.replying_to_id, m.internal_date_ts, m.snippet, m.size_estimate, m.subject, m.from_name,
             m.from_contact_id, m.sent_at, m.has_attachments, m.is_read, m.is_starred, m.is_sent, m.is_draft,
-            m.body_text,
+            m.body_text, m.detected_language,
             m.body_html_sanitized,
             NULL::TEXT as body_macro,
             m.headers_jsonb, m.created_at, m.updated_at
@@ -158,7 +160,7 @@ pub async fn get_parsed_messages_by_id_batch(
             m.draft_generation, m.id, m.provider_id, m.global_id, m.link_id, m.thread_id, m.provider_thread_id, m.provider_history_id,
             m.replying_to_id, m.internal_date_ts, m.snippet, m.size_estimate, m.subject, m.from_name,
             m.from_contact_id, m.sent_at, m.has_attachments, m.is_read, m.is_starred, m.is_sent, m.is_draft,
-            m.body_text as body_text,
+            m.body_text as body_text, m.detected_language,
             m.body_html_sanitized as body_html_sanitized,
             NULL::TEXT as body_macro,
             m.headers_jsonb, m.created_at, m.updated_at
@@ -261,7 +263,7 @@ pub async fn get_paginated_parsed_messages_by_thread_id(
             created_at,
             updated_at,
             -- No body attributes
-            body_text as body_text,
+            body_text as body_text, detected_language,
             body_html_sanitized as body_html_sanitized,
             NULL::TEXT as body_macro
         FROM email_messages

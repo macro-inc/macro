@@ -1,9 +1,8 @@
 # email
 
-The core of Email: Gmail and Outlook sync, thread reads, labels, drafts, scheduled
-delivery, Focus, invitations and the AI email tools. Feature-gated: check `Cargo.toml`
-`[features]` before adding a dependency. Hosts compose adapters once; handlers never
-rebuild repositories per call.
+Core email: Gmail/Outlook sync, threads, labels, drafts, scheduling, Focus,
+invitations and AI tools. Check `Cargo.toml` features before adding dependencies.
+Hosts compose adapters once; handlers never rebuild repositories per call.
 
 ## Checks
 
@@ -13,6 +12,8 @@ rebuild repositories per call.
 
 ## Gotchas
 
+- `domain/message_body.rs` requires inbox access or shared-thread view before
+  returning live stored bodies.
 - Preview queries are planner-sensitive: keep every `OFFSET 0` fence, use
   `= ANY(ARRAY(...))` not `IN (subquery)`, and keep partial-index predicates identical to
   their queries. Extend the `owned_address_read`/`crm_team_read` tests for a new filter.

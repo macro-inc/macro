@@ -34,4 +34,4 @@ workspace-hack).
 - Print ids, times and counts only: never mail, prompts, secrets, guest frames or content.
 - A destructive command refuses anything this environment doesn't own and proceeds only after
   `confirm::typed` with the exact id.
-- Read only the config an area needs, so one missing secret never blocks another area.
+- Read only each area's config; missing secrets never block another area.

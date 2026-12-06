@@ -151,9 +151,9 @@ async fn insert_db_message(
         INSERT INTO email_messages (
         id, provider_id, link_id, global_id, thread_id, provider_thread_id, replying_to_id, provider_history_id, internal_date_ts,
             snippet, size_estimate, subject, from_name, from_contact_id, sent_at, has_attachments, is_read,
-            is_starred, is_sent, is_draft, body_text, body_html_sanitized, headers_jsonb
+            is_starred, is_sent, is_draft, body_text, body_html_sanitized, headers_jsonb, detected_language
         )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
         ON CONFLICT (link_id, provider_id) WHERE provider_id IS NOT NULL DO UPDATE SET
             global_id = EXCLUDED.global_id,
             provider_history_id = EXCLUDED.provider_history_id,
@@ -171,6 +171,7 @@ async fn insert_db_message(
             is_starred = EXCLUDED.is_starred,
             is_sent = EXCLUDED.is_sent,
             is_draft = EXCLUDED.is_draft,
+            detected_language = EXCLUDED.detected_language,
             headers_jsonb = CASE
                 WHEN email_messages.headers_jsonb IS DISTINCT FROM EXCLUDED.headers_jsonb
                 THEN EXCLUDED.headers_jsonb ELSE email_messages.headers_jsonb END,
@@ -190,7 +191,7 @@ async fn insert_db_message(
             email_messages.size_estimate, email_messages.subject, email_messages.sent_at,
             email_messages.has_attachments, email_messages.is_read, email_messages.is_starred,
             email_messages.is_sent, email_messages.is_draft, email_messages.headers_jsonb,
-            email_messages.body_text, email_messages.body_html_sanitized
+            email_messages.body_text, email_messages.body_html_sanitized, email_messages.detected_language
         ) IS DISTINCT FROM (
             EXCLUDED.global_id, EXCLUDED.provider_history_id,
             EXCLUDED.provider_thread_id, COALESCE(EXCLUDED.replying_to_id, email_messages.replying_to_id),
@@ -199,7 +200,7 @@ async fn insert_db_message(
             EXCLUDED.size_estimate, EXCLUDED.subject, EXCLUDED.sent_at,
             EXCLUDED.has_attachments, EXCLUDED.is_read, EXCLUDED.is_starred,
             EXCLUDED.is_sent, EXCLUDED.is_draft, EXCLUDED.headers_jsonb,
-            EXCLUDED.body_text, EXCLUDED.body_html_sanitized
+            EXCLUDED.body_text, EXCLUDED.body_html_sanitized, EXCLUDED.detected_language
         )
         RETURNING id
         "#,
@@ -225,7 +226,8 @@ async fn insert_db_message(
         db_message.is_draft,
         db_message.body_text,
         db_message.body_html_sanitized,
-        db_message.headers_jsonb
+        db_message.headers_jsonb,
+        db_message.detected_language
     )
         .fetch_optional(&mut *tx)
         .await?;

@@ -12,6 +12,8 @@ before treating a helper as a statement-only port.
 
 ## Gotchas
 
+- Persist language at ingestion: valid Content-Language first, then the reader's
+  preferred body (Macro Markdown, HTML, plain text); leave uncertainty null.
 - When extracting decisions into `email::domain`, keep the SQL guards, atomic
   predicates and lock order here; return facts and statement outcomes.
 - Call `threads::update::sync_thread_attachment_flags` wherever a message's

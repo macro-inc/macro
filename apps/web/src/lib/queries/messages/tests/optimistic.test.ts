@@ -416,6 +416,7 @@ describe('channel optimistic cache regressions', () => {
         [
           createPaginatedMessage('message-1', '2024-01-03T00:00:00.000Z', {
             content: 'Original body',
+            detected_language: 'fr',
             attachments: [
               {
                 id: 'attachment-1',
@@ -443,6 +444,7 @@ describe('channel optimistic cache regressions', () => {
     ).toEqual(
       expect.objectContaining({
         content: 'Edited body',
+        detected_language: null,
         attachments: [],
       })
     );
@@ -458,6 +460,7 @@ describe('channel optimistic cache regressions', () => {
     ).toEqual(
       expect.objectContaining({
         content: 'Original body',
+        detected_language: 'fr',
         attachments: [
           expect.objectContaining({
             id: 'attachment-1',

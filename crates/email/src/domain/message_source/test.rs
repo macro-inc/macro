@@ -138,3 +138,66 @@ fn filenames_drop_unsafe_characters_and_fall_back() {
     assert_eq!(eml_filename(Some("...")), "email.eml");
     assert_eq!(eml_filename(Some(&"x".repeat(300))).len(), 124);
 }
+
+impl crate::domain::message_body::MessageBodyRepository for Probe {
+    type BodyError = std::io::Error;
+
+    async fn inbox_is_accessible(
+        &self,
+        _: MacroUserIdStr<'static>,
+        link_id: Uuid,
+    ) -> Result<bool, Self::BodyError> {
+        Ok(self.accessible && link_id == self.record.link.id)
+    }
+
+    async fn message_body(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<crate::domain::message_body::MessageBody>, Self::BodyError> {
+        Ok(
+            (id == self.record.message_id).then(|| crate::domain::message_body::MessageBody {
+                link_id: self.record.link.id,
+                thread_id: self.record.thread_id,
+                body_text: Some("Bonjour, merci pour votre aide.".into()),
+                body_html_sanitized: Some("<p>Bonjour, merci pour votre aide.</p>".into()),
+                body_macro: None,
+            }),
+        )
+    }
+}
+
+#[tokio::test]
+async fn stored_body_does_not_bypass_unavailable_thread_access() {
+    use crate::domain::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
+    let probe = probe(false);
+    let service = MessageBodyService::new(probe.clone(), NoOpEntityAccessService);
+    let actor = MacroUserIdStr::try_from_email("unrelated@example.com").unwrap();
+    assert!(matches!(
+        service.get(actor, probe.record.message_id).await,
+        Err(MessageBodyError::Unavailable)
+    ));
+}
+
+#[tokio::test]
+async fn stored_body_reads_one_accessible_message_and_rejects_missing_ids() {
+    use crate::domain::message_body::{MessageBodyError, MessageBodyReader, MessageBodyService};
+    let probe = probe(true);
+    let service = MessageBodyService::new(probe.clone(), NoOpEntityAccessService);
+    let actor = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
+    let body = service
+        .get(actor.clone(), probe.record.message_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        body.body_text.as_deref(),
+        Some("Bonjour, merci pour votre aide.")
+    );
+    assert_eq!(
+        body.body_html_sanitized.as_deref(),
+        Some("<p>Bonjour, merci pour votre aide.</p>")
+    );
+    assert!(matches!(
+        service.get(actor, Uuid::nil()).await,
+        Err(MessageBodyError::NotFound)
+    ));
+}

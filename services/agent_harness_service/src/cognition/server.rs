@@ -1021,6 +1021,23 @@ pub async fn build(
             cancellation.clone(),
         )?;
     }
+    let translation_service = Arc::new(message_translation::domain::TranslationService::new(
+        message_translation::outbound::RedisTranslationCache((*redis_client).clone()),
+        message_translation::outbound::GeminiTranslationModel(
+            tool_service_context.recorder.clone(),
+        ),
+        tool_service_context.admission.clone(),
+        Arc::new(
+            super::service::translation_source::AuthorizedTranslationSource {
+                messages: document_tool_context.messages.clone(),
+                emails: email::domain::message_body::MessageBodyService::new(
+                    email::outbound::EmailPgRepo::new(db.clone()),
+                    (*entity_access_service).clone(),
+                ),
+                access: entity_access_service.clone(),
+            },
+        ),
+    ));
     let router = api::build_router(ApiContext {
         db: db.clone(),
         email_service_client_external,
@@ -1056,6 +1073,7 @@ pub async fn build(
         ai_stream_registry: service::ai_stream_registry::AiStreamRegistry::new(
             redis_client.clone(),
         ),
+        translation_service,
         web_rate_limiter: rate_limit::RateLimitServiceImpl {
             repo: rate_limit::RedisRateLimitAdapter {
                 redis: (*redis_client).clone(),

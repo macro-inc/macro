@@ -3753,6 +3753,107 @@
         }
       }
     },
+    "/translate/segments": {
+      "post": {
+        "tags": ["translation"],
+        "summary": "Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.",
+        "operationId": "translate_message_segments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Translations or null in input order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": ["string", "null"]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "402": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Source message is missing, deleted, or inaccessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Per-user hourly rate limit exceeded"
+          },
+          "500": {
+            "description": "Rate limiter unavailable"
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/web/fetch": {
       "post": {
         "tags": ["web"],
@@ -4023,6 +4124,7 @@
           "image_generation",
           "email_focus",
           "web_search",
+          "message_translation",
           "non_billable_agent_session",
           "routine_condition",
           "routine_code_upgrade",
@@ -8710,6 +8812,77 @@
         "type": "string",
         "description": "Whether a tracked item is a candidate or an import already made.",
         "enum": ["staged", "imported"]
+      },
+      "TranslateRequest": {
+        "type": "object",
+        "description": "Message-scoped batch request. Each block has one keyed paragraph root.",
+        "required": ["message", "blocks", "targetLanguage"],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keyed HTML paragraphs in display order."
+          },
+          "message": {
+            "$ref": "#/components/schemas/TranslationMessage",
+            "description": "Source message, authorized afresh even when every block is cached."
+          },
+          "targetLanguage": {
+            "type": "string",
+            "description": "App locale code, such as `fr` or `zh-Hant`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TranslationErrorBody": {
+        "type": "object",
+        "description": "Stable error code with no input or model response content.",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable error."
+          }
+        }
+      },
+      "TranslationMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A channel message, including a channel thread reply.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Persisted message identifier."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["channel"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One email, not an entire thread.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Persisted email identifier."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["email"]
+              }
+            }
+          }
+        ],
+        "description": "The message whose currently accessible content is being translated."
       },
       "UpdateChannelSharePermission": {
         "type": "object",

@@ -51,6 +51,7 @@ fn received_message(link_id: Uuid, thread_db_id: Uuid) -> Message {
         subject: Some("hello".to_string()),
         snippet: None,
         provider_history_id: None,
+        detected_language: None,
         internal_date_ts: Some(now),
         sent_at: Some(now),
         size_estimate: None,

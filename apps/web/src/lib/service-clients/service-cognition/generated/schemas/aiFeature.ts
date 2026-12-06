@@ -31,6 +31,7 @@ export const AiFeature = {
   image_generation: 'image_generation',
   email_focus: 'email_focus',
   web_search: 'web_search',
+  message_translation: 'message_translation',
   non_billable_agent_session: 'non_billable_agent_session',
   routine_condition: 'routine_condition',
   routine_code_upgrade: 'routine_code_upgrade',

@@ -125,9 +125,17 @@ function descendants<N>(tree: HtmlTree<N>, root: N): N[] {
   return result;
 }
 
-/** True for a blockquote or a container a mail client puts a quoted message in. */
-export function isQuoteContainer<N>(tree: HtmlTree<N>, node: N): boolean {
-  return tree.tag(node) === 'blockquote' || hasClass(tree, node, QUOTE_CLASSES);
+/** Recognize reply history; readers can also treat unmarked blockquotes as quotes. */
+export function isQuoteContainer<N>(
+  tree: HtmlTree<N>,
+  node: N,
+  unmarkedBlockquotes = true
+): boolean {
+  return (
+    (tree.tag(node) === 'blockquote' &&
+      (unmarkedBlockquotes || tree.attr(node, 'type') === 'cite')) ||
+    hasClass(tree, node, QUOTE_CLASSES)
+  );
 }
 
 /** True when the reader can't see the element: a preheader, say. */

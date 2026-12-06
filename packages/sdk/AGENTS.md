@@ -18,6 +18,8 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
   build time, never committed.
 - `CallRecord.sharePermissions()` reads the owner-only saved policy and returns user/channel handles; it does not infer grants from call-record metadata.
 - Human-session-only routes stay in the coverage exclusions.
+- Message `detectedLanguage()` reads stored metadata; unknown is undefined.
+  Display-only translation stays excluded from SDK operation coverage.
 
 ## Checks
 
@@ -45,6 +47,4 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
 - Password vault classes are `@mcp-exclude`: secrets never reach model context.
 - Carry the draft generation through every draft mutation and send draft
   writes with `X-Email-Link-Id`. Mock SDK mutation tests.
-- Root Bun workspace member: a dependency change refreshes
-  `nix-support/node_modules-hashes.json`
-  (`tooling/scripts/update-node-modules-hash.sh`). Local harness port: 8101.
+- Root Bun workspace: refresh `nix-support/node_modules-hashes.json` with `tooling/scripts/update-node-modules-hash.sh` after dependency changes; local harness port is 8101.

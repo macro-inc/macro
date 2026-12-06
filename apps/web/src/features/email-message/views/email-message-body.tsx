@@ -1,8 +1,12 @@
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import {
+  TranslatableMarkdown,
+  TranslationControl,
+} from '@app/features/message-translation/message-translation';
+import { createEmailTranslation } from '@app/features/message-translation/primitives/create-email-translation';
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import { Button, cn } from '@ui';
-import { createMemo, Match, Show, Switch } from 'solid-js';
+import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
 
 import { useEmailRenderingContext } from '../context/email-rendering-context';
 import {
@@ -10,8 +14,18 @@ import {
   type EmailMessageBodyProps,
 } from '../primitives/email-message-body';
 export function EmailMessageBody(props: EmailMessageBodyProps) {
+  const [translatedHtml, setTranslatedHtml] = createSignal<string>();
   const { showFullHTML, setShowFullHTML, host, hasHiddenReplyStructure } =
-    createEmailMessageBody(props, useEmailRenderingContext());
+    createEmailMessageBody(props, useEmailRenderingContext(), translatedHtml);
+  const translation = createEmailTranslation({
+    html: () => props.message.body_html_sanitized ?? '',
+    messageId: () => props.message.db_id,
+    sourceLanguage: () => props.message.detected_language,
+    enabled: () =>
+      props.translationEnabled !== false &&
+      (showFullHTML() || !props.message.body_macro),
+    onChange: setTranslatedHtml,
+  });
   // Thread refreshes replace message objects. Read the plain-text body by
   // value, as the HTML path and the Macro body's Match do: re-parsing equal
   // markdown rebuilds the body and drops the reader's text selection.
@@ -40,24 +54,41 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
           <Match when={!showFullHTML() && props.message.body_macro}>
             {(bodyMacro) => {
               return (
-                <StaticMarkdown
+                <TranslatableMarkdown
                   markdown={bodyMacro()}
                   theme={channelTheme}
                   target="internal"
+                  surface="email"
+                  messageId={props.message.db_id}
+                  sourceLanguage={props.message.detected_language}
+                  controlMount={props.translationMount}
+                  enabled={props.translationEnabled}
                   promptBlocks={false}
                 />
               );
             }}
           </Match>
           <Match when={!props.message.body_html_sanitized}>
-            <StaticMarkdown
+            <TranslatableMarkdown
               markdown={bodyText()}
               theme={channelTheme}
               target="internal"
+              surface="email"
+              messageId={props.message.db_id}
+              sourceLanguage={props.message.detected_language}
+              controlMount={props.translationMount}
+              enabled={props.translationEnabled}
               promptBlocks={false}
             />
           </Match>
-          <Match when={true}>{host()}</Match>
+          <Match when={true}>
+            <TranslationControl
+              translation={translation}
+              surface="email"
+              controlMount={props.translationMount}
+            />
+            {host()}
+          </Match>
         </Switch>
         <Show when={!showFullHTML() && hasHiddenReplyStructure()}>
           <div class="flex items-center mt-1.5 mb-2">

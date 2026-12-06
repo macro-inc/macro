@@ -117,6 +117,7 @@ pub(super) fn parse(
             subject: header("Subject"),
             snippet: text.as_ref().map(|body| body.chars().take(300).collect()),
             provider_history_id: None,
+            detected_language: None,
             internal_date_ts: Some(source.received_at),
             sent_at: sent_at.or(Some(source.received_at)),
             size_estimate: Some(i64::try_from(bytes.len()).map_err(|_| invalid_mime())?),

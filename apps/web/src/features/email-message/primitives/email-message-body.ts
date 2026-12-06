@@ -22,12 +22,17 @@ export interface EmailMessageBodyProps {
   isFocused: boolean;
   /** Load Macro read-receipt pixels, so viewing this copy counts as an open. */
   showReadReceiptPixel?: boolean;
+  /** The email header owns the action, outside the rendered body. */
+  translationMount?: Accessor<HTMLElement | undefined>;
+  /** Hidden invitation bodies must not expose a portaled translation action. */
+  translationEnabled?: boolean;
 }
 
 /** Solid only translates reactive inputs and owns the renderer's lifetime. */
 export function createEmailMessageBody(
   props: EmailMessageBodyProps,
-  renderingContext: EmailRenderingContextValue
+  renderingContext: EmailRenderingContextValue,
+  translatedHtml: Accessor<string | undefined> = () => undefined
 ) {
   const [showFullHTML, setShowFullHTML] = createSignal(false);
   const pixels = renderingContext.readReceiptPixels ?? [];
@@ -63,14 +68,20 @@ export function createEmailMessageBody(
   );
   const prepared = createMemo(() => {
     const images = renderingContext.images;
-    return prepareEmailBody(content(), {
-      showQuotedContent: showFullHTML(),
-      showFullContent: content().showFullContent,
-      images: images && {
-        ...images,
-        hiddenUrlPrefixes: content().hiddenPixels,
-      },
-    });
+    const translated = translatedHtml();
+    return prepareEmailBody(
+      translated
+        ? { ...content(), html: translated, replylessHtml: undefined }
+        : content(),
+      {
+        showQuotedContent: showFullHTML(),
+        showFullContent: content().showFullContent,
+        images: images && {
+          ...images,
+          hiddenUrlPrefixes: content().hiddenPixels,
+        },
+      }
+    );
   });
   const rendered = createMemo(() => {
     // Preserve the app's existing Markdown paths without starting hidden HTML

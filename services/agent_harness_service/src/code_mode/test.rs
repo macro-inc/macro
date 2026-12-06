@@ -286,6 +286,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "cognition.sendChatMessage",
         // Stopping a chat's stream reaches nobody and starts nothing.
         "cognition.stopChatStream",
+        // Translation returns display text without sending a message.
+        "cognition.translateMessageSegments",
         "email.createDraft",
         "email.draftReply",
         "email.deleteDraft",
@@ -425,6 +427,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Stopping a call's recording captures less; the route refuses every
         // program anyway.
         "storage.stopCallRecording",
+        // Resuming recording also refuses every program at the route.
+        "storage.resumeCallRecording",
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",

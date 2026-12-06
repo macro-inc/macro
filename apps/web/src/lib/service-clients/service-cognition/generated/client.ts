@@ -79,6 +79,9 @@ import type {
   StructuredCompletionResponse,
   TrackImportEntityRequest,
   TrackImportEntityResponse,
+  TranslateMessageSegments200Item,
+  TranslateRequest,
+  TranslationErrorBody,
   UpdateConnectorRequest,
   UpdateExplicitMemoryRequest,
   UpdateToolCallRequest,
@@ -4280,6 +4283,108 @@ export const startManagedConnectorConnect = async (
     status: res.status,
     headers: res.headers,
   } as startManagedConnectorConnectResponse;
+};
+
+/**
+ * @summary Translate segments to an app locale; response entries are cleaned HTML or null for failed blocks.
+ */
+export type translateMessageSegmentsResponse200 = {
+  data: TranslateMessageSegments200Item[];
+  status: 200;
+};
+
+export type translateMessageSegmentsResponse400 = {
+  data: TranslationErrorBody;
+  status: 400;
+};
+
+export type translateMessageSegmentsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type translateMessageSegmentsResponse402 = {
+  data: TranslationErrorBody;
+  status: 402;
+};
+
+export type translateMessageSegmentsResponse404 = {
+  data: TranslationErrorBody;
+  status: 404;
+};
+
+export type translateMessageSegmentsResponse413 = {
+  data: TranslationErrorBody;
+  status: 413;
+};
+
+export type translateMessageSegmentsResponse429 = {
+  data: void;
+  status: 429;
+};
+
+export type translateMessageSegmentsResponse500 = {
+  data: void;
+  status: 500;
+};
+
+export type translateMessageSegmentsResponse502 = {
+  data: TranslationErrorBody;
+  status: 502;
+};
+
+export type translateMessageSegmentsResponse503 = {
+  data: TranslationErrorBody;
+  status: 503;
+};
+
+export type translateMessageSegmentsResponseSuccess =
+  translateMessageSegmentsResponse200 & {
+    headers: Headers;
+  };
+export type translateMessageSegmentsResponseError = (
+  | translateMessageSegmentsResponse400
+  | translateMessageSegmentsResponse401
+  | translateMessageSegmentsResponse402
+  | translateMessageSegmentsResponse404
+  | translateMessageSegmentsResponse413
+  | translateMessageSegmentsResponse429
+  | translateMessageSegmentsResponse500
+  | translateMessageSegmentsResponse502
+  | translateMessageSegmentsResponse503
+) & {
+  headers: Headers;
+};
+
+export type translateMessageSegmentsResponse =
+  | translateMessageSegmentsResponseSuccess
+  | translateMessageSegmentsResponseError;
+
+export const getTranslateMessageSegmentsUrl = () => {
+  return `/translate/segments`;
+};
+
+export const translateMessageSegments = async (
+  translateRequest: TranslateRequest,
+  options?: RequestInit
+): Promise<translateMessageSegmentsResponse> => {
+  const res = await fetch(getTranslateMessageSegmentsUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(translateRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: translateMessageSegmentsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as translateMessageSegmentsResponse;
 };
 
 /**

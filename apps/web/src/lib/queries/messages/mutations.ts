@@ -91,6 +91,7 @@ type DeleteMessageContext = {
 type UpdateMessageContext = {
   target: ReturnType<typeof resolveMessageTarget>;
   previousContent: string;
+  previousDetectedLanguage?: string | null;
   previousEditedAt: DateValue | null | undefined;
   previousUpdatedAt: DateValue;
   previousAttachments: MessageAttachment[];
@@ -341,6 +342,7 @@ export function optimisticUpdateMessage(
     context = {
       target,
       previousContent: renderedState.content,
+      previousDetectedLanguage: renderedState.detected_language,
       previousEditedAt: renderedState.edited_at,
       previousUpdatedAt: renderedState.updated_at,
       previousAttachments: renderedState.attachments,
@@ -364,6 +366,11 @@ export function optimisticUpdateMessage(
 
     patchTargetMessage(vars.parent, target, {
       content: vars.content,
+      // Only the stored response can identify the language of an edited body.
+      detected_language:
+        vars.content === context.previousContent
+          ? context.previousDetectedLanguage
+          : null,
       edited_at: now,
       updated_at: now,
       attachments: [...kept, ...added],
@@ -382,6 +389,7 @@ export function rollbackUpdateMessage(
 ): void {
   patchTargetMessage(parent, context.target, {
     content: context.previousContent,
+    detected_language: context.previousDetectedLanguage,
     edited_at: normalizeDateValue(context.previousEditedAt),
     updated_at: normalizeDateValue(context.previousUpdatedAt) ?? '',
     attachments: context.previousAttachments,

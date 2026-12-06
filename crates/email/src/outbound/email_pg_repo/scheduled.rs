@@ -72,7 +72,7 @@ async fn change_schedule(
     }
     // Every mutator locks message before schedule; no locks cross provider work.
     let message = sqlx::query!(
-        "SELECT thread_id, draft_generation, is_draft, is_sent, replying_to_id, body_html_sanitized, body_text FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
+        "SELECT thread_id, draft_generation, is_draft, is_sent, replying_to_id, body_html_sanitized, body_text, body_macro, headers_jsonb FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
         message_id, link_id,
     ).fetch_optional(&mut *tx).await.map_err(anyhow::Error::from)?
         .ok_or(EmailErr::MessageNotFound(message_id))?;
@@ -112,9 +112,15 @@ async fn change_schedule(
                 let mut html = message.body_html_sanitized;
                 let mut text = message.body_text;
                 signature.apply(message.replying_to_id.is_some(), &mut html, &mut text);
+                let detected_language = email_db_client::parse::service_to_db::detected_language(
+                    message.headers_jsonb.as_ref(),
+                    text.as_deref(),
+                    html.as_deref(),
+                    message.body_macro.as_deref(),
+                );
                 sqlx::query!(
-                    "UPDATE email_messages SET body_html_sanitized = $1, body_text = $2, updated_at = NOW() WHERE id = $3 AND link_id = $4",
-                    html, text, message_id, link_id,
+                    "UPDATE email_messages SET body_html_sanitized = $1, body_text = $2, detected_language = $5, updated_at = NOW() WHERE id = $3 AND link_id = $4",
+                    html, text, message_id, link_id, detected_language,
                 ).execute(&mut *tx).await.map_err(anyhow::Error::from)?;
             }
             let updated = sqlx::query!(

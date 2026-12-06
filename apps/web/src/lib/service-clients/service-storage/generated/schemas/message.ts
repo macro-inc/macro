@@ -9,6 +9,7 @@ import type { CountedReaction } from './countedReaction';
 import type { MessageAttachment } from './messageAttachment';
 import type { MessageBotProfile } from './messageBotProfile';
 import type { MessageDeletedAt } from './messageDeletedAt';
+import type { MessageDetectedLanguage } from './messageDetectedLanguage';
 import type { MessageEditedAt } from './messageEditedAt';
 import type { MessageGuestName } from './messageGuestName';
 import type { MessageImportedAuthor } from './messageImportedAuthor';
@@ -32,6 +33,8 @@ export interface Message {
   created_at: string;
   /** Message tombstone, independent of thread deletion. */
   deleted_at?: MessageDeletedAt;
+  /** Detected ISO 639-1 language, absent for older or ambiguous messages. */
+  detected_language?: MessageDetectedLanguage;
   /** Last content edit, if any. */
   edited_at?: MessageEditedAt;
   /** Display name of a verified call guest, retained after the call ends. */

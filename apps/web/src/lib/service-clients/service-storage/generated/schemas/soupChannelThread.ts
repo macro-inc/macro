@@ -6,6 +6,7 @@
  */
 
 import type { SoupChannelThreadDeletedAt } from './soupChannelThreadDeletedAt';
+import type { SoupChannelThreadDetectedLanguage } from './soupChannelThreadDetectedLanguage';
 import type { SoupChannelThreadEditedAt } from './soupChannelThreadEditedAt';
 import type { SoupCountedReaction } from './soupCountedReaction';
 import type { SoupMessageAttachment } from './soupMessageAttachment';
@@ -29,6 +30,8 @@ export interface SoupChannelThread {
   created_at: string;
   /** Deletion timestamp. */
   deleted_at?: SoupChannelThreadDeletedAt;
+  /** Stored ISO 639-1 language, if known. */
+  detected_language?: SoupChannelThreadDetectedLanguage;
   /** Edit timestamp. */
   edited_at?: SoupChannelThreadEditedAt;
   /** Message id. */

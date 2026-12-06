@@ -5,6 +5,7 @@ use sqlx::Acquire;
 use super::{PgMessageRepository, database_error};
 use crate::domain::{
     historical::{HistoricalBatch, HistoricalMessage},
+    models::canonical_text,
     ports::{HistoricalMessageRepository, MessageError},
 };
 
@@ -66,7 +67,7 @@ impl PgMessageRepository {
             "body_version": patch.importer_version,
         });
         Ok(sqlx::query!(
-            r#"UPDATE comms_messages SET content = $5
+            r#"UPDATE comms_messages SET content = $5, detected_language = $6
                WHERE id = $1
                  AND parent_entity_type = 'channel' AND parent_entity_id = $2::text
                  AND content = $3 AND content <> $5 AND import_metadata @> $4
@@ -79,6 +80,7 @@ impl PgMessageRepository {
             patch.expected_body,
             guard,
             patch.body,
+            language_detection::detect(&canonical_text(&patch.body)),
         )
         .execute(&mut **tx)
         .await
@@ -178,6 +180,10 @@ async fn insert_messages(
         .iter()
         .map(|message| message.content.as_str())
         .collect();
+    let detected_languages: Vec<_> = messages
+        .iter()
+        .map(|message| language_detection::detect(&canonical_text(&message.content)))
+        .collect();
     let created: Vec<_> = messages.iter().map(|message| message.created_at).collect();
     let updated: Vec<_> = messages.iter().map(|message| message.updated_at).collect();
     let edited: Vec<_> = messages
@@ -197,15 +203,15 @@ async fn insert_messages(
     let result = sqlx::query!(
         r#"INSERT INTO comms_messages
                (id, parent_entity_type, parent_entity_id, thread_id,
-                sender_id, imported_author, content, created_at, updated_at, edited_at,
+                sender_id, imported_author, content, detected_language, created_at, updated_at, edited_at,
                 import_metadata, import_order)
            SELECT input.id, 'channel', $1, input.thread_id, input.sender_id,
-               input.imported_author, input.content, input.created_at, input.updated_at,
+               input.imported_author, input.content, input.detected_language, input.created_at, input.updated_at,
                input.edited_at, input.import_metadata, input.import_order
            FROM UNNEST($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[],
-               $7::timestamptz[], $8::timestamptz[], $9::timestamp[], $10::jsonb[], $11::bigint[])
+               $7::timestamptz[], $8::timestamptz[], $9::timestamp[], $10::jsonb[], $11::bigint[], $12::text[])
                AS input(id, thread_id, sender_id, imported_author, content, created_at,
-                        updated_at, edited_at, import_metadata, import_order)
+                        updated_at, edited_at, import_metadata, import_order, detected_language)
            ON CONFLICT (id) DO NOTHING"#,
         channel_id.to_string(),
         &ids,
@@ -218,6 +224,7 @@ async fn insert_messages(
         &edited as _,
         &metadata,
         &order,
+        &detected_languages as _,
     )
     .execute(&mut **tx)
     .await

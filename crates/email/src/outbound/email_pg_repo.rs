@@ -38,6 +38,7 @@ mod label;
 mod link;
 pub(super) mod mailbox_action;
 mod message;
+mod message_body;
 mod sender_name;
 pub(super) use sender_name::stored_sender_name;
 #[cfg(feature = "mailbox")]

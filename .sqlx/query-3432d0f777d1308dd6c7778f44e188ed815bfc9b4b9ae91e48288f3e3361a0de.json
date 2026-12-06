@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE comms_messages SET deleted_at = COALESCE(deleted_at, now()), updated_at = now(), content = '', detected_language = NULL WHERE id = $1 OR thread_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3432d0f777d1308dd6c7778f44e188ed815bfc9b4b9ae91e48288f3e3361a0de"
+}

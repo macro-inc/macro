@@ -124,6 +124,12 @@ export class Message extends FavoritableEntity<MessageRecord> {
   /** The message body. */
   readonly content = this.field('content');
 
+  /** Stored ISO 639-1 language, or undefined when detection is uncertain. */
+  readonly detectedLanguage = this.mappedField(
+    'detected_language',
+    (language) => language ?? undefined,
+  );
+
   /** When the message was created. */
   readonly createdAt = this.field('created_at');
 

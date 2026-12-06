@@ -13,6 +13,7 @@ import type { ApiMessageBodyHtmlSanitized } from './apiMessageBodyHtmlSanitized'
 import type { ApiMessageBodyMacro } from './apiMessageBodyMacro';
 import type { ApiMessageBodyReplyless } from './apiMessageBodyReplyless';
 import type { ApiMessageBodyText } from './apiMessageBodyText';
+import type { ApiMessageDetectedLanguage } from './apiMessageDetectedLanguage';
 import type { ApiMessageFrom } from './apiMessageFrom';
 import type { ApiMessageGlobalId } from './apiMessageGlobalId';
 import type { ApiMessageInternalDateTs } from './apiMessageInternalDateTs';
@@ -46,6 +47,7 @@ export interface ApiMessage {
   cc: ApiContactInfo[];
   created_at: string;
   db_id: string;
+  detected_language?: ApiMessageDetectedLanguage;
   /** Draft edit generation; changes at send and cancellation boundaries. */
   draft_generation: number;
   from?: ApiMessageFrom;

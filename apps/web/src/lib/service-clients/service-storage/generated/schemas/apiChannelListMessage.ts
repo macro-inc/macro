@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ApiChannelListMessageDeletedAt } from './apiChannelListMessageDeletedAt';
+import type { ApiChannelListMessageDetectedLanguage } from './apiChannelListMessageDetectedLanguage';
 import type { ApiChannelListMessageThreadId } from './apiChannelListMessageThreadId';
 
 /**
@@ -17,6 +18,8 @@ export interface ApiChannelListMessage {
   created_at: string;
   /** Deletion timestamp, if deleted. */
   deleted_at?: ApiChannelListMessageDeletedAt;
+  /** Stored ISO 639-1 language, absent for uncertain content. */
+  detected_language?: ApiChannelListMessageDetectedLanguage;
   /** message mentions formatted as `{ENTITY_TYPE}:{ENTITY_ID}` */
   mentions: string[];
   /** Message id. */

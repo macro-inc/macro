@@ -70,6 +70,7 @@ fn segment(speaker_id: &str, content: &str, minute: u32) -> CallRecordTranscript
 
 fn ended_call(transcript: Vec<CallRecordTranscriptSegment>) -> CallRecord {
     CallRecord {
+        imported: false,
         discussion: call::domain::models::CallDiscussion::CallChat {
             call_id: Uuid::parse_str(CALL_ID).unwrap(),
         },
@@ -436,6 +437,7 @@ fn a_received_email_carries_its_headers_and_reply_free_body() {
             provider_id: "INBOX".into(),
             name: "Inbox".into(),
         }],
+        detected_language: None,
         body_parsed: Some("Your invoice for October is $420.".into()),
         body_text: Some("full text with quoted replies".into()),
         body_html_sanitized: None,
@@ -487,6 +489,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
     .unwrap();
     let at = |minute| Utc.with_ymd_and_hms(2026, 10, 8, 14, minute, 0).unwrap();
     let prompt = Message {
+        detected_language: None,
         kind: messages::domain::models::MessageKind::Message,
         id: prompt_id,
         parent: MessageParent::Channel(channel_id),
@@ -525,6 +528,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     deleted_at: None,
                 },
                 root: Message {
+                    detected_language: None,
                     kind: messages::domain::models::MessageKind::Message,
                     id: root_id,
                     parent: MessageParent::Channel(channel_id),
@@ -546,6 +550,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                 },
                 replies: vec![
                     Message {
+                        detected_language: None,
                         kind: messages::domain::models::MessageKind::Message,
                         id: answer_id,
                         parent: MessageParent::Channel(channel_id),
@@ -566,6 +571,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                         reactions: Vec::new(),
                     },
                     Message {
+                        detected_language: None,
                         kind: messages::domain::models::MessageKind::Message,
                         id: deleted_id,
                         parent: MessageParent::Channel(channel_id),
@@ -587,6 +593,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     },
                     prompt,
                     Message {
+                        detected_language: None,
                         kind: messages::domain::models::MessageKind::Message,
                         id: later_id,
                         parent: MessageParent::Channel(channel_id),
@@ -704,6 +711,7 @@ fn a_labeled_email_names_only_the_labels_its_thread_gained() {
             label(finance, "Finance"),
             label(invoices, "Finance/Invoices"),
         ],
+        detected_language: None,
         body_parsed: Some("Your invoice for October is $420.".into()),
         body_text: None,
         body_html_sanitized: None,

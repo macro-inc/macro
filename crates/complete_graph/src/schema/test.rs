@@ -1181,6 +1181,7 @@ fn parsed_message(thread_id: Uuid) -> ParsedMessage {
         cc: Vec::new(),
         bcc: Vec::new(),
         labels: Vec::new(),
+        detected_language: None,
         body_parsed: Some("Direct thread body".to_owned()),
         body_text: Some("Direct thread body".to_owned()),
         body_html_sanitized: None,
@@ -1202,6 +1203,7 @@ fn full_message(thread_id: Uuid) -> Message {
     let message_id = Uuid::from_u128(100);
     let draft_attachment_id = Uuid::from_u128(102);
     Message {
+        detected_language: None,
         draft_generation: 0,
         operation_status: None,
         calendar_invitations: Default::default(),
