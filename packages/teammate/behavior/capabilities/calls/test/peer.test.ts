@@ -4,6 +4,7 @@ import {
   decodeTurn,
   encodeEnd,
   encodeText,
+  heldUntil,
   isAgent,
   mostTurnChars,
   onText,
@@ -175,4 +176,36 @@ test("LiveKit's seconds become a turn's milliseconds", () => {
     ttft: undefined,
     ttsTtfb: undefined,
   });
+});
+
+test("an answer's audio is made while it waits, and none of it plays before the other's reply has", async () => {
+  let made = 0;
+  const { promise: synthesized, resolve: allMade } =
+    Promise.withResolvers<void>();
+  const frames = new ReadableStream<number>({
+    pull: (controller) => {
+      made += 1;
+      if (made > 3) {
+        allMade();
+        return controller.close();
+      }
+      controller.enqueue(made);
+    },
+  });
+  const { promise: open, resolve: release } = Promise.withResolvers<void>();
+  const reader = heldUntil(frames, open).getReader();
+  let first: number | undefined;
+  const reading = reader.read().then((read) => {
+    first = read.value;
+  });
+  // Synthesis runs ahead while the other agent still speaks; nothing is let out.
+  await synthesized;
+  expect(made).toBe(4);
+  expect(first).toBeUndefined();
+  release();
+  await reading;
+  expect(first).toBe(1);
+  expect((await reader.read()).value).toBe(2);
+  expect((await reader.read()).value).toBe(3);
+  expect((await reader.read()).done).toBe(true);
 });

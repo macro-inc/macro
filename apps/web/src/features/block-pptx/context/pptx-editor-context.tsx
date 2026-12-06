@@ -44,6 +44,13 @@ export type PresentationSaveOutcome =
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * The step undo would revert, named the same on the redo side once
+   * undone, so the editor can keep notes about it (where the caret was).
+   */
+  undoStep?: number;
+  /** The step redo would re-apply. */
+  redoStep?: number;
 }
 
 export interface EditOutcome {
@@ -87,6 +94,8 @@ export interface PresentationEngine {
   ) => Promise<ImageBitmap>;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes?: (part: string) => Promise<Uint8Array>;
+  /** The bytes of an embedded package, such as a chart's workbook. */
+  embeddedBytes?: (part: string) => Promise<Uint8Array>;
   /** A slide's clickable link areas (slide shows follow them). */
   linkRegions?: (index: number) => Promise<LinkRegion[]>;
   /**

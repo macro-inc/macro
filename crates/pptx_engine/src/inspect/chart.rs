@@ -180,5 +180,6 @@ pub(crate) fn chart_outline(
             })
             .collect(),
         editable: false,
+        data: None,
     })
 }
