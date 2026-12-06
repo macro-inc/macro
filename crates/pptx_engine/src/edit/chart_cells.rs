@@ -1514,3 +1514,68 @@ pub(crate) fn set_cells(
     }
     write_caches(doc, sheet, &b, &targets, cat_cells.as_deref(), None)
 }
+
+/// Gives every series of a bubble chart that has no sizes cells of its own
+/// holding 1 (as Excel does on a change to bubbles), each in the next free
+/// row (or column) past the data, laid out like its values. Returns whether
+/// any cell was written.
+pub(crate) fn add_sizes(
+    doc: &mut XmlDoc,
+    area: NodeId,
+    sheet: &mut Sheet,
+    sheet_name: &str,
+) -> Result<bool> {
+    let b = bind(doc, area, sheet_name)?;
+    let axis = b.axis;
+    let mut taken = b
+        .cells()
+        .iter()
+        .chain(b.cats.iter().flat_map(|c| c.cells.iter()))
+        .map(|&c| axis.lane(c))
+        .max()
+        .unwrap_or(0);
+    let mut wrote = false;
+    for bs in b.bound.iter().filter(|s| s.sizes.is_none()) {
+        let lowest = bs.values.iter().map(|&c| axis.lane(c)).min().unwrap_or(0);
+        let from = taken.saturating_add(1).saturating_sub(lowest);
+        let shift = free_shift(sheet, axis, from, &bs.values)?;
+        let cells = bs
+            .values
+            .iter()
+            .map(|&c| {
+                axis.to_lane(c, axis.lane(c).saturating_add(shift))
+                    .ok_or_else(|| Error::InvalidEdit("the chart's data runs off the sheet".into()))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        for &cell in &cells {
+            sheet.set_number(cell, Some(1.0))?;
+        }
+        taken = cells.iter().map(|&c| axis.lane(c)).max().unwrap_or(taken);
+        write_numbers(doc, sheet, &b, bs.node, "bubbleSize", &cells)?;
+        wrote = true;
+    }
+    Ok(wrote)
+}
+
+/// Gives every series of a bubble chart whose data isn't in cells, and
+/// that has no sizes, a literal size of 1 per point.
+pub(crate) fn add_literal_sizes(doc: &mut XmlDoc, area: NodeId) -> Result<()> {
+    for ser in chart::all_series(doc, area) {
+        if doc.child(ser, Ns::C, "bubbleSize").is_some() {
+            continue;
+        }
+        let count = doc
+            .child(ser, Ns::C, "yVal")
+            .map(|v| shown_numbers(doc, v).len())
+            .unwrap_or(0);
+        let points: String = (0..count).map(|i| point(i, "1", None)).collect();
+        let sizes = import_chart_fragment(
+            doc,
+            &format!(
+                "<c:bubbleSize><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"{count}\"/>{points}</c:numLit></c:bubbleSize>"
+            ),
+        )?;
+        doc.insert_in_order(ser, sizes, SER_ORDER);
+    }
+    Ok(())
+}

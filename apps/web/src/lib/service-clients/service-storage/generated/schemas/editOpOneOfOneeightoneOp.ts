@@ -10,5 +10,5 @@ export type EditOpOneOfOneeightoneOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOneeightoneOp = {
-  setThemeFonts: 'setThemeFonts',
+  mergeShapes: 'mergeShapes',
 } as const;

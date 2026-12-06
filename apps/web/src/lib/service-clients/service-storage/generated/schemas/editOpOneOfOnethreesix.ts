@@ -4,21 +4,22 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfOnethreesixIndexes } from './editOpOneOfOnethreesixIndexes';
+import type { AnimationSpec } from './animationSpec';
 import type { EditOpOneOfOnethreesixOp } from './editOpOneOfOnethreesixOp';
-import type { EditOpOneOfOnethreesixShapeIds } from './editOpOneOfOnethreesixShapeIds';
 
 /**
- * Removes animations from a slide's sequence: every animation of the
-listed shapes and the animations at the listed playback positions.
-Give at least one of the lists (`setAnimations` with `[]` removes all).
+ * Replaces a slide's animations (its main sequence, which plays as the
+presenter clicks through the slide) with these, in playback order;
+`[]` removes them all. An entry matching an animation the slide has
+(same shape, class, effect, and paragraph, and direction when given)
+keeps it, with its other settings unless the entry gives them, so
+listing the current animations in a new order reorders them.
+Animations started by clicking a shape (triggers) are kept.
  */
 export type EditOpOneOfOnethreesix = {
-  /** 0-based playback positions to remove. */
-  indexes?: EditOpOneOfOnethreesixIndexes;
+  /** Animations in playback order. */
+  animations: AnimationSpec[];
   op: EditOpOneOfOnethreesixOp;
-  /** Shapes whose animations to remove. */
-  shapeIds?: EditOpOneOfOnethreesixShapeIds;
   /**
    * Slide id.
    * @minimum 0

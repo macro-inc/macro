@@ -5,30 +5,25 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EditOpOneOfOnefivetwoOp } from './editOpOneOfOnefivetwoOp';
+import type { EditOpOneOfOnefivetwoTip } from './editOpOneOfOnefivetwoTip';
 
 /**
- * Format painter: gives shapes the look of another shape — its fill,
-outline, effects, theme style, and text margins and anchoring.
-Character and paragraph formatting are not copied (use formatText and
-formatParagraphs). Group targets paint every member.
+ * Links whole shapes: clicking one in a slide show follows the link.
+Links on text are set with formatText's `link`.
  */
 export type EditOpOneOfOnefivetwo = {
-  /**
-   * Shape id to copy from (a shape, line, or picture).
-   * @minimum 0
-   */
-  fromShape: number;
-  /**
-   * Slide id of the shape to copy from.
-   * @minimum 0
-   */
-  fromSlide: number;
+  /** An address (`https://…`, `mailto:…`), `#slide=<id>`, a slide show
+jump (`#nextslide`, `#previousslide`, `#firstslide`, `#lastslide`,
+`#lastslideviewed`, `#endshow`), or `""` to remove the link. */
+  link: string;
   op: EditOpOneOfOnefivetwoOp;
-  /** Shape ids to restyle. */
+  /** Shape ids. */
   shapes: number[];
   /**
-   * Slide id of the shapes to restyle.
+   * Slide id.
    * @minimum 0
    */
   slide: number;
+  /** The ScreenTip shown on hover. */
+  tip?: EditOpOneOfOnefivetwoTip;
 };

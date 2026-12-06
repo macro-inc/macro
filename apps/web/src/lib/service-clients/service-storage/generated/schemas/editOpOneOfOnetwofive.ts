@@ -4,48 +4,24 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfOnetwofiveAdvanceAfterMs } from './editOpOneOfOnetwofiveAdvanceAfterMs';
-import type { EditOpOneOfOnetwofiveAdvanceOnClick } from './editOpOneOfOnetwofiveAdvanceOnClick';
-import type { EditOpOneOfOnetwofiveDirection } from './editOpOneOfOnetwofiveDirection';
-import type { EditOpOneOfOnetwofiveDurationMs } from './editOpOneOfOnetwofiveDurationMs';
+import type { EditOpOneOfOnetwofiveAfter } from './editOpOneOfOnetwofiveAfter';
 import type { EditOpOneOfOnetwofiveOp } from './editOpOneOfOnetwofiveOp';
 
 /**
- * Sets the transition into a slide. Omitted fields keep the slide's
-current value, or take the effect's default for a new transition.
+ * Pastes slides copied with `copySlides` (from this or another
+presentation), with their speaker notes. Each slide takes this deck's
+layout of the same name, else the first with the same placeholder
+types, else "Title and Content", else the first layout; theme colors
+and fonts follow this deck's theme. New slide ids are reported in the
+result, in order.
  */
 export type EditOpOneOfOnetwofive = {
   /**
-   * Advance automatically after this many milliseconds; `0` turns
-automatic advance off, and an omitted (or null) field keeps the
-current setting.
+   * Insert after this slide (end of deck when omitted).
    * @minimum 0
    */
-  advanceAfterMs?: EditOpOneOfOnetwofiveAdvanceAfterMs;
-  /** Whether a click advances to the next slide. */
-  advanceOnClick?: EditOpOneOfOnetwofiveAdvanceOnClick;
-  /** Give every slide of the deck the resulting transition. */
-  applyToAll?: boolean;
-  /** Effect option: `fade`: `smooth` or `black`; `push`, `wipe`: `l`,
-`r`, `u`, `d`; `cover`, `uncover`: those or `lu`, `ru`, `ld`, `rd`;
-`split`: `horzOut`, `horzIn`, `vertOut`, `vertIn`; `reveal`: `l`,
-`r`; `randomBar`: `horz`, `vert`; `shape`: `circle`, `diamond`,
-`plus`; `zoom`: `in`, `out`; `morph`: `byObject`, `byWord`,
-`byChar`. Directions are the OOXML `dir` values. */
-  direction?: EditOpOneOfOnetwofiveDirection;
-  /**
-   * Duration in milliseconds (at most 60000).
-   * @minimum 0
-   */
-  durationMs?: EditOpOneOfOnetwofiveDurationMs;
-  /** Effect: `none` (removes the transition), `cut`, `fade`, `push`,
-`wipe`, `split`, `reveal`, `randomBar`, `shape`, `uncover`,
-`cover`, `zoom`, `dissolve`, `flash`, or `morph`. */
-  kind: string;
+  after?: EditOpOneOfOnetwofiveAfter;
   op: EditOpOneOfOnetwofiveOp;
-  /**
-   * Slide id.
-   * @minimum 0
-   */
-  slide: number;
+  /** The clipboard payload JSON returned by `copySlides`. */
+  payload: string;
 };
