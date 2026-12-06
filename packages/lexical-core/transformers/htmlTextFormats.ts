@@ -176,12 +176,23 @@ const HTML_CODE = new RegExp(
   `<code ${HTML_CODE_ATTRIBUTES}(?: data-md-format="([a-z ]+)")?>(.*?)</code>`,
   'i'
 );
-const CODE_WHITESPACE_FORMATS = ['bold', 'italic', 'strikethrough'] as const;
+const CODE_EMPHASIS: HtmlTextFormat[] = [
+  { format: 'bold', openTag: '<strong>', closeTag: '</strong>' },
+  { format: 'italic', openTag: '<em>', closeTag: '</em>' },
+  { format: 'strikethrough', openTag: '<del>', closeTag: '</del>' },
+];
 const HTML_CODE_IMPORTER: TextMatchTransformer = {
   dependencies: [],
   importRegExp: HTML_CODE,
   regExp: HTML_CODE,
   replace: (node, [, formats, content]) => {
+    const storedFormats = new Set(formats?.split(' '));
+    for (const { format, openTag, closeTag } of CODE_EMPHASIS) {
+      if (content.startsWith(openTag) && content.endsWith(closeTag)) {
+        content = content.slice(openTag.length, -closeTag.length);
+        storedFormats.add(format);
+      }
+    }
     const code = content.replace(
       /&#(\d{1,7});|&[a-z]+;/gi,
       (entity, digits) => {
@@ -196,9 +207,8 @@ const HTML_CODE_IMPORTER: TextMatchTransformer = {
       .setFormat(node.getFormat())
       .setStyle(node.getStyle())
       .toggleFormat('code');
-    const storedFormats = formats?.split(' ');
-    for (const format of CODE_WHITESPACE_FORMATS) {
-      if (storedFormats?.includes(format) && !codeNode.hasFormat(format)) {
+    for (const { format } of CODE_EMPHASIS) {
+      if (storedFormats.has(format) && !codeNode.hasFormat(format)) {
         codeNode.toggleFormat(format);
       }
     }
@@ -327,6 +337,80 @@ function isStyledCodeRun(node: TextNode): boolean {
   return false;
 }
 
+function needsMarkedCode(node: TextNode): boolean {
+  const previous = node.getPreviousSibling();
+  const next = node.getNextSibling();
+  return (
+    ($isTextNode(previous) && previous.hasFormat('code')) ||
+    ($isTextNode(next) && next.hasFormat('code')) ||
+    /[\\`&<>|\r\n]|^\s|\s$/.test(node.getTextContent())
+  );
+}
+
+function hideCodeEmphasis(node: TextNode): TextNode {
+  return new Proxy(node, {
+    get(target, key, receiver) {
+      if (key === 'hasFormat') {
+        return (format: TextFormatType) =>
+          !CODE_EMPHASIS.some((entry) => entry.format === format) &&
+          target.hasFormat(format);
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+}
+
+function markdownFormatNode(node: TextNode, markedCode: boolean): TextNode {
+  if (!CODE_EMPHASIS.some(({ format }) => node.hasFormat(format))) return node;
+  if (markedCode) return hideCodeEmphasis(node);
+
+  // The native formatter shares emphasis with adjacent text nodes. Give it
+  // a read-only view of each boundary so it closes emphasis before marked
+  // code and resumes it afterwards. The marked span owns its own emphasis.
+  function formatSibling(sibling: LexicalNode | null) {
+    return $isTextNode(sibling) &&
+      sibling.hasFormat('code') &&
+      CODE_EMPHASIS.some(
+        ({ format }) => node.hasFormat(format) && sibling.hasFormat(format)
+      ) &&
+      needsMarkedCode(sibling) &&
+      isStyledCodeRun(sibling)
+      ? hideCodeEmphasis(sibling)
+      : sibling;
+  }
+
+  const previous = node.getPreviousSibling();
+  const next = node.getNextSibling();
+  const formatPrevious = formatSibling(previous);
+  const formatNext = formatSibling(next);
+  if (formatPrevious === previous && formatNext === next) return node;
+  return new Proxy(node, {
+    get(target, key, receiver) {
+      if (key === 'getPreviousSibling') return () => formatPrevious;
+      if (key === 'getNextSibling') return () => formatNext;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+}
+
+function textAtMarkedCodeBoundary(
+  node: TextNode,
+  formatNode: TextNode
+): string {
+  const text = node.getTextContent();
+  if (node === formatNode) return text;
+
+  // Whitespace that previously sat inside shared emphasis must stay inside
+  // the new delimiters when the native formatter splits that emphasis.
+  const leading = node.getPreviousSibling() !== formatNode.getPreviousSibling();
+  const trailing = node.getNextSibling() !== formatNode.getNextSibling();
+  return text.replace(/^[ \t]+|[ \t]+$/g, (space, index: number) =>
+    (index === 0 ? leading : trailing)
+      ? space.replace(/./g, (character) => `&#${character.charCodeAt(0)};`)
+      : space
+  );
+}
+
 function wrapInlineCode(
   node: TextNode,
   content: string,
@@ -341,15 +425,10 @@ function wrapInlineCode(
     /[!-\/:-@[-`{-~\r\n]/g,
     (character) => `&#${character.charCodeAt(0)};`
   );
-  // The Markdown formatter skips emphasis on whitespace-only text nodes.
-  const formats = /^\s*$/.test(node.getTextContent())
-    ? CODE_WHITESPACE_FORMATS.filter((format) => node.hasFormat(format))
-    : [];
-  const formatAttribute = formats.length
-    ? ` data-md-format="${formats.join(' ')}"`
-    : '';
+  const formats = CODE_EMPHASIS.filter(({ format }) => node.hasFormat(format));
+  const formattedCode = wrapWithHtmlTags(code, formats, true);
   return wrapWithHtmlTags(
-    `<code ${HTML_CODE_ATTRIBUTES}${formatAttribute}>${code}</code>`,
+    `<code ${HTML_CODE_ATTRIBUTES}>${formattedCode}</code>`,
     tags,
     true
   );
@@ -362,17 +441,15 @@ function exportStyledInlineCode(
   exportFormat: ExportTextFormat
 ): string {
   const content = node.getTextContent();
-  const previous = node.getPreviousSibling();
-  const next = node.getNextSibling();
-  const htmlCode =
-    ($isTextNode(previous) && previous.hasFormat('code')) ||
-    ($isTextNode(next) && next.hasFormat('code')) ||
-    /[\\`&<>|\r\n]|^\s|\s$/.test(content);
+  const htmlCode = needsMarkedCode(node);
 
   // Preserve the formatter's other delimiters while replacing its shared
   // backticks with a complete code span for each segment of this run.
   const placeholder = '\uFDD0';
-  const markdown = exportFormat(node, placeholder);
+  const markdown = exportFormat(
+    markdownFormatNode(node, htmlCode),
+    placeholder
+  );
   // Selection export substitutes the selected text for the placeholder. Use
   // the contents of its code span so text outside the selection is never copied.
   if (!markdown.includes(placeholder)) {
@@ -401,9 +478,19 @@ function exportWithHtmlTags(
   if (node.hasFormat('code') && isStyledCodeRun(node)) {
     return exportStyledInlineCode(node, tags, external, exportFormat);
   }
-  if (tags.length === 0 && !node.hasFormat('highlight')) return null;
+  const formatNode = markdownFormatNode(node, false);
+  if (
+    formatNode === node &&
+    tags.length === 0 &&
+    !node.hasFormat('highlight')
+  ) {
+    return null;
+  }
 
-  const markdown = exportFormat(node, node.getTextContent());
+  const markdown = exportFormat(
+    formatNode,
+    textAtMarkedCodeBoundary(node, formatNode)
+  );
   if (tags.length === 0 && node.hasFormat('highlight')) {
     return markdown.replace(ENTITY_AMPERSAND, '&#38;');
   }

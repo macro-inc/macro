@@ -67,8 +67,9 @@ Code runs split by color or highlight use a separate
 also uses this form if its text would interfere with backticks or escapes.
 Import decodes each marked span once and restores the literal code. Bare
 `<code>` tags remain document text in all importers. Color and highlight
-wrappers surround the generated code span. A `data-md-format` attribute
-preserves emphasis on segments that contain only whitespace.
+wrappers surround the generated code span. The generated span carries its
+own emphasis in `<strong>`, `<em>`, and `<del>` tags so it can be imported
+independently of other inline code on the same line.
 
 Center and right alignment are stored on the first line of a paragraph or
 heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the

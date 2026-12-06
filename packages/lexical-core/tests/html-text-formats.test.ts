@@ -78,6 +78,7 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
           'highlight',
           'superscript',
           'subscript',
+          'strikethrough',
         ].filter((format): format is TextFormatType => node.hasFormat(format)),
         text: node.getTextContent(),
       }))
@@ -407,6 +408,43 @@ describe('text color and highlight Markdown', () => {
       ]);
     }
   });
+
+  it.each([
+    [['strikethrough'], ['bold'], false],
+    [['bold', 'italic'], ['bold', 'italic'], true],
+    [['italic'], ['italic', 'strikethrough'], true],
+  ] satisfies [TextFormatType[], TextFormatType[], boolean][])(
+    'preserves %j on marked code before a separate backtick span',
+    (emphasis, tailFormats, shared) => {
+      const leading: TextSpec[] = shared
+        ? [{ formats: emphasis, text: 'prefix ' }]
+        : [];
+      const editor = createEditorFromText([
+        ...leading,
+        { formats: ['code', ...emphasis], text: 'a' },
+        {
+          formats: ['code', 'highlight', ...(shared ? tailFormats : [])],
+          text: 'b',
+        },
+        { formats: tailFormats, text: shared ? ' c' : 'c' },
+        { formats: [...tailFormats, 'code'], text: 'd' },
+      ]);
+
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        expect(markdown).toContain('`d`');
+        for (const importer of [ALL_TRANSFORMERS, transformers]) {
+          expect(
+            readTextSpecs(importMarkdown(markdown, importer)),
+            markdown
+          ).toEqual(readTextSpecs(editor));
+        }
+      }
+    }
+  );
 
   it.each(['', 'background-color: var(--md-highlight-blue);'])(
     'preserves a plain backslash directly before highlighted code (%s)',
