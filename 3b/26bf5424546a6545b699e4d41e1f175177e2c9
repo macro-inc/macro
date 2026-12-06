@@ -1,0 +1,96 @@
+crates/connect_api_connectors/src/outbound/highlevel.rs
+  s_a5bb497530fc09::t_d2bd063d380423 205-249,252,272,293
+  s_a5bb497530fc09::t_81c21160aa0753 55,57,69,191,257,263,278,298,310,323
+  s_a5bb497530fc09::t_602c91b0e9f01d 25-28
+  s_a5bb497530fc09::t_7a04c031e6b462 271,274,279-283
+crates/connect_api_connectors/src/inbound/mcp_server/highlevel/test.rs
+  s_a5bb497530fc09::t_81c21160aa0753 222,233
+  s_a5bb497530fc09::t_5816ba3f3ab768 12-13,15
+crates/connect_api_connectors/src/outbound/google_drive.rs
+  s_a5bb497530fc09::t_81c21160aa0753 16-20,67,151,162,179,196,241,260,284
+  s_a5bb497530fc09::t_d2bd063d380423 72-144,146,156,173,191,214,235,253,276
+crates/connect_api_connectors/src/inbound/mcp_server/autodesk.rs
+  s_a5bb497530fc09::t_570ae6bdd11b11 14-17,422,434,509,524,554,574,606
+  s_a5bb497530fc09::t_5816ba3f3ab768 455
+crates/connect_server/src/vendor_mocks/test.rs
+  s_a5bb497530fc09::t_eaca0df557397d 3-5
+crates/connect_api_connectors/Cargo.toml
+  s_a5bb497530fc09::t_78c449c5c0a4d0 35,47,52
+crates/connect_api_connectors/src/inbound/mcp_server/autodesk/test.rs
+  s_a5bb497530fc09::t_5816ba3f3ab768 15-16,18
+crates/connect_api_connectors/src/inbound/mcp_server/youtube.rs
+  s_a5bb497530fc09::t_570ae6bdd11b11 8,250,263-264
+crates/connect_api_connectors/src/domain/highlevel/test.rs
+  s_a5bb497530fc09::t_274829d8fba915 1-91
+crates/connect_api_connectors/src/inbound/mcp_server.rs
+  s_a5bb497530fc09::t_10d20da544477a 18
+  s_a5bb497530fc09::t_81c21160aa0753 78-79,82-83,88
+  s_a5bb497530fc09::t_5816ba3f3ab768 20-21
+crates/connect_api_connectors/src/outbound/google_rest.rs
+  s_a5bb497530fc09::t_81c21160aa0753 49,63,80,97
+  s_a5bb497530fc09::t_5816ba3f3ab768 16
+  s_a5bb497530fc09::t_d2bd063d380423 53,55-56,58,74,91,109
+crates/connect_api_connectors/src/outbound/autodesk.rs
+  s_a5bb497530fc09::t_d2bd063d380423 125-161
+  s_a5bb497530fc09::t_602c91b0e9f01d 16-21,70,80,95
+  s_a5bb497530fc09::t_fa79ea20a595cf 162
+crates/connect_api_connectors/src/inbound/mcp_server/google_tasks.rs
+  s_a5bb497530fc09::t_570ae6bdd11b11 8,309
+crates/connect_api_connectors/src/inbound/mcp_server/slack.rs
+  s_a5bb497530fc09::t_81c21160aa0753 392
+  s_a5bb497530fc09::t_570ae6bdd11b11 16,373,410
+crates/connect_api_connectors/src/inbound/mcp_server/slack/test.rs
+  s_a5bb497530fc09::t_60f947c98fb7be 10-11
+crates/connect_api_connectors/src/slack_home.rs
+  s_a5bb497530fc09::t_78c449c5c0a4d0 26-27
+crates/connect_api_connectors/src/domain/ports.rs
+  s_a5bb497530fc09::t_d3474200f9aaf8 1-7,10-11,14-17,48-235
+crates/connect_api_connectors/src/outbound/slack.rs
+  s_a5bb497530fc09::t_602c91b0e9f01d 15-18,147-161,163-165
+  s_a5bb497530fc09::t_81c21160aa0753 85,93,104,107,125,132,136,189,195,201,234-235,240
+  s_a5bb497530fc09::t_5816ba3f3ab768 162,232
+  s_a5bb497530fc09::t_d2bd063d380423 166-186
+  s_a5bb497530fc09::t_16cde9db3023ac 187
+crates/connect_api_connectors/src/domain.rs
+  s_a5bb497530fc09::t_7a04c031e6b462 1-2,4
+crates/connect_api_connectors/src/domain/highlevel.rs
+  s_a5bb497530fc09::t_715428d99019c6 1-88
+crates/connect_api_connectors/src/outbound/highlevel/test.rs
+  s_a5bb497530fc09::t_81c21160aa0753 3,17,33,41,48
+crates/connect_api_connectors/src/inbound/mcp_server/highlevel.rs
+  s_a5bb497530fc09::t_5816ba3f3ab768 712-716
+  s_a5bb497530fc09::t_570ae6bdd11b11 536,562,579,587,606,642,685,766,805
+  s_a5bb497530fc09::t_6dd4f0abcf8bda 11-14,529,539
+  s_a5bb497530fc09::t_81c21160aa0753 753,755
+crates/connect_api_connectors/src/outbound/rest.rs
+  s_a5bb497530fc09::t_81c21160aa0753 30,33,84-85,103,135-136,142,144,155,168,174,181
+  s_a5bb497530fc09::t_602c91b0e9f01d 15,91-94
+  s_a5bb497530fc09::t_e770e2bf89c7f0 95-97
+crates/connect_api_connectors/src/inbound/mcp_server/google_forms.rs
+  s_a5bb497530fc09::t_570ae6bdd11b11 10,241-242
+crates/connect_api_connectors/src/inbound/mcp_server/google_meet.rs
+  s_a5bb497530fc09::t_570ae6bdd11b11 7,228
+crates/connect_api_connectors/src/inbound/mcp_server/google_drive.rs
+  s_a5bb497530fc09::t_570ae6bdd11b11 13-16,453,492,510,587,613,634,690,747,793,832,902,977,994
+  s_a5bb497530fc09::t_81c21160aa0753 514,591
+crates/connect_api_connectors/src/outbound/google_drive/test.rs
+  s_a5bb497530fc09::t_10d20da544477a 9
+crates/connect_api_connectors/src/domain/models.rs
+  s_a5bb497530fc09::t_d3474200f9aaf8 1-2,5,39-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3b26bf5424546a6545b699e4d41e1f175177e2c9",
+  "prompts": {},
+  "sessions": {
+    "s_a5bb497530fc09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d395e038-8a25-446c-a820-2b23f0cc416d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
