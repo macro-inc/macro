@@ -11,13 +11,10 @@ fn database_error(error: sqlx::Error) -> MessageError {
     match code.as_deref() {
         Some("23503") => MessageError::NotFound,
         Some("23514") => MessageError::Invalid("invalid block reaction"),
-        _ => MessageError::Repository(
-            rootcause::report!(
-                "block reaction database operation failed (SQLSTATE {})",
-                code.as_deref().unwrap_or("unavailable"),
-            )
-            .into(),
-        ),
+        _ => MessageError::Repository(rootcause::report!(
+            "block reaction database operation failed (SQLSTATE {})",
+            code.as_deref().unwrap_or("unavailable"),
+        )),
     }
 }
 
