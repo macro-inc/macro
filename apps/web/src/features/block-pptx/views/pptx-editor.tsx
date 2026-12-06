@@ -2342,6 +2342,7 @@ export function PptxEditor() {
             current={session.slideIndex()}
             aspect={slideH() / slideW()}
             thumbnail={thumbnails.thumbnail}
+            onThumbnailNear={thumbnails.setNearView}
             thumbnailPixels={Math.round(thumbnailWidth() * dpr())}
             readonly={readonly()}
             selectedIds={selectedSlideIds()}
