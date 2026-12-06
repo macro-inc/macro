@@ -12,8 +12,8 @@ use ai_usage::{
 };
 use chrono::{DateTime, Utc};
 use email::domain::focus::{
-    ClassifierLane, FocusClassifier, FocusClassifierError, FocusInbox, FocusInboxOwner, FocusMail,
-    FocusRecord, FocusStore, StaleThread, ThreadFocus,
+    ClassifierLane, FocusCheck, FocusClassifier, FocusClassifierError, FocusInbox, FocusInboxOwner,
+    FocusMail, FocusRecord, FocusStore, StalePage, StaleQuery, StaleThread, ThreadFocus,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -264,24 +264,27 @@ impl<S: FocusStore> FocusStore for TimedStore<S> {
         self.inner.save(record).await
     }
 
-    async fn stale_threads(
-        &self,
-        link_id: Uuid,
-        since: DateTime<Utc>,
-        mail_since: Option<DateTime<Utc>>,
-        after: Option<StaleThread>,
-        limit: i64,
-    ) -> Result<Vec<StaleThread>, Report> {
+    async fn stale_threads(&self, query: &StaleQuery) -> Result<StalePage, Report> {
         let started = Instant::now();
-        let threads = self
-            .inner
-            .stale_threads(link_id, since, mail_since, after, limit)
-            .await;
-        if threads.is_ok() {
+        let page = self.inner.stale_threads(query).await;
+        if page.is_ok() {
             self.metrics
                 .observe(Metric::StaleThreadsSeconds, started.elapsed().as_secs_f64());
         }
-        threads
+        page
+    }
+
+    async fn record_check(&self, check: &FocusCheck) -> Result<(), Report> {
+        self.inner.record_check(check).await
+    }
+
+    async fn recheck_senders(
+        &self,
+        link_id: Uuid,
+        senders: &[String],
+        since: DateTime<Utc>,
+    ) -> Result<Vec<StaleThread>, Report> {
+        self.inner.recheck_senders(link_id, senders, since).await
     }
 
     async fn inboxes_with_focus(&self) -> Result<Vec<FocusInboxOwner>, Report> {

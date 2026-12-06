@@ -34,7 +34,8 @@ rebuild repositories per call.
 - New-mail notification rules live only in `src/domain/mailbox/new_mail.rs`. A new route
   that sends or schedules mail keeps `refuse_program_send`.
 - Bump `FOCUS_RULE_VERSION` when `decide` or `signals` change; `focus_thread_ids` and
-  `focus_for_threads` restate the same membership tests.
+  `focus_for_threads` restate the same membership tests. A non-mail path into
+  Focus expires `email_thread_focus_checks`.
 - Open `mailbox_pg` transactions with `PgMailboxSync::begin` and link-locking
   `email_pg_repo` writes with its `begin` (5 s `lock_timeout`); no work that grows with
   mailbox size inside one.
