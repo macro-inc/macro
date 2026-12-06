@@ -1,0 +1,18 @@
+# GitHub App install: an install page, installation_id in config, the
+# installing user's own installation list checked, hourly installation
+# tokens minted with the app's key.
+id: app_install
+name: GitHub App
+connect:
+  kind: app_install
+  install_url: https://github.com/apps/connector-test/installations/new
+  token_url: https://api.github.com/app/installations/{installation_id}/access_tokens
+  user_token_url: https://github.com/login/oauth/access_token
+  installations_url: https://api.github.com/user/installations
+api:
+  hosts: [api.github.com]
+  auth: { kind: bearer }
+identify:
+  request: GET /installation/repositories?per_page=1
+  account_id: /repositories/0/owner/id
+  label: /repositories/0/owner/login

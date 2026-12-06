@@ -1,0 +1,22 @@
+# Shop-scoped hosts, Shopify-like: the shop is asked first and kept in
+# config; authorize, token and API all live on {shop}.myshopify.com.
+id: shop_scoped
+name: Shop-scoped
+connect:
+  kind: oauth2_code
+  authorize_url: https://{shop}.myshopify.com/admin/oauth/authorize
+  token_url: https://{shop}.myshopify.com/admin/oauth/access_token
+  scopes: [read_orders]
+  ask_first:
+    - name: shop
+      label: Shop name
+      config: true
+      pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+api:
+  hosts: ["{shop}.myshopify.com"]
+  base_path: /admin/api/2025-10
+  auth: { kind: header, name: X-Shopify-Access-Token, template: "{token}" }
+identify:
+  request: GET /shop.json
+  account_id: /shop/id
+  label: /shop/name

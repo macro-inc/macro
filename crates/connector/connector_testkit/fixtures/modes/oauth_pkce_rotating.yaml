@@ -1,0 +1,28 @@
+# OAuth code with PKCE and rotating refresh tokens, Google-like: client auth
+# in the body, one-hour tokens, offline access, a second API host reached by
+# absolute URL.
+id: oauth_pkce_rotating
+name: OAuth code with PKCE
+scope_descriptions:
+  openid: Your account ID
+  email: Your email address
+  https://www.googleapis.com/auth/gmail.readonly: Read your email
+connect:
+  kind: oauth2_code
+  authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+  token_url: https://oauth2.googleapis.com/token
+  revoke_url: https://oauth2.googleapis.com/revoke
+  scopes: [openid, email, "https://www.googleapis.com/auth/gmail.readonly"]
+  pkce: true
+  params:
+    access_type: offline
+    prompt: consent
+api:
+  hosts: [www.googleapis.com, gmail.googleapis.com]
+  auth: { kind: bearer }
+identify:
+  request: GET /oauth2/v3/userinfo
+  account_id: /sub
+  label: /email
+hooks:
+  classify: google_rate_limit
