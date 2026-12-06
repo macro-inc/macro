@@ -28,7 +28,7 @@ source: written
 
 # fix(calendar): build only the visible page when the calendar opens
 
-[#14420](https://github.com/macro-inc/macro/pull/14420), merged YYYY-MM-DD.
+[#14420](https://github.com/macro-inc/macro/pull/14420).
 
 ## Symptom
 
