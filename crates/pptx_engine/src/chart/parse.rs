@@ -21,11 +21,13 @@ use crate::opc::Relationships;
 use crate::xml::{NodeId, Ns, XmlDoc, parse_bool};
 
 /// Parsing context.
-struct Cx<'a> {
-    doc: &'a XmlDoc,
-    colors: ColorContext<'a>,
-    theme: &'a Theme,
-    rels: &'a Relationships,
+pub(super) struct Cx<'a> {
+    pub doc: &'a XmlDoc,
+    pub colors: ColorContext<'a>,
+    pub theme: &'a Theme,
+    pub rels: &'a Relationships,
+    /// The chart vocabulary: `c:` (Ns::C) or Office 2016's `cx:` (Ns::CX).
+    pub ns: Ns,
 }
 
 impl Cx<'_> {
@@ -46,10 +48,10 @@ impl Cx<'_> {
     }
 
     /// First chart-namespace child named `local`.
-    fn kid(&self, node: NodeId, local: &str) -> Option<NodeId> {
+    pub(super) fn kid(&self, node: NodeId, local: &str) -> Option<NodeId> {
         self.kids(node)
             .into_iter()
-            .find(|&c| self.doc.is(c, Ns::C, local))
+            .find(|&c| self.doc.is(c, self.ns, local))
     }
 
     /// An extension child named `local` (`c:extLst/c:ext/*`, any namespace).
@@ -63,10 +65,10 @@ impl Cx<'_> {
     }
 
     /// All chart-namespace children named `local`.
-    fn kids_named(&self, node: NodeId, local: &str) -> Vec<NodeId> {
+    pub(super) fn kids_named(&self, node: NodeId, local: &str) -> Vec<NodeId> {
         self.kids(node)
             .into_iter()
-            .filter(|&c| self.doc.is(c, Ns::C, local))
+            .filter(|&c| self.doc.is(c, self.ns, local))
             .collect()
     }
 
@@ -93,7 +95,7 @@ impl Cx<'_> {
         )
     }
 
-    fn shape(&self, node: NodeId) -> ShapeProps {
+    pub(super) fn shape(&self, node: NodeId) -> ShapeProps {
         let Some(sp) = self.kid(node, "spPr") else {
             return ShapeProps::default();
         };
@@ -108,7 +110,7 @@ impl Cx<'_> {
         }
     }
 
-    fn rpr(&self, node: NodeId) -> TextProps {
+    pub(super) fn rpr(&self, node: NodeId) -> TextProps {
         let doc = self.doc;
         let rels = self.rels;
         let resolver = move |id: &str| rels.target_part(id);
@@ -148,7 +150,7 @@ impl Cx<'_> {
         })
     }
 
-    fn tx_pr(&self, node: NodeId) -> TextSpec {
+    pub(super) fn tx_pr(&self, node: NodeId) -> TextSpec {
         let Some(tx) = self.kid(node, "txPr") else {
             return TextSpec::default();
         };
@@ -165,7 +167,7 @@ impl Cx<'_> {
         TextSpec { props, rot }
     }
 
-    fn rich(&self, rich: NodeId) -> RichText {
+    pub(super) fn rich(&self, rich: NodeId) -> RichText {
         let doc = self.doc;
         let rot = doc
             .child(rich, Ns::A, "bodyPr")
@@ -537,6 +539,7 @@ impl Cx<'_> {
                 .take(MAX_TRENDLINES)
                 .filter_map(|t| self.trendline(t))
                 .collect(),
+            spans: None,
         }
     }
 
@@ -657,6 +660,7 @@ impl Cx<'_> {
             gap_depth: self
                 .num(node, "gapDepth")
                 .map_or(150.0, |g| g.clamp(0.0, 500.0) as f32),
+            connectors: None,
         })
     }
 
@@ -818,7 +822,10 @@ fn alternate_branch(doc: &XmlDoc, ac: NodeId) -> Option<NodeId> {
 }
 
 /// The slide theme with a chart's `themeOverride` (colors and fonts) applied.
-fn effective_theme(base: &Theme, theme_override: Option<&std::sync::Arc<XmlDoc>>) -> Theme {
+pub(super) fn effective_theme(
+    base: &Theme,
+    theme_override: Option<&std::sync::Arc<XmlDoc>>,
+) -> Theme {
     let mut theme = base.clone();
     if let Some(doc) = theme_override {
         let ov = Theme::parse(std::sync::Arc::clone(doc));
@@ -856,6 +863,7 @@ pub(crate) fn parse(part: &ChartPart<'_>) -> Option<ChartModel> {
         colors,
         theme: &theme,
         rels: part.rels,
+        ns: Ns::C,
     };
     let chart = cx.kid(root, "chart")?;
     let plot = cx.kid(chart, "plotArea");

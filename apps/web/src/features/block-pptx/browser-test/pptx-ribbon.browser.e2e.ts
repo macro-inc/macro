@@ -243,10 +243,14 @@ test('inserts a chart and edits its data', async ({ page }) => {
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
+  // The chart's workbook opens in the data grid, at A1.
   await expect(page.getByTestId('pptx-chart-data')).toBeVisible();
-  await page.getByTestId('pptx-chart-cell-0-1').fill('Revenue');
-  await page.getByTestId('pptx-chart-cell-1-1').fill('9.5');
-  await page.getByTestId('pptx-chart-apply').click();
+  await expect(page.getByRole('grid')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('Revenue');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('9.5');
+  await page.keyboard.press('Enter');
   await expect
     .poll(async () => {
       const chart = (await outline(page)).slides[0].shapes.find(
@@ -603,6 +607,9 @@ test('shows the ruler and gridlines and snaps moves to the grid', async ({
     return s?.id;
   });
   const to = await screen(page, 177, 281);
+  // A press right after the click would be a double-click's second press,
+  // which starts editing the card's text.
+  await page.waitForTimeout(600);
   await page.mouse.move(card.x, card.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 6 });
