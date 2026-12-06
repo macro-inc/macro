@@ -16,14 +16,7 @@
 }
 
 
-/* Text entry uses neutral filled focus; buttons retain their keyboard rings. */
+/* Text entry keeps a neutral keyboard focus edge; no accent ring. */
 :is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) {
   --color-input-focus: var(--color-edge-muted);
-}
-
-:where(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer])
-  :where(input:not([type='checkbox']):not([type='radio']), textarea, [contenteditable='true']):focus-visible:not([aria-invalid='true']) {
-  outline: none;
-  box-shadow: none;
-  background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
 }

@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { cn, TextField } from '@ui';
+import { TextField } from '@ui';
 import type { ComponentProps } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
@@ -63,10 +63,7 @@ export function ComposerDescriptionEditor(
   );
   return (
     <TextField.Surface
-      class={cn(
-        'rounded-md bg-control px-3 py-2 shadow-none focus-within:bg-active keyboard:has-focus-visible:border-edge-muted',
-        props.plain && 'min-h-0'
-      )}
+      class={props.plain ? 'min-h-8 px-3 py-1.5' : 'px-3 py-2'}
       style={{
         '--composer-description-min-height': props.plain
           ? '1.25rem'
