@@ -32,6 +32,7 @@ pub use crate::edit::smartart::{SmartArtLayoutOutline, SmartArtNodeOutline, Smar
 pub use animation::AnimationOutline;
 
 mod animation;
+mod chart;
 
 pub use comments::{CommentOutline, CommentReplyOutline};
 pub use links::LinkRegion;
@@ -58,7 +59,7 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
-pub use format::{BackgroundOutline, BodyOutline, LineOutline};
+pub use format::{BackgroundOutline, BodyOutline, GradientOutline, LineOutline};
 
 mod format;
 
@@ -328,6 +329,12 @@ pub struct ShapeOutline {
     /// `pattern`, `picture`, `group`), inherited or not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_kind: Option<&'static str>,
+    /// Opacity of a translucent solid fill (`setFill`'s `alpha`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_alpha: Option<f32>,
+    /// Stops and direction of a gradient fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_gradient: Option<GradientOutline>,
     /// The effective outline, inherited or not (shapes, pictures, connectors).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<LineOutline>,
@@ -670,7 +677,7 @@ fn chart_outlines(pres: &mut Presentation, ctx: &SlideContext, shapes: &[Shape],
                 let Ok(part) = pres.part(name) else {
                     continue;
                 };
-                if let Some(mut outline) = crate::render::chart::chart_outline(pres, ctx, &part) {
+                if let Some(mut outline) = chart::chart_outline(pres, ctx, &part) {
                     outline.editable = crate::edit::chart::is_editable(&part.doc);
                     outline.data = crate::edit::chart::data_source(pres, name, &part.doc);
                     out.insert(name.clone(), outline);
@@ -819,6 +826,8 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             ShapeKindName::Shape | ShapeKindName::Text | ShapeKindName::Picture
         )
         .then(|| format::fill_kind(&s.fill)),
+        fill_alpha: format::fill_alpha(&s.fill),
+        fill_gradient: format::gradient_outline(&s.fill),
         line: matches!(
             kind,
             ShapeKindName::Shape

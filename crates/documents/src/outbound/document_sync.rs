@@ -31,6 +31,12 @@ impl DocumentSyncPort for SyncServiceClient {
         SyncServiceClient::exists(self, document_id).await
     }
 
+    async fn current_state(&self, document_id: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        Ok(SyncServiceClient::current_state(self, document_id)
+            .await?
+            .map(|state| state.snapshot))
+    }
+
     async fn copy_document(
         &self,
         original_document_id: &str,

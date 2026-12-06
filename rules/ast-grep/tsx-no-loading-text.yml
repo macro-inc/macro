@@ -1,0 +1,45 @@
+id: tsx-no-loading-text
+language: tsx
+severity: error
+message: Content loading renders a `Skeleton` composed to the loaded layout, not "Loading…" text.
+note: |-
+  Rule FE-68 in .agents/rules/web/design-system.md. Text placeholders change
+  height when content lands and read as broken on slow networks. Only the
+  button that runs an action shows a verb label ("Saving…"), via `Button loading`.
+files:
+  - apps/web/src/**
+ignores:
+  - apps/web/src/**/*.test.tsx
+  - apps/web/src/**/*.docs.tsx
+  - apps/web/src/**/browser-test/**
+  # Action labels on the button that runs them (Preparing…, Opening…, Opening your workspace…, Loading your Pro offer…).
+  - apps/web/src/lib/core/component/FileDownload.tsx
+  - apps/web/src/features/paywall/components/ai-usage-limit-dialog.tsx
+  - apps/web/src/features/drive-view/components/folder-composer.tsx
+  - apps/web/src/features/whatsapp-linked/components/pairing-dialog.tsx
+  - apps/web/src/features/usage/components/auto-reload-dialog.tsx
+  - apps/web/src/features/onboarding/views/team-step.tsx
+  - apps/web/src/features/onboarding/views/plan-step.tsx
+  - apps/web/src/features/onboarding/views/routines-step.tsx
+  - apps/web/src/features/onboarding/components/team-panels.tsx
+  - apps/web/src/features/onboarding/components/google-accounts-step.tsx
+  - apps/web/src/features/crm/views/export-companies.tsx
+  - apps/web/src/features/block-database/views/mobile/database-header.tsx
+  # Agent-side status while a job runs, not a data load.
+  - apps/web/src/features/agent-reviews/components/import-plan-card.tsx
+  - apps/web/src/features/agent-reviews/views/review-stack.tsx
+  - apps/web/src/features/block-agent/component/AgentPreviewBanner.tsx
+  # String props of shared components with no skeleton slot (menu item, input placeholder, poll note).
+  - apps/web/src/features/block-agent/ui/AgentComposerAddMenu.tsx
+  - apps/web/src/features/channel/Bots/BotInviteSelect.tsx
+  - apps/web/src/features/block-form/views/form-card-view.tsx
+  # Internal and dev-only pages.
+  - apps/web/src/features/system-status/views/SystemStatusDashboard.tsx
+  - apps/web/src/features/dynamic-ui/Gallery.tsx
+  - apps/web/src/lib/core/component/LexicalMarkdown/component/debug/EditorTestPage.tsx
+rule:
+  any:
+    - kind: jsx_text
+      regex: ^\s*(Loading|Opening|Fetching|Preparing)\b[^\n]*(…|\.\.\.)\s*$
+    - kind: string_fragment
+      regex: ^\s*(Loading|Opening|Fetching|Preparing)\b.*(…|\.\.\.)\s*$

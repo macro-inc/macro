@@ -239,7 +239,7 @@ export function ChartGallery(props: {
   onPick: (choice: ChartChoice) => void;
 }) {
   return (
-    <div class="flex w-64 flex-col gap-1" data-testid="pptx-chart-gallery">
+    <div class="flex min-w-64 flex-col gap-1" data-testid="pptx-chart-gallery">
       <For each={CHART_CHOICES}>
         {(group) => (
           <div>
@@ -628,13 +628,14 @@ export function ChartDesignTab(props: {
     <>
       <RibbonGroup label="Chart layouts">
         <RibbonPopover
+          large
           label="Chart title"
           text="Title"
           icon={<span class="sr-only">Title</span>}
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex w-56 flex-col gap-1">
+            <div class="flex min-w-56 flex-col gap-1">
               <PopoverItem
                 label="None"
                 onClick={() => {
@@ -669,13 +670,14 @@ export function ChartDesignTab(props: {
           )}
         </RibbonPopover>
         <RibbonPopover
+          large
           label="Legend"
           text="Legend"
           icon={<span class="sr-only">Legend</span>}
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex w-36 flex-col">
+            <div class="flex min-w-36 flex-col">
               <For each={LEGEND_POSITIONS}>
                 {([pos, label]) => (
                   <PopoverItem
@@ -695,6 +697,7 @@ export function ChartDesignTab(props: {
           )}
         </RibbonPopover>
         <RibbonTextButton
+          large
           aria-label="Data labels"
           variant={chart()?.dataLabels ? 'primary' : 'ghost'}
           aria-pressed={!!chart()?.dataLabels}
@@ -711,6 +714,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Chart styles">
         <RibbonPopover
+          large
           label="Change colors"
           text="Colors"
           icon={
@@ -728,7 +732,7 @@ export function ChartDesignTab(props: {
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex w-60 flex-col">
+            <div class="flex min-w-60 flex-col">
               <For each={palettes()}>
                 {(p) => (
                   <button
@@ -773,6 +777,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Data">
         <RibbonTextButton
+          large
           aria-label="Edit data"
           disabled={ro()}
           data-testid="pptx-chart-edit-data"
@@ -784,6 +789,7 @@ export function ChartDesignTab(props: {
       </RibbonGroup>
       <RibbonGroup label="Type">
         <RibbonPopover
+          large
           label="Change chart type"
           text="Change chart type"
           icon={<span class="sr-only">Change chart type</span>}

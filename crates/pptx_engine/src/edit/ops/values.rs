@@ -373,8 +373,8 @@ pub enum NewShape {
         /// Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
         /// Cycle), `radial1` (Basic Radial: the first item is the center,
         /// level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-        /// (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-        /// Pyramid).
+        /// (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+        /// (Basic Venn), or `pyramid1` (Basic Pyramid).
         layout: String,
         /// The text as an outline (one item per node); omit for the
         /// layout's sample nodes showing the "[Text]" prompt.

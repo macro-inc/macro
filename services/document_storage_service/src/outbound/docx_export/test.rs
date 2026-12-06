@@ -144,3 +144,15 @@ async fn a_document_without_a_kept_original_has_none() {
         None
     );
 }
+
+#[test]
+fn a_live_export_is_a_temporary_file_named_by_its_room_version() {
+    let key = live_export_key("document-id", "9@3|2@4");
+
+    assert!(key.starts_with("temp_files/document-id-live-"));
+    assert!(key.ends_with(".docx"));
+    assert!(s3_key::DocumentKey::from_s3_key(&key).unwrap().is_temp());
+    assert_eq!(key, live_export_key("document-id", "9@3|2@4"));
+    assert_ne!(key, live_export_key("document-id", "10@3|2@4"));
+    assert_ne!(key, live_export_key("other-id", "9@3|2@4"));
+}
