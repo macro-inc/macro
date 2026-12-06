@@ -334,7 +334,7 @@ impl Computer {
         };
         agent.start();
         let fake = Fake(Arc::new(Mutex::new(agent)));
-        let transaction = RustTransaction::new(
+        let mut transaction = RustTransaction::new(
             fake.clone(),
             fake.clone(),
             fake.clone(),
@@ -345,6 +345,7 @@ impl Computer {
                 poll: Duration::from_millis(5),
             },
         );
+        transaction.proc = root.join("proc");
         Self {
             directory,
             fake,
@@ -365,6 +366,24 @@ impl Computer {
 
     fn path(&self, name: &str) -> PathBuf {
         self.directory.path().join(name)
+    }
+
+    /// A process of the agent's, `pid` in `cgroup` (under the agent's),
+    /// whose executable, working directory and maps name these paths.
+    fn process(&self, cgroup: &str, pid: u32, exe: &Path, cwd: &Path, maps: &str) {
+        let cgroup = self.path("cgroup").join(cgroup);
+        std::fs::create_dir_all(&cgroup).unwrap();
+        let mut procs = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(cgroup.join("cgroup.procs"))
+            .unwrap();
+        writeln!(procs, "{pid}").unwrap();
+        let process = self.path(&format!("proc/{pid}"));
+        std::fs::create_dir_all(&process).unwrap();
+        std::os::unix::fs::symlink(exe, process.join("exe")).unwrap();
+        std::os::unix::fs::symlink(cwd, process.join("cwd")).unwrap();
+        std::fs::write(process.join("maps"), maps).unwrap();
     }
 
     fn agent(&self) -> MutexGuard<'_, Agent> {
@@ -485,6 +504,9 @@ async fn an_update_downloads_checks_drains_switches_and_restarts_ready() {
     assert_eq!(mode("template.json"), 0o444);
     assert_eq!(mode("node_modules/.bin/tool"), 0o555);
     assert_eq!(mode("node_modules"), 0o555);
+    // The downloaded archive went with its staging directory, and with no
+    // process of the agent's left on it, the retired runtime went too.
+    assert!(!computer.path(&format!("bundles/{BASE}")).exists());
 
     // Asked again: already ready, no download, no restart.
     let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
@@ -965,12 +987,14 @@ async fn an_image_change_resets_the_selection_at_boot() {
     computer.transaction.recover().await;
     assert_eq!(computer.selection().as_deref(), Some(VERSION));
 
-    // A process still in the agent's cgroup keeps the cached bundles.
-    std::fs::write(
-        computer.path("cgroup/cgroup.events"),
-        "populated 1\nfrozen 0\n",
-    )
-    .unwrap();
+    // A process still in the agent's cgroup keeps the bundle it runs from.
+    computer.process(
+        "",
+        4242,
+        &computer.path(&format!("bundles/{VERSION}/node_modules/.bin/tool")),
+        &computer.path("workspace"),
+        "",
+    );
     computer.boot().await;
     assert_eq!(computer.selection(), None);
     assert_eq!(computer.transaction.selected(), None);
@@ -980,15 +1004,73 @@ async fn an_image_change_resets_the_selection_at_boot() {
         format!("{}\n", computer.path("next-image").display())
     );
 
-    // Once it is empty, they go.
-    std::fs::write(
-        computer.path("cgroup/cgroup.events"),
-        "populated 0\nfrozen 0\n",
-    )
-    .unwrap();
+    // Once it has exited, it goes.
+    std::fs::remove_file(computer.path("cgroup/cgroup.procs")).unwrap();
+    std::fs::remove_dir_all(computer.path("proc/4242")).unwrap();
     writable(&computer.path("bundles"));
     computer.boot().await;
     assert!(!computer.path(&format!("bundles/{VERSION}")).exists());
+}
+
+#[tokio::test]
+async fn an_update_keeps_a_retired_bundle_an_agent_process_still_runs_from() {
+    // Children of earlier runtimes outlive the agent's restart: one runs
+    // the base runtime's executable, one in a cgroup below the agent's maps
+    // a file of another retired bundle, and one listed has already exited.
+    let computer = Computer::new();
+    let other = computer.path(&format!("bundles/{OTHER_VERSION}"));
+    write_runtime(&other, MUPPET);
+    let unused = computer.path(&format!("bundles/{GOOD}"));
+    write_runtime(&unused, MUPPET);
+    computer.process(
+        "",
+        4242,
+        &computer.path(&format!("bundles/{BASE}/bin/bun")),
+        &computer.path("workspace"),
+        "",
+    );
+    computer.process(
+        "browser",
+        4343,
+        Path::new("/usr/bin/node"),
+        Path::new("/"),
+        &format!(
+            "55d0c3a00000-55d0c3a21000 r--p 00000000 fd:01 1234     /usr/bin/node\n\
+             7f1c2b400000-7f1c2b600000 r-xp 00000000 fd:01 5678     {}/node_modules/addon.node\n\
+             7ffd4e3f0000-7ffd4e411000 rw-p 00000000 00:00 0        [stack]\n",
+            other.display()
+        ),
+    );
+    writeln!(
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(computer.path("cgroup/cgroup.procs"))
+            .unwrap(),
+        "4444"
+    )
+    .unwrap();
+
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(BASE))
+    );
+    assert!(computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(other.exists());
+    assert!(!unused.exists());
+
+    // Once they exit, the next transaction prunes what they kept.
+    std::fs::remove_dir_all(computer.path("cgroup/browser")).unwrap();
+    std::fs::remove_file(computer.path("cgroup/cgroup.procs")).unwrap();
+    std::fs::remove_dir_all(computer.path("proc")).unwrap();
+    let (outcome, _) = computer.update(&request(VERSION, &computer.digest)).await;
+    assert_eq!(
+        outcome,
+        finished(GuestRuntimeOutcome::Applied {}, Some(VERSION))
+    );
+    assert!(!computer.path(&format!("bundles/{BASE}")).exists());
+    assert!(!other.exists());
+    assert!(computer.path(&format!("bundles/{VERSION}")).exists());
 }
 
 #[tokio::test]
@@ -1226,4 +1308,23 @@ fn archives_extract_only_what_stays_inside_them() {
             );
         }
     }
+}
+
+#[test]
+fn an_extracted_bundle_is_dropped_from_the_page_cache_file_by_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("archive");
+    std::fs::write(&archive, bundle_archive(MUPPET).0).unwrap();
+    let runtime = directory.path().join("runtime");
+    archive::extract(&archive, &runtime).unwrap();
+    std::os::unix::fs::symlink("template.json", runtime.join("link")).unwrap();
+    archive::seal_contents(&runtime).unwrap();
+
+    // Its three files, sealed read-only, not the symlink or directories.
+    assert_eq!(archive::drop_from_cache(&runtime).unwrap(), 3);
+    assert_eq!(
+        std::fs::read_to_string(runtime.join("template.json")).unwrap(),
+        TEMPLATE
+    );
+    writable(&runtime);
 }

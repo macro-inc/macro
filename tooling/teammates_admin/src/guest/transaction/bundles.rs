@@ -9,6 +9,7 @@
 //!   agent's group), `replay-schedules`, the agent's `receipts/`, and
 //!   `inspection.git` (a bare view of the agent's refs and objects).
 
+use std::collections::HashSet;
 use std::fmt;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io::Write as _;
@@ -373,35 +374,139 @@ impl Bundles {
         Ok(())
     }
 
-    /// Remove every staged bundle but the selected one, only while no
-    /// process is left in the agent's cgroup (a service-only restart leaves
-    /// children that could still use one).
-    pub fn prune(&self, agent_cgroup: &Path) {
-        let events = agent_cgroup.join("cgroup.events");
-        if events.exists() {
-            let empty = std::fs::read_to_string(&events)
-                .is_ok_and(|events| events.lines().any(|line| line == "populated 0"));
-            if !empty {
-                return;
-            }
+    /// Remove every staged bundle but the selected one, a journaled
+    /// transaction's previous one, and those a process in the agent's
+    /// cgroup still runs from: the agent's unit restarts only its main
+    /// process, so an earlier runtime's children can outlive it. The
+    /// processes are read under `proc`. Nothing is removed if the selection,
+    /// the journal or a process can't be read.
+    pub fn prune(&self, agent_cgroup: &Path, proc: &Path) -> Result<Pruned, rootcause::Report> {
+        let mut keep = HashSet::new();
+        if let Selection::Bundle(version) = self.selection()? {
+            keep.insert(version);
         }
-        let keep = self.selection().ok();
-        let Ok(entries) = std::fs::read_dir(&self.root) else {
-            return;
-        };
-        for entry in entries.flatten() {
+        if let Some(Journal {
+            previous: Selection::Bundle(version),
+            ..
+        }) = self.journal()?
+        {
+            keep.insert(version);
+        }
+        let in_use = self.bundles_in_use(agent_cgroup, proc)?;
+
+        let mut pruned = Pruned::default();
+        for entry in std::fs::read_dir(&self.root)?.flatten() {
             let Some(version) = entry.file_name().to_str().and_then(Commit::parse) else {
                 continue;
             };
             let directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
-            if directory
-                && keep != Some(Selection::Bundle(version))
-                && let Err(error) = std::fs::remove_dir_all(entry.path())
-            {
-                tracing::warn!(error = %error, "a retired bundle could not be removed");
+            if !directory || keep.contains(&version) {
+                continue;
+            }
+            if in_use.contains(&version) {
+                pruned.in_use += 1;
+                continue;
+            }
+            match std::fs::remove_dir_all(entry.path()) {
+                Ok(()) => pruned.removed += 1,
+                Err(error) => {
+                    tracing::warn!(error = %error, "a retired bundle could not be removed");
+                    pruned.failed += 1;
+                }
             }
         }
+        Ok(pruned)
     }
+
+    /// The bundles a process in `agent_cgroup` (or a cgroup below it) runs
+    /// from: its executable, working directory or a file it maps is in one.
+    /// A process that exits while it is read uses none.
+    fn bundles_in_use(&self, agent_cgroup: &Path, proc: &Path) -> std::io::Result<HashSet<Commit>> {
+        // `/proc` names resolved paths: the bundles directory's own too.
+        let roots = [self.root.clone(), std::fs::canonicalize(&self.root)?];
+        let mut pids = Vec::new();
+        cgroup_processes(agent_cgroup, &mut pids)?;
+
+        let mut in_use = HashSet::new();
+        for pid in pids {
+            let process = proc.join(pid.to_string());
+            let mut paths = Vec::new();
+            for link in ["exe", "cwd"] {
+                match std::fs::read_link(process.join(link)) {
+                    Ok(path) => paths.push(path),
+                    Err(error) if exited(&error) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            match std::fs::read_to_string(process.join("maps")) {
+                Ok(maps) => paths.extend(maps.lines().filter_map(mapped_path)),
+                Err(error) if exited(&error) => {}
+                Err(error) => return Err(error),
+            }
+
+            for path in &paths {
+                for root in &roots {
+                    let version = path
+                        .strip_prefix(root)
+                        .ok()
+                        .and_then(|inside| inside.components().next())
+                        .and_then(|first| first.as_os_str().to_str())
+                        .and_then(Commit::parse);
+                    in_use.extend(version);
+                }
+            }
+        }
+        Ok(in_use)
+    }
+}
+
+/// What a prune did with the retired bundles.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Pruned {
+    pub removed: u32,
+    /// Kept: a process in the agent's cgroup runs from it.
+    pub in_use: u32,
+    /// Kept: its removal failed.
+    pub failed: u32,
+}
+
+/// The processes in `cgroup` and every cgroup below it. A cgroup that
+/// doesn't exist (systemd removes a stopped unit's) has none.
+fn cgroup_processes(cgroup: &Path, pids: &mut Vec<u32>) -> std::io::Result<()> {
+    let procs = match std::fs::read_to_string(cgroup.join("cgroup.procs")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        procs => procs?,
+    };
+    for line in procs.lines() {
+        pids.push(line.trim().parse().map_err(std::io::Error::other)?);
+    }
+    let entries = match std::fs::read_dir(cgroup) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            cgroup_processes(&entry.path(), pids)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether reading a process's `/proc` entry failed because it exited.
+fn exited(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
+        || error.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
+}
+
+/// The file a `/proc/<pid>/maps` line maps, if any: its path is the first
+/// `/` on the line (the address, permissions, offset, device and inode
+/// before it hold none), marked ` (deleted)` once unlinked.
+fn mapped_path(line: &str) -> Option<PathBuf> {
+    let path = &line[line.find('/')?..];
+    Some(PathBuf::from(
+        path.strip_suffix(" (deleted)").unwrap_or(path),
+    ))
 }
 
 /// An exclusive `flock` on `path`, or `None` while another holds it.

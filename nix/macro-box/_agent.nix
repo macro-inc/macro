@@ -844,6 +844,10 @@ in
           "CAP_SETUID"
           "CAP_SETGID"
           "CAP_KILL"
+          # Reading which files the agent's processes run and map
+          # (`/proc/<pid>/exe`, `cwd`, `maps`), so the runtime's prune keeps
+          # a bundle one still runs from. It can already become the agent.
+          "CAP_SYS_PTRACE"
         ];
         NoNewPrivileges = true;
         PrivateTmp = true;

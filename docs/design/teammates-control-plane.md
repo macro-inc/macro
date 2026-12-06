@@ -453,7 +453,8 @@ It is confined by its unit rather than by a second helper:
 - `ProtectSystem=strict` with `ReadWritePaths` for exactly those directories, and
   `ProtectHome=tmpfs` with binds of the agent's home and `/home/.system/teammate-guest`.
 - `CapabilityBoundingSet` limited to `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID
-  CAP_SETGID CAP_KILL`.
+  CAP_SETGID CAP_KILL CAP_SYS_PTRACE` (the last to read which bundle the agent's processes
+  run from, for the prune).
 - `NoNewPrivileges`, and no inbound sockets.
 - It drives systemd over the system bus, as root needs no polkit.
 
@@ -556,7 +557,16 @@ but no agent computer depends on it.
   properties: no network, no namespaces, git with no checkout configuration or hooks),
   and `BundleDownload` (reqwest, no redirects, 512 MiB, 100 s). Extraction is in
   process (zstd, tar): files, directories and symlinks that stay inside, no setuid,
-  2 GiB, sealed read-only.
+  2 GiB, sealed read-only. The archive is deleted once extracted, and every extracted file
+  is synced and dropped from the page cache (`POSIX_FADV_DONTNEED`): a VM's cached pages
+  stay charged to its host, and the agent reads only part of a bundle.
+- The prune removes every bundle but the selection, a journaled transaction's previous
+  one, and any a process in the agent's cgroup (or below it) still runs from: its
+  executable, working directory or a mapped file is in it (the agent's unit is
+  `KillMode=process`, so an earlier runtime's children outlive a restart). It runs at
+  boot, at the start of every `runtime.*` transaction, and at the end of every update,
+  as `teammates.guest.runtime.prune` with `removed`, `in_use` and `failed` counts. A
+  selection, journal or process it can't read removes nothing.
 - Bundles download only from `RuntimeBundle::valid` against
   `/var/lib/macrod/runtime-bucket-url`. Unlike the script, no file means refused (no
   deployed-bucket fallback): agent computers are re-enrolled at the cut-over.

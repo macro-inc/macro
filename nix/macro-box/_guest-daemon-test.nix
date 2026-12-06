@@ -9,8 +9,9 @@
 # runtime, which starts the waiting agent, then runs runtime transactions
 # through the daemon's Rust transaction against a fake agent (muppet's
 # maintenance bridge: ready and drain receipts) and a bundle the fake
-# harness serves as the computer's runtime bucket: one applied, one refused
-# (digest), one rolled back, another install refused (the agent runs), and
+# harness serves as the computer's runtime bucket: one applied (which prunes
+# the runtime it retired), one refused (digest), one rolled back, another
+# install refused (the agent runs), and
 # one interrupted by killing the daemon, which its next start rolls back. On the third socket the test
 # asks for the agent's commands one at a time: a deliver installs both
 # environment files and restarts the agent, a deliver with the browser
@@ -493,6 +494,11 @@ pkgs.testers.runNixOSTest {
         assert ready_runtime() == f"${versions.applied}:{digest}", ready_runtime()
         agent.succeed(f"test ! -e {bundles}/transaction.json && test ! -e /run/macro-agent-runtime/fence")
         assert agent.succeed(f"stat -c '%a %U' {bundles}/${versions.applied}/template.json").strip() == "444 root"
+
+    with subtest("an applied update prunes the runtime it retired"):
+        # The fake agent runs nothing from a bundle, so nothing keeps it.
+        agent.succeed(f"test ! -e {bundles}/${versions.install}")
+        agent.succeed(f"test -d {bundles}/${versions.applied}")
 
     with subtest("a digest mismatch is refused and changes nothing"):
         result = outcome("${ids.digest}")
