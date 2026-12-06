@@ -1,0 +1,57 @@
+diff --git a/crates/accounts/user_language/inbound/Cargo.toml b/crates/accounts/user_language/inbound/Cargo.toml
+index 0281877deaa..df2ee9c3659 100644
+--- a/crates/accounts/user_language/inbound/Cargo.toml
++++ b/crates/accounts/user_language/inbound/Cargo.toml
+@@ -15,6 +15,7 @@ axum = { workspace = true }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ model_error_response = { workspace = true }
+ model_user = { workspace = true }
++thiserror = { workspace = true }
+ tracing = { workspace = true }
+ user_language_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
+ utoipa = { workspace = true }
+diff --git a/crates/accounts/user_language/inbound/src/axum_router.rs b/crates/accounts/user_language/inbound/src/axum_router.rs
+index 3a4b73b7f11..1f814e83bd6 100644
+--- a/crates/accounts/user_language/inbound/src/axum_router.rs
++++ b/crates/accounts/user_language/inbound/src/axum_router.rs
+@@ -84,7 +84,7 @@ where
+ pub async fn get_user_language_handler<S, Auth>(
+     State(state): State<UserLanguageRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<UserLanguage>, UserLanguageError>
++) -> Result<Json<UserLanguage>, UserLanguageApiError>
+ where
+     S: UserLanguageService,
+     Auth: MacroAuthorizationService,
+@@ -117,7 +117,7 @@ pub async fn put_user_language_handler<S, Auth>(
+     State(state): State<UserLanguageRouterState<S, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(body): Json<UserLanguage>,
+-) -> Result<StatusCode, UserLanguageError>
++) -> Result<StatusCode, UserLanguageApiError>
+ where
+     S: UserLanguageService,
+     Auth: MacroAuthorizationService,
+@@ -129,12 +129,18 @@ where
+     Ok(StatusCode::NO_CONTENT)
+ }
+ 
+-impl IntoResponse for UserLanguageError {
++/// HTTP response mapping for user language use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct UserLanguageApiError(#[from] UserLanguageError);
++
++impl IntoResponse for UserLanguageApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let (status_code, message) = match &self {
+-            UserLanguageError::UserNotFound => (StatusCode::NOT_FOUND, self.to_string()),
++        let Self(error) = self;
++        let (status_code, message) = match &error {
++            UserLanguageError::UserNotFound => (StatusCode::NOT_FOUND, error.to_string()),
+             UserLanguageError::Internal(_) => {
+-                tracing::error!(error=?self, "user language internal server error");
++                tracing::error!(error=?error, "user language internal server error");
+                 (
+                     StatusCode::INTERNAL_SERVER_ERROR,
+                     "internal server error".to_string(),

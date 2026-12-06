@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::model::{AgentSessionId, SessionVisibility};
-use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
+use agent_session_core::model::{AgentSessionId, SessionVisibility};
+use agent_session_core::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use bot_id::BotId;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::{EventBrokerError, MacroEvent};
+use macro_event_broker_core::{EventBrokerError, MacroEvent};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;

@@ -10,5 +10,5 @@ export type EditOpOneOfOnefivezeroOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnefivezeroOp = {
-  setShapeHidden: 'setShapeHidden',
+  setShapeName: 'setShapeName',
 } as const;

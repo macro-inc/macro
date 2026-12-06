@@ -140,10 +140,9 @@ fn only_deploys_and_releases_take_a_priority() {
 }
 
 /// Every workflow a pull request or merge queue runs, with the reusable
-/// workflows it calls and the `workflow_run` workflows it starts, must leave
-/// its jobs unprioritized.
-#[test]
-fn pull_request_workflows_take_no_priority() {
+/// workflows it calls and the `workflow_run` workflows it starts, rendered
+/// and keyed by file.
+fn pull_request_workflows() -> BTreeMap<String, Value> {
     let rendered: BTreeMap<&str, Value> = WORKFLOWS
         .iter()
         .map(|workflow| {
@@ -188,12 +187,25 @@ fn pull_request_workflows_take_no_priority() {
         .map(|(file, _)| (*file).to_owned())
         .collect();
     assert!(pending.iter().any(|file| file == "pr-ci.yml"));
-    let mut seen = BTreeSet::new();
-    let labels = runner_labels();
+    let mut seen = BTreeMap::new();
     while let Some(file) = pending.pop() {
-        if !seen.insert(file.clone()) {
+        if seen.contains_key(&file) {
             continue;
         }
+        let root = rendered[file.as_str()].clone();
+        pending.extend(calls(&root));
+        pending.extend(started_by(&root));
+        seen.insert(file, root);
+    }
+    assert!(seen.contains_key("android-play-publish.yml"));
+    seen
+}
+
+/// Every workflow a pull request runs must leave its jobs unprioritized.
+#[test]
+fn pull_request_workflows_take_no_priority() {
+    let labels = runner_labels();
+    for file in pull_request_workflows().keys() {
         for (job, job_labels) in &labels[file.as_str()] {
             for label in job_labels {
                 assert!(
@@ -202,10 +214,62 @@ fn pull_request_workflows_take_no_priority() {
                 );
             }
         }
-        pending.extend(calls(&rendered[file.as_str()]));
-        pending.extend(started_by(&rendered[file.as_str()]));
     }
-    assert!(seen.contains("android-play-publish.yml"));
+}
+
+/// The most copies of one job (its matrix entries) a pull request may start on
+/// the mid or large profiles. When PR CI ran the six Vitest shards and the
+/// other web suites on mid for every pull request, its web jobs waited a
+/// median 49 minutes for a runner; full suites run in `Main Tests` instead.
+const PULL_REQUEST_FAN_OUT: usize = 2;
+
+/// How many jobs a job's `strategy.matrix` starts: the product of its axes'
+/// lengths, plus its `include` entries. One without a matrix starts one.
+fn matrix_width(job: &Value) -> usize {
+    let Some(matrix) = job["strategy"]["matrix"].as_mapping() else {
+        return 1;
+    };
+    let axes = matrix
+        .iter()
+        .filter(|(key, _)| !matches!(key.as_str(), Some("include" | "exclude")))
+        .filter_map(|(_, values)| values.as_sequence().map(Vec::len))
+        .product::<usize>();
+    let include = matrix
+        .get("include")
+        .and_then(Value::as_sequence)
+        .map_or(0, Vec::len);
+    axes.max(include)
+}
+
+#[test]
+fn pull_requests_fan_out_little_on_the_big_profiles() {
+    let big = [
+        super::runners::Runner::Mid.to_string(),
+        super::runners::Runner::Large.to_string(),
+    ];
+    let mut violations = Vec::new();
+    for (file, root) in pull_request_workflows() {
+        for (id, job) in root["jobs"].as_mapping().into_iter().flatten() {
+            let Some(label) = job["runs-on"].as_str() else {
+                continue;
+            };
+            let on_big = big
+                .iter()
+                .any(|profile| label == profile || label.starts_with(&format!("{profile};")));
+            let width = matrix_width(job);
+            if on_big && width > PULL_REQUEST_FAN_OUT {
+                violations.push(format!(
+                    "{file} / {}: {width} on {label}",
+                    id.as_str().unwrap_or("?")
+                ));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "pull request jobs on mid or large start at most {PULL_REQUEST_FAN_OUT} copies:\n{}",
+        violations.join("\n")
+    );
 }
 
 #[test]
@@ -282,4 +346,18 @@ fn callers_pass_the_environment_the_priority_reads() {
             .any(|(uses, _)| uses.ends_with("/deploy_web_app.yml"))
     );
     assert!(push.iter().all(|(_, environment)| environment == "dev"));
+}
+
+/// The guard counts shards: `Main Tests`' Vitest job is wider than a pull
+/// request may start.
+#[test]
+fn matrix_width_counts_the_vitest_shards() {
+    let workflow = WORKFLOWS
+        .iter()
+        .find(|workflow| workflow.file_name == "web-app-tests.yml")
+        .expect("web-app-tests.yml");
+    let root: Value =
+        serde_yaml::from_str(&(workflow.render_yaml)().expect("renders")).expect("parses");
+    let width = matrix_width(&root["jobs"]["test"]);
+    assert!(width > PULL_REQUEST_FAN_OUT, "{width}");
 }

@@ -8,17 +8,22 @@
 
 use std::time::Duration;
 
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::{AgentSession, SessionSource};
-use agent_session::domain::ports::{
-    AgentSessionRepo, ExternalSessionRequester, OfflineRuntime, RequestedExternalSession,
-};
-use agent_trigger::domain::broker_events::{AgentSessionMacroEvent, AgentSessionRequestedEvent};
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
-use macro_event_broker::MacroEventBroker;
+use agent_session_core::error::AgentSessionError;
+use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
+use macro_event_broker_core::MacroEventBroker;
 use model_owner::Owner;
 use tokio::time::Instant;
 use tracing::{Instrument as _, Span, field::Empty};
+use {agent_session_core::model::AgentSession, agent_session_core::model::SessionSource};
+use {
+    agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::ports::ExternalSessionRequester, agent_session_core::ports::OfflineRuntime,
+    agent_session_core::ports::RequestedExternalSession,
+};
+use {
+    agent_trigger_core::broker_events::AgentSessionMacroEvent,
+    agent_trigger_core::broker_events::AgentSessionRequestedEvent,
+};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -80,7 +85,7 @@ where
     async fn request(
         &self,
         request: RequestedExternalSession,
-    ) -> agent_session::domain::error::Result<AgentSession> {
+    ) -> agent_session_core::error::Result<AgentSession> {
         // The wait is otherwise dark: the runtime answers by writing a row,
         // not by calling back.
         let span = tracing::info_span!(
@@ -271,7 +276,7 @@ fn unfinished_read(request: &RequestedExternalSession, read: &'static str) -> Re
     }
 }
 
-fn taken(session_id: agent_session::domain::model::AgentSessionId) -> Refusal {
+fn taken(session_id: agent_session_core::model::AgentSessionId) -> Refusal {
     Refusal {
         outcome: Outcome::Taken,
         error: AgentSessionError::SessionIdTaken(session_id),

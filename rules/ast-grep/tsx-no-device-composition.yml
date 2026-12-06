@@ -57,6 +57,8 @@ ignores:
   - apps/web/src/features/block-pdf/component/Block.tsx
   - apps/web/src/features/block-pptx/pptx-block.tsx
   - apps/web/src/features/block-project/component/Block.tsx
+  - apps/web/src/features/block-pr/pr-page.tsx
+  - apps/web/src/features/block-pr/pr-checks-dialog.tsx
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
@@ -72,7 +74,6 @@ ignores:
   - apps/web/src/features/meetings/incoming-meeting-invitations.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/new-project-task.tsx
-  - apps/web/src/features/projects/project-top-bar.tsx
   - apps/web/src/features/task-composer/compose-task.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/project-title-menu.tsx

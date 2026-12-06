@@ -170,7 +170,7 @@ export const enableAgentTeammates = defineFlag({
 /**
  * The teammate sidebar's People pane: who an agent teammate knows, read from
  * its computer through the harness for its owner. The harness checks the
- * same key (`crates/feature_flags`) and answers 404 when it is off.
+ * same key (`crates/platform/config/feature_flags`) and answers 404 when it is off.
  */
 export const enableTeammatePeople = defineFlag({
   key: 'enable-teammate-people',
@@ -1076,6 +1076,17 @@ export const enablePptxEditor = defineFlag({
 export const officeCrdtPptxText = defineFlag({
   key: 'office-crdt-pptx-text',
   env: 'OFFICE_CRDT_PPTX_TEXT',
+});
+
+/**
+ * New PowerPoint presentations from the create menus (Launcher, a project's
+ * New menu, and the mobile create sheet). Needs the editor too. Off by
+ * default everywhere, dev included, until the blank-deck flow is ready to
+ * show: PostHog decides; `VITE_ENABLE_PPTX_CREATE=true` turns it on locally.
+ */
+export const enablePptxCreate = defineFlag({
+  key: 'enable-pptx-create',
+  env: 'ENABLE_PPTX_CREATE',
 });
 
 /**
