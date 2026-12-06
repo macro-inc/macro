@@ -1,0 +1,23 @@
+connect/docs/monorepo.md
+  s_f0dc89bdfbdabc::t_ab25b3f9febe97 129-130,209-210,223-224
+connect/tooling/import-from-macro-connect.sh
+  s_f0dc89bdfbdabc::t_6b463576319563 10-11
+connect/AGENTS.md
+  s_f0dc89bdfbdabc::t_6b463576319563 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ddb7a478bb52cc291e5dedcdc1af04479ea75805",
+  "prompts": {},
+  "sessions": {
+    "s_f0dc89bdfbdabc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79acdf33-ffff-4e0e-a7ee-3c21e62c956e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
