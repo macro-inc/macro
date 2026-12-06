@@ -1,6 +1,6 @@
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show } from 'solid-js';
 
 /**
@@ -32,7 +32,13 @@ export function TaskListContinuationRow(props: {
       >
         <Show
           when={props.failed}
-          fallback={<SpinnerIcon class="size-4 animate-spin" />}
+          fallback={
+            <Skeleton.Row
+              label="Loading more tasks"
+              variant="entity"
+              class="w-full"
+            />
+          }
         >
           <span>Couldn’t load more tasks.</span>
           <Button

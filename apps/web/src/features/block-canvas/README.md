@@ -722,8 +722,7 @@ documents retain stable uploaded references;
 uploads use the existing static file service. Pasted and dropped files show local
 blob previews at their insertion positions while uploads finish. These previews
 are not editable scene items; failures, reset, and unmount release their URLs.
-Image nodes reserve their full bounds with the shared `skeleton-shimmer` and
-`bg-skeleton` classes until the browser loads the image, including in read-only
+Image nodes reserve their full bounds with a `Skeleton` box until the browser loads the image, including in read-only
 canvases. Existing workspace file selection
 does not create a new file.
 
@@ -739,8 +738,8 @@ its actual width; resizing no longer scales a 320px snapshot. Titles, menus and
 task controls remain interactive; dragging the card background moves it. Select
 the card and use Open document. Workspace drops and pasted Macro links also insert
 document cards. Preview loading/errors stay inside the card's
-Suspense/ErrorBoundary. Loading shows a pulsing icon dot and two title skeleton
-lines, shared with DocumentPreview. Signed URLs, query results, media players,
+Suspense/ErrorBoundary. Loading shows DocumentPreview's skeleton: an icon and two
+title lines. Signed URLs, query results, media players,
 preview contents, and upload state are never stored in core. SVG-to-editable-shape
 conversion is not part of this checkpoint; SVG files can be inserted as images.
 

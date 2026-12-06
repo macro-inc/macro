@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import { Key } from '@solid-primitives/keyed';
-import { cn, Tooltip } from '@ui';
+import { cn, Skeleton, Tooltip } from '@ui';
 import { For, Show } from 'solid-js';
 import type { ActiveQuickCall } from '../context/call-sidebar';
 import type { UpcomingCalendarEvent } from '../core/upcoming-calendar-events';
@@ -130,14 +130,13 @@ export function CallSidebar(props: {
         )}
       </Key>
       <Show when={props.upcomingLoading && props.upcoming.length === 0}>
-        <div
-          role="status"
-          aria-label={t('calendar.loadingEvents')}
+        <Skeleton.Root
+          label={t('calendar.loadingEvents')}
           class="space-y-1 px-2 py-1"
         >
-          <div class="skeleton-shimmer h-7 rounded-md bg-skeleton" />
-          <div class="skeleton-shimmer h-7 rounded-md bg-skeleton" />
-        </div>
+          <Skeleton.Box class="h-7 w-full" />
+          <Skeleton.Box class="h-7 w-full" />
+        </Skeleton.Root>
       </Show>
       <Show when={props.upcomingFailed}>
         <CallListError

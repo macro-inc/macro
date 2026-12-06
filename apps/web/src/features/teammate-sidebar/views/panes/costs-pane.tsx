@@ -83,7 +83,7 @@ export function CostsPane(props: { agent: TeamAgent }) {
                                 timeZone: 'UTC',
                               }).format(new Date(`${day.date}T00:00:00Z`))}
                             </span>
-                            <span class="h-2 overflow-hidden rounded-full bg-skeleton">
+                            <span class="h-2 overflow-hidden rounded-full bg-active">
                               <span
                                 class="block h-full rounded-full bg-accent"
                                 style={{
