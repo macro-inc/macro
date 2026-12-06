@@ -50,10 +50,15 @@ struct Timing {
     outline: f64,
     first_slide: f64,
     thumbnails: f64,
-    edit: f64,
+    /// `None` when the first slide has no text to edit; in the totals, the sum
+    /// over the decks that have one (`edited`).
+    edit: Option<f64>,
     save: f64,
-    /// The whole first-paint path: open, outline, first slide.
+    /// The whole first-paint path: open, outline, first slide (the median of
+    /// each run's sum).
     first_paint: f64,
+    /// Decks whose edit was timed (1 or 0 for a deck).
+    edited: usize,
     error: Option<String>,
 }
 
@@ -78,6 +83,11 @@ fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
+/// A table cell: one decimal, or `-` for a step that didn't run.
+fn cell(v: Option<f64>) -> String {
+    v.map_or_else(|| "-".to_owned(), |v| format!("{v:.1}"))
+}
+
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v.get(v.len() / 2).copied().unwrap_or(0.0)
@@ -95,7 +105,17 @@ fn text_target(pres: &mut Presentation, index: usize) -> Option<u32> {
 }
 
 /// One timed pass over a deck: each step's milliseconds.
-fn pass(bytes: &[u8], args: &Args, fonts: &FontDb) -> Result<[f64; 6], Box<dyn std::error::Error>> {
+struct Pass {
+    open: f64,
+    outline: f64,
+    first: f64,
+    thumbnails: f64,
+    /// `None` when there was no text to edit.
+    edit: Option<f64>,
+    save: f64,
+}
+
+fn pass(bytes: &[u8], args: &Args, fonts: &FontDb) -> Result<Pass, Box<dyn std::error::Error>> {
     let t = Instant::now();
     let mut pres = Presentation::open(bytes.to_vec())?;
     let open = ms(t);
@@ -120,8 +140,9 @@ fn pass(bytes: &[u8], args: &Args, fonts: &FontDb) -> Result<[f64; 6], Box<dyn s
     };
     let slide = pres.slides().first().map(|s| s.id);
     let mut ed = Editor::new(pres);
-    let t = Instant::now();
+    let mut edit = None;
     if let (Some(shape), Some(slide)) = (target, slide) {
+        let t = Instant::now();
         ed.apply(
             &[EditOp::InsertText {
                 slide,
@@ -139,58 +160,65 @@ fn pass(bytes: &[u8], args: &Args, fonts: &FontDb) -> Result<[f64; 6], Box<dyn s
         ed.presentation_mut().render_slide(0, args.stage, fonts)?;
         ed.presentation_mut()
             .render_slide(0, args.thumbnail, fonts)?;
+        edit = Some(ms(t));
     }
-    let edit = ms(t);
     let t = Instant::now();
     ed.save()?;
     let save = ms(t);
-    Ok([open, outline, first, thumbnails, edit, save])
+    Ok(Pass {
+        open,
+        outline,
+        first,
+        thumbnails,
+        edit,
+        save,
+    })
 }
 
 fn time(name: String, bytes: &[u8], args: &Args, fonts: &FontDb) -> Timing {
-    let mut steps: [Vec<f64>; 6] = Default::default();
     let mut out = Timing {
         deck: name,
         bytes: bytes.len(),
         ..Timing::default()
     };
+    let mut passes = Vec::new();
     for _ in 0..args.runs.max(1) {
         match pass(bytes, args, fonts) {
-            Ok(r) => {
-                for (v, x) in steps.iter_mut().zip(r) {
-                    v.push(x);
-                }
-            }
+            Ok(p) => passes.push(p),
             Err(e) => {
                 out.error = Some(e.to_string());
                 return out;
             }
         }
     }
-    let [open, outline, first, thumbnails, edit, save] = steps.map(median);
+    let median_of = |step: fn(&Pass) -> f64| median(passes.iter().map(step).collect());
+    let edits: Vec<f64> = passes.iter().filter_map(|p| p.edit).collect();
     out.slides = Presentation::open(bytes.to_vec()).map_or(0, |p| p.slides().len());
-    out.open = open;
-    out.outline = outline;
-    out.first_slide = first;
-    out.thumbnails = thumbnails;
-    out.edit = edit;
-    out.save = save;
-    out.first_paint = open + outline + first;
+    out.open = median_of(|p| p.open);
+    out.outline = median_of(|p| p.outline);
+    out.first_slide = median_of(|p| p.first);
+    out.thumbnails = median_of(|p| p.thumbnails);
+    out.edited = usize::from(!edits.is_empty());
+    out.edit = (!edits.is_empty()).then(|| median(edits));
+    out.save = median_of(|p| p.save);
+    out.first_paint = median_of(|p| p.open + p.outline + p.first);
     out
 }
 
+/// Each slide at stage size, rendered on a fresh open (outside the timer) so
+/// no sample reuses another's presentation state.
 fn slide_times(name: &str, bytes: &[u8], args: &Args, fonts: &FontDb) -> Vec<SlideTiming> {
-    let Ok(mut pres) = Presentation::open(bytes.to_vec()) else {
+    let Ok(count) = Presentation::open(bytes.to_vec()).map(|p| p.slides().len()) else {
         return Vec::new();
     };
-    let count = pres.slides().len();
     (0..count)
         .map(|i| {
             let runs: Vec<f64> = (0..args.runs.max(1))
-                .map(|_| {
+                .filter_map(|_| {
+                    let mut pres = Presentation::open(bytes.to_vec()).ok()?;
                     let t = Instant::now();
                     let _ = pres.render_slide(i, args.stage, fonts);
-                    ms(t)
+                    Some(ms(t))
                 })
                 .collect();
             SlideTiming {
@@ -236,14 +264,14 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         match &t.error {
             Some(e) => println!("{name:<58} error: {e}"),
             None => println!(
-                "{:<58} {:>6} {:>8.1} {:>8.1} {:>8.1} {:>9.1} {:>8.1} {:>8.1} {:>9.1}",
+                "{:<58} {:>6} {:>8.1} {:>8.1} {:>8.1} {:>9.1} {:>8} {:>8.1} {:>9.1}",
                 name,
                 t.slides,
                 t.open,
                 t.outline,
                 t.first_slide,
                 t.thumbnails,
-                t.edit,
+                cell(t.edit),
                 t.save,
                 t.first_paint
             ),
@@ -263,22 +291,28 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         outline: sum(|t| t.outline),
         first_slide: sum(|t| t.first_slide),
         thumbnails: sum(|t| t.thumbnails),
-        edit: sum(|t| t.edit),
+        edit: Some(ok.iter().filter_map(|t| t.edit).sum()),
         save: sum(|t| t.save),
         first_paint: sum(|t| t.first_paint),
+        edited: ok.iter().map(|t| t.edited).sum(),
         error: None,
     };
     println!(
-        "{:<58} {:>6} {:>8.1} {:>8.1} {:>8.1} {:>9.1} {:>8.1} {:>8.1} {:>9.1}",
+        "{:<58} {:>6} {:>8.1} {:>8.1} {:>8.1} {:>9.1} {:>8} {:>8.1} {:>9.1}",
         totals.deck,
         totals.slides,
         totals.open,
         totals.outline,
         totals.first_slide,
         totals.thumbnails,
-        totals.edit,
+        cell(totals.edit),
         totals.save,
         totals.first_paint
+    );
+    println!(
+        "edit timed on {} of {} decks (the others have no text on slide 1)",
+        totals.edited,
+        ok.len()
     );
     slowest.sort_by(|a, b| b.ms.total_cmp(&a.ms));
     slowest.truncate(25);

@@ -35,6 +35,7 @@ clap = { workspace = true, optional = true }
 crc32fast = { workspace = true }
 gif = { workspace = true }
 miniz_oxide = { workspace = true }
+nom = { workspace = true }
 png = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }

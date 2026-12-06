@@ -66,7 +66,7 @@ teammates, Passwords and mail),
    **Verify:** you know each flag's current targeting.
 6. Check the dependencies the smoke test needs: production OpenBao is set up
    for Passwords (password save fails without it), and the agent mailbox
-   provider has room for one more mailbox (`teammates_admin mail list`,
+   provider has room for one more mailbox (`teammates_admin --env prod mail list`,
    `tooling/teammates_admin/AGENTS.md`).
    **Verify:** either ready, or you have decided to skip that smoke check.
 
@@ -219,40 +219,30 @@ Nothing registers a Firecracker host by itself. The harness drives every
 `hosted_runtime_host` row that has an `endpoint` and a
 `server_certificate_pem` (`HostFleets`); its reconcile pass (every 60 s)
 then asks the host for its hardware, refreshes the row's capacity and
-heartbeat, and refuses a host that answers with another name. Insert the row
-by hand, closed to purchases.
+heartbeat, and refuses a host that answers with another name. Register the
+row through the control plane, closed to purchases
+([`teammates_admin hosts`](teammates-admin.md#hosts), under the
+`agent-harness-service` `prd` config).
 
-1. Read the host's certificate over IAP:
+1. Read the host's certificate over IAP into `server.crt`:
    `cat /var/lib/firecracker-host-tls/server.crt`.
-2. **Needs approval** (production database write). On the production
-   primary:
+2. **Needs approval** (production write):
 
-   ```sql
-   INSERT INTO hosted_runtime_host
-       (id, name, awake_capacity_units, sold_capacity_units,
-        endpoint, server_certificate_pem, admitting)
-   VALUES
-       (gen_random_uuid(), 'firecracker-prod-1', 0, 0,
-        'https://<externalAddress>:8444', '<server.crt PEM>', false)
-   RETURNING id, name, admitting;
+   ```bash
+   teammates_admin --env prod hosts register firecracker-prod-1 \
+     --endpoint https://<externalAddress>:8444 --certificate server.crt
    ```
 
-   The name must equal the host's `networking.hostName`. Every overcommit
-   column takes its measured default ([overcommit](computer-overcommit.md));
-   `max_concurrent_starts` defaults to 1 (8 measured best).
+   The name must equal the host's `networking.hostName`. The host is
+   registered not admitting, and every overcommit setting takes its measured
+   default ([overcommit](computer-overcommit.md)); `max_concurrent_starts`
+   is 1 (8 measured best: `hosts edit firecracker-prod-1
+   --max-concurrent-starts 8`).
 3. This takes effect once the harness has its fleet keys (section 3).
 
 **Verify** (after section 3, within two minutes of the harness starting):
-
-```sql
-SELECT name, admitting, total_vcpus, total_memory_mib,
-       awake_capacity_units, sold_capacity_units,
-       now() - memory_reported_at AS report_age
-FROM hosted_runtime_host WHERE name = 'firecracker-prod-1';
-```
-
-`total_vcpus` and `total_memory_mib` are the machine's, both unit columns are
-above zero, and `report_age` is under 30 s. Datadog logs
+`teammates_admin --env prod hosts list` shows the host's vCPUs and memory as the
+machine's, both unit counts above zero, and a memory report under 30 s old. Datadog logs
 `service:agent-harness-service env:prod host:firecracker-prod-1` show no
 `computer host unavailable`.
 
@@ -366,13 +356,14 @@ to production. That change must cover:
    pass include it. `enable-macro-computers` is still off, so no purchase can
    land:
 
-   ```sql
-   UPDATE hosted_runtime_host SET admitting = true WHERE name = 'firecracker-prod-1';
+   ```bash
+   teammates_admin --env prod hosts edit firecracker-prod-1 --admitting true
    ```
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
    with `environment=prod`, `image_version` and `source_sha` from step 1, the
-   computer ids to move (empty on a new fleet, once allowed), `batch_size`,
+   computer ids to move (empty means every agent computer, and with none
+   it only stages the image), `batch_size`,
    `idle_wait_minutes` and `reconnect_timeout_minutes`. The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
    if it fails; it then publishes (or reuses) the files and records the
@@ -463,12 +454,18 @@ teammate back. Retry once, after fixing the cause, as the operator — **Needs
 approval**:
 
 ```sh
-curl -sS -X POST -H "x-internal-auth-key: $INTERNAL_API_KEY" \
-  https://gateway.macro.com/agent-harness/internal/computers/<computer id>/retry
+teammates_admin --env prod computers retry <computer id>
 ```
 
-with `INTERNAL_API_KEY` from `agent-harness-service` `prd`, loaded without
-printing it. 200 returns its status; 409 means it has not given up.
+under `agent-harness-service`'s `prd` config, never printing its
+`TEAMMATES_OPERATOR_KEY` ([operator guide](teammates-admin.md#running-it)). It prints its status; a conflict means it has
+not given up.
+
+### 6.1 Remove or recreate a teammate on its owner's behalf — **Needs approval**
+
+Use `agents remove` and `agents create` with `--env prod` and the `prd`
+config, a dry run first:
+[operator guide](teammates-admin.md#remove-or-recreate-a-teammate-on-someones-behalf).
 
 ## 7. Monitoring
 
@@ -496,8 +493,8 @@ Never delete a host's durable disk or its pool: it holds every computer.
 2. Remove the test teammates through Members: this releases their computers
    and mailboxes.
 3. To stop new purchases landing on the host while keeping its computers:
-   **Needs approval** `UPDATE hosted_runtime_host SET admitting = false WHERE
-   name = 'firecracker-prod-1';`
+   **Needs approval** `teammates_admin --env prod hosts edit firecracker-prod-1
+   --admitting false`.
 4. For a bad image: **Needs approval** set `COMPUTERS_IMAGE` and
    `COMPUTERS_AGENT_IMAGE` back to the last good version and redeploy (3.3);
    existing computers move back only through an image rollout to that version
@@ -529,3 +526,28 @@ Never delete a host's durable disk or its pool: it holds every computer.
   teammate back, so retry only after fixing the cause.
 - **Shared egress addresses.** Dev and production harnesses leave through the
   same NAT; only the client certificate tells them apart (1.1).
+- **Guest protocol bumps.** A harness closes a guest daemon whose hello names
+  another `PROTOCOL_VERSION` (`teammate_guest_protocol`), and an image's
+  daemon speaks only its own. A release that bumps it (e.g. #14165, 1 to 2;
+  the screen, clipboard and home commands, 2 to 3) goes harness first, then an image rollout built from the same or a later
+  commit, back to back: between the two every agent computer's socket is
+  refused, so agents get no delivery, runtime update or restart (they keep
+  running what they have) until their image upgrade lands. After three missed
+  daemons (about 9 minutes) each computer pages `computer needs an operator`
+  and has its daemon restarted, which cannot help: keep the gap short. Roll
+  the image as an upgrade, not a recreate, so `/home` and the daemon's
+  credential stay. An image upgrade needs no connected daemon (it replaces
+  the refused one); it still waits for an idle computer, with no turn or open
+  screen, before the idle deadline. From protocol 3 a new capability is no
+  bump: a harness sets aside names it doesn't know (the connect span's
+  `unknown_capabilities`) and sends them nothing, so only a removed or
+  changed shape needs this order.
+- **Stored daemon state changes need a recreate.** The guest daemon keeps its
+  credential, generation and deployment under `/home/.system/teammate-guest/`,
+  which an image upgrade keeps, and there is no compatibility shim. An image
+  whose daemon reads that state differently (a new required field, as #14162's
+  `environment` in `deployment.json`) cannot start on a computer that stored it
+  under an older image: its daemon never connects, the upgrade rolls the
+  computer back, and with a protocol bump the rollback fails too. Recreate the
+  computers enrolled before such a change instead of upgrading them; the image
+  changes that need this are listed in the rollout runbook (section 4).

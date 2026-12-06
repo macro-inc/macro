@@ -13,9 +13,16 @@ joining forms and required ligatures shaping uses). Regenerate with `scripts/sub
 | `LiberationSans-*.ttf` | Arial, Helvetica | SIL OFL 1.1, `LICENSE-Liberation.txt` |
 | `LiberationSerif-*.ttf` | Times New Roman | SIL OFL 1.1, `LICENSE-Liberation.txt` |
 | `LiberationMono-*.ttf` | Courier New | SIL OFL 1.1, `LICENSE-Liberation.txt` |
+| `Gelasio-*.ttf` | Georgia (identical advance widths); native builds only, since browsers load it on demand | SIL OFL 1.1, `LICENSE-Gelasio.txt` |
 | `DejaVuSans*.ttf` | Verdana-like fallback, symbols, Wingdings/Symbol remaps | Bitstream Vera / DejaVu, `LICENSE-DejaVu.txt` |
 | `STIXTwoMath-Regular.ttf` | Cambria Math's symbols, large operators, and stretchy glyphs in equations (letters and digits come from Caladea); subset with its `MATH` table by `scripts/subset_math_font.sh` (~200 KB) | SIL OFL 1.1, `LICENSE-STIX.txt` |
 | `NotoNaskhArabic-*.ttf` | Arabic in serif fonts (Times New Roman, Simplified/Traditional Arabic) | SIL OFL 1.1, `LICENSE-Noto.txt` |
 | `NotoSansArabic-*.ttf` | Arabic in sans-serif fonts (Arial, Tahoma, Segoe UI) | SIL OFL 1.1, `LICENSE-Noto.txt` |
 | `NotoSerifHebrew-*.ttf` | Hebrew in serif fonts (Times New Roman, David, Frank Ruehl) | SIL OFL 1.1, `LICENSE-Noto.txt` |
 | `NotoSansHebrew-*.ttf` | Hebrew in sans-serif fonts (Arial, Tahoma, Segoe UI) | SIL OFL 1.1, `LICENSE-Noto.txt` |
+
+Arial Narrow has no bundled file: Liberation Sans Narrow is GPLv2-only and its
+license requires renaming a modified (subset) copy. The engine registers a
+synthetic **Liberation Sans Narrow** instead, Liberation Sans narrowed to 82%
+horizontally (Arial Narrow's advances are Arial's times 0.82), so line breaks
+match (`font::SYNTHETIC_CONDENSED`).

@@ -216,6 +216,32 @@ test('Reply... clicked where it first shows, while the reply sends, opens a repl
   expect(await page.evaluate(() => window.lastReplyingTo())).toBe(sentReply);
 });
 
+test('a newer reply stays open when cancellation removes the sent card below it', async ({
+  page,
+}) => {
+  const original = page.locator('[data-message-body-id="message-6"]');
+  const reply = original.getByRole('button', { name: 'Reply', exact: true });
+  await sendFirstReply(page);
+  await expect
+    .poll(async () => (await cards(page)).newest)
+    .not.toBe('message-6');
+  await expect(reply).toHaveCount(0);
+  await original.click();
+  await original.getByText('Message 6 of the thread.').hover();
+  await reply.click();
+  await expect(replyBox(page)).toBeFocused();
+  await replyBox(page).evaluate((box) => {
+    box.dataset.inUse = 'true';
+  });
+  await page.keyboard.type('Newer reply');
+
+  await page.evaluate(() => window.cancelSend());
+  await expect.poll(async () => (await cards(page)).newest).toBe('message-6');
+  await expect(boxInUse(page)).toBeFocused();
+  await page.keyboard.type(' still open');
+  await expect(boxInUse(page)).toHaveText('Newer reply still open');
+});
+
 test('a card the reader opened before sending still folds with motion afterwards', async ({
   page,
 }) => {

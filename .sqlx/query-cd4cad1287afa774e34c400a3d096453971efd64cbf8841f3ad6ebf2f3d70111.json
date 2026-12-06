@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT runtime_bundle, runtime_digest, runtime_version FROM hosted_runtime WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runtime_bundle",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "runtime_digest",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "runtime_version",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "cd4cad1287afa774e34c400a3d096453971efd64cbf8841f3ad6ebf2f3d70111"
+}

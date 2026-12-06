@@ -128,7 +128,7 @@ export function TableDesignTab(props: TableTabProps) {
             testId="pptx-table-styles"
           >
             {(close) => (
-              <div class="flex max-h-[60vh] w-72 flex-col overflow-y-auto">
+              <div class="flex max-h-[60vh] min-w-72 flex-col overflow-y-auto">
                 <For each={props.styles}>
                   {(s) => (
                     <PopoverItem
@@ -176,7 +176,7 @@ export function TableDesignTab(props: TableTabProps) {
           testId="pptx-cell-borders"
         >
           {(close) => (
-            <div class="flex w-56 flex-col">
+            <div class="flex min-w-56 flex-col">
               <For each={BORDER_EDGES}>
                 {([edges, label]) => (
                   <PopoverItem
@@ -285,7 +285,7 @@ export function TableLayoutTab(props: TableTabProps) {
           icon={<span class="sr-only">Select</span>}
         >
           {(close) => (
-            <div class="flex w-40 flex-col">
+            <div class="flex min-w-40 flex-col">
               <PopoverItem
                 label="Select row"
                 onClick={() => {
@@ -320,7 +320,7 @@ export function TableLayoutTab(props: TableTabProps) {
           testId="pptx-table-delete"
         >
           {(close) => (
-            <div class="flex w-40 flex-col">
+            <div class="flex min-w-40 flex-col">
               <PopoverItem
                 label="Delete columns"
                 onClick={() => {

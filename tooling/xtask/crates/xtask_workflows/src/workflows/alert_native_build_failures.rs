@@ -7,7 +7,8 @@
 //! included, and so does a tag's run that was cancelled without a newer run
 //! for the tag replacing it: a job that runs out of time cancels the run.
 //! [`super::desktop_release_watch`] covers the runs that never end, or never
-//! start.
+//! start. PR builds such as `iOS Preview` are not watched: their failures show
+//! on the pull request.
 //!
 //! It reads the repository variable [`vars::MACRO_BUILD_ALERT_WEBHOOK_URL`]
 //! and the secret [`vars::MACRO_BUILD_ALERT_BOT_TOKEN`], a channel-scoped
@@ -25,11 +26,7 @@ const DESKTOP_WORKFLOW: &str = "Build Desktop on Tag";
 
 /// The workflows whose native build jobs this alerts on; the script names
 /// each one's build jobs.
-const WATCHED_WORKFLOWS: &[&str] = &[
-    DESKTOP_WORKFLOW,
-    "iOS Preview",
-    "Release Android App Bundle",
-];
+const WATCHED_WORKFLOWS: &[&str] = &[DESKTOP_WORKFLOW, "Release Android App Bundle"];
 
 /// Build the workflow.
 pub fn alert_native_build_failures() -> Workflow {
