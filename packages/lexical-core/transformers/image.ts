@@ -35,8 +35,9 @@ export const I_IMAGE_CONSTRAINED: ElementTransformer = {
     const align = node.getAlign();
     const crop = node.getCrop();
     // Only a plain URL image is fully described by `![alt](url)`; an
-    // uploaded one needs its source type and id, and a placed or cropped
-    // one its alignment and crop.
+    // uploaded one needs its source type and id, a placed or cropped one its
+    // alignment and crop, and alt text `![alt]` can't hold (brackets, line
+    // breaks) the full form.
     if (
       constrainedWidth == null &&
       constrainedHeight == null &&
@@ -44,7 +45,8 @@ export const I_IMAGE_CONSTRAINED: ElementTransformer = {
       crop == null &&
       node.getScale() === 1 &&
       node.getSrcType() === 'url' &&
-      !node.getId()
+      !node.getId() &&
+      markdownAltText(node.getAlt()) === node.getAlt()
     ) {
       return null;
     }

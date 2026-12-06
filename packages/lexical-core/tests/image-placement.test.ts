@@ -118,17 +118,28 @@ describe('image alignment and crop', () => {
       '![](https://example.com/b.png)',
       INTERNAL_TRANSFORMERS
     );
-    editor.update(
-      () => {
-        $getRoot().getChildren().find($isImageNode)?.setAlt('A [labelled] cat');
-      },
-      { discrete: true }
-    );
-    expect(
-      editor
+    const exportWithAlt = (alt: string) => {
+      editor.update(
+        () => {
+          $getRoot().getChildren().find($isImageNode)?.setAlt(alt);
+        },
+        { discrete: true }
+      );
+      return editor
         .getEditorState()
-        .read(() => $convertToMarkdownString(INTERNAL_TRANSFORMERS))
-    ).toBe('![A labelled cat](https://example.com/b.png)');
+        .read(() => $convertToMarkdownString(INTERNAL_TRANSFORMERS));
+    };
+    expect(exportWithAlt('A labelled cat')).toBe(
+      '![A labelled cat](https://example.com/b.png)'
+    );
+
+    // `![alt]` can't hold brackets, so the image keeps its full form.
+    const markdown = exportWithAlt('Revenue [USD] 2025');
+    expect(
+      readImage(importMarkdown(markdown, INTERNAL_TRANSFORMERS), (image) =>
+        image.getAlt()
+      )
+    ).toBe('Revenue [USD] 2025');
   });
 
   it('keeps an explicit center apart from the default placement', () => {
