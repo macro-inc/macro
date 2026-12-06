@@ -140,20 +140,20 @@ export const wakeFromHandlers = ({
   readonly wake: (wake: WakeContext) => Promise<Woke>;
 }): WakeFor => {
   const hooks: readonly unknown[] = Object.values(run.hooks);
-  return async (request, { name, payload, source }: Event) =>
+  return async (request, { source, ...event }: Event) =>
     hooks.includes(source)
       ? { kind: 'failed', error: "hook handlers can't wake the agent" }
-      : wake(build(request, { name, payload }));
+      : wake(build(request, event));
 };
 
 /** Reports a handler that threw on `failed`, unless it was handling `failed` itself. */
 export const reportFailures =
   (run: Lifecycle): Accept =>
-  async (handled, { name, payload, source }) => {
+  async (handled, { source, ...event }) => {
     if (handled.kind === 'failed' && source !== run.hooks.failed)
       await run.fire.failed({
         kind: 'handler',
-        event: { name, payload },
+        event,
         error: handled.error,
       });
   };

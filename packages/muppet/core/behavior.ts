@@ -1,3 +1,4 @@
+import { envelopeOf } from '../internal/event-envelope.ts';
 import { trackMaintenanceAcknowledgement } from '../internal/schedule-acknowledgement.ts';
 import type { Agent, EventContext, Woke } from './agent.ts';
 import type { Capability, Catalog } from './capability.ts';
@@ -190,7 +191,7 @@ export type Handled =
   | { readonly kind: 'handled' }
   | { readonly kind: 'failed'; readonly error: string };
 
-/** An event as the runtime sees it: where it came from, and what it carried. */
+/** An event as the runtime sees it: where it came from, what it carried, and what its source knows of it. */
 export type Event = EventContext & { readonly source: Source<unknown> };
 
 /** Receives what happened when a handler handled an event. */
@@ -363,6 +364,7 @@ export const serve = async <Needs, Provided extends Needs, Sources>(
   const event = (source: Source<unknown>, payload: unknown): Event => ({
     name: names.get(source) ?? 'unknown',
     payload,
+    ...envelopeOf(payload),
     source,
   });
   const started = behavior.handlers.map((subscription) =>
