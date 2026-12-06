@@ -562,35 +562,6 @@ where
             )),
         )
         .route(
-            "/{document_id}/spreadsheet/edits",
-            axum::routing::post(spreadsheet::edit_spreadsheet_handler::<T, Svc, Auth, Adapters>),
-        )
-        .route(
-            "/{document_id}/spreadsheet/ai-edit",
-            axum::routing::post(spreadsheet::ai_edit_spreadsheet_handler::<T, Svc, Auth, Adapters>),
-        )
-        .route(
-            "/{document_id}/presentation",
-            axum::routing::get(presentation::read_presentation_handler::<T, Svc, Auth, Adapters>),
-        )
-        .route(
-            "/{document_id}/presentation/edits",
-            axum::routing::post(presentation::edit_presentation_handler::<T, Svc, Auth, Adapters>),
-        )
-        .route(
-            "/{document_id}/presentation/copy",
-            axum::routing::post(presentation::copy_presentation_handler::<T, Svc, Auth, Adapters>),
-        )
-        .route(
-            "/{document_id}/presentation/file",
-            axum::routing::put(
-                presentation::save_presentation_file_handler::<T, Svc, Auth, Adapters>,
-            )
-            .layer(axum::extract::DefaultBodyLimit::max(
-                presentation::MAX_SAVE_BYTES,
-            )),
-        )
-        .route(
             "/{document_id}/word",
             axum::routing::get(word_document::read_word_document_handler::<T, Svc, Auth, Adapters>),
         )

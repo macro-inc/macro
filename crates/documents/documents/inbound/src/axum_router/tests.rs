@@ -1152,6 +1152,14 @@ impl TaskDuplicateDetection for UnexpectedTaskDedup {
     }
 }
 
+/// Building the router registers every route once: axum panics on a second
+/// handler for the same method and path, which compiles but kills document
+/// storage at startup.
+#[tokio::test]
+async fn the_documents_router_builds_with_every_route_registered_once() {
+    let (_router, _documents, _access, _authorization) = test_router();
+}
+
 fn test_router() -> (
     Router,
     Arc<FakeDocumentService>,
