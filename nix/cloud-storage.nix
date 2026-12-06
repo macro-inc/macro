@@ -604,6 +604,11 @@
           packageName = "whatsapp_session_service";
           binaries = [ "whatsapp_session_service" ];
         }
+        {
+          serviceName = "macro-connect";
+          packageName = "connect_service";
+          binaries = [ "connect_api" ];
+        }
       ];
 
       localStackBinaryDefinitions = [

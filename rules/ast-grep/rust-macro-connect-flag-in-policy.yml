@@ -14,6 +14,8 @@ note: |-
   string literals, so comments may still name the rollout.
 ignores:
   - crates/connectors/src/domain/policy.rs
+  # Workflow generators name the macro-connect Pulumi stack, never the flag.
+  - tooling/xtask/crates/xtask_workflows/**
 rule:
   any:
     - kind: string_literal
