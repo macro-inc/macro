@@ -377,6 +377,19 @@ Markdown also needs a successful `/sync/document/.../connect` WebSocket upgrade.
 A 403 there indicates the sync origin check, which the local proxy handles for
 HTTPS machine hostnames; verify the proxy configuration before retrying.
 
+## Block menu
+
+Hover a top-level Markdown block (or a list row, which targets its item and the
+rows nested under it) to show its drag handle. A click on the handle (press and
+release within 4px) selects the block and opens the block menu; a press that
+moves drags it. Mod+/ opens the menu for the block at the caret, or for every
+block a selection touches. Items: Turn into (text blocks only), Duplicate, Copy
+link to block, Comment (hidden when the blocks hold no text), and Delete.
+Duplicate and Delete are one undo step each. The menu follows its block on
+scroll, closes once the block leaves view or a collaborator changes the
+selected blocks, and does nothing in a read-only editor. Code:
+`component/misc/DraggableBlockMenu.tsx` and `plugins/draggable-block`.
+
 ## Collapsible sections
 
 Any top-level heading with content under it folds that content away, up to the
