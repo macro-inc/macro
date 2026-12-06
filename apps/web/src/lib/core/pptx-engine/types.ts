@@ -620,9 +620,13 @@ export interface CaretStop {
 
 export interface LineBox {
   paragraph: number;
+  /** The line box, line spacing included. */
   top: number;
   baseline: number;
   bottom: number;
+  /** The text itself: its fonts' ascent and descent around the baseline. */
+  textTop: number;
+  textBottom: number;
   stops: CaretStop[];
 }
 
