@@ -630,4 +630,3 @@ for (const theme of ['light', 'dark']) {
     await capture('palette');
   });
 }
-
