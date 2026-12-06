@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14354
 title: "fix(channels): hold a short channel's messages in place when its created line arrives"
 date: 2026-12-06
 area: "channels"
@@ -16,7 +16,7 @@ source: written
 
 # fix(channels): hold a short channel's messages in place when its created line arrives
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14354](https://github.com/macro-inc/macro/pull/14354).
 
 ## Symptom
 
