@@ -430,3 +430,34 @@ fn root_change_refuses_updates_missing_their_history() {
         r#"{"root":{"type":"root"}}"#
     );
 }
+
+#[test]
+fn the_current_state_carries_no_history_and_names_its_version() {
+    let state = DocumentState::new();
+    let writer = LoroDoc::new();
+    writer.set_peer_id(7).unwrap();
+    let text = writer.get_text("body");
+    for word in ["draft ", "edited ", "final"] {
+        text.insert(text.len_unicode(), word).unwrap();
+        writer.commit();
+    }
+    text.delete(0, "draft ".len()).unwrap();
+    writer.commit();
+    state
+        .import(&writer.export(ExportMode::all_updates()).unwrap())
+        .unwrap();
+
+    let (snapshot, version) = state.export_current_state().unwrap();
+
+    let reader = LoroDoc::new();
+    reader.import(&snapshot).unwrap();
+    assert_eq!(reader.get_text("body").to_string(), "edited final");
+    assert_eq!(version, state.version_id());
+    assert_eq!(version, "23@7");
+    assert!(
+        reader
+            .checkout(&loro::Frontiers::from(loro::ID::new(7, 0)))
+            .is_err(),
+        "the snapshot holds no history to check out"
+    );
+}

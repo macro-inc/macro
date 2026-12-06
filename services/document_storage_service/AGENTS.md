@@ -15,8 +15,8 @@ lives in each mounted crate; DSS only composes. Document content lives in
   `/search` hide Macro sign-in emails from programs. A new sharing field must
   join `agent_correlation::context::refuse_sharing`.
 - Read stored PR stacks from PostgreSQL, resolving Macro IDs within the source;
-  never fetch live stacks during reads. Inline PR sync stores review threads;
-  expose full discussion only on authorized PR detail, not Soup.
+  never fetch live stacks during reads. PR sync stores review threads;
+  keep full discussion on authorized PR detail, not Soup.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
   local stack turns time tracking and Passwords on without PostHog. The
@@ -39,8 +39,8 @@ lives in each mounted crate; DSS only composes. Document content lives in
 - Folder duplicate/trash/restore/delete run on their own task so a dropped
   request can't stop them partway; realtime nudges follow commits on
   `event_broker_tracker` so shutdown drains them.
-- DOCX exports key on part paths and hashes; never reuse document-id-only
-  archives. Both `/search` mounts share one `search_lanes` per process.
+- DOCX exports key on part hashes, live ones on room version and `DOCX_EXPORT_REVISION`
+  (bump on new save output); never reuse id-only archives. `/search` mounts share one `search_lanes`.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 

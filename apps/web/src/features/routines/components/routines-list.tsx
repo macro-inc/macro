@@ -7,7 +7,6 @@ import {
   ListHeader,
   ListHeaderSearch,
 } from '@app/components/view-shell/ListHeader';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { t } from '@app/lib/i18n';
 import {
@@ -18,6 +17,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import ClockIcon from '@icon/system/regular/clock-clockwise.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, ComposerSurface, Layer, Tabs } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createSignal,
@@ -382,22 +382,22 @@ function RoutinesAbove(props: ListBodyProps) {
 }
 
 /** Where the cards will be while the routines load: a row of each card's shape. */
-function RoutineCardsSkeleton() {
+export function RoutineCardsSkeleton() {
   return (
-    <ListSkeleton.Root label={t('routinesList.loading')}>
+    <Skeleton.Root label={t('routinesList.loading')}>
       <RoutineCardGrid>
         <For each={[0, 1, 2]}>
           {() => (
             <li class="min-w-0">
-              <RoutineSurface class="flex h-16 flex-col justify-center gap-2 px-3.5">
-                <ListSkeleton.Bar class="w-1/2" />
-                <ListSkeleton.Bar class="w-3/4" />
+              <RoutineSurface class="flex h-16 flex-col justify-center px-3.5">
+                <Skeleton.Line size="sm" width="1/2" />
+                <Skeleton.Line size="xs" width="3/4" />
               </RoutineSurface>
             </li>
           )}
         </For>
       </RoutineCardGrid>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

@@ -1,4 +1,3 @@
-import { ContentLoading } from '@components/app/ContentLoading';
 import {
   EntityLoadGate,
   type EntityLoadResult,
@@ -6,6 +5,7 @@ import {
 import { EmailReadMarker } from '@notifications';
 import type { ComponentProps, ParentProps } from 'solid-js';
 import { Show, Suspense } from 'solid-js';
+import { EmailThreadSkeleton } from './email-thread-skeleton';
 
 export type EmailThreadLoadGateProps<Data> = ParentProps<{
   result: EntityLoadResult<Data>;
@@ -28,7 +28,7 @@ export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
     return error === 'NOT_FOUND' && props.isLocalDraft ? undefined : error;
   };
   return (
-    <Suspense fallback={<ContentLoading />}>
+    <Suspense fallback={<EmailThreadSkeleton />}>
       <EntityLoadGate
         result={{
           data: props.result.data,
@@ -43,6 +43,7 @@ export function EmailThreadLoadGate<Data extends { is_read: boolean }>(
             (props.result.isPending() || error() === undefined),
         }}
         loadErrorTitle="Unable to load this email"
+        loadingFallback={<EmailThreadSkeleton />}
         onRetry={props.onRetry}
       >
         <Show when={!props.isLocalDraft && props.threadId} keyed>

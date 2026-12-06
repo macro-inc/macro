@@ -273,7 +273,7 @@ stops working and a new one is copied) and **Turn off**, each behind a
 confirmation. Anyone who may invite can copy the
 link or create the first one. Below it, **Invite by email** sends invitations
 as before. Existing agent accounts are still invited with
-`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)). Each email says what joining gives: **Pro is included** when joining
+`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)); an agent account joins on an included seat, never billed, and Billing's seat summary leaves it out. Each email says what joining gives: **Pro is included** when joining
 grants a Pro seat (an enterprise team, or one with a subscription), otherwise
 **Free to join**. Examples: [desktop](media/team-invite-email/desktop.png) and
 [mobile](media/team-invite-email/mobile.png).

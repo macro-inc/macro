@@ -133,3 +133,17 @@ fn extreme_slide_aspect_stays_within_the_pixel_budget() {
         raster.height
     );
 }
+
+#[test]
+fn content_the_engine_cannot_draw_shows_the_shapes_of_its_fallback() {
+    // A frame of unknown content (a slicer, a chartEx...) whose graphicData
+    // carries its own fallback: a red rectangle where the frame is.
+    let frame = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Slicer"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="1270000" cy="1270000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:sle15="http://schemas.microsoft.com/office/drawing/2012/slicer"><mc:Choice Requires="sle15"><sle15:slicer/></mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent></a:graphicData></a:graphic></p:graphicFrame>"#,
+        rect_shape(5, 1_270_000, "FF0000")
+    );
+    let mut pres = Presentation::open(deck(&[&frame])).unwrap();
+    let all = pres.render_slide(0, 960, fonts()).unwrap();
+    assert_eq!(px(&all, 150, 150), [255, 0, 0, 255]);
+    assert_eq!(px(&all, 350, 150), [255, 255, 255, 255]);
+}

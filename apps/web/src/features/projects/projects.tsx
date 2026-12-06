@@ -33,6 +33,7 @@ import {
 import { initiativeClient } from '@service-storage/initiative';
 import { applyProjectTemplate } from '@service-storage/project-templates';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createEffect,
@@ -127,11 +128,16 @@ export function createProjectsContext(): ProjectsContext {
   };
 }
 
-export function Projects(props: ParentProps) {
-  return <ProjectsContent>{props.children}</ProjectsContent>;
+/** `fallback` is the host's own skeleton while project data first loads. */
+export function Projects(props: ParentProps<{ fallback?: JSX.Element }>) {
+  return (
+    <ProjectsContent fallback={props.fallback}>
+      {props.children}
+    </ProjectsContent>
+  );
 }
 
-function ProjectsContent(props: ParentProps) {
+function ProjectsContent(props: ParentProps<{ fallback?: JSX.Element }>) {
   const context = createProjectsContext();
   return (
     <ErrorBoundary
@@ -146,9 +152,7 @@ function ProjectsContent(props: ParentProps) {
     >
       <Suspense
         fallback={
-          <div role="status" class="p-4 text-ink-muted">
-            Loading projects…
-          </div>
+          props.fallback ?? <Skeleton.List label="Loading projects" count={3} />
         }
       >
         <ProjectsProvider context={context}>{props.children}</ProjectsProvider>
