@@ -5,7 +5,7 @@ use crate::chart::ChartPart;
 use crate::chart::dlabel::effective;
 use crate::chart::model::{ChartModel, GroupModel, Grouping, Kind, LegendPos, SeriesModel};
 use crate::chart::parse;
-use crate::inspect::{ChartOutline, ChartSeriesOutline};
+use crate::inspect::{ChartOutline, ChartPlotOutline, ChartSeriesOutline};
 use crate::model::fill::Fill;
 use crate::model::presentation::{PartRef, Presentation, SlideContext};
 use crate::render::chart::theme_override_part;
@@ -39,6 +39,22 @@ fn first_plot_kind(doc: &XmlDoc) -> &'static str {
         "stockChart" => "stock",
         "surfaceChart" | "surface3DChart" => "surface",
         _ => "other",
+    }
+}
+
+/// The outline name of a plot.
+fn plot_kind(g: &GroupModel) -> &'static str {
+    match g.kind {
+        Kind::Bar if g.horizontal => "bar",
+        Kind::Bar => "column",
+        Kind::Line => "line",
+        Kind::Area => "area",
+        Kind::Pie => "pie",
+        Kind::Doughnut => "doughnut",
+        Kind::Scatter => "scatter",
+        Kind::Radar => "radar",
+        Kind::Bubble => "bubble",
+        Kind::Stock => "stock",
     }
 }
 
@@ -129,18 +145,34 @@ pub(crate) fn chart_outline(
         color_map: &ctx.color_map,
         theme_override: theme_override.as_ref(),
     })?;
-    let mut series: Vec<(&GroupModel, &SeriesModel)> = m
+    let mut series: Vec<(usize, &GroupModel, &SeriesModel)> = m
         .groups
         .iter()
-        .flat_map(|g| g.series.iter().map(move |s| (g, s)))
+        .enumerate()
+        .flat_map(|(i, g)| g.series.iter().map(move |s| (i, g, s)))
         .collect();
-    series.sort_by_key(|(_, s)| s.order);
+    series.sort_by_key(|(_, _, s)| s.order);
+    let plots = m
+        .groups
+        .iter()
+        .enumerate()
+        .map(|(i, g)| ChartPlotOutline {
+            kind: plot_kind(g).to_owned(),
+            grouping: matches!(g.kind, Kind::Bar | Kind::Line | Kind::Area)
+                .then(|| grouping_name(g.grouping).to_owned()),
+            secondary_axis: i > 0
+                && !g.ax_ids.is_empty()
+                && m.groups.first().is_some_and(|f| f.ax_ids != g.ax_ids),
+        })
+        .collect();
+    let plotted: Vec<(&GroupModel, &SeriesModel)> =
+        series.iter().map(|&(_, g, s)| (g, s)).collect();
     let kind = first_plot_kind(&chart.doc);
     let grouping = match kind {
         "bar" | "column" | "line" | "area" => m.groups.first().map(|g| grouping_name(g.grouping)),
         _ => None,
     };
-    let categories = series
+    let categories = plotted
         .iter()
         .find_map(|(_, s)| s.cat.as_ref())
         .map(|c| {
@@ -152,7 +184,7 @@ pub(crate) fn chart_outline(
     Some(ChartOutline {
         kind: kind.to_owned(),
         grouping: grouping.map(str::to_owned),
-        title: title_text(&m, &series),
+        title: title_text(&m, &plotted),
         legend: m.legend.as_ref().map(|l| {
             match l.pos {
                 LegendPos::Right => "right",
@@ -163,22 +195,29 @@ pub(crate) fn chart_outline(
             }
             .to_owned()
         }),
-        data_labels: series.iter().any(|(g, s)| shows_values(g, s)),
+        data_labels: plotted.iter().any(|(g, s)| shows_values(g, s)),
         categories,
         series: series
             .iter()
-            .map(|(g, s)| ChartSeriesOutline {
-                name: series_name(s),
-                values: s.val.as_ref().map(|v| v.nums.clone()).unwrap_or_default(),
-                format_code: s.val.as_ref().and_then(|v| v.format.clone()),
-                point_format_codes: s
-                    .val
-                    .as_ref()
-                    .map(|v| v.point_formats.clone())
-                    .unwrap_or_default(),
-                color: series_color(g, s),
+            .map(|&(plot, g, s)| {
+                let xy = matches!(g.kind, Kind::Scatter | Kind::Bubble);
+                ChartSeriesOutline {
+                    name: series_name(s),
+                    values: s.val.as_ref().map(|v| v.nums.clone()).unwrap_or_default(),
+                    format_code: s.val.as_ref().and_then(|v| v.format.clone()),
+                    point_format_codes: s
+                        .val
+                        .as_ref()
+                        .map(|v| v.point_formats.clone())
+                        .unwrap_or_default(),
+                    color: series_color(g, s),
+                    plot,
+                    x: xy.then(|| s.cat.as_ref().map(|c| c.nums.clone()).unwrap_or_default()),
+                    sizes: s.bubble.as_ref().map(|b| b.nums.clone()),
+                }
             })
             .collect(),
+        plots,
         editable: false,
         data: None,
     })

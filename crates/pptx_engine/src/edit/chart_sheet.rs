@@ -527,6 +527,7 @@ impl Sheet {
     /// Replaces a cell's content with `content_xml` (children and type),
     /// keeping its style; creates the cell in order when missing.
     fn put(&mut self, at: CellRef, kind: Option<&str>, content_xml: &str) -> Result<()> {
+        self.keep_shared_master(at)?;
         self.wrote = true;
         self.pin_addresses(at.row);
         let style = self
@@ -570,6 +571,7 @@ impl Sheet {
         let Some(&c) = self.cells.get(&at) else {
             return Ok(());
         };
+        self.keep_shared_master(at)?;
         if self.doc.attr(c, "s").is_some() {
             return self.put(at, None, "");
         }
@@ -578,6 +580,34 @@ impl Sheet {
         self.replaced_formula |= kid(&self.doc, c, "f").is_some();
         self.doc.detach(c);
         self.cells.remove(&at);
+        Ok(())
+    }
+
+    /// Refuses to overwrite the master of a shared formula other cells use:
+    /// they hold only a reference to its expression, which would go with it.
+    fn keep_shared_master(&self, at: CellRef) -> Result<()> {
+        let Some(f) = self.cells.get(&at).and_then(|&c| kid(&self.doc, c, "f")) else {
+            return Ok(());
+        };
+        let doc = &self.doc;
+        if doc.attr(f, "t") != Some("shared") || doc.attr(f, "ref").is_none() {
+            return Ok(());
+        }
+        let Some(si) = doc.attr(f, "si") else {
+            return Ok(());
+        };
+        let followed = self.cells.iter().any(|(&p, &c)| {
+            p != at
+                && kid(doc, c, "f").is_some_and(|g| {
+                    doc.attr(g, "t") == Some("shared") && doc.attr(g, "si") == Some(si)
+                })
+        });
+        if followed {
+            return Err(Error::InvalidEdit(format!(
+                "{} holds a formula other cells share, so it can't be changed here; edit it in the workbook",
+                at.a1()
+            )));
+        }
         Ok(())
     }
 
@@ -649,6 +679,9 @@ impl Sheet {
                 continue;
             }
             let header_row = start.row;
+            // A table without a header row has data there: the names go in
+            // its columns only.
+            let has_header = self.tables[i].1.attr(root, "headerRowCount") != Some("0");
             let mut used: Vec<String> = Vec::new();
             let mut names = Vec::new();
             for (n, col) in (start.col..=end.col).enumerate() {
@@ -669,7 +702,7 @@ impl Sheet {
                     k += 1;
                 }
                 used.push(unique.clone());
-                if unique != text {
+                if has_header && unique != text {
                     self.set_text(at, &unique)?;
                 }
                 names.push(unique);

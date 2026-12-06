@@ -352,12 +352,16 @@ turn detection and answers a text at once. Its TTS node holds the answer's
 frames, synthesized meanwhile, until the other's `end` (at most
 `mostHoldMs`; `heldUntil`), so it starts speaking as the other stops.
 LiveKit's own output pause can't do this: it resumes the output before a
-reply that can't be interrupted plays. That gives: no end-of-speech wait, no speech-to-text, no thinking in silence,
-and a pause between two of the other's sentences is never a turn. A text
-that answers what the agent is still playing waits until that has played.
-The other agent's voice never barges in on a reply. Who is an agent comes
-from Macro's token: the `macro.program` attribute is `agent` for an agent
-account. Both sides run one runtime, so there is no older protocol.
+reply that can't be interrupted plays. That gives: no end-of-speech wait, no
+speech-to-text, no thinking in silence, and a pause between two of the
+other's sentences is never a turn. A text that answers what the agent is
+still playing waits until that has played. A fixed line (a placed call's
+opening, a greeting) sends its text as it starts, so the other hears it by
+data from its first word. A text a collision set aside is answered if the
+reply that won is cut off. The other agent's voice never barges in on a
+reply. Who is an agent comes from Macro's token: the `macro.program`
+attribute is `agent` for an agent account. Both sides run one runtime, so
+there is no older protocol.
 
 - **Measured with turns by data alone** (dev, Dec 4): from the other's end
   of playout to first audio was still about 2 s: 0.8 s to the brain's first

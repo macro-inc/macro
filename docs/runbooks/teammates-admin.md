@@ -92,7 +92,10 @@ To remove or create one on someone's behalf, see
 
 ### computers
 
-`show`, `moves`, `move`, `retry`, `redeliver` and `wake`. Moves and redelivery
+`list`, `show`, `moves`, `move`, `retry`, `redeliver` and `wake`. `list`
+finds computers newest first, narrowed by `--team`, `--host`, `--agent
+macro|<agent email>` and `--hibernated true|false` (at most `--limit`, 100);
+`show` adds the first setup's milestones. Moves and redelivery
 are covered in the
 [Firecracker computers runbook](firecracker-computers.md), and a retry in the
 [production runbook](agent-teammates-prod.md#6-smoke-test).
@@ -100,6 +103,12 @@ are covered in the
 ```console
 $ teammates_admin --env dev computers show 01a246a9-2b6a-73e0-934b-4dd0ef66f7c8
 computer 01a246a9-2b6a-73e0-934b-4dd0ef66f7c8 of team 019a2655-62e5-7e3d-9c94-774b3dde6c0a: Ready on host 01a1f05f-1a2c-7cbf-b128-da45a0606093, image macro-box-agent/2026-12-05x, runtime 4.0.31, generation 1
+  setup: reserved 2026-12-05 18:02:11 UTC
+  provisioned: 2026-12-05 18:02:11 UTC
+  booting: 2026-12-05 18:02:12 UTC
+  connected: 2026-12-05 18:02:16 UTC
+  agent delivered: 2026-12-05 18:02:16 UTC
+  agent online: 2026-12-05 18:02:21 UTC
 ```
 
 ### runtime and channels
