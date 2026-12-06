@@ -32,6 +32,7 @@ import type {
   TransitionPatch,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createSignal } from 'solid-js';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
@@ -44,7 +45,9 @@ import { aspectCrop, NO_CROP } from '../core/picture';
 import {
   type AlignMode,
   alignOps,
+  growOps,
   reorderOps,
+  rotateByOps,
   rotateOps,
   sizeOps,
 } from '../core/selection';
@@ -64,10 +67,16 @@ export interface EditorCommandsOptions {
   editor: SlideEditor;
   context: PptxEditorContext;
   slideSize: () => { w: number; h: number };
-  /** Returns keyboard focus to the text being edited, or the stage. */
-  refocus: () => void;
+  /**
+   * Marks the start of a command that gives keyboard focus back to the text
+   * being edited, or the stage, once it is done: the returned function does
+   * so, unless a menu opened in the meantime.
+   */
+  refocusLater: () => () => void;
   /** Starts typing into a shape (after inserting a text box). */
   startEditing: (shape: number) => void;
+  /** Keys typed until `start` begins editing go into that text, in order. */
+  expectText: (start: Promise<unknown>) => void;
   /** The table cells commands act on: the edited cell or a selected range. */
   tableTarget: () => TableTarget | undefined;
   /** Ids of the slides selected in the rail or sorter (slide commands act on all). */
@@ -160,10 +169,11 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   /** `keepFocus` leaves the keyboard where it is (a ribbon field stepping). */
   const runs = (props: RunPatch, keepFocus = false) => {
     if (cellRange()) return formatCells(props);
+    const refocus = options.refocusLater();
     const applied = editor.formatWith((t, range) =>
       formatCommand(t, range, props)
     );
-    return keepFocus ? applied : applied.then(options.refocus);
+    return keepFocus ? applied : applied.then(refocus);
   };
   const paragraphs = (props: ParaPatch) => {
     if (cellRange())
@@ -176,9 +186,10 @@ export function createEditorCommands(options: EditorCommandsOptions) {
           props,
         }))
       );
+    const refocus = options.refocusLater();
     return editor
       .formatWith((t, range) => paragraphCommand(t, range, props))
-      .then(options.refocus);
+      .then(refocus);
   };
 
   const toggle = (key: TextToggle) => runs({ [key]: !format()[key] });
@@ -259,12 +270,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     tip?: string,
     text?: string
   ) => {
+    const refocus = options.refocusLater();
     const s = slide();
     if (!s) return;
     const linkTip = link ? (tip ?? '') : undefined;
     if (target.kind === 'text' && target.start && target.end) {
       await editor.linkText(target.start, target.end, link, tip, text);
-      options.refocus();
+      refocus();
     } else if (target.kind === 'cells') {
       await formatCells({ link, linkTip });
     } else if (target.kind === 'shapes' && target.shapes)
@@ -310,6 +322,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   const body = async (
     props: Extract<EditOp, { op: 'formatBody' }>['props']
   ) => {
+    const refocus = options.refocusLater();
     const s = slide();
     if (!s) return;
     if (cellRange()) {
@@ -336,7 +349,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         },
       ]);
       await editor.refreshEditing();
-      options.refocus();
+      refocus();
       return;
     }
     await apply(
@@ -509,6 +522,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     if (!s) return;
     fireAndForget(apply(rotateOps(s.id, targets(), change)), 'pptx-editor');
   };
+  /** Turns the selection by `degrees` clockwise (Alt+arrow keys). */
+  const rotateBy = async (degrees: number) => {
+    const s = slide();
+    if (s) await apply(rotateByOps(s.id, targets(), degrees));
+  };
+  /** Grows or shrinks the selection (Shift+arrow keys). */
+  const grow = async (delta: { w: number; h: number }) => {
+    const s = slide();
+    if (s) await apply(growOps(s.id, targets(), delta));
+  };
   const resize = (size: { w?: number; h?: number }) => {
     const s = slide();
     if (!s) return;
@@ -597,17 +620,38 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     return result?.created[0]?.shape;
   };
 
-  const insertTextBox = async (box = centered(300, 40)) => {
-    const id = await insert({ kind: 'textBox', text: '' }, box);
-    if (id !== undefined) options.startEditing(id);
+  const insertTextBox = (box = centered(300, 40)) => {
+    const inserted = (async () => {
+      const id = await insert({ kind: 'textBox', text: '' }, box);
+      if (id !== undefined) options.startEditing(id);
+    })();
+    // Keys typed while the box is added go into its text.
+    options.expectText(inserted);
+    return inserted;
+  };
+  /**
+   * Insert ▸ Text box arms this tool, as PowerPoint does: the next click or
+   * drag on the slide places the box (the view turns it into a box) and
+   * starts editing it; Escape or the button again disarms it.
+   */
+  const [textBoxArmed, setTextBoxArmed] = createSignal(false);
+  const textBoxTool = {
+    armed: textBoxArmed,
+    toggle: () => setTextBoxArmed((armed) => !armed),
+    cancel: () => setTextBoxArmed(false),
+    place: async (box: { x: number; y: number; w: number; h: number }) => {
+      setTextBoxArmed(false);
+      await insertTextBox(box);
+    },
   };
   const insertShape = async (preset: string, box = centered(200, 120)) => {
+    const refocus = options.refocusLater();
     const id =
       preset === 'line' || preset === 'arrow'
         ? await insert({ kind: 'line', arrow: preset === 'arrow' }, box)
         : await insert({ kind: 'shape', preset }, box);
     if (id !== undefined) editor.select(id);
-    options.refocus();
+    refocus();
     return id;
   };
   const insertImage = async (file: Blob, name = 'Picture') => {
@@ -633,6 +677,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   };
   /** Insert ▸ Video or Audio: embeds the clip with a poster, centered. */
   const insertMedia = async (file: File, kind: 'video' | 'audio') => {
+    const refocus = options.refocusLater();
     const checked = mediaType(file, kind, options.collaborative?.() ?? false);
     if ('error' in checked) {
       context.notifyError(checked.error);
@@ -657,7 +702,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         box
       );
       if (id !== undefined) editor.select(id);
-      options.refocus();
+      refocus();
     } catch {
       context.notifyError(`That ${kind} could not be inserted.`);
     }
@@ -1647,6 +1692,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     arrange,
     alignShapes,
     rotate,
+    rotateBy,
+    grow,
     resize,
     move,
     setRotation,
@@ -1661,6 +1708,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setThemeColors,
     setThemeFonts,
     insertTextBox,
+    textBoxTool,
     insertShape,
     insertImage,
     insertMedia,

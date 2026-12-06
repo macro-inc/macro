@@ -10,7 +10,12 @@ import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
+import {
+  isFeatureEnabled,
+  officeCrdtPptxText,
+} from '@core/constant/featureFlags';
 import { useAuthor, useUserId } from '@core/context/user';
+import { createGoogleFontSource } from '@core/fonts/google-source';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -174,6 +179,7 @@ function PresentationHost(props: {
         : undefined,
     collaboration: props.collaboration,
     currentUser: () => ({ name: author() }),
+    googleFonts: createGoogleFontSource(),
     ribbonTabsOnly: ribbonTabsOnlyStorage(userId()),
   });
 
@@ -224,7 +230,10 @@ function CollaborativePresentationHost(props: {
     buildSeed: () =>
       buildPresentationSeed(
         { bytes: props.stored.bytes.slice(0), version: props.stored.version },
-        () => new LoroDoc()
+        () => new LoroDoc(),
+        // Read when the room is seeded, so a flag change applies to the
+        // next new presentation.
+        isFeatureEnabled(officeCrdtPptxText) ? 2 : 1
       ),
     initialize: (snapshot) =>
       initializePresentationSync(props.documentId, snapshot),

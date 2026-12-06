@@ -1,4 +1,10 @@
-import { expect, type Page, test } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContext,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 import {
   collaboratorUrl,
   startFileStore,
@@ -23,6 +29,23 @@ test.afterAll(async () => {
   await files?.close();
 });
 
+// Each person's context, closed after the test: the shared browser would
+// otherwise keep every earlier test's editors, engine workers and sockets
+// running.
+const contexts: BrowserContext[] = [];
+
+async function newPerson(browser: Browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
+  contexts.push(context);
+  return context.newPage();
+}
+
+test.afterEach(async () => {
+  await Promise.all(contexts.splice(0).map((context) => context.close()));
+});
+
 let documentCount = 0;
 const newDocument = () => `deck-${Date.now().toString(36)}-${documentCount++}`;
 
@@ -36,7 +59,9 @@ async function join(
   user: string,
   stored = false
 ) {
-  const origin = `http://${user}.localhost:3018`;
+  // The fixture's own port, under a name of the person's.
+  const { port } = new URL(test.info().project.use.baseURL ?? '');
+  const origin = `http://${user}.localhost:${port}`;
   const url = collaboratorUrl(
     origin,
     sync.url,
@@ -53,17 +78,11 @@ async function join(
   await expect(page.getByTestId('pptx-thumbnail')).toHaveCount(8);
 }
 
-async function people(
-  browser: import('@playwright/test').Browser,
-  names: string[]
-) {
+async function people(browser: Browser, names: string[]) {
   const documentId = newDocument();
   const pages: Page[] = [];
   for (const name of names) {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-    });
-    const page = await context.newPage();
+    const page = await newPerson(browser);
     await join(page, documentId, name);
     pages.push(page);
   }
@@ -251,10 +270,7 @@ test('someone joining later opens the shared edits', async ({ browser }) => {
   await expect
     .poll(() => shapeText(alice, 0, TITLE.shape))
     .toBe('Q3 FY2024 Earnings Review v2');
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-  });
-  const carol = await context.newPage();
+  const carol = await newPerson(browser);
   await join(carol, documentId, 'carol');
   await expect
     .poll(() => shapeText(carol, 0, TITLE.shape))
@@ -283,18 +299,11 @@ function agentEdit(page: Page, text: string) {
   );
 }
 
-async function newPage(browser: import('@playwright/test').Browser) {
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-  });
-  return context.newPage();
-}
-
 test('an agent’s edit stored while nobody has the deck open is kept', async ({
   browser,
 }) => {
   const documentId = newDocument();
-  const alice = await newPage(browser);
+  const alice = await newPerson(browser);
   await join(alice, documentId, 'alice', true);
   await typeInto(alice, SUBTITLE, ' (Alice)');
   await expect
@@ -304,7 +313,7 @@ test('an agent’s edit stored while nobody has the deck open is kept', async ({
   await agentEdit(alice, 'Agent title');
   await alice.context().close();
 
-  const bob = await newPage(browser);
+  const bob = await newPerson(browser);
   await join(bob, documentId, 'bob', true);
   await expect.poll(() => shapeText(bob, 0, TITLE.shape)).toBe('Agent title');
   expect(await shapeText(bob, 0, SUBTITLE.shape)).toMatch(/ \(Alice\)$/);
@@ -321,7 +330,7 @@ test('an open editor never saves over an agent’s edit it was not told about', 
   browser,
 }) => {
   const documentId = newDocument();
-  const alice = await newPage(browser);
+  const alice = await newPerson(browser);
   await join(alice, documentId, 'alice', true);
   await typeInto(alice, SUBTITLE, ' (one)');
   await expect
@@ -344,8 +353,8 @@ test('an agent’s edit landing between two people’s edits keeps all three', a
   browser,
 }) => {
   const documentId = newDocument();
-  const alice = await newPage(browser);
-  const bob = await newPage(browser);
+  const alice = await newPerson(browser);
+  const bob = await newPerson(browser);
   await join(alice, documentId, 'alice', true);
   await join(bob, documentId, 'bob', true);
   await typeInto(alice, SUBTITLE, ' (Alice)');

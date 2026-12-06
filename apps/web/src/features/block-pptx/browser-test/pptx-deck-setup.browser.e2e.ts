@@ -204,7 +204,11 @@ test('sections: add, rename, select, collapse, move, and remove from the rail', 
 
   // Clicking a header selects its slides.
   await headers.nth(1).click();
-  await expect(rail.locator('[aria-selected="true"]')).toHaveCount(6);
+  // Thumbnails say they are selected in their names (no aria-selected on a
+  // button).
+  await expect(
+    rail.getByRole('button', { name: /^Slide \d+.*, selected$/ })
+  ).toHaveCount(6);
   await expect(page.getByTestId('pptx-status-selected')).toHaveText(
     '6 slides selected'
   );

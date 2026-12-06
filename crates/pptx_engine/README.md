@@ -26,7 +26,8 @@ model               presentation, slides, inheritance (slide → layout → mast
 geometry            the 187 preset shapes and custom geometry (DrawingML formulas)
 render              display lists (scene), text layout, pictures, tables, charts,
                     EMF/WMF, effects; rasterized with tiny-skia
-font                font database, family substitution, metrics, kerning, outlines
+font                font database, family substitution, metrics, OpenType shaping
+                    (harfrust), outlines
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -201,7 +202,10 @@ like Loro's JavaScript text). Each shared text keeps the XML it was read from
 and the hash of its content, and writes that XML back while the content is
 unchanged, so the corpus test also checks that format 2 saves the same bytes
 as format 1. The engine reads both formats and refuses newer ones; it writes
-format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
+web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
+new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
+`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
 
 ### Fonts
 
@@ -273,8 +277,11 @@ one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: no complex-script shaping (Arabic joining, Indic reordering), no
-  hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: right-to-left runs are shaped (joined, ligatures, marks) and drawn
+  in visual order, but paragraphs have no bidirectional reordering yet, so
+  mixed-direction lines keep their words in logical order; vertical
+  (upright) text is not shaped; no hyphenation, no font-based fallback for
+  CJK beyond the bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.
@@ -288,8 +295,9 @@ one that differs from PowerPoint (pattern fills, for example).
   edited in a layout the engine lays out. Only the layouts listed under
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
-- Combination, scatter, bubble, stock, surface, and radar charts take
-  formatting edits but not data or type edits.
+- Combination, scatter, bubble, stock, surface, and radar charts take data
+  edits only through their workbook cells, and no type edits. A stock
+  chart keeps its series.
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and

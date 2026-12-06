@@ -392,15 +392,28 @@ pub enum NewShape {
 }
 
 /// One series of chart data.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChartSeriesData {
     /// Series name (legend text).
     pub name: String,
-    /// One value per category (`null` for a blank).
+    /// One value per category (`null` for a blank); a scatter or bubble
+    /// series' y values.
     pub values: Vec<Option<f64>>,
+    /// A scatter or bubble series' x values, one per value (kept when
+    /// omitted; a new series shares or copies the previous one's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<Vec<Option<f64>>>,
+    /// A bubble series' sizes, one per value (kept when omitted; 1 for a
+    /// new series).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<Vec<Option<f64>>>,
+    /// For a new series of a combination chart: the index of the plot it
+    /// joins (the outline's `plots`; the last series' plot when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plot: Option<u32>,
 }
 
 /// What a cell of a chart's workbook holds after a
@@ -497,7 +510,7 @@ pub struct ChartDataRanges {
 }
 
 /// Where one series' name and values live.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -505,8 +518,21 @@ pub struct ChartSeriesRange {
     /// The name's cell (absent for a name the chart holds itself).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The values: one row or column, as long as the categories.
+    /// The values (y values of a scatter or bubble series): one row or
+    /// column, as long as the categories.
     pub values: String,
+    /// A scatter or bubble series' x values, as long as its values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<String>,
+    /// A bubble series' sizes, as long as its values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<String>,
+    /// The chart's series this range is for (0-based, in plot order), so a
+    /// series keeps its plot and formatting when an earlier one is removed.
+    /// Once any range names one, ranges without it are new series and series
+    /// no range names are removed; with none, series match by position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<u32>,
 }
 
 /// A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).

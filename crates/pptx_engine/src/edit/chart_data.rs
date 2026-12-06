@@ -61,7 +61,20 @@ pub(crate) fn validate(categories: &[String], series: &[ChartSeriesData]) -> Res
                 categories.len()
             )));
         }
-        if s.values.iter().flatten().any(|v| !v.is_finite()) {
+        for (what, line) in [("x values", &s.x), ("bubble sizes", &s.sizes)] {
+            if line.as_ref().is_some_and(|l| l.len() > categories.len()) {
+                return Err(Error::InvalidEdit(format!(
+                    "series `{}` has more {what} than categories",
+                    s.name
+                )));
+            }
+        }
+        let all = s
+            .values
+            .iter()
+            .chain(s.x.iter().flatten())
+            .chain(s.sizes.iter().flatten());
+        if all.flatten().any(|v| !v.is_finite()) {
             return Err(Error::InvalidEdit(format!(
                 "series `{}` has a value that is not a finite number",
                 s.name
@@ -114,9 +127,10 @@ fn unquote(sheet: &str) -> String {
     }
 }
 
-/// The first formula (`c:f`) of a series' name, categories, or values.
+/// The first formula (`c:f`) of a series' name, categories, or values
+/// (x and y values and bubble sizes of a scatter or bubble series too).
 pub(crate) fn first_formula(doc: &XmlDoc, ser: NodeId) -> Option<String> {
-    ["tx", "cat", "val"]
+    ["tx", "cat", "val", "xVal", "yVal", "bubbleSize"]
         .iter()
         .filter_map(|name| doc.child(ser, Ns::C, name))
         .flat_map(|d| doc.children(d).collect::<Vec<_>>())
@@ -443,6 +457,7 @@ mod test {
         let s = |values: Vec<Option<f64>>| ChartSeriesData {
             name: "S".into(),
             values,
+            ..Default::default()
         };
         let cats = vec!["A".to_owned(), "B".to_owned()];
         assert!(validate(&cats, &[s(vec![Some(1.0), None])]).is_ok());

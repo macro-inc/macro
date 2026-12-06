@@ -91,7 +91,6 @@ test('viewers get no edit toolbar on a phone', async ({ page }) => {
   expect(await onScreen(page, 'pptx-present')).toBe(true);
 });
 
-/** Screen position of a slide point. */
 async function screen(page: Page, x: number, y: number) {
   const box = await page.getByTestId('pptx-stage').boundingBox();
   if (!box) throw new Error('The stage is not visible.');

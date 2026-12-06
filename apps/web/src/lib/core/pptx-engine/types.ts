@@ -189,6 +189,12 @@ export interface ChartSeriesOutline {
   formatCode?: string;
   /** Formats single points override `formatCode` with, per value. */
   pointFormatCodes?: (string | null)[];
+  /** Index of the series' plot in `ChartOutline.plots`. */
+  plot: number;
+  /** Scatter and bubble x values. */
+  x?: (number | null)[];
+  /** Bubble sizes. */
+  sizes?: (number | null)[];
   /** Explicit series color as `#RRGGBB`. */
   color?: string;
 }
@@ -202,6 +208,8 @@ export interface ChartOutline {
   dataLabels: boolean;
   categories: string[];
   series: ChartSeriesOutline[];
+  /** The chart's plots in document order (one, except for combinations). */
+  plots: ChartPlotOutline[];
   /** Whether setChartData/setChartType can rewrite it. */
   editable: boolean;
   /**
@@ -209,6 +217,14 @@ export interface ChartOutline {
    * formulas name one sheet's rows or columns: what setChartCells edits.
    */
   data?: ChartDataSource;
+}
+
+/** One plot of a chart: a combination has several. */
+export interface ChartPlotOutline {
+  kind: ChartKind;
+  grouping?: ChartGrouping;
+  /** Drawn against a second pair of axes. */
+  secondaryAxis: boolean;
 }
 
 /** Where a chart's data lives in its embedded workbook. */
@@ -231,8 +247,16 @@ export interface ChartDataRanges {
 export interface ChartSeriesRange {
   /** The name's cell (absent for a name the chart holds itself). */
   name?: string;
-  /** The values: one row or column, as long as the categories. */
+  /** The values (y values of scatter and bubble series): one row or column,
+   * as long as the categories. */
   values: string;
+  /** A scatter or bubble series' x values. */
+  x?: string;
+  /** A bubble series' sizes. */
+  sizes?: string;
+  /** The chart's series this range is for (0-based, plot order), so it keeps
+   * its plot when an earlier series is removed; absent for a new series. */
+  series?: number;
 }
 
 /** A formula's calculated result. */
@@ -1419,10 +1443,41 @@ export interface EditResult {
 }
 
 /**
- * A collaborative presentation's shared maps: container → key → value
- * (`pptx_engine::collab::Entries`).
+ * The collaborative layouts (`pptxMeta.format`): 1 keeps every shape whole;
+ * 2 shares slide shapes' text bodies as rich texts in `pptxText`.
  */
-export type CollabEntries = Record<string, Record<string, string>>;
+export type CollabFormat = 1 | 2;
+
+/** One op of a rich-text delta (Quill's format, as Loro reads and writes it). */
+export type TextDeltaOp =
+  | { insert: string; attributes?: Record<string, string> }
+  | { delete: number }
+  | { retain: number; attributes?: Record<string, string | null> };
+
+/**
+ * A shared text body (format 2): the XML it was first shared as and the
+ * hash of its content then, its element name, its head (`a:bodyPr`,
+ * `a:lstStyle`), and its rich text as a delta of inserts.
+ */
+export interface TextEntry {
+  raw: string;
+  hash: string;
+  tag: string;
+  head: string;
+  text: TextDeltaOp[];
+}
+
+/**
+ * A collaborative presentation's shared maps: container → key → value
+ * (`pptx_engine::collab::Entries`), and in format 2 the shared texts.
+ */
+export interface CollabEntries {
+  [container: string]:
+    | Record<string, string>
+    | Record<string, TextEntry>
+    | undefined;
+  pptxText?: Record<string, TextEntry>;
+}
 
 /** One shared-map entry written, or deleted when `value` is absent or null. */
 export interface EntryChange {
@@ -1430,6 +1485,18 @@ export interface EntryChange {
   key: string;
   value?: string | null;
 }
+
+/**
+ * A change to one shared text (format 2): new or replaced whole, edited (a
+ * delta counted in UTF-16 units, and the head when it changed), or gone.
+ */
+export type TextChange =
+  | { text: string; op: 'set'; entry: TextEntry }
+  | { text: string; op: 'update'; head?: string; delta?: TextDeltaOp[] }
+  | { text: string; op: 'delete' };
+
+/** One change to the shared maps (`pptx_engine::collab::CollabChange`). */
+export type CollabChange = EntryChange | TextChange;
 
 /** One sub-path of a preset shape outline (SVG path data in points). */
 export interface PresetPath {
@@ -1846,3 +1913,13 @@ export interface SmartArtPreviewPath {
   stroke?: string;
   strokeWidth: number;
 }
+
+/** How a requested font family is drawn (`PptxDocument.fontResolution`). */
+export type FontResolution = { family: string } & (
+  | { kind: 'exact' }
+  | { kind: 'embedded' }
+  /** A metric-compatible (or closest) replacement. */
+  | { kind: 'substitute'; drawnWith: string }
+  /** The generic replacement for its kind (sans, serif, monospace). */
+  | { kind: 'fallback'; drawnWith: string }
+);

@@ -1156,7 +1156,7 @@ fn canvas_routes(worker_url: &str) -> super::CanvasRouteDeps {
         ),
         admission: Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
         recorder: Arc::new(ai_usage::NoOpUsageRecorder),
-        images: Arc::new(FakeCanvasImages::default()),
+        images: Arc::new(crate::domain::rendered_images::fake::FakeRenderedImages::default()),
     }
 }
 
@@ -2100,30 +2100,6 @@ async fn a_skill_without_a_use_when_description_is_rejected_before_it_is_created
     }
 }
 
-#[cfg(feature = "ai_tools")]
-#[derive(Default)]
-struct FakeCanvasImages(Mutex<Vec<(String, String, Vec<u8>)>>);
-
-#[cfg(feature = "ai_tools")]
-#[async_trait]
-impl crate::domain::canvas::CanvasImageStore for FakeCanvasImages {
-    async fn save_png(
-        &self,
-        owner: &MacroUserIdStr<'static>,
-        name: &str,
-        png: Vec<u8>,
-    ) -> anyhow::Result<crate::domain::canvas::StoredCanvasImage> {
-        self.0
-            .lock()
-            .unwrap()
-            .push((owner.to_string(), name.to_owned(), png));
-        Ok(crate::domain::canvas::StoredCanvasImage {
-            file_id: "0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e".into(),
-            url: "https://static.test/file/0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e".into(),
-        })
-    }
-}
-
 /// An editing worker on a local port that answers each `/canvas` call with the
 /// next canned `(status, body)` and records the requests it got.
 #[cfg(feature = "ai_tools")]
@@ -2315,7 +2291,7 @@ async fn canvas_render_keeps_the_png_as_the_callers_static_file() {
         }),
     )])
     .await;
-    let images = Arc::new(FakeCanvasImages::default());
+    let images = Arc::new(crate::domain::rendered_images::fake::FakeRenderedImages::default());
     let mut canvas = canvas_routes(&worker);
     canvas.images = images.clone();
     let (mut state, documents, _, _) = test_state(NonUserOwners::Disabled);
@@ -2333,8 +2309,8 @@ async fn canvas_render_keeps_the_png_as_the_callers_static_file() {
     assert_eq!(
         body,
         json!({
-            "fileId": "0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e",
-            "url": "https://static.test/file/0199d6b2-7c8e-7b0e-9a6f-3c2f4a1b5d6e",
+            "fileId": "file-0",
+            "url": "https://static.test/file/file-0",
             "revision": "r1",
             "crop": { "x": 0.0, "y": 0.0, "width": 100.0, "height": 80.0 },
             "width": 200,
@@ -2344,9 +2320,9 @@ async fn canvas_render_keeps_the_png_as_the_callers_static_file() {
             "textLayout": [],
         })
     );
-    let saved = images.0.lock().unwrap();
-    assert_eq!(saved[0].0, JWT_USER_ID);
-    assert_eq!(saved[0].2, b"\x89PNG\r\n\x1a\n");
+    let saved = images.saved();
+    assert_eq!(saved[0].owner, JWT_USER_ID);
+    assert_eq!(saved[0].png, b"\x89PNG\r\n\x1a\n");
 }
 
 #[cfg(feature = "ai_tools")]
