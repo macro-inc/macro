@@ -8,7 +8,7 @@ export function ComposerRow(
     <div class={`flex min-w-0 items-start gap-3 py-0.5 ${props.class ?? ''}`}>
       <span
         aria-hidden="true"
-        class="grid h-8 w-5 shrink-0 place-items-center text-ink-muted"
+        class="grid h-9 w-5 shrink-0 place-items-center text-ink-muted"
       >
         {props.icon}
       </span>

@@ -14,6 +14,7 @@ export function ComposerHeaderKind() {
       variant="value"
       finish="flat"
       size="md"
+      class="h-9"
       aria-label={t('calendar.eventKind')}
       disabled
     >
