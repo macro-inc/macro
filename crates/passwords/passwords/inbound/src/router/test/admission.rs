@@ -45,31 +45,21 @@ async fn real_rollout_denies_every_method_before_any_vault_work() {
     use passwords_outbound::availability::PASSWORDS_FLAG;
     use std::sync::atomic::Ordering;
     use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
-    for (result, configured, expected) in [
+    for (result, expected) in [
         (
             Ok(FlagSnapshot::new([(
                 PASSWORDS_FLAG.into(),
                 FlagValue::Boolean(false),
             )])),
-            true,
             StatusCode::NOT_FOUND,
         ),
-        (Ok(FlagSnapshot::default()), true, StatusCode::NOT_FOUND),
+        (Ok(FlagSnapshot::default()), StatusCode::NOT_FOUND),
         (
             Err("remote unavailable".to_owned()),
-            true,
-            StatusCode::SERVICE_UNAVAILABLE,
-        ),
-        (
-            Ok(FlagSnapshot::new([(
-                PASSWORDS_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
-            false,
             StatusCode::SERVICE_UNAVAILABLE,
         ),
     ] {
-        let (app, repository, provider) = flagged_app(result, configured);
+        let (app, repository, provider) = flagged_app(result);
         for (method, path, body) in routes() {
             let response = app
                 .clone()
@@ -96,8 +86,7 @@ async fn real_rollout_denies_every_method_before_any_vault_work() {
 #[tokio::test]
 async fn disabled_query_body_path_and_method_variants_never_perform_work() {
     use std::sync::atomic::Ordering;
-    let (app, repository, provider) =
-        flagged_app(Ok(feature_flags_core::FlagSnapshot::default()), true);
+    let (app, repository, provider) = flagged_app(Ok(feature_flags_core::FlagSnapshot::default()));
     let team = Uuid::from_u128(1);
     let item = format!("/teams/{team}/items/{}", Uuid::from_u128(2));
     for search in [
@@ -239,13 +228,10 @@ async fn session_shaped_agent_account_is_denied_with_team_and_existing_direct_gr
     use std::sync::atomic::Ordering;
     use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
     for kind in ["team", "user"] {
-        let (app, repository, provider) = flagged_app(
-            Ok(FlagSnapshot::new([(
-                PASSWORDS_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
-            true,
-        );
+        let (app, repository, provider) = flagged_app(Ok(FlagSnapshot::new([(
+            PASSWORDS_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])));
         let team = TeamId(Uuid::from_u128(1));
         let item = ItemId(Uuid::from_u128(2));
         let agent = "macro|agent@example.test";
@@ -307,7 +293,7 @@ async fn session_shaped_agent_account_is_denied_with_team_and_existing_direct_gr
         assert_eq!(
             human.status(),
             StatusCode::OK,
-            "both flags, provider configuration and a human admit normal access"
+            "both flags and a human admit normal access"
         );
     }
 }

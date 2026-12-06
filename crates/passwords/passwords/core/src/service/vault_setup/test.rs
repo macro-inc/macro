@@ -338,34 +338,6 @@ async fn purge_skips_erasing_a_namespace_an_unfinished_setup_never_created() {
 }
 
 #[tokio::test]
-async fn without_a_provisioner_a_missing_vault_stays_not_provisioned() {
-    let repository = Arc::new(FakeRepository::new());
-    let provider = Arc::new(FakeProvider::new());
-    provider.unprovisioned.store(true, Ordering::SeqCst);
-    let owner = Actor {
-        user_id: MacroUserIdStr::parse_from_str("macro|owner@example.test")
-            .expect("valid fixture")
-            .into_owned(),
-    };
-    let team = TeamId(Uuid::from_u128(1));
-    repository
-        .memberships
-        .lock()
-        .unwrap()
-        .insert(owner.user_id.to_string(), vec![team]);
-    let service = PasswordService {
-        repository: repository.clone(),
-        provider,
-        availability: Arc::new(FakeAvailability),
-        setup: Arc::new(crate::test_support::fakes::NoSetup),
-        changes: Arc::new(crate::ports::NoVaultChanges),
-    };
-    let result = service.create(&owner, team, login(Uuid::now_v7())).await;
-    assert_eq!(result.err(), Some(Error::NotProvisioned));
-    assert!(repository.vault_setups.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
 async fn a_provider_outage_only_reads_as_setting_up_while_a_setup_is_open() {
     let fixture = fixture();
     assert_eq!(

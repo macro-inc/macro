@@ -304,6 +304,7 @@ fn emits_in_network_service_url_overrides() {
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL",
             "http://document-storage-service:8080",
         ),
+        ("OVERRIDE_OPEN_BAO_SERVICE_URL", "http://openbao:8200"),
         (
             "OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL",
             "http://agent-harness-service:8080/cognition",

@@ -58,11 +58,11 @@ smoke test (E5) needs it. Step numbers are that checklist's.
 
 | # | Step | Owner | Check | Rollback | Approval |
 | --- | --- | --- | --- | --- | --- |
-| B1 | GitHub environments `openbao-dev` and `openbao-prod` (1), which every OpenBao deploy waits on; AWS bootstrap script as the admin IAM user (2); optional scoped Pulumi token (4) | Repo and AWS admin | environments listed; script prints each verification | per-step rollback files the script writes | Yes |
+| B1 | A TOTP MFA device on the admin IAM user, then the AWS bootstrap script as that user (2). Deploys run locally (`pulumi up` from `main` through the `openbao-deploy-<env>` role, which needs MFA), so no GitHub environments or CI Pulumi token | AWS admin | script prints each verification | per-step rollback files the script writes | Yes |
 | B2 | Dev deploy, init, cutover with #11013 merged (5–7) | OpenBao worker | dev Passwords saves and reads a credential | redeploy previous DSS; re-run bootstrap with the RS256 key | Yes (deploy, init) |
-| B3 | Merge #12987 (prod stack), re-add prod to the workflow, `pulumi up` (9) | OpenBao worker | 3 nodes healthy | volumes are `protect`ed; re-run `up` | Yes |
+| B3 | Prod `pulumi up` from `main` (the stack is #12987) through `openbao-deploy-prod` (9) | OpenBao worker | 3 nodes healthy | volumes are `protect`ed; re-run `up` | Yes |
 | B4 | Prod init: 5 PGP recovery shares, threshold 3, root token revoked (10) | OpenBao worker, approver present | `bao status` initialized, unsealed | none (init is one-way); the approver names the share holders first | Yes |
-| B5 | Doppler `cloud-storage-service/prd`: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER`, `PASSWORDS_JWT_KMS_KEY_ID` (11) | OpenBao worker | listed by name | delete the keys | Yes |
+| B5 | Doppler `cloud-storage-service/prd`: `PASSWORDS_JWT_ISSUER`, `PASSWORDS_JWT_KMS_KEY_ID` (11); the address is the typed `OpenBaoServiceUrl` | OpenBao worker | listed by name | delete the keys | Yes |
 | B6 | Rebase and merge #12558 (vault config required) **last**, then a production release (13) | OpenBao worker | DSS boots on prod; no Passwords 503 | revert, redeploy | Yes (release) |
 | B7 | `macro.password_vault` topic: dispatch **Deploy Service (Generic)** for `kafka-cluster`, dev then prod, before B6's release | Passwords PM | topic listed on the prod cluster | none needed (an unused topic is harmless) | Yes |
 | B8 | `enable-passwords-v1` for the approver, then staff (15); smoke test and DR drill (14) | OpenBao worker | the approver saves and reads a credential on prod | flag off | Yes |

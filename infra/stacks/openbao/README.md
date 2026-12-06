@@ -402,9 +402,11 @@ namespace: each new team needs its own run. Its JWT roles allow no clock
 leeway, so DSS and the vault must keep synchronized clocks (Fargate and the
 account vault's Amazon Linux nodes both use Amazon Time Sync).
 
-The document storage service's dev Doppler config holds `OPENBAO_ADDRESS`,
-`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_KMS_KEY_ID` together; it refuses a
-partial set.
+The document storage service reaches the vault through the typed
+`OpenBaoServiceUrl` (`macro_service_urls`), which names this stack's hostname.
+Its `dev` and `prd` Doppler configs must hold `PASSWORDS_JWT_ISSUER` and
+`PASSWORDS_JWT_KMS_KEY_ID`: both are required, so the service does not start
+without them.
 
 ## JWT signing key
 
@@ -520,7 +522,6 @@ only an SNS topic nobody subscribes to.
   (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
 - **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
   the JWT signing key.
-- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `service_urls` entry.
 - **Audit retention:** audit logs kept in immutable storage beyond the log
   group's 30 days.
 - **DR drill:** restore a snapshot into a scratch stack in the replica region

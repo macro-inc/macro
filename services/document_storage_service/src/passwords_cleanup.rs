@@ -88,8 +88,7 @@ pub(crate) async fn deliver_credential_requests(
 }
 
 /// Request setup for every team without a vault and finish the setups that
-/// passes and writes started, until shutdown. Without a provisioner nothing
-/// is requested or found.
+/// passes and writes started, until shutdown.
 pub(crate) async fn resume_vault_setup(
     service: Arc<PasswordService>,
     cancellation: CancellationToken,

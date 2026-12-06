@@ -668,10 +668,6 @@ fn warn_failure(failure: &Failure) {
 
 #[async_trait]
 impl VaultSetup for OpenBaoVaultSetup {
-    fn configured(&self) -> bool {
-        true
-    }
-
     #[tracing::instrument(skip_all, err, name = "passwords.vault.provision", fields(team_id = %team.0, outcome = tracing::field::Empty, piece = tracing::field::Empty, created_count = tracing::field::Empty, created_pieces = tracing::field::Empty))]
     async fn provision(&self, team: TeamId, deadline: Duration) -> Result<Provisioned, SetupError> {
         let deadline = Instant::now() + deadline;

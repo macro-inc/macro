@@ -358,9 +358,6 @@ impl passwords_core::ports::Availability for Available {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
         Ok(())
     }
-    fn require_provider(&self) -> Result<(), Error> {
-        Ok(())
-    }
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

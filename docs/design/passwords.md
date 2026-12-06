@@ -101,20 +101,19 @@ RPC or provider work. The caller rechecks emptiness under the existing vault lea
 and retains its opaque guard in `ClearedTeam` through ordinary team deletion, so a
 first create cannot race the proof. If data appears under that lease, release it
 before DSS takes the same lease for namespace purge. Any retained item or tombstone requires
-the trusted internal team purge, independent of user rollout. Absent provider
-configuration or failed purge blocks ordinary team cleanup. Namespace erasure precedes metadata purge; incomplete
+the trusted internal team purge, independent of user rollout. A failed purge
+blocks ordinary team cleanup. Namespace erasure precedes metadata purge; incomplete
 erasure retains retry identities and the closed-team fence.
 
 Human admission evaluates `enable-passwords-v1` for the authenticated user through
 the shared strict feature_flags transport, matching frontend discovery. Disabled,
-missing or failed evaluations deny the request; provider configuration is still
-required. Local composition explicitly enables the user flag. No service identity
+missing or failed evaluations deny the request. Local composition explicitly
+enables the user flag. No service identity
 is evaluated.
 
 The bounded explicit-item and TOTP cleanup jobs, reconciliation and trusted internal
-team purge run independently of flags. Empty maintenance passes do no provider work
-and need no provider configuration. Retained erasure work checks provider readiness
-and preserves retry journals on failure. No person-erasure queue or per-person fence
+team purge run independently of flags. Empty maintenance passes do no provider
+work. Retained erasure work preserves retry journals on failure. No person-erasure queue or per-person fence
 is used.
 
 ## OpenBao

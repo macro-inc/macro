@@ -6,7 +6,7 @@ use axum::{
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_user::UserContext;
 use passwords_core::ports::Availability;
-use passwords_outbound::{openbao::UnavailableProvider, postgres::PgRepository};
+use passwords_outbound::postgres::PgRepository;
 use rootcause::Report;
 use tower::ServiceExt;
 use {
@@ -70,15 +70,11 @@ struct Disabled;
 #[async_trait::async_trait]
 impl Availability for Disabled {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_provider()
-    }
-    fn require_provider(&self) -> Result<(), Error> {
         Err(Error::Unavailable)
     }
 }
 fn flagged_app(
     actor_result: Result<feature_flags_core::FlagSnapshot, String>,
-    configured: bool,
 ) -> (
     Router,
     Arc<crate::test_support::fakes::FakeRepository>,
@@ -103,16 +99,13 @@ fn flagged_app(
             changes: Arc::new(passwords_core::ports::NoVaultChanges),
             repository: repository.clone(),
             provider: provider.clone(),
-            availability: Arc::new(PasswordAvailability {
-                flags,
-                provider_configured: configured,
-            }),
+            availability: Arc::new(PasswordAvailability { flags }),
         }),
     });
     (app, repository, provider)
 }
 fn app() -> Router {
-    flagged_app(Err("flag transport failed".into()), true).0
+    flagged_app(Err("flag transport failed".into())).0
 }
 fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
     let team = Uuid::from_u128(1);
@@ -312,9 +305,6 @@ struct Enabled;
 #[async_trait::async_trait]
 impl Availability for Enabled {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_provider()
-    }
-    fn require_provider(&self) -> Result<(), Error> {
         Ok(())
     }
 }
@@ -756,13 +746,17 @@ async fn access_and_lease_contention_have_distinct_typed_failures() {
 async fn lifecycle_routes_reject_human_agent_and_api_credentials_before_any_mutation() {
     use crate::test_support::fakes::FakeRepository;
     let repository = Arc::new(FakeRepository::new());
+    let provider = FakeProvider::new();
+    provider
+        .fail_purge
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     let app: Router = internal_router(PasswordRouterState {
         authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
         service: Arc::new(PasswordService {
             setup: Arc::new(crate::test_support::fakes::NoSetup),
             changes: Arc::new(passwords_core::ports::NoVaultChanges),
             repository: repository.clone(),
-            provider: Arc::new(UnavailableProvider),
+            provider: Arc::new(provider),
             availability: Arc::new(Disabled),
         }),
     });

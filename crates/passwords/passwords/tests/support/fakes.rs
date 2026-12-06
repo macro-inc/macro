@@ -1139,7 +1139,6 @@ impl SecretProvider for FakeProvider {
 /// A provisioner double. A successful provision creates the provider's
 /// namespace, so the provider's next login succeeds.
 pub struct FakeVaultSetup {
-    pub configured: bool,
     pub provider: Arc<FakeProvider>,
     pub outcome: Mutex<Result<Provisioned, SetupError>>,
     pub calls: AtomicUsize,
@@ -1150,7 +1149,6 @@ pub struct FakeVaultSetup {
 impl FakeVaultSetup {
     pub fn new(provider: Arc<FakeProvider>) -> Self {
         Self {
-            configured: true,
             provider,
             outcome: Mutex::new(Ok(Provisioned { created: true })),
             calls: AtomicUsize::new(0),
@@ -1161,9 +1159,6 @@ impl FakeVaultSetup {
 }
 #[async_trait]
 impl VaultSetup for FakeVaultSetup {
-    fn configured(&self) -> bool {
-        self.configured
-    }
     async fn provision(
         &self,
         _team: TeamId,
@@ -1183,13 +1178,11 @@ impl VaultSetup for FakeVaultSetup {
     }
 }
 
-/// No provisioner, as composed before automatic setup is deployed.
+/// A provisioner that is never reachable: a team's first write leaves its
+/// setup `setting_up`.
 pub struct NoSetup;
 #[async_trait]
 impl VaultSetup for NoSetup {
-    fn configured(&self) -> bool {
-        false
-    }
     async fn provision(
         &self,
         _team: TeamId,
@@ -1206,9 +1199,6 @@ pub struct FakeAvailability;
 #[async_trait]
 impl Availability for FakeAvailability {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
-        self.require_provider()
-    }
-    fn require_provider(&self) -> Result<(), Error> {
         Ok(())
     }
 }

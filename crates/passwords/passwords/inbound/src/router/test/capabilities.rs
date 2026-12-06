@@ -6,13 +6,10 @@ use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 #[tokio::test]
 async fn can_edit_matches_http_value_and_totp_write_authorization() {
-    let (app, repository, provider) = flagged_app(
-        Ok(FlagSnapshot::new([(
-            PASSWORDS_FLAG.into(),
-            FlagValue::Boolean(true),
-        )])),
-        true,
-    );
+    let (app, repository, provider) = flagged_app(Ok(FlagSnapshot::new([(
+        PASSWORDS_FLAG.into(),
+        FlagValue::Boolean(true),
+    )])));
     let seed = PasswordService {
         setup: Arc::new(crate::test_support::fakes::NoSetup),
         changes: Arc::new(passwords_core::ports::NoVaultChanges),

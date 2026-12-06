@@ -19,64 +19,46 @@ impl FeatureFlags for UserFlags {
 
 #[tokio::test]
 async fn per_user_rollout_fails_closed_without_service_evaluation() {
-    for configured in [false, true] {
-        for result in [
-            Ok(FlagSnapshot::new([(
-                PASSWORDS_FLAG.into(),
-                FlagValue::Boolean(false),
-            )])),
-            Ok(FlagSnapshot::default()),
-            Ok(FlagSnapshot::new([(
-                "enable-passwords".into(),
-                FlagValue::Boolean(true),
-            )])),
-            Err("remote evaluation failed".to_owned()),
-            Ok(FlagSnapshot::new([(
-                PASSWORDS_FLAG.into(),
-                FlagValue::Boolean(true),
-            )])),
-        ] {
-            let failed = result.is_err();
-            let enabled = result
-                .as_ref()
-                .is_ok_and(|flags| flags.is_enabled(PASSWORDS_FLAG));
-            let availability = PasswordAvailability {
-                flags: UserFlags {
-                    result,
-                    loads: AtomicUsize::new(0),
-                },
-                provider_configured: configured,
-            };
-            let actor = Actor {
-                user_id: MacroUserIdStr::parse_from_str("macro|human@example.test")
-                    .unwrap()
-                    .into_owned(),
-            };
-            let admission = availability.require_enabled(&actor).await;
-            if failed || (enabled && !configured) {
-                assert!(matches!(admission, Err(Error::Unavailable)));
-            } else if !enabled {
-                assert!(matches!(admission, Err(Error::NotFound)));
-            } else {
-                assert!(admission.is_ok());
-            }
-            assert_eq!(availability.flags.loads.load(Ordering::SeqCst), 1);
-        }
-    }
-}
-
-#[test]
-fn provider_readiness_never_loads_rollout_flags() {
-    for configured in [false, true] {
+    for result in [
+        Ok(FlagSnapshot::new([(
+            PASSWORDS_FLAG.into(),
+            FlagValue::Boolean(false),
+        )])),
+        Ok(FlagSnapshot::default()),
+        Ok(FlagSnapshot::new([(
+            "enable-passwords".into(),
+            FlagValue::Boolean(true),
+        )])),
+        Err("remote evaluation failed".to_owned()),
+        Ok(FlagSnapshot::new([(
+            PASSWORDS_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    ] {
+        let failed = result.is_err();
+        let enabled = result
+            .as_ref()
+            .is_ok_and(|flags| flags.is_enabled(PASSWORDS_FLAG));
         let availability = PasswordAvailability {
             flags: UserFlags {
-                result: Err("must not be consulted".into()),
+                result,
                 loads: AtomicUsize::new(0),
             },
-            provider_configured: configured,
         };
-        assert_eq!(availability.require_provider().is_ok(), configured);
-        assert_eq!(availability.flags.loads.load(Ordering::SeqCst), 0);
+        let actor = Actor {
+            user_id: MacroUserIdStr::parse_from_str("macro|human@example.test")
+                .unwrap()
+                .into_owned(),
+        };
+        let admission = availability.require_enabled(&actor).await;
+        if failed {
+            assert!(matches!(admission, Err(Error::Unavailable)));
+        } else if !enabled {
+            assert!(matches!(admission, Err(Error::NotFound)));
+        } else {
+            assert!(admission.is_ok());
+        }
+        assert_eq!(availability.flags.loads.load(Ordering::SeqCst), 1);
     }
 }
 
@@ -111,7 +93,6 @@ async fn agent_vault_requires_both_keys_of_the_given_user_and_fails_closed() {
                 result,
                 loads: AtomicUsize::new(0),
             },
-            provider_configured: true,
         };
         let human = MacroUserIdStr::parse_from_str("macro|human@example.test")
             .unwrap()
@@ -139,7 +120,6 @@ async fn a_failed_owner_flag_load_is_not_found() {
     let mut vault = vault();
     vault.service.availability = Arc::new(PasswordAvailability {
         flags: FailingFlags,
-        provider_configured: true,
     });
     let call = AgentCall {
         key_user: user(AGENT),

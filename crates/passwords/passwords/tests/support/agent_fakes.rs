@@ -50,7 +50,6 @@ impl AgentDirectory for FakeDirectory {
 /// Rollout fake with explicit switches, recording whose flags were evaluated.
 pub struct FakeAgentAvailability {
     pub enabled: AtomicBool,
-    pub configured: AtomicBool,
     /// Users whose flags are off even while `enabled`.
     pub disabled_for: Mutex<Vec<String>>,
     pub evaluated: Mutex<Vec<String>>,
@@ -69,9 +68,6 @@ impl AgentAvailability for FakeAgentAvailability {
                 .unwrap()
                 .iter()
                 .any(|disabled| disabled == user.as_ref())
-    }
-    fn provider_configured(&self) -> bool {
-        self.configured.load(Ordering::SeqCst)
     }
 }
 

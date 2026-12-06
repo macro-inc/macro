@@ -114,7 +114,6 @@ fn disclose_password() -> Result<DiscloseRequest, AgentError> {
 async fn owner_flags_off_is_not_found_before_provider_or_catalog() {
     let vault = vault();
     vault.availability.enabled.store(false, Ordering::SeqCst);
-    vault.availability.configured.store(false, Ordering::SeqCst);
     let result = vault
         .service
         .disclose(call(), ItemId(Uuid::from_u128(1)), Err(AgentError::Invalid))
@@ -164,7 +163,6 @@ async fn the_agent_is_not_found_when_only_its_own_flags_are_on() {
 async fn an_unknown_caller_is_not_found_without_evaluating_any_flags() {
     let vault = vault();
     *vault.directory.agent.lock().unwrap() = None;
-    vault.availability.configured.store(false, Ordering::SeqCst);
     let result = vault
         .service
         .search(call(), SearchQuery::parse(None, None, None))
@@ -216,19 +214,6 @@ async fn wake_must_be_a_recent_uuid_v7() {
             .await;
         assert!(matches!(result, Err(AgentError::InvalidSessionAttribution)));
     }
-}
-
-#[tokio::test]
-async fn admitted_without_provider_configuration_touches_no_catalog() {
-    let vault = vault();
-    vault.availability.configured.store(false, Ordering::SeqCst);
-    let result = vault
-        .service
-        .request_access(call(), ItemId(Uuid::from_u128(1)), Err(AgentError::Invalid))
-        .await;
-    assert!(matches!(result, Err(AgentError::Unavailable)));
-    assert_eq!(vault.agents.calls.load(Ordering::SeqCst), 0);
-    assert_eq!(vault.items.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

@@ -1066,45 +1066,34 @@ async fn run_server() -> anyhow::Result<()> {
     // for every OpenBao login. Until a vault's `macro-provisioner` mount is
     // bootstrapped with that key, provisioner logins are denied and setups stay
     // `setting_up` for the resume worker to retry.
-    let (passwords_provider, passwords_setup): (
-        Arc<dyn passwords_core::ports::SecretProvider>,
-        Arc<dyn passwords_core::ports::VaultSetup>,
-    ) = match passwords_outbound::openbao::settings::openbao_settings(
-        config.openbao_address.value(),
-        config.passwords_jwt_issuer.value(),
-        config.passwords_jwt_kms_key_id.value(),
+    let openbao_url = service_urls::OpenBaoServiceUrl::new()?;
+    let passwords_settings = passwords_outbound::openbao::settings::openbao_settings(
+        openbao_url.as_str(),
+        config.passwords_jwt_issuer.as_ref(),
+        config.passwords_jwt_kms_key_id.as_ref(),
         matches!(config.environment, Environment::Local),
-    )? {
-        None => (
-            Arc::new(passwords_outbound::openbao::UnavailableProvider),
-            Arc::new(passwords_outbound::vault_setup::NoVaultSetup),
-        ),
-        Some(settings) => {
-            let signer = Arc::new(passwords_outbound::openbao::signer::LoginSigner::new(
-                settings.issuer.to_owned(),
-                Arc::new(passwords_outbound::openbao::signer::KmsJwtSigner::new(
-                    aws_sdk_kms::Client::new(&aws_config),
-                    settings.key,
-                )),
-            ));
-            (
-                Arc::new(
-                    passwords_outbound::openbao::OpenBaoProvider::new(
-                        settings.address.to_owned(),
-                        signer.clone(),
-                    )
-                    .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
-                ),
-                Arc::new(
-                    passwords_outbound::vault_setup::OpenBaoVaultSetup::new(
-                        settings.address.to_owned(),
-                        signer,
-                    )
-                    .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
-                ),
-            )
-        }
-    };
+    )?;
+    let passwords_signer = Arc::new(passwords_outbound::openbao::signer::LoginSigner::new(
+        passwords_settings.issuer.to_owned(),
+        Arc::new(passwords_outbound::openbao::signer::KmsJwtSigner::new(
+            aws_sdk_kms::Client::new(&aws_config),
+            passwords_settings.key,
+        )),
+    ));
+    let passwords_provider: Arc<dyn passwords_core::ports::SecretProvider> = Arc::new(
+        passwords_outbound::openbao::OpenBaoProvider::new(
+            passwords_settings.address.to_owned(),
+            passwords_signer.clone(),
+        )
+        .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+    );
+    let passwords_setup: Arc<dyn passwords_core::ports::VaultSetup> = Arc::new(
+        passwords_outbound::vault_setup::OpenBaoVaultSetup::new(
+            passwords_settings.address.to_owned(),
+            passwords_signer,
+        )
+        .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+    );
     let (passwords_availability, passwords_agent_availability): (
         Arc<dyn passwords_core::ports::Availability>,
         Arc<dyn passwords_core::agent::ports::AgentAvailability>,
@@ -1112,14 +1101,12 @@ async fn run_server() -> anyhow::Result<()> {
         Environment::Local => {
             let availability = Arc::new(passwords_outbound::availability::PasswordAvailability {
                 flags: passwords_outbound::availability::LocalPasswordsFlags,
-                provider_configured: config.openbao_address.value().is_some(),
             });
             (availability.clone(), availability)
         }
         _ => {
             let availability = Arc::new(passwords_outbound::availability::PasswordAvailability {
                 flags: flags.clone(),
-                provider_configured: config.openbao_address.value().is_some(),
             });
             (availability.clone(), availability)
         }

@@ -209,7 +209,4 @@ impl crate::ports::Availability for MaintenanceAvailability {
     async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
         panic!("maintenance must not evaluate rollout flags")
     }
-    fn require_provider(&self) -> Result<(), Error> {
-        Ok(())
-    }
 }

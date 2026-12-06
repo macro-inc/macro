@@ -64,16 +64,14 @@ env_vars! {
     pub struct MetaAccessToken;
     #[derive(Clone)]
     pub struct DocumentStorageServiceAuthKey;
-}
-
-maybe_env_vars! {
-    /// Passwords vault endpoint; provision together with issuer and signing key.
-    pub struct OpenbaoAddress;
     /// Issuer accepted by the namespace-scoped OpenBao JWT role.
     pub struct PasswordsJwtIssuer;
     /// ARN of the asymmetric KMS key (ECC_NIST_P256) that signs the ES256
     /// OpenBao service JWTs; local stacks may name it by alias. Not a secret.
     pub struct PasswordsJwtKmsKeyId;
+}
+
+maybe_env_vars! {
     /// Rollout gate for entities owned by bots or teams.
     pub struct EnableNonUserOwners;
     /// Optional name of the LiveKit agent to dispatch for call transcription.
@@ -103,13 +101,12 @@ maybe_env_vars! {
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
-    pub openbao_address: OpenbaoAddress,
-    pub passwords_jwt_issuer: PasswordsJwtIssuer,
-    pub passwords_jwt_kms_key_id: PasswordsJwtKmsKeyId,
     /// Required PostHog project key for backend feature flags.
     pub posthog_api_key: PosthogApiKey,
     /// PostHog host (optional)
     pub posthog_host: PosthogHost,
+    pub passwords_jwt_issuer: PasswordsJwtIssuer,
+    pub passwords_jwt_kms_key_id: PasswordsJwtKmsKeyId,
     /// Default-off quota admission and prospective usage counting.
     #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
     pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,

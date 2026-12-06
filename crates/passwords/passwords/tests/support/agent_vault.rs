@@ -27,8 +27,8 @@ pub(crate) fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
 }
 
-/// One composed agent service over fakes, with the agent admitted, both
-/// flags on and the provider configured.
+/// One composed agent service over fakes, with the agent admitted and both
+/// flags on.
 pub(crate) struct Vault {
     pub(crate) service: AgentVaultService,
     pub(crate) items: Arc<FakeRepository>,
@@ -89,7 +89,6 @@ pub(crate) fn vault() -> Vault {
     });
     let availability = Arc::new(FakeAgentAvailability {
         enabled: AtomicBool::new(true),
-        configured: AtomicBool::new(true),
         disabled_for: Mutex::new(vec![]),
         evaluated: Mutex::new(vec![]),
     });

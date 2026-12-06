@@ -23,10 +23,6 @@ impl PasswordService {
     /// write, set the vault up. `Ok` means the namespace now exists.
     #[tracing::instrument(skip_all, err, name = "passwords.vault.setup", fields(team_id = %team.0, trigger = "lazy", outcome = tracing::field::Empty, created = tracing::field::Empty))]
     pub(crate) async fn ensure_vault(&self, team: TeamId) -> Result<(), Error> {
-        if !self.setup.configured() {
-            tracing::Span::current().record("outcome", "not_configured");
-            return Err(Error::NotProvisioned);
-        }
         let result = match self.repository.vault_setup(team).await? {
             Some(VaultSetupState::Ready) => self.drift(team).await,
             Some(VaultSetupState::NeedsRecovery) => Err(Error::NeedsRecovery),
@@ -68,9 +64,6 @@ impl PasswordService {
     /// While this team's setup is unfinished, a provider failure means "still
     /// setting up" (a partly created vault), not a generic outage.
     pub(crate) async fn while_setting_up(&self, team: TeamId, error: Error) -> Error {
-        if !self.setup.configured() {
-            return error;
-        }
         match self.repository.vault_setup(team).await {
             Ok(Some(VaultSetupState::SettingUp)) => Error::SettingUp,
             _ => error,
@@ -93,9 +86,6 @@ impl PasswordService {
     /// that the request is still open. Closed and deleted teams are never due.
     #[tracing::instrument(skip_all, err, name = "passwords.vault.setup.resume", fields(due = tracing::field::Empty))]
     pub async fn resume_vault_setup(&self) -> Result<(), Error> {
-        if !self.setup.configured() {
-            return Ok(());
-        }
         let due = self.repository.vault_setup_due().await?;
         tracing::Span::current().record("due", due.len());
         for setup in due {
@@ -143,9 +133,6 @@ impl PasswordService {
     /// up; a first save still sets up a team this has not reached.
     #[tracing::instrument(skip_all, err, name = "passwords.vault.setup.backfill", fields(requested = tracing::field::Empty))]
     pub async fn request_missing_vault_setups(&self) -> Result<(), Error> {
-        if !self.setup.configured() {
-            return Ok(());
-        }
         let requested = self
             .repository
             .request_missing_vault_setups(BACKFILL_BATCH)

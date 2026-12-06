@@ -396,9 +396,6 @@ async fn disabled_rollout_denies_batch_before_repository_and_provider_work() {
         async fn require_enabled(&self, _: &Actor) -> Result<(), Error> {
             Err(Error::NotFound)
         }
-        fn require_provider(&self) -> Result<(), Error> {
-            Ok(())
-        }
     }
     let (mut service, repository, provider, actor, team) = fixture();
     service.availability = Arc::new(FlagOff);
@@ -763,7 +760,7 @@ async fn imported_favorite_belongs_to_importer_and_retry_does_not_restore_it() {
 }
 
 #[tokio::test]
-async fn unprovisioned_team_vault_fails_every_item_as_not_provisioned() {
+async fn an_unreachable_provisioner_fails_every_item_as_setting_up() {
     let (service, repository, provider, actor, team) = fixture();
     provider.unprovisioned.store(true, Ordering::SeqCst);
     let result = service
@@ -773,7 +770,7 @@ async fn unprovisioned_team_vault_fails_every_item_as_not_provisioned() {
     assert_eq!(result.items[0].outcome, ImportOutcome::Failed);
     assert_eq!(
         result.items[0].error_code,
-        Some(ImportErrorCode::VaultNotProvisioned)
+        Some(ImportErrorCode::VaultSettingUp)
     );
     assert!(repository.records.lock().unwrap().is_empty());
 }

@@ -479,51 +479,5 @@ impl SecretProvider for OpenBaoProvider {
     }
 }
 
-/// Explicit unavailable state for installations that have not provisioned a vault.
-pub struct UnavailableProvider;
-#[async_trait]
-impl SecretProvider for UnavailableProvider {
-    async fn purge_namespace(&self, _: TeamId) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn current_version(&self, _: TeamId, _: ItemId) -> Result<Option<i32>, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn status(&self, _: TeamId, _: ItemId) -> Result<Option<(i32, uuid::Uuid)>, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn write(
-        &self,
-        _: TeamId,
-        _: ItemId,
-        _: i32,
-        _: uuid::Uuid,
-        _: &SecretValues,
-    ) -> Result<i32, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn read(&self, _: TeamId, _: ItemId, _: i32) -> Result<SecretValues, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn username(&self, _: TeamId, _: ItemId, _: i32) -> Result<SecretString, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn delete(&self, _: TeamId, _: ItemId) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn history(&self, _: TeamId, _: ItemId) -> Result<Vec<Version>, Error> {
-        Err(Error::Unavailable)
-    }
-    async fn set_totp(&self, _: TeamId, _: TotpKeyId, _: &SecretString) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn delete_totp(&self, _: TeamId, _: TotpKeyId) -> Result<(), Error> {
-        Err(Error::Unavailable)
-    }
-    async fn totp(&self, _: TeamId, _: TotpKeyId) -> Result<TotpCode, Error> {
-        Err(Error::Unavailable)
-    }
-}
-
 #[cfg(test)]
 mod test;
