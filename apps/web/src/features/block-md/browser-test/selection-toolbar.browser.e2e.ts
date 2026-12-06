@@ -323,10 +323,10 @@ test('5. alignment shortcuts update paragraphs and headings, and skip list items
   await selectText(page, listItem);
   await expect(align).toBeDisabled();
   await expect(exportedMarkdown(page)).toContainText(
-    `${centeredParagraph} <!-- align: center -->`
+    `${centeredParagraph} <!-- md-align: center -->`
   );
   await expect(exportedMarkdown(page)).toContainText(
-    `## ${centeredHeading} <!-- align: center -->`
+    `## ${centeredHeading} <!-- md-align: center -->`
   );
 
   await openFixture(page, {
@@ -360,11 +360,11 @@ test('6. Mod+Z undoes alignment, highlight, and color separately', async ({
   await selectText(page, colorParagraph);
   await alignShortcut(page);
   await expect(exportedMarkdown(page)).toContainText(
-    `${blue} <!-- align: center -->`
+    `${blue} <!-- md-align: center -->`
   );
   await page.keyboard.press('ControlOrMeta+Z');
   await expect(exportedMarkdown(page)).not.toContainText(
-    '<!-- align: center -->'
+    '<!-- md-align: center -->'
   );
   await expect(exportedMarkdown(page)).toContainText(blue);
   await page.keyboard.press('ControlOrMeta+Z');
