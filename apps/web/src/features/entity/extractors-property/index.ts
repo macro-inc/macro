@@ -1,6 +1,7 @@
 export { EntityKeyProperties } from './entity-key-properties';
 
 export {
+  buildAgentDefaultProperty,
   buildCrmRecordDefaultProperties,
   buildDueDateDefaultProperty,
   buildStartDateDefaultProperty,
