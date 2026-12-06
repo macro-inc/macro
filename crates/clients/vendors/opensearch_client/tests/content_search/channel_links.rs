@@ -19,8 +19,6 @@ use opensearch_client::{
     upsert::channel_message::UpsertChannelMessageArgs,
 };
 use opensearch_types::OpenSearchEntityType;
-use opensearch_types::OpenSearchEntityType;
-use search_cursor_types::SearchCursorOption;
 use search_cursor_types::SearchCursorOption;
 use uuid::Uuid;
 
