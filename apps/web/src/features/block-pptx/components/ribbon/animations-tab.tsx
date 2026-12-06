@@ -177,7 +177,7 @@ export function AnimationsTab() {
           disabled={!env.slide()?.animations?.length}
           onClick={anim.preview}
         >
-          <Play />
+          <Play class="size-4" />
           Preview
         </RibbonTextButton>
       </RibbonGroup>
@@ -207,7 +207,7 @@ export function AnimationsTab() {
         <RibbonPopover
           label="Effect options"
           text="Effect Options"
-          icon={<Sliders />}
+          icon={<Sliders class="size-4" />}
           disabled={ro() || !current() || (!info()?.options && !textShape())}
           testId="pptx-animation-options"
         >
@@ -288,7 +288,7 @@ export function AnimationsTab() {
         <RibbonPopover
           label="Add animation"
           text="Add Animation"
-          icon={<Plus />}
+          icon={<Plus class="size-4" />}
           disabled={ro() || !hasTarget()}
           testId="pptx-animation-add"
         >
@@ -310,7 +310,7 @@ export function AnimationsTab() {
           data-testid="pptx-animation-pane-toggle"
           onClick={anim.togglePane}
         >
-          <ListNumbers />
+          <ListNumbers class="size-4" />
           Animation Pane
         </RibbonTextButton>
       </RibbonGroup>

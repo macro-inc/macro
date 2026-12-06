@@ -6,6 +6,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { LOCAL_ONLY } from '@core/constant/featureFlags';
 import { PERMISSION_IDS } from '@core/constant/permissions';
 import { usePermissions, useUserId } from '@core/context/user';
+import { isAgentAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import {
@@ -105,11 +106,15 @@ function LiveBilling(props: { controls?: JSX.Element }) {
       canManageSubscription: canManageSubscription() === true,
       teamReady: team.isSuccess,
       teamRole: teamRole(),
+      // An agent account's seat is included, never billed.
       teamPlans: team.isSuccess
-        ? team.data?.members.map(
-            (member) =>
-              (member as typeof member & { plan?: PaidPlan }).plan ?? 'premium'
-          )
+        ? team.data?.members
+            .filter((member) => !isAgentAccount(tryMacroId(member.user_id)))
+            .map(
+              (member) =>
+                (member as typeof member & { plan?: PaidPlan }).plan ??
+                'premium'
+            )
         : undefined,
       summary: summary.isSuccess
         ? {

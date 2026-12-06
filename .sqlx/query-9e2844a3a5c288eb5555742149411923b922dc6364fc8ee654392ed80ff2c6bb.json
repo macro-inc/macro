@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT admitting, max_concurrent_starts, cpu_allocation_percent, ram_allocation_percent,\n                   reserved_vcpus, reserved_memory_gib, oversell_factor,\n                   memory_low_watermark_percent, memory_high_watermark_percent,\n                   memory_hard_ceiling_percent, start_resident_memory_mib, minimum_idle_seconds,\n                   memory_report_freshness_seconds\n            FROM hosted_runtime_host\n            WHERE name = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admitting",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "max_concurrent_starts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "cpu_allocation_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "ram_allocation_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "reserved_vcpus",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "reserved_memory_gib",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "oversell_factor",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "memory_low_watermark_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "memory_high_watermark_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "memory_hard_ceiling_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "start_resident_memory_mib",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 11,
+        "name": "minimum_idle_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 12,
+        "name": "memory_report_freshness_seconds",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9e2844a3a5c288eb5555742149411923b922dc6364fc8ee654392ed80ff2c6bb"
+}

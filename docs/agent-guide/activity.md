@@ -49,6 +49,13 @@ several options there ends its line at the property name and lists the values
 under it, a line each for from and to with every option whole
 (`[data-activity-property-values]`).
 
+Property history follows current definition access. On a throwaway shared person
+and task, set personal text and select fields as the owner: the owner sees the
+changes, while a teammate sees no event, field name, or old/new value. Verify the
+record panel, You/Team feeds, and a live event with both sessions already open.
+A team field's changes remain visible to both. Deleted definitions hide their
+retained changes; short or empty pages still advance with their raw cursor.
+
 Activity refreshes live after recorded actions. With two pages loaded, make an
 action in another tab and verify the feed retains its page-boundary rows while
 the action count and heatmap update. An open entity activity panel should also
