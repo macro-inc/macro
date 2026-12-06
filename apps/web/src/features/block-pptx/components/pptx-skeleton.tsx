@@ -1,12 +1,13 @@
 import { Skeleton } from '@ui/components/Skeleton';
 import { For } from 'solid-js';
+import { RIBBON_ROW_HEIGHT, RIBBON_TAB_ROW_HEIGHT } from './ribbon/metrics';
 
 /** EditorFrame pads its top and left slots by 8px. */
 const SLOT_PADDING = 8;
 /** The editor's `STAGE_MARGIN` around a fitted slide. */
 const STAGE_MARGIN = 32;
-/** The ribbon: tab row (32px), command row (40px) and its bottom border. */
-const RIBBON_HEIGHT = 73;
+/** The ribbon: its tab row, command row and bottom border. */
+const RIBBON_HEIGHT = RIBBON_TAB_ROW_HEIGHT + RIBBON_ROW_HEIGHT + 1;
 /** The slide rail's `w-44`, its right border included. */
 const RAIL_WIDTH = 176;
 /** The notes panel (112px) and the status bar (24px) under the stage. */
@@ -31,15 +32,18 @@ export function PptxSkeleton(props: {
       class="bg-page"
       top={
         <span
-          class="flex w-full flex-col justify-between"
+          class="flex w-full flex-col"
           style={{ height: `${RIBBON_HEIGHT - 2 * SLOT_PADDING}px` }}
         >
-          <span class="flex gap-5 px-2">
+          <span
+            class="flex items-start gap-5 px-2"
+            style={{ height: `${RIBBON_TAB_ROW_HEIGHT - SLOT_PADDING}px` }}
+          >
             <For each={[36, 40, 44, 52, 58, 64]}>
               {(width) => <Skeleton.Line size="xs" width={width} />}
             </For>
           </span>
-          <Skeleton.Box radius="md" class="h-7 w-full" />
+          <Skeleton.Box radius="md" class="w-full flex-1" />
         </span>
       }
       left={
