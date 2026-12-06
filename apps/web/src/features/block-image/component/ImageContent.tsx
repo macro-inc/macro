@@ -6,6 +6,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
+import { ImageSkeleton } from './ImageSkeleton';
 
 export function ImageContent(props: { file: Blob; alt: string }) {
   const [imageUrl, setImageUrl] = createSignal<string>();
@@ -22,10 +23,7 @@ export function ImageContent(props: { file: Blob; alt: string }) {
   );
 
   return (
-    <Show
-      when={imageUrl()}
-      fallback={<div class="size-full" aria-label="Loading image" />}
-    >
+    <Show when={imageUrl()} fallback={<ImageSkeleton />}>
       {(url) => (
         <Show
           when={isTouchDevice()}
