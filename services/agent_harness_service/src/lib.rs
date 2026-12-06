@@ -1257,10 +1257,10 @@ pub async fn run() -> anyhow::Result<()> {
     let codex_connections: Option<Arc<dyn codex_connection::domain::ConnectionService>> = config
         .codex_oauth_kms_key_id()
         .map(|key| {
-            let cipher = codex_connection::outbound::cipher::EnvelopeCipher::new(
-                aws_sdk_kms::Client::new(&aws_config),
-                key,
-            )?;
+            let cipher = codex_connection::outbound::cipher::KmsStateCipher::writer(
+                macro_kms::AwsKms::new(&aws_config),
+                key.parse::<macro_kms::KmsKeyId>()?,
+            );
             let repository = codex_connection::outbound::postgres::PostgresRepository::new(
                 pool.clone(),
                 Arc::new(cipher),
