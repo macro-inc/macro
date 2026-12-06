@@ -314,7 +314,11 @@ function createPeopleAndAgentDraft(
     await saveTo(agentProperty, agentValue(next));
   };
 
+  // One opening saves once, however many ways it is closed.
+  let saved = false;
   const closeAndSave = async () => {
+    if (saved) return;
+    saved = true;
     const saves: Promise<void>[] = [];
     if (!sameRefs(people(), initialPeople)) {
       saves.push(saveTo(assignees, peopleValue(people())));
