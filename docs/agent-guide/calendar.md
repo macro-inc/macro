@@ -218,6 +218,13 @@ metadata. Opening replaces the summary in place; groups stay open until the comp
 closes and several may remain open. Add guests opens its picker immediately, focuses
 search, and shows suggestions. A guest's remove action appears on hover/focus and
 always on touch; the organizer cannot be removed.
+The picker is the task assignee picker (`EditorPopover`, mounted only while open)
+and never offers the organizer. Closed summaries read the same text on desktop and
+phone (`rows/composer-summary-text.ts`). On a guest's copy, every row the organizer
+owns, including the date, renders dimmed and inert; guests and calendar settings
+stay live when the guest policy allows them. While an edit saves, every row dims.
+The open calendar group shows calendar, reminder, visibility, and busy as full-width
+value fields with a caret, on desktop and phone.
 
 The title starts focused with Add title, wraps up to three lines, and then scrolls.
 Enter and Cmd/Ctrl+Enter save. Text remains one logical line when submitted.
