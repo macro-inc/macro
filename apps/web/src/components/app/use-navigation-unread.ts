@@ -49,22 +49,28 @@ export type NavigationUnreadOptions = {
 type CountSection = (
   unread: NavigationUnreadCounts,
   options: { passwords: boolean }
-) => number;
+) => number | undefined;
 
 /**
  * What each section counts: the row count of the unread list its view
  * shows. Notifications lists inbox rows. Channels lists conversations and
  * Mail lists threads, which the server counts from those lists' own
  * filters; from a server that sends only inbox rows they fall back to the
- * rows of their kind.
+ * rows of their kind. While the server cannot count Mail it has no count:
+ * the inbox's mail rows are a different number, and showing them would make
+ * the badge jump when the count returns.
  */
 const COUNTED_SECTIONS: Record<string, CountSection> = {
   home: (unread, options) => unreadRows(unread.inbox, options),
   notifications: (unread, options) => unreadRows(unread.inbox, options),
   channels: (unread) => unread.channels ?? unreadChatRows(unread.inbox),
-  mail: (unread, options) =>
-    unread.mail ??
-    unreadRows(unread.inbox, { ...options, rowTypes: MAIL_ROW_TYPES }),
+  mail: (unread, options) => {
+    if (unread.mail === null) return undefined;
+    return (
+      unread.mail ??
+      unreadRows(unread.inbox, { ...options, rowTypes: MAIL_ROW_TYPES })
+    );
+  },
 };
 
 const NOTHING_UNREAD: NavigationUnreadCounts = { inbox: [] };

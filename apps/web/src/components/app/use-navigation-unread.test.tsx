@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   passwords: undefined as unknown as () => Flag,
   numbersEnabled: true,
   counts: undefined as unknown as () => readonly InboxUnreadCount[] | undefined,
-  views: {} as { channels?: number; mail?: number },
+  views: {} as { channels?: number; mail?: number | null },
   countStreams: 0,
 }));
 
@@ -164,6 +164,19 @@ describe('useNavigationUnread', () => {
 
     expect(unread.has('mail')).toBe(false);
     expect(unread.has('notifications')).toBe(true);
+  });
+
+  it('shows no Mail count while the server cannot count Mail', () => {
+    mocks.views = { channels: 1, mail: null };
+    const { unread } = setup({
+      counts: [row('email', 2), row('channel_mention', 1)],
+    });
+
+    // Not the inbox's two mail rows: that is a different number.
+    expect(unread.has('mail')).toBe(false);
+    expect(unread.count('mail')).toBeUndefined();
+    expect(unread.count('channels')).toBe(1);
+    expect(unread.count('notifications')).toBe(3);
   });
 
   it('leaves Chat dark for a thread reply, which its sidebar does not show', () => {

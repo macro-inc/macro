@@ -314,22 +314,27 @@ describe('resubscribeDelay', () => {
 });
 
 describe('createNavigationUnread', () => {
-  it('waits longer each time the stream errors, until a payload arrives', () => {
+  it('waits longer each time a stream errors, even one that sent counts', () => {
     vi.useFakeTimers();
     // The longest wait of each step, so the timings below are exact.
     const { counts, streams, dispose } = setupNavigation(() => 1);
     const ended = {
       error: new CombinedError({ networkError: new Error('unavailable') }),
     };
+    const payload = {
+      data: { navigationUnreadUpdates: { inbox: [], channels: 0, mail: 1 } },
+    };
 
     streams[0].next(ended);
     vi.advanceTimersByTime(3_000);
     expect(streams).toHaveLength(2);
 
+    // A stream sends its counts as it opens: that does not end the run.
+    streams[1].next(payload);
     streams[1].next(ended);
-    vi.advanceTimersByTime(3_000);
+    vi.advanceTimersByTime(5_999);
     expect(streams).toHaveLength(2);
-    vi.advanceTimersByTime(3_000);
+    vi.advanceTimersByTime(1);
     expect(streams).toHaveLength(3);
 
     streams[2].next(ended);
@@ -338,10 +343,9 @@ describe('createNavigationUnread', () => {
     vi.advanceTimersByTime(1);
     expect(streams).toHaveLength(4);
 
-    // A payload ends the run of failures: the next wait is the first again.
-    streams[3].next({
-      data: { navigationUnreadUpdates: { inbox: [], channels: 0, mail: 1 } },
-    });
+    // A stream that stayed open a minute ends the run: the next wait is
+    // the first again.
+    vi.advanceTimersByTime(60_000);
     streams[3].next(ended);
     vi.advanceTimersByTime(3_000);
     expect(streams).toHaveLength(5);
@@ -356,7 +360,7 @@ describe('createNavigationUnread', () => {
         navigationUnreadUpdates: { inbox: [], channels: 2, mail: null },
       },
     });
-    expect(counts()).toEqual({ inbox: [], channels: 2, mail: undefined });
+    expect(counts()).toEqual({ inbox: [], channels: 2, mail: null });
     dispose.run();
   });
 

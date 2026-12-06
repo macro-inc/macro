@@ -69,10 +69,10 @@ export type NavigationUnreadCounts = {
   channels?: number;
   /**
    * The threads Mail lists as unread Important. Undefined from a server
-   * that sends only the inbox's rows, and while the server cannot count
+   * that sends only the inbox's rows; null while the server cannot count
    * Mail.
    */
-  mail?: number;
+  mail?: number | null;
 };
 
 /**
@@ -132,8 +132,7 @@ const NAVIGATION_SOURCES: readonly Source<NavigationUnreadCounts>[] = [
       return {
         inbox: toCounts(payload.inbox),
         channels: payload.channels,
-        // Null while the server cannot count Mail.
-        mail: payload.mail ?? undefined,
+        mail: payload.mail,
       };
     },
   },
@@ -162,7 +161,7 @@ type UnreadOptions = {
  * time they change, so there is nothing to read first and nothing to merge:
  * the latest payload is the answer. A stream that errors, or a transport
  * that reconnects, may have missed a change; opening the stream again
- * fetches the counts afresh. A stream that keeps erroring is opened again
+ * fetches the counts afresh. Streams that keep erroring are opened again
  * after a growing, jittered wait (`resubscribeDelay`).
  *
  * The web app can go live before the new server tasks serve, and a server
@@ -184,8 +183,11 @@ function createUnread<T extends object>(
   const follow = (client: Client) => {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let stopStream: (() => void) | undefined;
-    // Stream errors since the last payload.
+    // Streams that errored in a row. A stream that stayed open for the
+    // longest wait ends the run; a first payload does not, because a
+    // stream sends one as soon as it opens.
     let failures = 0;
+    let openedAt = 0;
 
     const openStream = (index: number) => {
       const source = sources[index];
@@ -202,6 +204,7 @@ function createUnread<T extends object>(
               return;
             }
             unsubscribe();
+            if (Date.now() - openedAt >= RESUBSCRIBE_DELAY_MAX_MS) failures = 0;
             failures += 1;
             retry = setTimeout(
               startStream,
@@ -211,7 +214,6 @@ function createUnread<T extends object>(
           }
           const next = source.decode(result.data);
           if (!next) return;
-          failures = 0;
           latest.set(client, next);
           setCounts(() => next);
         })
@@ -221,6 +223,7 @@ function createUnread<T extends object>(
     const startStream = () => {
       clearTimeout(retry);
       stopStream?.();
+      openedAt = Date.now();
       openStream(0);
     };
 

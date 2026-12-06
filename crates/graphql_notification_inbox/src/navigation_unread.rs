@@ -311,9 +311,14 @@ where
     }
 
     /// Count Mail again after a failed count's wait.
-    #[tracing::instrument(name = "notification_inbox.navigation_unread_mail_retry", skip_all)]
+    #[tracing::instrument(
+        name = "notification_inbox.navigation_unread_mail_retry",
+        skip_all,
+        fields(mail_counted = tracing::field::Empty)
+    )]
     async fn retry_mail(&mut self) {
-        self.count_mail_if_due().await;
+        let mail_counted = self.count_mail_if_due().await;
+        tracing::Span::current().record("mail_counted", mail_counted);
     }
 }
 
