@@ -66,6 +66,7 @@ export type PptxRequest =
     })
   /** The bytes of a video or audio clip. */
   | (Base & { kind: 'mediaBytes'; part: string })
+  | (Base & { kind: 'embeddedBytes'; part: string })
   /** The clickable areas of a slide. */
   | (Base & { kind: 'linkRegions'; index: number })
   /** A shape's outline as editable paths (Edit Points). */
@@ -106,6 +107,13 @@ export type PptxRequest =
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * The step undo would revert, named the same on the redo side once
+   * undone, so the editor can keep notes about it (where the caret was).
+   */
+  undoStep?: number;
+  /** The step redo would re-apply. */
+  redoStep?: number;
 }
 
 /**
@@ -148,6 +156,7 @@ type PptxAnswer =
       geometry: ShapeGeometryInfo | null;
     }
   | { id: number; ok: true; kind: 'mediaBytes'; bytes: Uint8Array }
+  | { id: number; ok: true; kind: 'embeddedBytes'; bytes: Uint8Array }
   | {
       id: number;
       ok: true;
