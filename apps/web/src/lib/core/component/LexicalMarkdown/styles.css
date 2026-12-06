@@ -623,25 +623,34 @@ mark {
 }
 
 .md-mark.comment {
-  background: oklch(from var(--color-yellow) l c h / 0.1);
-  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.3);
+  background: oklch(from var(--color-yellow) l c h / 0.16);
+  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.55);
   padding-bottom: 2px;
 }
 
 .md-mark-overlap.comment {
-  background: oklch(from var(--color-yellow) l c h / 0.2);
-  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.4);
+  background: oklch(from var(--color-yellow) l c h / 0.24);
+  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.65);
+}
+
+/* Hovering the mark or its margin card. */
+.md-mark.comment.hovered {
+  background: oklch(from var(--color-yellow) l c h / 0.22);
+}
+
+.md-mark-overlap.comment.hovered {
+  background: oklch(from var(--color-yellow) l c h / 0.3);
 }
 
 .md-mark.selected.comment {
   background: oklch(from var(--color-yellow) l c h / 0.3);
-  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.5);
+  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.7);
   color: var(--color-ink);
 }
 
 .md-mark-overlap.selected.comment {
   background: oklch(from var(--color-yellow) l c h / 0.4);
-  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.6);
+  border-bottom: 2px solid oklch(from var(--color-yellow) l c h / 0.8);
 }
 
 .md-mark.draft.comment:not(.local) {

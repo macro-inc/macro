@@ -7,7 +7,7 @@ import type { MessageParent } from '@service-storage/messages';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import type { MessageEditor } from '../Channel/create-message-editor';
 import { MessageEditorContent } from '../Channel/InlineMessageEditor';
-import { useMessage } from './context';
+import { useCollapseLongContent, useMessage } from './context';
 import type { ChannelMessageListMeta } from './list-meta';
 import { Message } from './Message';
 import { MaybeSwipeToReplyRow } from './SwipeToReplyRow';
@@ -95,12 +95,17 @@ function MessageFooter(props: { messageEditor?: MessageEditor }) {
 function MessageActionsSlot(props: {
   messageEditor?: MessageEditor;
   showTimestamp?: boolean;
+  inline?: boolean;
 }) {
   const message = useMessage();
 
   return (
     <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-      <Message.ActionMenu showTimestamp={props.showTimestamp} />
+      <Message.ActionMenu
+        showTimestamp={props.showTimestamp}
+        inline={props.inline}
+        class={props.inline ? 'ml-auto self-center' : undefined}
+      />
     </Show>
   );
 }
@@ -130,6 +135,9 @@ function RegularMessageLayout(props: {
   messageEditor?: MessageEditor;
   hideTriggeredBy?: boolean;
 }) {
+  // A narrow card (a document comment) has no room above its header for a
+  // floating toolbar, so the actions join the sender line instead.
+  const narrow = useCollapseLongContent();
   return (
     <Message.Layout class="pt-(--regular-message-padding-t)">
       <Message.Slot placement="icon">
@@ -138,7 +146,10 @@ function RegularMessageLayout(props: {
       <Message.Slot placement="header" class="flex flex-col gap-0.5 min-w-0">
         {/* In a narrow card (a document comment) the session link wraps to
             its own line rather than running past the card's edge. */}
-        <div class="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 min-w-0">
+        <div
+          class="flex items-baseline gap-x-1 gap-y-0.5 min-w-0"
+          classList={{ 'flex-wrap': !narrow, 'min-h-6': narrow }}
+        >
           <div class="flex items-baseline gap-1 min-w-0">
             <Message.SenderName />
             <Message.AgentBadge />
@@ -146,6 +157,9 @@ function RegularMessageLayout(props: {
             <Message.EditedIndicator class="shrink-0" />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
+          <Show when={narrow}>
+            <MessageActionsSlot messageEditor={props.messageEditor} inline />
+          </Show>
         </div>
         <Show when={!props.hideTriggeredBy}>
           <Message.FromPill />
@@ -165,7 +179,9 @@ function RegularMessageLayout(props: {
       >
         <MessageFooter messageEditor={props.messageEditor} />
       </Message.Slot>
-      <MessageActionsSlot messageEditor={props.messageEditor} />
+      <Show when={!narrow}>
+        <MessageActionsSlot messageEditor={props.messageEditor} />
+      </Show>
     </Message.Layout>
   );
 }

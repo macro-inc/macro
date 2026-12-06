@@ -13,7 +13,7 @@ import EditIcon from '@icon/system/regular/pencil-simple.svg';
 import AddEmojiIcon from '@icon/system/regular/smiley.svg';
 import StarIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { CopyButton, cn, Toolbar } from '@ui';
+import { type ButtonSize, CopyButton, cn, Toolbar } from '@ui';
 import {
   type Component,
   createSignal,
@@ -65,10 +65,17 @@ type ActionMenuProps = {
    * which have no header timestamp of their own.
    */
   showTimestamp?: boolean;
+  /**
+   * Sit in a narrow card's header row at 24px, after the sender line, rather
+   * than float over the row and cover it. Quick reactions give their room to
+   * the sender name; the picker stays.
+   */
+  inline?: boolean;
 };
 
 function ActionButton(props: {
   action: ActionItem;
+  size?: ButtonSize;
   onClick: JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent>;
   onPointerDown?: JSX.EventHandlerUnion<HTMLButtonElement, PointerEvent>;
 }) {
@@ -88,6 +95,7 @@ function ActionButton(props: {
       onClick={props.onClick}
       onPointerDown={props.onPointerDown}
       tooltip={props.action.label}
+      size={props.size}
       class={props.action.class}
     >
       <Show when={!copy()}>{icon()}</Show>
@@ -181,144 +189,173 @@ function ActionMenuContent(props: ActionMenuProps) {
   const visibleOther = otherActions.filter((item) => item.onClick);
   const visibleActions = [...visibleCompose, ...visibleOther];
 
-  return (
-    <Show when={hasReactAction() || visibleActions.length > 0}>
-      <HoverActions
-        class={props.class}
-        persistentVisible={emojiMenuOpen()}
-        // Grouped rows (the ones carrying the toolbar timestamp) have text at
-        // the very top; float the toolbar fully above so it never covers it.
-        position={props.showTimestamp ? 'above' : 'straddle'}
-      >
-        <Toolbar
-          size="icon-sm"
-          class="max-w-full flex-wrap"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <Show when={props.showTimestamp}>
-            <Timestamp class="px-1.5 whitespace-nowrap" />
-            <Toolbar.Divider />
-          </Show>
-          <Show when={hasReactAction()}>
-            <Toolbar.Group>
-              <For each={QUICK_REACTION_EMOJIS}>
-                {(emoji) => (
-                  <Toolbar.Button
-                    onClick={(event) => {
-                      recordEmojiUsage(emoji);
-                      handleReaction(emoji, event);
-                    }}
-                    aria-label={`React ${emoji}`}
-                    data-message-action="react-quick"
-                    data-emoji={emoji}
-                  >
-                    <span class="text-base my-0">{emoji}</span>
-                  </Toolbar.Button>
-                )}
-              </For>
+  const buttonSize = (): ButtonSize | undefined =>
+    props.inline ? 'icon-xs' : undefined;
 
-              <EmojiReactionPopover
-                placement="left"
-                open={emojiMenuOpen()}
-                onOpenChange={handleEmojiMenuOpenChange}
-                onEmojiSelect={(emoji) => {
-                  handleReaction(emoji);
-                }}
-                trigger={renderIcon(AddEmojiIcon, 'size-4')}
-                triggerProps={{
-                  'aria-label': 'More reactions',
-                  variant: 'ghost',
-                  size: 'icon-sm',
+  const buttons = () => (
+    <>
+      <Show when={hasReactAction()}>
+        <Toolbar.Group>
+          <Show when={!props.inline}>
+            <For each={QUICK_REACTION_EMOJIS}>
+              {(emoji) => (
+                <Toolbar.Button
+                  onClick={(event) => {
+                    recordEmojiUsage(emoji);
+                    handleReaction(emoji, event);
+                  }}
+                  aria-label={`React ${emoji}`}
+                  data-message-action="react-quick"
+                  data-emoji={emoji}
+                >
+                  <span class="text-base my-0">{emoji}</span>
+                </Toolbar.Button>
+              )}
+            </For>
+          </Show>
+
+          <EmojiReactionPopover
+            placement="left"
+            open={emojiMenuOpen()}
+            onOpenChange={handleEmojiMenuOpenChange}
+            onEmojiSelect={(emoji) => {
+              handleReaction(emoji);
+            }}
+            trigger={renderIcon(AddEmojiIcon, 'size-4')}
+            triggerProps={{
+              'aria-label': 'More reactions',
+              variant: 'ghost',
+              size: buttonSize() ?? 'icon-sm',
+            }}
+          />
+        </Toolbar.Group>
+        <Show when={visibleActions.length > 0}>
+          <Toolbar.Divider />
+        </Show>
+      </Show>
+
+      <Show when={visibleCompose.length > 0}>
+        <Toolbar.Group>
+          <For each={visibleCompose}>
+            {(action) => (
+              <ActionButton
+                action={action}
+                size={buttonSize()}
+                onClick={(event) => {
+                  fireAndForget(
+                    action.onClick?.({ message: message(), event }),
+                    'channel-message-actions'
+                  );
                 }}
               />
-            </Toolbar.Group>
-            <Show when={visibleActions.length > 0}>
-              <Toolbar.Divider />
-            </Show>
-          </Show>
+            )}
+          </For>
+        </Toolbar.Group>
+      </Show>
+      <Show when={visibleCompose.length > 0 && visibleOther.length > 0}>
+        <Toolbar.Divider />
+      </Show>
+      <Show when={visibleOther.length > 0}>
+        <Toolbar.Group>
+          <For each={visibleOther}>
+            {(action) => (
+              <ActionButton
+                action={action}
+                size={buttonSize()}
+                onPointerDown={(event) => {
+                  if (action.id !== 'reply') return;
+                  selectedReplyText = getSelectedMessageText(
+                    event.currentTarget,
+                    message().id
+                  );
+                  renderedReplyText = getRenderedMessageReplyText(
+                    event.currentTarget,
+                    message().id
+                  );
+                }}
+                onClick={(event) => {
+                  if (
+                    action.id === 'copy-link' ||
+                    action.id === 'copy-message-text'
+                  ) {
+                    return action.onClick?.({
+                      message: message(),
+                      event,
+                    });
+                  }
+                  const selectedText =
+                    action.id === 'reply'
+                      ? (selectedReplyText ??
+                        getSelectedMessageText(
+                          event.currentTarget,
+                          message().id
+                        ))
+                      : undefined;
+                  selectedReplyText = undefined;
+                  const renderedText =
+                    action.id === 'reply'
+                      ? (renderedReplyText ??
+                        getRenderedMessageReplyText(
+                          event.currentTarget,
+                          message().id
+                        ))
+                      : undefined;
+                  renderedReplyText = undefined;
+                  fireAndForget(
+                    action.onClick?.({
+                      message: message(),
+                      event,
+                      selectedText,
+                      renderedText,
+                    }),
+                    'channel-message-actions'
+                  );
+                }}
+              />
+            )}
+          </For>
+        </Toolbar.Group>
+      </Show>
+    </>
+  );
 
-          <Show when={visibleCompose.length > 0}>
-            <Toolbar.Group>
-              <For each={visibleCompose}>
-                {(action) => (
-                  <ActionButton
-                    action={action}
-                    onClick={(event) => {
-                      fireAndForget(
-                        action.onClick?.({ message: message(), event }),
-                        'channel-message-actions'
-                      );
-                    }}
-                  />
-                )}
-              </For>
-            </Toolbar.Group>
-          </Show>
-          <Show when={visibleCompose.length > 0 && visibleOther.length > 0}>
-            <Toolbar.Divider />
-          </Show>
-          <Show when={visibleOther.length > 0}>
-            <Toolbar.Group>
-              <For each={visibleOther}>
-                {(action) => (
-                  <ActionButton
-                    action={action}
-                    onPointerDown={(event) => {
-                      if (action.id !== 'reply') return;
-                      selectedReplyText = getSelectedMessageText(
-                        event.currentTarget,
-                        message().id
-                      );
-                      renderedReplyText = getRenderedMessageReplyText(
-                        event.currentTarget,
-                        message().id
-                      );
-                    }}
-                    onClick={(event) => {
-                      if (
-                        action.id === 'copy-link' ||
-                        action.id === 'copy-message-text'
-                      ) {
-                        return action.onClick?.({
-                          message: message(),
-                          event,
-                        });
-                      }
-                      const selectedText =
-                        action.id === 'reply'
-                          ? (selectedReplyText ??
-                            getSelectedMessageText(
-                              event.currentTarget,
-                              message().id
-                            ))
-                          : undefined;
-                      selectedReplyText = undefined;
-                      const renderedText =
-                        action.id === 'reply'
-                          ? (renderedReplyText ??
-                            getRenderedMessageReplyText(
-                              event.currentTarget,
-                              message().id
-                            ))
-                          : undefined;
-                      renderedReplyText = undefined;
-                      fireAndForget(
-                        action.onClick?.({
-                          message: message(),
-                          event,
-                          selectedText,
-                          renderedText,
-                        }),
-                        'channel-message-actions'
-                      );
-                    }}
-                  />
-                )}
-              </For>
-            </Toolbar.Group>
-          </Show>
-        </Toolbar>
-      </HoverActions>
+  return (
+    <Show when={hasReactAction() || visibleActions.length > 0}>
+      <Show
+        when={props.inline}
+        fallback={
+          <HoverActions
+            class={props.class}
+            persistentVisible={emojiMenuOpen()}
+            // Grouped rows (the ones carrying the toolbar timestamp) have text at
+            // the very top; float the toolbar fully above so it never covers it.
+            position={props.showTimestamp ? 'above' : 'straddle'}
+          >
+            <Toolbar
+              size="icon-sm"
+              class="max-w-full flex-wrap"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <Show when={props.showTimestamp}>
+                <Timestamp class="px-1.5 whitespace-nowrap" />
+                <Toolbar.Divider />
+              </Show>
+              {buttons()}
+            </Toolbar>
+          </HoverActions>
+        }
+      >
+        {/* The card is the surface: no floating toolbar frame of its own. */}
+        <div
+          role="toolbar"
+          aria-label="Message actions"
+          data-message-hover-actions
+          class={cn('flex shrink-0 items-center gap-0.5', props.class)}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {buttons()}
+        </div>
+      </Show>
     </Show>
   );
 }

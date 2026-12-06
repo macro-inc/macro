@@ -22,6 +22,7 @@ import {
 } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 import { CommentThreadDrawer } from './CommentThreadDrawer';
+import { createCommentHover } from './commentHover';
 import { createCommentLayout } from './commentLayout';
 import { useCreateMessageComment } from './messageCommentOperations';
 
@@ -96,6 +97,19 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
 
   const commentsContext = useCommentsContext(setThreadHeights);
 
+  // Pointing at a card marks its text and the reverse; touch has no hover.
+  const hover = createCommentHover({
+    editor: () => state.editor.md.editor,
+    marks: () => commentState.marks,
+    hasCard: (markId) => !!threadPositions[markId]?.layout,
+    enabled: () => !isTouchDevice(),
+  });
+  const cardHighlight = (thread: Root) => {
+    if (isThreadActive(thread)) return 'active';
+    if (hover.hoveredMarkId() === thread.anchorId) return 'hovered';
+    return undefined;
+  };
+
   let marginRef!: HTMLDivElement;
   const hasOpenThread = createMemo(() =>
     [...activeThreads()].some((id) => !isDraftThreadId(id))
@@ -135,7 +149,12 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
                 return (
                   <Show when={layout()}>
                     {(layout) => (
-                      <div>
+                      <div
+                        onPointerEnter={() =>
+                          hover.setHoveredMarkId(thread().anchorId)
+                        }
+                        onPointerLeave={() => hover.setHoveredMarkId(null)}
+                      >
                         <Show
                           when={!isMinimized()}
                           fallback={
@@ -151,6 +170,7 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
                             comment={thread()}
                             layout={layout()}
                             isActive={isThreadActive(thread())}
+                            highlight={cardHighlight(thread())}
                           />
                         </Show>
                       </div>
