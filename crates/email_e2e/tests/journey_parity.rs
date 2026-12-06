@@ -241,14 +241,36 @@ async fn outlook_a_flag_taken_off_while_macro_sets_it_stays_off() -> Result<(), 
 
     inbox
         .wait_for_thread(&contract, "the flag off in Macro", |thread| {
-            thread["messages"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .all(|message| message["is_starred"] == false)
+            thread["messages"].as_array().is_some_and(|messages| {
+                !messages.is_empty()
+                    && messages
+                        .iter()
+                        .all(|message| message["is_starred"] == false)
+            })
         })
         .await?;
     wait_listed(&inbox, "starred", &contract, false).await?;
+    // Macro's star went through: a command that failed and dropped it
+    // would show the same unflagged thread.
+    let operations = email_e2e::eventually(
+        "the star to be reported as applied",
+        email_e2e::DEFAULT_TIMEOUT,
+        async || {
+            let operations = inbox
+                .get(&format!("/email/threads/{contract}/operations"))
+                .await?
+                .ok()?;
+            Ok(operations
+                .to_string()
+                .contains("\"applied\"")
+                .then_some(operations))
+        },
+    )
+    .await?;
+    assert!(
+        !operations.to_string().contains("\"failed\""),
+        "{operations}"
+    );
     assert_eq!(writes(), 1, "Macro wrote the flag to Outlook again");
     assert!(
         inbox

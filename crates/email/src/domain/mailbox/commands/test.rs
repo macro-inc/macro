@@ -103,6 +103,9 @@ struct State {
     failing_reads_after_write: u32,
     /// Reads after the write that still answer the version it replaced.
     stale_reads_after_write: u32,
+    /// Reads after the write that don't find the message.
+    missing_reads_after_write: u32,
+    failures: u32,
     /// Write-version records that time out on a busy mailbox.
     locked_records: u32,
     record_attempts: u32,
@@ -200,6 +203,7 @@ impl MailboxCommandRepository for Harness {
         _: &CommandTarget,
         _: bool,
     ) -> Result<(), MailboxError> {
+        self.0.lock().unwrap().failures += 1;
         Ok(())
     }
     async fn release_command(&self, _: &CommandLease, seconds: u32) -> Result<(), MailboxError> {
@@ -279,6 +283,31 @@ async fn a_read_back_from_before_the_write_leaves_it_to_the_next_attempt() {
     assert_eq!(state.confirmed_flagged, Some(true));
 }
 
+/// A read back that doesn't find the message takes the command's usual
+/// path for a missing message: retried a few seconds later, not failed,
+/// and the retry confirms the write without making it again.
+#[tokio::test]
+async fn a_message_missing_at_the_read_back_is_retried_not_failed() {
+    let harness = Harness::default();
+    harness.0.lock().unwrap().missing_reads_after_write = 1;
+    let service = MailboxCommandService::new(harness.clone(), harness.clone());
+    service.execute_once().await.unwrap();
+    {
+        let mut state = harness.0.lock().unwrap();
+        assert_eq!(state.applies, 1);
+        assert_eq!(state.confirmations, 0);
+        assert_eq!(state.failures, 0);
+        assert_eq!(state.released, Some(5));
+        state.claimed = false;
+    }
+    service.execute_once().await.unwrap();
+    let state = harness.0.lock().unwrap();
+    assert_eq!(state.applies, 1);
+    assert_eq!(state.confirmations, 1);
+    assert_eq!(state.failures, 0);
+    assert_eq!(state.confirmed_flagged, Some(true));
+}
+
 impl MailboxGateway for Harness {
     async fn folders(&self, _: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
         Ok(MailFolderCatalog::Folders(vec![]))
@@ -321,6 +350,10 @@ impl MailboxCommandGateway for Harness {
             return Err(EmailApiError::Transient {
                 message: "connection closed".into(),
             });
+        }
+        if written && s.missing_reads_after_write > 0 {
+            s.missing_reads_after_write -= 1;
+            return Ok(None);
         }
         let stale = written && s.stale_reads_after_write > 0;
         if stale {
