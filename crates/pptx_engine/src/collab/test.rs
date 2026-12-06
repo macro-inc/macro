@@ -548,6 +548,14 @@ fn upgrading_moves_format_one_to_format_two() {
         })
         .count();
     assert_eq!(sets, 3);
+    // Shapes keep their bodies until their part next changes.
+    assert!(
+        changes
+            .iter()
+            .filter_map(CollabChange::entry)
+            .all(|c| c.container != container::SHAPES),
+        "{changes:#?}"
+    );
     b.apply_collab_changes(&changes).unwrap();
     assert_eq!(b.collab_layout(), Some(Layout::Text));
     assert_eq!(a.collab_entries(), b.collab_entries());
