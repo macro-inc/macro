@@ -10,16 +10,18 @@
 //! provider only under its own mailbox's path, and the service checks the
 //! mailbox the provider reports for every message it returns.
 
+mod expectations;
 mod provisioning;
 mod queued;
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
     InjectionRisk, LocalPart, MailMessage, MailboxSetup, MailboxWalk, MessageDirection,
@@ -29,7 +31,8 @@ use crate::domain::models::{
     WalkOutcome, WalkRound, preview,
 };
 use crate::domain::ports::{
-    AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
+    AgentDirectory, AgentMailboxRepository, MailChanges, MailProvider, ProviderError,
+    TeammatesRollout,
 };
 
 /// Most sends a mailbox makes in an hour, counted by Macro and held by the
@@ -88,11 +91,12 @@ const RESERVED_DISPLAY_WORDS: &[&str] = &[
 const DISPLAY_NAME_PUNCTUATION: [char; 6] = ['.', '-', '\'', '(', ')', '&'];
 
 /// The agent mailbox service.
-pub struct AgentMailboxService<Repository, Provider, Directory, Rollout> {
+pub struct AgentMailboxService<Repository, Provider, Directory, Rollout, Changes> {
     repository: Repository,
     provider: Provider,
     directory: Directory,
     rollout: Rollout,
+    changes: Changes,
     vendor_mode: VendorMode,
 }
 
@@ -144,13 +148,14 @@ fn provider_key(mailbox: &AgentMailbox, operation: &[u8]) -> Uuid {
     Uuid::new_v5(&mailbox.create_key, operation)
 }
 
-impl<Repository, Provider, Directory, Rollout>
-    AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes>
+    AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     /// Compose the service.
     pub fn new(
@@ -158,6 +163,7 @@ where
         provider: Provider,
         directory: Directory,
         rollout: Rollout,
+        changes: Changes,
         vendor_mode: VendorMode,
     ) -> Self {
         Self {
@@ -165,6 +171,7 @@ where
             provider,
             directory,
             rollout,
+            changes,
             vendor_mode,
         }
     }
@@ -409,7 +416,7 @@ where
     }
 
     /// One of the agent's messages.
-    #[tracing::instrument(skip_all, err)]
+    #[tracing::instrument(skip_all, fields(agent_mailbox.text_from_html), err)]
     pub async fn read_message(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -434,7 +441,7 @@ where
             tracing::error!("provider returned a message from another mailbox");
             return Err(AgentMailboxError::NotFound);
         }
-        Ok(found)
+        Ok(found.readable())
     }
 
     /// Send a new message from the agent's mailbox, or queue it when a cap is
@@ -583,6 +590,8 @@ where
                     .index_message(agent, mailbox, &indexed, Some(send_key))
                     .await
                     .map_err(internal)?;
+                self.changes
+                    .changed(agent, std::slice::from_ref(&indexed.message_id));
                 Ok(SendOutcome::Sent(sent))
             }
             Err(ProviderError::SendLimit) => {
@@ -620,6 +629,8 @@ where
             .await
             .map_err(internal)?
             .ok_or(AgentMailboxError::QueueFull)?;
+        self.changes
+            .changed(agent, std::slice::from_ref(&entry.message.message_id));
         answered(record)
     }
 
@@ -671,7 +682,7 @@ where
     /// indexed without one (a walk lists no bodies) is read from the
     /// provider on its first open and its body stored, so later opens are
     /// local; a provider failure is an error, never a message without a body.
-    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched), err)]
+    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched, agent_mailbox.text_from_html), err)]
     pub async fn indexed_message(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -706,6 +717,9 @@ where
             .index_message(agent, &provisioned.id, &filled, None)
             .await
             .map_err(internal)?;
+        // Its preview is now the body's.
+        self.changes
+            .changed(agent, std::slice::from_ref(&filled.message_id));
         Ok(filled)
     }
 
@@ -791,12 +805,14 @@ where
 
     /// Index one page of the provider's listing of a mailbox. Refreshes the
     /// content of messages already indexed, never their wake. Messages from
-    /// another mailbox are dropped and logged.
+    /// another mailbox are dropped and logged. The page's indexed messages
+    /// are one change hint.
     async fn index_listed(
         &self,
         walk: &MailboxWalk,
         messages: &[MailMessage],
     ) -> Result<(), AgentMailboxError> {
+        let mut indexed = Vec::with_capacity(messages.len());
         for message in messages {
             if message.mailbox != walk.mailbox {
                 tracing::error!("provider listed a message from another mailbox");
@@ -817,6 +833,10 @@ where
                 )
                 .await
                 .map_err(internal)?;
+            indexed.push(message.id.clone());
+        }
+        if !indexed.is_empty() {
+            self.changes.changed(&walk.agent, &indexed);
         }
         Ok(())
     }
@@ -862,6 +882,24 @@ where
             .map_err(internal)?;
         tracing::Span::current().record("agent_mailbox.arrival_count", arrivals.len());
         Ok(WakeArrivals { arrivals })
+    }
+
+    /// Every provider mailbox this environment records, with its agent.
+    pub async fn recorded_mailboxes(
+        &self,
+    ) -> Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, AgentMailboxError> {
+        self.repository.recorded_mailboxes().await.map_err(internal)
+    }
+
+    /// Whether `agent` is a seated agent teammate, whose mailbox the
+    /// reconciler would make again after a release.
+    pub async fn seated(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, AgentMailboxError> {
+        Ok(self
+            .directory
+            .agent_name(agent)
+            .await
+            .map_err(internal)?
+            .is_some())
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
@@ -1054,6 +1092,13 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::expect`].
+    fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<MailExpectation, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::send_caps`].
     fn send_caps(
         &self,
@@ -1094,13 +1139,14 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send;
 }
 
-impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
-    for AgentMailboxService<Repository, Provider, Directory, Rollout>
+impl<Repository, Provider, Directory, Rollout, Changes> AgentMailboxUseCases
+    for AgentMailboxService<Repository, Provider, Directory, Rollout, Changes>
 where
     Repository: AgentMailboxRepository,
     Provider: MailProvider,
     Directory: AgentDirectory,
     Rollout: TeammatesRollout,
+    Changes: MailChanges,
 {
     fn address(
         &self,
@@ -1173,6 +1219,15 @@ where
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
         AgentMailboxService::cancel_queued(self, agent, queued)
+    }
+
+    fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<MailExpectation, AgentMailboxError>> + Send {
+        AgentMailboxService::expect(self, agent, from_domain, until)
     }
 
     fn send_caps(

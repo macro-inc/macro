@@ -8,6 +8,7 @@ import {
   step,
   untrusted,
 } from '../browse.ts';
+import { DangerousAction, dangerMark } from '../danger.ts';
 import type { Driver } from '../driver.ts';
 import { eventLine } from '../events.ts';
 
@@ -138,6 +139,18 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   expect(stepped.events).toContain(
     'a new tab opened and is now current: https://evil.example/'
   );
+});
+
+test('a step that typed key by key puts its key delay on the span, never in what it returns', async () => {
+  const { session } = fakeSession({ keyDelayMs: 12 });
+  const { spans, trace } = recording();
+  const stepped = await step(ports(session, trace), {
+    kind: 'type',
+    target: { label: 'Search' },
+    text: 'quarterly report',
+  });
+  expect(spans[0]?.fields['browser.key_delay_ms']).toBe(12);
+  expect('keyDelayMs' in stepped).toBe(false);
 });
 
 test('every browser event reads as the line it always did', () => {
@@ -443,4 +456,21 @@ test("a step's span says which network the browser runs on, when the image says"
   );
   expect(spans[0]?.fields['browser.exit']).toBe('residential');
   expect(spans[1]?.fields).not.toHaveProperty('browser.exit');
+});
+
+test('a dangerous step is refused, nothing clicked: its span says which danger and that it was refused, never what the control said', async () => {
+  const { spans, trace } = recording();
+  const refused = step(
+    ports(async () => {
+      throw new DangerousAction('payment');
+    }, trace),
+    { kind: 'click', target: { role: 'button', name: 'Pay $49.00' } }
+  );
+  await expect(refused).rejects.toThrow(dangerMark);
+  expect(spans[0]?.fields).toMatchObject({
+    'browser.step': 'click',
+    'browser.danger': 'payment',
+    'computer.outcome': 'refused',
+  });
+  expect(JSON.stringify(spans)).not.toContain('49.00');
 });

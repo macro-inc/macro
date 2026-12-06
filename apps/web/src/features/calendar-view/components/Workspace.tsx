@@ -1,13 +1,15 @@
 import { ViewShell } from '@app/components/view-shell';
+import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
+import { CalendarGridSkeleton } from '@app/features/calendar/components/CalendarGridSkeleton';
 import {
   type CalendarPageId,
   CalendarPagerContextProvider,
   useCalendarPager,
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
-import { RangeUnavailableBanner } from '@app/features/calendar/components/RangeUnavailableBanner';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
 import { createSizeBreakpoints } from '@app/util/create-size-breakpoints';
@@ -51,11 +53,17 @@ import { CalendarComposerDock } from '../views/composer/CalendarComposerDock';
 import { CalendarComposerHost } from '../views/composer/CalendarComposerHost';
 import { MobileCalendarGridAxis } from '../views/mobile/calendar-grid-axis';
 import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
+import { CalendarGridColumn } from './CalendarGridColumn';
 import { CalendarSidebar } from './CalendarSidebar';
 import { Header } from './Header';
 import { Page } from './Page';
-import { SetupBanner, SetupStatus } from './SetupStatus';
-import { SyncStatus } from './SyncStatus';
+import { SetupStatus } from './SetupStatus';
+
+function periodDayCount(period: CalendarPeriodView) {
+  if (period === 'timeGridDay') return 1;
+  if (period === 'timeGridThreeDay') return 3;
+  return 7;
+}
 
 /** One period's grid, starting beside what the active page shows by then. */
 function CalendarPeriodPage(props: {
@@ -67,7 +75,13 @@ function CalendarPeriodPage(props: {
   const initialDate = calendarPager.initialDateFor(props.id);
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <CalendarGridSkeleton
+          dayCount={periodDayCount(getPreferredCalendarPeriodView())}
+        />
+      }
+    >
       <Page
         id={props.id}
         initialDate={initialDate}
@@ -141,14 +155,11 @@ function CalendarPages() {
   });
 
   return (
-    <div class="flex min-w-0 min-h-0 flex-1 flex-col">
+    <CalendarGridColumn
+      syncing={calendarPager.activeData()?.isSyncing() ?? false}
+      data={calendarPager.activeData()}
+    >
       <CalendarPagePreloads />
-      <SyncStatus syncing={calendarPager.activeData()?.isSyncing() ?? false} />
-      <RangeUnavailableBanner
-        class={isMobile() ? 'order-last' : undefined}
-        fullWidth={isMobile()}
-      />
-      <SetupBanner data={calendarPager.activeData()} fullWidth={isMobile()} />
       <div
         ref={setViewport}
         class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden"
@@ -190,6 +201,7 @@ function CalendarPages() {
               boundary={boundary()}
               anchor={calendarView.selectedEventAnchor}
               event={calendarView.selectedEvent}
+              selection={calendarView.selectedEventKey}
               timeFormat={() => calendarView.displaySettings.timeFormat}
               onClose={calendarView.closeEventDetails}
             />
@@ -197,7 +209,7 @@ function CalendarPages() {
         </Show>
         <SetupStatus data={calendarPager.activeData()} />
       </div>
-    </div>
+    </CalendarGridColumn>
   );
 }
 

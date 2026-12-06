@@ -1,9 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import en from '../../../lib/i18n/locales/en';
 import {
   answerCalendar,
   organizedEvent,
   type WireItem,
 } from './calendar-routes';
+import { LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 
 // Friday 10:00 to Sunday 20:00, New York time: three days, across the end of
@@ -283,3 +285,41 @@ test.describe('task due flags on the calendar grid', () => {
     await expect(due).not.toHaveCSS('color', failure);
   });
 });
+
+for (const { locale, messages } of LANGUAGES) {
+  const { calendar } = wordsIn(messages);
+
+  test.describe(`task due flags on the calendar grid in ${locale}`, () => {
+    test.use({ locale });
+
+    // Class web-cal-interface-language: when this fails, the flag on a day's
+    // "+N more" names the due or overdue tasks it hides in English.
+    test('the flags on "+N more" name what they hide in the interface language', async ({
+      page,
+    }) => {
+      for (const key of ['moreIncludesTasksDue', 'moreIncludesOverdueTasks'])
+        expect(messages.calendar, key).toHaveProperty(key);
+      await openGrid(page, 'week', { surface: 'page', tasks: true });
+
+      await expect(
+        allDayCell(page, '2030-01-04').getByRole('img', {
+          name: calendar.moreIncludesTasksDue,
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(
+        allDayCell(page, '2030-01-05').getByRole('img', {
+          name: calendar.moreIncludesOverdueTasks,
+          exact: true,
+        })
+      ).toBeVisible();
+      for (const name of [
+        en.calendar.moreIncludesTasksDue,
+        en.calendar.moreIncludesOverdueTasks,
+      ])
+        await expect(page.getByRole('img', { name, exact: true })).toHaveCount(
+          0
+        );
+    });
+  });
+}

@@ -173,7 +173,11 @@ impl Fleet for SimHost {
         Err(SimError)
     }
 
-    async fn restart_macrod(&self, _computer_id: ComputerId) -> Result<(), SimError> {
+    async fn restart_daemon(
+        &self,
+        _computer_id: ComputerId,
+        _role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), SimError> {
         Err(SimError)
     }
 
@@ -342,10 +346,17 @@ impl Harnesses for NoHarnesses {
 
     async fn deliver_agent(
         &self,
-        _harness_id: HarnessId,
         _computer_id: ComputerId,
         _generation: EnrollmentGeneration,
     ) -> Result<(), FakeStorage> {
+        Err(FakeStorage)
+    }
+
+    async fn redeliver_agent(
+        &self,
+        _computer_id: ComputerId,
+        _generation: EnrollmentGeneration,
+    ) -> Result<crate::domain::agent_redelivery::RedeliveryHandOff, FakeStorage> {
         Err(FakeStorage)
     }
 

@@ -1,9 +1,9 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { Button, type ButtonVariant } from '@ui/components/Button';
 import type { ConfirmDialogProps } from '@ui/components/ConfirmDialog';
+import { Spinner } from '@ui/components/Spinner';
 import { createUniqueId, Show } from 'solid-js';
 import { MobileDrawer } from './MobileDrawer';
 
@@ -12,6 +12,8 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
   const titleId = createUniqueId();
   const descriptionId = createUniqueId();
   const dismissible = () => !props.pending && props.dismissible !== false;
+  const cancelPending = () => props.pending && props.pendingAction === 'cancel';
+  const confirmPending = () => props.pending && !cancelPending();
   const close = () => {
     if (dismissible()) props.onOpenChange(false);
   };
@@ -83,6 +85,9 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     disabled={props.pending}
                     onClick={cancel}
                   >
+                    <Show when={cancelPending()}>
+                      <Spinner decorative class="size-4" />
+                    </Show>
                     {props.cancelLabel ?? t('mobile.cancel')}
                   </Button>
                   <Button
@@ -92,8 +97,8 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     disabled={props.pending}
                     onClick={() => !props.pending && props.onConfirm()}
                   >
-                    <Show when={props.pending}>
-                      <SpinnerIcon class="size-4 animate-spin" />
+                    <Show when={confirmPending()}>
+                      <Spinner decorative class="size-4" />
                     </Show>
                     {props.confirmLabel ?? t('mobile.confirm')}
                   </Button>
@@ -132,8 +137,8 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                 disabled={props.pending}
                 onClick={() => !props.pending && props.onConfirm()}
               >
-                <Show when={props.pending}>
-                  <SpinnerIcon class="size-4 animate-spin" />
+                <Show when={confirmPending()}>
+                  <Spinner decorative class="size-4" />
                 </Show>
                 {props.confirmLabel ?? t('mobile.confirm')}
               </Button>

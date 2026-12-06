@@ -175,6 +175,41 @@ a version conflict.
 OpenBao's audit device and Macro's activity records complement each other; a
 failed audit write must not silently produce an unaudited disclosure.
 
+## Live metadata over GraphQL
+
+The web app reads vault **metadata** as GraphQL entities in its normalized
+cache (`crates/graphql_passwords`, `GraphqlUser.passwordVault(id)`): items,
+folders, human grants, the viewer's favorites, credential-use pins and agent
+access requests. A vault's id is its team's id today; the field shape leaves
+room for other vaults. Every resolver calls the `passwords` domain services as
+the viewer, so rollout, membership, grants and administrator policy are the
+REST routes' own, and only a person's own session (`CredentialOrigin::Session`)
+gets a vault.
+
+The normalized cache keeps every record, and every queued mutation's
+variables, on the device. So nothing that carries a secret is a GraphQL type,
+field, argument or payload: saving values, TOTP seeds and imports stay REST
+writes that put their returned metadata in the cache, and reveal, copy,
+usernames, codes, history and activity stay REST reads with `no-store`.
+`complete_graph`'s passwords SDL test pins every vault type to an exact field
+list and rejects secret-like names on any `Password*` type; an ast-grep rule
+keeps secret-bearing types out of `graphql_passwords`.
+
+Committed metadata changes publish id-only hints to `macro.password_vault`,
+keyed by vault, after commit and best effort (`VaultChangeSink`). Each DSS
+process fans them out to subscribers (`crates/password_realtime`), and
+`passwordVaultUpdates` re-reads every id as its subscriber: an entity it can
+see, or a cache deletion when it no longer can, so a revoked grant removes the
+item live. Losing the vault ends the stream. Hints are not replayed, so a
+client re-reads the vault after the subscription's first (empty) payload,
+which says it is listening, and again after every resubscribe. Private favorites
+publish nothing.
+
+Rollout: `macro.password_vault` must exist in each cluster before a DSS that
+consumes it deploys. A missing topic only turns live updates off: DSS starts,
+reads and writes work, its consumer retries with backoff (5 s doubling to
+5 min, one error log then warnings), and clients still re-read on subscribe.
+
 ## Logos
 
 Browsers fetch authenticated Macro image-proxy `/logos?domain=…` responses.

@@ -3,6 +3,10 @@
  * the markdown features that are supported by our LexicalEngine.
  */
 
+import {
+  isEntityMessageCard,
+  messageCardRoute,
+} from '@app/features/agent-cards/core/message-card-route';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { CodeNode } from '@lexical/code';
 import { PrismTokenizer } from '@lexical/code';
@@ -1013,7 +1017,11 @@ const DocumentCard: TypedRenderableEntity<DocumentCardNode> = {
     // A form's card is its body (RFC 03), for every recipient: the forms
     // flag gates authoring only, and the service decides who may respond.
     const isForm = props.node.getBlockName() === 'form';
-    if (ENABLE_STATIC_DOCUMENT_CARDS || isForm) {
+    // An entity card an agent posts to a channel or DM is always a card.
+    const isMessageEntityCard =
+      useContext(MarkdownHostContext) === 'channel' &&
+      isEntityMessageCard(messageCardRoute(props.node.exportComponentProps()));
+    if (ENABLE_STATIC_DOCUMENT_CARDS || isForm || isMessageEntityCard) {
       return DocumentCardDecorator({
         ...props.node.exportComponentProps(),
         key: props.node.getKey(),

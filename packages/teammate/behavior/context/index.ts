@@ -83,6 +83,11 @@ import {
 } from './effects.ts';
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
+import {
+  type OwnerTimeZone,
+  ownerTimeZone,
+  ownerTimeZoneFile,
+} from './owner-time-zone.ts';
 import { startRelay } from './relay.ts';
 import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
@@ -190,6 +195,8 @@ export type Wiring = {
   readonly wakeEnded: (wakeId: string) => void;
   /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
   readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
+  /** The owner's time zone from Macro: learned as the agent starts, and read for each prompt's `<current_time>`. */
+  readonly ownerTimeZone: Pick<OwnerTimeZone, 'learn' | 'current'>;
 };
 
 // A path is missing when it isn't there, or when it runs through a file
@@ -460,8 +467,7 @@ const source = (
 
 /** Builds the real context for the agent its startup configuration describes. */
 export const base = (
-  startup: Startup,
-  reportLegacySettings?: (keys: readonly string[]) => void
+  startup: Startup
 ): Configured<{ readonly base: Base; readonly wiring: Wiring }> => {
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
@@ -470,7 +476,7 @@ export const base = (
   const settings = (() => {
     try {
       return configured({
-        ...parseSettings(readSettings(file), file, reportLegacySettings),
+        ...parseSettings(readSettings(file), file),
         roles: roles(readSettings(rolesFile), rolesFile),
       });
     } catch (error) {
@@ -483,6 +489,16 @@ export const base = (
   if (settings.kind === 'invalid') return settings;
   const state = makeState({ root, join });
   let owners: Authority | undefined;
+  const zoneFile = ownerTimeZoneFile(state, join);
+  const ownerZone = ownerTimeZone({
+    read: async () =>
+      (await (await macroClient()).me.ownerTimeZone())?.timeZone,
+    initial: readText(zoneFile),
+    file: zoneFile,
+    disk,
+    now: () => performance.now(),
+    trace,
+  });
   const config = makeConfig({
     root,
     // The teammate package's own behavior, wherever it is installed.
@@ -493,6 +509,7 @@ export const base = (
     roles: settings.value.roles,
     unknownSettings: settings.value.unknownKeys,
     owner: () => owners?.owner() ?? settings.value.settings.owner,
+    timeZone: ownerZone.day,
   });
   const found = source(startup);
   if (found.kind === 'invalid') return found;
@@ -780,6 +797,7 @@ export const base = (
         void ownHosted?.endWake(wakeId);
       },
       effects: ledger,
+      ownerTimeZone: ownerZone,
     },
   });
 };

@@ -76,7 +76,9 @@ it is deliberately excluded from the public SDK/OpenAPI surface. For example:
 }
 ```
 
-`dedupeKey` may be omitted for kind-plus-subject deduplication. Subjects are
+`subjectId` is the review id for review kinds (`review.*`, `import.planned`)
+and the app slug for `app.connected`; a review kind with any other subject is
+rejected. `dedupeKey` may be omitted for kind-plus-subject deduplication. Subjects are
 bounded to 512 bytes, keys to 1024 bytes, and typed payloads to 64 KiB.
 
 ## Identity and transcript
@@ -95,7 +97,8 @@ read the original log across load boundaries so fresh readers retain provenance;
 turn numbers are rebuilt from the runtime's replay rather than copied.
 Notifications project separately from messages: cards refresh their subject;
 other events appear as quiet timeline rows. The fold flattens the protocol’s
-`NotificationEvent` tagged enum into the existing `kind`/`payload` shape, so
+`NotificationPayload` tagged enum (named `NotificationEvent` in TypeScript)
+into the existing `kind`/`payload` shape, so
 generated web and SDK clients narrow each payload by kind while stored rows
 remain readable. `SessionEventRow` renders an icon, factual one-line summary,
 relative time with exact time on hover, and an optional host-provided review

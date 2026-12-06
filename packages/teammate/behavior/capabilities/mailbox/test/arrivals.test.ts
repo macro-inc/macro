@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { mailArrived } from '../../../events/handlers/mailbox.ts';
 import type { Receipt } from '../../chat/receipts.ts';
+import { readBehavior } from '../../settings/registry.ts';
 import { catchUp, mailArrivals, mailLedger } from '../arrivals.ts';
 import type { Arrival, MailArrivals, MailEvents, Recorded } from '../macro.ts';
 
@@ -12,6 +13,7 @@ const arrival: Arrival = {
   messageId: 'in-new',
   receivedAt: '2026-12-01T10:10:00Z',
   injectionRisk: 'low',
+  expected: undefined,
   traceparent: serverTrace,
 };
 
@@ -20,14 +22,26 @@ const ownerDm = 'dm-owner';
 /**
  * A mail turn's context over a real ledger on a memory disk; the wake and
  * the trace are recorded. Each wake is `wake-<n>` and files `sent` as its
- * receipts; the wake ends saying `said`.
+ * receipts; the wake ends saying `said`. `behavior` is the agent's
+ * `config/behavior.json`.
  */
 const rig = (
   disk = memoryDisk(),
   {
     sent = [],
     said = 'read it',
-  }: { readonly sent?: readonly Receipt[]; readonly said?: string } = {}
+    behavior,
+    wakeFails = false,
+    ownerUnreachable = false,
+  }: {
+    readonly sent?: readonly Receipt[];
+    readonly said?: string;
+    readonly behavior?: string;
+    /** The wake fails instead of ending `said`. */
+    readonly wakeFails?: boolean;
+    /** Every DM to the owner fails. */
+    readonly ownerUnreachable?: boolean;
+  } = {}
 ) => {
   const clock = fixedClock('2026-12-01T10:10:05Z');
   const wakes: string[] = [];
@@ -66,9 +80,12 @@ const rig = (
       const id = `wake-${wakes.length}`;
       receipts.set(id, sent);
       latest = id;
-      return { kind: 'done' as const, reply: said };
+      return wakeFails
+        ? { kind: 'failed' as const, error: 'model unavailable' }
+        : { kind: 'done' as const, reply: said };
     },
     tellOwner: async (text: string) => {
+      if (ownerUnreachable) throw new Error('chat unavailable');
       told.push(text);
     },
     ownerDm: async () => ownerDm,
@@ -80,6 +97,14 @@ const rig = (
     },
     wakes: {
       of: () => latest,
+    },
+    behaviorSettings: {
+      read: () =>
+        readBehavior({
+          read: async (path) =>
+            path === '/agent/config/behavior.json' ? behavior : undefined,
+          root: '/agent',
+        }),
     },
   };
   return { context, wakes, told, spans, disk, receipts };
@@ -106,6 +131,7 @@ test('mail rated a high injection risk wakes no model and tells the owner what w
         'mailbox.turn.caught_up': false,
         'mailbox.turn.queued_ms': 5_000,
         'mailbox.turn.result': 'told_owner',
+        'mailbox.turn.notice': 'sent',
       },
     },
   ]);
@@ -134,7 +160,9 @@ test("one arrival is one turn, in the server's trace, told the message id and no
         'mailbox.turn.queued_ms': 5_000,
         'mailbox.turn.outcome': 'done',
         'mailbox.turn.result': 'done',
+        'mailbox.turn.unanswered': true,
         'mailbox.turn.told_owner': true,
+        'mailbox.turn.notice': 'sent',
       },
     },
   ]);
@@ -194,12 +222,56 @@ test('a turn that answered nobody tells the owner what it made of the mail, not 
   ]);
 });
 
+test('with reportUnansweredMail off, a turn that answered nobody ends without a DM to the owner', async () => {
+  const { context, told, spans } = rig(memoryDisk(), {
+    said: 'I left it: it asked for nothing you need.',
+    behavior: '{ "reportUnansweredMail": false }',
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([]);
+  expect(spans[0]?.attributes['mailbox.turn.unanswered']).toBe(true);
+  expect(spans[0]?.attributes['mailbox.turn.told_owner']).toBe(false);
+});
+
 test('a turn that ended with no words still tells the owner', async () => {
   const { context, told } = rig(memoryDisk(), { said: '  ' });
   await (await mailArrived(arrival, context))?.turn;
   expect(told).toEqual([
     "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI had nothing to add.",
   ]);
+});
+
+test('a turn that failed tells the owner it failed, and the mail is handled', async () => {
+  const { context, told, spans, disk } = rig(memoryDisk(), { wakeFails: true });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([
+    "An email to my mailbox (message `in-new`) came in, but my run for it\nfailed, so I may not have read or answered it. It's in my Mail if you want to\nlook at it.",
+  ]);
+  expect(spans[0]?.attributes['mailbox.turn.result']).toBe('failed');
+  expect(spans[0]?.attributes['mailbox.turn.notice']).toBe('sent');
+  expect(JSON.parse(disk.files.get(ledgerFile) ?? '{}')).toEqual({
+    ids: ['in-new'],
+  });
+});
+
+test('mail whose owner notice could not be sent stays unhandled, so the next catch-up takes it again', async () => {
+  for (const options of [
+    { wakeFails: true, ownerUnreachable: true },
+    { ownerUnreachable: true },
+  ]) {
+    const risky = {
+      ...arrival,
+      messageId: 'in-risky',
+      injectionRisk: 'high' as const,
+    };
+    const mail = options.wakeFails ? arrival : risky;
+    const { context, spans, disk } = rig(memoryDisk(), options);
+    await (await mailArrived(mail, context))?.turn;
+    expect(spans[0]?.attributes['mailbox.turn.notice']).toBe('failed');
+    expect(disk.files.get(ledgerFile)).toBeUndefined();
+    expect(context.mailLedger.claimed(mail.messageId)).toBe(false);
+    expect(await context.mailLedger.claim(mail.messageId)).toBe(true);
+  }
 });
 
 test('the same message arriving again never wakes twice: while its turn runs, after it, or after a restart', async () => {
@@ -222,6 +294,7 @@ const recorded = (count: number): readonly Recorded[] =>
       messageId: `m${index + 1}`,
       receivedAt: '2026-12-01T10:00:00Z',
       injectionRisk: 'none' as const,
+      expected: undefined,
       traceparent: undefined,
     },
   }));
@@ -265,6 +338,34 @@ test('catching up wakes exactly the arrivals after the cursor not yet handled, a
   expect(asked).toEqual(['e1', 'e2', 'e4']);
 });
 
+test('catching up keeps the domain an arrival was expected from, and none on mail that woke anyway', async () => {
+  const disk = memoryDisk({
+    [ledgerFile]: JSON.stringify({ ids: [], cursor: 'e1' }),
+  });
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const [first, plain, code] = recorded(3);
+  if (first === undefined || plain === undefined || code === undefined)
+    throw new Error('three recorded');
+  const { arrivals } = macroArrivals([
+    first,
+    plain,
+    {
+      eventId: code.eventId,
+      arrival: { ...code.arrival, expected: { fromDomain: 'example.com' } },
+    },
+  ]);
+
+  expect(
+    (await catchUp({ arrivals, ledger })).map(({ messageId, expected }) => ({
+      messageId,
+      expected,
+    }))
+  ).toEqual([
+    { messageId: 'm2', expected: undefined },
+    { messageId: 'm3', expected: { fromDomain: 'example.com' } },
+  ]);
+});
+
 test('catching up pages through every arrival until a short page', async () => {
   const disk = memoryDisk({
     [ledgerFile]: JSON.stringify({ ids: [], cursor: 'e1' }),
@@ -291,6 +392,18 @@ test('the first catch-up ever wakes for none of what Macro kept, and resumes aft
   });
 });
 
+test('after an empty first catch-up, mail recorded while the stream was down wakes at the next reopen', async () => {
+  const disk = memoryDisk();
+  const ledger = mailLedger({ file: ledgerFile, disk });
+  const all: Recorded[] = [];
+  const { arrivals } = macroArrivals(all);
+  expect(await catchUp({ arrivals, ledger })).toEqual([]);
+
+  // The stream drops; two messages arrive before it reopens.
+  all.push(...recorded(2));
+  expect(ids(await catchUp({ arrivals, ledger }))).toEqual(['m1', 'm2']);
+});
+
 test('mail Macro recorded wakes once from the catch-up on a reopen, and its event afterwards wakes nothing more', async () => {
   const disk = memoryDisk({
     [ledgerFile]: JSON.stringify({ ids: ['m1'], cursor: 'e1' }),
@@ -315,6 +428,7 @@ test('mail Macro recorded wakes once from the catch-up on a reopen, and its even
     messageId: 'm2',
     receivedAt: '2026-12-01T10:00:00Z',
     injectionRisk: 'none',
+    expected: undefined,
     traceparent: undefined,
   });
   expect(failures).toEqual([]);

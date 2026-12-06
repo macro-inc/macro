@@ -345,19 +345,15 @@ impl Fleet for DockerFleet {
         Ok(())
     }
 
-    #[tracing::instrument(name = "docker_fleet.restart_macrod", skip(self), err)]
-    async fn restart_macrod(&self, computer_id: ComputerId) -> Result<(), DockerFleetError> {
-        self.docker(
-            "exec",
-            &[
-                "exec".to_owned(),
-                container_name(computer_id),
-                "systemctl".to_owned(),
-                "restart".to_owned(),
-                "macrod".to_owned(),
-            ],
-        )
-        .await?;
+    #[tracing::instrument(name = "docker_fleet.restart_daemon", skip(self), err)]
+    async fn restart_daemon(
+        &self,
+        computer_id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), DockerFleetError> {
+        let mut args = vec!["exec".to_owned(), container_name(computer_id)];
+        args.extend(super::daemon_restart(role).map(str::to_owned));
+        self.docker("exec", &args).await?;
         Ok(())
     }
 
@@ -501,6 +497,16 @@ impl Fleet for DockerFleet {
 
     #[tracing::instrument(name = "docker_fleet.exec", skip(self, argv), err)]
     async fn exec(
+        &self,
+        computer_id: ComputerId,
+        argv: &[&str],
+    ) -> Result<GuestProcess<DockerFleetError>, DockerFleetError> {
+        self.exec_as_guest(computer_id, argv).await
+    }
+}
+
+impl DockerFleet {
+    async fn exec_as_guest(
         &self,
         computer_id: ComputerId,
         argv: &[&str],
@@ -716,8 +722,8 @@ fn labels_args(computer_id: ComputerId) -> Vec<String> {
     ]
 }
 
-/// `docker exec` of `argv` as the guest's macro user, with stdin attached and
-/// no TTY.
+/// `docker exec` of `argv` as the guest's macro user, with stdin attached
+/// and no TTY.
 fn exec_args(computer_id: ComputerId, argv: &[&str]) -> Vec<String> {
     [
         "exec".to_owned(),

@@ -1,19 +1,24 @@
 import { BackgroundWorkIndicator } from '@core/component/BackgroundWork/BackgroundWorkIndicator';
 import { UploadProgressIndicator } from '@core/component/UploadProgress/UploadProgressIndicator';
 import { isMobile } from '@core/mobile/isMobile';
+import { debouncedDependent } from '@core/util/debounce';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Toast } from '@kobalte/core/toast';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui/utils/classname';
 import {
+  createEffect,
   createSignal,
   ErrorBoundary,
   type JSX,
+  onCleanup,
   Show,
   Suspense,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { createMobileToastSwipe } from './create-mobile-toast-swipe';
+import { setMobilePromptReach } from './mobile-prompt-reach';
+import { forgetClosedToasts } from './Toast';
 
 const ImportJobsTray = lazyNamed(
   () => import('@app/features/import-jobs/import-jobs'),
@@ -47,10 +52,36 @@ function MobileToastStack(props: {
 }
 
 export function ToastRegion() {
+  onCleanup(forgetClosedToasts);
   const mobileSwipe = createMobileToastSwipe();
   const [mobileTransientStack, setMobileTransientStack] =
     createSignal<HTMLDivElement>();
   const mobileTransientSize = createElementSize(mobileTransientStack);
+  const [mobilePromptStack, setMobilePromptStack] =
+    createSignal<HTMLDivElement>();
+  const mobilePromptSize = createElementSize(mobilePromptStack);
+  // The stacks resize on every frame of a card's entrance and exit, so the
+  // reach is taken once they have stopped. It is the prompt stack's top above
+  // the dock: 12px, lifted over the transient stack and 1.25rem (`lift`).
+  const settledMobileStacks = debouncedDependent(
+    () => ({
+      prompt: mobilePromptSize.height ?? 0,
+      transient: mobileTransientSize.height ?? 0,
+    }),
+    150
+  );
+  createEffect(() => {
+    const { prompt, transient } = settledMobileStacks();
+    if (prompt === 0) {
+      setMobilePromptReach(0);
+      return;
+    }
+    const rem = Number.parseFloat(
+      getComputedStyle(document.documentElement).fontSize
+    );
+    setMobilePromptReach(12 + transient + 1.25 * rem + prompt);
+  });
+  onCleanup(() => setMobilePromptReach(0));
 
   return (
     <Portal>
@@ -94,7 +125,7 @@ export function ToastRegion() {
         <Show when={!isMobile()}>
           {/* A tray that fails to load leaves toasts and uploads alone. */}
           <ErrorBoundary fallback={null}>
-            <Suspense>
+            <Suspense fallback={null}>
               <ImportJobsTray />
             </Suspense>
           </ErrorBoundary>
@@ -132,6 +163,7 @@ export function ToastRegion() {
         }}
       >
         <MobileToastStack
+          ref={setMobilePromptStack}
           class="z-mobile-prompt-region"
           lift={`${mobileTransientSize.height ?? 0}px + 1.25rem`}
         >

@@ -372,10 +372,12 @@ export function eventHostIssues(event: EventType): EventValidationIssue[] {
     : [{ field: 'hosts', message: 'Choose at least one host.' }];
 }
 
+export const EVENT_DURATION_MINUTES = { min: 5, max: 480 } as const;
+
 export function eventDurationIssues(event: EventType): EventValidationIssue[] {
   return !Number.isInteger(event.durationMinutes) ||
-    event.durationMinutes < 5 ||
-    event.durationMinutes > 480
+    event.durationMinutes < EVENT_DURATION_MINUTES.min ||
+    event.durationMinutes > EVENT_DURATION_MINUTES.max
     ? [
         {
           field: 'durationMinutes',

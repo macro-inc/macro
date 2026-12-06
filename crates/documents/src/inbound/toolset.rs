@@ -32,6 +32,7 @@ use crate::{
     domain::ports::editing::{EditingWorkerService, EditorName},
     domain::ports::mentions::NoOpDocumentMentionTracker,
     domain::presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
+    domain::rendered_images::RenderedImageStore,
     domain::word_document::WordDocumentFiles,
     inbound::toolset::{
         canvas::{ApplyCanvasEdits, EditCanvas, ReadCanvas, RenderCanvas},
@@ -42,7 +43,7 @@ use crate::{
         edit_document::EditDocument,
         illustrator::ReadIllustratorDocument,
         photoshop::ReadPhotoshopDocument,
-        presentation::{EditPresentation, ReadPresentation},
+        presentation::{EditPresentation, ReadPresentation, RenderPresentation},
         read_content::ReadContent,
         read_metadata::ReadMetadata,
         rename_document::RenameDocument,
@@ -202,6 +203,21 @@ impl<
     EDSvc: EditingWorkerService,
 > DocumentToolContext<DSvc, ESvc, EDSvc>
 {
+    /// A creator like [`Self::creator`] whose markdown snapshot write is
+    /// awaited: a document it makes reads Ready only once sync-service holds
+    /// its content. For imports, which settle their ledger on that.
+    pub fn awaited_creator(&self) -> DefaultDocumentToolCreator<DSvc> {
+        DocumentCreator::new(
+            self.service.clone(),
+            LexicalSyncMarkdownInitializer::new(
+                self.lexical_client.as_ref().clone(),
+                self.sync_service_client.as_ref().clone(),
+            ),
+            ReqwestDocumentBytesUploader::default(),
+            NoOpDocumentMentionTracker,
+        )
+    }
+
     /// Create a new document tool context
     pub fn new(
         service: DSvc,
@@ -284,9 +300,14 @@ impl<
         )
     }
 
-    /// Store presentations the presentation tools read and edit through `files`.
-    pub fn with_presentation_files(mut self, files: Arc<dyn PresentationFiles>) -> Self {
-        self.presentations = Arc::new(PresentationService::new(files));
+    /// Store presentations the presentation tools read and edit through
+    /// `files`, and keep their slide renders in `images`.
+    pub fn with_presentation_files(
+        mut self,
+        files: Arc<dyn PresentationFiles>,
+        images: Arc<dyn RenderedImageStore>,
+    ) -> Self {
+        self.presentations = Arc::new(PresentationService::new(files).with_images(images));
         self
     }
 
@@ -422,6 +443,7 @@ where
         .add_tool::<EditSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<EditPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
+        .add_tool::<RenderPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadDesign, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadPhotoshopDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
         .add_tool::<ReadIllustratorDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()

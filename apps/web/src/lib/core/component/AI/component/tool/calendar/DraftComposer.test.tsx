@@ -3,7 +3,8 @@ import type { VisibleCalendar } from '@queries/calendar/calendars';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import type { Link } from '@service-email/generated/schemas';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { For, type JSX } from 'solid-js';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { For, type JSX, Show } from 'solid-js';
 import {
   afterEach,
   beforeEach,
@@ -52,6 +53,10 @@ vi.mock('@components/app/split-layout/split-router/mention-links', () => ({
 }));
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
   useCalendarGuestInvitesFlag: () => () => mocks.guestInvites(),
+  useCalendarTimeZoneSettingFlagState: () => () => ({
+    enabled: false,
+    loading: false,
+  }),
 }));
 vi.mock('@queries/calendar/calendars', () => ({
   useVisibleCalendarsQuery: () => ({
@@ -118,18 +123,20 @@ vi.mock('@app/features/calendar/views/composer/AgentComposer', async () => {
       const controller = model.controller;
       return (
         <>
-          <select
-            aria-label="Calendar"
-            value={controller.effectiveCalendarId() ?? ''}
-            onChange={(event) =>
-              controller.setField('calendarId', event.currentTarget.value)
-            }
-          >
-            <option value="">Choose calendar</option>
-            <For each={controller.calendarOptions()}>
-              {(option) => <option value={option.id}>{option.label}</option>}
-            </For>
-          </select>
+          <Show when={model.showsCalendarChoice()}>
+            <select
+              aria-label="Calendar"
+              value={controller.effectiveCalendarId() ?? ''}
+              onChange={(event) =>
+                controller.setField('calendarId', event.currentTarget.value)
+              }
+            >
+              <option value="">Choose calendar</option>
+              <For each={controller.calendarOptions()}>
+                {(option) => <option value={option.id}>{option.label}</option>}
+              </For>
+            </select>
+          </Show>
           <output aria-label="Time format">{model.range.timeFormat}</output>
           <output aria-label="Conference">
             {controller.state().conference}
@@ -204,19 +211,22 @@ function showDraft(
     },
     ...overrides,
   } as CreateCalendarEvent;
+  // The account's zone setting is off, so the draft keeps time in the device's.
   return render(() => (
-    <CalendarDraftComposer
-      initialData={draft}
-      previewKey="test"
-      registerSubmitReader={registerSubmitReader}
-      showPreview={showPreview}
-      sink={{
-        canAct: () => true,
-        lockedNotice: () => undefined,
-        onExecute: mocks.execute,
-        onReject: async () => true,
-      }}
-    />
+    <QueryClientProvider client={new QueryClient()}>
+      <CalendarDraftComposer
+        initialData={draft}
+        previewKey="test"
+        registerSubmitReader={registerSubmitReader}
+        showPreview={showPreview}
+        sink={{
+          canAct: () => true,
+          lockedNotice: () => undefined,
+          onExecute: mocks.execute,
+          onReject: async () => true,
+        }}
+      />
+    </QueryClientProvider>
   ));
 }
 
@@ -434,6 +444,11 @@ describe('AI calendar draft account selection', () => {
       true
     );
     expect(screen.queryByRole('option', { name: 'work' })).toBeNull();
+    expect(
+      screen.getByText(
+        'The requested calendar is unavailable. Reconnect it or choose another calendar.'
+      )
+    ).not.toBeNull();
     await fireEvent.click(
       screen.getByRole('button', { name: 'Reconnect calendar' })
     );
@@ -472,7 +487,7 @@ describe('AI calendar draft account selection', () => {
     (fixture) => {
       mocks.links = fixture.links;
       mocks.calendars = [];
-      showDraft('deleted-calendar');
+      showDraft('deleted-calendar', {}, undefined, true);
       expect(
         screen.getByText('Connect a calendar to create this event.')
       ).not.toBeNull();
@@ -480,6 +495,8 @@ describe('AI calendar draft account selection', () => {
       expect(
         screen.getByRole('button', { name: 'Connect calendar' })
       ).not.toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
+      expect(screen.getByLabelText('Preview validation').textContent).toBe('');
     }
   );
 
@@ -488,7 +505,12 @@ describe('AI calendar draft account selection', () => {
     mocks.calendars = [];
     mocks.firstSync = true;
     showDraft('work-calendar');
-    expect(screen.getByText(/Wait for it to sync/)).not.toBeNull();
+    expect(
+      screen.getByText(
+        'The requested calendar is unavailable. Wait for it to sync.'
+      )
+    ).not.toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
     expect(
       screen.queryByText('Connect a calendar to create this event.')
     ).toBeNull();
@@ -499,8 +521,9 @@ describe('AI calendar draft account selection', () => {
     mocks.calendars = [];
     showDraft();
     expect(
-      screen.getByText(/Reconnect it or choose another calendar/)
+      screen.getByText('The requested calendar is unavailable. Reconnect it.')
     ).not.toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Calendar' })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Reconnect calendar' })
     ).not.toBeNull();

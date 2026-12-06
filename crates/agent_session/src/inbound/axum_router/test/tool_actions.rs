@@ -400,6 +400,7 @@ async fn session_activity_requires_view_access_and_valid_pagination_before_readi
                     access_level: level,
                 }),
                 MacroAuthorizationState::new(Arc::new(auth)),
+                Arc::new(::activity::domain::property_visibility::NoActivityPropertyVisibility),
             )),
         );
         let request = Request::builder()
@@ -414,4 +415,111 @@ async fn session_activity_requires_view_access_and_valid_pagination_before_readi
         assert_eq!(router.oneshot(request).await.unwrap().status(), expected);
     }
     assert_eq!(reads.load(Ordering::SeqCst), 1);
+}
+
+mod property_history {
+    use crate::domain::activity::{AgentActivityCursor, read};
+    use activity::domain::ports::ActivityFeedPage;
+    use activity::domain::ports::AgentActivityReads;
+    use activity::domain::property_visibility::{
+        ActivityPropertyVisibility, PropertyVisibilityFuture,
+    };
+    use activity::{Action, ActivityRecord, Actor, EntityType, PropertyChange, RecordedAction};
+    use chrono::{DateTime, Utc};
+    use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+    use macro_user_id::user_id::MacroUserIdStr;
+    use model_owner::Owner;
+    use std::num::NonZeroU32;
+    use uuid::Uuid;
+
+    const OWNER: &str = "macro|owner@example.com";
+    const TEAMMATE: &str = "macro|teammate@example.com";
+
+    struct History;
+    impl AgentActivityReads for History {
+        type Err = std::io::Error;
+        async fn agent_activity(
+            &self,
+            _: Uuid,
+            _: Option<Uuid>,
+            cursor: Option<(DateTime<Utc>, Uuid)>,
+            _: NonZeroU32,
+        ) -> Result<ActivityFeedPage, Self::Err> {
+            Ok(ActivityFeedPage {
+                records: [101, 102]
+                    .map(|property| ActivityRecord {
+                        id: Uuid::from_u128(property),
+                        actor: Actor::new_from_user(MacroUserIdStr::parse_from_str(OWNER).unwrap()),
+                        subject_id: OWNER.into(),
+                        entity_type: EntityType::Document,
+                        entity_id: Uuid::from_u128(1).to_string(),
+                        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+                            property: Uuid::from_u128(property).to_string(),
+                            from: Some(serde_json::json!("previous value")),
+                            to: Some(serde_json::json!("current value")),
+                        })),
+                        occurred_at: Utc::now(),
+                        agent_correlation_id: None,
+                        agent_verb: None,
+                    })
+                    .into(),
+                next: cursor,
+            })
+        }
+    }
+
+    struct Definitions;
+    impl ActivityPropertyVisibility for Definitions {
+        fn visible_properties<'a>(
+            &'a self,
+            viewer: Option<&'a Owner>,
+            ids: &'a [Uuid],
+        ) -> PropertyVisibilityFuture<'a> {
+            Box::pin(async move {
+                let owner = matches!(viewer, Some(Owner::User(user)) if user.as_ref() == OWNER);
+                Ok(ids
+                    .iter()
+                    .copied()
+                    .filter(|id| owner || *id == Uuid::from_u128(102))
+                    .collect())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn session_view_access_does_not_grant_private_property_history() {
+        for (viewer, expected) in [(OWNER, 2), (TEAMMATE, 1)] {
+            let receipt =
+                EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_authenticated_user(
+                    MacroUserIdStr::parse_from_str(viewer).unwrap(),
+                    &Uuid::from_u128(5).to_string(),
+                    EntityType::AgentSession,
+                );
+            let cursor = AgentActivityCursor {
+                occurred_at: Utc::now(),
+                id: Uuid::from_u128(9),
+            };
+            let page = read(
+                &History,
+                &entity_access::domain::ports::NoOpEntityAccessService,
+                &Definitions,
+                &receipt,
+                None,
+                Some(cursor.clone()),
+                NonZeroU32::new(100).unwrap(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(page.activities.len(), expected);
+            assert_eq!(page.next_cursor.unwrap().id, cursor.id);
+            let values = serde_json::to_value(&page.activities).unwrap();
+            assert!(
+                values.to_string().contains("current value"),
+                "readable values must be retained"
+            );
+            if viewer == TEAMMATE {
+                assert_eq!(page.activities[0].id, Uuid::from_u128(102));
+            }
+        }
+    }
 }

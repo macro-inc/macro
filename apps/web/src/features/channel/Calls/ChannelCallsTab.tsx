@@ -12,6 +12,7 @@ import {
   toEntityActionListState,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
+import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-skeleton';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import {
   MaybeSoupEntityActionDrawerManager,
@@ -34,7 +35,6 @@ import {
   ListLayoutProvider,
 } from '@entity';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, cn, EmptyStatePanel } from '@ui';
 import {
@@ -43,7 +43,6 @@ import {
   createSignal,
   Match,
   onCleanup,
-  Show,
   Suspense,
   Switch,
 } from 'solid-js';
@@ -278,13 +277,7 @@ function ChannelCallsList(props: { channelId: string }) {
                   rows().length === 0
                 }
               >
-                <div class="grid min-h-0 flex-1 place-items-center text-ink-muted">
-                  <SpinnerIcon
-                    aria-hidden={false}
-                    aria-label="Loading calls"
-                    class="size-5 animate-spin"
-                  />
-                </div>
+                <SoupListSkeleton label="Loading calls" />
               </Match>
 
               <Match when={!forceEmptyState() && source.error()}>
@@ -335,7 +328,9 @@ function ChannelCallsList(props: { channelId: string }) {
                   class="scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-none"
                   onScroll={checkNearEnd}
                 >
-                  <Suspense>
+                  <Suspense
+                    fallback={<SoupListSkeleton label="Loading calls" />}
+                  >
                     <Virtualizer
                       ref={setVirtualizer}
                       data={rows()}
@@ -426,20 +421,11 @@ function ChannelCallsList(props: { channelId: string }) {
                                     variant="secondary"
                                     size="sm"
                                     data-owns-enter
-                                    disabled={loadMore().isLoading}
+                                    loading={loadMore().isLoading}
                                     class="bg-surface"
                                   >
-                                    <Show
-                                      when={!loadMore().isLoading}
-                                      fallback={
-                                        <SpinnerIcon class="size-3 animate-spin" />
-                                      }
-                                    >
-                                      <CaretDownIcon class="size-2.5" />
-                                    </Show>
-                                    {loadMore().isLoading
-                                      ? 'Loading...'
-                                      : 'Load More'}
+                                    <CaretDownIcon class="size-2.5" />
+                                    Load More
                                   </Button>
                                 </div>
                               </div>

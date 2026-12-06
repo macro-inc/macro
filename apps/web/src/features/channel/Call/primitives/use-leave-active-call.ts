@@ -31,6 +31,16 @@ export function useLeaveActiveCall() {
       state.t === 'active' && state.call.channelId === call.activeChannelId()
     );
   };
+  // The lifecycle's leave also cancels a join of this channel still under
+  // way, so a Disconnect pressed while it connects isn't lost.
+  const channelJoining = () => {
+    if (!call) return false;
+    const state = call.callLifecycle.getState();
+    return (
+      state.t === 'joining' &&
+      state.request.channelId === call.activeChannelId()
+    );
+  };
   const canLeave = () =>
     !!meeting() || channelActive() || orphanedNativeMeeting();
   const leave = async () => {
@@ -38,7 +48,8 @@ export function useLeaveActiveCall() {
     const orphaned = orphanedNativeMeeting();
     const active = meeting();
     const channelId = call.activeChannelId();
-    if (!orphaned && !active && (!channelId || !channelActive())) return;
+    const channelLeavable = channelActive() || channelJoining();
+    if (!orphaned && !active && (!channelId || !channelLeavable)) return;
     await Telemetry.span('call.leave', async (span) => {
       const callId = call.activeCallId();
       if (callId) span.setAttr('call.id', callId);

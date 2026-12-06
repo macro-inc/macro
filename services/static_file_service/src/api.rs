@@ -12,9 +12,15 @@ use anyhow::Context;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState};
+use macro_authorization::{
+    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
+    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
+};
 use macro_service_urls::StaticFilePublicUrl;
+use macro_tower_layers::MacroRequestIdAndTracingLayer;
+use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::limit::RequestBodyLimitLayer;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -45,6 +51,15 @@ pub async fn setup_and_serve(
         config.static_storage_bucket.as_ref().to_owned(),
     );
 
+    // MacroDB only answers who a user API key belongs to (an agent teammate
+    // uploading a screenshot); the files stay in DynamoDB and S3.
+    let db = PgPoolOptions::new()
+        .min_connections(1)
+        .max_connections(5)
+        .connect(&config.database_url)
+        .await
+        .context("could not connect to macrodb")?;
+
     let authorization_state = MacroAuthorizationState::new(Arc::new(AuthorizationService::new(
         MacroAuthJwtValidator::new(jwt_validation_args.clone()),
         InternalAuthConfig {
@@ -52,7 +67,7 @@ pub async fn setup_and_serve(
             default_user_id: Some(MACRO_INTERNAL_USER_ID.to_string()),
         },
         macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db)),
     )));
 
     let state = AppState {
@@ -117,6 +132,9 @@ fn app(state: AppState, jwt_validation_args: JwtValidationArgs) -> Router {
         .layer(macro_cors::cors_layer())
         .layer(DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_SIZE)) // 1GB
+        // Outermost: each request's span adopts the caller's traceparent, so
+        // an upload (the agent runtime's, the web's) joins the caller's trace.
+        .layer(MacroRequestIdAndTracingLayer::new(Duration::from_millis(200)).into_inner())
 }
 
 #[cfg(test)]

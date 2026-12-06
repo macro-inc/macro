@@ -93,29 +93,14 @@ export function isCrmListConfig(value: unknown): value is CrmListConfig {
   );
 }
 
-export function matchesInteractionWindow(
+/** Whether a company's last interaction falls within the past week. */
+export function isRecentlyActive(
   updatedAt: string | Date | null | undefined,
-  view: 'needs-follow-up' | 'recently-active',
   now = Date.now()
 ) {
-  if (!updatedAt) return view === 'needs-follow-up';
+  if (!updatedAt) return false;
   const timestamp = new Date(updatedAt).getTime();
   if (!Number.isFinite(timestamp)) return false;
   const age = now - timestamp;
-  return view === 'needs-follow-up'
-    ? age >= 14 * 86400000
-    : age >= 0 && age <= 7 * 86400000;
-}
-
-export function needsCompanyFollowUp(
-  updatedAt: string | Date | null | undefined,
-  stageLabel: string | undefined,
-  now = Date.now()
-) {
-  const stage = stageLabel?.trim().toLowerCase();
-  return (
-    !!stage &&
-    stage !== 'churned' &&
-    matchesInteractionWindow(updatedAt, 'needs-follow-up', now)
-  );
+  return age >= 0 && age <= 7 * 86400000;
 }

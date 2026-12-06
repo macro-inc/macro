@@ -166,3 +166,124 @@ async fn an_oversized_record_is_refused_while_it_is_read() {
     };
     assert!(matches!(*source, RuntimeReleaseError::TooLarge(_)));
 }
+
+/// What `client` presigns for release 1.1.0's bundle in `bucket`.
+async fn presigned(client: Client, bucket: &str) -> crate::domain::runtime_update::RuntimeBundle {
+    let catalog = S3RuntimeReleaseCatalog::from_client(client, bucket);
+    let release = read_release(
+        &parse_version("1.1.0").unwrap(),
+        record("1.1.0", 1).as_bytes(),
+    )
+    .unwrap();
+    let url = catalog
+        .bundle_url(&release, std::time::Duration::from_secs(2 * 60 * 60))
+        .await
+        .unwrap();
+    assert!(url.contains("X-Amz-Expires=7200"));
+    crate::domain::runtime_update::RuntimeBundle {
+        version: SHA.to_owned(),
+        digest: DIGEST.to_owned(),
+        url,
+    }
+}
+
+fn origin(url: &str) -> crate::domain::runtime_update::BundleOrigin {
+    crate::domain::runtime_update::BundleOrigin::new(url.parse().unwrap()).unwrap()
+}
+
+/// Dev and prod presign virtual-hosted URLs in us-east-1 (the process's
+/// AWS config, `macro_aws_config`), which is the deployed
+/// `TeammateRuntimeBucketUrl` for the deployed bucket, the origin the
+/// guest accepts.
+#[tokio::test]
+async fn presigns_a_bundle_download_from_the_deployed_runtime_bucket() {
+    use macro_service_urls::TeammateRuntimeBucketUrl;
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+
+    let bundle = presigned(Client::from_conf(config), "macro-nix-cache").await;
+
+    assert!(bundle.url.starts_with(&format!(
+        "https://macro-nix-cache.s3.us-east-1.amazonaws.com/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
+    )));
+    assert!(bundle.valid(&origin(TeammateRuntimeBucketUrl::DEV)));
+    assert!(bundle.valid(&origin(TeammateRuntimeBucketUrl::PROD)));
+    assert!(!bundle.valid(&origin("http://localstack:4566/local-teammate-runtime")));
+}
+
+/// A local stack presigns against LocalStack path-style
+/// (`macro_aws_config::s3_client` with `LOCAL_AWS_URL`), which is the
+/// override `xtask_local` gives its `TeammateRuntimeBucketUrl`.
+#[tokio::test]
+async fn presigns_a_bundle_download_from_a_local_stacks_localstack() {
+    let config = aws_sdk_s3::Config::builder()
+        .behavior_version(BehaviorVersion::latest())
+        .region(Region::new("us-east-1"))
+        .endpoint_url("http://localstack:4566")
+        .force_path_style(true)
+        .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+        .build();
+
+    let bundle = presigned(Client::from_conf(config), "local-teammate-runtime").await;
+
+    assert!(bundle.url.starts_with(&format!(
+        "http://localstack:4566/local-teammate-runtime/agent-runtime-bundles/{SHA}/runtime.tar.zst?"
+    )));
+    assert!(bundle.valid(&origin("http://localstack:4566/local-teammate-runtime")));
+    assert!(!bundle.valid(&origin("http://localstack:4566/another-bucket")));
+    assert!(!bundle.valid(&origin(macro_service_urls::TeammateRuntimeBucketUrl::PROD)));
+}
+
+#[tokio::test]
+async fn a_record_denied_for_lack_of_listing_is_missing_only_if_unlisted() {
+    // Listing is limited to the runtime's prefix, so S3 answers a missing
+    // record with 403 rather than 404; a listing of the key settles it.
+    let server = MockServer::start().await;
+    let denied = || {
+        ResponseTemplate::new(403).set_body_raw(
+            r#"<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>"#,
+            "application/xml",
+        )
+    };
+    for version in ["0.2.0", "0.3.0"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/{BUCKET}/{RELEASES_PREFIX}{version}.json")))
+            .respond_with(denied())
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param(
+            "prefix",
+            format!("{RELEASES_PREFIX}0.2.0.json"),
+        ))
+        .respond_with(listing(&[], None))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{BUCKET}/")))
+        .and(query_param("list-type", "2"))
+        .and(query_param(
+            "prefix",
+            format!("{RELEASES_PREFIX}0.3.0.json"),
+        ))
+        .respond_with(listing(&[&format!("{RELEASES_PREFIX}0.3.0.json")], None))
+        .mount(&server)
+        .await;
+    let catalog = catalog(&server);
+
+    let missing = parse_version("0.2.0").expect("version");
+    assert!(catalog.get(&missing).await.expect("catalog").is_none());
+
+    // Listed but denied: a real denial, not a missing record.
+    let denied_record = parse_version("0.3.0").expect("version");
+    assert!(matches!(
+        catalog.get(&denied_record).await,
+        Err(RuntimeCatalogError::Unavailable(_))
+    ));
+}

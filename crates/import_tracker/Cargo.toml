@@ -9,6 +9,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 http = { workspace = true }
 macro_user_id = { path = "../macro_user_id" }
+rand = { workspace = true }
 connectors = { path = "../connectors" }
 rootcause = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

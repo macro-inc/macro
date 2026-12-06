@@ -37,6 +37,14 @@ const TargetSchema = z.union([
   z.object({ selector: z.string() }).strict(),
 ]);
 
+/** A step's clearance for a dangerous control (`danger.ts`). */
+const clearance = {
+  approval: z.string().min(1).optional(),
+  mandate: z
+    .object({ kind: z.literal('sign_up'), host: z.string().min(1) })
+    .optional(),
+};
+
 export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('open'), url: z.string() }),
   z.object({ kind: z.literal('snapshot') }),
@@ -44,6 +52,7 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
     kind: z.literal('click'),
     target: TargetSchema,
     double: z.boolean().optional(),
+    ...clearance,
   }),
   z.object({ kind: z.literal('fill'), target: TargetSchema, text: z.string() }),
   z.object({ kind: z.literal('type'), target: TargetSchema, text: z.string() }),
@@ -57,12 +66,14 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
     kind: z.literal('check'),
     target: TargetSchema,
     checked: z.boolean(),
+    ...clearance,
   }),
   z.object({ kind: z.literal('hover'), target: TargetSchema }),
   z.object({
     kind: z.literal('press'),
     key: z.string(),
     target: TargetSchema.optional(),
+    ...clearance,
   }),
   z.object({
     kind: z.literal('upload'),
@@ -86,10 +97,23 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('screenshot'),
     path: z.string(),
-    fullPage: z.boolean().optional(),
+    area: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('page'), fullPage: z.boolean().optional() }),
+        z.object({
+          kind: z.literal('region'),
+          x: z.number(),
+          y: z.number(),
+          width: z.number(),
+          height: z.number(),
+        }),
+        z.object({ kind: z.literal('screen') }),
+      ])
+      .optional(),
+    element: TargetSchema.optional(),
   }),
   z.object({ kind: z.literal('fullscreen') }),
-  z.object({ kind: z.literal('page') }),
+  z.object({ kind: z.literal('page'), ...clearance }),
   z.object({ kind: z.literal('observe') }),
   z.object({
     kind: z.literal('act'),
@@ -105,6 +129,7 @@ export const StepSchema: z.ZodType<Step> = z.discriminatedUnion('kind', [
           .optional(),
       })
       .strict(),
+    ...clearance,
   }),
 ]);
 
@@ -156,6 +181,14 @@ const SteppedSchema: z.ZodType<Stepped> = z.object({
     )
     .optional(),
   path: z.string().optional(),
+  shot: z
+    .object({
+      width: z.number(),
+      height: z.number(),
+      bytes: z.number(),
+      masked: z.number(),
+    })
+    .optional(),
   attach: z.object({ endpoint: z.string(), targetId: z.string() }).optional(),
   observed: ObservedSchema.optional(),
 });

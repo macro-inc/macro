@@ -15,6 +15,13 @@ pub mod canvas;
 pub mod comments;
 pub mod content;
 pub mod docx_export;
+
+/// A Word document's live paragraphs, as served to search.
+pub mod word_blocks;
+
+/// The live document a Word document's room holds, read on the server.
+#[cfg(feature = "docx_live")]
+pub mod docx_live;
 /// Unified entity-mutation capability impls.
 #[cfg(feature = "service")]
 pub mod entity_mutation;
@@ -61,6 +68,10 @@ pub mod word_document;
 /// Reading and editing PowerPoint presentations with the native engine.
 #[cfg(feature = "ai_tools")]
 pub mod presentation;
+
+/// Rendered images of documents, kept as the caller's files.
+#[cfg(feature = "ai_tools")]
+pub mod rendered_images;
 
 /// Reading Figma designs with the native engine.
 #[cfg(feature = "ai_tools")]

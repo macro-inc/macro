@@ -176,7 +176,7 @@ describe('connect-app chip', () => {
     expect(mocks.openSettings).toHaveBeenCalledWith('Harness');
   });
 
-  it('renders a connect action while the harness status is loading', () => {
+  it('holds the chip with a skeleton, not a connect action, while the harness status is loading', () => {
     mocks.cursor.isLoading = true;
     mocks.cursor.data = { registered: true };
     render(() => (
@@ -189,7 +189,8 @@ describe('connect-app chip', () => {
       />
     ));
 
-    expect(screen.getByRole('button', { name: 'Connect Cursor' })).toBeTruthy();
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Cursor' })).toBeNull();
   });
 
   it.each([['codex-cloud', 'Codex']])(

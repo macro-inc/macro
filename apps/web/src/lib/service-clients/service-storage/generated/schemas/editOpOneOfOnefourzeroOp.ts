@@ -10,5 +10,5 @@ export type EditOpOneOfOnefourzeroOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnefourzeroOp = {
-  setAltText: 'setAltText',
+  replaceText: 'replaceText',
 } as const;

@@ -240,7 +240,7 @@ mod over_the_wire {
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};
     use crate::computers::screen::clipboard_secrets::ClearClipboard;
-    use crate::computers::screen::guest_files::GuestFiles;
+    use crate::computers::screen::guest_screen::GuestScreen;
     use crate::computers::screen::media::VncMedia;
     use crate::computers::screen::tunnel::GuestStream;
 
@@ -446,7 +446,7 @@ mod over_the_wire {
         ));
         let screens = Arc::new(computer_screen::domain::service::ScreenService::new(
             PgScreenRepo::new(pool.clone()),
-            GuestFiles::new(None, &tasks, shutdown.clone()),
+            GuestScreen::new(None, &tasks, shutdown.clone()),
             PgLeaseChanges::listen(pool.clone(), &tasks, shutdown.clone()).await,
             HarnessScreenAccess::new(
                 Arc::new(harnesses::domain::service::HarnessServiceImpl::new(
@@ -726,6 +726,7 @@ mod over_the_wire {
                 &scout,
                 &ActivityLine::try_new("Reading the inbox").unwrap(),
                 ActivityKind::Working,
+                None,
             )
             .await
             .unwrap();
@@ -738,6 +739,11 @@ mod over_the_wire {
                 &scout,
                 &ActivityLine::try_new("Solving a CAPTCHA").unwrap(),
                 ActivityKind::Working,
+                Some(
+                    chrono::DateTime::parse_from_rfc3339("2026-12-04T10:10:00Z")
+                        .unwrap()
+                        .to_utc(),
+                ),
             )
             .await
             .unwrap();
@@ -745,9 +751,12 @@ mod over_the_wire {
         assert_eq!(first["activity"]["line"], "Reading the inbox");
         assert_eq!(first["activity"]["kind"], "working");
         assert!(first["activity"]["at"].is_string());
+        assert!(first["activity"].get("listeningUntil").is_none());
         loop {
             let state = control_of(&mut client, "state").await;
             if state["activity"]["line"] == "Solving a CAPTCHA" {
+                // A listening session reaches the viewer with the line.
+                assert_eq!(state["activity"]["listeningUntil"], "2026-12-04T10:10:00Z");
                 break;
             }
         }

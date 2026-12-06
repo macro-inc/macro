@@ -1,4 +1,7 @@
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
 import { createSharedRoot } from '@solid-primitives/rootless';
 import { createRunningTimer } from './primitives/running-timer';
 
@@ -9,5 +12,9 @@ import { createRunningTimer } from './primitives/running-timer';
  * `enable-time-tracking` may use it.
  */
 export const useRunningTimer = createSharedRoot(() =>
-  createRunningTimer({ client: getGraphqlSoupClient, enabled: () => true })
+  createRunningTimer({
+    client: getGraphqlSoupClient,
+    host: getGraphqlCacheHost,
+    enabled: () => true,
+  })
 );

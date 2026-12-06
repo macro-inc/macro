@@ -34,10 +34,6 @@ pub enum TeamAgentManager {
     ManagedBy(MacroUserIdStr<'static>),
 }
 
-/// Domain of the placeholder address an agent account gets. Agents have no
-/// mailbox; `.invalid` never resolves, so nothing is ever delivered.
-pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
-
 /// Where an agent teammate is, from its computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
@@ -149,7 +145,7 @@ pub struct TeamAgents {
 }
 
 /// Input for inviting an agent teammate and buying its computer.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
@@ -201,6 +197,11 @@ pub struct UpdateTeamAgent {
     /// What the agent is now responsible for; may be empty.
     #[serde(default)]
     pub job_description: Option<String>,
+    /// The call voice, `aura-2-<name>-<language>`, checked as at invite; the
+    /// agent's next call speaks with it.
+    #[serde(default)]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
+    pub voice: Option<VoiceModel>,
 }
 
 /// A field that is present, `null` included, as `Some`: with `default`, a
@@ -224,6 +225,8 @@ pub struct TeamAgentProfileChange {
     pub picture: Option<AgentPicture>,
     /// New job description, trimmed; may be empty.
     pub job_description: Option<String>,
+    /// New call voice.
+    pub voice: Option<VoiceModel>,
 }
 
 /// An agent's new profile picture and the look it was drawn from.
@@ -512,6 +515,10 @@ pub enum TeamAgentError {
     /// settles.
     #[error("the agent's computer purchase is still confirming; try again in a minute")]
     PurchaseConfirming,
+    /// A runtime update or its recovery holds the agent's computer, so it
+    /// can't be released yet; try again once it lets go.
+    #[error("a runtime update or recovery is holding the agent's computer; try again shortly")]
+    ComputerBusy,
     /// An earlier request with this purchase key is still setting up the
     /// agent and hasn't bought its computer yet.
     #[error("this invite is still being set up; try again in a moment")]
@@ -538,6 +545,9 @@ pub enum TeamAgentError {
     /// The agent's mailbox could not be read.
     #[error("the agent's mail is unavailable right now")]
     MailUnavailable(rootcause::Report),
+    /// Another change to a proxy kept winning over an import's.
+    #[error("a proxy kept changing during its import; import the list again")]
+    ImportContended,
     /// Anything else.
     #[error("internal error: {0}")]
     Internal(rootcause::Report),

@@ -29,6 +29,7 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
 import { RedesignFolderTree } from '../../components/redesign/redesign-folder-tree';
@@ -326,7 +327,7 @@ export function DriveRedesignSidebarContent(props: {
             <FolderPlusIcon class="size-3.5" />
           </CollapsibleSection.Action>
           <CollapsibleSection.Action
-            aria-label={t('drive.searchDrivePlaceholder')}
+            aria-label={t('drive.searchFolders')}
             onClick={() => {
               folderSearch.toggle();
               if (folderSearch.isOpen()) state.setRootOpen(true);
@@ -347,7 +348,13 @@ export function DriveRedesignSidebarContent(props: {
           </Show>
           <ViewSidebar.Nav aria-label={t('drive.myFolders')}>
             <Show when={creatingSidebarParentId() === null}>
-              <div class="mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
+              {/* The new folder's own row stands in while its name is written. */}
+              <div
+                class={cn(
+                  'mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2',
+                  inlineEdit.isPending() && 'hidden'
+                )}
+              >
                 <FolderIcon class="size-4 shrink-0 text-accent" />
                 <InlineNameInput
                   initialValue=""
@@ -363,9 +370,11 @@ export function DriveRedesignSidebarContent(props: {
             <Show
               when={!sidebar.foldersLoading()}
               fallback={
-                <p role="status" class="px-3 py-2 text-xs text-ink-muted">
-                  {t('drive.loadingMore')}
-                </p>
+                <Skeleton.List
+                  label={t('drive.loadingFolders')}
+                  variant="nav"
+                  count={4}
+                />
               }
             >
               <Show

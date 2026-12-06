@@ -7,9 +7,10 @@
  * call is what rings: its first caller rings every other channel member.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { MacroUserId, userIdOf } from '../../context/user-id.ts';
 import { mention } from '../later/task-text.ts';
 import { finished, mayPlace, type Target } from './arbiter.ts';
-import { elapsed, placePrefix } from './config.ts';
+import { elapsed, placedLedgerId } from './config.ts';
 import type { IdList, Ledger } from './ledger.ts';
 import type { CallApi } from './macro.ts';
 import type {
@@ -33,8 +34,14 @@ export const lockWaitMs = 30_000;
 export const tellMs = 4000;
 
 const calling = /\b(call(s|ed|ing)?|ring|phone|dial)\b/i;
-const person = /^(macro\|)?[^@\s]+@[^@\s]+$/;
-const macroPrefix = 'macro|';
+const email = /^[^@\s]+@[^@\s]+$/;
+
+/** `who` as a person: their Macro user id, or the email it is `macro|<email>` of. Anything else is a channel id. */
+const userTarget = (who: string): MacroUserId | null => {
+  const id = MacroUserId.safeParse(who);
+  if (id.success) return id.data;
+  return email.test(who) ? userIdOf(who, 'target') : null;
+};
 
 /** Macro's message and channel ids are UUIDs; anything else, e.g. a `{id}` copied from a template, would only come back as a 400. */
 const macroUuid =
@@ -52,6 +59,22 @@ export type Order = {
   readonly text: string;
   readonly at: Temporal.Instant;
 };
+
+/** Words after "call" that never name a person. */
+const notAPerson =
+  /^(me|us|you|back|now|later|soon|today|tonight|tomorrow|again|when|if|after|before|once|to|for|and|or|so|in|on|at|the|a|an|it|that|this|about|with|please|asap)\b/i;
+
+/**
+ * Whether a message asks for someone else to be called: "call Bo", "ring
+ * QA Teammate 2", "phone them". "Call me", "call me back" and "let's do a
+ * call" don't. A request like that never makes its author the one to ring.
+ */
+export const namesSomeoneElse = (text: string): boolean =>
+  [...text.matchAll(/\b(?:call|ring|phone|dial)\s+(\S+)/gi)].some(
+    ([, next = '']) =>
+      !notAPerson.test(next) &&
+      (/^[A-Z@<]/.test(next) || /^(him|her|them)\b/i.test(next))
+  );
 
 /** The asker a message proves: its author, if it's recent and talks about calling. */
 export const askedByMessage = (
@@ -105,9 +128,10 @@ export const pendingPlaced = (rows: readonly PlaceRow[]): readonly Placed[] => {
 export const placedFor = (
   rows: readonly PlaceRow[],
   callId: string
-): Placed | null =>
-  pendingPlaced(rows).find(({ id }) => `${placePrefix}${id}` === callId) ??
-  null;
+): Placed | null => {
+  const ledgerId = placedLedgerId(callId);
+  return pendingPlaced(rows).find(({ id }) => id === ledgerId) ?? null;
+};
 
 /** Its first words when they answer: the reason is already written, so it isn't the brain's to say. */
 export const openingLine = (name: string, reason: string): string =>
@@ -169,7 +193,7 @@ export const placeCall = async (
 ): Promise<PlaceOutcome> => {
   const now = ports.clock.now();
   const base = { reason: input.reason, target: input.target };
-  if (!person.test(input.target) && !macroUuid.test(input.target)) {
+  if (userTarget(input.target) === null && !macroUuid.test(input.target)) {
     await ports.rows.add({
       ...base,
       at: now,
@@ -204,11 +228,13 @@ export const placeCall = async (
   const held = await ports.lock().catch(() => null);
   try {
     let asked = input.asked ?? null;
+    let order: string | undefined;
     if (input.message !== undefined) {
       const message = await ports.message(
         input.message.channel,
         input.message.id
       );
+      order = message.text;
       asked = askedByMessage(message, now, ports.owner);
       if (asked === null) {
         await ports.rows.add({
@@ -223,6 +249,29 @@ export const placeCall = async (
       }
     }
     const target = await ports.target(input.target);
+    // Asked to call someone else, the agent rings the one who asked: usually
+    // the conversation it was asked in, passed as `who` by mistake.
+    if (
+      asked !== null &&
+      order !== undefined &&
+      target.kind === 'user' &&
+      target.id === asked.id &&
+      namesSomeoneElse(order)
+    ) {
+      await ports.rows.add({
+        ...base,
+        at: now,
+        event: 'refused',
+        asker: asked.id,
+        target: target.id,
+        rule: 'someone-else',
+        why: 'asked to call someone else, not its author',
+      });
+      return no(
+        'someone-else',
+        "They asked you to call someone else, not them: pass that person's Macro id as `who`, never the conversation you were asked in."
+      );
+    }
     const verdict = mayPlace(
       { asked, target, reason: input.reason },
       {
@@ -290,10 +339,9 @@ export const macroPlaceFacts = (
 ): PlaceFacts => ({
   me: api.me,
   target: async (who) => {
-    if (person.test(who)) {
-      const id = who.startsWith(macroPrefix) ? who : `${macroPrefix}${who}`;
-      return { kind: 'user', id, agent: await api.isAgent(id) };
-    }
+    const user = userTarget(who);
+    if (user !== null)
+      return { kind: 'user', id: user, agent: await api.isAgent(user) };
     const me = await api.me();
     const members = await api.members(who);
     const { dm, name } = await api.channel(who);

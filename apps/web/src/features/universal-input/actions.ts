@@ -7,6 +7,7 @@ import { startPendingSession } from '@app/features/block-agent/context/pending-s
 import { createDocumentWithTags } from '@app/features/block-md/queries/create-document-with-tags';
 import { createDocumentComposerTags } from '@app/features/block-md/util/documentComposerProperties';
 import { createTaskWithProperties } from '@app/features/block-md/util/taskComposerProperties';
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { calendarViewContent } from '@app/features/calendar-view/calendar-navigation';
 import { createEmailComposeContext } from '@app/features/email-compose/compose-adapter';
 import type {
@@ -16,6 +17,7 @@ import type {
 import { plainTextToHtml } from '@app/features/email-compose/core/plain-text-to-html';
 import { prepareEmailBody } from '@app/features/email-compose/primitives/prepare-email-body';
 import { parsePropertyDraft } from '@app/features/property/utils/parse-property-draft';
+import { t } from '@app/lib/i18n';
 import type {
   ReferredFrom,
   SplitContent,
@@ -55,11 +57,11 @@ import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import { v7 as uuidv7 } from 'uuid';
 import type { RosterAgent } from '../agents-view/core/roster';
+import { singleLineTitle } from '../calendar/components/composer/event-form-model';
 import {
   exportCalendarDescription,
   sanitizeCalendarDescription,
 } from '../calendar/utils/calendar-description';
-import { buildRecurrenceLines } from '../calendar/utils/recurrence';
 import { authoredMentions } from '../channel/Input/message-payload';
 import { createGlobalSearchOpener } from '../next-soup/open-search';
 import { getViewPreset } from '../next-soup/sidebar/soup-filter-presets';
@@ -67,12 +69,12 @@ import { createTagOptions } from '../next-soup/soup-view/filters-bar/tag-filter-
 import type { InputCapabilities } from './context/capabilities';
 import type { InputFields, Intent, Submission } from './core/input';
 import { type Recipient, resolveRecipients } from './core/recipients';
-import { parseRecurrenceDraft } from './core/recurrence';
 import {
   type SearchDraftText,
   searchDraftText,
   searchNeedsWord,
 } from './core/search';
+import { draftEventProblem, draftEventSchedule } from './event-schedule';
 import { useInputPeople } from './queries/input-people';
 import { createTaskFieldSource } from './queries/task-field-source';
 
@@ -86,6 +88,8 @@ export function createInputActions(
     onNoteTagsChange?: (value: string) => void;
     submitSurface?: PromptSubmitSurface;
     referredFrom?: ReferredFrom;
+    /** The person's calendar zone; the account's setting when omitted. */
+    eventTimeZone?: Accessor<string>;
   }
 ) {
   const { openSettings } = useSettingsState();
@@ -102,6 +106,9 @@ export function createInputActions(
   const [connectingGoogle, setConnectingGoogle] = createSignal(false);
   const calendarsQuery = useVisibleCalendarsQuery();
   const createEvent = useCreateCalendarEventMutation();
+  // A drafted event keeps time in the person's own zone, as the composer's
+  // new events do.
+  const eventTimeZone = host.eventTimeZone ?? useDefaultTimeZone();
   const dm = useGetOrCreateDirectMessageMutation();
   const group = useGetOrCreatePrivateChannelMutation();
   const sendMessage = useSendMessageMutation();
@@ -213,13 +220,14 @@ export function createInputActions(
     if (unresolved.length)
       return `Choose a specific recipient for ${unresolved.join(', ')}`;
   };
+  // The event draft speaks the interface language, so it checks its own title
+  // and times rather than leaving them to the shared English checks.
   const validateCalendar = (fields: InputFields) => {
-    if (fields.recurrence && !parseRecurrenceDraft(fields.recurrence))
-      return 'Choose valid recurrence settings';
-    if (!selectedCalendar(fields))
-      return 'Connect or choose a writable calendar';
+    const problem = draftEventProblem(fields, eventTimeZone());
+    if (problem) return problem;
+    if (!selectedCalendar(fields)) return t('calendar.draftChooseCalendar');
     if (resolveRecipients(fields.guests, person, true).unresolved.length)
-      return 'Choose an email address for each guest';
+      return t('calendar.draftGuestAddress');
   };
   const validateMessage = (fields: InputFields) => {
     const resolved = recipients(fields, true);
@@ -379,7 +387,11 @@ export function createInputActions(
           filters: preset?.filters ?? {},
           clientFilters: preset?.clientFilters ?? {},
         };
-        return { message: 'Search opened', open: () => openSearch(opened) };
+        return {
+          message: 'Search opened',
+          open: () => openSearch(opened),
+          takesKeyboard: true,
+        };
       })
       .with('note', async () => {
         const created = await createDocumentWithTags(
@@ -450,36 +462,29 @@ export function createInputActions(
         };
       })
       .with('calendar', async () => {
-        const recurrence = parseRecurrenceDraft(f.recurrence);
         const calendar = selectedCalendar(f)!;
+        const schedule = draftEventSchedule(f, eventTimeZone())!;
         const event = await createEvent.mutateAsync({
-          title: f.title,
+          title: singleLineTitle(f.title),
           description: calendarEditor
             ? exportCalendarDescription(calendarEditor)
             : sanitizeCalendarDescription(f.body),
           calendarId: calendar.id,
           emailLinkId: calendar.emailLinkId,
+          calendar,
           idempotencyKey: input.id,
-          time: {
-            kind: 'timed',
-            startsAt: new Date(f.start).toISOString(),
-            endsAt: new Date(f.end).toISOString(),
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          },
-          recurrenceLines: recurrence
-            ? buildRecurrenceLines(
-                recurrence,
-                false,
-                Intl.DateTimeFormat().resolvedOptions().timeZone
-              )
-            : undefined,
+          ...schedule,
           location: f.location || undefined,
           attendees: resolveRecipients(f.guests, person, true).recipients.map(
             (p) => ({ email: p.email! })
           ),
+          onRefused: (error) =>
+            toast.failure(t('calendar.createEventFailed'), {
+              subtext: error.message,
+            }),
         });
         return {
-          message: 'Event created',
+          message: t('calendar.eventCreated'),
           open: event
             ? () => host.navigate(calendarViewContent({ eventId: event.id }))
             : undefined,
@@ -541,6 +546,7 @@ export function createInputActions(
     recipients,
     calendars,
     selectedCalendar,
+    eventTimeZone,
     selectedInbox,
     inboxes: email.accounts.inboxes,
     search,

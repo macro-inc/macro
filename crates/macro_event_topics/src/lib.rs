@@ -106,8 +106,12 @@ topics! {
     MacroUsersTopic => "macro.users",
     /// Vault facts addressed to one account, such as a resolved agent access request.
     MacroPasswordsTopic => "macro.passwords",
+    /// Id-only hints that a team vault's metadata changed, keyed by vault.
+    MacroPasswordVaultTopic => "macro.password_vault",
     /// Facts about an agent teammate's own mailbox, addressed to that agent, such as mail received.
     MacroAgentMailTopic => "macro.agent_mail",
+    /// An agent teammate's requests for approval of one dangerous action, and the answers.
+    MacroAgentApprovalsTopic => "macro.agent_approvals",
     /// Time logged on tasks: entries logged, edited and deleted, with the task's new total.
     MacroTimeEntriesTopic => "macro.time_entries",
 }
