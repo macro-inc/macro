@@ -2,9 +2,8 @@
 
 use std::collections::HashMap;
 
-use external_chat::domain::models::ExternalChatKind;
-use whatsapp_linked::domain::events::{ChatUpdate, LookupAnswer};
-use whatsapp_linked::domain::jid::PhoneNumber;
+use external_chat_core::models::ExternalChatKind;
+use whatsapp_linked_core::jid::PhoneNumber;
 use whatsmeow::Event;
 use whatsmeow::proto::wa_sync_action::ContactAction;
 use whatsmeow::proto::wa_vname_cert::verified_name_certificate::Details;
@@ -13,6 +12,7 @@ use whatsmeow::types::events::Contact;
 use whatsmeow::types::{
     ContactInfo, DEFAULT_USER_SERVER, IsOnWhatsAppResponse, VerifiedName, new_jid,
 };
+use {whatsapp_linked_core::events::ChatUpdate, whatsapp_linked_core::events::LookupAnswer};
 
 use super::super::{chat_setting, contact_chats, contact_name, lookup_answer};
 
@@ -172,7 +172,7 @@ async fn a_contact_name_prefers_their_own_whatsapp_name_for_either_address() {
         .put_contact_name(&phone, "Dana Smith", "Dana")
         .await
         .unwrap();
-    let sender = |alternate: Option<String>| whatsapp_linked::domain::models::Identity {
+    let sender = |alternate: Option<String>| whatsapp_linked_core::models::Identity {
         jid: lid.to_string(),
         alternate_jid: alternate,
         display_name: None,

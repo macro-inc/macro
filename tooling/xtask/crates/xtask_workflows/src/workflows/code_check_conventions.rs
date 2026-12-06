@@ -21,7 +21,7 @@ use crate::workflows::{runners, steps, vars};
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("crates/**"),
     xtask_paths::repo_glob!("services/**"),
-    xtask_paths::repo_glob!("tooling/xtask/**"),
+    xtask_paths::repo_glob!("tooling/**"),
     xtask_paths::repo_glob!("apps/web/**"),
     xtask_paths::repo_glob!("packages/**"),
     xtask_paths::repo_glob!("rules/**"),
@@ -34,8 +34,12 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!(".agents/rules/**"),
     // checks/checks/python/native_build_inputs.py reads the desktop builds' Nix source lists.
     xtask_paths::repo_glob!("nix/tauri-desktop.nix"),
+    // checks/checks/python/compose_host_ports.py reads every Compose file.
+    xtask_paths::repo_glob!("**/*compose*.yml"),
+    xtask_paths::repo_glob!("**/*compose*.yaml"),
     // Read at compile time by cache-schema and listed in both desktop Nix source lists.
     xtask_paths::repo_glob!("static_assets/schema.graphql"),
+    xtask_paths::repo_glob!("Cargo.toml"),
     xtask_paths::repo_glob!("sgconfig.yml"),
     xtask_paths::repo_glob!(".github/actions/teardown-nix/**"),
     xtask_paths::repo_glob!(".github/workflows/code_check_conventions.yml"),

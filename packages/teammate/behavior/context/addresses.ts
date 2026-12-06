@@ -24,12 +24,12 @@ export type Addresses = {
 /** The public gateway origin enrollment gives, which every route below is under. */
 export const gatewayKey = 'MACRO_GATEWAY';
 const websocketKey = 'OVERRIDE_CONNECTION_GATEWAY_WEBSOCKET_URL';
-/** `macro_service_urls::AgentHarnessEgressUrl`'s override, which enrollment writes. */
+/** `service_urls::AgentHarnessEgressUrl`'s override, which enrollment writes. */
 const egressKey = 'OVERRIDE_AGENT_HARNESS_EGRESS_URL';
 const egressRoute = '/agent-harness-egress';
 /** The speech gateway enrollment gives (`team_agents` `outbound::agent_addresses`). */
 const speechKey = 'MACRO_SPEECH_URL';
-/** `macro_service_urls::AppServiceUrl`'s override, which enrollment writes. */
+/** `service_urls::AppServiceUrl`'s override, which enrollment writes. */
 const webAppKey = 'OVERRIDE_APP_SERVICE_URL';
 /** Where speech is on the egress listener, for an enrollment that names none. */
 const speechRoute = '/brain/inference';
@@ -44,7 +44,7 @@ const staticFilesKey = 'OVERRIDE_STATIC_FILE_SERVICE_URL';
 
 /**
  * Each service the SDK knows: the `OVERRIDE_*` URL Macro's services are
- * configured with (`crates/macro_service_urls`), which enrollment writes for
+ * configured with (`crates/platform/config/service_urls`), which enrollment writes for
  * the ones an agent needs, and the gateway's route to it otherwise.
  * `static-files` isn't behind the gateway: it is where enrollment says
  * (`staticFilesKey`), or nowhere.

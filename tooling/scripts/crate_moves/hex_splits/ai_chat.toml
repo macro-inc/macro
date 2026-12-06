@@ -1,0 +1,3 @@
+# Preserve the original facade activation while core uses the core crates.
+[deps]
+facade = ["activity", "entity_access", "entity_access_management", "macro_event_broker"]

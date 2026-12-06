@@ -14,7 +14,7 @@ import shapesJson from './shapes.json';
  * base64 stay, so a page's snapshot is still readable and its links still
  * work.
  *
- * This is `crates/secret_masking`'s algorithm over a copy of its table
+ * This is `crates/platform/auth/secret_masking`'s algorithm over a copy of its table
  * (`shapes.json`, held equal by `test/redaction.test.ts`); both run the
  * crate's `fixtures.json`. Change the table there, then copy it here. Every
  * scan is linear, and masking is idempotent: a mask is never masked again.
@@ -376,7 +376,8 @@ const hintShapes = (
  * after its hint. A masked shape's hint is kept, so it is scanned too, as the
  * masked text is (a token in a URL's scheme, a key in a private key's label).
  * Right after a mask counts as a start, so masking the masked text again
- * finds nothing new. `crates/secret_masking` walks the same way.
+ * finds nothing new. `crates/platform/auth/secret_masking` walks the same
+ * way.
  */
 const maskShapes = (text: string): Masked<string> =>
   replaced(text, findShapes(text, 0, undefined));

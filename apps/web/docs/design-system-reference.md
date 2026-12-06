@@ -267,10 +267,9 @@ mock; prefer not mocking `@ui`.
   20px desktop and 24px touch glyphs. Group labels use `aria-label`;
   `CopyButton` joins a group with `as={ButtonGroup.Button}`. The group frame
   owns its material once, without a whole-group hover treatment.
-- Button highlights an open popup only when the same trigger has
-  `aria-haspopup`. Its visible focus outline stays suppressed in ordinary color
-  modes, with the forced-colors indicator kept; don't remove other controls'
-  focus styling.
+- Button highlights an open popup only when the same trigger has `aria-haspopup`.
+  Reset native pointer/touch outlines in shared controls, show keyboard focus with
+  canonical focus-visible edge-focus styling, and retain forced-colors indicators.
 - Tooltip's assembled and compound APIs share one implementation and clean up
   closed or detached popups; no document-wide mutation observers per trigger.
 - Materials live in `src/index.css`; JavaScript only derives accent text

@@ -44,6 +44,10 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
 }));
 
 import { toast } from '@core/component/Toast/Toast';
+import {
+  hasAutomaticReloadHolds,
+  resetReloadForNewerBuildForTests,
+} from '@core/util/reloadForNewerBuild';
 import { ThrownResultError } from '@core/util/result';
 import { messageKeys } from '../keys';
 import {
@@ -578,10 +582,10 @@ describe('thread resolution', () => {
 });
 
 describe('sending', () => {
-  function mountSend() {
+  function mountSend(callbacks?: Parameters<typeof useSendMessageMutation>[0]) {
     let mutation!: ReturnType<typeof useSendMessageMutation>;
     function Harness() {
-      mutation = useSendMessageMutation();
+      mutation = useSendMessageMutation(callbacks);
       return null;
     }
     render(() => (
@@ -935,5 +939,171 @@ describe('sending', () => {
       })
     ).rejects.toThrow();
     expect(toast.failure).toHaveBeenCalledWith('Failed to send message');
+  });
+
+  // The composer has cleared, so a reload before the server answers would
+  // lose the message, or put a stored one back in the composer.
+  it.each([
+    { answer: 'stores it', stored: true, handlerThrows: false },
+    { answer: 'refuses it', stored: false, handlerThrows: false },
+    // A failure callback that throws skips `onSettled`.
+    {
+      answer: 'refuses it and a failure callback throws',
+      stored: false,
+      handlerThrows: true,
+    },
+  ])(
+    'holds automatic reloads until the sender has heard that the server $answer',
+    async ({ stored, handlerThrows }) => {
+      resetReloadForNewerBuildForTests();
+      onTestFinished(resetReloadForNewerBuildForTests);
+      const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logError.mockRestore());
+      const parent: MessageParent = { type: 'document', id: 'doc' };
+      let answer = () => {};
+      mocks.post.mockImplementation(
+        () =>
+          new Promise<Message>((resolve, reject) => {
+            answer = () =>
+              stored
+                ? resolve(message(parent, 'stored'))
+                : reject(
+                    new ThrownResultError([
+                      { code: 'SERVER_ERROR', message: 'down' },
+                    ])
+                  );
+          })
+      );
+
+      const send = mountSend(
+        handlerThrows
+          ? {
+              onError: () => {
+                throw new Error('failure callback');
+              },
+            }
+          : undefined
+      );
+      // A surface may put a failed draft back in its `mutate` callbacks.
+      let heldWhenTheSenderHears: boolean | undefined;
+      send.mutate(
+        {
+          parent,
+          message: { content: 'Hello' },
+          senderId: 'macro|a@example.com',
+          optimisticId: newMessageId(),
+        },
+        {
+          onSettled: () => {
+            heldWhenTheSenderHears = hasAutomaticReloadHolds();
+          },
+        }
+      );
+      await waitFor(() => expect(mocks.post).toHaveBeenCalledOnce());
+      expect(hasAutomaticReloadHolds()).toBe(true);
+
+      answer();
+      await waitFor(() => expect(heldWhenTheSenderHears).toBe(true));
+      expect(send.status).toBe(stored ? 'success' : 'error');
+      await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
+    }
+  );
+
+  // A resend may reuse the variables of a send still on its way.
+  it('releases both holds when one variables object is sent twice at once', async () => {
+    resetReloadForNewerBuildForTests();
+    onTestFinished(resetReloadForNewerBuildForTests);
+    const parent: MessageParent = { type: 'document', id: 'doc' };
+    const answers: Array<() => void> = [];
+    mocks.post.mockImplementation(
+      () =>
+        new Promise<Message>((resolve) => {
+          answers.push(() => resolve(message(parent, 'stored')));
+        })
+    );
+
+    const send = mountSend();
+    const vars = {
+      parent,
+      message: { content: 'Hello' },
+      senderId: 'macro|a@example.com',
+      optimisticId: newMessageId(),
+    };
+    send.mutate(vars);
+    send.mutate(vars);
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2));
+    for (const answer of answers) answer();
+
+    await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
+  });
+
+  // A callback given to the hook may put a draft back after awaiting.
+  it.each(['onError', 'onSettled'] as const)(
+    'holds automatic reloads after a failed send until %s given to the hook has finished',
+    async (callback) => {
+      resetReloadForNewerBuildForTests();
+      onTestFinished(resetReloadForNewerBuildForTests);
+      const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => logError.mockRestore());
+      const parent: MessageParent = { type: 'document', id: 'doc' };
+      mocks.post.mockRejectedValue(
+        new ThrownResultError([{ code: 'SERVER_ERROR', message: 'down' }])
+      );
+      let failureHandled = false;
+      let finish = () => {};
+      const send = mountSend({
+        [callback]: async () => {
+          failureHandled = true;
+          await new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+        },
+      });
+      send.mutate({
+        parent,
+        message: { content: 'Hello' },
+        senderId: 'macro|a@example.com',
+        optimisticId: newMessageId(),
+      });
+
+      await waitFor(() => expect(failureHandled).toBe(true));
+      expect(hasAutomaticReloadHolds()).toBe(true);
+      finish();
+      await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
+    }
+  );
+
+  // TanStack runs the failure callbacks after a settle callback throws.
+  it('holds automatic reloads through the failure callbacks that follow a stored send whose settle callback throws', async () => {
+    resetReloadForNewerBuildForTests();
+    onTestFinished(resetReloadForNewerBuildForTests);
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => logError.mockRestore());
+    const parent: MessageParent = { type: 'document', id: 'doc' };
+    mocks.post.mockResolvedValue(message(parent, 'stored'));
+    let failureHandled = false;
+    let finish = () => {};
+    const send = mountSend({
+      onSettled: (_data, error) => {
+        if (error === null) throw new Error('settle callback');
+      },
+      onError: async () => {
+        failureHandled = true;
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+    });
+    send.mutate({
+      parent,
+      message: { content: 'Hello' },
+      senderId: 'macro|a@example.com',
+      optimisticId: newMessageId(),
+    });
+
+    await waitFor(() => expect(failureHandled).toBe(true));
+    expect(hasAutomaticReloadHolds()).toBe(true);
+    finish();
+    await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
   });
 });

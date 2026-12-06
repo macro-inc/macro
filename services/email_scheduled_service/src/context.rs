@@ -1,5 +1,5 @@
 use crate::outbound::{RecoveryQueue, RecoveryRepository};
-use email::domain::scheduled_delivery::recovery::ScheduledRecovery;
+use email_core::scheduled_delivery::recovery::ScheduledRecovery;
 
 #[derive(Clone)]
 pub struct Context {

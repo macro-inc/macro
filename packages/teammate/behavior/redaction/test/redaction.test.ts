@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { maskSecrets, maskSecretsIn, maskSecretsInJson } from '../index.ts';
 
-// The table and the corpus are `crates/secret_masking`'s: the crate runs the
+// The table and the corpus are `crates/platform/auth/secret_masking`'s: the crate runs the
 // same corpus, so the Rust and TypeScript maskers agree case by case.
 const crate = join(
   import.meta.dir,
@@ -13,6 +13,8 @@ const crate = join(
   '..',
   '..',
   'crates',
+  'platform',
+  'auth',
   'secret_masking'
 );
 

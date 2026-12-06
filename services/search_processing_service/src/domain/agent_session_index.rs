@@ -3,15 +3,16 @@
 use super::backfill_gate::BackfillGate;
 use std::{collections::HashSet, sync::Arc};
 
-use agent_session::domain::{
-    events::AgentSessionLifecycleEventName,
-    model::AgentSessionId,
-    search::indexing::{SearchSnapshot, SearchSnapshotService},
-};
 use rootcause::Report;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+use {
+    agent_session_core::events::AgentSessionLifecycleEventName,
+    agent_session_core::model::AgentSessionId,
+    agent_session_core::search::indexing::SearchSnapshot,
+    agent_session_core::search::indexing::SearchSnapshotService,
+};
 
 use super::{
     fence::ProjectionVersion,

@@ -1,13 +1,14 @@
 use std::sync::Mutex;
 
-use agent_session::{
-    domain::{model::AgentSessionId, ports::AgentSessionRepo},
-    testing::{InMemoryAgentSessionRepo, test_agent_session},
-};
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::{UsageAmount, UsageEvent};
+use ai_billing_core::DisabledAiAdmissionService;
 use axum::{body::to_bytes, http::Request as HttpRequest};
 use tower::ServiceExt;
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::test_agent_session,
+};
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 
 use super::*;
 
@@ -637,8 +638,11 @@ mod brain_route {
     use crate::anthropic_gateway::brain::{
         BrainAuthenticator, BrainCaller, BrainLookup, BrainRollout,
     };
-    use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
     use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_core::fake::FakeFeatureFlags,
+    };
 
     const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
     const CREATOR: &str = "macro|admin@macro.com";
@@ -663,12 +667,12 @@ mod brain_route {
 
     /// Every stamp the gateway made.
     #[derive(Default)]
-    struct Stamps(Mutex<Vec<teammate_billing::domain::models::WakeStamp>>);
+    struct Stamps(Mutex<Vec<teammate_billing_core::models::WakeStamp>>);
 
     impl crate::teammates::WakeStamper for Stamps {
         fn stamp(
             &self,
-            stamp: teammate_billing::domain::models::WakeStamp,
+            stamp: teammate_billing_core::models::WakeStamp,
         ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
             self.0.lock().unwrap().push(stamp);
             Box::pin(async {})
@@ -699,10 +703,10 @@ mod brain_route {
             &'a self,
             _user: &'a MacroUserIdStr<'_>,
             _feature: AiFeature,
-        ) -> ai_billing::AdmissionFuture<'a> {
+        ) -> ai_billing_core::AdmissionFuture<'a> {
             Box::pin(async {
                 Err(AiAdmissionError::Denied(
-                    ai_billing::DenyReason::AllowanceExhausted,
+                    ai_billing_core::DenyReason::AllowanceExhausted,
                 ))
             })
         }
@@ -743,7 +747,7 @@ mod brain_route {
         assert_eq!(body["error"]["type"], "permission_error");
         // The refusal contract the teammate runtime reads.
         let contract: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../crates/brain_gateway/contract/refusals.json"
+            "../../../../crates/ai/teammates/brain_gateway/contract/refusals.json"
         ))
         .unwrap();
         assert_eq!(body, contract["outOfAiCredits"]["bodies"]["anthropic"]);
@@ -753,7 +757,7 @@ mod brain_route {
             vec![(
                 AGENT.to_string(),
                 CREATOR.to_string(),
-                ai_billing::DenyReason::AllowanceExhausted
+                ai_billing_core::DenyReason::AllowanceExhausted
             )]
         );
     }
@@ -1011,7 +1015,10 @@ mod brain_route {
 
     /// The agent's computer was driven and handed back: a notice waits.
     async fn handed_back(screens: &crate::computers::screen::Screens) {
-        use computer_screen::domain::models::{Mode, ScreenGrant, Surface, Transport};
+        use {
+            computer_screen_core::models::Mode, computer_screen_core::models::ScreenGrant,
+            computer_screen_core::models::Surface, computer_screen_core::models::Transport,
+        };
         let grant = ScreenGrant {
             harness_id: harness_id::HarnessId::TEST_A,
             computer_id: COMPUTER,
