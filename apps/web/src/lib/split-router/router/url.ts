@@ -20,12 +20,6 @@ export type Url = ReturnType<typeof createUrl>;
 /** The most removals whose entries Back and Forward pass over; the oldest are dropped first. */
 const REMOVALS_LIMIT = 500;
 
-type Removal = {
-  showed: (entry: Entry) => boolean;
-  /** Stops passing over the entry ids the removal dropped. */
-  remember: (() => void)[];
-};
-
 /** Writes the panes to the URL, and remembers the URL they were last known to show. */
 export function createUrl(options: {
   routes: SplitRoutesManifest;
@@ -34,9 +28,12 @@ export function createUrl(options: {
 }) {
   const { routes, history, panes } = options;
   let lastKnown: ExternalLocation = history.read();
-  let removals: Removal[] = [];
+  let removals: ((entry: Entry) => boolean)[] = [];
   // A released removal forgets and passes over nothing, also if it runs or commits later.
   const released = new WeakSet<(entry: Entry) => boolean>();
+  // What stops passing over the entry ids each removal dropped, outside the
+  // capped removals so a release clears them after its removal was dropped.
+  const remembers = new WeakMap<(entry: Entry) => boolean, (() => void)[]>();
 
   /** Entry ids in some pane's history, open or parked. */
   const heldIds = () =>
@@ -91,9 +88,7 @@ export function createUrl(options: {
       const remember = history.forget?.(entryIds);
       if (!remember) return;
 
-      removals
-        .find((removal) => removal.showed === showed)
-        ?.remember.push(remember);
+      remembers.set(showed, [...(remembers.get(showed) ?? []), remember]);
     },
 
     /**
@@ -103,13 +98,9 @@ export function createUrl(options: {
      * one of a closed pane.
      */
     passOverShowing(showed: (entry: Entry) => boolean) {
-      if (
-        released.has(showed) ||
-        removals.some((removal) => removal.showed === showed)
-      )
-        return;
+      if (released.has(showed) || removals.includes(showed)) return;
 
-      removals = [...removals, { showed, remember: [] }].slice(-REMOVALS_LIMIT);
+      removals = [...removals, showed].slice(-REMOVALS_LIMIT);
     },
 
     /**
@@ -119,11 +110,9 @@ export function createUrl(options: {
      */
     release(showed: (entry: Entry) => boolean) {
       released.add(showed);
-      const removal = removals.find((each) => each.showed === showed);
-      if (!removal) return;
-
-      removals = removals.filter((each) => each !== removal);
-      for (const remember of removal.remember) remember();
+      removals = removals.filter((each) => each !== showed);
+      for (const remember of remembers.get(showed) ?? []) remember();
+      remembers.delete(showed);
     },
 
     /** Whether `location` shows something removed under an id no pane holds. */
@@ -134,8 +123,7 @@ export function createUrl(options: {
 
       return decodePanes(routes, location).panes.some(
         ({ entry }) =>
-          !held.has(entry.id) &&
-          removals.some((removal) => removal.showed(entry))
+          !held.has(entry.id) && removals.some((showed) => showed(entry))
       );
     },
 

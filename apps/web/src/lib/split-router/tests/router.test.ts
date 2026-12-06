@@ -1083,6 +1083,25 @@ describe('split router', () => {
     expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
   });
 
+  it('reaches the entries a removal dropped once released, after 500 later removals', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/home');
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    await Promise.all(
+      Array.from({ length: 500 }, () =>
+        router.removeEntries(pane(0), () => false)
+      )
+    );
+
+    router.releaseRemoval(isMail);
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
   it('keeps passing over what another removal dropped after one is released', async () => {
     const { router, history, pane } = track(setup('/home'));
     await router.navigatePane(pane(0), '/mail');
