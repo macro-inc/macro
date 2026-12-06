@@ -1,0 +1,22 @@
+docs/agent-guide/tasks.md
+  s_be904517fa7b0a::t_2d72cd3ccadedd 22-24,169-170,266,375-407
+  s_be904517fa7b0a::t_8fcb5e5a667762 408
+apps/web/src/features/block-md/component/sidepanel/MarkdownSidePanelSections.tsx
+  s_be904517fa7b0a::t_364daf5eb2505c 236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b9331a1ab43db2c21850a9169b41a182e7d9896b",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
