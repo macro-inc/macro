@@ -35,7 +35,9 @@ export function BackgroundDialog(props: {
         class="relative flex flex-col gap-4 p-4"
         data-testid="pptx-background-dialog"
       >
-        <h2 class="font-semibold text-ink text-sm">Format background</h2>
+        <Dialog.Title class="font-semibold text-ink text-sm">
+          Format background
+        </Dialog.Title>
         <Show when={env.slide()?.id} keyed>
           <div class="flex flex-col gap-2">
             <FillControls
@@ -54,9 +56,9 @@ export function BackgroundDialog(props: {
               disabled={env.readonly()}
               registerPending={c.registerPending}
               apply={(patch, group) =>
-                c.setBackground(
-                  patch && mergeFill(patch, background() ?? {}),
-                  false,
+                // Each selected slide keeps its own fill but for the edit.
+                c.setBackgroundEach(
+                  (bg) => patch && mergeFill(patch, bg ?? {}),
                   group
                 )
               }
@@ -67,7 +69,7 @@ export function BackgroundDialog(props: {
           <Button
             size="sm"
             variant="secondary"
-            disabled={env.readonly()}
+            disabled={env.readonly() || !c.canApplyBackgroundToAll()}
             data-testid="pptx-background-apply-all"
             onClick={() => c.applyBackgroundToAll()}
           >

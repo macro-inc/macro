@@ -34,6 +34,7 @@ import {
   decodeTurn,
   encodeEnd,
   encodeText,
+  heldUntil,
   isAgent,
   type Measured,
   mostHoldMs,
@@ -100,11 +101,17 @@ type AgentTurns = Turns<AudioFrame, FlushSentinel>;
  */
 export class VoiceAgent extends voice.Agent {
   readonly #turns: AgentTurns;
-  constructor(turns: AgentTurns) {
+  readonly #held: () => Promise<void> | undefined;
+  /** `held`: while an answer waits for another agent's reply to finish, when it may play. */
+  constructor(
+    turns: AgentTurns,
+    held: () => Promise<void> | undefined = () => undefined
+  ) {
     super({
       instructions: 'The real instructions live in the Pi session of brain.ts.',
     });
     this.#turns = turns;
+    this.#held = held;
   }
 
   /** Addressing: a line that isn't for the agent gets no reply. */
@@ -125,11 +132,13 @@ export class VoiceAgent extends voice.Agent {
     text: ReadableStream<string> | AsyncIterable<string>,
     settings: voice.ModelSettings
   ) {
-    return this.#turns.speak(
+    const open = this.#held();
+    const frames = this.#turns.speak(
       text instanceof ReadableStream ? text : streamOf(text),
       (rest) => voice.Agent.default.ttsNode(this, rest, settings),
       () => this.session.userState === 'speaking'
     );
+    return open === undefined ? frames : heldUntil(frames, open);
   }
 }
 
@@ -388,8 +397,15 @@ export const live = ({
     let textSent = false;
     /** The other agent's text has come and its `end` hasn't: it is speaking. */
     let peerSpeaking = false;
-    /** An answer whose audio waits for the other's `end`, with when its thinking began. */
-    let holding: { readonly since: number; readonly timer: Timer } | undefined;
+    /** An answer whose audio waits for the other's `end`: when its thinking began, and what lets it play. */
+    let holding:
+      | {
+          readonly since: number;
+          readonly timer: Timer;
+          readonly open: Promise<void>;
+          readonly release: () => void;
+        }
+      | undefined;
     /** A text that answers what the agent is still playing: answered once it has played. */
     let after:
       | { readonly who: string; readonly name: string; readonly text: string }
@@ -464,27 +480,27 @@ export const live = ({
       if (holding === undefined) return;
       clearTimeout(holding.timer);
       aheadMs = Date.now() - holding.since;
+      holding.release();
       holding = undefined;
       peerAt = Date.now();
-      made.output.audio?.resume();
       emit('peer.release', { why, aheadMs });
     };
     /** Answers another agent's text, holding the audio while it still speaks. */
     const answer = async (who: string, name: string, text: string) => {
       if (!(await turns.peer(who, name, text))) return;
-      const audio = made.output.audio;
       // An answer held before (one a collision cut off) waits no more.
       if (holding !== undefined) {
         clearTimeout(holding.timer);
+        holding.release();
         holding = undefined;
-        audio?.resume();
       }
-      const hold = peerSpeaking && audio?.canPause === true;
-      if (hold) {
-        audio.pause();
+      if (peerSpeaking) {
+        const { promise, resolve } = Promise.withResolvers<void>();
         holding = {
           since: Date.now(),
           timer: setTimeout(() => release('timeout'), mostHoldMs),
+          open: promise,
+          release: resolve,
         };
       } else {
         peerAt = Date.now();
@@ -662,7 +678,7 @@ export const live = ({
       if (typeof ear === 'object') void ear.close().catch(() => undefined);
     };
 
-    const agent = new VoiceAgent(turns);
+    const agent = new VoiceAgent(turns, () => holding?.open);
     return {
       start: (room) => {
         joined = room;
