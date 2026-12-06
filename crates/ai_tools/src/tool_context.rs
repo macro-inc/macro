@@ -39,7 +39,10 @@ use databases::inbound::toolset::DatabasesToolContext;
 use databases_sql::toolset::DatabasesSqlToolContext;
 use databases_sql::{DatabasesSql, ViewOnlyAccess};
 use documents::{
-    domain::ports::{TaskPropertiesPort, credited_task_edit_receipt, task_property_edit_receipt},
+    domain::ports::{
+        TaskPropertiesPort, TaskPropertyWriteError, credited_task_edit_receipt,
+        task_property_edit_receipt,
+    },
     inbound::toolset::DocumentToolContext,
 };
 use email::{
@@ -883,7 +886,7 @@ impl TaskPropertiesPort for NoOpTaskProperties {
         _entity_id: &str,
         _property_definition_id: uuid::Uuid,
         _value: Option<models_properties::api::requests::SetPropertyValue>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), TaskPropertyWriteError> {
         Ok(())
     }
     async fn copy_task_properties(
@@ -975,17 +978,24 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         entity_id: &str,
         property_definition_id: uuid::Uuid,
         value: Option<models_properties::api::requests::SetPropertyValue>,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), TaskPropertyWriteError> {
         use properties::PropertiesService as _;
 
         let entity_access_receipt =
             task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
-                .await?;
+                .await
+                .map_err(anyhow::Error::from)?;
         self.properties
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
-            .map_err(Into::into)
+            .map_err(|error| match error {
+                // The caller hears why its value was refused.
+                properties::PropertiesErr::Validation(reason) => {
+                    TaskPropertyWriteError::Refused(reason)
+                }
+                error => TaskPropertyWriteError::Internal(error.into()),
+            })
     }
 
     async fn copy_task_properties(

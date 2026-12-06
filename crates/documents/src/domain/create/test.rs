@@ -174,6 +174,11 @@ impl DocumentCreationService for FakeCreationService {
     ) -> Result<(), DocumentError> {
         self.task_principals.lock().unwrap().push(principal.clone());
         self.lifecycle.lock().unwrap().push("properties");
+        if self.fail_task_properties.load(Ordering::SeqCst) {
+            return Err(DocumentError::BadRequest(
+                "You can't use that agent".to_string(),
+            ));
+        }
         Ok(())
     }
 
@@ -1160,4 +1165,39 @@ async fn a_task_with_an_agent_in_assignees_is_refused_before_it_is_created() {
         )
         .await
         .unwrap();
+}
+
+/// A task whose properties are refused (an agent its creator may not use) is
+/// removed again, and the caller hears why.
+#[tokio::test]
+async fn a_task_with_refused_properties_is_removed_and_refused() {
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let tracker = RecordingMentionTracker::default();
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            fail_task_properties: Arc::new(AtomicBool::new(true)),
+            ..Default::default()
+        },
+        RecordingMarkdownInitializer {
+            lifecycle: lifecycle.clone(),
+            received_pins: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        },
+        FakeBytesUploader,
+        &tracker,
+    );
+    let result = creator
+        .create_markdown_text(
+            &CreationPrincipal::User(owner()),
+            task_document("Do the assigned work"),
+        )
+        .await;
+    assert!(
+        matches!(&result, Err(DocumentError::BadRequest(reason)) if reason == "You can't use that agent"),
+        "{:?}",
+        result.map(drop)
+    );
+    assert_eq!(lifecycle.lock().unwrap().last(), Some(&"cleanup"));
+    assert!(tracker.calls().is_empty());
 }

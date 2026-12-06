@@ -78,7 +78,7 @@ use super::models::{
 use super::ports::create::DocumentCreationService;
 use super::ports::{
     DocumentContentEventService, DocumentRepo, DocumentService, PresignedUploadUrlPort,
-    TaskPropertiesPort,
+    TaskPropertiesPort, TaskPropertyWriteError,
 };
 use super::response::{
     CreateDocumentResponseData, DocumentMetadataWithContent, DocumentResponse,
@@ -1201,10 +1201,22 @@ impl<
                     Some(property_input.value.clone()),
                 )
                 .await;
-            if strict {
-                result.map_err(DocumentError::Internal)?;
-            } else if let Err(error) = result {
-                tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+            // A refused Agent (an agent the creator may not use) refuses the
+            // task, on every path: it is written first, so nothing else was.
+            let is_agent = property_input
+                .property_id
+                .eq_ignore_ascii_case(AGENT_PROPERTY_ID);
+            match result {
+                Ok(()) => {}
+                Err(TaskPropertyWriteError::Refused(reason)) if strict || is_agent => {
+                    return Err(DocumentError::BadRequest(reason));
+                }
+                Err(TaskPropertyWriteError::Internal(error)) if strict => {
+                    return Err(DocumentError::Internal(error));
+                }
+                Err(error) => {
+                    tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+                }
             }
         }
 
@@ -1225,7 +1237,10 @@ impl<
                 .set_entity_property(principal, document_id, property_uuid, None)
                 .await;
             if strict {
-                result.map_err(DocumentError::Internal)?;
+                result.map_err(|error| match error {
+                    TaskPropertyWriteError::Refused(reason) => DocumentError::BadRequest(reason),
+                    TaskPropertyWriteError::Internal(error) => DocumentError::Internal(error),
+                })?;
             } else if let Err(error) = result {
                 tracing::warn!(?error, %property_uuid, "unable to assign empty task property");
             }
