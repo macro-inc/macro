@@ -808,6 +808,7 @@ fn arabic_letters_join() {
             .shape(
                 face,
                 &c.to_string(),
+                pptx_engine::font::shaping::RunDirection::Guess,
                 pptx_engine::font::shaping::ShapeFeatures {
                     kern: false,
                     ligatures: false,
@@ -840,6 +841,7 @@ fn arabic_letters_join() {
             .shape(
                 face,
                 "\u{0644}\u{0627}",
+                pptx_engine::font::shaping::RunDirection::Guess,
                 pptx_engine::font::shaping::ShapeFeatures {
                     kern: false,
                     ligatures: false,

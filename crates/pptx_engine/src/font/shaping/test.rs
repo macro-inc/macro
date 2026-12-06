@@ -14,7 +14,7 @@ fn face(family: &str) -> FaceId {
 fn latin_text_maps_one_glyph_per_letter_with_advances() {
     let db = fonts();
     let carlito = face("Carlito");
-    let shaped = db.shape(carlito, "Ab", ALL).unwrap();
+    let shaped = db.shape(carlito, "Ab", RunDirection::Guess, ALL).unwrap();
     assert!(!shaped.rtl);
     let glyphs: Vec<u16> = shaped.glyphs.iter().map(|g| g.glyph).collect();
     assert_eq!(
@@ -38,6 +38,7 @@ fn kerning_follows_the_feature_switch() {
         db.shape(
             carlito,
             "AV",
+            RunDirection::Guess,
             ShapeFeatures {
                 kern,
                 ligatures: true,
@@ -57,12 +58,16 @@ fn arabic_shapes_right_to_left_and_joins() {
     let db = fonts();
     let naskh = face("Noto Naskh Arabic");
     // beh seen meem.
-    let word = db.shape(naskh, "\u{0628}\u{0633}\u{0645}", ALL).unwrap();
+    let word = db
+        .shape(naskh, "\u{0628}\u{0633}\u{0645}", RunDirection::Guess, ALL)
+        .unwrap();
     assert!(word.rtl);
     // Visual order: the last letter (meem, byte 4) comes first.
     assert_eq!(word.glyphs.first().unwrap().cluster, 4);
     assert_eq!(word.glyphs.last().unwrap().cluster, 0);
-    let alone = db.shape(naskh, "\u{0628}", ALL).unwrap();
+    let alone = db
+        .shape(naskh, "\u{0628}", RunDirection::Guess, ALL)
+        .unwrap();
     let beh_alone: Vec<u16> = alone.glyphs.iter().map(|g| g.glyph).collect();
     let beh_joined: Vec<u16> = word
         .glyphs
@@ -72,8 +77,12 @@ fn arabic_shapes_right_to_left_and_joins() {
         .collect();
     assert_ne!(beh_joined, beh_alone, "initial beh differs from isolated");
     // Lam before alef takes its lam-alef form.
-    let lam_alef = db.shape(naskh, "\u{0644}\u{0627}", ALL).unwrap();
-    let lam_alone = db.shape(naskh, "\u{0644}", ALL).unwrap();
+    let lam_alef = db
+        .shape(naskh, "\u{0644}\u{0627}", RunDirection::Guess, ALL)
+        .unwrap();
+    let lam_alone = db
+        .shape(naskh, "\u{0644}", RunDirection::Guess, ALL)
+        .unwrap();
     let lam: Vec<u16> = lam_alef
         .glyphs
         .iter()
@@ -119,6 +128,19 @@ fn without_table(data: &[u8], tag: &[u8; 4]) -> Vec<u8> {
 }
 
 #[test]
+fn hebrew_runs_right_to_left_in_visual_order() {
+    let db = fonts();
+    let hebrew = face("Noto Sans Hebrew");
+    // shin, lamed: two bytes each.
+    let shaped = db
+        .shape(hebrew, "\u{05E9}\u{05DC}", RunDirection::Guess, ALL)
+        .unwrap();
+    assert!(shaped.rtl);
+    let clusters: Vec<u32> = shaped.glyphs.iter().map(|g| g.cluster).collect();
+    assert_eq!(clusters, vec![2, 0]);
+}
+
+#[test]
 fn a_face_without_joining_lookups_joins_through_its_presentation_forms() {
     let naskh = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts/NotoNaskhArabic-Regular.ttf"),
@@ -127,7 +149,7 @@ fn a_face_without_joining_lookups_joins_through_its_presentation_forms() {
     let mut db = FontDb::new();
     let face = db.register(without_table(&naskh, b"GSUB"))[0];
     let glyphs = |text: &str| -> Vec<(u32, u16)> {
-        db.shape(face, text, ALL)
+        db.shape(face, text, RunDirection::Guess, ALL)
             .unwrap()
             .glyphs
             .iter()
