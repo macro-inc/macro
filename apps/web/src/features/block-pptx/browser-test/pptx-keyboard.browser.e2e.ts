@@ -70,7 +70,7 @@ test('F6 moves between the ribbon, slides, stage, notes and status bar', async (
   await page.keyboard.press('F6');
   expect(await focused(page)).toBe('pptx-tab-home');
   await page.keyboard.press('F6');
-  expect(await focused(page)).toBe('pptx-slide-list');
+  expect(await focused(page)).toBe('pptx-thumbnail');
   await page.keyboard.press('F6');
   expect(await focused(page)).toBe('pptx-stage');
   await page.keyboard.press('Shift+F6');
@@ -96,4 +96,42 @@ test('Closing a dialog or the show returns focus to what opened it', async ({
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('pptx-slideshow')).toHaveCount(0);
   await expect.poll(() => focused(page)).toBe('pptx-present');
+});
+
+test('Screen readers get the stage, the selection and the slides', async ({
+  page,
+}) => {
+  await open(page);
+  const stage = page.getByTestId('pptx-stage');
+  await expect(stage).toHaveAttribute('role', 'application');
+  await expect(stage).toHaveAttribute(
+    'aria-label',
+    'Slide 1 of 8: Q3 FY2024 Earnings Review'
+  );
+  const announcer = page.getByTestId('pptx-announcer');
+  await expect(announcer).toHaveText('Slide 1 of 8: Q3 FY2024 Earnings Review');
+  await stage.focus();
+  await page.keyboard.press('Tab');
+  await expect(announcer).toHaveText(/, selected$/);
+
+  // The rail is one tab stop: the current slide, which the arrows move.
+  const thumbs = page.getByTestId('pptx-thumbnail');
+  await expect(thumbs.first()).toHaveAttribute('tabindex', '0');
+  await expect(thumbs.nth(1)).toHaveAttribute('tabindex', '-1');
+  expect(
+    await thumbs.evaluateAll((els) =>
+      els.some((e) => e.hasAttribute('aria-selected'))
+    )
+  ).toBe(false);
+  await thumbs.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(thumbs.nth(1)).toBeFocused();
+  await expect(thumbs.nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(announcer).toHaveText(/^Slide 2 of 8/);
+
+  await page.getByTestId('pptx-tab-insert').click();
+  await page.getByTestId('pptx-insert-smartart').click();
+  await expect(
+    page.getByRole('dialog', { name: 'Choose a SmartArt Graphic' })
+  ).toBeVisible();
 });

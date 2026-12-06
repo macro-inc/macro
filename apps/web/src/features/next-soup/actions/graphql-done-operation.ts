@@ -129,6 +129,31 @@ export function createGraphqlDoneOperation(args: Args) {
     else attempt.optimistic.applyUndone();
     attempt.displayDone = done;
   };
+  const rejectInitial = (
+    attempt: Attempt,
+    kind: MarkDoneWriteOutcome['kind'],
+    reason: unknown,
+    unreachable: Attempt[]
+  ) => {
+    if (kind !== 'entity-notifications' || !isUnreachable(reason)) {
+      failInitial(attempt);
+      return;
+    }
+    // The entity write needs a live answer, so it is never queued.
+    // Keep the intent and clear the rows this client knows instead.
+    if (attempt.knownNotificationIds.length > 0) {
+      unreachable.push(attempt);
+      return;
+    }
+    // An email row's own done is its archive. With no known notifications
+    // there is nothing this client can clear offline, so nothing failed.
+    if (attempt.rowIds.length === 0) {
+      attempt.state = 'noop';
+      attempt.optimistic.rollback();
+      return;
+    }
+    failInitial(attempt);
+  };
   const observeInitial = (
     outcome: MarkDoneWriteOutcome,
     unreachable: Attempt[]
@@ -138,17 +163,12 @@ export function createGraphqlDoneOperation(args: Args) {
         matches(attempt, outcome)
       )) {
         if (outcome.result.status === 'rejected') {
-          // The entity write needs a live answer, so it is never queued.
-          // Keep the intent and clear the rows this client knows instead.
-          if (
-            outcome.kind === 'entity-notifications' &&
-            attempt.knownNotificationIds.length > 0 &&
-            isUnreachable(outcome.result.reason)
-          ) {
-            unreachable.push(attempt);
-            continue;
-          }
-          failInitial(attempt);
+          rejectInitial(
+            attempt,
+            outcome.kind,
+            outcome.result.reason,
+            unreachable
+          );
           continue;
         }
         attempt.state = 'done';

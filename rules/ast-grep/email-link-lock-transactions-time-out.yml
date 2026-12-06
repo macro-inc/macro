@@ -12,15 +12,15 @@ note: |-
   holding a pooled connection. A transaction in these files that takes no
   link lock says so above an `ast-grep-ignore` comment. Tests are exempt.
 files:
-  - crates/email/src/outbound/email_pg_repo/draft.rs
-  - crates/email/src/outbound/email_pg_repo/draft_attachments.rs
-  - crates/email/src/outbound/email_pg_repo/draft_resolution.rs
-  - crates/email/src/outbound/email_pg_repo/draft_transfer.rs
-  - crates/email/src/outbound/email_pg_repo/mailbox_action.rs
-  - crates/email/src/outbound/email_pg_repo/message.rs
-  - crates/email/src/outbound/email_pg_repo/scheduled.rs
-  - crates/email/src/outbound/email_pg_repo/send_attempt.rs
-  - crates/email/src/outbound/email_pg_repo/sender_policy.rs
+  - crates/email/email/outbound/src/email_pg_repo/draft.rs
+  - crates/email/email/outbound/src/email_pg_repo/draft_attachments.rs
+  - crates/email/email/outbound/src/email_pg_repo/draft_resolution.rs
+  - crates/email/email/outbound/src/email_pg_repo/draft_transfer.rs
+  - crates/email/email/outbound/src/email_pg_repo/mailbox_action.rs
+  - crates/email/email/outbound/src/email_pg_repo/message.rs
+  - crates/email/email/outbound/src/email_pg_repo/scheduled.rs
+  - crates/email/email/outbound/src/email_pg_repo/send_attempt.rs
+  - crates/email/email/outbound/src/email_pg_repo/sender_policy.rs
 ignores:
   - '**/test.rs'
   - '**/tests.rs'

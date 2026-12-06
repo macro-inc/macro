@@ -8,7 +8,7 @@ mandatory regardless of the flag.
 
 ## Model and boundaries
 
-`crates/passwords` owns items, typed fields, versions, folders, user/team grants,
+`crates/passwords/passwords` owns items, typed fields, versions, folders, user/team grants,
 favorites, last use, and activity. Its domain service owns human membership, grant and administrator policy. Inbound Axum handlers translate authenticated
 requests; PostgreSQL and OpenBao implement repository and secret-provider ports.
 The provider boundary allows future 1Password and Bitwarden implementations.
@@ -142,7 +142,7 @@ mounts, keys, policy and roles, but cannot read values, delete, or write root
 policies. DSS holds it: its provisioner logs in at `macro-provisioner` with a
 JWT from the Passwords signing key. A team's first write asks it to create what
 is missing; a namespace that existed and vanished is recorded for recovery, never
-recreated (`crates/passwords` AGENTS.md). Agents may become typed
+recreated (`crates/passwords/passwords` AGENTS.md). Agents may become typed
 grantees later, but v1 exposes no agent tool, requests, approvals, or agent UI.
 
 OpenBao's encrypted storage barrier provides envelope encryption. Namespaces are
@@ -178,7 +178,7 @@ failed audit write must not silently produce an unaudited disclosure.
 ## Live metadata over GraphQL
 
 The web app reads vault **metadata** as GraphQL entities in its normalized
-cache (`crates/graphql_passwords`, `GraphqlUser.passwordVault(id)`): items,
+cache (`crates/graphql/graphql_passwords`, `GraphqlUser.passwordVault(id)`): items,
 folders, human grants, the viewer's favorites, credential-use pins and agent
 access requests. A vault's id is its team's id today; the field shape leaves
 room for other vaults. Every resolver calls the `passwords` domain services as
@@ -197,7 +197,7 @@ keeps secret-bearing types out of `graphql_passwords`.
 
 Committed metadata changes publish id-only hints to `macro.password_vault`,
 keyed by vault, after commit and best effort (`VaultChangeSink`). Each DSS
-process fans them out to subscribers (`crates/password_realtime`), and
+process fans them out to subscribers (`crates/passwords/password_realtime`), and
 `passwordVaultUpdates` re-reads every id as its subscriber: an entity it can
 see, or a cache deletion when it no longer can, so a revoked grant removes the
 item live. Losing the vault ends the stream. Hints are not replayed, so a

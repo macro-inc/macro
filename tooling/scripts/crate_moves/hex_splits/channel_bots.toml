@@ -1,0 +1,3 @@
+# Preserve the original facade activation while core uses the core crates.
+[deps]
+facade = ["ai_billing", "entity_access", "messages"]

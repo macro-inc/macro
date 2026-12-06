@@ -1,9 +1,9 @@
 use std::sync::Mutex;
 
-use agent_code_mode::domain::ExecutionId;
-use agent_code_mode::domain::reviews::{CreateReview, ReviewDecisionContext, ReviewRecord, decode};
-use agent_runtime_protocol::domain::notification::DecisionVia;
-use agent_session::domain::notifications::PendingNotification;
+use agent_code_mode_core::ExecutionId;
+use agent_code_mode_core::reviews::{CreateReview, ReviewDecisionContext, ReviewRecord, decode};
+use agent_runtime_protocol_core::notification::DecisionVia;
+use agent_session_core::notifications::PendingNotification;
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 

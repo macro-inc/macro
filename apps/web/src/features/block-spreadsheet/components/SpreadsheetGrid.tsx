@@ -227,6 +227,10 @@ export function SpreadsheetGrid(props: {
   hiddenColumns?: number[];
   canChangeStructure?: boolean;
   onCellAction?: (action: Exclude<CellAction, 'comment'>) => void;
+  /** Cell menu actions this host doesn't support (all are offered by default). */
+  hiddenCellActions?: readonly CellAction[];
+  /** Row and column menu actions this host doesn't support. */
+  hiddenHeaderActions?: readonly HeaderAction[];
   onHeaderAction?: (axis: 'row' | 'column', action: HeaderAction) => void;
   zoom?: number;
   showGridlines?: boolean;
@@ -1383,6 +1387,7 @@ export function SpreadsheetGrid(props: {
       hasCheckboxes={() =>
         selectedCheckboxes(props.cells, props.selection).length > 0
       }
+      hiddenActions={props.hiddenCellActions}
       onRestoreFocus={focusGrid}
       onAction={cellAction}
     >
@@ -1561,6 +1566,7 @@ export function SpreadsheetGrid(props: {
                   >
                     <SpreadsheetHeaderMenu
                       canChangeStructure={props.canChangeStructure}
+                      hiddenActions={props.hiddenHeaderActions}
                       axis="column"
                       count={bounds().right - bounds().left + 1}
                       readonly={props.readonly}
@@ -1702,6 +1708,7 @@ export function SpreadsheetGrid(props: {
                   >
                     <SpreadsheetHeaderMenu
                       canChangeStructure={props.canChangeStructure}
+                      hiddenActions={props.hiddenHeaderActions}
                       axis="row"
                       count={bounds().bottom - bounds().top + 1}
                       readonly={props.readonly}

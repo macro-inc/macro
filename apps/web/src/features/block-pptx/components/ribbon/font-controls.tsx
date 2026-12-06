@@ -120,6 +120,7 @@ export function FontSizePicker(props: {
       </Popover.Anchor>
       <Popover.Portal>
         <Popover.Content
+          data-ribbon-menu
           id={LIST_ID}
           as={Dropdown.ContentFrame}
           role="listbox"

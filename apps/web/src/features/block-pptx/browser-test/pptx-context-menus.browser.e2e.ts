@@ -96,6 +96,66 @@ test('the slide, shape and table menus line up every label', async ({
   await expectLabelsAligned(page.getByRole('menu').first());
 });
 
+test('a menu closed as it opens lets the next click through at once', async ({
+  page,
+}) => {
+  await open(page, KITCHEN_SINK);
+  const box = await page.getByTestId('pptx-stage').boundingBox();
+  if (!box) throw new Error('The stage is not visible.');
+  const corner = { x: box.x + 4, y: box.y + box.height - 4 };
+  // Open the slide's menu and close it in one task, before its open
+  // animation has started, as a fast Escape does.
+  const after = await page.evaluate(({ x, y }) => {
+    document.elementFromPoint(x, y)?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: x,
+        clientY: y,
+      })
+    );
+    const opened = document.querySelectorAll('[role="menu"]').length;
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    return {
+      opened,
+      menus: document.querySelectorAll('[role="menu"]').length,
+      pointerEvents: getComputedStyle(document.body).pointerEvents,
+    };
+  }, corner);
+  expect(after).toEqual({ opened: 1, menus: 0, pointerEvents: 'auto' });
+  // So a click right after selects the shape under it.
+  const text = await shapeCenter(page, 'text');
+  await page.mouse.click(text.x, text.y);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+});
+
+test('a ribbon menu closed as it opens is gone at once', async ({ page }) => {
+  await open(page, KITCHEN_SINK);
+  // Open Shapes and close it in one task, before its open animation starts.
+  const menus = await page.evaluate(() => {
+    document
+      .querySelector<HTMLElement>('[data-testid="pptx-insert-shape"]')
+      ?.click();
+    const opened = document.querySelectorAll('[data-ribbon-menu]').length;
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    return [opened, document.querySelectorAll('[data-ribbon-menu]').length];
+  });
+  expect(menus).toEqual([1, 0]);
+});
+
 test('the Selection pane shows every shape’s eye without hovering', async ({
   page,
 }) => {

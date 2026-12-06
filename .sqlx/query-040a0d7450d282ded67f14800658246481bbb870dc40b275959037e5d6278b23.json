@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO image_release (version, source_sha, files, published_by, published_at)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (version) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "040a0d7450d282ded67f14800658246481bbb870dc40b275959037e5d6278b23"
+}
