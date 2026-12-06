@@ -15,6 +15,7 @@ import type {
 } from '@core/pptx-engine/types';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
+import { PptxSkeleton } from '../components/pptx-skeleton';
 import {
   type PptxEditorContext,
   PptxEditorProvider,
@@ -46,6 +47,8 @@ declare global {
       /** Bytes of the last save, or null. */
       saved: () => Uint8Array | null;
       saves: () => number;
+      /** Every slide render the editor asked for, finished, in order. */
+      renders: () => RenderRecord[];
       engine: () => PresentationEngine | undefined;
       errors: () => string[];
       notices: () => string[];
@@ -62,6 +65,28 @@ declare global {
   }
 }
 
+/** A slide render: which slide, how wide, and when it finished (ms). */
+interface RenderRecord {
+  index: number;
+  width: number;
+  done: number;
+}
+
+/** `engine` with each finished `render` appended to `log`. */
+function logRenders(
+  engine: PresentationEngine,
+  log: RenderRecord[]
+): PresentationEngine {
+  return {
+    ...engine,
+    render: async (index, width) => {
+      const bitmap = await engine.render(index, width);
+      log.push({ index, width, done: performance.now() });
+      return bitmap;
+    },
+  };
+}
+
 function Fixture() {
   const params = new URLSearchParams(location.search);
   const readonly = params.has('readonly');
@@ -73,6 +98,7 @@ function Fixture() {
   const [saves, setSaves] = createSignal(0);
   const [errors, setErrors] = createSignal<string[]>([]);
   const [notices, setNotices] = createSignal<string[]>([]);
+  const renders: RenderRecord[] = [];
   /** The "server" copy: what was opened, then each save. */
   let stored: Uint8Array = new Uint8Array();
   const watchers = new Set<() => void>();
@@ -99,6 +125,7 @@ function Fixture() {
     errors,
     notices,
     externalEdit,
+    renders: () => renders,
   };
 
   const showError = (e: unknown) =>
@@ -111,7 +138,7 @@ function Fixture() {
     setName(fileName);
     stored = new Uint8Array(bytes.slice(0));
     try {
-      setEngine(await openWorkerPresentation(bytes));
+      setEngine(logRenders(await openWorkerPresentation(bytes), renders));
     } catch (e) {
       showError(e);
     }
@@ -210,7 +237,15 @@ function Fixture() {
         <Show when={error()}>
           <div class="p-6 text-failure">{error()}</div>
         </Show>
-        <Show when={engine()} keyed>
+        <Show
+          when={engine()}
+          keyed
+          fallback={
+            <Show when={!error()}>
+              <PptxSkeleton />
+            </Show>
+          }
+        >
           {(e) => (
             <PptxEditorProvider context={context(e)}>
               <PptxEditor />

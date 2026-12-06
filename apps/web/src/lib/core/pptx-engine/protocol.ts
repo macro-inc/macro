@@ -108,7 +108,20 @@ export interface HistoryState {
   canRedo: boolean;
 }
 
-export type PptxResponse =
+/**
+ * When the worker received, started, and finished a request, as Unix time in
+ * milliseconds. The worker exports no spans; the page records these under
+ * the request's span.
+ */
+export interface WorkerTiming {
+  receivedAt: number;
+  startedAt: number;
+  finishedAt: number;
+}
+
+export type PptxResponse = PptxAnswer & { timing?: WorkerTiming };
+
+type PptxAnswer =
   | {
       id: number;
       ok: true;
