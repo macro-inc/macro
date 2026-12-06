@@ -73,10 +73,16 @@ export function normalizedHtml(parent: ParentNode): string {
   return doc.body.innerHTML;
 }
 
-/** Parse an untrusted reply inertly and rebuild it in the wire format inside `doc`. */
+/**
+ * Parse an untrusted reply inertly and rebuild it in the wire format inside `doc`.
+ * Template contents never run or load, and fragment parsing keeps leading spaces.
+ */
 export function normalizedReply(html: string, doc: Document): Node[] {
-  const parsed = new DOMParser().parseFromString(html, 'text/html');
-  return [...parsed.body.childNodes].flatMap((child) => normalize(child, doc));
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return [...template.content.childNodes].flatMap((child) =>
+    normalize(child, doc)
+  );
 }
 
 export function hasLetters(text: string | null): boolean {

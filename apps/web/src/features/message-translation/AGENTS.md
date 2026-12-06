@@ -12,7 +12,7 @@ Display-only channel/email translation; `enable-message-translation` defaults of
 
 ## Contract
 
-- A unit is a leaf text block: a block whose children are all inline. Email also wraps loose inline runs beside blocks in a neutral span. Blocks without letters are not sent.
+- A unit is a leaf text block: a block whose children are all inline. Email also wraps loose inline runs beside blocks in a neutral span, sends every inline element except bare b/i/s/u as a keyed link, and never nests two (HTML parsers split nested anchors). Blocks without letters are not sent.
 - Read stored `detected_language`; show the action only when `isDifferentLanguage` (language or script) holds. Never detect in the browser or persist translated content.
 - Send message kind/id with every request; the server checks access and stored source and validates replies (keys exactly once, link contents kept). A null block keeps its original; the client only normalizes.
 - Render one `StaticLexical` or `StaticMarkdown`, never both; Show original renders the original Markdown or email string.

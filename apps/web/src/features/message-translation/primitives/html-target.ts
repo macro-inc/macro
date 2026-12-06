@@ -19,12 +19,24 @@ function ruleFor(node: Node) {
   return emailExclusionRules.find((rule) => rule.match(node));
 }
 
-function isInline(node: Node): boolean {
+/** Elements other than bare b/i/s/u travel as keyed links so their original returns. */
+function isKeyedWrapper(element: Element) {
+  return !isFormatTag(element.localName) || element.attributes.length > 0;
+}
+
+/**
+ * Keyed wrappers never nest: nested anchors would be split by every HTML
+ * parser, so an element holding two is structure and its parts are leaves.
+ */
+function isInline(node: Node, insideWrapper = false): boolean {
   if (!(node instanceof Element)) return true;
   const rule = ruleFor(node);
   if (rule) return rule.mode === 'atom';
-  return (
-    INLINE_TAGS.has(node.localName) && [...node.childNodes].every(isInline)
+  const wrapper = isKeyedWrapper(node);
+  if (!INLINE_TAGS.has(node.localName) || (wrapper && insideWrapper))
+    return false;
+  return [...node.childNodes].every((child) =>
+    isInline(child, insideWrapper || wrapper)
   );
 }
 
@@ -39,7 +51,7 @@ export function htmlTranslationTarget(
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const exclusions: ExclusionCounts = {};
   const originals = new Map<string, Node>();
-  const leaves: Element[] = [];
+  const leaves: { element: Element; original: Node[] }[] = [];
   const blocks: string[] = [];
 
   const keyed = (tag: 'span' | 'a', original: Node) => {
@@ -50,8 +62,6 @@ export function htmlTranslationTarget(
     return element;
   };
 
-  // Atoms become placeholders and attributed wrappers keyed links, so the
-  // rebuild restores their original element; bare b/i/s/u stay movable.
   const wire = (node: Node): Node[] => {
     if (!(node instanceof Element)) return [node.cloneNode()];
     const rule = ruleFor(node);
@@ -59,10 +69,9 @@ export function htmlTranslationTarget(
       countExclusion(exclusions, rule.id, 'atom');
       return [keyed('span', node)];
     }
-    const plainFormat = isFormatTag(node.localName) && !node.attributes.length;
-    const element = plainFormat
-      ? doc.createElement(node.localName)
-      : keyed('a', node);
+    const element = isKeyedWrapper(node)
+      ? keyed('a', node)
+      : doc.createElement(node.localName);
     element.append(...[...node.childNodes].flatMap(wire));
     return [element];
   };
@@ -71,7 +80,7 @@ export function htmlTranslationTarget(
     const content = doc.createElement('div');
     content.append(...[...leaf.childNodes].flatMap(wire));
     if (!hasLetters(content.textContent)) return;
-    leaves.push(leaf);
+    leaves.push({ element: leaf, original: [...leaf.childNodes] });
     blocks.push(normalizedHtml(content));
   };
 
@@ -79,7 +88,7 @@ export function htmlTranslationTarget(
   // run of inline children in a mixed container gets a neutral span as its leaf.
   const collect = (container: Element) => {
     const children = [...container.childNodes];
-    if (children.every(isInline)) {
+    if (children.every((child) => isInline(child))) {
       addLeaf(container);
       return;
     }
@@ -127,11 +136,14 @@ export function htmlTranslationTarget(
   return {
     blocks,
     exclusions,
+    // Rebuild every leaf, so a block without a translation shows its original.
     apply(translations) {
-      for (const [index, translation] of translations.entries()) {
-        if (translation === null) continue;
-        const nodes = normalizedReply(translation, doc).map(rebuild);
-        leaves[index].replaceChildren(...nodes);
+      for (const [index, leaf] of leaves.entries()) {
+        const translation = translations[index];
+        const nodes = translation
+          ? normalizedReply(translation, doc).map(rebuild)
+          : leaf.original.map((node) => node.cloneNode(true));
+        leaf.element.replaceChildren(...nodes);
       }
       onChange(doc.documentElement.outerHTML);
     },
