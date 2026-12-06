@@ -50,6 +50,9 @@ pub struct FaceMetrics {
     pub strike_thickness: f32,
     /// Height of capitals.
     pub cap_height: f32,
+    /// Top of the tall lowercase letters (b, d, l), which rise above the
+    /// capitals: where text's ink usually begins.
+    pub ascender_top: f32,
 }
 
 #[derive(Clone)]
@@ -456,6 +459,10 @@ fn read_metrics(font: &FontRef<'_>) -> FaceMetrics {
     let strike = os2
         .as_ref()
         .map(|os2| (os2.y_strikeout_position(), os2.y_strikeout_size()));
+    let cap_height = os2
+        .as_ref()
+        .and_then(|os2| os2.s_cap_height())
+        .map_or(0.7, |h| f32::from(h) / upem);
     FaceMetrics {
         ascent: f32::from(ascender) / upem,
         descent: f32::from(descender).abs() / upem,
@@ -466,10 +473,18 @@ fn read_metrics(font: &FontRef<'_>) -> FaceMetrics {
         underline_thickness: underline.map_or(0.05, |(_, t)| f32::from(t).max(1.0) / upem),
         strike_pos: strike.map_or(0.26, |(pos, _)| f32::from(pos) / upem),
         strike_thickness: strike.map_or(0.05, |(_, t)| f32::from(t).max(1.0) / upem),
-        cap_height: os2
-            .and_then(|os2| os2.s_cap_height())
-            .map_or(0.7, |h| f32::from(h) / upem),
+        cap_height,
+        ascender_top: glyph_top(font, 'd').map_or(cap_height, |top| top / upem),
     }
+}
+
+/// The top of a letter's outline, in font units.
+fn glyph_top(font: &FontRef<'_>, letter: char) -> Option<f32> {
+    let glyph = font.charmap().map(letter)?;
+    let bounds = font
+        .glyph_metrics(Size::unscaled(), LocationRef::default())
+        .bounds(glyph)?;
+    (bounds.y_max > 0.0).then_some(bounds.y_max)
 }
 
 /// Bold by `fsSelection` or by a weight class of 600 or more.

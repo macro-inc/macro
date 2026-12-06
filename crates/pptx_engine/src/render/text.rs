@@ -10,7 +10,7 @@
 //! turn about their own center (see [`PlacedGlyph::upright`]).
 
 use crate::bidi;
-use crate::font::{FaceId, FontChoice, FontDb, SymbolFont, remap_symbol};
+use crate::font::{FaceId, FaceMetrics, FontChoice, FontDb, SymbolFont, remap_symbol};
 use crate::model::color::Rgba;
 use crate::model::fill::{Effects, Fill, LineProps};
 use crate::model::text::{
@@ -96,9 +96,10 @@ pub struct LineBox {
     pub baseline: f32,
     /// Bottom of the line.
     pub bottom: f32,
-    /// Top of the text itself: the highest ascent of the line's fonts above
-    /// its baseline. Selections and the caret span the text, as in
-    /// PowerPoint, not the line box (whose spacing sits above the text).
+    /// Top of the text itself: the line's fonts' tall letters plus the space
+    /// their descent leaves under the letters, so a selection's padding is
+    /// the same above and below. Selections and the caret span the text, as
+    /// in PowerPoint, not the line box (whose spacing sits above the text).
     pub text_top: f32,
     /// Bottom of the text itself: the deepest descent below the baseline.
     pub text_bottom: f32,
@@ -975,7 +976,7 @@ fn text_extent(
             (Some(bx), _) => (bx.ascent, bx.descent),
             (None, Some(choice)) => {
                 let m = fonts.metrics(choice.face);
-                (m.ascent * it.size, m.descent * it.size)
+                (highlight_ascent(&m) * it.size, m.descent * it.size)
             }
             (None, None) => continue,
         };
@@ -994,9 +995,20 @@ fn text_extent(
         ),
         |c| {
             let m = fonts.metrics(c.face);
-            (baseline - m.ascent * size, baseline + m.descent * size)
+            (
+                baseline - highlight_ascent(&m) * size,
+                baseline + m.descent * size,
+            )
         },
     )
+}
+
+/// How far a selection reaches above the baseline, in ems: the tall
+/// letters (b, d, l) plus as much room again as the descent leaves under
+/// the baseline, so the space over the text equals the space under it. A
+/// font's own ascent includes room for accents and sits visibly higher.
+fn highlight_ascent(m: &FaceMetrics) -> f32 {
+    m.ascender_top + m.descent
 }
 
 /// Where a line lands in the text rectangle.
