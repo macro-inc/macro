@@ -1,4 +1,5 @@
 import { LexicalWrapperContext } from '@core/component/LexicalMarkdown/context/LexicalWrapperContext';
+import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
 import { $getId } from '@macro-inc/lexical-core';
 import {
   $getNodeByKey,
@@ -18,6 +19,11 @@ export type BlockSlot = {
   editor: LexicalEditor;
   /** The block's durable id; undefined until the editor assigns one. */
   blockId: Accessor<string | undefined>;
+  /**
+   * Whether the block shows comments and reactions: it is in the document's
+   * live editor (not a history preview) and the document takes comments.
+   */
+  enabled: Accessor<boolean>;
   /** Whether the person can comment on and react to the block. */
   canComment: Accessor<boolean>;
 };
@@ -53,11 +59,18 @@ export function useBlockSlot(
     })
   );
 
+  // A history preview renders its own editor inside the same document, with
+  // the same block ids; acting from it would write to the live document.
+  const enabled = () =>
+    ENABLE_MARKDOWN_COMMENTS &&
+    document.kind() === 'document' &&
+    document.state.editor.md.editor === editor;
+
   return {
     document,
     editor,
     blockId,
-    canComment: () =>
-      document.kind() === 'document' && document.permissions.canComment(),
+    enabled,
+    canComment: () => enabled() && document.permissions.canComment(),
   };
 }

@@ -112,6 +112,8 @@ function Fixture() {
   };
 
   onMount(() => {
+    // The document's live editor, as the markdown editor registers it.
+    state.editor.setMd('editor', editor.lexical);
     onCleanup(
       editor.lexical.registerCommand(
         COMMENT_ON_BLOCK_COMMAND,

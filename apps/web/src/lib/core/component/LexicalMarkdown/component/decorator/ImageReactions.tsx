@@ -12,7 +12,15 @@ import {
 } from '@queries/block-reactions/reactions';
 import type { DocumentBlockReactions } from '@service-storage/generated/schemas/documentBlockReactions';
 import { COMMAND_PRIORITY_EDITOR, type NodeKey } from 'lexical';
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
 
 export type ImageReactionsProps = {
   /** The image node the reactions are on. */
@@ -31,7 +39,7 @@ const NO_REACTIONS: DocumentBlockReactions['reactions'] = [];
 export function ImageReactions(props: ImageReactionsProps) {
   const slot = useBlockSlot(() => props.nodeKey);
   return (
-    <Show when={slot}>
+    <Show when={slot?.enabled() ? slot : undefined}>
       {(slot) => <ReactionRow slot={slot()} nodeKey={props.nodeKey} />}
     </Show>
   );
@@ -68,6 +76,39 @@ function ReactionRow(props: { slot: BlockSlot; nodeKey: NodeKey }) {
     );
   });
 
+  // Chips are keyed by emoji, so a chip whose count changes keeps its
+  // element and keyboard focus.
+  const emojis = createMemo(() => groups().map((group) => group.emoji), [], {
+    equals: (a, b) => a.length === b.length && a.every((e, i) => e === b[i]),
+  });
+  const groupOf = (emoji: string) =>
+    groups().find((group) => group.emoji === emoji);
+  const reacted = (emoji: string) => {
+    const id = userId();
+    return !!id && !!groupOf(emoji)?.users.includes(id);
+  };
+
+  let row: HTMLDivElement | undefined;
+  // Removing your reaction can take its chip, and keyboard focus, away; once
+  // the chips change, focus moves to the add button, which stays.
+  let refocus = false;
+  createEffect(
+    on(
+      emojis,
+      () => {
+        if (!refocus) return;
+        refocus = false;
+        // Only when focus was dropped with the chip, not moved elsewhere.
+        const active = window.document.activeElement;
+        if (!row || (active && active !== window.document.body)) return;
+        row
+          .querySelector<HTMLElement>('[data-image-reaction-add] button')
+          ?.focus();
+      },
+      { defer: true }
+    )
+  );
+
   const react = (emoji: string, add: boolean) => {
     const id = blockId();
     if (!id || !canComment()) return;
@@ -83,6 +124,7 @@ function ReactionRow(props: { slot: BlockSlot; nodeKey: NodeKey }) {
   return (
     <Show when={groups().length > 0 || pickerOpen()}>
       <div
+        ref={row}
         data-image-reactions
         data-lexical-interactive
         role="group"
@@ -91,41 +133,42 @@ function ReactionRow(props: { slot: BlockSlot; nodeKey: NodeKey }) {
         // don't move the text below.
         class="mt-1.5 flex min-h-7 flex-row flex-wrap items-center gap-1"
       >
-        <For each={groups()}>
-          {(group) => {
-            const reacted = () => {
-              const id = userId();
-              return !!id && group.users.includes(id);
-            };
-            return (
-              <ReactionChip
-                emoji={group.emoji}
-                count={group.count}
-                users={group.users}
-                currentUserId={userId() ?? undefined}
-                selected={reacted()}
-                interactive={canComment()}
-                onClick={() => react(group.emoji, !reacted())}
-              />
-            );
-          }}
+        <For each={emojis()}>
+          {(emoji) => (
+            <ReactionChip
+              emoji={emoji}
+              count={groupOf(emoji)?.count ?? 0}
+              users={groupOf(emoji)?.users ?? []}
+              currentUserId={userId() ?? undefined}
+              selected={reacted(emoji)}
+              interactive={canComment()}
+              onClick={() => {
+                const add = !reacted(emoji);
+                // Your reaction was the chip's only one.
+                refocus = !add && groupOf(emoji)?.count === 1;
+                react(emoji, add);
+              }}
+            />
+          )}
         </For>
         <Show when={canComment()}>
-          <EmojiReactionPopover
-            placement="bottom"
-            open={pickerOpen()}
-            onOpenChange={setPickerOpen}
-            onEmojiSelect={(emoji) => react(emoji, true)}
-            trigger={<SmileyIcon class="size-4 shrink-0" />}
-            triggerProps={{
-              size: 'icon-sm',
-              tooltip: t('markdownImage.addReaction'),
-              variant: 'secondary',
-              class: 'rounded-full h-7 min-w-7',
-              'aria-label': t('markdownImage.addReaction'),
-              onClick: (event: MouseEvent) => event.stopPropagation(),
-            }}
-          />
+          <span data-image-reaction-add class="contents">
+            <EmojiReactionPopover
+              placement="bottom"
+              open={pickerOpen()}
+              onOpenChange={setPickerOpen}
+              onEmojiSelect={(emoji) => react(emoji, true)}
+              trigger={<SmileyIcon class="size-4 shrink-0" />}
+              triggerProps={{
+                size: 'icon-sm',
+                tooltip: t('markdownImage.addReaction'),
+                variant: 'secondary',
+                class: 'rounded-full h-7 min-w-7',
+                'aria-label': t('markdownImage.addReaction'),
+                onClick: (event: MouseEvent) => event.stopPropagation(),
+              }}
+            />
+          </span>
         </Show>
       </div>
     </Show>

@@ -7,12 +7,15 @@ type Block = {
 
 const VIEWER = 'macro|viewer@example.com';
 
+test.describe.configure({ timeout: 180_000 });
+
 const isReactionsRequest = (url: URL) =>
   /\/messages\/document\/[^/]+\/block-reactions/.test(url.pathname);
 
 /** Serves block reactions from memory, as the document storage service would. */
 async function serveReactions(page: Page, initial: Block[] = []) {
   let blocks = initial;
+  let writes = 0;
   await page.route(isReactionsRequest, async (route) => {
     const request = route.request();
     const blockId = decodeURIComponent(
@@ -21,6 +24,7 @@ async function serveReactions(page: Page, initial: Block[] = []) {
     if (request.method() === 'GET') {
       return route.fulfill({ json: blocks });
     }
+    writes += 1;
     if (request.method() === 'DELETE') {
       blocks = blocks.filter((block) => block.block_id !== blockId);
       return route.fulfill({ status: 204 });
@@ -39,9 +43,12 @@ async function serveReactions(page: Page, initial: Block[] = []) {
     if (add) users.add(VIEWER);
     else users.delete(VIEWER);
     const others = block.reactions.filter((item) => item.emoji !== emoji);
-    const reactions = users.size
-      ? [...others, { emoji, users: [...users], count: users.size }]
-      : others;
+    // Sorted by emoji, as the service lists them.
+    const reactions = (
+      users.size
+        ? [...others, { emoji, users: [...users], count: users.size }]
+        : others
+    ).sort((a, b) => (a.emoji < b.emoji ? -1 : 1));
     blocks = [
       ...blocks.filter((item) => item.block_id !== blockId),
       ...(reactions.length ? [{ block_id: blockId, reactions }] : []),
@@ -50,6 +57,8 @@ async function serveReactions(page: Page, initial: Block[] = []) {
   });
   return {
     blocks: () => blocks,
+    /** Requests that changed reactions. */
+    writes: () => writes,
     setBlocks: (next: Block[]) => {
       blocks = next;
     },
@@ -70,7 +79,8 @@ async function openFixture(page: Page, search = '') {
     `/src/features/block-md/comments/browser-test/image-comments.html${search}`
   );
   const editor = page.getByRole('textbox', { name: 'Document' });
-  await expect(editor).toBeVisible({ timeout: 60_000 });
+  // A cold dev server compiles the editor on the first visit.
+  await expect(editor).toBeVisible({ timeout: 150_000 });
   await page.getByRole('button', { name: 'Insert image' }).click();
   const image = editor.getByRole('img', { name: 'Chart' });
   await expect(image).toBeVisible();
@@ -124,6 +134,7 @@ test('an image takes comments and reactions from its toolbar', async ({
 test('someone who can only read sees reactions without controls', async ({
   page,
 }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'Hover is desktop only.');
   const { image, server } = await openFixture(page, '?role=reader');
   const blockId = await page.getByTestId('image-id').textContent();
   expect(blockId).toBeTruthy();
@@ -137,18 +148,24 @@ test('someone who can only read sees reactions without controls', async ({
   ]);
   await page.getByRole('button', { name: 'Reload reactions' }).click();
   const reactions = page.getByRole('group', { name: 'Reactions' });
-  await expect(reactions.getByRole('button', { name: /👍/ })).toBeVisible();
+  const chip = reactions.getByRole('button', { name: /👍/ });
+  await expect(chip).toBeVisible();
+  await expect(chip).toBeDisabled();
   await expect(
     reactions.getByRole('button', { name: 'Add reaction' })
   ).toHaveCount(0);
+  await chip.click({ force: true });
 
+  // The hover toolbar opens with its other actions, without these two.
   await image.hover();
+  await expect(page.getByRole('toolbar', { name: 'Image' })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Comment', exact: true })
   ).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'React', exact: true })
   ).toHaveCount(0);
+  expect(server.writes()).toBe(0);
   await page.screenshot({ path: testInfo.outputPath('reader.png') });
 });
 
@@ -157,6 +174,16 @@ test('someone who can comment but not edit reacts from the hover toolbar', async
 }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'Hover is desktop only.');
   const { image, server } = await openFixture(page, '?role=commenter');
+  const blockId = (await page.getByTestId('image-id').textContent()) ?? '';
+  server.setBlocks([
+    {
+      block_id: blockId,
+      reactions: [
+        { emoji: '👍', users: ['macro|writer@example.com'], count: 1 },
+      ],
+    },
+  ]);
+  await page.getByRole('button', { name: 'Reload reactions' }).click();
   const toolbar = page.getByRole('toolbar', { name: 'Image' });
   await image.hover();
   await toolbar.getByRole('button', { name: 'React', exact: true }).click();
@@ -168,6 +195,21 @@ test('someone who can comment but not edit reacts from the hover toolbar', async
     'true'
   );
   await expect.poll(() => server.blocks().length).toBe(1);
+
+  // From the keyboard: a chip keeps focus while its count changes, and
+  // removing a chip moves focus to the add button.
+  const thumbs = reactions.getByRole('button', { name: /👍/ });
+  await thumbs.focus();
+  await page.keyboard.press('Enter');
+  await expect(thumbs).toHaveAttribute('aria-pressed', 'true');
+  await expect(thumbs).toBeFocused();
+  const rocket = reactions.getByRole('button', { name: /🚀/ });
+  await rocket.focus();
+  await page.keyboard.press('Enter');
+  await expect(rocket).toHaveCount(0);
+  await expect(
+    reactions.getByRole('button', { name: 'Add reaction' })
+  ).toBeFocused();
 
   await image.hover();
   await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();

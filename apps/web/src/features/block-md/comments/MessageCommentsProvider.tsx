@@ -228,7 +228,12 @@ export const MessageCommentsProvider: VoidComponent<{
 
   const refreshBlockElements = (fromThisSession: boolean) => {
     const removed: string[] = [];
-    for (const blockId of untrack(anchoredBlocks)) {
+    const tracked = untrack(anchoredBlocks);
+    // Let go of blocks nothing points at any more.
+    for (const blockId of Object.keys(blockElements)) {
+      if (!tracked.includes(blockId)) setBlockElements(blockId, undefined);
+    }
+    for (const blockId of tracked) {
       const key = wrapper.mapping.idToNodeKeyMap.get(blockId);
       const element = (key && editor.getElementByKey(key)) || undefined;
       const previous = blockElements[blockId];
@@ -253,7 +258,11 @@ export const MessageCommentsProvider: VoidComponent<{
     const reacted = untrack(blockReactions);
     for (const blockId of removed) {
       if (!reacted.some((block) => block.block_id === blockId)) continue;
-      blockReactionMutation.mutate({ kind: 'clear', blockId });
+      blockReactionMutation.mutate({
+        kind: 'clear',
+        blockId,
+        traceContext: Telemetry.captureContext(),
+      });
     }
   };
   createEffect(on(anchoredBlocks, () => refreshBlockElements(false)));

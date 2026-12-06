@@ -750,6 +750,7 @@ describe('whole-block comments', () => {
     expect(mocks.editReactions).toHaveBeenCalledExactlyOnceWith({
       kind: 'clear',
       blockId: f.blockId,
+      traceContext: expect.anything(),
     });
   });
 

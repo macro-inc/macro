@@ -24,7 +24,9 @@ const NO_THREADS: ThreadPayload[] = [];
 export function ImageCommentCount(props: ImageCommentCountProps) {
   const slot = useBlockSlot(() => props.nodeKey);
   return (
-    <Show when={slot}>{(slot) => <CommentCountPill slot={slot()} />}</Show>
+    <Show when={slot?.enabled() ? slot : undefined}>
+      {(slot) => <CommentCountPill slot={slot()} />}
+    </Show>
   );
 }
 
