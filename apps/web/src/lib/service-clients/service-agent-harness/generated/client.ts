@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AckTeammateEventsRequest,
   AgentActivityPage,
   AgentBrowserNetwork,
   AgentConversationsDto,
@@ -64,11 +65,14 @@ import type {
   LinkTaskRequest,
   ListAgentRepositoryBranchesParams,
   ListTeamAgentBrowserNetworkEventsParams,
+  ListTeammateEventsParams,
   LoadAgentModelsRequest,
   LoadAgentModelsResponse,
   NextWakeRecorded,
   NextWakeRequest,
   OpenInApp,
+  PeopleAnswer,
+  PersonAnswer,
   PresentView,
   PreviewAgentSessionsRequest,
   PreviewAgentSessionsResponse,
@@ -92,6 +96,8 @@ import type {
   SetAgentSessionArchivedRequest,
   SharePermissionV2,
   StartFreshAgentConversationRequest,
+  TeammateEventPage,
+  TeammateEventsAcked,
   UiCommandOutcome,
   UnlinkAgentSessionPullRequestParams,
   UpdateSharePermissionRequestV2,
@@ -4252,6 +4258,138 @@ export const listCodingAgents = async (
 };
 
 /**
+ * @summary Read this agent teammate's server events after a seq, waiting for one
+when there is none yet.
+ */
+export type listTeammateEventsResponse200 = {
+  data: TeammateEventPage;
+  status: 200;
+};
+
+export type listTeammateEventsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listTeammateEventsResponse500 = {
+  data: void;
+  status: 500;
+};
+
+export type listTeammateEventsResponseSuccess =
+  listTeammateEventsResponse200 & {
+    headers: Headers;
+  };
+export type listTeammateEventsResponseError = (
+  | listTeammateEventsResponse401
+  | listTeammateEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listTeammateEventsResponse =
+  | listTeammateEventsResponseSuccess
+  | listTeammateEventsResponseError;
+
+export const getListTeammateEventsUrl = (params?: ListTeammateEventsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/computers/agents/me/events?${stringifiedParams}`
+    : `/computers/agents/me/events`;
+};
+
+export const listTeammateEvents = async (
+  params?: ListTeammateEventsParams,
+  options?: RequestInit
+): Promise<listTeammateEventsResponse> => {
+  const res = await fetch(getListTeammateEventsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeammateEventsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeammateEventsResponse;
+};
+
+/**
+ * @summary Ack this agent teammate's server events up to a seq.
+ */
+export type ackTeammateEventsResponse200 = {
+  data: TeammateEventsAcked;
+  status: 200;
+};
+
+export type ackTeammateEventsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type ackTeammateEventsResponse409 = {
+  data: void;
+  status: 409;
+};
+
+export type ackTeammateEventsResponse500 = {
+  data: void;
+  status: 500;
+};
+
+export type ackTeammateEventsResponseSuccess = ackTeammateEventsResponse200 & {
+  headers: Headers;
+};
+export type ackTeammateEventsResponseError = (
+  | ackTeammateEventsResponse401
+  | ackTeammateEventsResponse409
+  | ackTeammateEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type ackTeammateEventsResponse =
+  | ackTeammateEventsResponseSuccess
+  | ackTeammateEventsResponseError;
+
+export const getAckTeammateEventsUrl = () => {
+  return `/computers/agents/me/events/ack`;
+};
+
+export const ackTeammateEvents = async (
+  ackTeammateEventsRequest: AckTeammateEventsRequest,
+  options?: RequestInit
+): Promise<ackTeammateEventsResponse> => {
+  const res = await fetch(getAckTeammateEventsUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(ackTeammateEventsRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: ackTeammateEventsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as ackTeammateEventsResponse;
+};
+
+/**
  * @summary Tell Macro when this agent teammate next has something scheduled, so its
 computer is awake for it.
  */
@@ -5338,6 +5476,146 @@ export const listOwnConnectedAppTools = async (
     status: res.status,
     headers: res.headers,
   } as listOwnConnectedAppToolsResponse;
+};
+
+/**
+ * @summary Everyone an agent teammate knows, with how it feels about each, worked
+out by its computer now. Only its owner (the person who invited it,
+while on its team; else the team's owner) reads it, with their own
+credential: anyone else, and any program, gets 404. A computer that
+sleeps is not woken: the answer says so. Never cached.
+ */
+export type listTeammatePeopleResponse200 = {
+  data: PeopleAnswer;
+  status: 200;
+};
+
+export type listTeammatePeopleResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listTeammatePeopleResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listTeammatePeopleResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listTeammatePeopleResponseSuccess =
+  listTeammatePeopleResponse200 & {
+    headers: Headers;
+  };
+export type listTeammatePeopleResponseError = (
+  | listTeammatePeopleResponse401
+  | listTeammatePeopleResponse404
+  | listTeammatePeopleResponse503
+) & {
+  headers: Headers;
+};
+
+export type listTeammatePeopleResponse =
+  | listTeammatePeopleResponseSuccess
+  | listTeammatePeopleResponseError;
+
+export const getListTeammatePeopleUrl = (agentUserId: string) => {
+  return `/teammates/${agentUserId}/people`;
+};
+
+export const listTeammatePeople = async (
+  agentUserId: string,
+  options?: RequestInit
+): Promise<listTeammatePeopleResponse> => {
+  const res = await fetch(getListTeammatePeopleUrl(agentUserId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeammatePeopleResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeammatePeopleResponse;
+};
+
+/**
+ * @summary One person an agent teammate knows: its feeling over time, the notable
+things they did (a private one without its note), and its shared words
+about them; `person` is `null` when it has no record of them. Same
+access as the list.
+ */
+export type getTeammatePersonResponse200 = {
+  data: PersonAnswer;
+  status: 200;
+};
+
+export type getTeammatePersonResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeammatePersonResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeammatePersonResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeammatePersonResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getTeammatePersonResponseSuccess = getTeammatePersonResponse200 & {
+  headers: Headers;
+};
+export type getTeammatePersonResponseError = (
+  | getTeammatePersonResponse400
+  | getTeammatePersonResponse401
+  | getTeammatePersonResponse404
+  | getTeammatePersonResponse503
+) & {
+  headers: Headers;
+};
+
+export type getTeammatePersonResponse =
+  | getTeammatePersonResponseSuccess
+  | getTeammatePersonResponseError;
+
+export const getGetTeammatePersonUrl = (
+  agentUserId: string,
+  personKey: string
+) => {
+  return `/teammates/${agentUserId}/people/${personKey}`;
+};
+
+export const getTeammatePerson = async (
+  agentUserId: string,
+  personKey: string,
+  options?: RequestInit
+): Promise<getTeammatePersonResponse> => {
+  const res = await fetch(getGetTeammatePersonUrl(agentUserId, personKey), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeammatePersonResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeammatePersonResponse;
 };
 
 /**

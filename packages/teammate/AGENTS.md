@@ -17,9 +17,9 @@ After the root `bun install` and `bun run build` in `packages/sdk`:
 
 - Prompt wording lives in Markdown filled by `behavior/prompt/fill.ts`, never in
   TypeScript strings; `behavior/prompt/test/prompts.test.ts` snapshots them.
-- Copies held equal by tests: `behavior/prompt/charter/mention-tags.md` with
-  `crates/prompt/src/mention_tags.md`, and `behavior/redaction`'s shapes with
-  `crates/secret_masking`. Change the crate, then copy.
+- Chips and cards come from the SDK's `msg`/`card` (`charter/chips.md`).
+  `behavior/redaction`'s shapes are a copy of `crates/secret_masking`'s, held
+  equal by a test: change the crate, then copy.
 - A new capability area gets `capabilities/<area>/index.ts` re-exporting
   `behavior/capabilities/<area>` (`test/capability-paths.test.ts`).
 - Scripts run under bwrap without credentials: fetch and push go through

@@ -261,6 +261,20 @@ pub(crate) type TeamAgentOwnCostsType = team_agents::domain::own_costs::AgentOwn
     >,
 >;
 
+/// An agent teammate's read of its owner's time zone.
+pub(crate) type TeamAgentOwnerTimeZoneType =
+    team_agents::domain::owner_time_zone::AgentOwnerTimeZones<
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+        team_agents::outbound::team_membership::TeamsMembership<TeamsServiceType>,
+        agent_credentials::rollout::PgAgentCreators,
+        feature_flags::outbound::posthog::PostHogFeatureFlags,
+        team_agents::outbound::calendar_time_zones::CalendarTimeZones<
+            calendar_events::domain::service::CalendarService<
+                calendar_events::outbound::pg::PgCalendarRepository,
+            >,
+        >,
+    >;
+
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
     favorites::outbound::pg_favorites_repo::PgFavoritesRepo,
 >;
@@ -269,7 +283,7 @@ pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJw
 
 pub(crate) type AgentApiKeysType = agent_api_keys::domain::AgentKeyService<
     agent_api_keys::outbound::PgAgentKeyRepo,
-    agent_api_keys::outbound::KmsAgentKeyCipher<cursor_api_key::cipher::AwsKmsCiphertexts>,
+    agent_api_keys::outbound::KmsAgentKeyCipher<macro_kms::AwsKms>,
     agent_api_keys::outbound::EntitlementKeyPlans<
         ai_billing::outbound::RolesTeamsEntitlementSource<
             UserRolesAndPermissionsServiceImpl<MacroDB>,
@@ -296,7 +310,7 @@ pub(crate) struct ApiContext {
     pub auth_client: Arc<fusionauth::FusionAuthClient>,
     pub microsoft_auth: Option<Arc<dyn MicrosoftAuth>>,
     /// Encrypts users' Cursor API keys.
-    pub cursor_api_key_cipher: Arc<dyn CursorApiKeyCipher>,
+    pub cursor_api_key_cipher: Arc<CursorApiKeyCipher<macro_kms::AwsKms>>,
     /// Agents' own Anthropic and OpenAI API keys.
     pub agent_api_keys: Arc<AgentApiKeysType>,
     /// Who may change an agent, for its API key.
@@ -365,6 +379,8 @@ pub(crate) struct ApiContext {
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
     /// An agent teammate's read of its own costs.
     pub team_agent_own_costs: Arc<TeamAgentOwnCostsType>,
+    /// An agent teammate's read of its owner's time zone.
+    pub team_agent_owner_time_zone: Arc<TeamAgentOwnerTimeZoneType>,
     /// The address shown beside each account's name: an agent teammate's
     /// mailbox address, never its placeholder.
     pub shown_emails: Arc<
@@ -375,6 +391,8 @@ pub(crate) struct ApiContext {
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,
+    /// User-specific availability for the IMAP provider in the inbox chooser.
+    pub email_connection_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
     /// Whether Gmail link consent requests the Google Calendar scope.
     pub calendar_scope_enabled: bool,
     /// Google's OAuth authorization endpoint, where a Gmail link sends the browser.

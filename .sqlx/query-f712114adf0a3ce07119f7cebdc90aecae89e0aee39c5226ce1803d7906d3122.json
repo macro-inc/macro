@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"count!\",\n                   max(seq) FILTER (WHERE coalesce_key = $3) AS same_coalesce_key,\n                   COALESCE(bool_or(kind = 'events.overflowed'), false) AS \"overflowed!\"\n            FROM teammate_event\n            WHERE agent_user_id = $1 AND seq > $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "same_coalesce_key",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "overflowed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f712114adf0a3ce07119f7cebdc90aecae89e0aee39c5226ce1803d7906d3122"
+}

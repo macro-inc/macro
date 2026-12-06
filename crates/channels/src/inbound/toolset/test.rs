@@ -15,9 +15,10 @@ use super::{
 use crate::domain::{
     models::{
         AddParticipantsRequest, ChannelMetadata, ChannelType, CreateChannelRequest,
-        CreateChannelResponse, GetOrCreateAction, GetOrCreateChannelResponse, GetOrCreateDmRequest,
-        GetOrCreatePrivateRequest, PatchChannelRequest, ReferenceShareOutcome,
-        ReferenceShareResult, ReferencedShareItem, RemoveParticipantsRequest, Sender,
+        CreateChannelResponse, CreateChannelType, GetOrCreateAction, GetOrCreateChannelResponse,
+        GetOrCreateDmRequest, GetOrCreatePrivateRequest, PatchChannelRequest,
+        ReferenceShareOutcome, ReferenceShareResult, ReferencedShareItem,
+        RemoveParticipantsRequest, Sender,
     },
     ports::{ChannelMutationErr, ChannelService},
 };
@@ -1007,7 +1008,7 @@ async fn create_private_channel_does_not_resolve_a_team() {
         Some(bot_id::MACRO_AI_BOT_ID)
     );
     assert_eq!(on_behalf_of.as_ref(), Some(&user_id()));
-    assert_eq!(req.channel_type, ChannelType::Private);
+    assert_eq!(req.channel_type, CreateChannelType::Private);
     assert_eq!(req.team_id, None);
     assert!(!req.auto_join_team);
     assert_eq!(req.name.as_deref(), Some("Planning"));
@@ -1050,7 +1051,7 @@ async fn create_team_channel_injects_the_caller_when_participants_are_empty() {
         Some(bot_id::MACRO_AI_BOT_ID)
     );
     assert_eq!(on_behalf_of.as_ref(), Some(&user_id()));
-    assert_eq!(req.channel_type, ChannelType::Team);
+    assert_eq!(req.channel_type, CreateChannelType::Team);
     assert_eq!(req.team_id, Some(team_id));
     assert!(req.participants.contains(&user_id()));
 }

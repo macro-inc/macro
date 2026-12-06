@@ -74,6 +74,8 @@ impl InboxCatalogRepository for Fake {
                 calendar_disabled: false,
                 has_calendar_data: false,
                 mailbox_unavailable: false,
+                mailbox_issue: None,
+                unreadable_messages: 0,
             })
             .collect())
     }

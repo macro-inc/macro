@@ -55,6 +55,13 @@ async function caret(page: Page) {
 async function newTextBox(page: Page, text: string) {
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-textbox').click();
+  // The tool is armed: a click on the slide places the box.
+  const stageBox = await page.getByTestId('pptx-stage').boundingBox();
+  if (!stageBox) throw new Error('The stage is not visible.');
+  await page.mouse.click(
+    stageBox.x + stageBox.width * 0.1,
+    stageBox.y + stageBox.height * 0.86
+  );
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.type(text);
   const shapes = (await outline(page)).slides[0].shapes;
@@ -135,12 +142,11 @@ test('turns a text box vertical, types into it, and moves through it', async ({
   // The Format pane shows the direction; Stacked stands the letters up.
   await page.getByTestId('pptx-text-direction').click();
   await page.getByTestId('pptx-text-direction-more').click();
-  await expect(page.getByTestId('pptx-pane-text-direction')).toHaveValue(
-    'vert'
+  await expect(page.getByTestId('pptx-pane-text-direction')).toHaveText(
+    'Rotate all text 90°'
   );
-  await page
-    .getByTestId('pptx-pane-text-direction')
-    .selectOption('wordArtVert');
+  await page.getByTestId('pptx-pane-text-direction').click();
+  await page.getByRole('option', { name: 'Stacked', exact: true }).click();
   await expect
     .poll(
       async () =>
@@ -354,7 +360,7 @@ test('a dragged shape snaps to a guide unless Alt is held', async ({
   );
   if (!moved) throw new Error('No text box.');
   const from = { x: moved.x + moved.w / 2, y: moved.y + moved.h / 2 };
-  await drag(page, from, { x: from.x + 3, y: from.y }, ['Alt']);
+  await drag(page, from, { x: from.x + 6, y: from.y }, ['Alt']);
   await expect
     .poll(async () => {
       const s = (await outline(page)).slides[0].shapes.find(
@@ -362,5 +368,5 @@ test('a dragged shape snaps to a guide unless Alt is held', async ({
       );
       return s && Math.round(s.x);
     })
-    .toBe(363);
+    .toBe(366);
 });

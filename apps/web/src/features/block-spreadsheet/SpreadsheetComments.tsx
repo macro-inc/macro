@@ -26,6 +26,7 @@ import {
 import type { MessageListItem } from '@service-storage/messages';
 import { Tabs } from '@ui';
 import { Button } from '@ui/components/Button';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -394,7 +395,11 @@ export function SpreadsheetComments(props: {
             </div>
             <div class="min-h-0 flex-1 overflow-y-auto p-3">
               <Show when={query.isPending}>
-                <p class="text-sm text-ink-muted">Loading comments…</p>
+                <Skeleton.List
+                  label="Loading comments"
+                  variant="message"
+                  count={3}
+                />
               </Show>
               <Show when={query.isError}>
                 <p role="alert" class="text-sm">
@@ -416,7 +421,11 @@ export function SpreadsheetComments(props: {
               </Show>
               <Suspense
                 fallback={
-                  <p class="text-sm text-ink-muted">Loading comments…</p>
+                  <Skeleton.List
+                    label="Loading comments"
+                    variant="message"
+                    count={3}
+                  />
                 }
               >
                 <section aria-label="Cell comments">
@@ -492,7 +501,7 @@ export function SpreadsheetComments(props: {
       </div>
       <Show when={card()}>
         {(value) => (
-          <Suspense>
+          <Suspense fallback={null}>
             <SpreadsheetCommentCard
               element={value().element}
               label={`${props.store.workbook().find((sheet) => sheet.id === value().anchor.sheetId)?.name ?? value().anchor.sheetName} · ${value().anchor.range}`}

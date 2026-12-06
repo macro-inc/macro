@@ -2,7 +2,7 @@ use super::{
     ChannelToolContext, channel_mutation_error, channel_name, parse_participants,
     participant_id_strings,
 };
-use crate::domain::models::{ChannelType, CreateChannelRequest};
+use crate::domain::models::{CreateChannelRequest, CreateChannelType};
 use crate::domain::ports::ChannelService;
 use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolCallError,
@@ -26,10 +26,10 @@ pub enum NewChannelType {
 }
 
 impl NewChannelType {
-    fn to_domain(self) -> ChannelType {
+    fn to_domain(self) -> CreateChannelType {
         match self {
-            Self::Private => ChannelType::Private,
-            Self::Team => ChannelType::Team,
+            Self::Private => CreateChannelType::Private,
+            Self::Team => CreateChannelType::Team,
         }
     }
 }

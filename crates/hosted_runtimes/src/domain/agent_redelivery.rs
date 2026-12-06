@@ -5,8 +5,8 @@
 //! it on its data disk across restarts and image upgrades, so a change to
 //! what the environment holds (a new address, say) never reaches a running
 //! agent. A redelivery issues the environment again for the computer's
-//! current guest (the same enrollment generation) and hands it down macrod's
-//! live socket; the guest installs it and restarts the agent.
+//! current guest (the same enrollment generation) and hands it to the
+//! guest daemon (`agent.deliver`), which installs it and restarts the agent.
 //!
 //! The agent's current API key keeps working until the agent reports online
 //! with the new one (`team_agents`' online report retires the keys it
@@ -14,7 +14,6 @@
 //! access as it was. Its repository token and the computer's browser network
 //! key are single credentials, replaced when issued.
 
-use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 
@@ -34,8 +33,8 @@ pub struct AgentRedelivery {
     pub computer_id: ComputerId,
     /// The guest creation the environment was issued for: the running one.
     pub generation: EnrollmentGeneration,
-    /// Whether macrod's socket took the new environment. False when it
-    /// could not be issued or sent, or no replica answered in time.
+    /// Whether the guest daemon installed the new environment. False when it
+    /// could not be issued or installed, or no replica answered in time.
     pub delivered: bool,
     /// What becomes of the agent's previous API key.
     pub revocation: Revocation,
@@ -83,12 +82,12 @@ pub enum NotRedeliverable {
     /// It is not running (off, starting, crashed or released).
     #[error("the computer is not running")]
     NotRunning,
-    /// macrod is not connected (it may be hibernated); nothing could take
+    /// The guest daemon is not connected (it may be hibernated); nothing could take
     /// the environment.
-    #[error("the computer's macrod is not connected")]
-    MacrodDisconnected,
+    #[error("the computer's guest daemon is not connected")]
+    GuestDisconnected,
     /// The agent's first start is not over; it is handed its environment
-    /// when macrod connects.
+    /// when its guest daemon connects.
     #[error("the agent's first start is not over; it is handed its environment then")]
     FirstStart,
     /// A move, image upgrade or runtime update holds it.
@@ -100,7 +99,7 @@ pub enum NotRedeliverable {
     UnderWay,
 }
 
-/// What handing a redelivery to macrod's socket came to.
+/// What handing a redelivery to the guest daemon came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RedeliveryHandOff {
     /// The replica holding the socket sent it.
@@ -134,23 +133,20 @@ impl From<ComputerError> for AgentRedeliveryError {
     }
 }
 
-/// The harness the agent's environment can be handed to now, or why none:
-/// a running computer past its agent's first start, with macrod connected.
-/// Holds and whether it runs an agent are its storage's to say.
-pub fn redeliverable(
-    state: &ComputerState,
-    harness: Option<HarnessId>,
-) -> Result<HarnessId, NotRedeliverable> {
+/// Whether the agent's environment can be handed over now, or why not: a
+/// running computer past its agent's first start, with its guest daemon
+/// connected. Holds and whether it runs an agent are its storage's to say.
+pub fn redeliverable(state: &ComputerState) -> Result<(), NotRedeliverable> {
     if state.phase != Phase::Running {
         return Err(NotRedeliverable::NotRunning);
     }
     if state.awaiting_agent {
         return Err(NotRedeliverable::FirstStart);
     }
-    match harness {
-        Some(harness) if state.macrod_connected => Ok(harness),
-        _ => Err(NotRedeliverable::MacrodDisconnected),
+    if !state.daemon_connected {
+        return Err(NotRedeliverable::GuestDisconnected);
     }
+    Ok(())
 }
 
 /// Re-hands running agent teammates their environment.

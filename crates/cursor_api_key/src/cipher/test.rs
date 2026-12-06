@@ -1,166 +1,178 @@
-//! Tests for the cipher's own rules — context construction, identity
-//! normalization, version checking, shape validation — against a fake KMS.
-//!
-//! The fake enforces the one property KMS enforces for real: a ciphertext only
-//! decrypts under the encryption context it was encrypted with. Everything
-//! worth testing here is about whether we hand KMS the right context, which is
-//! exactly what an AWS account would not tell us any more clearly.
+//! Tests for the cipher's own rules (context construction, identity
+//! normalization, version checking, shape validation) against
+//! `macro_kms::FakeKms`, which refuses a mismatched context the way KMS does.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use macro_kms::{FakeKms, KmsCall, KmsCiphertext, KmsKeyArn, KmsOperation};
 
 use super::*;
-use std::sync::{Arc, Mutex};
 
-const OWNER: &str = "macro-user-1";
-const OTHER_OWNER: &str = "macro-user-2";
+const OWNER: &str = "macro|alice@example.com";
+const OTHER_OWNER: &str = "macro|bob@example.com";
 const KEY: &str = "crsr_0123456789abcdef";
+const CURSOR_CMK: &str = "arn:aws:kms:us-east-1:123456789012:key/cursor";
 
-fn cipher() -> KmsCursorApiKeyCipher<FakeKms> {
-    KmsCursorApiKeyCipher::new(FakeKms::default())
-}
-
+/// The compatibility gate: the exact `Encrypt` and `Decrypt` parameters the
+/// hand-written cipher sent before `macro_kms`, copied from its
+/// `KeyOwner::encryption_context`. Rows already in `cursor_configs` decrypt
+/// only while this map is byte-for-byte the same.
 #[tokio::test]
-async fn a_key_round_trips_for_its_owner() {
-    let cipher = cipher();
-    let encrypted = cipher
-        .encrypt(OWNER, CursorApiKey::parse(KEY).expect("well-formed key"))
-        .await
-        .expect("encrypts");
+async fn a_key_is_encrypted_and_decrypted_with_the_context_existing_rows_carry() {
+    let kms = Arc::new(FakeKms::new());
+    let writer = CursorApiKeyCipher::writer(kms.clone(), CURSOR_CMK.parse().unwrap());
+    let reader = CursorApiKeyCipher::reader(kms.clone());
 
-    assert_eq!(encrypted.encryption_version, ENCRYPTION_VERSION);
-    assert!(!encrypted.key_ciphertext.is_empty());
+    let sealed = writer
+        .encrypt(OWNER, CursorApiKey::parse(KEY).unwrap())
+        .await
+        .unwrap();
+    let decrypted = reader.decrypt(OWNER, &sealed).await.unwrap();
+
+    assert_eq!(decrypted.expose(), KEY);
+    assert_eq!(sealed.version, SchemeVersion::new(1));
+    assert_eq!(sealed.kms_key_id.as_str(), CURSOR_CMK);
+    let context = HashMap::from([
+        ("macro:purpose".to_owned(), "cursor-api-key".to_owned()),
+        ("macro:encryption-version".to_owned(), "1".to_owned()),
+        (
+            "macro:user-id".to_owned(),
+            "macro|alice@example.com".to_owned(),
+        ),
+    ]);
     assert_eq!(
-        cipher
-            .decrypt(OWNER, &encrypted)
-            .await
-            .expect("decrypts")
-            .expose(),
-        KEY
+        kms.calls(),
+        vec![
+            KmsCall {
+                operation: KmsOperation::Encrypt,
+                key_id: CURSOR_CMK.to_owned(),
+                encryption_context: context.clone(),
+            },
+            // The harness names the key the row recorded, as before.
+            KmsCall {
+                operation: KmsOperation::Decrypt,
+                key_id: CURSOR_CMK.to_owned(),
+                encryption_context: context,
+            },
+        ]
     );
 }
 
-/// The property the whole design rests on: a row moved to another user must not
-/// decrypt. This is what `mcp_servers.credentials` gets wrong.
+/// The property the whole design rests on: a row moved to another user must
+/// not decrypt. This is what `mcp_servers.credentials` gets wrong.
 #[tokio::test]
 async fn another_users_id_cannot_decrypt_the_row() {
-    let cipher = cipher();
-    let encrypted = cipher
-        .encrypt(OWNER, CursorApiKey::parse(KEY).expect("well-formed key"))
+    let cipher = CursorApiKeyCipher::writer(FakeKms::new(), CURSOR_CMK.parse().unwrap());
+    let sealed = cipher
+        .encrypt(OWNER, CursorApiKey::parse(KEY).unwrap())
         .await
-        .expect("encrypts");
+        .unwrap();
 
     let error = cipher
-        .decrypt(OTHER_OWNER, &encrypted)
+        .decrypt(OTHER_OWNER, &sealed)
         .await
         .expect_err("a row belonging to someone else must not decrypt");
-    assert!(matches!(error, CursorApiKeyCipherError::Kms(_)));
-}
 
-/// The context is what KMS checks, so its exact contents are the contract.
-#[tokio::test]
-async fn the_encryption_context_binds_purpose_version_and_user() {
-    let kms = FakeKms::default();
-    let cipher = KmsCursorApiKeyCipher::new(kms.clone());
-    cipher
-        .encrypt(OWNER, CursorApiKey::parse(KEY).expect("well-formed key"))
-        .await
-        .expect("encrypts");
-
-    let contexts = kms.contexts();
-    let [context] = contexts.as_slice() else {
-        panic!("expected exactly one KMS call, got {contexts:?}");
-    };
-    assert_eq!(
-        context,
-        &HashMap::from([
-            ("macro:purpose".to_owned(), "cursor-api-key".to_owned()),
-            ("macro:encryption-version".to_owned(), "1".to_owned()),
-            ("macro:user-id".to_owned(), OWNER.to_owned()),
-        ])
-    );
+    assert!(matches!(error, CursorApiKeyCipherError::Cipher(_)));
 }
 
 /// A user id that only differs by surrounding whitespace is the same user; if
 /// it were not, the row it wrote would be unreadable forever.
 #[tokio::test]
-async fn the_owner_id_is_normalized_before_it_becomes_context() {
-    let cipher = cipher();
-    let encrypted = cipher
+async fn the_owner_id_is_trimmed_before_it_becomes_context() {
+    let kms = Arc::new(FakeKms::new());
+    let cipher = CursorApiKeyCipher::writer(kms.clone(), CURSOR_CMK.parse().unwrap());
+
+    let sealed = cipher
         .encrypt(
-            &format!("  {OWNER}\n"),
-            CursorApiKey::parse(KEY).expect("well-formed key"),
+            "  macro|alice@example.com\n",
+            CursorApiKey::parse(KEY).unwrap(),
         )
         .await
-        .expect("encrypts");
+        .unwrap();
+    let decrypted = cipher.decrypt(OWNER, &sealed).await.unwrap();
 
+    assert_eq!(decrypted.expose(), KEY);
     assert_eq!(
-        cipher
-            .decrypt(OWNER, &encrypted)
-            .await
-            .expect("the trimmed id is the same owner")
-            .expose(),
-        KEY
+        kms.calls()[0].encryption_context.get("macro:user-id"),
+        Some(&"macro|alice@example.com".to_owned())
     );
 }
 
 #[tokio::test]
 async fn an_unusable_owner_id_is_rejected_before_kms() {
-    let kms = FakeKms::default();
-    let cipher = KmsCursorApiKeyCipher::new(kms.clone());
+    let kms = Arc::new(FakeKms::new());
+    let cipher = CursorApiKeyCipher::writer(kms.clone(), CURSOR_CMK.parse().unwrap());
 
     for owner in ["", "   ", "macro\0user"] {
         let error = cipher
-            .encrypt(owner, CursorApiKey::parse(KEY).expect("well-formed key"))
+            .encrypt(owner, CursorApiKey::parse(KEY).unwrap())
             .await
             .expect_err("an id that cannot be encryption context must be refused");
         assert!(matches!(error, CursorApiKeyCipherError::MalformedOwner));
     }
-    assert!(
-        kms.contexts().is_empty(),
-        "a malformed owner must not reach KMS"
-    );
+    assert_eq!(kms.calls(), vec![], "a malformed owner must not reach KMS");
 }
 
 /// A version this build cannot read is reported without spending a KMS call.
 #[tokio::test]
 async fn an_unsupported_version_is_rejected_before_kms() {
-    let kms = FakeKms::default();
-    let cipher = KmsCursorApiKeyCipher::new(kms.clone());
-    let encrypted = EncryptedCursorApiKey {
-        key_ciphertext: vec![1, 2, 3],
-        encryption_version: ENCRYPTION_VERSION + 1,
-        kms_key_id: "fake-kms-key".to_owned(),
+    let kms = Arc::new(FakeKms::new());
+    let cipher = CursorApiKeyCipher::reader(kms.clone());
+    let sealed = SealedDirect {
+        ciphertext: KmsCiphertext::for_tests(vec![1, 2, 3]),
+        kms_key_id: KmsKeyArn::new(CURSOR_CMK.to_owned()).unwrap(),
+        version: SchemeVersion::new(2),
     };
 
     let error = cipher
-        .decrypt(OWNER, &encrypted)
+        .decrypt(OWNER, &sealed)
         .await
         .expect_err("an unknown scheme must not be guessed at");
+
     assert!(matches!(
         error,
-        CursorApiKeyCipherError::UnsupportedVersion(version) if version == ENCRYPTION_VERSION + 1
+        CursorApiKeyCipherError::Cipher(CipherError::UnsupportedVersion(2))
     ));
-    assert!(kms.contexts().is_empty());
+    assert_eq!(kms.calls(), vec![]);
 }
 
 /// Plaintext that is not a Cursor key means the row is not what we think it
 /// is; that is a failure, not something to hand to the Cursor API.
 #[tokio::test]
 async fn plaintext_that_is_not_a_cursor_key_is_rejected() {
-    let kms = FakeKms::default();
-    kms.plant(OWNER, b"not-a-cursor-key");
-    let cipher = KmsCursorApiKeyCipher::new(kms.clone());
-
-    let error = cipher
-        .decrypt(
-            OWNER,
-            &EncryptedCursorApiKey {
-                key_ciphertext: FakeKms::PLANTED.to_vec(),
-                encryption_version: ENCRYPTION_VERSION,
-                kms_key_id: "fake-kms-key".to_owned(),
-            },
+    let kms = Arc::new(FakeKms::new());
+    let sealed = DirectCipher::writer(kms.clone(), CURSOR_CMK.parse().unwrap())
+        .seal(
+            &context(OWNER).unwrap(),
+            &Plaintext::new(b"not-a-cursor-key".to_vec()),
         )
         .await
+        .unwrap();
+    let cipher = CursorApiKeyCipher::reader(kms);
+
+    let error = cipher
+        .decrypt(OWNER, &sealed)
+        .await
         .expect_err("a decrypted non-key must be rejected");
+
     assert!(matches!(error, CursorApiKeyCipherError::MalformedPlaintext));
+}
+
+#[tokio::test]
+async fn the_harness_reader_cannot_encrypt() {
+    let cipher = CursorApiKeyCipher::reader(FakeKms::new());
+
+    let error = cipher
+        .encrypt(OWNER, CursorApiKey::parse(KEY).unwrap())
+        .await
+        .expect_err("a reader has no key to seal with");
+
+    assert!(matches!(
+        error,
+        CursorApiKeyCipherError::Cipher(CipherError::ReadOnly)
+    ));
 }
 
 #[test]
@@ -203,73 +215,53 @@ fn a_key_never_prints_itself() {
     assert_eq!(printed, "CursorApiKey(redacted)");
 }
 
-/// A KMS that enforces the one rule that matters: the context on decrypt must
-/// equal the context on encrypt.
-#[derive(Clone, Default)]
-struct FakeKms {
-    contexts: Arc<Mutex<Vec<HashMap<String, String>>>>,
-    /// Ciphertext → (context, plaintext).
-    stored: Arc<Mutex<Vec<(Vec<u8>, HashMap<String, String>, Vec<u8>)>>>,
+/// What the hand-written cipher sent KMS before `macro_kms`, built from the
+/// literal map it used, standing in for that code during a deploy where both run.
+fn old_cipher_context() -> EncryptionContext {
+    EncryptionContext::unmigrated(
+        Purpose::new("cursor-api-key"),
+        SchemeVersion::new(1),
+        HashMap::from([
+            ("macro:purpose".to_owned(), "cursor-api-key".to_owned()),
+            ("macro:encryption-version".to_owned(), "1".to_owned()),
+            ("macro:user-id".to_owned(), OWNER.to_owned()),
+        ]),
+        None,
+    )
+    .unwrap()
 }
 
-impl FakeKms {
-    /// The ciphertext a planted plaintext is addressed by.
-    const PLANTED: &'static [u8] = b"planted-ciphertext";
+/// Mid-deploy, old and new code read each other's rows: a row the old cipher
+/// sealed opens here, and a row sealed here opens under the old cipher's context.
+#[tokio::test]
+async fn rows_written_by_the_old_cipher_and_this_one_read_both_ways() {
+    let kms = Arc::new(FakeKms::new());
+    let key_id: KmsKeyId = CURSOR_CMK.parse().unwrap();
 
-    /// Pre-store a plaintext so a decrypt path can be tested directly.
-    fn plant(&self, owner: &str, plaintext: &[u8]) {
-        let context = KeyOwner::new(owner)
-            .expect("test owner is usable")
-            .encryption_context();
-        self.stored.lock().expect("fake kms poisoned").push((
-            Self::PLANTED.to_vec(),
-            context,
-            plaintext.to_vec(),
-        ));
-    }
+    let (old_ciphertext, old_arn) = kms
+        .encrypt(
+            &key_id,
+            &old_cipher_context(),
+            &Plaintext::new(KEY.as_bytes().to_vec()),
+        )
+        .await
+        .unwrap();
+    let old_row = SealedDirect {
+        ciphertext: old_ciphertext,
+        kms_key_id: old_arn,
+        version: SchemeVersion::new(1),
+    };
+    let reader = CursorApiKeyCipher::reader(kms.clone());
+    assert_eq!(reader.decrypt(OWNER, &old_row).await.unwrap().expose(), KEY);
 
-    fn contexts(&self) -> Vec<HashMap<String, String>> {
-        self.contexts.lock().expect("fake kms poisoned").clone()
-    }
-}
-
-#[async_trait::async_trait]
-impl KmsCiphertexts for FakeKms {
-    async fn encrypt(
-        &self,
-        encryption_context: HashMap<String, String>,
-        plaintext: &[u8],
-    ) -> Result<(Vec<u8>, String), KmsCiphertextsError> {
-        self.contexts
-            .lock()
-            .expect("fake kms poisoned")
-            .push(encryption_context.clone());
-        let mut stored = self.stored.lock().expect("fake kms poisoned");
-        // Distinct per call, so a test cannot pass by two ciphertexts colliding.
-        let ciphertext = format!("ciphertext-{}", stored.len()).into_bytes();
-        stored.push((ciphertext.clone(), encryption_context, plaintext.to_vec()));
-        Ok((ciphertext, "fake-kms-key".to_owned()))
-    }
-
-    async fn decrypt(
-        &self,
-        _kms_key_id: &str,
-        ciphertext: &[u8],
-        encryption_context: HashMap<String, String>,
-    ) -> Result<Zeroizing<Vec<u8>>, KmsCiphertextsError> {
-        self.contexts
-            .lock()
-            .expect("fake kms poisoned")
-            .push(encryption_context.clone());
-        self.stored
-            .lock()
-            .expect("fake kms poisoned")
-            .iter()
-            .find(|(stored_ciphertext, stored_context, _)| {
-                stored_ciphertext == ciphertext && *stored_context == encryption_context
-            })
-            .map(|(_, _, plaintext)| Zeroizing::new(plaintext.clone()))
-            // What KMS does when the context does not match.
-            .ok_or(KmsCiphertextsError)
-    }
+    let writer = CursorApiKeyCipher::writer(kms.clone(), key_id.clone());
+    let new_row = writer
+        .encrypt(OWNER, CursorApiKey::parse(KEY).unwrap())
+        .await
+        .unwrap();
+    let opened = kms
+        .decrypt(&key_id, &new_row.ciphertext, &old_cipher_context())
+        .await
+        .unwrap();
+    assert_eq!(opened.expose(), KEY.as_bytes());
 }

@@ -48,7 +48,7 @@ pub(crate) fn sample(kind: Kind) -> Vec<(u8, bool)> {
         Kind::VerticalBullets => vec![(1, false), (2, false), (1, false), (2, false)],
         Kind::HorizontalBullets => [(1, false), (2, false), (2, false)].repeat(3),
         Kind::Radial => vec![(1, false), (2, false), (2, false), (2, false), (2, false)],
-        Kind::Hierarchy => vec![
+        Kind::Hierarchy | Kind::TableHierarchy => vec![
             (1, false),
             (2, false),
             (3, false),

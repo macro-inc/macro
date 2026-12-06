@@ -150,7 +150,7 @@ export function failedSetupStage(
       .with('host_lost', 'setup_exhausted', () =>
         computer.harnessId ? 'booting' : 'creating'
       )
-      .with('agent_not_started', 'agent_unsupported', () => 'agent')
+      .with('agent_not_started', () => 'agent')
       // A kind a newer server adds (FE-35): fall back to the reported step.
       .exhaustive(() => undefined)
   );

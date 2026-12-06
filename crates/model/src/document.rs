@@ -9,7 +9,10 @@ use schemars::JsonSchema;
 use utoipa::ToSchema;
 
 mod file_type;
-pub use file_type::{ContentType, ContentTypeExt, FileAssociation, FileType, FileTypeExt};
+pub use file_type::{
+    ContentType, ContentTypeExt, FileAssociation, FileType, FileTypeExt, SimpleSaveRefusal,
+    check_simple_save,
+};
 mod docx;
 pub use docx::{BomPart, BomPartWithContent, SaveBomPart};
 mod pdf;

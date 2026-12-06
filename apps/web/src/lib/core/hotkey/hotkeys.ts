@@ -20,6 +20,7 @@ import {
   hotkeysAwaitingKeyUp,
   pressedKeys,
   setActiveScope,
+  setHotkeyRootActive,
   setHotkeyTokenMap,
   setPressedKeys,
 } from './state';
@@ -743,6 +744,7 @@ export function useHotKeyRoot() {
   };
 
   onMount(() => {
+    setHotkeyRootActive(true);
     document.addEventListener('keydown', handleKeyDown, { capture: true });
     document.addEventListener('keyup', handleKeyUp, { capture: true });
     document.addEventListener('focusin', handleFocusIn, { capture: true });
@@ -750,6 +752,7 @@ export function useHotKeyRoot() {
   });
 
   onCleanup(() => {
+    setHotkeyRootActive(false);
     document.removeEventListener('keydown', handleKeyDown, { capture: true });
     document.removeEventListener('keyup', handleKeyUp, { capture: true });
     document.removeEventListener('focusin', handleFocusIn, { capture: true });

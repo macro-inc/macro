@@ -90,7 +90,7 @@ where
         {
             return Err(NotRedeliverable::NoAgent.into());
         }
-        let harness_id = redeliverable(&computer.state, computer.harness_id)?;
+        redeliverable(&computer.state)?;
         // A move's cutover, an image upgrade or a runtime update replaces or
         // restarts the guest under it; the environment waits until it is done.
         if self.repo.held(computer_id).await.map_err(internal)? {
@@ -99,7 +99,7 @@ where
 
         let delivered = match self
             .harnesses
-            .redeliver_agent(harness_id, computer_id, generation)
+            .redeliver_agent(computer_id, generation)
             .await
             .map_err(internal)?
         {

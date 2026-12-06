@@ -163,6 +163,7 @@ async fn links_are_scoped_to_the_user_and_enriched_by_domain_policy() {
                 signature_on_replies_forwards: true,
                 signature: Some("<p>Regards</p>".to_owned()),
             },
+            sender_name: None,
             is_primary: true,
             latest_backfill_status: Some(EmailBackfillStatus::InProgress),
             needs_calendar_permission: true,

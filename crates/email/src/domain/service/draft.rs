@@ -473,13 +473,20 @@ where
         EmailErr,
     > {
         let link_id = link.id;
+        let primary_name = match link.provider {
+            crate::domain::models::UserProvider::Imap => {
+                self.email_repo.imap_sender_name(link.id).await?
+            }
+            crate::domain::models::UserProvider::Gmail
+            | crate::domain::models::UserProvider::Outlook => None,
+        };
         let sender = self
-            .resolve_sender(link, input.sender_email.as_ref(), !is_draft)
+            .resolve_sender(link, input.sender_email.as_ref(), primary_name, !is_draft)
             .await?;
         let accessible_link_ids: Vec<Uuid> = accessible_inboxes.iter().map(|l| l.id).collect();
 
         // The provider binding comes from a stored draft, never from a client.
-        if link.provider == crate::domain::models::UserProvider::Outlook {
+        if link.provider.uses_mailbox_framework() {
             input.provider_id = None;
             input.provider_thread_id = None;
         }

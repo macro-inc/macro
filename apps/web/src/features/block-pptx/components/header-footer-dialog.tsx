@@ -10,8 +10,8 @@ import type { DeckOutline, SlideOutline } from '@core/pptx-engine/types';
 import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
-import { Input, inputClasses } from '@ui/components/Input';
-import { For, type JSX } from 'solid-js';
+import { Input } from '@ui/components/Input';
+import type { JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import {
   DATE_FORMATS,
@@ -19,57 +19,12 @@ import {
   type HeaderFooterForm,
   initialForm,
 } from '../core/header-footer';
-
-function Check(props: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  testId: string;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label
-      class="flex items-center gap-2 text-ink text-sm"
-      classList={{ 'opacity-50': props.disabled }}
-    >
-      <input
-        type="checkbox"
-        class="size-3.5 accent-accent"
-        checked={props.checked}
-        disabled={props.disabled}
-        data-testid={props.testId}
-        onChange={(e) => props.onChange(e.currentTarget.checked)}
-      />
-      {props.label}
-    </label>
-  );
-}
-
-function Radio(props: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  testId: string;
-  onSelect: () => void;
-}) {
-  return (
-    <label
-      class="flex items-center gap-2 text-ink text-sm"
-      classList={{ 'opacity-50': props.disabled }}
-    >
-      <input
-        type="radio"
-        name="pptx-hf-date-mode"
-        class="size-3.5 accent-accent"
-        checked={props.checked}
-        disabled={props.disabled}
-        data-testid={props.testId}
-        onChange={() => props.onSelect()}
-      />
-      {props.label}
-    </label>
-  );
-}
+import {
+  DialogCheckbox,
+  DialogRadio,
+  DialogRadioGroup,
+  DialogSelect,
+} from './dialog-controls';
 
 /**
  * A slide (paper white, as slides are) with the three elements where layouts
@@ -147,49 +102,45 @@ export function HeaderFooterDialog(props: {
             <legend class="mb-2 font-medium text-ink-muted text-xs">
               Include on slide
             </legend>
-            <Check
+            <DialogCheckbox
               label="Date and time"
               checked={form.date}
               disabled={ro()}
               testId="pptx-hf-date"
               onChange={(v) => setForm('date', v)}
             />
-            <div class="ml-5.5 flex flex-col gap-1.5">
-              <Radio
+            <DialogRadioGroup
+              label="Date and time"
+              class="ml-5.5"
+              value={form.dateMode}
+              disabled={ro() || !form.date}
+              onChange={(v) =>
+                setForm('dateMode', v as HeaderFooterForm['dateMode'])
+              }
+            >
+              <DialogRadio
+                value="auto"
                 label="Update automatically"
-                checked={form.dateMode === 'auto'}
-                disabled={ro() || !form.date}
                 testId="pptx-hf-date-auto"
-                onSelect={() => setForm('dateMode', 'auto')}
               />
-              <select
-                class={inputClasses({
-                  size: 'sm',
-                  class: 'ml-5.5 w-[calc(100%-1.375rem)] text-sm',
-                })}
-                aria-label="Date format"
-                data-testid="pptx-hf-date-format"
+              <DialogSelect
+                label="Date format"
+                testId="pptx-hf-date-format"
+                class="ml-5.5 w-[calc(100%-1.375rem)]"
                 disabled={ro() || !form.date || form.dateMode !== 'auto'}
+                options={DATE_FORMATS.map((format) => ({
+                  value: format,
+                  label: formatDate(format, now),
+                }))}
                 value={form.dateFormat}
-                onChange={(e) =>
-                  setForm(
-                    'dateFormat',
-                    e.currentTarget.value as HeaderFooterForm['dateFormat']
-                  )
+                onChange={(v) =>
+                  setForm('dateFormat', v as HeaderFooterForm['dateFormat'])
                 }
-              >
-                <For each={DATE_FORMATS}>
-                  {(format) => (
-                    <option value={format}>{formatDate(format, now)}</option>
-                  )}
-                </For>
-              </select>
-              <Radio
+              />
+              <DialogRadio
+                value="fixed"
                 label="Fixed"
-                checked={form.dateMode === 'fixed'}
-                disabled={ro() || !form.date}
                 testId="pptx-hf-date-fixed"
-                onSelect={() => setForm('dateMode', 'fixed')}
               />
               <Input
                 size="sm"
@@ -200,15 +151,15 @@ export function HeaderFooterDialog(props: {
                 value={form.dateText}
                 onInput={(e) => setForm('dateText', e.currentTarget.value)}
               />
-            </div>
-            <Check
+            </DialogRadioGroup>
+            <DialogCheckbox
               label="Slide number"
               checked={form.slideNumber}
               disabled={ro()}
               testId="pptx-hf-slide-number"
               onChange={(v) => setForm('slideNumber', v)}
             />
-            <Check
+            <DialogCheckbox
               label="Footer"
               checked={form.footer}
               disabled={ro()}
@@ -225,7 +176,7 @@ export function HeaderFooterDialog(props: {
               onInput={(e) => setForm('footerText', e.currentTarget.value)}
             />
             <div class="mt-2">
-              <Check
+              <DialogCheckbox
                 label="Don't show on title slide"
                 checked={form.notOnTitle}
                 disabled={ro()}

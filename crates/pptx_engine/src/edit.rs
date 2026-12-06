@@ -12,9 +12,11 @@
 pub(crate) mod animation;
 mod autofit;
 pub(crate) mod chart;
+mod chart_cells;
 mod chart_data;
 mod chart_format;
 mod chart_new;
+mod chart_sheet;
 mod chart_type;
 mod chart_workbook;
 mod notes;
@@ -57,6 +59,7 @@ pub use ops::{
     FillSpec, LinePatch, NewShape, ParaPatch, RunPatch, TextPos, ZOrder,
 };
 pub use ops::{BorderEdges, BorderLine, CellBorders, PlaceholderKind, SlideScale, ThemeColor};
+pub use ops::{ChartCellEdit, ChartCellResult, ChartCellValue, ChartDataRanges, ChartSeriesRange};
 pub use ops::{
     CropMode, EffectSpec, GlowOptions, ReflectionOptions, ShadowOptions, SoftEdgeOptions,
 };
@@ -123,7 +126,9 @@ impl EditOp {
             | O::SetNotes { slide, .. }
             | O::SetBackground { slide, .. }
             | O::SetChartData { slide, .. }
+            | O::SetChartCells { slide, .. }
             | O::SetChartType { slide, .. }
+            | O::SetSeriesChartType { slide, .. }
             | O::FormatChart { slide, .. } => Some(*slide),
             O::AddSlide { .. } => None,
             O::GroupShapes { slide, .. }
@@ -241,6 +246,8 @@ impl Presentation {
         ops: &[EditOp],
         fonts: &FontDb,
     ) -> Result<(EditResult, Presentation)> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let before = self.clone();
         match self.run_batch(ops, fonts) {
             Ok(out) => {
@@ -701,14 +708,45 @@ impl Presentation {
                 let part = self.page_part(*slide)?;
                 chart::set_data(self, &part, *shape, categories, series)?;
             }
+            O::SetChartCells {
+                slide,
+                shape,
+                cells,
+                ranges,
+            } => {
+                let part = self.page_part(*slide)?;
+                chart::set_cells(self, &part, *shape, cells, ranges.as_ref())?;
+            }
             O::SetChartType {
                 slide,
                 shape,
                 kind,
                 grouping,
+                style,
             } => {
                 let part = self.page_part(*slide)?;
-                chart::set_type(self, &part, *shape, kind, grouping.as_deref())?;
+                let choice = chart::TypeChoice {
+                    kind,
+                    grouping: grouping.as_deref(),
+                    style: style.as_deref(),
+                };
+                chart::set_type(self, &part, *shape, choice)?;
+            }
+            O::SetSeriesChartType {
+                slide,
+                shape,
+                series,
+                kind,
+                grouping,
+                secondary_axis,
+            } => {
+                let part = self.page_part(*slide)?;
+                let choice = chart::TypeChoice {
+                    kind,
+                    grouping: grouping.as_deref(),
+                    style: None,
+                };
+                chart::set_series_type(self, &part, *shape, *series, choice, *secondary_axis)?;
             }
             O::FormatChart {
                 slide,
@@ -1152,13 +1190,23 @@ struct BatchOutput {
     center: Vec<(String, u32, f32, f32)>,
 }
 
+/// One undo or redo step: the state it returns to, and the step's id.
+struct Step {
+    /// Names the step, the same on the undo and the redo stack, so callers
+    /// can keep their own notes about it (where the caret was).
+    id: u32,
+    pres: Presentation,
+}
+
 /// A presentation with an undo history, for interactive editing.
 pub struct Editor {
     pres: Presentation,
-    undo: Vec<Presentation>,
-    redo: Vec<Presentation>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     /// Coalescing key of the last batch (typing bursts share one undo step).
     group: Option<String>,
+    /// The id the next new undo step gets.
+    next_step: u32,
 }
 
 impl Editor {
@@ -1169,6 +1217,7 @@ impl Editor {
             undo: Vec::new(),
             redo: Vec::new(),
             group: None,
+            next_step: 1,
         }
     }
 
@@ -1201,7 +1250,11 @@ impl Editor {
         }
         let coalesce = group.is_some() && group == self.group.as_deref() && !self.undo.is_empty();
         if !coalesce {
-            self.undo.push(before);
+            self.undo.push(Step {
+                id: self.next_step,
+                pres: before,
+            });
+            self.next_step = self.next_step.wrapping_add(1);
             if self.undo.len() > HISTORY_LIMIT {
                 self.undo.remove(0);
             }
@@ -1226,6 +1279,16 @@ impl Editor {
         !self.redo.is_empty()
     }
 
+    /// The id of the step `undo` would revert, if any.
+    pub fn undo_step(&self) -> Option<u32> {
+        self.undo.last().map(|s| s.id)
+    }
+
+    /// The id of the step `redo` would re-apply, if any.
+    pub fn redo_step(&self) -> Option<u32> {
+        self.redo.last().map(|s| s.id)
+    }
+
     /// Reverts the last undo step.
     pub fn undo(&mut self) -> Option<EditResult> {
         let previous = self.undo.pop()?;
@@ -1238,14 +1301,18 @@ impl Editor {
         Some(self.restore(next, false))
     }
 
-    fn restore(&mut self, state: Presentation, undoing: bool) -> EditResult {
-        let current = std::mem::replace(&mut self.pres, state);
+    fn restore(&mut self, step: Step, undoing: bool) -> EditResult {
+        let current = std::mem::replace(&mut self.pres, step.pres);
         carry_caches(&current, &mut self.pres);
         let result = diff(&current, &self.pres);
+        let back = Step {
+            id: step.id,
+            pres: current,
+        };
         if undoing {
-            self.redo.push(current);
+            self.redo.push(back);
         } else {
-            self.undo.push(current);
+            self.undo.push(back);
         }
         self.group = None;
         result

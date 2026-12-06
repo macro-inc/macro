@@ -327,9 +327,10 @@ navigates to a page outside the app replaces every split; Back restores them.
 
 Search-result locations use pane-local namespaces: `channels` (message/thread),
 `email-detail` (message), `markdown-detail` (node), `pdf-detail` (page and highlight
-context), `agent-detail` (turn/author), and `call-detail` (transcript segment).
+context), `word-detail` (a Word document's paragraph and the term the find bar
+shows), `agent-detail` (turn/author), and `call-detail` (transcript segment).
 A `seek` value identifies each click so selecting the same hit again scrolls again.
-Markdown and PDF targets also name their document so navigation to another file in
+Markdown, PDF and Word targets also name their document so navigation to another file in
 the same workspace cannot apply the previous file's target.
 Channel-message @mentions and AI-generated channel mentions also preserve their
 message/thread target when opening a channel or reusing its existing pane.
@@ -1206,7 +1207,7 @@ entry open the detailed launcher at standard dialog width. Selecting **Create**
 closes the command menu and hands focus to the launcher; individual creation
 commands remain searchable in the command menu. The left side is one continuous
 list without section labels or gaps. Up to three recently used choices appear
-first, followed by the remaining choices in this order: **Docs** (Document, Snippet), **Organization**
+first, followed by the remaining choices in this order: **Docs** (Document, Snippet, PowerPoint), **Organization**
 (Folder), **Design** (Canvas, Design, Photoshop file, Illustrator file), **Data**
 (Database, Spreadsheet, Form), **Comms** (Email, Message, Channel, Call), **Tasks**
 (Task, Project, Reminder), **AI** (Agent, Routine, Skill), and **Other** (Code and
@@ -2005,6 +2006,11 @@ earlier ones. Partial local contacts never trigger a remote suggestion search. T
 and many recent tasks containing “task”: the project should appear in the first
 preview rows and stay near the top in **View all**. Select it with Enter or a
 phone tap and confirm a project mention is inserted.
+
+Where list-aware contact reading is enabled, personal mention windows rank
+teammates first, then interacted or invited contacts, then connected Gmail,
+Outlook and IMAP inbox contacts. IMAP shares the inbox group in server search
+and local picker priority.
 
 Document, project and call discussion composers (including replies and edits)
 use the same paged personal directory. Channel people remain participant-scoped,

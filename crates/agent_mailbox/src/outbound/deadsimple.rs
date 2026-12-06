@@ -213,6 +213,26 @@ struct Message {
     /// Header name to value (a string, or a list for a repeated header).
     #[serde(default)]
     headers: serde_json::Map<String, serde_json::Value>,
+    /// Its files; only whether each is shown inline is read.
+    #[serde(default)]
+    attachments: Vec<Attachment>,
+}
+
+#[derive(Deserialize)]
+struct Attachment {
+    /// True for a file the HTML body shows in place (a logo, a signature
+    /// image) rather than one offered as a download.
+    #[serde(default)]
+    inline: bool,
+}
+
+/// How many of a message's files are offered as downloads.
+fn attachment_count(attachments: &[Attachment]) -> u16 {
+    let count = attachments
+        .iter()
+        .filter(|attachment| !attachment.inline)
+        .count();
+    u16::try_from(count).unwrap_or(u16::MAX)
 }
 
 /// Header values by lowercase name; a repeated header's values joined. Values
@@ -269,6 +289,7 @@ impl TryFrom<Message> for MailMessage {
             created_at: message.created_at,
             injection_risk: injection_risk(direction, message.injection_risk.as_deref()),
             headers: headers(message.headers),
+            attachment_count: attachment_count(&message.attachments),
         })
     }
 }
@@ -394,6 +415,20 @@ async fn send_request(request: RequestBuilder) -> Result<Response, ProviderError
     })
 }
 
+/// Decode a provider body, naming the JSON path that broke (never the
+/// value, which can be mail) so a changed field is found from its span.
+fn decode<Data: DeserializeOwned>(body: &[u8]) -> Result<Data, ProviderError> {
+    let mut deserializer = serde_json::Deserializer::from_slice(body);
+    serde_path_to_error::deserialize(&mut deserializer).map_err(|error| {
+        tracing::warn!(
+            path = %error.path(),
+            category = ?error.inner().classify(),
+            "deadsimple.email response did not decode"
+        );
+        ProviderError::Unavailable
+    })
+}
+
 /// Send and decode `{ "data": ... }`, classifying failures.
 async fn data<Data: DeserializeOwned>(
     request: RequestBuilder,
@@ -403,10 +438,11 @@ async fn data<Data: DeserializeOwned>(
     if !response.status().is_success() {
         return Err(failure(response, operation).await);
     }
-    let envelope = response.json::<Envelope<Data>>().await.map_err(|error| {
-        tracing::warn!(error = %error, "deadsimple.email response did not decode");
+    let body = response.bytes().await.map_err(|error| {
+        tracing::warn!(error = %error, "deadsimple.email response was cut off");
         ProviderError::Unavailable
     })?;
+    let envelope: Envelope<Data> = decode(&body)?;
     Ok(envelope.data)
 }
 
@@ -577,7 +613,26 @@ struct ListedInbox {
     #[serde(default)]
     tags: Vec<String>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, deserialize_with = "count")]
     message_count: Option<u64>,
+}
+
+/// A count the provider sends as a number or, since December 2026, as a
+/// numeric string. It is display-only, so anything else reads as unknown
+/// rather than failing the whole listing.
+fn count<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Count {
+        Number(u64),
+        Text(String),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Count>::deserialize(deserializer)? {
+        Some(Count::Number(count)) => Some(count),
+        Some(Count::Text(text)) => text.trim().parse().ok(),
+        Some(Count::Other(_)) | None => None,
+    })
 }
 
 #[derive(Deserialize)]

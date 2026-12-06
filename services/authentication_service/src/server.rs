@@ -103,9 +103,7 @@ use crate::{
         },
     },
     config::{Config, Environment},
-    microsoft_token_cipher::{
-        EnvelopeMicrosoftTokenCipher, KmsDataKeyProvider, MicrosoftTokenCipher,
-    },
+    microsoft_token_cipher::{EnvelopeMicrosoftTokenCipher, MicrosoftTokenCipher},
     outbound::team_owned_entity_cleanup::{
         TeamOwnedEntityCleanupAdapter, TeamOwnedEntityCleanupConfig,
     },
@@ -143,10 +141,10 @@ async fn run_server() -> anyhow::Result<()> {
         .microsoft_credentials()
         .context("invalid Microsoft OAuth configuration")?;
     let microsoft_token_cipher = microsoft_credentials.as_ref().map(|credentials| {
-        Arc::new(EnvelopeMicrosoftTokenCipher::new(KmsDataKeyProvider::new(
-            aws_sdk_kms::Client::new(&aws_config),
+        Arc::new(EnvelopeMicrosoftTokenCipher::new(
+            macro_kms::AwsKms::new(&aws_config),
             credentials.token_kms_key_id.clone(),
-        ))) as Arc<dyn MicrosoftTokenCipher>
+        )) as Arc<dyn MicrosoftTokenCipher>
     });
 
     // A separate KMS key from the Microsoft one by design: sharing it would
@@ -154,13 +152,10 @@ async fn run_server() -> anyhow::Result<()> {
     // everyone's mailbox credentials.
     // Agents' own API keys share it: they are read by the same agent harness
     // and protected by the same IAM grants.
-    let cursor_kms = cursor_api_key::cipher::AwsKmsCiphertexts::new(
-        aws_sdk_kms::Client::new(&aws_config),
-        config.cursor_api_key_kms_key_id()?,
-    );
-    let cursor_api_key_cipher = Arc::new(cursor_api_key::cipher::KmsCursorApiKeyCipher::new(
-        cursor_kms.clone(),
-    )) as Arc<dyn cursor_api_key::cipher::CursorApiKeyCipher>;
+    let cursor_api_key_cipher = Arc::new(cursor_api_key::cipher::CursorApiKeyCipher::writer(
+        macro_kms::AwsKms::new(&aws_config),
+        config.cursor_api_key_kms_key_id()?.parse()?,
+    ));
 
     let internal_api_key = config.internal_api_key.clone();
 
@@ -605,10 +600,10 @@ async fn run_server() -> anyhow::Result<()> {
     ));
 
     let codex_connection = if let Some(key_id) = config.codex_oauth_kms_key_id() {
-        let cipher = Arc::new(codex_connection::outbound::cipher::EnvelopeCipher::new(
-            aws_sdk_kms::Client::new(&aws_config),
-            key_id,
-        )?);
+        let cipher = Arc::new(codex_connection::outbound::cipher::KmsStateCipher::writer(
+            macro_kms::AwsKms::new(&aws_config),
+            key_id.parse::<macro_kms::KmsKeyId>()?,
+        ));
         let repository = Arc::new(
             codex_connection::outbound::postgres::PostgresRepository::new(db.clone(), cipher),
         );
@@ -677,7 +672,11 @@ async fn run_server() -> anyhow::Result<()> {
             ai_pricing,
         )
         .with_enforcement(config.enable_ai_usage_enforcement)
-        .with_billing(config.enable_ai_usage_billing),
+        .with_billing(config.enable_ai_usage_billing)
+        // Live usage meters hear of every committed billing change.
+        .with_change_publisher(Arc::new(
+            ai_billing::outbound::PgUsageChangePublisher::new(db.clone()),
+        )),
     );
     // The floor under every settlement request: on a schedule, settle
     // everyone who recorded counted usage recently, whose period just closed,
@@ -832,6 +831,19 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing::outbound::PgUsageReader::new(db.clone()),
         ),
     ));
+    let team_agent_owner_time_zone = Arc::new(
+        team_agents::domain::owner_time_zone::AgentOwnerTimeZones::new(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+            team_agents::outbound::team_membership::TeamsMembership::new(teams_service.clone()),
+            agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+            feature_flags.clone(),
+            team_agents::outbound::calendar_time_zones::CalendarTimeZones(
+                calendar_events::domain::service::CalendarService::new(
+                    calendar_events::outbound::pg::PgCalendarRepository::new(db.clone()),
+                ),
+            ),
+        ),
+    );
     let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
         agent_mailbox::outbound::pg::PgAgentMailboxRepository::new(db.clone()),
     ));
@@ -1015,7 +1027,10 @@ async fn run_server() -> anyhow::Result<()> {
 
     let agent_api_keys = Arc::new(agent_api_keys::domain::AgentKeyService::new(
         agent_api_keys::outbound::PgAgentKeyRepo::new(db.clone()),
-        agent_api_keys::outbound::KmsAgentKeyCipher::new(cursor_kms),
+        agent_api_keys::outbound::KmsAgentKeyCipher::writer(
+            macro_kms::AwsKms::new(&aws_config),
+            config.cursor_api_key_kms_key_id()?.parse()?,
+        ),
         agent_api_keys::outbound::EntitlementKeyPlans::new(
             ai_billing::outbound::RolesTeamsEntitlementSource::new(
                 user_roles_and_permissions_service.clone(),
@@ -1064,6 +1079,7 @@ async fn run_server() -> anyhow::Result<()> {
             signup_policy,
             rate_limit_service: rate_limit,
             event_broker: macro_event_broker.clone(),
+            email_connection_flags: feature_flags,
             calendar_scope_enabled: config.calendar_scope_enabled,
             google_authorization_url,
             account_link_state_key,
@@ -1086,6 +1102,7 @@ async fn run_server() -> anyhow::Result<()> {
             team_agents_service,
             team_agent_oversight,
             team_agent_own_costs,
+            team_agent_owner_time_zone,
             shown_emails,
             domain_notice_service,
             channel_service: Arc::new(channel_service),

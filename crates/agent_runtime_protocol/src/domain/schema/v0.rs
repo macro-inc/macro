@@ -138,9 +138,8 @@ pub const ACCEPTS_AGENTS_CHANGED: &str = "agents-changed";
 pub const ACCEPTS_APPLY_AGENT: &str = "apply-agent";
 
 /// The [`RUNTIME_ACCEPTS_HEADER`] entry of a computer whose image keeps the
-/// browser network's key from its agent (`nix/macro-box/_agent-inbox.nix`
-/// installs [`BROWSER_NETWORK_KEY_VARIABLE`] apart from the agent's
-/// environment). Only such a runtime's [`ToRuntimeMessage::ApplyAgent`]
+/// browser network's key from its agent (installs
+/// [`BROWSER_NETWORK_KEY_VARIABLE`] apart from the agent's environment). Only such a runtime's [`ToRuntimeMessage::ApplyAgent`]
 /// carries the variable: an older image would hand it to the agent.
 pub const ACCEPTS_BROWSER_NETWORK_KEY: &str = "browser-network-key";
 

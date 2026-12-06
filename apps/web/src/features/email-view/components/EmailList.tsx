@@ -21,6 +21,7 @@ import {
   toEntityActionListState,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
+import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-skeleton';
 import { EmailRowSchedule } from '@app/features/reminders/views/email-row-schedule';
 import {
   createSoupEntityActions,
@@ -37,6 +38,7 @@ import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createSplitAutofocus } from '@components/app/split-layout/utils/createSplitAutofocus';
 import { toast } from '@core/component/Toast/Toast';
+import { useAddInboxFlow } from '@core/email-link';
 import { runHotkeyCommand } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -54,7 +56,6 @@ import { entityFindText } from '@entity/extractors/entity-title';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useRestoreEmailFolderMutation } from '@queries/email/folders';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, cn } from '@ui';
@@ -164,6 +165,8 @@ export function EmailList(props: EmailListProps) {
     searchHasText,
     parsedSearch,
   } = useEmailView();
+  // Query loading can replace the empty state without ending the connect flow.
+  const connectInbox = useAddInboxFlow();
   const emailRowLabels = createEmailRowLabels();
   const rowLabelsFor = (entity: EntityData) =>
     isEmailEntity(entity) ? emailRowLabels(entity) : undefined;
@@ -396,6 +399,7 @@ export function EmailList(props: EmailListProps) {
 
   const restoreListFocus = () => grid()?.focus();
   registerListFocus(restoreListFocus);
+  onCleanup(() => setGrid(undefined));
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -420,6 +424,19 @@ export function EmailList(props: EmailListProps) {
     },
     openEntity: paneThread.openEntity,
     restoreFocus: restoreListFocus,
+    focusScope: () => {
+      if (!listActive() || !panel.isPanelActive() || !grid()?.isConnected)
+        return;
+      const search = canSearchEmailTab(state.tab) ? parsedSearch() : undefined;
+      return JSON.stringify([
+        listScope(),
+        state.facets,
+        state.conditions,
+        search?.query,
+        search?.scope,
+        search?.unsearched,
+      ]);
+    },
   });
 
   const listInteractions = useListInteractions({
@@ -851,12 +868,8 @@ export function EmailList(props: EmailListProps) {
                   !isPullRefreshing()
                 }
               >
-                <div class="grid min-h-0 flex-1 place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                  <SpinnerIcon
-                    aria-hidden={false}
-                    aria-label="Loading email"
-                    class="size-5 animate-spin"
-                  />
+                <div class="min-h-0 flex-1 overflow-hidden touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
+                  <SoupListSkeleton label="Loading email" />
                 </div>
               </Match>
 
@@ -892,7 +905,7 @@ export function EmailList(props: EmailListProps) {
                   <Show when={showsTutorial()}>
                     <TutorialRow tutorial="mail" />
                   </Show>
-                  <EmailEmptyState />
+                  <EmailEmptyState onConnect={connectInbox} />
                 </div>
               </Match>
 
@@ -915,7 +928,9 @@ export function EmailList(props: EmailListProps) {
                   </div>
                   {/* A row subtree that suspends (the project crumb's preview query, say)
                       detaches only itself, not the list and its scroll position. */}
-                  <Suspense>
+                  <Suspense
+                    fallback={<SoupListSkeleton label="Loading email" />}
+                  >
                     <StickyVirtualizer
                       ref={registerVirtualizer}
                       cache={initialCache}
@@ -1161,20 +1176,11 @@ export function EmailList(props: EmailListProps) {
                                   <Button
                                     variant="secondary"
                                     size="xs"
-                                    disabled={loadMore().isLoading}
+                                    loading={loadMore().isLoading}
                                     class="bg-surface"
                                   >
-                                    <Show
-                                      when={!loadMore().isLoading}
-                                      fallback={
-                                        <SpinnerIcon class="size-3 animate-spin" />
-                                      }
-                                    >
-                                      <CaretDownIcon class="size-2.5" />
-                                    </Show>
-                                    {loadMore().isLoading
-                                      ? 'Loading...'
-                                      : (loadMore().label ?? 'Load More')}
+                                    <CaretDownIcon class="size-2.5" />
+                                    {loadMore().label ?? 'Load More'}
                                   </Button>
                                 </div>
                               </div>

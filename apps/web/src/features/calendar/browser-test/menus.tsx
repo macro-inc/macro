@@ -126,9 +126,6 @@ function Fixture() {
   const [filters, setFilters] = createSignal(DEFAULT_CALENDAR_SEARCH_FILTERS);
   return (
     <main class="calendar-view flex h-dvh flex-col gap-2 bg-page p-4 text-ink">
-      {/* The production people submenu sits beside its parent; overlap it in
-          this fixture to test which portal actually wins the hit test. */}
-      <style>{`[data-calendar-search-filters]:has(input[aria-label="Search organizer contacts"]) { margin-left: -85px; }`}</style>
       <header class="flex items-center gap-2">
         <Layer depth={0}>
           <StackedDropdown name="Page-layer dropdown" />

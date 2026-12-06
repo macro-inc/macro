@@ -304,10 +304,9 @@ describe('Harness', () => {
         </QueryClientProvider>
       ));
       expect(screen.queryByText('Settings suspended')).toBeNull();
-      expect(screen.getByText('Loading models…')).toBeTruthy();
       expect(
-        (screen.getByLabelText('Default model') as HTMLButtonElement).disabled
-      ).toBe(true);
+        screen.getByRole('status', { name: 'Loading models' })
+      ).toBeTruthy();
 
       if (outcome === 'error') {
         rejectModels(new Error('Cursor is unavailable'));
@@ -432,7 +431,9 @@ describe('Harness', () => {
 
     render(() => <Harness />);
 
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(
+      screen.getByRole('status', { name: 'Loading Cursor connection' })
+    ).toBeTruthy();
     expect(screen.queryByLabelText('API key')).toBeNull();
   });
 

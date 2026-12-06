@@ -72,7 +72,6 @@ test.describe('a Gmail inbox', () => {
     );
     await expect(unsaved).toBeVisible();
     saw('STC-408');
-    await unsaved.getByRole('button', { name: 'Dismiss' }).click();
 
     await context.setOffline(false);
     await routeDraftId(page);

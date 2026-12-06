@@ -310,3 +310,105 @@ fn state_debug_output_carries_lengths_not_bytes() {
         "DocumentState { snapshot_len: 2, revision_len: 2 }"
     );
 }
+
+#[tokio::test]
+async fn current_state_asks_for_the_state_only_and_reads_its_version() {
+    let (url, handle) = peer(200, "x-document-version: 23@7|4@9\r\n", "loro");
+    let client = SyncServiceClient::new("internal-key".to_string(), url);
+
+    let state = client
+        .current_state("0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        state,
+        Some(CurrentState {
+            snapshot: b"loro".to_vec(),
+            version: Some("23@7|4@9".to_string()),
+        })
+    );
+    let request = handle.join().unwrap();
+    assert!(
+        request
+            .head
+            .starts_with("POST /document/0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90/snapshot HTTP/1.1"),
+        "{}",
+        request.head
+    );
+    assert_eq!(
+        request.header("x-internal-auth-key").as_deref(),
+        Some("internal-key")
+    );
+    assert_eq!(request.body, br#"{"mode":"state"}"#);
+}
+
+#[tokio::test]
+async fn an_older_sync_service_answers_a_state_without_a_version() {
+    let (url, handle) = peer(200, "", "loro");
+    let client = SyncServiceClient::new("internal-key".to_string(), url);
+
+    let state = client
+        .current_state("0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        state,
+        Some(CurrentState {
+            snapshot: b"loro".to_vec(),
+            version: None,
+        })
+    );
+    handle.join().unwrap();
+}
+
+#[tokio::test]
+async fn a_document_without_a_room_has_no_state_or_version() {
+    let (url, handle) = peer(404, "", "");
+    let client = SyncServiceClient::new("internal-key".to_string(), url);
+    assert_eq!(
+        client
+            .current_state("0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90")
+            .await
+            .unwrap(),
+        None
+    );
+    handle.join().unwrap();
+
+    let (url, handle) = peer(404, "", "");
+    let client = SyncServiceClient::new("internal-key".to_string(), url);
+    assert_eq!(
+        client
+            .version("0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90")
+            .await
+            .unwrap(),
+        None
+    );
+    handle.join().unwrap();
+}
+
+#[tokio::test]
+async fn version_reads_the_metadata_version() {
+    let (url, handle) = peer(
+        200,
+        "",
+        r#"{"id":"0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90","peers":[],"version_id":"23@7"}"#,
+    );
+    let client = SyncServiceClient::new("internal-key".to_string(), url);
+
+    let version = client
+        .version("0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90")
+        .await
+        .unwrap();
+
+    assert_eq!(version.as_deref(), Some("23@7"));
+    let request = handle.join().unwrap();
+    assert!(
+        request
+            .head
+            .starts_with("GET /document/0199b4a2-7c1e-7d3a-9f2b-4c5d6e7f8a90/metadata HTTP/1.1"),
+        "{}",
+        request.head
+    );
+}

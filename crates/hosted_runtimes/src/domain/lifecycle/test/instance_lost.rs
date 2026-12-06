@@ -6,8 +6,8 @@ fn state(phase: Phase, power: Power) -> ComputerState {
         setup: None,
         phase,
         power,
-        macrod_connected: true,
-        macrod_misses: 0,
+        daemon_connected: true,
+        daemon_misses: 0,
         recent_crashes: vec![],
         power_on_requested: true,
         capacity_wait: None,
@@ -55,7 +55,7 @@ fn loss_recreates_every_phase_according_to_power_and_capacity() {
                         next.power_on_requested,
                         power == Power::On && !host_has_room
                     );
-                    assert!(!next.macrod_connected);
+                    assert!(!next.daemon_connected);
                     assert_eq!(
                         effects,
                         vec![Effect::Create {

@@ -131,6 +131,7 @@ import 'tooling/just/xtask.just'
 import 'tooling/just/check.just'
 import 'tooling/just/checks.just'
 import 'tooling/just/rust.just'
+import 'tooling/just/pptx.just'
 
 # Sets up local database
 setup_local_dbs:

@@ -10,6 +10,9 @@ Generic rate limiting over hashed keys in Redis. Callers build the key
   Redis time, so processes with different clocks share one bucket.
 - Units (recipients, items): `RateBudgetPort::spend(key, config, cost)` adds the
   whole cost or none, and is not rolled back.
+- Cap concurrent holders (open event streams): `ConcurrencyLimitPort::acquire`
+  at start and on every renewal, `release` at the end; a dead holder stops
+  counting when its lease (Redis server clock) lapses.
 
 ## Checks
 

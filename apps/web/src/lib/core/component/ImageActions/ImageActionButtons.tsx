@@ -1,7 +1,7 @@
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import { Button, CopyButton } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import type { createImageActions } from './createImageActions';
 
 type ImageActionButtonsProps = {
@@ -24,7 +24,10 @@ export function ImageActionButtons(props: ImageActionButtonsProps) {
         disabled={disabled()}
         icon={
           props.actions.isCopying() ? (
-            <Spinner class="size-4 touch:size-6 shrink-0 pointer-events-none animate-spin" />
+            <Spinner
+              decorative
+              class="size-4 touch:size-6 shrink-0 pointer-events-none"
+            />
           ) : (
             <ClipboardIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
           )
@@ -39,7 +42,10 @@ export function ImageActionButtons(props: ImageActionButtonsProps) {
         disabled={disabled()}
       >
         {props.actions.isDownloading() ? (
-          <Spinner class="size-4 touch:size-6 shrink-0 pointer-events-none animate-spin" />
+          <Spinner
+            decorative
+            class="size-4 touch:size-6 shrink-0 pointer-events-none"
+          />
         ) : (
           <DownloadIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
         )}

@@ -32,7 +32,7 @@ fn apply(state: &ComputerState, event: Event, at: DateTime<Utc>) -> (ComputerSta
     .unwrap();
     let (phase, connected, waiting) = (
         next.phase.clone(),
-        next.macrod_connected,
+        next.daemon_connected,
         next.waiting_for_capacity(),
     );
     if let Some(setup) = next.setup.as_mut() {

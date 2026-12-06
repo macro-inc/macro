@@ -1,6 +1,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CrmCompanyEntity } from '@entity';
 import { Button, Dialog, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
 import {
@@ -193,9 +194,19 @@ export function CrmExport(props: {
                   </details>
                 </Show>
                 <Show when={metadataLoading()}>
-                  <p class="mt-2 text-xs text-ink-muted">
-                    Loading property columns…
-                  </p>
+                  <Skeleton.Root
+                    label="Loading property columns"
+                    class="mt-2 flex flex-col"
+                  >
+                    <For each={[120, 96, 140]}>
+                      {(width) => (
+                        <span class="flex h-7 items-center gap-2">
+                          <Skeleton.Box radius="sm" class="size-4" />
+                          <Skeleton.Line size="sm" width={width} />
+                        </span>
+                      )}
+                    </For>
+                  </Skeleton.Root>
                 </Show>
                 <Show when={metadataError()}>
                   <p role="alert" class="mt-2 text-sm text-failure">

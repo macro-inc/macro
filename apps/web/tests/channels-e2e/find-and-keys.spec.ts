@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { ChannelView } from './harness/channel';
+import { ChannelView, conversations } from './harness/channel';
 import { expect, failsSometimes, test } from './harness/fixtures';
 import { sidebarRow } from './harness/management';
 
@@ -341,9 +341,92 @@ test('KEY-09 Shift+G in the message list goes to the latest message', async ({
   await expect(view.message('history 230')).toBeInViewport();
 });
 
-// If this fails, a person who picks a channel in the list has to click
-// again before they can type.
-test('KEY-10 choosing a channel in the list puts the cursor in its composer', async ({
+/** Checks the list's highlight, the row Enter opens, is this channel's row. */
+async function expectHighlighted(page: Page, channelId: string): Promise<void> {
+  const rowId = await sidebarRow(page, channelId)
+    .getByRole('treeitem')
+    .getAttribute('id');
+  expect(rowId, 'id of the channel row').toBeTruthy();
+  await expect(conversations(page)).toHaveAttribute(
+    'aria-activedescendant',
+    rowId ?? ''
+  );
+}
+
+/**
+ * The arrow key that moves the list's highlight from one channel's row to
+ * the other's. The two rows must be next to each other.
+ */
+async function arrowBetween(
+  page: Page,
+  fromId: string,
+  toId: string
+): Promise<'ArrowUp' | 'ArrowDown'> {
+  let step = 0;
+  await expect
+    .poll(
+      async () => {
+        const keys = await conversations(page)
+          .getByRole('treeitem')
+          .evaluateAll((rows) =>
+            rows.map(
+              (row) => row.closest('[data-key]')?.getAttribute('data-key') ?? ''
+            )
+          );
+        const from = keys.indexOf(`channel:${fromId}`);
+        const to = keys.indexOf(`channel:${toId}`);
+        step = from < 0 || to < 0 ? 0 : to - from;
+        return Math.abs(step);
+      },
+      { message: 'rows from one channel to the other' }
+    )
+    .toBe(1);
+  return step < 0 ? 'ArrowUp' : 'ArrowDown';
+}
+
+/**
+ * Clicks a channel's row and checks the channel shows while the keyboard
+ * stays in the list, on that row.
+ */
+async function clickRow(view: ChannelView, latest: string): Promise<void> {
+  const page = view.page;
+  await sidebarRow(page, view.channelId).getByRole('treeitem').click();
+  await view.shown();
+  await view.expectEndsWith([latest]);
+  await expectHighlighted(page, view.channelId);
+  await expect(
+    conversations(page).and(page.locator(':focus-within'))
+  ).toHaveCount(1);
+  await expect(view.composerText).not.toBeFocused();
+}
+
+/**
+ * Arrows from one channel's row to the next one's, which shows that channel
+ * with the keyboard still in the list. Had the click before it put the
+ * cursor in the composer, even late, the arrow would edit a message or do
+ * nothing there, or the composer would take the keyboard from the list and
+ * lose it when the next channel replaced it.
+ */
+async function arrowTo(
+  from: ChannelView,
+  to: ChannelView,
+  latest: string
+): Promise<void> {
+  const page = to.page;
+  await page.keyboard.press(
+    await arrowBetween(page, from.channelId, to.channelId)
+  );
+  await expect(conversations(page)).toBeFocused();
+  await expectHighlighted(page, to.channelId);
+  await to.shown();
+  await to.expectEndsWith([latest]);
+  await expect(conversations(page)).toBeFocused();
+  await expect(to.composerText).not.toBeFocused();
+}
+
+// If this fails, a click on a channel in the list takes the list's keys
+// away, or Enter on a channel's row does not let a person start typing.
+test('KEY-10 a click on a channel in the list keeps the keyboard in the list, and Enter on a row puts the cursor in its composer', async ({
   page,
   ada,
   people,
@@ -352,17 +435,24 @@ test('KEY-10 choosing a channel in the list puts the cursor in its composer', as
   await ada.postAll(first.id, ['in the first']);
   const second = await ada.createChannel({ members: [people.ben] });
   await ada.postAll(second.id, ['in the second']);
-  const view = new ChannelView(page, second.id);
-  await view.open();
-
-  await sidebarRow(page, first.id).getByRole('treeitem').click();
   const firstView = new ChannelView(page, first.id);
-  await firstView.shown();
+  const secondView = new ChannelView(page, second.id);
+  await secondView.open();
 
-  await expect(firstView.composerText).toBeFocused();
+  await clickRow(firstView, 'in the first');
+  await arrowTo(firstView, secondView, 'in the second');
+  await page.keyboard.press('Enter');
+  await expect(secondView.composerText).toBeFocused();
+
+  // Enter on a row, then a click on another: the Enter does not make the
+  // click take the keyboard.
+  await clickRow(firstView, 'in the first');
+  await arrowTo(firstView, secondView, 'in the second');
+  await page.keyboard.press('Enter');
+  await expect(secondView.composerText).toBeFocused();
   await page.keyboard.type('typed without clicking');
   await page.keyboard.press('Enter');
-  await firstView.expectEndsWith(['in the first', 'typed without clicking']);
+  await secondView.expectEndsWith(['in the second', 'typed without clicking']);
 });
 
 // If this fails, Escape does not take a person out of the composer to the

@@ -74,7 +74,7 @@ pub(crate) const HELD_RETRY_AFTER: std::time::Duration = std::time::Duration::fr
 /// Holds the `/brain/*` requests that drive an agent's computer (CAPTCHA
 /// solving and its model) while a person drives it: wraps the authenticator
 /// those routes use. Replies, calls and the rest of the agent keep running;
-/// its runtime refuses computer use meanwhile (`guest_files.rs`). Keyed by
+/// its runtime refuses computer use meanwhile (`guest_screen.rs`). Keyed by
 /// the agent's user id.
 /// A shutdown answers held requests at once, with the same `Retry-After`:
 /// a deploy stops sooner than the hold's bound.

@@ -8,6 +8,10 @@ pub mod invitation_extraction;
 pub mod draft_reply;
 /// Email provider API adapters and composition types.
 pub mod email_api;
+/// Verified-address IMAP connection reservations.
+pub mod imap_connection;
+pub mod imap_notifier;
+pub mod imap_settings;
 /// Frozen content and attachment inputs for durable Outlook draft work.
 pub mod mailbox_drafts;
 /// Verified mailbox setup storage and authentication adapters.

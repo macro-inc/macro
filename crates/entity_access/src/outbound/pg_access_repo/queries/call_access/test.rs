@@ -544,3 +544,58 @@ async fn returns_highest_link_or_explicit_access(pool: PgPool) -> anyhow::Result
 
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn relationship_access_never_counts_a_public_link(pool: PgPool) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER_WITH_TEAM).await?;
+    add_owner_to_team(&pool, OWNER_WITH_TEAM, OWNER_TEAM).await?;
+
+    let other_team = SourceIds(vec![REQUESTER.to_string(), OTHER_TEAM.to_string()]);
+    let same_team = SourceIds(vec![REQUESTER.to_string(), OWNER_TEAM.to_string()]);
+
+    for call_table in CallTable::ALL {
+        for case in LINK_ACCESS_CASES {
+            let call_id = insert_link_shared_call(
+                &pool,
+                call_table,
+                OWNER_WITH_TEAM,
+                case.link_share,
+                case.link_access_level,
+            )
+            .await?;
+            let team_link = case.link_share == Some("TEAM");
+
+            for sources in [&SourceIds(vec![]), &other_team] {
+                assert_eq!(
+                    get_call_relationship_access(&pool, &call_id, sources).await?,
+                    None,
+                    "unrelated access for {call_table:?} with {:?}",
+                    case.link_share,
+                );
+            }
+            assert_eq!(
+                get_call_relationship_access(&pool, &call_id, &same_team).await?,
+                case.same_team.filter(|_| team_link),
+                "same-team access for {call_table:?} with {:?}",
+                case.link_share,
+            );
+        }
+
+        // A grant counts at its own level, not the public link's.
+        let call_id = insert_link_shared_call(
+            &pool,
+            call_table,
+            OWNER_WITH_TEAM,
+            Some("PUBLIC"),
+            Some("edit"),
+        )
+        .await?;
+        insert_entity_access(&pool, call_id, REQUESTER, "user", AccessLevel::Comment).await?;
+        assert_eq!(
+            get_call_relationship_access(&pool, &call_id, &other_team).await?,
+            Some(AccessLevel::Comment),
+            "granted access for {call_table:?}",
+        );
+    }
+    Ok(())
+}

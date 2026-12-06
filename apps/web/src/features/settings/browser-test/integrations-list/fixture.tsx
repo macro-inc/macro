@@ -2,7 +2,7 @@ import '@fontsource-variable/inter';
 import '../../../../index.css';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Badge } from '@ui';
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../../theme/themes/macro-light';
@@ -12,13 +12,15 @@ import {
   type IntegrationStatus,
   IntegrationsTable,
 } from '../../connections/integrations-list';
+import { ConnectorsOutageNotice } from '../../connections/outage-banner';
 import { ConnectAction } from '../../integration-ui';
 import { SettingsPage, SettingsSheetContext } from '../../primitives';
 
 // `?width=<px>` sizes the page like a split pane, or a phone's Settings sheet
-// on touch; `?dark` uses the dark theme.
+// on touch; `?dark` uses the dark theme; `?outage` shows the outage notice.
 const params = new URLSearchParams(window.location.search);
 const dark = params.has('dark');
+const outage = params.has('outage');
 const width = params.get('width');
 for (const [key, token] of Object.entries(
   themeCssVars(dark ? macroDarkTheme : macroLightTheme)
@@ -108,6 +110,9 @@ if (root)
             bodyClass="mt-6 gap-4"
             contentClass="max-w-none px-8"
           >
+            <Show when={outage}>
+              <ConnectorsOutageNotice />
+            </Show>
             <IntegrationsTable>
               <For each={ROWS}>
                 {(row) => (

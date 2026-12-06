@@ -11,3 +11,7 @@ shared Office foundation lives in `crates/pptx_engine`.
   `just build-docx-engine-wasm` (or `just ensure-docx-engine-wasm` if stale).
 - Fidelity scoring: `cargo run -p docx_engine --bin docx_corpus --features cli`
   (`tests/corpus/README.md`).
+- `collab::loro` (feature `loro`, native only; never enable it in the wasm
+  build) is the server's side of the web's
+  `block-write/core/docx-loro.ts`. Change both together, then regenerate the
+  test fixtures with the web's own code: `scripts/loro_fixtures.ts`.
