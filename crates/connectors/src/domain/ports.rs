@@ -260,6 +260,13 @@ pub(crate) trait MacroConnectEnabledFlagReader: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 }
 
+/// One reader shared by several holders, so they share its cache.
+impl<T: MacroConnectEnabledFlagReader> MacroConnectEnabledFlagReader for Arc<T> {
+    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
+        (**self).read(user).await
+    }
+}
+
 /// The `mcp_overlays` table: catalog apps served by the vendor's own MCP
 /// server through the native source.
 pub(crate) trait OverlayCatalog: Send + Sync + 'static {

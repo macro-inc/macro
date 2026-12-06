@@ -918,6 +918,49 @@ fn rule9_a_read_flag_is_what_it_reads() {
     );
 }
 
+// Rule 10: with the directory down, the catalog lists Connect's apps only to
+// a user on the flag, for whom each of them counts through Connect.
+
+#[test]
+fn rule10_a_flagged_user_is_offered_connects_apps_and_connects_them_there() {
+    let connect = ConnectSupport::new([(app("granola"), Surfaces::new(true, false))]);
+
+    assert!(offers_connect_catalog(MacroConnectEnabledFlag::On));
+    assert_eq!(
+        counted_source(
+            &app("granola"),
+            MacroConnectEnabledFlag::On,
+            &Overlays::default(),
+            &connect
+        ),
+        SourceKind::Connect
+    );
+}
+
+#[test]
+fn rule10_an_unflagged_user_is_offered_none_of_connects_apps() {
+    let connect = ConnectSupport::new([(app("granola"), Surfaces::new(true, false))]);
+
+    assert!(!offers_connect_catalog(MacroConnectEnabledFlag::Off));
+    assert_ne!(
+        counted_source(
+            &app("granola"),
+            MacroConnectEnabledFlag::Off,
+            &Overlays::default(),
+            &connect
+        ),
+        SourceKind::Connect
+    );
+}
+
+#[test]
+fn rule10_a_failed_flag_read_offers_none_of_connects_apps() {
+    let macro_connect_enabled =
+        MacroConnectEnabledFlag::from_read(Err(rootcause::report!("flag service unreachable")));
+
+    assert!(!offers_connect_catalog(macro_connect_enabled));
+}
+
 // ClickUp, handed back to Pipedream (no overlay) for its importer.
 
 const CLICKUP_SERVER: &str = "https://mcp.clickup.com/mcp";
