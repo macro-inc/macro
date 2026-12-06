@@ -75,6 +75,12 @@ test('Morph glides objects shared by two slides in the show', async ({
   await page.getByTestId('pptx-tab-slideshow').click();
   await page.getByTestId('pptx-present-start').click();
   await expect(page.getByTestId('pptx-slideshow-counter')).toHaveText('1 / 9');
+  // Morph starts from the drawn slide: advancing before slide 1 is on screen
+  // plays no Morph.
+  await expect(page.getByTestId('pptx-slideshow-canvas')).toHaveAttribute(
+    'data-slide-index',
+    '0'
+  );
   await page.keyboard.press('ArrowRight');
   const scene = page.getByTestId('pptx-morph');
   await expect(scene).toBeVisible();
@@ -207,6 +213,12 @@ test('Morph by Words carries each word to its new place', async ({ page }) => {
   await page.getByTestId('pptx-tab-slideshow').click();
   await page.getByTestId('pptx-present-start').click();
   await expect(page.getByTestId('pptx-slideshow-counter')).toHaveText('1 / 9');
+  // Morph starts from the drawn slide: advancing before slide 1 is on screen
+  // plays no Morph.
+  await expect(page.getByTestId('pptx-slideshow-canvas')).toHaveAttribute(
+    'data-slide-index',
+    '0'
+  );
   await page.keyboard.press('ArrowRight');
   const scene = page.getByTestId('pptx-morph');
   await expect(scene).toBeVisible();

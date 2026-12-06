@@ -2,19 +2,34 @@
 
 use std::sync::Arc;
 
-use agent_session::domain::ports::{
-    AgentSessionNotificationRecipient, AgentSessionRepo, BotDirectory, SessionOpener,
-};
-use agent_session::domain::routines::{ConnectedApps, RoutineSessionsService};
-use agent_session::domain::service::AgentSessionService;
-use agent_session::inbound::routine_sessions::{RoutineSessionsState, routine_sessions_router};
+use agent_session_core::service::AgentSessionService;
 use axum::Router;
-use bots::domain::models::AgentMcpServer;
-use connectors::{ConnectionManagementService, ConnectorId, ConnectorKey, McpConnectionsService};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
-use macro_event_broker::MacroEventBroker;
+use bots_core::models::AgentMcpServer;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
-use scheduled_action::domain::ports::DraftApps;
+use scheduled_action_core::ports::DraftApps;
+use {
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::BotDirectory,
+    agent_session_core::ports::SessionOpener,
+};
+use {
+    agent_session_core::routines::ConnectedApps,
+    agent_session_core::routines::RoutineSessionsService,
+};
+use {
+    agent_session_inbound::routine_sessions::RoutineSessionsState,
+    agent_session_inbound::routine_sessions::routine_sessions_router,
+};
+use {
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
+    connectors_core::service::ConnectionManagementService,
+    connectors_core::service::McpConnectionsService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crate::external_session_requests::BrokerExternalSessionRequests;
 
@@ -51,7 +66,7 @@ where
 fn sdk_operation_writes(label: &str) -> Option<bool> {
     // Receipts carry presentation labels. Count a write only when all
     // catalog operations sharing the label agree.
-    let mut matches = code_execution::domain::operations()
+    let mut matches = code_execution_core::operations()
         .values()
         .filter(|operation| operation.label == label);
     let write = matches.next()?.write;

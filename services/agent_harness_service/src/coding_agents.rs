@@ -2,21 +2,30 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use agent_session::domain::coding_agents::{
-    CodingAgent, CodingAgentCandidate, CodingAgentDirectory, CodingAgentError,
-    CodingAgentServiceImpl,
-};
-use agent_session::domain::routines::RoutineSessions;
-use agent_session::domain::updates::CodingAgentUpdatesRepo;
-use agent_session::inbound::coding_agents::{CodingAgentsState, coding_agents_router};
+use agent_session_core::routines::RoutineSessions;
+use agent_session_core::updates::CodingAgentUpdatesRepo;
 use axum::Router;
-use bots::domain::ports::BotService;
-use codex_connection::domain::ConnectionService;
+use bots_core::ports::BotService;
+use codex_connection_core::ConnectionService;
 use harness_id::{HarnessId, HarnessSlug};
-use harnesses::domain::ports::HarnessRepo;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use harnesses_core::ports::HarnessRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use {
+    agent_session_core::coding_agents::CodingAgent,
+    agent_session_core::coding_agents::CodingAgentCandidate,
+    agent_session_core::coding_agents::CodingAgentDirectory,
+    agent_session_core::coding_agents::CodingAgentError,
+    agent_session_core::coding_agents::CodingAgentServiceImpl,
+};
+use {
+    agent_session_inbound::coding_agents::CodingAgentsState,
+    agent_session_inbound::coding_agents::coding_agents_router,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[cfg(test)]
 mod test;
@@ -164,7 +173,7 @@ async fn connected_harnesses(
     Ok(connected)
 }
 
-fn codex_available(status: &codex_connection::domain::ConnectionStatus) -> bool {
+fn codex_available(status: &codex_connection_core::ConnectionStatus) -> bool {
     status.connected && status.environment_id.is_some()
 }
 

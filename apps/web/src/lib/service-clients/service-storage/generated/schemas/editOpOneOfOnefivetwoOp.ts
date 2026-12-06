@@ -10,5 +10,5 @@ export type EditOpOneOfOnefivetwoOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnefivetwoOp = {
-  pasteFormat: 'pasteFormat',
+  setShapeLink: 'setShapeLink',
 } as const;

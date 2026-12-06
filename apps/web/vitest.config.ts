@@ -13,14 +13,55 @@ import solidPlugin from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
 const MODULE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * The packages whose code decides how a module is transformed. A new version
+ * of any of them starts a new cache key; any other dependency change keeps the
+ * cache warm. Each entry is keyed by its module's own content, so an updated
+ * dependency's files miss on their own, and Vitest 5.1 retransforms a cached
+ * module whose imports no longer resolve to the same files.
+ */
+const TRANSFORM_PACKAGES = [
+  'vitest',
+  'vite',
+  'rolldown',
+  'esbuild',
+  'vite-plugin-solid',
+  'babel-preset-solid',
+  'babel-plugin-jsx-dom-expressions',
+  '@babel/core',
+  'solid-js',
+  'vite-plugin-solid-svg',
+  'vite-tsconfig-paths',
+];
+
+/** `name`'s installed version, from this app's or the workspace's node_modules. */
+function installedVersion(name: string): string {
+  for (const base of ['./node_modules/', '../../node_modules/']) {
+    try {
+      const manifest = readFileSync(
+        new URL(`${base}${name}/package.json`, import.meta.url),
+        'utf8'
+      );
+      return String(JSON.parse(manifest).version);
+    } catch {
+      // Not installed under this base.
+    }
+  }
+  return 'absent';
+}
+
+/**
  * Directory for Vitest's filesystem module cache, which `--fsModuleCache`
- * (the `test` script) turns on for every project. Cached transforms embed
- * resolved import paths, so entries live under a key of the lockfile and
- * tsconfig; key directories unused for a week are deleted. CI points
+ * (the `test` script) turns on for every project. Entries live under a key of
+ * the transform toolchain's versions (`TRANSFORM_PACKAGES`) and tsconfig, not
+ * the whole lockfile: keying on the lockfile emptied the cache on every
+ * dependency change, and a cold cache loads every module two to three times
+ * slower, which tests that import a large graph in their body felt as
+ * timeouts. Key directories unused for a week are deleted. CI points
  * `VITEST_MODULE_CACHE_DIR` at a cache volume that persists across jobs and
  * branches. Sharing it needs Vitest 5.1 or later, which never caches a module
  * with `import.meta.glob` and retransforms one whose cached imports no longer
@@ -30,14 +71,21 @@ function moduleCachePath(): string {
   const root =
     process.env.VITEST_MODULE_CACHE_DIR ??
     fileURLToPath(new URL('./.cache/vitest-modules', import.meta.url));
+  const versions = TRANSFORM_PACKAGES.map(
+    (name) => `${name}@${installedVersion(name)}`
+  ).join('\n');
   const key = createHash('sha256')
-    .update(readFileSync(new URL('../../bun.lock', import.meta.url)))
+    .update(versions)
     .update(readFileSync(new URL('./tsconfig.json', import.meta.url)))
     .digest('hex')
     .slice(0, 16);
   const dir = join(root, key);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '.last-used'), '');
+  // Vitest clears the whole cache when the lockfile's hash differs from the
+  // one in this file; without the file it records one and keeps the cache.
+  // The key above already changes with the packages that matter.
+  rmSync(join(dir, '_metadata.json'), { force: true });
   // A cold cache loads every module two to three times slower; the CI log
   // says which this run had.
   if (process.env.CI)
@@ -120,6 +168,41 @@ function appProject(
   };
 }
 
+const CHECKER_FILE = /\.checker\.test\.ts$/;
+
+function isChecker(spec: TestSpecification): boolean {
+  return CHECKER_FILE.test(spec.moduleId);
+}
+
+/**
+ * Spreads model-checker files (`*.checker.test.ts`, a minute or two each)
+ * across shards and starts them first. Vitest's own sharding splits files by
+ * path hash, which put three of the handover checker's parts in one shard, and
+ * its order runs files without a recorded duration largest first, which
+ * started those small files last. Checker files are dealt round-robin in path
+ * order; the rest shard as Vitest would.
+ */
+class CheckersFirstSequencer extends BaseSequencer {
+  override async shard(files: TestSpecification[]) {
+    const { shard } = this.ctx.config;
+    if (!shard) return files;
+    const checkers = files
+      .filter(isChecker)
+      .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1))
+      .filter((_, position) => position % shard.count === shard.index - 1);
+    const rest = await super.shard(files.filter((spec) => !isChecker(spec)));
+    return [...checkers, ...rest];
+  }
+
+  override async sort(files: TestSpecification[]) {
+    const sorted = await super.sort(files);
+    return [
+      ...sorted.filter(isChecker),
+      ...sorted.filter((s) => !isChecker(s)),
+    ];
+  }
+}
+
 type TestProjectOptions = {
   exclude?: string[];
   include?: string[];
@@ -161,6 +244,7 @@ export default defineConfig({
     // of memory; at 512 MiB a worker peaks near a forked one's memory and
     // keeps most of the CPU it saves.
     vmMemoryLimit: '512MiB',
+    sequence: { sequencer: CheckersFirstSequencer },
     projects: [
       {
         extends: './src/features/scheduling/vitest.config.ts',

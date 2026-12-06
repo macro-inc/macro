@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT version, source_sha, files, published_by, published_at,\n                   EXISTS (\n                       SELECT 1 FROM image_upgrade upgrade\n                       WHERE upgrade.image = release.version\n                         AND upgrade.state IN ('rolling', 'paused', 'done')\n                   ) AS \"staged!\"\n            FROM image_release release\n            ORDER BY published_at DESC, version DESC\n            LIMIT $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "source_sha",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "files",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "published_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "staged!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "337744d00e3e3bfd8f416907969790b62487f9193fe3df9b951de0d8e2fe31ee"
+}
