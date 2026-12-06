@@ -468,7 +468,7 @@ pub(crate) fn test() -> Job {
 fn test_changed() -> Job {
     gated_web_job("Test (changed files)")
         .timeout_minutes(30u32)
-        .runs_on(mid_web_runner())
+        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_TEST_CHANGED_CACHE_TAG))
         .add_step(checkout("Checkout Repo", true))
         .add_step(steps::prepare_blobless_checkout())
         .add_step(steps::mount_web_test_cache_volume())
