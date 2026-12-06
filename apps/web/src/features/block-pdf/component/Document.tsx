@@ -1,3 +1,4 @@
+import { PdfSkeleton } from './PdfSkeleton';
 import '../PdfViewer/pdf_viewer.css';
 
 import type { PDFViewer } from '@block-pdf/PdfViewer';
@@ -10,7 +11,6 @@ import {
   isMultiPageSelection,
   useResetSelection,
 } from '@block-pdf/util/selectionUtils';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import {
   ENABLE_PDF_LOCATION_AUTOSAVE,
   ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE,
@@ -171,15 +171,11 @@ function InnerDocument() {
   return <Show when={showOverlays()}>{pageOverlays()}</Show>;
 }
 
-function LoadingDocumentSpinnerEffect() {
+function LoadingDocumentSkeleton() {
   const hasVisiblePages = usePdfViewer().root.hasVisiblePages;
   return (
     <Show when={!hasVisiblePages()}>
-      <div class="flex absolute size-full z-viewer-document-loading-spinner">
-        <div class="absolute top-1/2 left-1/2 transform -translate-1/2">
-          <LoadingSpinner />
-        </div>
-      </div>
+      <PdfSkeleton class="absolute inset-0 z-viewer-document-loading-spinner" />
     </Show>
   );
 }
@@ -573,7 +569,7 @@ export function Document() {
       <Show when={!pdf.isNested()}>
         <SimpleSearch />
       </Show>
-      <LoadingDocumentSpinnerEffect />
+      <LoadingDocumentSkeleton />
       <ViewerPopupProvider>
         <div
           use:observedSize={{

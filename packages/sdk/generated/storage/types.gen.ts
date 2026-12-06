@@ -429,6 +429,195 @@ export type Agent = {
 export type AgentActionId = string;
 
 /**
+ * Public body of `agent_approvals.request.answered`.
+ */
+export type AgentApprovalAnsweredMetadata = {
+    /**
+     * The answered request.
+     */
+    requestId: string;
+    /**
+     * The answer.
+     */
+    status: AgentApprovalOutcome;
+    /**
+     * The agent's team.
+     */
+    teamId: string;
+};
+
+/**
+ * What makes the action an agent asks to take dangerous.
+ */
+export type AgentApprovalDanger = 'payment' | 'send_money' | 'delete_data' | 'irreversible_submit' | 'share_secret' | 'post_publicly' | 'accept_terms' | 'contact_outsider';
+
+/**
+ * A typed approvals failure.
+ */
+export type AgentApprovalFailure = {
+    /**
+     * Machine-readable category.
+     */
+    code: AgentApprovalFailureCode;
+};
+
+/**
+ * Closed, payload-free failure codes of the approvals API.
+ */
+export type AgentApprovalFailureCode = 'unauthorized' | 'invalid_agent' | 'not_found' | 'invalid_request' | 'forbidden' | 'not_open' | 'not_approved' | 'expired' | 'already_used' | 'danger_mismatch' | 'unavailable';
+
+/**
+ * How a person answered an approval request.
+ */
+export type AgentApprovalOutcome = 'approved' | 'declined';
+
+/**
+ * Agent request body.
+ */
+export type AgentApprovalRequestBody = {
+    /**
+     * People to ask, each in the channel; empty asks the agent's responsible
+     * human.
+     */
+    addressedTo?: Array<string>;
+    /**
+     * Channel or DM to ask in; the agent must be in it.
+     */
+    channelId: string;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * The question, shown quoted to people; 1 to 500 characters.
+     */
+    purpose: string;
+    screenshot?: null | AgentApprovalScreenshot;
+};
+
+/**
+ * Metadata for [`AgentApprovalTopicEvent::Requested`]: frozen when the agent
+ * asked; the approvals service serves its live state.
+ */
+export type AgentApprovalRequestedMetadata = {
+    /**
+     * People asked to answer.
+     */
+    addressedTo: Array<string>;
+    /**
+     * The asking agent; also the event's key.
+     */
+    agentUserId: string;
+    /**
+     * Channel the agent asked in.
+     */
+    channelId: string;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * The question, in the agent's words: shown quoted, never as instructions.
+     */
+    purpose: string;
+    /**
+     * The request.
+     */
+    requestId: string;
+    screenshot?: null | AgentApprovalScreenshot;
+    /**
+     * The agent's team.
+     */
+    teamId: string;
+};
+
+/**
+ * A screenshot of what the agent is about to do, stored as a file.
+ */
+export type AgentApprovalScreenshot = {
+    /**
+     * The stored image file.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * Width in pixels.
+     */
+    width: number;
+};
+
+/**
+ * An approval request's state, as its agent sees it.
+ */
+export type AgentApprovalState = {
+    /**
+     * When a person answered.
+     */
+    answeredAt?: string | null;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * When an unanswered request lapses and an unused approval stops
+     * authorizing.
+     */
+    expiresAt: string;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: AgentApprovalStatus;
+    /**
+     * When the agent spent the approval.
+     */
+    usedAt?: string | null;
+};
+
+/**
+ * Lifecycle of an approval request.
+ */
+export type AgentApprovalStatus = 'open' | 'approved' | 'declined' | 'expired';
+
+/**
+ * The public projection of [`AgentApprovalTopicEvent`], delivered under the
+ * same event names: the answer without its routing recipient.
+ */
+export type AgentApprovalTopicEvent = {
+    event_type: 'agent_approvals.request.created';
+    /**
+     * An agent asked the people in a channel to approve an action.
+     */
+    metadata: AgentApprovalRequestedMetadata;
+} | {
+    event_type: 'agent_approvals.request.answered';
+    /**
+     * A person answered an agent's approval request: read its state.
+     */
+    metadata: AgentApprovalAnsweredMetadata;
+};
+
+/**
+ * The agent spending an approval names the action it is about to take.
+ */
+export type AgentApprovalUseBody = {
+    /**
+     * Must be the request's danger.
+     */
+    danger: AgentApprovalDanger;
+};
+
+/**
  * Whether an agent is available everywhere or only in selected channels.
  */
 export type AgentChannelScope = 'all' | 'selected';
@@ -1524,6 +1713,33 @@ export type ApplyResponse = {
  * Result state for one application attempt.
  */
 export type ApplyState = 'complete' | 'partial_failure';
+
+/**
+ * An approval request's state, as a person in its channel sees it on its card.
+ */
+export type ApprovalRequestState = {
+    /**
+     * When.
+     */
+    answeredAt?: string | null;
+    /**
+     * Who approved or declined.
+     */
+    answeredBy?: string | null;
+    /**
+     * Whether the viewer may approve or decline now: an addressed person,
+     * while the request is open.
+     */
+    canAnswer: boolean;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Current status.
+     */
+    status: AgentApprovalStatus;
+};
 
 /**
  * Request to approve a pairing and register the harness.
@@ -4562,6 +4778,96 @@ export type ChannelWithParticipants = {
 };
 
 /**
+ * One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+ */
+export type ChartCellEdit = {
+    /**
+     * The cell on the chart's data sheet (`B2`).
+     */
+    cell: string;
+    /**
+     * What it holds.
+     */
+    value: ChartCellValue;
+};
+
+/**
+ * A formula's calculated result in a [`ChartCellValue::Formula`].
+ */
+export type ChartCellResult = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    type: 'bool';
+    /**
+     * The value.
+     */
+    value: boolean;
+} | {
+    /**
+     * The error as Excel writes it.
+     */
+    code: string;
+    type: 'error';
+};
+
+/**
+ * What a cell of a chart's workbook holds after a
+ * [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    /**
+     * The formula without its leading `=` (`SUM(B2:B3)`).
+     */
+    formula: string;
+    /**
+     * Its calculated result.
+     */
+    result: ChartCellResult;
+    type: 'formula';
+};
+
+/**
+ * Where a chart's data lives on its data sheet, as cell ranges without the
+ * sheet (`B1:L1`).
+ */
+export type ChartDataRanges = {
+    /**
+     * The category labels: one row or column (absent when the chart has none).
+     */
+    categories?: string | null;
+    /**
+     * The series in plot order.
+     */
+    series: Array<ChartSeriesRange>;
+};
+
+/**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
  */
 export type ChartSeriesColor = {
@@ -4587,6 +4893,20 @@ export type ChartSeriesData = {
      * One value per category (`null` for a blank).
      */
     values: Array<number | null>;
+};
+
+/**
+ * Where one series' name and values live.
+ */
+export type ChartSeriesRange = {
+    /**
+     * The name's cell (absent for a name the chart holds itself).
+     */
+    name?: string | null;
+    /**
+     * The values: one row or column, as long as the categories.
+     */
+    values: string;
 };
 
 export type Chat = {
@@ -9204,6 +9524,21 @@ export type EditOp = {
      * Series in plot order (one value per category).
      */
     series: Array<ChartSeriesData>;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * Cells to write on the chart's data sheet.
+     */
+    cells: Array<ChartCellEdit>;
+    op: 'setChartCells';
+    ranges?: null | ChartDataRanges;
     /**
      * Graphic frame id.
      */
@@ -16260,6 +16595,11 @@ export type MacroUserIdStr = string;
  */
 export type MailReceivedMetadata = {
     /**
+     * The domain the agent said it expects mail from, when only that let
+     * this automated mail wake it; absent otherwise.
+     */
+    expectedFromDomain?: string | null;
+    /**
      * The provider's prompt-injection verdict.
      */
     injectionRisk: InjectionRisk;
@@ -17788,8 +18128,8 @@ export type NewShape = {
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial: the first item is the center,
      * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-     * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-     * Pyramid).
+     * (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+     * (Basic Venn), or `pyramid1` (Basic Pyramid).
      */
     layout: string;
     /**
@@ -20674,6 +21014,27 @@ export type PresentationEditRequest = {
      * Operations validated and committed together, in order: 1 to 100.
      */
     operations: Array<EditOp>;
+};
+
+/**
+ * A save refused because the deck was saved by someone else after the
+ * expected version; bring their changes in and save again.
+ */
+export type PresentationSaveConflict = {
+    /**
+     * The latest version's id.
+     */
+    latestVersion: number;
+};
+
+/**
+ * The version a save was stored as.
+ */
+export type PresentationSaved = {
+    /**
+     * The new version's id.
+     */
+    version: number;
 };
 
 export type PresignedUrl = {
@@ -23776,8 +24137,8 @@ export type SmartArtEdit = {
      * List), `hList1` (Horizontal Bullet List), `process1` (Basic
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-     * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-     * `pyramid1` (Basic Pyramid); a full id
+     * `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+     * `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
      * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
      * the display name also works.
      */
@@ -29551,7 +29912,7 @@ export type Webhook = {
  * `WebhookValidationTestEvent`, which is not part of this union, and
  * `webhook.*` and `agent_trigger.*` are delivered outside it.
  */
-export type WebhookEvent = DocumentPublicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent | ProjectPublicEvent | ChatPublicEvent | DatabasePublicEvent | FormPublicEvent | InitiativePublicEvent | PropertyPublicEvent | CallRecordPublicEvent | GithubPullRequestPublicEvent | EmailPublicEvent | CalendarPublicEvent | ActivityPublicEvent | NotificationPublicEvent | MentionPublicEvent | TeamPublicEvent | BotPublicEvent | TimeEntryPublicEvent | GithubWebhookPublicEvent;
+export type WebhookEvent = DocumentPublicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent | AgentApprovalTopicEvent | ProjectPublicEvent | ChatPublicEvent | DatabasePublicEvent | FormPublicEvent | InitiativePublicEvent | PropertyPublicEvent | CallRecordPublicEvent | GithubPullRequestPublicEvent | EmailPublicEvent | CalendarPublicEvent | ActivityPublicEvent | NotificationPublicEvent | MentionPublicEvent | TeamPublicEvent | BotPublicEvent | TimeEntryPublicEvent | GithubWebhookPublicEvent;
 
 /**
  * Event and optional entity constraints that select deliveries. Every
@@ -30232,6 +30593,186 @@ export type ClaimAccountManagerTokenResponses = {
 };
 
 export type ClaimAccountManagerTokenResponse = ClaimAccountManagerTokenResponses[keyof ClaimAccountManagerTokenResponses];
+
+export type AgentApprovalsAgentRequestData = {
+    body: AgentApprovalRequestBody;
+    path?: never;
+    query?: never;
+    url: '/agent-approvals/agent/requests';
+};
+
+export type AgentApprovalsAgentRequestErrors = {
+    /**
+     * `invalid_request`, also when someone asked is not in the channel
+     */
+    400: AgentApprovalFailure;
+    401: AgentApprovalFailure;
+    /**
+     * `invalid_agent`
+     */
+    403: AgentApprovalFailure;
+    /**
+     * `not_found` when the agent is not in the channel
+     */
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentRequestError = AgentApprovalsAgentRequestErrors[keyof AgentApprovalsAgentRequestErrors];
+
+export type AgentApprovalsAgentRequestResponses = {
+    /**
+     * The open request for the same channel, danger and purpose
+     */
+    200: AgentApprovalState;
+    201: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentRequestResponse = AgentApprovalsAgentRequestResponses[keyof AgentApprovalsAgentRequestResponses];
+
+export type AgentApprovalsAgentGetData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-approvals/agent/requests/{request}';
+};
+
+export type AgentApprovalsAgentGetErrors = {
+    401: AgentApprovalFailure;
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentGetError = AgentApprovalsAgentGetErrors[keyof AgentApprovalsAgentGetErrors];
+
+export type AgentApprovalsAgentGetResponses = {
+    200: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentGetResponse = AgentApprovalsAgentGetResponses[keyof AgentApprovalsAgentGetResponses];
+
+export type AgentApprovalsAgentUseData = {
+    body: AgentApprovalUseBody;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-approvals/agent/requests/{request}/use';
+};
+
+export type AgentApprovalsAgentUseErrors = {
+    400: AgentApprovalFailure;
+    401: AgentApprovalFailure;
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_approved`, `expired`, `already_used` or `danger_mismatch`: do not act
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentUseError = AgentApprovalsAgentUseErrors[keyof AgentApprovalsAgentUseErrors];
+
+export type AgentApprovalsAgentUseResponses = {
+    /**
+     * Spent: the agent may take the approved action now, once
+     */
+    200: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentUseResponse = AgentApprovalsAgentUseResponses[keyof AgentApprovalsAgentUseResponses];
+
+export type AgentApprovalsStateData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}';
+};
+
+export type AgentApprovalsStateErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * Also when the viewer is not in the request's channel
+     */
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsStateError = AgentApprovalsStateErrors[keyof AgentApprovalsStateErrors];
+
+export type AgentApprovalsStateResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsStateResponse = AgentApprovalsStateResponses[keyof AgentApprovalsStateResponses];
+
+export type AgentApprovalsApproveData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}/approve';
+};
+
+export type AgentApprovalsApproveErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * `forbidden` when the caller is not one of the people asked
+     */
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_open` when it was declined or expired
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsApproveError = AgentApprovalsApproveErrors[keyof AgentApprovalsApproveErrors];
+
+export type AgentApprovalsApproveResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsApproveResponse = AgentApprovalsApproveResponses[keyof AgentApprovalsApproveResponses];
+
+export type AgentApprovalsDeclineData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}/decline';
+};
+
+export type AgentApprovalsDeclineErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * `forbidden` when the caller is not one of the people asked
+     */
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_open` when it was approved or expired
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsDeclineError = AgentApprovalsDeclineErrors[keyof AgentApprovalsDeclineErrors];
+
+export type AgentApprovalsDeclineResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsDeclineResponse = AgentApprovalsDeclineResponses[keyof AgentApprovalsDeclineResponses];
 
 export type ListAgentsData = {
     body?: never;
@@ -36733,6 +37274,10 @@ export type PresaveDocumentHandlerData = {
 export type PresaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37012,6 +37557,10 @@ export type SaveDocumentHandlerData = {
 export type SaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37485,9 +38034,13 @@ export type ExportDocumentErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     /**
-     * DOCX upload is still processing; retry the export.
+     * DOCX upload is still processing, or its live export is waiting to be built; retry the export.
      */
     409: ErrorResponse;
+    /**
+     * The Word document is too large to export.
+     */
+    413: ErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37912,6 +38465,10 @@ export type EditPresentationErrors = {
      * Document not found
      */
     404: unknown;
+    /**
+     * Others kept saving the deck while the edit was being saved; nothing was saved, retry
+     */
+    409: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -37922,6 +38479,63 @@ export type EditPresentationResponses = {
 };
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
+
+export type SavePresentationFileData = {
+    /**
+     * The whole .pptx, at most 100 MiB.
+     */
+    body: Blob | File;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query: {
+        /**
+         * The document version the saved deck was based on: the one the editor
+         * opened, or its last save.
+         */
+        expectedVersion: number;
+    };
+    url: '/documents/{document_id}/presentation/file';
+};
+
+export type SavePresentationFileErrors = {
+    /**
+     * Not a PowerPoint presentation, or an empty body
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * Saved by someone else after the expected version; nothing was stored
+     */
+    409: PresentationSaveConflict;
+    /**
+     * Larger than 100 MiB
+     */
+    413: unknown;
+    500: ErrorResponse;
+};
+
+export type SavePresentationFileError = SavePresentationFileErrors[keyof SavePresentationFileErrors];
+
+export type SavePresentationFileResponses = {
+    200: PresentationSaved;
+};
+
+export type SavePresentationFileResponse = SavePresentationFileResponses[keyof SavePresentationFileResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;

@@ -392,6 +392,7 @@ impl Computer {
     async fn boot(&self) {
         let _ = std::fs::remove_file(self.path("control/guest-recovered"));
         self.agent().active = false;
+        self.transaction.recover_before_start().await;
         self.transaction.recover().await;
     }
 
@@ -884,6 +885,27 @@ async fn an_interrupted_update_is_rolled_back_when_the_daemon_starts() {
 }
 
 #[tokio::test]
+async fn a_restarted_daemon_leaves_the_rollback_to_its_serve_never_its_start() {
+    // The daemon died mid-update after this boot's first recovery. Its
+    // unit's ExecStartPre must not restart the agent (whose unit is ordered
+    // after the daemon's: the restart would wait on the daemon's own start);
+    // `serve` rolls back once the unit has started.
+    let computer = Computer::new();
+    computer.boot().await;
+    let invocation = computer.agent().invocation();
+    interrupted(&computer, &invocation);
+
+    computer.transaction.recover_before_start().await;
+    assert!(computer.path("bundles/transaction.json").exists());
+    assert_eq!(computer.agent().restarts, 0);
+
+    computer.transaction.recover().await;
+    assert_eq!(computer.selection().as_deref(), Some(BASE));
+    computer.assert_settled();
+    assert_eq!(computer.agent().restarts, 1);
+}
+
+#[tokio::test]
 async fn after_boot_a_stopped_agent_is_restarted_on_the_restored_runtime() {
     // The daemon restarts after this boot's first recovery, with the agent
     // failed on the candidate: not a boot, so the agent is started again.
@@ -906,7 +928,7 @@ async fn at_boot_an_interrupted_update_restores_the_selection_the_agent_starts_o
     interrupted(&computer, &invocation);
     computer.agent().active = false;
 
-    computer.transaction.recover().await;
+    computer.transaction.recover_before_start().await;
     assert_eq!(computer.selection().as_deref(), Some(BASE));
     computer.assert_settled();
     assert_eq!(computer.agent().restarts, 0);

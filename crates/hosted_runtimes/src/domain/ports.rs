@@ -278,6 +278,12 @@ pub trait ComputerRepo: Send + Sync + 'static {
         &self,
     ) -> impl Future<Output = Result<Vec<(HarnessId, ComputerId)>, Self::Err>> + Send;
 
+    /// [`Self::awake_computers`] without agent teammates' computers, which
+    /// run no harnessd: the ones whose Claude sign-in state is refreshed.
+    fn awake_person_computers(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(HarnessId, ComputerId)>, Self::Err>> + Send;
+
     /// Attach the guest harness to its computer.
     fn set_harness(
         &self,

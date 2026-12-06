@@ -225,10 +225,17 @@ where
             .map_err(internal)
     }
 
-    /// Every awake computer that has a harness, as `(harness, computer)`:
-    /// the ones whose Claude sign-in state the control plane refreshes.
+    /// Every awake computer that has a harness, as `(harness, computer)`.
     pub async fn awake_computers(&self) -> Result<Vec<(HarnessId, ComputerId)>, ComputerError> {
         self.repo.awake_computers().await.map_err(internal)
+    }
+
+    /// The awake computers whose Claude sign-in state the control plane
+    /// refreshes: a person's, as an agent teammate's runs no harnessd.
+    pub async fn awake_person_computers(
+        &self,
+    ) -> Result<Vec<(HarnessId, ComputerId)>, ComputerError> {
+        self.repo.awake_person_computers().await.map_err(internal)
     }
 
     /// The computer `harness_id` runs on, if any.

@@ -750,6 +750,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
     ));
 
+    let docx_live = crate::outbound::docx_export::DocxLiveExports::new(flags.clone());
     let document_service = Arc::new(
         DocumentServiceImpl::new(
             document_repo,
@@ -768,7 +769,10 @@ async fn run_server() -> anyhow::Result<()> {
         )
         // Sharing changes name the viewers they left out, for Soup to remove the
         // document from their lists.
-        .with_audience(entity_access_service.clone()),
+        .with_audience(entity_access_service.clone())
+        // Word documents' copies and text come from their rooms where the
+        // rollout flag is on.
+        .with_docx_live(docx_live.flag.clone()),
     );
 
     let foreign_entity_service = Arc::new(ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(
@@ -1181,6 +1185,34 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     consumer_tracker.spawn(crate::passwords_cleanup::deliver_credential_requests(
         passwords_agent_state.service.clone(),
+        consumer_cancellation_token.clone(),
+    ));
+    let agent_approvals_state = agent_approvals::inbound::router::ApprovalRouterState {
+        service: Arc::new(agent_approvals::domain::service::AgentApprovalService {
+            repository: Arc::new(
+                agent_approvals::outbound::postgres::PgApprovalRepository::new(db.clone()),
+            ),
+            agents: Arc::new(crate::outbound::agent_approvals::AdmittedApprovalAgents {
+                admission: team_agents::domain::admission::AgentAdmission::new(
+                    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+                    hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+                    agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+                ),
+            }),
+            channels: Arc::new(crate::outbound::agent_approvals::PgApprovalChannels {
+                pool: db.clone(),
+            }),
+            events: Arc::new(
+                agent_approvals::outbound::broker::BrokerApprovalEvents::new(
+                    macro_event_broker.clone(),
+                ),
+            ),
+            clock: Arc::new(chrono::Utc::now),
+        }),
+        authorization: authorization_state.clone(),
+    };
+    consumer_tracker.spawn(crate::agent_approvals_delivery::run(
+        agent_approvals_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
     consumer_tracker.spawn(crate::passwords_cleanup::resume_vault_setup(
@@ -3343,6 +3375,7 @@ async fn run_server() -> anyhow::Result<()> {
         opensearch_client: Arc::new(opensearch_client),
         passwords_state,
         passwords_agent_state,
+        agent_approvals_state,
         authorization_state: authorization_state.clone(),
         jwt_validation_args,
         dss_auth_key,
@@ -3415,6 +3448,7 @@ async fn run_server() -> anyhow::Result<()> {
         call_public_rate_limiter,
         sync_stream_budget,
         sync_stream_switch,
+        docx_live,
         webhook_state,
         sse_stream_state,
         call_internal_state,

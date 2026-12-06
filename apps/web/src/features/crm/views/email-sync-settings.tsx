@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import GlobeIcon from '@icon/system/regular/globe.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { Button, ToggleSwitch, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import {
   SettingsCard,
@@ -36,7 +36,7 @@ function PersonalEmailsRow() {
       }
     >
       <Show when={settings.update.isPending}>
-        <SpinnerIcon class="size-4 animate-spin text-ink-muted" />
+        <Spinner size="sm" label="Saving" class="text-ink-muted" />
       </Show>
       <ToggleSwitch
         size="md"
@@ -166,9 +166,10 @@ function BlockedDomainsRows() {
           </div>
         </Match>
         <Match when={blocked.isPending()}>
-          <div class="px-4 py-3">
-            <ListSkeleton.Bar class="h-4 w-32" />
-          </div>
+          <Skeleton.Root label="Loading blocked domains" class="px-4 py-3">
+            <Skeleton.Line size="sm" width={160} />
+            <Skeleton.Line size="sm" width={120} />
+          </Skeleton.Root>
         </Match>
         <Match when={true}>
           <Show when={failedDomains().length > 0}>

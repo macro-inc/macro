@@ -307,6 +307,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_approval_events"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_approvals"
+version = "0.1.0"
+dependencies = [
+ "agent_approval_events",
+ "async-trait",
+ "axum",
+ "chrono",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_event_broker",
+ "macro_user_id",
+ "model_user",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_changes"
 version = "0.1.0"
 dependencies = [
@@ -4738,6 +4779,7 @@ name = "channels"
 version = "0.1.0"
 dependencies = [
  "activity",
+ "agent_approval_events",
  "agent_correlation",
  "ai_toolset",
  "anyhow",
@@ -7255,6 +7297,8 @@ dependencies = [
  "access_requests",
  "account_manager",
  "activity",
+ "agent_approval_events",
+ "agent_approvals",
  "agent_changes",
  "agent_correlation",
  "agent_credentials",
@@ -7583,6 +7627,7 @@ dependencies = [
  "entity_mutation",
  "entity_registry",
  "entity_registry_db_utils",
+ "feature_flags",
  "fig_engine",
  "foreign_entity",
  "futures",
@@ -7657,6 +7702,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "js-sys",
+ "loro",
  "pptx_engine",
  "serde",
  "serde_json",
@@ -8874,6 +8920,7 @@ name = "event_stream"
 version = "0.1.0"
 dependencies = [
  "activity",
+ "agent_approval_events",
  "agent_mail_events",
  "agent_session",
  "agent_trigger",
@@ -17236,9 +17283,11 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "console_error_panic_hook",
+ "crc32fast",
  "gif",
  "js-sys",
  "miniz_oxide",
+ "nom 8.0.0",
  "png",
  "schemars 1.2.1",
  "serde",
@@ -22271,6 +22320,7 @@ dependencies = [
  "futures",
  "hosted_runtimes",
  "http 1.4.0",
+ "libc",
  "macro_authorization",
  "macro_env_var",
  "macro_service_urls",

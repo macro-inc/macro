@@ -34,6 +34,7 @@ schema = [
   "user_events/schema",
   "password_events/schema",
   "agent_mail_events/schema",
+  "agent_approval_events/schema",
   "time_tracking/schema",
 ]
 
@@ -105,6 +106,7 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 password_events = { path = "../password_events" }
 agent_mail_events = { path = "../agent_mail_events" }
+agent_approval_events = { path = "../agent_approval_events" }
 time_tracking = { path = "../time_tracking", default-features = false }
 user_events = { path = "../user_events" }
 utoipa = { workspace = true, optional = true }

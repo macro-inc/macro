@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import Lightning from '@icon/system/regular/lightning.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
@@ -37,7 +39,11 @@ export const createSkillHandler = createToolRenderer({
               {(documentId) => (
                 <>
                   Created skill{' '}
-                  <Suspense>
+                  <Suspense
+                    fallback={
+                      <Skeleton.Chip label={t('documentLoading.preview')} />
+                    }
+                  >
                     <ItemPreview
                       class="inline-flex align-middle ring-0"
                       id={documentId()}
