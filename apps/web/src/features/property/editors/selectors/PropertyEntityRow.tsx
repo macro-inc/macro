@@ -170,7 +170,8 @@ export function PropertyEntityRow(props: {
                   {(parts) => (
                     <>
                       {parts().name}
-                      <Show when={parts().email}>
+                      {/* An agent's handle would crowd out what it does. */}
+                      <Show when={!props.agentRow && parts().email}>
                         {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
                         {' '}
                         <span class="opacity-50">{parts().email}</span>

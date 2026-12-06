@@ -782,10 +782,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     create.open();
   };
 
-  // An Assignees menu opened from the agent pill starts at the first agent.
+  // An Assignees menu opened from the agent pill starts at the first agent. A
+  // sheet shows its Agents section without a highlight, which would read as
+  // a pick under a finger.
   let startedAtAgents = false;
   createEffect(() => {
     if (startedAtAgents || !agentSection()?.startAtAgents) return;
+    if (props.config.fillHeight) return;
     if (agentRows().length > 0) {
       startedAtAgents = true;
       setSelectedIndex(agentStart());
@@ -992,7 +995,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               <div
                 class={cn(
                   'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
-                  fills() ? 'max-h-60' : 'max-h-30'
+                  fills() ? 'max-h-60' : 'max-h-42'
                 )}
               >
                 <For each={agentRows()}>

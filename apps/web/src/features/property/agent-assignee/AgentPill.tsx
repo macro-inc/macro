@@ -70,9 +70,12 @@ export function AgentPill(
         photoUrl={display.photoUrl()}
         class={props.iconClass}
       />
+      {/* In a narrow row the role gives way before the agent's name. */}
       <span class="inline-flex min-w-0 items-baseline gap-1.5">
-        <span class="min-w-0 max-w-40 truncate">{display.name()}</span>
-        <span class="shrink-0 text-ink-muted">{role()}</span>
+        <span class="max-w-[min(10rem,70%)] shrink-0 truncate text-ink">
+          {display.name()}
+        </span>
+        <span class="min-w-0 truncate text-ink-muted">{role()}</span>
       </span>
       <PropertyCaret />
     </button>
@@ -95,10 +98,7 @@ export function AssignToAgentPill(props: AgentPillStyle) {
           propertyPillClasses({
             variant: 'outline',
             size: props.size,
-            class: cn(
-              'border border-dashed border-edge-muted text-ink-muted',
-              props.class
-            ),
+            class: cn('border-dashed', props.class),
           })
         )}
         onClick={open}

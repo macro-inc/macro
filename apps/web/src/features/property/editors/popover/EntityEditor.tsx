@@ -251,6 +251,20 @@ function createEntityEditorDraft() {
 
 type EntityEditorDraft = ReturnType<typeof createEntityEditorDraft>;
 
+/**
+ * A task's or project's Assignees (or a composer's, with no item yet) list
+ * agents in their own section and hold at most one.
+ */
+function listsAgents(
+  property: EntityProperty,
+  selfFilter: EntityEditorProps['selfFilter']
+): boolean {
+  return (
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES &&
+    (!selfFilter || agentAssigneeHost(selfFilter.entityType) !== undefined)
+  );
+}
+
 /** The entity picker over a draft, with the project-agents note. */
 function EntityEditorSelector(
   props: EntityEditorBodyProps & {
@@ -272,10 +286,8 @@ function EntityEditorSelector(
       props.draft.selectedRefs().map((ref) => ref.entity_id)
     );
   });
-  // A task's or project's Assignees (or a composer's, with no item yet) list
-  // agents in their own section and hold at most one.
   const host = agentAssigneeHost(props.selfFilter?.entityType);
-  const withAgents = isAssignees && (!props.selfFilter || host !== undefined);
+  const withAgents = listsAgents(property, props.selfFilter);
   const agents = useAgentAssignees(() => isAssignees);
   const ownAgents = useOwnAgentAssignees(() => withAgents);
   const team = useTeamMembers(() => isAssignees);
@@ -454,7 +466,15 @@ function EntityEditorSelector(
 function EntityEditorBody(props: EntityEditorBodyProps) {
   const draft = createEntityEditorDraft();
   return (
-    <EditorPopover onClose={draft.closeAndSave}>
+    <EditorPopover
+      onClose={draft.closeAndSave}
+      // Room for the Agents section's note and rows below the people.
+      class={
+        listsAgents(draft.property, props.selfFilter)
+          ? 'max-w-80 max-h-[30rem]'
+          : undefined
+      }
+    >
       <EntityEditorSelector
         selfFilter={props.selfFilter}
         entityPicker={props.entityPicker}
