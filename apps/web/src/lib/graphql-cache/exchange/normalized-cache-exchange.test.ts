@@ -5940,6 +5940,46 @@ describe('normalizedCacheExchange', () => {
       expect(results[0]?.data).toEqual({ from: 'network' });
     });
 
+    it('sends edits of one record that bypass a refused queue one at a time, in order', async () => {
+      host.enqueueOptimisticMutation = vi
+        .fn()
+        .mockRejectedValue(new Error('cache was disposed'));
+      const { ops, forwarded, network } = controlledQueryHarness(host);
+      const slot = (key: number, uuid: string, value: string) => {
+        const base = makeMutationOp(key, optimistic);
+        return makeOperation(
+          base.kind,
+          { ...base, variables: { input: { value } } },
+          {
+            ...base.context,
+            normalizedCacheOptimistic: { uuid, optimisticResponse: optimistic },
+          }
+        );
+      };
+      const agentSlot = crypto.randomUUID();
+      const set = slot(1, agentSlot, 'set');
+      const clear = slot(2, agentSlot, 'clear');
+      const other = slot(3, crypto.randomUUID(), 'other');
+
+      ops.next(set);
+      ops.next(clear);
+      ops.next(other);
+      await tick();
+      // The clear waits for the set's answer; another record's edit doesn't.
+      expect(forwarded.map((op) => op.key)).toEqual([1, 3]);
+
+      network.next({
+        operation: forwarded[0],
+        data: { from: 'network' },
+        error: undefined,
+        extensions: undefined,
+        stale: false,
+        hasNext: false,
+      });
+      await tick();
+      expect(forwarded.map((op) => op.key)).toEqual([1, 3, 2]);
+    });
+
     it('does not forward an admitted enqueue rejected by pagehide uncertainty', async () => {
       host.enqueueOptimisticMutation = vi.fn().mockRejectedValue(
         Object.assign(new Error('pagehide abruptly disposed the host'), {

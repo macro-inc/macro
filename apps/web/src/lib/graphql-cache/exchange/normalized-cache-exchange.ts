@@ -408,6 +408,34 @@ function operationCacheEffects(data: unknown): CacheEffect[] {
   );
 }
 
+/** Bounds how long a bypassing mutation waits for the one before it. */
+const BYPASS_ORDER_LIMIT_MS = 15_000;
+
+/** A mutation sent around the durable queue, until its answer arrives. */
+type BypassSend = {
+  answer: () => void;
+  answered: Promise<void>;
+  answeredOrTimedOut: () => Promise<void>;
+};
+
+function createBypassSend(): BypassSend {
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  return {
+    answer,
+    answered,
+    answeredOrTimedOut: () =>
+      Promise.race([
+        answered,
+        new Promise<void>((resolve) =>
+          setTimeout(resolve, BYPASS_ORDER_LIMIT_MS)
+        ),
+      ]),
+  };
+}
+
 function unsentEnqueueResult(op: Operation, error: Error): OperationResult {
   return {
     operation: op,
@@ -922,6 +950,40 @@ export function normalizedCacheExchange(
         );
       const hydrationRequests = new Set<number>();
 
+      // Mutations that skip the durable queue (a refused enqueue, another
+      // context holding the database, a disabled cache) go out one at a time
+      // per optimistic uuid, the record slot they write: two edits of one
+      // property waiting on the same stalled cache would otherwise be sent
+      // together and could commit in reverse order.
+      const bypassTails = new Map<string, BypassSend>();
+      const bypassSends = new Map<number, BypassSend>();
+      const forwardBypassingQueue = async (op: Operation) => {
+        const uuid = optimisticContextOf(op)?.uuid;
+        if (!uuid) {
+          enqueueForward(op);
+          return;
+        }
+        const previous = bypassTails.get(uuid);
+        const send = createBypassSend();
+        bypassTails.set(uuid, send);
+        bypassSends.set(op.key, send);
+        if (previous) await previous.answeredOrTimedOut();
+        enqueueForward(op);
+        // Drop the tail once answered, unless a later edit queued behind it.
+        fireAndForget(
+          dropBypassTail(uuid, send),
+          'graphql-cache-mutation-queue'
+        );
+      };
+      const dropBypassTail = async (uuid: string, send: BypassSend) => {
+        await send.answered;
+        if (bypassTails.get(uuid) === send) bypassTails.delete(uuid);
+      };
+      const settleBypass = (key: number) => {
+        bypassSends.get(key)?.answer();
+        bypassSends.delete(key);
+      };
+
       const atMutationVersion = (op: Operation): Operation =>
         makeOperation('query', op, {
           ...op.context,
@@ -1296,7 +1358,7 @@ export function normalizedCacheExchange(
         const epoch = mutationQueue.epoch();
         if (host.disabled) {
           notifyOptimisticMutationEnqueued(op);
-          enqueueForward(op);
+          await forwardBypassingQueue(op);
           return undefined;
         }
         // Reconstructed startup retries already have a durable transaction.
@@ -1366,7 +1428,7 @@ export function normalizedCacheExchange(
           // an engine. Send it as a disabled cache would.
           if (isOwnerLockUnavailableError(error)) {
             enqueueTelemetry.failed('owner-lock');
-            enqueueForward(op);
+            await forwardBypassingQueue(op);
             return undefined;
           }
           // A cached bin/page may disappear between inspect and enqueue. Do
@@ -1375,7 +1437,7 @@ export function normalizedCacheExchange(
           if (args.linkPatches.length === 0) {
             enqueueTelemetry.failed('rejected');
             options.onCacheError?.(error, op);
-            enqueueForward(op);
+            await forwardBypassingQueue(op);
             return undefined;
           }
           linkPatchesDegraded = true;
@@ -1434,7 +1496,7 @@ export function normalizedCacheExchange(
               return unsentEnqueueResult(op, fallbackError);
             }
             enqueueTelemetry.failed('rejected');
-            enqueueForward(op);
+            await forwardBypassingQueue(op);
             return undefined;
           }
         }
@@ -2097,6 +2159,7 @@ export function normalizedCacheExchange(
           }
           if (op.kind === 'teardown') {
             mutationQueue.abandon(op.key);
+            settleBypass(op.key);
             hydrationRequests.delete(op.key);
             subscriptionGenerations.delete(op.key);
             activeOps.delete(op.key);
@@ -2113,6 +2176,10 @@ export function normalizedCacheExchange(
       const forwarded$ = pipe(
         merge([forwardQueue$, passthrough$]),
         forward,
+        tap((result) => {
+          if (result.operation.kind === 'mutation' && !result.hasNext)
+            settleBypass(result.operation.key);
+        }),
         mergeMap((result) => fromPromise(writeThrough(result))),
         filter((result): result is OperationResult => result !== undefined)
       );
