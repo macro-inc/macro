@@ -1,12 +1,17 @@
 import { t } from '@app/lib/i18n';
 import LinkBreakIcon from '@icon/system/regular/link-break.svg';
 import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
+import {
+  isAssigneesProperty,
+  splitAssignees,
+  withPeopleOnly,
+} from '@property/agent-assignee/agent-assignee';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
 import { openPropertyEditor } from '@property/editor/state/propertyEditor';
-import type { Property as PropertyT } from '@property/types';
-import { hasValue, toPropertyApiValue } from '@property/utils';
+import type { PropertyApiValues, Property as PropertyT } from '@property/types';
+import { getEntityValues, hasValue, toPropertyApiValue } from '@property/utils';
 import { Button } from '@ui';
 import {
   type Component,
@@ -30,6 +35,8 @@ type InlinePropertyValueProps = {
   editor?: ComponentProps<typeof PropertyValuePill>['editor'];
   /** A muted word before the value; see `PropertyValuePill`. */
   prefix?: string;
+  /** Shows a task's agent in its own pill; see `PropertyValuePill`. */
+  agentHost?: ComponentProps<typeof PropertyValuePill>['agentHost'];
 };
 
 /**
@@ -46,17 +53,27 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
     ['STRING', 'NUMBER', 'BOOLEAN', 'LINK'].includes(props.property.valueType);
   const canManage = () =>
     props.canManage && ctx.canEdit && !props.property.isMetadata;
+  // With the agent in its own pill, this pill's value is the people alone,
+  // and removing it keeps the agent.
+  const splitsAgent = () =>
+    props.agentHost !== undefined && isAssigneesProperty(props.property);
+  const shown = () =>
+    splitsAgent() ? withPeopleOnly(props.property) : props.property;
   const canUnlink = () => {
     if (!canManage()) return false;
     return (
       !props.property.isRequired &&
       !props.property.propertyId.startsWith('pending:') &&
-      hasValue(props.property)
+      hasValue(shown())
     );
   };
   const [unlinking, setUnlinking] = createSignal(false);
   const clear = () => {
-    const cleared = toPropertyApiValue(props.property, null);
+    const agents = splitAssignees(getEntityValues(props.property)).agents;
+    const cleared: PropertyApiValues | null =
+      splitsAgent() && agents.length > 0
+        ? { valueType: 'ENTITY', refs: agents }
+        : toPropertyApiValue(props.property, null);
     if (!cleared) return;
     return () => ctx.saveHandler.saveProperty(props.property, cleared);
   };
@@ -113,6 +130,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       class={props.class}
       iconClass={props.iconClass ?? 'size-3 touch:size-4 shrink-0'}
+      agentHost={props.agentHost}
       emptyLabel={props.emptyLabel}
       opensProject={
         props.entityId !== undefined &&
