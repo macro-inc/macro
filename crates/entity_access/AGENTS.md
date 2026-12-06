@@ -16,8 +16,8 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
 ## Gotchas
 - Downstream code takes an `EntityAccessReceipt<R>`, never a raw boolean or level.
 - Event routines check only `generate_relationship_access_receipt`.
-- Every batched check must answer each id exactly as its single-entity check does; change
-  their SQL together and extend the comparison test (documents
+- Batch checks must match single-entity checks per id; change both SQL paths and
+  extend the comparison test (documents
   `pg_access_repo/test/documents_access.rs`, threads
   `queries/thread_access/test/batch.rs`, CRM imports `test/import_access.rs`).
 - A failed chunk of a batched thread check marks only its own threads failed
@@ -32,8 +32,7 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
 - CRM receipts and audiences need current `team_user.crm_access` or an admin/owner role;
   CRM denial removes only team grants.
 - Access checks never follow merged CRM ids (`crm_company_aliases`/`crm_contact_aliases`):
-  boundaries call `current_entity_id` first, then authorize and write the returned id. A
-  wrapper service must delegate both merge lookups.
+  call `current_entity_id` before authorization and writes; wrappers delegate both lookups.
 - Fence grant checks by attachment thread or parent document and shared/fresh
   channel-source lookups by viewer row; preserve fences and timeouts for team-bot
   CRM, pipeline, and `queries/share_provenance/` lookups against stale statistics.
@@ -41,9 +40,9 @@ changing signatures. Grant writes: `crates/entity_access_management`; raw querie
   edits, deletes and reactions keep the caller identity.
 - Resolve Soup call viewers via `get_call_list_viewers` + `CallListReach` (direct
   grants for standalone calls; direct/channel/team for channel and imported calls).
-- `OutsideTeamPeopleLookup` takes an edit receipt for a document or project and
-  lists up to 50 outside people. Preserve its separate caps (200 named grants,
-  20 shared channels, 1,000 members per channel), account/team exclusions,
-  read-only transaction and 5 s timeout; caps apply before exclusions.
+- `OutsideTeamPeopleLookup` requires a document/project edit receipt and lists
+  up to 50 outside people. Keep caps (200 named grants, 20 shared channels,
+  1,000 members/channel), account/team exclusions, read-only transaction and 5 s
+  timeout; apply caps before exclusions.
 
 Rules: `.agents/rules/rust/security.md` · Skill: `cloud-storage-hexagonal-architecture`.

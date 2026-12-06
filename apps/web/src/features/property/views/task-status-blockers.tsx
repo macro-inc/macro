@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
+import { startUiOperation } from '@app/observability/ui-operation';
 import { fireAndForget } from '@core/util/fireAndForget';
 import RetryIcon from '@icon/system/regular/arrow-clockwise.svg';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
@@ -62,12 +63,22 @@ export function TaskStatusBlockers(props: {
     if (retrying()) return;
     const primaryFailed = !!query.error;
     const relatedFailed = !!related.error();
+    const operation = startUiOperation('tasks.dependencies.retry', {
+      attributes: {
+        'task.id': props.taskId,
+        'dependency.direction': 'blockers',
+      },
+    });
     setRetrying(true);
     try {
-      if (primaryFailed) await query.refetch();
-      if (relatedFailed) await related.refresh();
+      if (primaryFailed) await operation.run(() => query.refetch());
+      if (relatedFailed) await operation.run(() => related.refresh());
+    } catch (error) {
+      operation.finish('error');
+      throw error;
     } finally {
       setRetrying(false);
+      operation.afterPaint();
     }
   };
   const remove = async (id: string) => {

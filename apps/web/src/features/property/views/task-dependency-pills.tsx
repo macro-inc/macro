@@ -184,6 +184,7 @@ export function TaskDependencyPills(props: {
           fallback={
             <TaskDependencyErrorPill
               direction="blockers"
+              taskId={props.taskId}
               refresh={model.refresh}
               announce
             />
@@ -216,6 +217,7 @@ export function TaskDependencyPills(props: {
           fallback={
             <TaskDependencyErrorPill
               direction="dependents"
+              taskId={props.taskId}
               refresh={model.refresh}
               announce={props.direction === 'dependents'}
             />

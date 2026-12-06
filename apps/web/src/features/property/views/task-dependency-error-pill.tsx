@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { startUiOperation } from '@app/observability/ui-operation';
 import { fireAndForget } from '@core/util/fireAndForget';
 import RetryIcon from '@icon/system/regular/arrow-clockwise.svg';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
@@ -8,6 +9,7 @@ import { createSignal, Show } from 'solid-js';
 /** A retry control for the dependency query, never for its host's property list. */
 export function TaskDependencyErrorPill(props: {
   direction: 'blockers' | 'dependents';
+  taskId: string;
   refresh: () => Promise<unknown>;
   announce?: boolean;
   size?: 'xs' | 'sm';
@@ -15,11 +17,21 @@ export function TaskDependencyErrorPill(props: {
   const [retrying, setRetrying] = createSignal(false);
   const retry = async () => {
     if (retrying()) return;
+    const operation = startUiOperation('tasks.dependencies.retry', {
+      attributes: {
+        'task.id': props.taskId,
+        'dependency.direction': props.direction,
+      },
+    });
     setRetrying(true);
     try {
-      await props.refresh();
+      await operation.run(props.refresh);
+    } catch (error) {
+      operation.finish('error');
+      throw error;
     } finally {
       setRetrying(false);
+      operation.afterPaint();
     }
   };
   const tooltip = () =>

@@ -1,5 +1,6 @@
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
+import { Telemetry } from '@macro-inc/observability';
 import {
   TaskDependenciesDocument,
   TaskDependencyStatesDocument,
@@ -177,10 +178,11 @@ export function createTaskDependencyModel(
       if (retrying()) return;
       const primaryFailed = !!query.error;
       const relatedFailed = !!related.error();
+      const parent = Telemetry.captureContext();
       setRetrying(true);
       try {
         if (primaryFailed) await query.refetch();
-        if (relatedFailed) await related.refresh();
+        if (relatedFailed) await parent.run(() => related.refresh());
       } finally {
         setRetrying(false);
       }

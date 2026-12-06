@@ -93,6 +93,7 @@ export function EntityReferenceProperties(props: {
                   ? 'blockers'
                   : 'dependents'
               }
+              taskId={props.entity.id}
               refresh={() => props.dependencyLoad!.refresh()}
               size="sm"
             />
