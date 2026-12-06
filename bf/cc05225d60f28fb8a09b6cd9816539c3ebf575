@@ -1,0 +1,19 @@
+infra/stacks/macro-connect/AGENTS.md
+  s_e0f0703a357411::t_269f06407a6863 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfcc05225d60f28fb8a09b6cd9816539c3ebf575",
+  "prompts": {},
+  "sessions": {
+    "s_e0f0703a357411": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e09835cc-8af9-4a8b-a0da-bcff8124f958",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
