@@ -47,10 +47,15 @@ const COLOR_LABELS: Record<TextColorToken | HighlightColorToken, string> = {
 const swatchHighlight = (token: HighlightColorToken) =>
   highlightColorStyleValue(token) ?? 'var(--md-highlight-yellow)';
 
-// `md-colors` defines the color variables outside the editor.
-const SWATCH_CLASS = 'md-colors size-3.5 shrink-0 rounded-[4px]';
-
-const ROW_CLASS = 'h-8';
+/** A 14px color sample; `md-colors` defines the color variables outside the editor. */
+function Swatch(props: { color?: string; class?: string }) {
+  return (
+    <span
+      class={cn('md-colors size-3.5 shrink-0 rounded-[4px]', props.class)}
+      style={{ 'background-color': props.color }}
+    />
+  );
+}
 
 function ColorRow(props: {
   label: string;
@@ -60,7 +65,7 @@ function ColorRow(props: {
 }) {
   return (
     <Dropdown.Item
-      class={ROW_CLASS}
+      class="h-8"
       closeOnSelect={false}
       role="menuitemradio"
       aria-checked={props.checked}
@@ -123,7 +128,7 @@ export function ColorMenu(props: TextStyleMenuProps) {
           <ColorRow
             label="Default"
             checked={color() === null}
-            swatch={<span class={cn(SWATCH_CLASS, 'bg-ink')} />}
+            swatch={<Swatch class="bg-ink" />}
             onSelect={() => setColor(null)}
           />
           <For each={TEXT_COLOR_TOKENS}>
@@ -131,12 +136,7 @@ export function ColorMenu(props: TextStyleMenuProps) {
               <ColorRow
                 label={COLOR_LABELS[token]}
                 checked={color() === token}
-                swatch={
-                  <span
-                    class={SWATCH_CLASS}
-                    style={{ 'background-color': textColorStyleValue(token) }}
-                  />
-                }
+                swatch={<Swatch color={textColorStyleValue(token)} />}
                 onSelect={() => setColor(token)}
               />
             )}
@@ -147,7 +147,7 @@ export function ColorMenu(props: TextStyleMenuProps) {
           <ColorRow
             label="None"
             checked={highlight() === null}
-            swatch={<span class={cn(SWATCH_CLASS, 'border border-edge')} />}
+            swatch={<Swatch class="border border-edge" />}
             onSelect={() => setHighlight(null)}
           />
           <For each={HIGHLIGHT_COLOR_TOKENS}>
@@ -155,12 +155,7 @@ export function ColorMenu(props: TextStyleMenuProps) {
               <ColorRow
                 label={COLOR_LABELS[token]}
                 checked={highlight() === token}
-                swatch={
-                  <span
-                    class={SWATCH_CLASS}
-                    style={{ 'background-color': swatchHighlight(token) }}
-                  />
-                }
+                swatch={<Swatch color={swatchHighlight(token)} />}
                 onSelect={() => setHighlight(token)}
               />
             )}
@@ -222,7 +217,7 @@ export function AlignMenu(props: TextStyleMenuProps) {
           <For each={ALIGN_OPTIONS}>
             {(option) => (
               <Dropdown.Item
-                class={ROW_CLASS}
+                class="h-8"
                 role="menuitemradio"
                 aria-checked={alignment() === option.value}
                 onSelect={() =>
