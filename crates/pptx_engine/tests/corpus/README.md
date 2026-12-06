@@ -225,6 +225,15 @@ were available, the SSIM and mismatched-pixel fraction against them.
   and slide edits to every deck and checks that untouched slides render the
   same, the package stays consistent, undo restores the original bytes, and
   (with `--libreoffice`) LibreOffice opens every edited deck.
+- `pptx_corpus bench [--runs 5 --stage 1920 --thumbnail 300 --slides --extra
+  FILE… --out FILE.json]` times, per deck: open, outline, the first slide at
+  stage size, the thumbnail strip, a typed character with its re-renders, and
+  save. It reports the median of the runs from a fresh open, natively. Use a
+  release build. `--slides` also lists the slowest slides. The same steps run
+  in the browser (wasm, through the editor's worker), from `apps/web`:
+  `bunx playwright test -c src/features/block-pptx/browser-test/bench.config.ts`
+  (`PPTX_BENCH_ONLY`, `PPTX_BENCH_RUNS`, `PPTX_BENCH_OUT`; build the wasm with
+  `just build-pptx-engine-wasm` first).
 
 Adding a deck: put it under `generated/` or `wild/` (see above), render
 references for it, and run `pptx_corpus score --refs … --update` so the test

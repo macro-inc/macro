@@ -14,10 +14,12 @@ pub mod text;
 
 use crate::error::Result;
 use crate::font::FontDb;
+use crate::model::fill::BlipEffect;
 use crate::model::presentation::{PartRef, Presentation};
 use crate::units::EMU_PER_PT;
 pub use build::Layer;
 use build::{Builder, PartLoader};
+use image::cache::ImageKey;
 use paint::ImageSource;
 use scene::{Node, Raster};
 use std::sync::Arc;
@@ -32,8 +34,9 @@ pub struct RenderLoader<'a> {
 
 impl ImageSource for RenderLoader<'_> {
     fn raster(&mut self, part: &str) -> Option<Arc<Raster>> {
-        if let Some(r) = self.pres.images.get(part) {
-            return r.clone();
+        let key = ImageKey::decoded(part);
+        if let Some(r) = self.pres.images.get(&key) {
+            return r;
         }
         let decoded =
             self.pres
@@ -45,8 +48,30 @@ impl ImageSource for RenderLoader<'_> {
                         .map(|m| Arc::new(metafile_raster(&m))),
                     _ => image::decode_raster(&bytes).ok().map(Arc::new),
                 });
-        self.pres.images.insert(part.to_owned(), decoded.clone());
+        self.pres.images.insert(key, decoded.clone());
         decoded
+    }
+
+    fn prepared(
+        &mut self,
+        part: &str,
+        effects: &[BlipEffect],
+        bordered: bool,
+    ) -> Option<Arc<Raster>> {
+        if effects.is_empty() && !bordered {
+            return self.raster(part);
+        }
+        let key = ImageKey {
+            part: part.to_owned(),
+            variant: format!("{bordered} {effects:?}"),
+        };
+        if let Some(r) = self.pres.images.get(&key) {
+            return r;
+        }
+        let base = self.raster(part)?;
+        let prepared = Arc::new(image::prepare(&base, effects, bordered));
+        self.pres.images.insert(key, Some(prepared.clone()));
+        Some(prepared)
     }
 }
 
