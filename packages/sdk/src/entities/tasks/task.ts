@@ -121,7 +121,11 @@ export class Task extends Document {
       project?: Project;
       /** The initiative (shown as the task's Project in the app) it belongs to. */
       initiative?: Initiative;
-      /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
+      /**
+       * Assignees, people and at most one agent; defaults to the creator (for
+       * an agent, the person it acts for, never the agent). Pass `[]` to leave
+       * it unassigned.
+       */
       assignees?: User[];
       /**
        * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
@@ -518,13 +522,23 @@ function dayValue(day: string, withTime: boolean | undefined) {
  * (creator assigned, Not started). Sending any value replaces those defaults,
  * so the defaults are spelled out here.
  */
+/**
+ * A task created without `assignees` is the creating person's: for an agent,
+ * the person it acts for, never the agent, which would start working on it.
+ * A bot acting for its team has no person and leaves the task unassigned.
+ */
+async function defaultAssignees(client: MacroClient): Promise<User[]> {
+  const person = await client.actingUserId();
+  return person ? [User.byId(client, person)] : [];
+}
+
 async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],
 ): Promise<PropertyInput[] | null> {
   if (!opts.initiative && !opts.assignees && !opts.dueDate && !opts.startDate)
     return null;
-  const assignees = opts.assignees ?? [await User.me(client)];
+  const assignees = opts.assignees ?? (await defaultAssignees(client));
   const values: PropertyInput[] = [
     {
       propertyId: STATUS_PROPERTY_ID,

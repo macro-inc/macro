@@ -26,6 +26,14 @@ import { type SimilarTask, Task, type TaskSummary } from './task';
  * change, and mark it as timed (`withTimes`, or `has_time: true` on a date
  * value). When the context says the time zone is unknown, it is UTC: say which
  * zone you used.
+ * A task or project holds at most one agent among its assignees, and only an
+ * agent the person you act for can use (theirs, their team's or a built-in
+ * one): a second agent, or someone else's, is refused. Assigning an agent
+ * starts it working on the task straight away, on that person's AI allowance;
+ * removing or replacing it never stops a session already running. Assign an
+ * agent only when asked. A project's agent is given to each task created in
+ * or moved into the project that has no agent of its own; tasks already in it
+ * are left as they are.
  */
 export class TaskNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -48,7 +56,11 @@ export class TaskNamespace {
     project?: Project;
     /** The initiative (shown as the task's Project in the app) it belongs to. */
     initiative?: Initiative;
-    /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
+    /**
+     * Assignees, people and at most one agent; defaults to the creator (for
+     * an agent, the person it acts for, never the agent). Pass `[]` to leave
+     * it unassigned.
+     */
     assignees?: User[];
     /**
      * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
