@@ -76,9 +76,11 @@ Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 desktop, through the app's hotkey root (the fixture mounts it as the app
 does), and on a touch tablet, where the root is off and the editor runs the
 same table itself. `pptx-keytips.browser.e2e.ts` taps Alt and F10 and types
-KeyTips down to a command, a field, and a menu. The real-world decks
-(`corpus/wild/`) are in Git LFS: run `git lfs pull` if they open as an invalid
-zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+KeyTips down to a command, a field, and a menu. `pptx-ribbon-sheet.browser.e2e.ts`
+taps a split command in the phone sheet (`sheet.html`, the real `RibbonSheet`
+and `RibbonSplitButton`): one tile, whose menu leads with the command. The
+real-world decks (`corpus/wild/`) are in Git LFS: run `git lfs pull` if they
+open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
