@@ -216,7 +216,6 @@ deny = [
   { crate = "curve25519-dalek:>=5.0.0-0, <5.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
   { crate = "aws-config", wrappers = [
     "aws-msk-iam-sasl-signer", # External crate, requires aws-config directly
-    "connect_platform",        # Connect's own setup until it moves onto macro_aws_config
     "macro_aws_config",
     "workspace-hack",          # cargo-hakari generated crate
   ], reason = "Use macro_aws_config for AWS configuration in workspace crates" },
@@ -241,7 +240,6 @@ deny = [
     "connect_api_connectors",    # Log-capture span tests only (dev-dependency)
     "connect_connections",       # Log-capture span tests only (dev-dependency)
     "connect_gateway",           # Log-capture span tests only (dev-dependency)
-    "connect_platform",          # Connect's own telemetry until it moves onto macro_entrypoint
     "connect_server",            # Gateway and OAuth span tests only (dev-dependency)
     "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
     "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
