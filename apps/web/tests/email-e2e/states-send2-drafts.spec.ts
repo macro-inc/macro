@@ -12,6 +12,7 @@ import {
   composeNew,
   discardButton,
   draftThreads,
+  graphqlOperation,
   loadAppSteadily,
   routeDraftId,
 } from './harness/drafts';
@@ -68,7 +69,8 @@ test('a draft this device cannot store says so until it can', async ({
   // A composer mounted again starts with nothing failed, and writes the
   // failed copy again on its way out.
   await backfilled(mailbox);
-  await savedNew(page, mailbox, 'Kept here');
+  const subject = 'Kept here';
+  const draftId = await savedNew(page, mailbox, subject);
   // Storage refuses every write, as a full disk does.
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
@@ -94,15 +96,52 @@ test('a draft this device cannot store says so until it can', async ({
   await expect(detail).toHaveText(
     'Keep this editor open until saving succeeds.'
   );
-  await expect(failed.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const retry = failed.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
   saw('STC-083');
 
-  await failed.getByRole('button', { name: 'Retry' }).click();
+  await retry.click();
   await expect(detail).toHaveText(reason);
   saw('STC-435');
 
-  await page.evaluate(() => (window as Breakable).mend?.());
-  await failed.getByRole('button', { name: 'Retry' }).click();
+  // The banner can remount while the first failed retry settles. Restore
+  // storage at document capture when the next click reaches its Retry.
+  await page.evaluate(() => {
+    const restore = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest('button');
+      if (button?.textContent?.trim() !== 'Retry') return;
+      const banner = button.closest('[role="alert"], [role="status"]');
+      if (
+        !banner?.textContent?.includes(
+          'Changes could not be saved on this device'
+        )
+      )
+        return;
+      (window as Breakable).mend?.();
+      document.removeEventListener('click', restore, true);
+    };
+    document.addEventListener('click', restore, true);
+  });
+  await Promise.all([
+    page.waitForResponse(async (response) => {
+      const request = response.request();
+      if (!response.ok() || graphqlOperation(request) !== 'SaveEmailDraft')
+        return false;
+      const { variables } = request.postDataJSON() as {
+        variables: { input: { bodyHtml: string } };
+      };
+      if (
+        !Buffer.from(variables.input.bodyHtml, 'base64url')
+          .toString('utf8')
+          .includes('The numbers are in. More.')
+      )
+        return false;
+      const result = await response.json();
+      return result.data?.saveEmailDraft?.draftId === draftId;
+    }),
+    retry.click(),
+  ]);
   await expect(failed).toHaveCount(0);
   await expect(unsaved).toHaveCount(0);
 });
