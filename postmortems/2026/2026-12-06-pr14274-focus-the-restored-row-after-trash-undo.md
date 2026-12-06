@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14274
 title: "fix(email): focus a restored row after Trash Undo completes"
 date: 2026-12-06
 area: "email"
@@ -13,6 +13,7 @@ paths:
   - "apps/web/src/features/next-soup/utils.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.test.ts"
+  - "apps/web/tests/email-e2e/organise-state.spec.ts"
 severity: user-facing
 source: written
 ---
@@ -36,8 +37,8 @@ Give the keyboard back to the list at once. Defer moving the cursor
 to the restored row until the Undo write completes and the row is listed.
 For a queued restore, wait for its replay result before starting the row
 lookup. Keep watching for navigation during the restore.
-Cancel the cursor handoff if the user leaves the list or runs a
-different search in it.
+Cancel the cursor handoff if the user leaves the list or changes the
+applied search or filters.
 
 ## How it was found
 
@@ -53,8 +54,9 @@ during a slow restore and after queue admission. They also cover leaving
 the list or changing its search during replay while its neighbor survives.
 The mailbox tests check replay success, refusal, and cache retirement
 independently of queue admission.
-The browser case confirms that the restored thread takes the next
-keyboard action.
+The browser cases confirm that the restored thread takes the next
+keyboard action in the original list and that a search started during
+the restore keeps its own cursor when the restored result returns.
 
 ## Prior art
 
