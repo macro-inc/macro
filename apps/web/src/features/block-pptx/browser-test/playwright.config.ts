@@ -38,6 +38,9 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        // Chromium itself in its new headless mode, not the headless shell,
+        // which can't resize a window that has gone full screen (Present).
+        channel: 'chromium',
         viewport: { width: 1440, height: 900 },
         launchOptions: {
           executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
