@@ -5,6 +5,8 @@ use docx_engine::Document;
 use docx_engine::collab::loro::shared_state;
 use loro::LoroDoc;
 
+use super::word_blocks::{LiveWordBlock, LiveWordBlocks};
+
 /// A room's document saved as a `.docx`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RoomDocx {
@@ -57,4 +59,20 @@ pub fn room_docx(snapshot: &[u8]) -> anyhow::Result<Option<RoomDocx>> {
 pub fn room_text(snapshot: &[u8]) -> anyhow::Result<Option<String>> {
     let doc = import(snapshot)?;
     Ok(shared_state(&doc)?.map(|state| state.paragraph_texts().join("\n\n")))
+}
+
+/// The paragraphs of a room's snapshot, or `None` while nobody has seeded
+/// the room.
+pub fn room_blocks(snapshot: &[u8]) -> anyhow::Result<Option<LiveWordBlocks>> {
+    let doc = import(snapshot)?;
+    Ok(shared_state(&doc)?.map(|state| LiveWordBlocks {
+        blocks: state
+            .paragraphs()
+            .into_iter()
+            .map(|paragraph| LiveWordBlock {
+                id: paragraph.id.as_str().to_owned(),
+                text: paragraph.text,
+            })
+            .collect(),
+    }))
 }

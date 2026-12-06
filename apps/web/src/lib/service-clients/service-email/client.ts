@@ -35,7 +35,6 @@ import {
   readAiUsageLimitError,
 } from '../ai-usage-limit';
 import type {
-  AccountMailSettings,
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
   ApiMessageOperation,
@@ -54,6 +53,7 @@ import type {
   ImapConnectRequest,
   ImapConnectResponse,
   ImapDiscoverRequest,
+  ImapMailboxSettings,
   ImapSuggestion,
   InitConflictResponse,
   InitResponse,
@@ -74,7 +74,7 @@ import type {
   TransferDraftRequest,
   TransferDraftResponse,
   TransferRecoveryResponse,
-  UpdateFolderSettings,
+  UpdateImapMailboxSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -656,7 +656,7 @@ export const emailClient = {
     signal: AbortSignal,
     parentSpan?: Span
   ) {
-    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+    return fetchWithToken<ImapMailboxSettings, ImapConnectionErrorCode>(
       `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
       {
         signal,
@@ -668,11 +668,11 @@ export const emailClient = {
 
   updateImapMailboxSettings(
     linkId: string,
-    change: UpdateFolderSettings,
+    change: UpdateImapMailboxSettings,
     signal: AbortSignal,
     parentSpan?: Span
   ) {
-    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+    return fetchWithToken<ImapMailboxSettings, ImapConnectionErrorCode>(
       `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
       {
         method: 'PATCH',

@@ -114,9 +114,10 @@ fn unquote(sheet: &str) -> String {
     }
 }
 
-/// The first formula (`c:f`) of a series' name, categories, or values.
+/// The first formula (`c:f`) of a series' name, categories, or values
+/// (x and y values and bubble sizes of a scatter or bubble series too).
 pub(crate) fn first_formula(doc: &XmlDoc, ser: NodeId) -> Option<String> {
-    ["tx", "cat", "val"]
+    ["tx", "cat", "val", "xVal", "yVal", "bubbleSize"]
         .iter()
         .filter_map(|name| doc.child(ser, Ns::C, name))
         .flat_map(|d| doc.children(d).collect::<Vec<_>>())

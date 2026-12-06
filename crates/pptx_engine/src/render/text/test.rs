@@ -136,6 +136,54 @@ fn hanging_indent_margin_is_the_first_tab_stop() {
     assert!(stop.x > 7.2 + 27.5, "{}", stop.x);
 }
 
+#[test]
+fn arabic_after_digits_in_one_run_still_joins() {
+    let glyphs = |text: &str| -> Vec<u16> {
+        let l = lay(
+            &format!(
+                "<a:p><a:r><a:rPr lang=\"ar-SA\"><a:cs typeface=\"Noto Naskh Arabic\"/></a:rPr><a:t>{text}</a:t></a:r></a:p>"
+            ),
+            5_080_000,
+        );
+        l.runs
+            .iter()
+            .flat_map(|r| r.glyphs.iter().map(|g| g.id))
+            .collect()
+    };
+    let naskh = fonts()
+        .select("Noto Naskh Arabic", false, false)
+        .unwrap()
+        .face;
+    let isolated_beh = fonts().glyph(naskh, '\u{0628}').unwrap();
+    let joined = glyphs("\u{0628}\u{0628}");
+    assert!(!joined.contains(&isolated_beh), "{joined:?}");
+    // Digits and a space (no script of their own) share the segment.
+    let mixed = glyphs("2024 \u{0628}\u{0628}");
+    assert!(!mixed.contains(&isolated_beh), "{mixed:?}");
+    for g in &joined {
+        assert!(mixed.contains(g), "{g} missing from {mixed:?}");
+    }
+}
+
+#[test]
+fn spaced_letters_are_not_drawn_as_ligatures() {
+    let glyph_count = |rpr: &str, ppr: &str| -> usize {
+        let l = lay(
+            &format!(
+                "<a:p>{ppr}<a:r><a:rPr lang=\"en-US\" {rpr}><a:latin typeface=\"Carlito\"/></a:rPr><a:t>office</a:t></a:r></a:p>"
+            ),
+            5_080_000,
+        );
+        l.runs.iter().map(|r| r.glyphs.len()).sum()
+    };
+    // Carlito draws "ffi" as one ligature.
+    assert!(glyph_count("", "") < 6);
+    // With letter spacing, or spread across the line, each letter is drawn
+    // on its own so it can move apart from the others.
+    assert_eq!(glyph_count("spc=\"300\"", ""), 6);
+    assert_eq!(glyph_count("", "<a:pPr algn=\"dist\"/>"), 6);
+}
+
 /// Lays out paragraphs `xml` in a 100-point-square box whose `a:bodyPr`
 /// carries `body_pr` (attributes and children).
 fn lay_body(body_pr: &str, xml: &str) -> TextLayout {
