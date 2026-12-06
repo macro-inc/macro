@@ -21,7 +21,7 @@ source: written
 
 # fix(agent_session): open a session without MCP servers its agent refuses
 
-[#13655](https://github.com/macro-inc/macro/pull/13655), merged YYYY-MM-DD.
+[#13655](https://github.com/macro-inc/macro/pull/13655).
 
 ## Symptom
 
