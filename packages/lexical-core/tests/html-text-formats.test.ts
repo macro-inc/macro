@@ -508,15 +508,59 @@ describe('text color and highlight Markdown', () => {
       const formats: TextFormatType[] = highlight
         ? ['code', 'highlight']
         : ['code'];
-      for (const [before, slice, after] of splits) {
-        const editor = createEditorFromText([
-          { formats: ['code'], text: before },
-          { formats, style, text: slice },
-          { formats: ['code'], text: after },
-        ]);
-        for (const [mode, transformers, expectedStyle] of [
-          ['internal', INTERNAL_TRANSFORMERS, style],
-          ['external', EXTERNAL_TRANSFORMERS, ''],
+      const cases: TextSpec[][] = splits.map(([before, slice, after]) => [
+        { formats: ['code'], text: before },
+        { formats, style, text: slice },
+        { formats: ['code'], text: after },
+      ]);
+      for (const prefix of ['pre', 'pre\\']) {
+        cases.push(
+          [
+            { formats: ['code'], text: prefix },
+            { formats, style, text: 'foo' },
+          ],
+          [
+            { formats: ['code'], text: prefix },
+            { formats: [...formats, 'bold'], style, text: 'foo' },
+            { formats: [], text: ' then text' },
+          ]
+        );
+      }
+      for (const [index, [before, slice, after]] of splits.entries()) {
+        const extraFormats = ['bold', 'italic', 'strikethrough'] as const;
+        const firstFormat = extraFormats[index % extraFormats.length];
+        const lastFormat = extraFormats[(index + 1) % extraFormats.length];
+        const first: TextSpec = {
+          formats: ['code', firstFormat],
+          text: before,
+        };
+        const styled: TextSpec = {
+          formats: [...formats, lastFormat],
+          style,
+          text: slice,
+        };
+        const last: TextSpec = { formats: ['code', lastFormat], text: after };
+        const tail: TextSpec = { formats: [], text: ' then text' };
+        cases.push(
+          [first, styled, tail],
+          [styled, last, tail],
+          [first, styled, last],
+          [first, styled, { formats: [lastFormat], text: 'tail' }]
+        );
+      }
+
+      const trackedFormats: TextFormatType[] = [
+        'bold',
+        'code',
+        'highlight',
+        'italic',
+        'strikethrough',
+      ];
+      for (const specs of cases) {
+        const editor = createEditorFromText(specs);
+        for (const [mode, transformers] of [
+          ['internal', INTERNAL_TRANSFORMERS],
+          ['external', EXTERNAL_TRANSFORMERS],
         ] as const) {
           const markdown = exportMarkdown(editor, transformers);
           const reloaded = importMarkdown(markdown, ALL_TRANSFORMERS);
@@ -526,26 +570,25 @@ describe('text color and highlight Markdown', () => {
               .flatMap((node) =>
                 Array.from(node.getTextContent(), (character) => ({
                   character,
-                  code: node.hasFormat('code'),
-                  highlight: node.hasFormat('highlight'),
+                  formats: trackedFormats.filter((format) =>
+                    node.hasFormat(format)
+                  ),
                   style: node.getStyle(),
                 }))
               )
           );
-          const expected = [
-            { text: before, highlight: false, style: '' },
-            { text: slice, highlight, style: expectedStyle },
-            { text: after, highlight: false, style: '' },
-          ].flatMap(({ text, ...format }) =>
+          const expected = specs.flatMap(({ text, formats, style }) =>
             Array.from(text, (character) => ({
               character,
-              code: true,
-              ...format,
+              formats: trackedFormats.filter((format) =>
+                formats.includes(format)
+              ),
+              style: mode === 'internal' ? (style ?? '') : '',
             }))
           );
           expect(
             actual,
-            `${mode} ${JSON.stringify([before, slice, after])} → ${markdown}`
+            `${mode} ${JSON.stringify(specs)} → ${markdown}`
           ).toEqual(expected);
         }
       }

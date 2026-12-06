@@ -171,13 +171,17 @@ const MARK_FORMAT: HtmlTextFormat = {
 
 const HIGHLIGHT_MARK_IMPORTER = createHtmlTextFormatImporter(MARK_FORMAT);
 
-const HTML_CODE_OPEN = '<code data-md-code="true">';
-const HTML_CODE = new RegExp(`${HTML_CODE_OPEN}(.*?)</code>`, 'i');
+const HTML_CODE_ATTRIBUTES = 'data-md-code="true"';
+const HTML_CODE = new RegExp(
+  `<code ${HTML_CODE_ATTRIBUTES}(?: data-md-format="([a-z ]+)")?>(.*?)</code>`,
+  'i'
+);
+const CODE_WHITESPACE_FORMATS = ['bold', 'italic', 'strikethrough'] as const;
 const HTML_CODE_IMPORTER: TextMatchTransformer = {
   dependencies: [],
   importRegExp: HTML_CODE,
   regExp: HTML_CODE,
-  replace: (node, [, content]) => {
+  replace: (node, [, formats, content]) => {
     const code = content.replace(
       /&#(\d{1,7});|&[a-z]+;/gi,
       (entity, digits) => {
@@ -188,12 +192,17 @@ const HTML_CODE_IMPORTER: TextMatchTransformer = {
     );
     // The imported code is literal. Replacing the matched node keeps the
     // enclosing Markdown parser from unescaping its contents again.
-    node.replace(
-      $createTextNode(code)
-        .setFormat(node.getFormat())
-        .setStyle(node.getStyle())
-        .toggleFormat('code')
-    );
+    const codeNode = $createTextNode(code)
+      .setFormat(node.getFormat())
+      .setStyle(node.getStyle())
+      .toggleFormat('code');
+    const storedFormats = formats?.split(' ');
+    for (const format of CODE_WHITESPACE_FORMATS) {
+      if (storedFormats?.includes(format) && !codeNode.hasFormat(format)) {
+        codeNode.toggleFormat(format);
+      }
+    }
+    node.replace(codeNode);
   },
   type: 'text-match',
 };
@@ -303,35 +312,22 @@ function getHtmlTags(node: TextNode, external: boolean) {
   return tags;
 }
 
-function isStyledInlineCode(node: LexicalNode | null, external: boolean) {
-  return (
-    $isTextNode(node) &&
-    node.hasFormat('code') &&
-    (node.hasFormat('highlight') || wrapsColor(getHtmlTags(node, external)))
-  );
-}
-
-function codeRunNeedsHtml(node: TextNode): boolean {
-  if (!node.hasFormat('code')) return false;
-
-  // Delimit each segment independently when a styled run contains text that
-  // can change how its backticks or escapes are parsed.
-  let styled = isStyledInlineCode(node, false);
-  const unsafe = /[\\`&<>|\r\n]|^\s|\s$/;
-  let needsEscape = unsafe.test(node.getTextContent());
+function isStyledCodeRun(node: TextNode): boolean {
+  if (node.hasFormat('highlight') || hasStoredTextColors(node)) return true;
   for (const direction of ['getPreviousSibling', 'getNextSibling'] as const) {
     let sibling = node[direction]();
     while ($isTextNode(sibling) && sibling.hasFormat('code')) {
-      if (styled && needsEscape) return true;
-      styled ||= isStyledInlineCode(sibling, false);
-      needsEscape ||= unsafe.test(sibling.getTextContent());
+      if (sibling.hasFormat('highlight') || hasStoredTextColors(sibling)) {
+        return true;
+      }
       sibling = sibling[direction]();
     }
   }
-  return styled && needsEscape;
+  return false;
 }
 
 function wrapInlineCode(
+  node: TextNode,
   content: string,
   tags: readonly HtmlTagPair[],
   htmlCode: boolean
@@ -344,19 +340,36 @@ function wrapInlineCode(
     /[!-\/:-@[-`{-~\r\n]/g,
     (character) => `&#${character.charCodeAt(0)};`
   );
-  return wrapWithHtmlTags(`${HTML_CODE_OPEN}${code}</code>`, tags, true);
+  // The Markdown formatter skips emphasis on whitespace-only text nodes.
+  const formats = /^\s*$/.test(node.getTextContent())
+    ? CODE_WHITESPACE_FORMATS.filter((format) => node.hasFormat(format))
+    : [];
+  const formatAttribute = formats.length
+    ? ` data-md-format="${formats.join(' ')}"`
+    : '';
+  return wrapWithHtmlTags(
+    `<code ${HTML_CODE_ATTRIBUTES}${formatAttribute}>${code}</code>`,
+    tags,
+    true
+  );
 }
 
 function exportStyledInlineCode(
   node: TextNode,
   tags: readonly HtmlTagPair[],
   external: boolean,
-  htmlCode: boolean,
   exportFormat: ExportTextFormat
 ): string {
-  // Read delimiters from the formatter without letting literal code characters
-  // look like Markdown boundaries. Lexical shares backticks across adjacent
-  // code nodes, so stop and restart any unwrapped code runs at the HTML tags.
+  const content = node.getTextContent();
+  const previous = node.getPreviousSibling();
+  const next = node.getNextSibling();
+  const htmlCode =
+    ($isTextNode(previous) && previous.hasFormat('code')) ||
+    ($isTextNode(next) && next.hasFormat('code')) ||
+    /[\\`&<>|\r\n]|^\s|\s$/.test(content);
+
+  // Preserve the formatter's other delimiters while replacing its shared
+  // backticks with a complete code span for each segment of this run.
   const placeholder = '\uFDD0';
   const markdown = exportFormat(node, placeholder);
   // Selection export substitutes the selected text for the placeholder. Use
@@ -364,35 +377,18 @@ function exportStyledInlineCode(
   if (!markdown.includes(placeholder)) {
     const slice = /^([^`]*)`(.*)`([^`]*)$/.exec(markdown);
     if (!slice) return markdown;
-    return `${slice[1]}${wrapInlineCode(slice[2], tags, htmlCode)}${slice[3]}`;
+    return `${slice[1]}${wrapInlineCode(node, slice[2], tags, htmlCode)}${slice[3]}`;
   }
   const [before, after] = markdown.split(placeholder);
-  const previous = node.getPreviousSibling();
-  const next = node.getNextSibling();
-  const prefix = before.endsWith('`') ? before.slice(0, -1) : before;
-  const suffix = after.startsWith('`') ? after.slice(1) : after;
-  const content = node.getTextContent();
-  const wrappedCode = wrapInlineCode(content, tags, htmlCode);
-  if (htmlCode) {
-    // The formatter omits highlight delimiters for whitespace-only nodes.
-    const highlight =
-      !external && node.hasFormat('highlight') && /^\s+$/.test(content);
-    return highlight
-      ? `${prefix}==${wrappedCode}==${suffix}`
-      : `${prefix}${wrappedCode}${suffix}`;
-  }
-
-  const closePrevious =
-    prefix === before &&
-    $isTextNode(previous) &&
-    previous.hasFormat('code') &&
-    !isStyledInlineCode(previous, external);
-  const reopenNext =
-    suffix === after &&
-    $isTextNode(next) &&
-    next.hasFormat('code') &&
-    !isStyledInlineCode(next, external);
-  return `${closePrevious ? '`' : ''}${prefix}${wrappedCode}${suffix}${reopenNext ? '`' : ''}`;
+  const prefix = before.replaceAll('`', '');
+  const suffix = after.replaceAll('`', '');
+  const wrappedCode = wrapInlineCode(node, content, tags, htmlCode);
+  // The formatter omits highlight delimiters for whitespace-only nodes.
+  const highlight =
+    !external && node.hasFormat('highlight') && /^\s+$/.test(content);
+  return highlight
+    ? `${prefix}==${wrappedCode}==${suffix}`
+    : `${prefix}${wrappedCode}${suffix}`;
 }
 
 function exportWithHtmlTags(
@@ -401,9 +397,8 @@ function exportWithHtmlTags(
   exportFormat: ExportTextFormat
 ) {
   const tags = getHtmlTags(node, external);
-  const htmlCode = codeRunNeedsHtml(node);
-  if (htmlCode || isStyledInlineCode(node, external)) {
-    return exportStyledInlineCode(node, tags, external, htmlCode, exportFormat);
+  if (node.hasFormat('code') && isStyledCodeRun(node)) {
+    return exportStyledInlineCode(node, tags, external, exportFormat);
   }
   if (tags.length === 0 && !node.hasFormat('highlight')) return null;
 
