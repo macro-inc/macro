@@ -8,6 +8,7 @@ crates:
   - "suggestions"
   - "mention_utils"
 paths:
+  - ".github/workspace-dep-closures.json"
   - "apps/web/src/features/suggestions/AGENTS.md"
   - "apps/web/src/features/suggestions/browser-test/fixture.tsx"
   - "apps/web/src/features/suggestions/context/suggestions-source.ts"
