@@ -188,7 +188,7 @@ class CheckersFirstSequencer extends BaseSequencer {
     if (!shard) return files;
     const checkers = files
       .filter(isChecker)
-      .toSorted((a, b) => a.moduleId.localeCompare(b.moduleId))
+      .toSorted((a, b) => (a.moduleId < b.moduleId ? -1 : 1))
       .filter((_, position) => position % shard.count === shard.index - 1);
     const rest = await super.shard(files.filter((spec) => !isChecker(spec)));
     return [...checkers, ...rest];
