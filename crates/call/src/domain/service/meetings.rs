@@ -515,7 +515,10 @@ impl<
             .add_meeting_participant(&call.id, actor.copied())
             .await
         {
-            Ok(_) => self.publish_call_attendance(call.id, actor.copied()),
+            Ok(_) => {
+                self.publish_call_attendance(call.id, actor.copied());
+                self.publish_call_record_change(&call, "call_participant_joined");
+            }
             Err(AddParticipantError::UserAlreadyActive) => {
                 return Err(CallError::InOtherCall);
             }
@@ -623,6 +626,7 @@ impl<
                 return Err(CallError::Internal(error));
             }
         };
+        self.publish_call_record_change(&call, "call_participant_joined");
         Ok(CallTokenResponse {
             started,
             call_id: call.id,
@@ -674,7 +678,9 @@ impl<
         self.publish_call_notification(CallNotificationEvent::ParticipantLeft(metadata));
         // Archiving closes this room to future joins. Its whole-room teardown
         // can then run independently without kicking a later rejoin.
-        if self.finish_empty_call(&other).await? {
+        let ended = self.finish_empty_call(&other).await;
+        self.publish_call_record_change(&other, "call_participant_left");
+        if ended? {
             return Ok(());
         }
         // Best-effort: a stale participation has no RTC session to end.
@@ -786,7 +792,9 @@ impl<
             let mut metadata = CallNotificationMetadata::new(call.id, call.channel_id);
             metadata.identity = Some(guest_id.to_string());
             self.publish_call_notification(CallNotificationEvent::ParticipantLeft(metadata));
-            if self.finish_empty_call(&call).await? {
+            let ended = self.finish_empty_call(&call).await;
+            self.publish_call_record_change(&call, "call_participant_left");
+            if ended? {
                 return Ok(LeaveCallResponse { call_ended: true });
             }
             self.rtc_client
@@ -804,7 +812,9 @@ impl<
             metadata.identity = Some(identity.to_string());
             metadata.user_id = Some(identity.to_string());
             self.publish_call_notification(CallNotificationEvent::ParticipantLeft(metadata));
-            if self.finish_empty_call(&call).await? {
+            let ended = self.finish_empty_call(&call).await;
+            self.publish_call_record_change(&call, "call_participant_left");
+            if ended? {
                 return Ok(LeaveCallResponse { call_ended: true });
             }
             // Keep nonempty-room removal ordered with a later rejoin using

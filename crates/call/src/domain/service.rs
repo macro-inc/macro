@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
+use tracing::Instrument as _;
 
 use uuid::Uuid;
 
@@ -506,6 +507,40 @@ impl<
             .send_channel_message(&users, message_type, message.clone())
             .await
             .inspect_err(|e| tracing::error!(error=?e, message_type, "failed to send call event"));
+    }
+
+    /// Refresh the record for its current grant audience. The gateway carries
+    /// only the call ID, and the record read checks access again.
+    fn publish_call_record_change(&self, call: &Call, message_type: &'static str) {
+        let call_id = call.id;
+        let reach = CallListReach::new(call.channel_id.is_some());
+        let access = self.entity_access_service.clone();
+        let connection = Arc::clone(&self.connection_service);
+        let span = tracing::info_span!("call.record.change", call.id = %call_id, message_type);
+        tokio::spawn(
+            async move {
+                let users = match access.get_call_list_viewers(&call_id, reach).await {
+                    Ok(users) => users,
+                    Err(error) => {
+                        tracing::warn!(?error, "failed to resolve call record event audience");
+                        return;
+                    }
+                };
+                for batch in users.chunks(500) {
+                    let _ = connection
+                        .send_channel_message(
+                            batch,
+                            message_type,
+                            serde_json::json!({ "call_id": call_id }),
+                        )
+                        .await
+                        .inspect_err(|error| {
+                            tracing::warn!(?error, "failed to send call record event")
+                        });
+                }
+            }
+            .instrument(span),
+        );
     }
 
     /// Send an event to the active participants of a call (best-effort).
@@ -1184,7 +1219,10 @@ impl<
         // returns AddParticipantError::UserAlreadyActive, which we translate
         // to a typed CallError::AlreadyInCall.
         match self.repo.add_participant(&call.id, user_id.copied()).await {
-            Ok(_) => self.publish_call_attendance(call.id, user_id.copied()),
+            Ok(_) => {
+                self.publish_call_attendance(call.id, user_id.copied());
+                self.publish_call_record_change(&call, "call_participant_joined");
+            }
             Err(AddParticipantError::UserAlreadyActive) => {
                 let channel = self
                     .repo
@@ -1415,7 +1453,10 @@ impl<
                 .await
         };
         match add {
-            Ok(_) => self.publish_call_attendance(*call_id, user_id.copied()),
+            Ok(_) => {
+                self.publish_call_attendance(*call_id, user_id.copied());
+                self.publish_call_record_change(&call, "call_participant_joined");
+            }
             Err(AddParticipantError::UserAlreadyActive) => return Err(CallError::InOtherCall),
             Err(AddParticipantError::Repository(error)) => return Err(CallError::Internal(error)),
         }
@@ -1506,7 +1547,9 @@ impl<
             .remove_participant(call_id, user_id.copied())
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
-        if self.finish_empty_call(&call).await? {
+        let ended = self.finish_empty_call(&call).await;
+        self.publish_call_record_change(&call, "call_participant_left");
+        if ended? {
             return Ok(LeaveCallResponse { call_ended: true });
         }
         self.rtc_client
@@ -1669,6 +1712,7 @@ impl<
         metadata.identity = Some(user_id.to_string());
         metadata.user_id = Some(user_id.to_string());
         self.publish_call_notification(CallNotificationEvent::ParticipantLeft(metadata));
+        self.publish_call_record_change(&call, "call_participant_left");
 
         // Kick from LiveKit. The resulting participant_left webhook
         // handles archival and room deletion.
@@ -1821,6 +1865,7 @@ impl<
                     tracing::info!(call_id = %call.id, room_name, "archiving call on room_finished");
                     let archived = self.repo.archive_call(&call.id, &call.room_name).await?;
                     self.publish_archived_call_event(&archived, CallArchiveReason::RoomFinished);
+                    self.publish_call_record_change(&call, "call_participant_left");
 
                     // Fire-and-forget summarization now that the
                     // `call_records` row is persisted.
@@ -1872,6 +1917,7 @@ impl<
                             self.publish_call_notification(
                                 CallNotificationEvent::ParticipantJoined(metadata),
                             );
+                            self.publish_call_record_change(&call, "call_participant_joined");
                         }
                         None => {
                             self.evict_from_untracked_room(
@@ -1940,6 +1986,7 @@ impl<
                         self.publish_call_notification(CallNotificationEvent::ParticipantJoined(
                             metadata,
                         ));
+                        self.publish_call_record_change(&call, "call_participant_joined");
                     }
                     Err(AddParticipantError::UserAlreadyActive) => {
                         tracing::warn!(
@@ -1997,7 +2044,9 @@ impl<
                     ));
                 }
 
-                self.finish_empty_call(&call).await?;
+                let ended = self.finish_empty_call(&call).await;
+                self.publish_call_record_change(&call, "call_participant_left");
+                ended?;
             }
             "egress_started" | "egress_updated" => {
                 tracing::info!(
