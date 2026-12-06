@@ -1,9 +1,9 @@
 use super::*;
-use ::activity::{
+use activity_core::{
     Action, ActivityFeedPage, ActivityRecord, Actor, EntityType, RecordedAction,
-    domain::ports::AgentActivityReads,
+    ports::AgentActivityReads, property_visibility::NoActivityPropertyVisibility,
 };
-use entity_access::domain::{
+use entity_access_core::{
     models::{
         AccessError, AccessLevel, BotAccessScope, BotId, BotReceiptScope, CallChannelInfo, Entity,
         EntityAccessReceipt, EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
@@ -247,9 +247,17 @@ async fn a_change_the_session_made_on_a_person_since_merged_stays_on_its_card() 
     .unwrap();
     for (who, receipt) in [("a viewer", as_viewer), ("a team bot", as_team_bot)] {
         access.lookups.store(0, Ordering::SeqCst);
-        let page = read(&reads, &access, &receipt, None, None, limit)
-            .await
-            .unwrap();
+        let page = read(
+            &reads,
+            &access,
+            &NoActivityPropertyVisibility,
+            &receipt,
+            None,
+            None,
+            limit,
+        )
+        .await
+        .unwrap();
         let ids: Vec<_> = page
             .activities
             .iter()

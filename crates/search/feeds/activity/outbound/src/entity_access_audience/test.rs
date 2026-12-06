@@ -1,6 +1,6 @@
 use super::*;
-use crate::{ActivityAudienceExpander, EntityType};
-use entity_access::domain::{
+use activity_core::{EntityType, ports::ActivityAudienceExpander};
+use entity_access_core::{
     models::{
         AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
         EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
