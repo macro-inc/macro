@@ -103,9 +103,7 @@ use crate::{
         },
     },
     config::{Config, Environment},
-    microsoft_token_cipher::{
-        EnvelopeMicrosoftTokenCipher, KmsDataKeyProvider, MicrosoftTokenCipher,
-    },
+    microsoft_token_cipher::{EnvelopeMicrosoftTokenCipher, MicrosoftTokenCipher},
     outbound::team_owned_entity_cleanup::{
         TeamOwnedEntityCleanupAdapter, TeamOwnedEntityCleanupConfig,
     },
@@ -143,10 +141,10 @@ async fn run_server() -> anyhow::Result<()> {
         .microsoft_credentials()
         .context("invalid Microsoft OAuth configuration")?;
     let microsoft_token_cipher = microsoft_credentials.as_ref().map(|credentials| {
-        Arc::new(EnvelopeMicrosoftTokenCipher::new(KmsDataKeyProvider::new(
-            aws_sdk_kms::Client::new(&aws_config),
+        Arc::new(EnvelopeMicrosoftTokenCipher::new(
+            macro_kms::AwsKms::new(&aws_config),
             credentials.token_kms_key_id.clone(),
-        ))) as Arc<dyn MicrosoftTokenCipher>
+        )) as Arc<dyn MicrosoftTokenCipher>
     });
 
     // A separate KMS key from the Microsoft one by design: sharing it would

@@ -22,14 +22,15 @@ fn attempt() -> LinkAttempt {
     }
 }
 
-fn envelope() -> EncryptedMicrosoftToken {
-    EncryptedMicrosoftToken {
-        refresh_token_ciphertext: vec![1; 32],
-        encrypted_data_key: vec![2; 32],
-        nonce: vec![3; 12],
-        encryption_version: 1,
-        kms_key_id: "key".into(),
-    }
+fn envelope() -> SealedEnvelope {
+    serde_json::from_value(serde_json::json!({
+        "version": 1,
+        "ciphertext": vec![1_u8; 32],
+        "encrypted_data_key": vec![2_u8; 32],
+        "nonce": vec![3_u8; 12],
+        "kms_key_id": "key",
+    }))
+    .expect("the envelope fixture should deserialize")
 }
 
 fn scopes() -> Vec<String> {
