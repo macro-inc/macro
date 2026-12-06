@@ -11,7 +11,7 @@ import FolderIcon from '@icon/system/regular/folder.svg';
 import { Skeleton } from '@ui/components/Skeleton';
 import { onMount, Suspense } from 'solid-js';
 import type { FolderDraft, FolderSubmission } from './core/folder-composer';
-import { createFolderCommands } from './queries/folder-creation';
+import { folderCreationServices } from './queries/folder-creation';
 import { CreateFolder } from './views/create-folder';
 
 type FolderComposeProps = {
@@ -70,7 +70,7 @@ async function settleFolderSubmission(
 export function FolderComposeView(props: FolderComposeProps) {
   const layout = useSplitLayout();
   const panel = useSplitPanelOrThrow();
-  const commands = createFolderCommands({
+  const services = folderCreationServices({
     parentId: props.parentId,
     source: props.source,
   });
@@ -81,7 +81,7 @@ export function FolderComposeView(props: FolderComposeProps) {
       <SplitPanel.Body>
         <Suspense fallback={<FolderComposerSkeleton />}>
           <CreateFolder
-            commands={commands}
+            services={services}
             showUploads={!isTouchDevice()}
             destination={
               props.destination ??

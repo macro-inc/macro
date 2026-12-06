@@ -1,8 +1,5 @@
 import { NIL_UUID } from '@app/features/soup/filters';
-import { useFlowTrace } from '@app/observability/flow';
-import { fireAndForget } from '@core/util/fireAndForget';
-import type { EntityData } from '@entity';
-import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import type { Span } from '@macro-inc/observability';
 import {
   chainTrees,
   type GraphqlTargetTrees,
@@ -12,43 +9,26 @@ import {
 import {
   DriveSoupShareProvenanceDocument,
   type DriveSoupShareProvenanceQuery,
+  type DriveSoupShareProvenanceQueryVariables,
   type GraphqlShareProvenanceKind,
   type SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
-import { ReactiveMap } from '@solid-primitives/map';
-import type { Client } from '@urql/core';
+import type { OperationResult } from '@urql/core';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import { match } from 'ts-pattern';
 import {
-  type Accessor,
-  batch as batchUpdates,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-} from 'solid-js';
-import {
-  type DriveShareProvenance,
-  type DriveShareProvenanceKind,
-  driveShareProvenanceKey,
+  CurrentDriveSpan,
+  DriveShareProvenanceReader,
+  type DriveShareProvenanceRow,
+} from '../context/drive-services';
+import { DriveReadError } from '../core/drive-errors';
+import type {
+  DriveShareProvenance,
+  DriveShareProvenanceKind,
 } from '../core/drive-share-provenance';
 
-/** Rows per request; Soup caps a client page at 500. */
-const BATCH = 200;
-
-type ProvenanceType = 'document' | 'database' | 'form' | 'project';
-
-type Entry = { key: string; type: ProvenanceType; id: string };
-
-/**
- * Where one row's read stands since the list was last refreshed. A row with
- * no entry has not been asked for, or was dropped from the queue because the
- * list stopped showing it; a failed row is asked for again the next time the
- * rows on screen change.
- */
-type RowRead = 'queued' | 'reading' | 'answered' | 'failed';
-
-/** A batch of rows waiting to be read, with the trace that asked for it. */
-type QueuedBatch = { entries: Entry[]; context: TraceContext };
+type ProvenanceType = DriveShareProvenanceRow['type'];
 
 const TYPENAMES: Partial<Record<string, ProvenanceType>> = {
   GraphqlSoupDocument: 'document',
@@ -57,34 +37,21 @@ const TYPENAMES: Partial<Record<string, ProvenanceType>> = {
   GraphqlSoupProject: 'project',
 };
 
-function provenanceType(
-  type: EntityData['type'],
-  folders: boolean
-): ProvenanceType | undefined {
-  if (type === 'project') return folders ? type : undefined;
-  return type === 'document' || type === 'database' || type === 'form'
-    ? type
-    : undefined;
-}
-
+/** A kind this build doesn't know yet labels nothing. */
 function provenanceKind(
   kind: GraphqlShareProvenanceKind
-): DriveShareProvenanceKind {
-  switch (kind) {
-    case 'DIRECT':
-      return 'direct';
-    case 'DM':
-      return 'dm';
-    case 'CHANNEL':
-      return 'channel';
-    case 'TEAM':
-      return 'team';
-  }
+): DriveShareProvenanceKind | undefined {
+  return match(kind)
+    .with('DIRECT', () => 'direct' as const)
+    .with('DM', () => 'dm' as const)
+    .with('CHANNEL', () => 'channel' as const)
+    .with('TEAM', () => 'team' as const)
+    .exhaustive(() => undefined);
 }
 
 /** A Soup page of exactly the named rows, every other kind pinned to nothing. */
 export function driveShareProvenanceInput(
-  entries: readonly Pick<Entry, 'type' | 'id'>[]
+  entries: readonly Pick<DriveShareProvenanceRow, 'type' | 'id'>[]
 ): SoupInitialInput {
   const ids = (type: ProvenanceType) =>
     entries.flatMap((entry) => (entry.type === type ? [entry.id] : []));
@@ -137,236 +104,99 @@ export function driveShareProvenanceInput(
   };
 }
 
-/** One provenance read from the server, bypassing any cache. */
-export type ReadDriveShareProvenance = (
-  initial: SoupInitialInput
-) => Promise<{ data?: DriveSoupShareProvenanceQuery; error?: unknown }>;
-
-/**
- * The provenance read over Soup's GraphQL client, which the feature root
- * supplies. Every read goes to the network: the labels must follow shares
- * made since the page loaded.
- */
-export function graphqlDriveShareProvenanceRead(
-  client: () => Pick<Client, 'query'>
-): ReadDriveShareProvenance {
-  return (initial) =>
-    client()
-      .query<DriveSoupShareProvenanceQuery>(
-        DriveSoupShareProvenanceDocument,
-        { input: { initial } },
-        { requestPolicy: 'network-only' }
-      )
-      .toPromise();
+/** The provenance edges a Soup page carries. */
+export function driveShareProvenanceFound(
+  data: DriveSoupShareProvenanceQuery | undefined
+): DriveShareProvenance[] {
+  return (data?.user.soup.items ?? []).flatMap((item) => {
+    const type = TYPENAMES[item.__typename];
+    const provenance = item.shareProvenance;
+    const kind = provenance && provenanceKind(provenance.kind);
+    if (!type || !provenance || !kind) return [];
+    return [
+      {
+        entityType: type,
+        entityId: item.id,
+        kind,
+        channelId: provenance.channelId ?? null,
+        channelName: provenance.channelName ?? null,
+        teamId: provenance.teamId ?? null,
+        teamName: provenance.teamName ?? null,
+      },
+    ];
+  });
 }
 
-export type DriveShareProvenanceSource = {
-  byKey: Accessor<ReadonlyMap<string, DriveShareProvenance>>;
-  get: (
-    entity: Pick<EntityData, 'type' | 'id'>
-  ) => DriveShareProvenance | undefined;
-  isLoading: Accessor<boolean>;
-  /** A row on screen has no answer because its last read failed. */
-  hasError: Accessor<boolean>;
-  /** Read every row on screen again, as a refreshed list does. */
-  refresh: () => void;
+/** What the reader reads of one urql result. */
+type ProvenanceResult = Pick<
+  OperationResult<DriveSoupShareProvenanceQuery>,
+  'data' | 'error' | 'stale' | 'hasNext'
+>;
+
+/** A urql query: its request runs while something is subscribed. */
+type ProvenanceSource = {
+  subscribe: (onResult: (result: ProvenanceResult) => void) => {
+    unsubscribe: () => void;
+  };
+};
+
+/** The one query of Soup's GraphQL client the reader sends. */
+export type DriveShareProvenanceClient = {
+  query: (
+    document: typeof DriveSoupShareProvenanceDocument,
+    variables: DriveSoupShareProvenanceQueryVariables,
+    context: { requestPolicy: 'network-only' }
+  ) => ProvenanceSource;
 };
 
 /**
- * How each Shared with me row reached the viewer, read from Soup's
- * `shareProvenance` edge for the rows on screen. It asks only for rows it has
- * not read since the list was last refreshed, one batch at a time, so loading
- * another page reads only that page's rows. A row the viewer was not shared
- * (one they own) settles with no entry. Leaving the tab stops the reads.
+ * The query's first settled result. It stops listening once answered, and
+ * interrupting the read unsubscribes, which cancels the request.
  */
-export function createDriveShareProvenanceSource(options: {
-  enabled: Accessor<boolean>;
-  entities: Accessor<readonly Pick<EntityData, 'type' | 'id'>[]>;
-  read: ReadDriveShareProvenance;
-  /** Also read folders' provenance; the redesign lists shared folders. */
-  folders?: Accessor<boolean>;
-}): DriveShareProvenanceSource {
-  const [byKey, setByKey] = createSignal<
-    ReadonlyMap<string, DriveShareProvenance>
-  >(new Map());
-  // Each row's read since the last refresh: the one record of what is
-  // queued, in flight, answered or failed.
-  const rows = new ReactiveMap<string, RowRead>();
-  // Bumped to read every row on screen again.
-  const [epoch, setEpoch] = createSignal(0);
-  const flow = useFlowTrace();
-
-  const queue: QueuedBatch[] = [];
-  // Fences reads started before the last refresh or disable.
-  let generation = 0;
-  let draining = false;
-
-  // One update per batch, so readers of the whole map run once per batch.
-  const setRows = (
-    entries: readonly Entry[],
-    read: (entry: Entry) => RowRead
-  ) =>
-    batchUpdates(() => {
-      for (const entry of entries) rows.set(entry.key, read(entry));
-    });
-
-  // Scans the rows once per batch change and shares the answer.
-  const isLoading = createMemo(() => {
-    for (const read of rows.values()) {
-      if (read === 'queued' || read === 'reading') return true;
-    }
-    return false;
-  });
-
-  const isAsked = (key: string) => {
-    const read = rows.get(key);
-    return read === 'queued' || read === 'reading' || read === 'answered';
-  };
-
-  const wanted = createMemo<readonly Entry[]>(() => {
-    if (!options.enabled()) return [];
-    const entries = new Map<string, Entry>();
-    for (const entity of options.entities()) {
-      const type = provenanceType(entity.type, options.folders?.() ?? false);
-      if (!type) continue;
-      const key = driveShareProvenanceKey(type, entity.id);
-      entries.set(key, { key, type, id: entity.id });
-    }
-    return [...entries.values()];
-  });
-
-  const fetchBatch = (batch: readonly Entry[]) =>
-    Telemetry.span('drive.share_provenance', async (span) => {
-      span.setAttr('drive.share_provenance.rows', batch.length);
-      const result = await options.read(driveShareProvenanceInput(batch));
-      if (result.error) span.error('Share provenance read failed');
-      span.setAttr(
-        'drive.share_provenance.returned',
-        result.data?.user.soup.items.length ?? 0
-      );
-      return result;
-    });
-
-  const read = async (batch: readonly Entry[]) => {
-    const current = generation;
-    let settled = new Set<string>();
-    setRows(batch, () => 'reading');
-    try {
-      const result = await fetchBatch(batch);
-      if (current !== generation) return;
-      const found = (result.data?.user.soup.items ?? []).flatMap((item) => {
-        const type = TYPENAMES[item.__typename];
-        const provenance = item.shareProvenance;
-        if (!type || !provenance) return [];
-        return [
-          {
-            entityType: type,
-            entityId: item.id,
-            kind: provenanceKind(provenance.kind),
-            channelId: provenance.channelId ?? null,
-            channelName: provenance.channelName ?? null,
-            teamId: provenance.teamId ?? null,
-            teamName: provenance.teamName ?? null,
-          } satisfies DriveShareProvenance,
-        ];
+const firstResult = (source: ProvenanceSource, span: Span | undefined) =>
+  Effect.callback<ProvenanceResult>((resume) => {
+    let answered = false;
+    let subscription: { unsubscribe: () => void } | undefined;
+    const listen = () =>
+      source.subscribe((result) => {
+        if (answered || result.stale || result.hasNext) return;
+        answered = true;
+        subscription?.unsubscribe();
+        resume(Effect.succeed(result));
       });
-      // A missing edge settles the row only in a whole answer, and clears
-      // its label: an error can null the edge of a row that was shared.
-      const answered = new Map(
-        found.map((entry) => [
-          driveShareProvenanceKey(entry.entityType, entry.entityId),
-          entry,
-        ])
-      );
-      settled = result.error
-        ? new Set(answered.keys())
-        : new Set(batch.map((entry) => entry.key));
-      setByKey((previous) => {
-        const next = new Map(previous);
-        for (const key of settled) {
-          const entry = answered.get(key);
-          if (entry) next.set(key, entry);
-          else next.delete(key);
-        }
-        return next;
-      });
-    } finally {
-      // Read the rest again when the rows on screen next change.
-      if (current === generation) {
-        setRows(batch, (entry) =>
-          settled.has(entry.key) ? 'answered' : 'failed'
-        );
-      }
-    }
-  };
-
-  // One batch at a time, abandoned once the tab or the list changes.
-  const drain = async () => {
-    if (draining) return;
-    draining = true;
-    const current = generation;
-    try {
-      while (queue.length > 0 && current === generation) {
-        const queued = queue.shift();
-        if (!queued) break;
-        // Skip rows the list no longer shows; they are read when they return.
-        const shown = new Set(wanted().map((entry) => entry.key));
-        const batch = queued.entries.filter((entry) => shown.has(entry.key));
-        batchUpdates(() => {
-          for (const entry of queued.entries)
-            if (!shown.has(entry.key)) rows.delete(entry.key);
-        });
-        if (batch.length > 0) await queued.context.run(() => read(batch));
-      }
-    } finally {
-      draining = false;
-      if (queue.length > 0) fireAndForget(drain(), 'drive-share-provenance');
-    }
-  };
-
-  const reset = () => {
-    generation += 1;
-    queue.length = 0;
-    rows.clear();
-  };
-
-  createEffect(() => {
-    epoch();
-    if (!options.enabled()) {
-      reset();
-      setByKey(new Map());
-      return;
-    }
-
-    // Each row's read is checked untracked: a failed read waits for the rows
-    // on screen to change instead of retrying at once.
-    const shown = wanted();
-    const missing = untrack(() => shown.filter((entry) => !isAsked(entry.key)));
-    if (missing.length === 0) return;
-    // Under the Drive load while it loads; after, under whatever is active.
-    const context = flow
-      ? flow.run(() => Telemetry.captureContext())
-      : Telemetry.captureContext();
-    for (let start = 0; start < missing.length; start += BATCH) {
-      const entries = missing.slice(start, start + BATCH);
-      setRows(entries, () => 'queued');
-      queue.push({ entries, context });
-    }
-    fireAndForget(drain(), 'drive-share-provenance');
+    subscription = span ? span.run(listen) : listen();
+    // An answer that came while subscribing had nothing to unsubscribe yet.
+    if (answered) subscription.unsubscribe();
+    return Effect.sync(() => subscription?.unsubscribe());
   });
 
-  onCleanup(reset);
-
-  return {
-    byKey,
-    get: (entity) =>
-      byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
-    isLoading,
-    hasError: () => wanted().some((entry) => rows.get(entry.key) === 'failed'),
-    refresh: () => {
-      // Keep the labels on screen until their rows are read again.
-      reset();
-      setEpoch((value) => value + 1);
-    },
-  };
+/**
+ * The provenance reader over Soup's GraphQL client, which the feature root
+ * supplies. Every read goes to the network, under the read's span: the
+ * labels must follow shares made since the page loaded.
+ */
+export function graphqlDriveShareProvenanceReader(
+  client: () => DriveShareProvenanceClient
+) {
+  return Layer.succeed(DriveShareProvenanceReader, {
+    read: (rows) =>
+      Effect.flatMap(CurrentDriveSpan, (span) =>
+        Effect.try({
+          try: () =>
+            client().query(
+              DriveSoupShareProvenanceDocument,
+              { input: { initial: driveShareProvenanceInput(rows) } },
+              { requestPolicy: 'network-only' }
+            ),
+          catch: (cause) =>
+            new DriveReadError({ read: 'share_provenance', cause }),
+        }).pipe(Effect.flatMap((source) => firstResult(source, span)))
+      ).pipe(
+        Effect.map((result) => ({
+          found: driveShareProvenanceFound(result.data),
+          whole: !result.error,
+          returned: result.data?.user.soup.items.length ?? 0,
+        }))
+      ),
+  });
 }

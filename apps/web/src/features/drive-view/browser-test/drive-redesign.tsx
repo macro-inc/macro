@@ -45,6 +45,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider, DragDropSensors } from '@thisbeyond/solid-dnd';
 import { ImperativeDialogHost } from '@ui';
 import { startOfDay } from 'date-fns';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import {
   type Accessor,
   createMemo,
@@ -62,12 +64,14 @@ import {
   type DriveRedesignHostActions,
   DriveRedesignProvider,
 } from '../context/drive-redesign-context';
+import { DriveUndoExecutors } from '../context/drive-services';
 import type {
   DriveFolderMetadata,
   DriveListItem,
   DriveListSource,
   DriveSharedSection,
   DriveSidebarSource,
+  DriveTrashSource,
 } from '../context/drive-source';
 import {
   isDriveModifiedPreset,
@@ -89,10 +93,13 @@ import { DriveCreateContextMenu } from '../drive-redesign-create-menu';
 import { createDriveActiveSelection } from '../primitives/drive-browse-state';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
 import { createDriveList } from '../primitives/drive-list';
+import { createDriveRuntime } from '../primitives/drive-runtime';
 import { createDriveState } from '../primitives/drive-state';
-import { createDriveUndoManager } from '../primitives/drive-undo';
+import {
+  createDriveUndoManager,
+  DRIVE_UNDO_STACK_LAYER,
+} from '../primitives/drive-undo';
 import { createDriveViewPreferences } from '../primitives/drive-view-preferences';
-import type { DriveTrashSource } from '../queries/drive-trash';
 import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mobile';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
@@ -756,80 +763,91 @@ function DriveRedesignFixture() {
   const activeSelection = createDriveActiveSelection();
   let focusSearchHandler: (() => void) | undefined;
 
-  const undo = createDriveUndoManager({
-    undoMove: async (items) => {
-      for (const entry of items) {
-        if (entry.entity.type === 'project') {
+  // The fixture's undo writes edit its in-memory folders and docs.
+  const undoExecutors = DriveUndoExecutors.of({
+    undoMove: (items) =>
+      Effect.sync(() => {
+        for (const entry of items) {
+          if (entry.entity.type === 'project') {
+            setFolders((prev) =>
+              prev.map((f) =>
+                f.id === entry.entity.id
+                  ? { ...f, parentId: entry.previousProjectId }
+                  : f
+              )
+            );
+          } else {
+            setDocs((prev) =>
+              prev.map((d) =>
+                d.id === entry.entity.id
+                  ? { ...d, projectId: entry.previousProjectId ?? undefined }
+                  : d
+              )
+            );
+          }
+        }
+        return { failedItems: [], skipped: false };
+      }),
+    undoRename: (entity, previousName) =>
+      Effect.sync(() => {
+        if (entity.type === 'project') {
           setFolders((prev) =>
             prev.map((f) =>
-              f.id === entry.entity.id
-                ? { ...f, parentId: entry.previousProjectId }
-                : f
+              f.id === entity.id ? { ...f, name: previousName } : f
             )
           );
         } else {
           setDocs((prev) =>
             prev.map((d) =>
-              d.id === entry.entity.id
-                ? { ...d, projectId: entry.previousProjectId ?? undefined }
-                : d
+              d.id === entity.id ? { ...d, name: previousName } : d
             )
           );
         }
-      }
-      return true;
-    },
-    undoRename: async (entity, previousName) => {
-      if (entity.type === 'project') {
-        setFolders((prev) =>
-          prev.map((f) =>
-            f.id === entity.id ? { ...f, name: previousName } : f
-          )
-        );
-      } else {
-        setDocs((prev) =>
-          prev.map((d) =>
-            d.id === entity.id ? { ...d, name: previousName } : d
-          )
-        );
-      }
-      return true;
-    },
-    undoTrash: async (items) => {
-      for (const entity of items) {
-        const found = trashed().find((item) => item.id === entity.id);
-        setTrashed((prev) => prev.filter((item) => item.id !== entity.id));
-        if (found && found.itemType === 'project') {
-          setFolders((prev) => [
-            ...prev,
-            {
-              id: found.id,
-              name: found.name,
-              parentId: found.parentFolderId ?? null,
-              userId: ALICE_ID,
-              createdAt: minsAgo(30),
-              updatedAt: minsAgo(1),
-            },
-          ]);
-        } else if (found) {
-          setDocs((prev) => [
-            {
-              type: 'document',
-              id: found.id,
-              name: found.name,
-              fileType: found.fileType ?? 'md',
-              ownerId: ALICE_ID,
-              projectId: found.parentFolderId ?? undefined,
-              updatedAt: minsAgo(1),
-              createdAt: minsAgo(30),
-            },
-            ...prev,
-          ]);
+        return 'undone' as const;
+      }),
+    undoTrash: (items) =>
+      Effect.sync(() => {
+        for (const entity of items) {
+          const found = trashed().find((item) => item.id === entity.id);
+          setTrashed((prev) => prev.filter((item) => item.id !== entity.id));
+          if (found && found.itemType === 'project') {
+            setFolders((prev) => [
+              ...prev,
+              {
+                id: found.id,
+                name: found.name,
+                parentId: found.parentFolderId ?? null,
+                userId: ALICE_ID,
+                createdAt: minsAgo(30),
+                updatedAt: minsAgo(1),
+              },
+            ]);
+          } else if (found) {
+            setDocs((prev) => [
+              {
+                type: 'document',
+                id: found.id,
+                name: found.name,
+                fileType: found.fileType ?? 'md',
+                ownerId: ALICE_ID,
+                projectId: found.parentFolderId ?? undefined,
+                updatedAt: minsAgo(1),
+                createdAt: minsAgo(30),
+              },
+              ...prev,
+            ]);
+          }
         }
-      }
-      return true;
-    },
+        return { failedItems: [] };
+      }),
   });
+  const undo = createDriveUndoManager(
+    createDriveRuntime(
+      DRIVE_UNDO_STACK_LAYER.pipe(
+        Layer.provide(Layer.succeed(DriveUndoExecutors, undoExecutors))
+      )
+    )
+  );
 
   const trashSource: DriveTrashSource = {
     items: trashed,

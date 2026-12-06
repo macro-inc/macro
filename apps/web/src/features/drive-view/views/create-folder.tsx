@@ -8,17 +8,18 @@ import {
 } from '@core/util/upload';
 import { InlineTagsPill, useLocalDocTags } from '@property/tags';
 import { Skeleton } from '@ui/components/Skeleton';
+import type * as Layer from 'effect/Layer';
 import { createSignal, onMount, Suspense } from 'solid-js';
 import { FolderComposer } from '../components/folder-composer';
 import type {
-  FolderCreationCommands,
-  FolderDraft,
-  FolderSubmission,
-} from '../core/folder-composer';
+  DriveFolderCreation,
+  DriveTelemetry,
+} from '../context/drive-services';
+import type { FolderDraft, FolderSubmission } from '../core/folder-composer';
 import { createFolderComposer } from '../primitives/folder-composer';
 
 export function CreateFolder(props: {
-  commands: FolderCreationCommands;
+  services: Layer.Layer<DriveFolderCreation | DriveTelemetry>;
   destination: string;
   initialDraft?: FolderDraft;
   showUploads?: boolean;
@@ -26,7 +27,7 @@ export function CreateFolder(props: {
   onSubmit(submission: FolderSubmission): void;
   onExpand?(draft: FolderDraft): void;
 }) {
-  const composer = createFolderComposer(props.commands, props.initialDraft);
+  const composer = createFolderComposer(props.services, props.initialDraft);
   const [preparing, setPreparing] = createSignal(false);
   const [preparationError, setPreparationError] = createSignal<string>();
   const busy = () => composer.pending() || preparing();

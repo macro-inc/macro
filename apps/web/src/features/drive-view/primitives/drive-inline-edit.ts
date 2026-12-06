@@ -1,6 +1,9 @@
-import { fireAndForget } from '@core/util/fireAndForget';
 import { createSolidMachine } from '@macro-inc/machine/solid';
-import { type Accessor, onCleanup, untrack } from 'solid-js';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import { type Accessor, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   INLINE_EDIT_IDLE,
@@ -12,6 +15,7 @@ import {
   inlineEditDef,
   openInlineField,
 } from '../core/drive-inline-edit';
+import { createDriveRuntime } from './drive-runtime';
 
 export type {
   InlineFolderCreateTarget,
@@ -20,8 +24,8 @@ export type {
 
 type CommitRequest = {
   operation: () => Promise<boolean>;
-  resolve: (saved: boolean) => void;
-  reject: (error: unknown) => void;
+  /** The write's answer: saved or not, or what it rejected with. */
+  answer: Deferred.Deferred<boolean, unknown>;
 };
 
 export type DriveInlineEditState = {
@@ -57,34 +61,33 @@ export function createDriveInlineEdit(options: {
    */
   visit: Accessor<unknown>;
 }): DriveInlineEditState {
-  // Each runCommit waits here until the machine takes or ignores its commit,
-  // which can come later than the call while another event is being handled.
+  // Each runCommit waits on its request until the machine takes or ignores
+  // its commit, which can come later than the call while another event is
+  // being handled. Closing Drive interrupts every caller still waiting, which
+  // answers false: a disposed machine takes no events, so nothing else would.
+  const runtime = createDriveRuntime(Layer.empty);
   const requests = new Map<number, CommitRequest>();
   let nextRequestId = 0;
-  // A disposed machine takes no events, so nothing would answer a request.
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-    for (const request of requests.values()) request.resolve(false);
-    requests.clear();
-  });
 
-  const write = async (request: CommitRequest) => {
-    const visit = untrack(options.visit);
-    let saved = false;
-    try {
-      saved = await request.operation();
-      request.resolve(saved);
-    } catch (error) {
-      request.reject(error);
-    } finally {
+  // Runs to the end once started, so the machine always hears how it went.
+  const write = (request: CommitRequest) =>
+    Effect.gen(function* () {
+      const visit = untrack(options.visit);
+      const exit = yield* Effect.exit(
+        Effect.tryPromise({
+          try: () => request.operation(),
+          catch: (cause) => cause,
+        })
+      );
+      yield* Deferred.done(request.answer, exit);
+      // Drive closed meanwhile: the machine and `visit` went with it.
+      if (runtime.isDisposed()) return;
       machine.dispatch({
         t: 'commit-settled',
-        saved,
+        saved: Exit.isSuccess(exit) && exit.value,
         movedAway: untrack(options.visit) !== visit,
       });
-    }
-  };
+    }).pipe(Effect.uninterruptible);
 
   const machine = createSolidMachine<
     InlineEditState,
@@ -95,15 +98,16 @@ export function createDriveInlineEdit(options: {
     def: inlineEditDef,
     inspect: (_state, event, result) => {
       if (event.t !== 'commit' || result !== 'ignored') return;
-      requests.get(event.id)?.resolve(false);
+      const request = requests.get(event.id);
       requests.delete(event.id);
+      if (request) Deferred.doneUnsafe(request.answer, Exit.succeed(false));
     },
     execute: (command) => {
       match(command)
         .with({ t: 'write' }, ({ id }) => {
           const request = requests.get(id);
           requests.delete(id);
-          if (request) fireAndForget(write(request), 'drive-inline-edit');
+          if (request) runtime.fork(write(request));
         })
         .exhaustive();
     },
@@ -129,15 +133,13 @@ export function createDriveInlineEdit(options: {
     cancelCreateFolder: () => machine.dispatch({ t: 'cancel-create-folder' }),
     cancelAll: () => machine.dispatch({ t: 'cancel-all' }),
 
-    runCommit: (operation) =>
-      new Promise<boolean>((resolve, reject) => {
-        if (disposed) {
-          resolve(false);
-          return;
-        }
-        const id = nextRequestId++;
-        requests.set(id, { operation, resolve, reject });
-        machine.dispatch({ t: 'commit', id });
-      }),
+    runCommit: (operation) => {
+      if (runtime.isDisposed()) return Promise.resolve(false);
+      const id = nextRequestId++;
+      const answer = Deferred.makeUnsafe<boolean, unknown>();
+      requests.set(id, { operation, answer });
+      machine.dispatch({ t: 'commit', id });
+      return runtime.runOr(Deferred.await(answer), false);
+    },
   };
 }

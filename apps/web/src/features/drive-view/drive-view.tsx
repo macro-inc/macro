@@ -7,7 +7,7 @@ import {
 import { ViewTour } from '@app/features/tours/ViewTour';
 import type { TutorialId } from '@app/features/video-tutorials';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { usePending } from '@app/observability/flow';
+import { useFlowTrace, usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
   useSplitPanelOrThrow,
@@ -28,6 +28,7 @@ import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
 import { startOfDay } from 'date-fns';
+import * as Layer from 'effect/Layer';
 import {
   type Accessor,
   createEffect,
@@ -67,17 +68,21 @@ import {
   createDriveViewState,
   type DriveRouteState,
 } from './primitives/drive-route-state';
+import { createDriveShareProvenanceSource } from './primitives/drive-share-provenance';
 import { createDriveState } from './primitives/drive-state';
+import { createDriveTrashSource } from './primitives/drive-trash';
 import { createDriveViewPreferences } from './primitives/drive-view-preferences';
 import { useDriveAgents } from './primitives/use-drive-agents';
 import { createDriveDataSource } from './queries/drive-data-source';
 import { createDriveFolderContentsSource } from './queries/drive-folder-contents';
-import {
-  createDriveShareProvenanceSource,
-  graphqlDriveShareProvenanceRead,
-} from './queries/drive-share-provenance';
+import { driveTelemetryLayer } from './queries/drive-host-services';
+import { graphqlDriveShareProvenanceReader } from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
-import { createDriveTrashSource } from './queries/drive-trash';
+import {
+  createDriveTrashReads,
+  DRIVE_ACCOUNT_SCOPE_LIVE,
+  DRIVE_TRASH_WRITES_LIVE,
+} from './queries/drive-trash';
 import { documentsTour } from './tour';
 import { DriveWorkspace } from './views/drive-workspace';
 import { SignedOutDriveWorkspace } from './views/signed-out-drive-workspace';
@@ -241,7 +246,10 @@ function DriveComposition(props: { route: DriveRouteState }) {
       return [...folders, ...rows];
     },
     folders: isRedesignEnabled,
-    read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
+    services: Layer.mergeAll(
+      graphqlDriveShareProvenanceReader(getGraphqlSoupNetworkClient),
+      driveTelemetryLayer(useFlowTrace())
+    ),
   });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),
@@ -360,10 +368,17 @@ function DriveComposition(props: { route: DriveRouteState }) {
     const inlineEdit = createDriveInlineEdit({
       visit: createMemo(on(locationKey, () => ({}))),
     });
-    const trash = createDriveTrashSource(() => {
-      const loc = selection().location;
-      return loc.kind === 'tab' && loc.tab === 'trash';
-    });
+    const trash = createDriveTrashSource(
+      createDriveTrashReads(() => {
+        const loc = selection().location;
+        return loc.kind === 'tab' && loc.tab === 'trash';
+      }),
+      Layer.mergeAll(
+        DRIVE_TRASH_WRITES_LIVE,
+        DRIVE_ACCOUNT_SCOPE_LIVE,
+        driveTelemetryLayer()
+      )
+    );
     const { host, undo } = createDriveRedesignHost({
       userId,
       projectId: () => state.projectId(),

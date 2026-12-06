@@ -33,7 +33,7 @@ vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: host.success, failure: host.failure },
 }));
 vi.mock('./queries/folder-creation', () => ({
-  createFolderCommands: () => ({}),
+  folderCreationServices: () => ({}),
 }));
 vi.mock('./views/create-folder', () => ({
   CreateFolder: (props: { onSubmit(submission: FolderSubmission): void }) => (

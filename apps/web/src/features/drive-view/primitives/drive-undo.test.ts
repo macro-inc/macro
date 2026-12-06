@@ -1,12 +1,20 @@
 import type { EntityData } from '@entity';
+import type * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as Layer from 'effect/Layer';
 import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import { DriveUndoExecutors, DriveUndoStack } from '../context/drive-services';
+import { DriveWriteError } from '../core/drive-errors';
 import {
   createDriveActiveSelection,
   createDriveBrowseState,
 } from './drive-browse-state';
 import { createDriveInlineEdit } from './drive-inline-edit';
-import { createDriveUndoManager } from './drive-undo';
+import { createDriveRuntime } from './drive-runtime';
+import { createDriveUndoManager, DRIVE_UNDO_STACK_LAYER } from './drive-undo';
 
 describe('drive-inline-edit', () => {
   it('ensures only one inline edit is active and guards commits while pending', async () => {
@@ -154,245 +162,277 @@ describe('drive-inline-edit, commits started while another change lands', () => 
   });
 });
 
-describe('drive-undo manager', () => {
-  it('executes undoById and undoLatest and restores failed actions to the stack', async () => {
-    await createRoot(async (dispose) => {
-      const undoMove = vi.fn().mockResolvedValue(true);
-      const undoTrash = vi
-        .fn()
-        .mockResolvedValueOnce(false)
-        .mockResolvedValueOnce(true);
-      const undoRename = vi.fn().mockResolvedValue(true);
+type Executors = Context.Service.Shape<typeof DriveUndoExecutors>;
 
-      const manager = createDriveUndoManager({
-        undoMove,
-        undoTrash,
-        undoRename,
-      });
+const UNDONE: Executors = {
+  undoMove: () => Effect.succeed({ failedItems: [], skipped: false }),
+  undoTrash: () => Effect.succeed({ failedItems: [] }),
+  undoRename: () => Effect.succeed('undone'),
+};
 
-      const moveId = manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd1', type: 'document', name: 'Plan.md' },
-            previousProjectId: null,
-          },
-        ],
-        destinationFolderId: 'f1',
-        destinationName: 'Specs',
-      });
-      const trashId = manager.recordTrash([
-        { id: 'd2', type: 'document', name: 'Draft.md' },
-      ]);
-      manager.recordRename({
-        entity: { id: 'd3', type: 'document', name: 'Final.md' },
-        previousName: 'WIP.md',
-        nextName: 'Final.md',
-      });
+function undoLayer(executors: Partial<Executors>) {
+  return DRIVE_UNDO_STACK_LAYER.pipe(
+    Layer.provide(
+      Layer.succeed(DriveUndoExecutors, { ...UNDONE, ...executors })
+    )
+  );
+}
 
-      expect(manager.size()).toBe(3);
+/** Runs a program against a fresh undo stack and the given executors. */
+function runUndo<A, E>(
+  executors: Partial<Executors>,
+  program: Effect.Effect<A, E, DriveUndoStack>
+) {
+  return Effect.runPromise(program.pipe(Effect.provide(undoLayer(executors))));
+}
 
-      // Undo middle trash entry: fails first time -> restored onto stack
-      const firstTrash = await manager.undoById(trashId);
-      expect(firstTrash.status).toBe('failed');
-      expect(manager.size()).toBe(3);
+const doc = (id: string, name = `${id}.md`) => ({
+  id,
+  type: 'document' as const,
+  name,
+});
 
-      // Retrying succeeds
-      const secondTrash = await manager.undoById(trashId);
-      expect(secondTrash.status).toBe('undone');
-      expect(undoTrash).toHaveBeenCalledTimes(2);
+const writeFailed = new DriveWriteError({ operation: 'move' });
 
-      // Latest is rename
-      const latest = await manager.undoLatest();
-      expect(latest.status).toBe('undone');
-      expect(undoRename).toHaveBeenCalledWith(
-        { id: 'd3', type: 'document', name: 'Final.md' },
-        'WIP.md',
-        'Final.md'
-      );
+describe('drive-undo stack', () => {
+  it('undoes by id and latest, and puts back an action whose undo failed', async () => {
+    const calls: string[] = [];
+    let trashAttempts = 0;
+    await runUndo(
+      {
+        undoMove: (items) =>
+          Effect.sync(() => {
+            calls.push(`move ${items.map((item) => item.entity.id)}`);
+            return { failedItems: [], skipped: false };
+          }),
+        undoTrash: (items) =>
+          Effect.suspend(() => {
+            calls.push(`restore ${items.map((item) => item.id)}`);
+            trashAttempts += 1;
+            return trashAttempts === 1
+              ? Effect.fail(new DriveWriteError({ operation: 'restore' }))
+              : Effect.succeed({ failedItems: [] });
+          }),
+        undoRename: (entity, previousName, nextName) =>
+          Effect.sync(() => {
+            calls.push(`rename ${entity.id} ${nextName} -> ${previousName}`);
+            return 'undone' as const;
+          }),
+      },
+      Effect.gen(function* () {
+        const stack = yield* DriveUndoStack;
+        const moveId = yield* stack.recordMove({
+          items: [{ entity: doc('d1', 'Plan.md'), previousProjectId: null }],
+          destinationFolderId: 'f1',
+          destinationName: 'Specs',
+        });
+        const trashId = yield* stack.recordTrash([doc('d2', 'Draft.md')]);
+        yield* stack.recordRename({
+          entity: doc('d3', 'Final.md'),
+          previousName: 'WIP.md',
+          nextName: 'Final.md',
+        });
+        expect(stack.size()).toBe(3);
 
-      // Undo remaining move by id
-      const moveResult = await manager.undoById(moveId);
-      expect(moveResult.status).toBe('undone');
-      expect(undoMove).toHaveBeenCalledTimes(1);
-      expect(manager.canUndo()).toBe(false);
-      expect((await manager.undoLatest()).status).toBe('empty');
-
-      dispose();
-    });
+        expect((yield* stack.undoById(trashId)).status).toBe('failed');
+        expect(stack.size()).toBe(3);
+        expect((yield* stack.undoById(trashId)).status).toBe('undone');
+        expect((yield* stack.undoLatest).status).toBe('undone');
+        expect((yield* stack.undoById(moveId)).status).toBe('undone');
+        expect(stack.canUndo()).toBe(false);
+        expect((yield* stack.undoLatest).status).toBe('empty');
+      })
+    );
+    expect(calls).toEqual([
+      'restore d2',
+      'restore d2',
+      'rename d3 Final.md -> WIP.md',
+      'move d1',
+    ]);
   });
 
-  it('retains only failed items on partial move undo and reports skipped stale renames', async () => {
-    await createRoot(async (dispose) => {
-      const undoMove = vi.fn().mockResolvedValueOnce({
-        failedItems: [
-          {
-            entity: { id: 'd2', type: 'document', name: 'B.md' },
-            previousProjectId: 'f0',
-          },
-        ],
-      });
-      const undoTrash = vi.fn().mockResolvedValue(true);
-      const undoRename = vi.fn().mockResolvedValue('skipped');
+  it('keeps only the items a move undo could not move, and skips a stale rename', async () => {
+    const stale = { entity: doc('d2', 'B.md'), previousProjectId: 'f0' };
+    await runUndo(
+      {
+        undoMove: () =>
+          Effect.succeed({ failedItems: [stale], skipped: false }),
+        undoRename: () => Effect.succeed('skipped'),
+      },
+      Effect.gen(function* () {
+        const stack = yield* DriveUndoStack;
+        const moveId = yield* stack.recordMove({
+          items: [
+            { entity: doc('d1', 'A.md'), previousProjectId: null },
+            stale,
+          ],
+          destinationFolderId: 'f1',
+          destinationName: 'Specs',
+        });
+        const renameId = yield* stack.recordRename({
+          entity: doc('d3', 'B.md'),
+          previousName: 'A.md',
+          nextName: 'B.md',
+        });
 
-      const manager = createDriveUndoManager({
-        undoMove,
-        undoTrash,
-        undoRename,
-      });
-
-      const moveId = manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd1', type: 'document', name: 'A.md' },
-            previousProjectId: null,
-          },
-          {
-            entity: { id: 'd2', type: 'document', name: 'B.md' },
-            previousProjectId: 'f0',
-          },
-        ],
-        destinationFolderId: 'f1',
-        destinationName: 'Specs',
-      });
-      const renameId = manager.recordRename({
-        entity: { id: 'd3', type: 'document', name: 'B.md' },
-        previousName: 'A.md',
-        nextName: 'B.md',
-      });
-
-      const skipped = await manager.undoById(renameId);
-      expect(skipped.status).toBe('skipped');
-      expect(manager.size()).toBe(1);
-
-      const partial = await manager.undoById(moveId);
-      expect(partial.status).toBe('failed');
-      expect(manager.size()).toBe(1);
-      const retained = manager.latest();
-      expect(retained?.kind).toBe('move');
-      if (retained?.kind === 'move') {
-        expect(retained.items).toHaveLength(1);
-        expect(retained.items[0].entity.id).toBe('d2');
-      }
-
-      dispose();
-    });
+        expect((yield* stack.undoById(renameId)).status).toBe('skipped');
+        expect(stack.size()).toBe(1);
+        expect((yield* stack.undoById(moveId)).status).toBe('failed');
+        expect(stack.size()).toBe(1);
+        const retained = stack.latest();
+        expect(retained?.kind === 'move' && retained.items).toEqual([stale]);
+      })
+    );
   });
 
-  it('skips an older out-of-order move or rename toast when a newer change exists for that entity', async () => {
-    await createRoot(async (dispose) => {
-      const undoMove = vi.fn().mockResolvedValue(true);
-      const undoTrash = vi.fn().mockResolvedValue(true);
-      const undoRename = vi.fn().mockResolvedValue(true);
+  it('skips an older move or rename when a newer one changed the item again', async () => {
+    const calls: string[] = [];
+    await runUndo(
+      {
+        undoMove: (items) =>
+          Effect.sync(() => {
+            calls.push(`move ${items.map((item) => item.entity.id)}`);
+            return { failedItems: [], skipped: false };
+          }),
+        undoRename: (entity) =>
+          Effect.sync(() => {
+            calls.push(`rename ${entity.id}`);
+            return 'undone' as const;
+          }),
+      },
+      Effect.gen(function* () {
+        const stack = yield* DriveUndoStack;
+        const moveTo = (id: string, from: string, to: string) =>
+          stack.recordMove({
+            items: [{ entity: doc(id), previousProjectId: from }],
+            destinationFolderId: to,
+            destinationName: to,
+          });
+        const firstMoveId = yield* moveTo('d1', 'folder-a', 'folder-b');
+        yield* moveTo('d1', 'folder-b', 'folder-c');
+        const firstRenameId = yield* stack.recordRename({
+          entity: doc('d2', 'B.md'),
+          previousName: 'A.md',
+          nextName: 'B.md',
+        });
+        yield* stack.recordRename({
+          entity: doc('d2', 'C.md'),
+          previousName: 'B.md',
+          nextName: 'C.md',
+        });
 
-      const manager = createDriveUndoManager({
-        undoMove,
-        undoTrash,
-        undoRename,
-      });
+        expect((yield* stack.undoById(firstMoveId)).status).toBe('skipped');
+        expect((yield* stack.undoById(firstRenameId)).status).toBe('skipped');
+        expect(calls).toEqual([]);
 
-      const firstMoveId = manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd1', type: 'document', name: 'Doc.md' },
-            previousProjectId: 'folder-a',
-          },
-        ],
-        destinationFolderId: 'folder-b',
-        destinationName: 'B',
-      });
-      manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd1', type: 'document', name: 'Doc.md' },
-            previousProjectId: 'folder-b',
-          },
-        ],
-        destinationFolderId: 'folder-c',
-        destinationName: 'C',
-      });
-
-      const firstRenameId = manager.recordRename({
-        entity: { id: 'd2', type: 'document', name: 'B.md' },
-        previousName: 'A.md',
-        nextName: 'B.md',
-      });
-      manager.recordRename({
-        entity: { id: 'd2', type: 'document', name: 'C.md' },
-        previousName: 'B.md',
-        nextName: 'C.md',
-      });
-
-      expect((await manager.undoById(firstMoveId)).status).toBe('skipped');
-      expect((await manager.undoById(firstRenameId)).status).toBe('skipped');
-      expect(undoMove).not.toHaveBeenCalled();
-      expect(undoRename).not.toHaveBeenCalled();
-
-      // Consecutive Cmd+Z undos on A -> B -> C undo C -> B, then B -> A cleanly.
-      const seq1 = manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd9', type: 'document', name: 'Spec.md' },
-            previousProjectId: 'folder-a',
-          },
-        ],
-        destinationFolderId: 'folder-b',
-        destinationName: 'B',
-      });
-      manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd9', type: 'document', name: 'Spec.md' },
-            previousProjectId: 'folder-b',
-          },
-        ],
-        destinationFolderId: 'folder-c',
-        destinationName: 'C',
-      });
-      expect(seq1).toBeTruthy();
-      expect((await manager.undoLatest()).status).toBe('undone');
-      expect((await manager.undoLatest()).status).toBe('undone');
-      expect(undoMove).toHaveBeenCalledTimes(2);
-
-      dispose();
-    });
+        // Cmd+Z twice on A -> B -> C undoes C -> B, then B -> A.
+        yield* moveTo('d9', 'folder-a', 'folder-b');
+        yield* moveTo('d9', 'folder-b', 'folder-c');
+        expect((yield* stack.undoLatest).status).toBe('undone');
+        expect((yield* stack.undoLatest).status).toBe('undone');
+        expect(calls).toEqual(['move d9', 'move d9']);
+      })
+    );
   });
 
-  it('reinserts a failed out-of-order undo at its original index instead of moving it to the top', async () => {
-    await createRoot(async (dispose) => {
-      const undoMove = vi.fn().mockResolvedValueOnce(false);
-      const undoTrash = vi.fn().mockResolvedValue(true);
-      const undoRename = vi.fn().mockResolvedValue(true);
+  it('puts a failed out-of-order undo back at its own place, under newer actions', async () => {
+    await runUndo(
+      { undoMove: () => Effect.fail(writeFailed) },
+      Effect.gen(function* () {
+        const stack = yield* DriveUndoStack;
+        const olderMoveId = yield* stack.recordMove({
+          items: [{ entity: doc('d1', 'Old.md'), previousProjectId: null }],
+          destinationFolderId: 'f1',
+          destinationName: 'Folder 1',
+        });
+        const newerRenameId = yield* stack.recordRename({
+          entity: doc('d2', 'New.md'),
+          previousName: 'Before.md',
+          nextName: 'New.md',
+        });
 
-      const manager = createDriveUndoManager({
-        undoMove,
-        undoTrash,
-        undoRename,
-      });
+        expect((yield* stack.undoById(olderMoveId)).status).toBe('failed');
+        expect(stack.size()).toBe(2);
+        expect(stack.latest()?.id).toBe(newerRenameId);
+      })
+    );
+  });
 
-      const olderMoveId = manager.recordMove({
-        items: [
-          {
-            entity: { id: 'd1', type: 'document', name: 'Old.md' },
-            previousProjectId: null,
-          },
-        ],
-        destinationFolderId: 'f1',
-        destinationName: 'Folder 1',
-      });
-      const newerRenameId = manager.recordRename({
-        entity: { id: 'd2', type: 'document', name: 'New.md' },
-        previousName: 'Before.md',
-        nextName: 'New.md',
-      });
+  it('puts an action back when its executor dies instead of failing', async () => {
+    await runUndo(
+      { undoTrash: () => Effect.die(new Error('bug')) },
+      Effect.gen(function* () {
+        const stack = yield* DriveUndoStack;
+        yield* stack.recordTrash([doc('d1')]);
+        expect((yield* stack.undoLatest).status).toBe('failed');
+        expect(stack.size()).toBe(1);
+        expect(stack.isUndoing()).toBe(false);
+      })
+    );
+  });
 
-      const failed = await manager.undoById(olderMoveId);
-      expect(failed.status).toBe('failed');
-      expect(manager.size()).toBe(2);
-      // Newer rename remains on top of the stack for the next Cmd+Z.
-      expect(manager.latest()?.id).toBe(newerRenameId);
+  it('answers busy to a second undo while one runs', async () => {
+    const release = Deferred.makeUnsafe<void>();
+    await runUndo(
+      {
+        undoTrash: () =>
+          Effect.as(Deferred.await(release), { failedItems: [] }),
+      },
+      Effect.gen(function* () {
+        const stack = yield* DriveUndoStack;
+        yield* stack.recordTrash([doc('d1')]);
+        yield* stack.recordTrash([doc('d2')]);
+        const first = yield* Effect.forkChild(stack.undoLatest);
+        yield* Effect.yieldNow;
+        expect(stack.isUndoing()).toBe(true);
+        expect((yield* stack.undoLatest).status).toBe('busy');
+        yield* Deferred.succeed(release, undefined);
+        expect((yield* Fiber.join(first)).status).toBe('undone');
+        expect(stack.isUndoing()).toBe(false);
+        expect(stack.size()).toBe(1);
+      })
+    );
+  });
+});
 
-      dispose();
-    });
+describe('drive-undo manager, the Promise face for views', () => {
+  it('finishes an undo that was running when Drive closed, and runs no new one', async () => {
+    const release = Deferred.makeUnsafe<void>();
+    const restored: string[] = [];
+    const { manager, dispose } = createRoot((dispose) => ({
+      dispose,
+      manager: createDriveUndoManager(
+        createDriveRuntime(
+          undoLayer({
+            undoTrash: (items) =>
+              Deferred.await(release).pipe(
+                Effect.andThen(() => {
+                  restored.push(...items.map((item) => item.id));
+                  return Effect.fail(
+                    new DriveWriteError({ operation: 'restore' })
+                  );
+                })
+              ),
+          })
+        )
+      ),
+    }));
+    manager.recordTrash([doc('d1')]);
+    manager.recordTrash([doc('d2')]);
+
+    const running = manager.undoLatest();
+    expect(manager.isUndoing()).toBe(true);
+    dispose();
+    Deferred.doneUnsafe(release, Effect.void);
+
+    // The write ran to its end and its failed action went back on the stack.
+    expect(await running).toEqual({ status: 'empty' });
+    expect(restored).toEqual(['d2']);
+    expect(manager.size()).toBe(2);
+    expect(manager.isUndoing()).toBe(false);
+
+    expect(await manager.undoLatest()).toEqual({ status: 'empty' });
+    expect(restored).toEqual(['d2']);
   });
 });
 

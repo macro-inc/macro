@@ -39,6 +39,14 @@ export type DriveUndoAction =
       nextName: string;
     };
 
+/** How an undo went; `busy` while another undo runs. */
+export type DriveUndoResult =
+  | { status: 'empty' }
+  | { status: 'busy' }
+  | { status: 'undone'; action: DriveUndoAction }
+  | { status: 'skipped'; action: DriveUndoAction }
+  | { status: 'failed'; action: DriveUndoAction };
+
 export const MAX_DRIVE_UNDO_ENTRIES = 25;
 
 export function pushUndoAction(
@@ -72,4 +80,29 @@ export function takeUndoActionById(
     action: stack[index],
     rest: [...stack.slice(0, index), ...stack.slice(index + 1)],
   };
+}
+
+/** A later action of the same kind already changed the item again. */
+export function hasNewerActionForEntity(
+  laterActions: readonly DriveUndoAction[],
+  kind: 'move' | 'rename',
+  entityId: string
+): boolean {
+  return laterActions.some((entry) => {
+    if (entry.kind !== kind) return false;
+    if (entry.kind === 'rename') return entry.entity.id === entityId;
+    return entry.items.some((item) => item.entity.id === entityId);
+  });
+}
+
+/** Puts an action that failed to undo back where it was, for another try. */
+export function reinsertUndoAction(
+  stack: readonly DriveUndoAction[],
+  action: DriveUndoAction,
+  originalIndex: number
+): DriveUndoAction[] {
+  const clamped = Math.max(0, Math.min(originalIndex, stack.length));
+  const next = [...stack];
+  next.splice(clamped, 0, action);
+  return next.slice(-50);
 }

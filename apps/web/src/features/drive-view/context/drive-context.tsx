@@ -5,8 +5,11 @@ import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { type Accessor, createContext, useContext } from 'solid-js';
 import type { DriveListState } from '../primitives/drive-list';
 import type { createDriveState } from '../primitives/drive-state';
-import type { DriveShareProvenanceSource } from '../queries/drive-share-provenance';
-import type { DriveListSource, DriveSidebarSource } from './drive-source';
+import type {
+  DriveListSource,
+  DriveShareProvenanceSource,
+  DriveSidebarSource,
+} from './drive-source';
 
 export type DriveHostActions = {
   userId: Accessor<string | undefined>;

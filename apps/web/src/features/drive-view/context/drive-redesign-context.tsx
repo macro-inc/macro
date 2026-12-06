@@ -7,9 +7,11 @@ import type { DriveInlineEditState } from '../primitives/drive-inline-edit';
 import type { DriveUndoManager } from '../primitives/drive-undo';
 import type { DriveViewPreferences } from '../primitives/drive-view-preferences';
 import type { DriveAgentsInfo } from '../primitives/use-drive-agents';
-import type { DriveShareProvenanceSource } from '../queries/drive-share-provenance';
-import type { DriveTrashSource } from '../queries/drive-trash';
-import type { DriveListSource } from './drive-source';
+import type {
+  DriveListSource,
+  DriveShareProvenanceSource,
+  DriveTrashSource,
+} from './drive-source';
 
 export type DriveRedesignHostActions = {
   /** Creates a folder inline (optional parentId) and refreshes folder lists. */

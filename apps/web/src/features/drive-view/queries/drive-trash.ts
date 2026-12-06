@@ -1,7 +1,6 @@
 import {
   currentQueryAccount,
   isCurrentQueryAccount,
-  type QueryAccount,
 } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import {
@@ -14,9 +13,18 @@ import {
 } from '@queries/storage/entity-mutations';
 import { refreshActiveGraphqlFoldersQueries } from '@queries/storage/graphql-folders';
 import type { Item } from '@service-storage/generated/schemas/item';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { DriveTrashItem, DriveTrashItemType } from '../core/drive-trash';
+import {
+  DriveAccountScope,
+  type DriveTrashRef,
+  DriveTrashWrites,
+} from '../context/drive-services';
+import type { DriveTrashReads } from '../context/drive-source';
+import type { DriveTrashItem } from '../core/drive-trash';
+import { refreshing, traced } from './drive-host-services';
 
 const GRAPHQL_TRASH_ENTITY_TYPE = {
   document: 'DOCUMENT',
@@ -58,28 +66,10 @@ export function toDriveTrashItem(item: Item): DriveTrashItem | undefined {
     .exhaustive(() => undefined);
 }
 
-export type DriveTrashSource = {
-  items: Accessor<DriveTrashItem[]>;
-  isLoading: Accessor<boolean>;
-  isFetching: Accessor<boolean>;
-  isLoadingMore: Accessor<boolean>;
-  hasMore: Accessor<boolean>;
-  error: Accessor<unknown>;
-  loadMore: () => Promise<void>;
-  refresh: () => Promise<void>;
-  restoreItems: (
-    items: readonly { id: string; itemType: DriveTrashItemType }[],
-    expectedAccount?: QueryAccount
-  ) => Promise<{ restored: number; failed: number }>;
-  permanentlyDeleteItems: (
-    items: readonly { id: string; itemType: DriveTrashItemType }[],
-    expectedAccount?: QueryAccount
-  ) => Promise<{ deleted: number; failed: number }>;
-};
-
-export function createDriveTrashSource(
+/** Trash's list for the signed-in account, while Trash is open. */
+export function createDriveTrashReads(
   enabled: Accessor<boolean>
-): DriveTrashSource {
+): DriveTrashReads {
   const account = useQueryAccount();
   const query = useDeletedItemsInfiniteQuery(enabled);
 
@@ -100,13 +90,6 @@ export function createDriveTrashSource(
     return rows;
   });
 
-  const refreshAfterMutation = async (hasFolders: boolean) => {
-    await Promise.allSettled([
-      invalidateDeletedItems(),
-      hasFolders ? refreshActiveGraphqlFoldersQueries() : Promise.resolve(),
-    ]);
-  };
-
   return {
     items,
     isLoading: () => (!account() || query.isPending) && items().length === 0,
@@ -122,49 +105,34 @@ export function createDriveTrashSource(
       if (!account()) return;
       await query.refetch();
     },
-    restoreItems: async (targets, expectedAccount) => {
-      const captured = expectedAccount ?? currentQueryAccount();
-      if (!captured || !isCurrentQueryAccount(captured)) {
-        return { restored: 0, failed: targets.length };
-      }
-      const outcomes = await Promise.allSettled(
-        targets.map((target) =>
-          restoreEntity({
-            type: GRAPHQL_TRASH_ENTITY_TYPE[target.itemType],
-            id: target.id,
-          })
-        )
-      );
-      const restored = outcomes.filter((o) => o.status === 'fulfilled').length;
-      const failed = outcomes.length - restored;
-      if (restored > 0 && isCurrentQueryAccount(captured)) {
-        await refreshAfterMutation(
-          targets.some((target) => target.itemType === 'project')
-        );
-      }
-      return { restored, failed };
-    },
-    permanentlyDeleteItems: async (targets, expectedAccount) => {
-      const captured = expectedAccount ?? currentQueryAccount();
-      if (!captured || !isCurrentQueryAccount(captured)) {
-        return { deleted: 0, failed: targets.length };
-      }
-      const outcomes = await Promise.allSettled(
-        targets.map((target) =>
-          permanentlyDeleteEntity({
-            type: GRAPHQL_TRASH_ENTITY_TYPE[target.itemType],
-            id: target.id,
-          })
-        )
-      );
-      const deleted = outcomes.filter((o) => o.status === 'fulfilled').length;
-      const failed = outcomes.length - deleted;
-      if (deleted > 0 && isCurrentQueryAccount(captured)) {
-        await refreshAfterMutation(
-          targets.some((target) => target.itemType === 'project')
-        );
-      }
-      return { deleted, failed };
-    },
   };
 }
+
+const graphqlTrashRef = (item: DriveTrashRef) => ({
+  type: GRAPHQL_TRASH_ENTITY_TYPE[item.itemType],
+  id: item.id,
+});
+
+/** Trash's writes over GraphQL, and the reads they change. */
+export const DRIVE_TRASH_WRITES_LIVE = Layer.succeed(DriveTrashWrites, {
+  restore: (item) =>
+    traced('restore', () => restoreEntity(graphqlTrashRef(item))),
+  deleteForever: (item) =>
+    traced('delete', () => permanentlyDeleteEntity(graphqlTrashRef(item))),
+  refresh: (folders) =>
+    Effect.all(
+      [
+        refreshing(() => invalidateDeletedItems()),
+        folders
+          ? refreshing(() => refreshActiveGraphqlFoldersQueries())
+          : Effect.void,
+      ],
+      { concurrency: 'unbounded', discard: true }
+    ),
+});
+
+/** The signed-in account, as the query layer tracks it. */
+export const DRIVE_ACCOUNT_SCOPE_LIVE = Layer.succeed(DriveAccountScope, {
+  current: currentQueryAccount,
+  isCurrent: isCurrentQueryAccount,
+});
