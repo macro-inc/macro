@@ -21,6 +21,7 @@ pub(in crate::api) mod get_document_version;
 pub(in crate::api) mod get_document_views;
 pub(in crate::api) mod get_documents_metadata;
 pub(in crate::api) mod get_full_pdf_modification_data;
+pub(in crate::api) mod get_live_word_blocks;
 pub(in crate::api) mod get_starter_docs;
 pub(in crate::api) mod get_user_documents;
 pub(in crate::api) mod initialize_starter_docs;

@@ -1,50 +1,37 @@
 # teammates_admin
 
-The one operator CLI for agent teammates: `mail` (agent mailboxes), `proxies`
-(residential browser proxies), `computers` (Firecracker computers), `channels`
-(teammate runtime release channels) and `runtime` (the desired runtime, and
-one computer's update, through the control plane's `POST /internal/admin`,
-`crates/teammates_control`). Add provisioning and removal under `agents`. Feature `mail` (default)
-links Kafka's C library; without it the binary builds musl-static, as the Agent
-runtime rollout workflow builds it.
+The operator CLI for agent teammates: `teammates_admin --env <local|dev|prod> <area> <verb>` (no
+default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`, `runtime`, `images`, `mail`
+(all via `src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
+`GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service) and `channels`. Tables, or
+`--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
+guest daemon on an agent computer: it installs and updates the runtime
+(`guest/transaction`), delivers the agent, serves `guest/agent_home`, keeping outcomes till acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
+the computer image builds `--no-default-features`, free of sqlx, axum, AWS (outside
+workspace-hack).
 
 ## Recipes
 
-- A new subcommand's use case lives in the owning domain crate behind its
-  ports, tested there (like `agent_mailbox::domain::admin`); this binary has no
-  SQL, raw provider calls or policy. Add `src/<area>.rs` and a `main.rs` variant.
-- `mail` runs under `email-service`; every other area under
-  `agent-harness-service` (which lacks `ENVIRONMENT`) through the harness's
-  internal routes, since the harness holds the grants, catalog and bucket:
-
-  ```bash
-  doppler run --project email-service --config dev -- \
-    cargo run -p teammates_admin -- mail list
-  doppler run --project agent-harness-service --config dev -- \
-    env ENVIRONMENT=dev cargo run -p teammates_admin -- channels list
-  ```
-
-- `mail release` refuses a seated agent; `delete-orphan` deletes only a mailbox
-  `list` marks `orphan`. `computers redeliver` re-hands a running teammate its
-  environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
-- Commands that change what computers run ask for the typed channel name or
-  computer id; the harness refuses an `edit` from stale settings.
-  `runtime set-desired <version|newest>` sends the desired version it read
-  (`--expected`) and is refused if it changed; `runtime update`'s
-  `{version, digest, url}` request file is read and never printed
-  ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
+- A new subcommand's use case lives in the owning domain crate behind its ports, tested there (like
+  `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
+  `src/<area>.rs` and a `main.rs` variant.
+- Every area but `runtime publish` runs under `agent-harness-service`'s Doppler config, through the
+  harness, which holds the grants, catalog and bucket. Each command's use and refusals:
+  [operator guide](../../docs/runbooks/teammates-admin.md).
+- `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
+  workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
 
 ## Checks
 
-`cargo test -p teammates_admin`; use cases are tested in `agent_mailbox`,
-`team_agents` (both `--all-features`) and `hosted_runtimes`.
+`cargo test -p teammates_admin` (and `--no-default-features` for the guest daemon, and
+`--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
+`--all-features`) and `hosted_runtimes`.
 
 ## Gotchas
 
-- One environment per run, from its own Doppler config; never accept a second
-  environment's credentials. Running against prod needs explicit permission.
-- Print ids, times and counts only: never mail, prompts, secrets or content.
-- A destructive command refuses anything this environment doesn't own and
-  proceeds only after `confirm::typed` with the exact id.
-- Read only the config an area needs, so one missing secret never blocks
-  another area.
+- One environment per run, from its own Doppler config; never accept a second environment's
+  credentials. Running against prod needs explicit permission.
+- Print ids, times and counts only: never mail, prompts, secrets, guest frames or content.
+- A destructive command refuses anything this environment doesn't own and proceeds only after
+  `confirm::typed` with the exact id.
+- Read only the config an area needs, so one missing secret never blocks another area.

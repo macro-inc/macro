@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_runtime_update\n            SET outcome = 'abandoned', source_url = NULL, lease_holder = NULL,\n                finished_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a95e1d8d87d2fe5c65d9b0c3a8ccd189d66cf5b89e5dad7139eacf34411d3e8a"
+}

@@ -86,6 +86,7 @@ pub struct CaretStop {
 
 /// One laid-out line.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LineBox {
     /// Paragraph index.
     pub paragraph: usize,
@@ -95,6 +96,12 @@ pub struct LineBox {
     pub baseline: f32,
     /// Bottom of the line.
     pub bottom: f32,
+    /// Top of the text itself: the highest ascent of the line's fonts above
+    /// its baseline. Selections and the caret span the text, as in
+    /// PowerPoint, not the line box (whose spacing sits above the text).
+    pub text_top: f32,
+    /// Bottom of the text itself: the deepest descent below the baseline.
+    pub text_bottom: f32,
     /// Caret stops from the first character to just after the last.
     pub stops: Vec<CaretStop>,
 }
@@ -425,8 +432,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             Spacing::Points(p) => p,
             Spacing::Percent(f) => f * first_size,
         };
-        // Space before is not applied to the first paragraph of a body.
-        if pi > 0 {
+        // The body's first space before and last space after apply only
+        // with `spcFirstLastPara` (ECMA-376 Part 1, 21.1.2.1.1).
+        if pi > 0 || bp.spc_first_last {
             y += spacing(pp.space_before);
         }
 
@@ -458,7 +466,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             });
             y += height;
         }
-        y += spacing(pp.space_after);
+        if pi + 1 < body.paragraphs.len() || bp.spc_first_last {
+            y += spacing(pp.space_after);
+        }
         if let (Some(b), Some(first)) = (bullet, placed.first_mut()) {
             first.line.bullet = Some(b);
         }
@@ -517,12 +527,22 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             } else {
                 y0 + top
             };
+            let baseline = line_top + l.ascent;
+            let (text_top, text_bottom) = text_extent(
+                fonts,
+                para,
+                &items[l.line.start..l.line.end],
+                baseline,
+                params,
+            );
             let geo = LineGeometry {
                 x_base: li + col_off + block_off,
                 avail,
-                baseline: line_top + l.ascent,
+                baseline,
                 top: line_top,
                 bottom: line_top + l.height,
+                text_top,
+                text_bottom,
                 align: math::display_align(para).unwrap_or(para.props.align),
             };
             emit_line(&mut out, fonts, para, *pi, items, &l.line, &geo);
@@ -915,6 +935,50 @@ fn line_extent(
     (asc, desc)
 }
 
+/// The top and bottom of a line's text: its fonts' own ascent and descent
+/// around the baseline (raised or lowered for superscripts and subscripts),
+/// and its equations' boxes. An empty line takes them from the paragraph's
+/// end formatting.
+fn text_extent(
+    fonts: &FontDb,
+    para: &Paragraph,
+    items: &[Item],
+    baseline: f32,
+    params: LayoutParams,
+) -> (f32, f32) {
+    let mut top = f32::INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    for it in items {
+        let base = baseline - it.shift;
+        // An equation spans its own typeset box.
+        let (ascent, descent) = match (&it.math, it.choice) {
+            (Some(bx), _) => (bx.ascent, bx.descent),
+            (None, Some(choice)) => {
+                let m = fonts.metrics(choice.face);
+                (m.ascent * it.size, m.descent * it.size)
+            }
+            (None, None) => continue,
+        };
+        top = top.min(base - ascent);
+        bottom = bottom.max(base + descent);
+    }
+    if top.is_finite() && bottom.is_finite() {
+        return (top, bottom);
+    }
+    let p = &para.end_props;
+    let size = p.size * params.font_scale;
+    fonts.select(&p.latin, p.bold, p.italic).map_or(
+        (
+            baseline - size,
+            baseline + size * (LINE_HEIGHT_FACTOR - 1.0),
+        ),
+        |c| {
+            let m = fonts.metrics(c.face);
+            (baseline - m.ascent * size, baseline + m.descent * size)
+        },
+    )
+}
+
 /// Where a line lands in the text rectangle.
 struct LineGeometry {
     x_base: f32,
@@ -922,6 +986,8 @@ struct LineGeometry {
     baseline: f32,
     top: f32,
     bottom: f32,
+    text_top: f32,
+    text_bottom: f32,
     /// Horizontal alignment (the paragraph's, or its display equation's).
     align: Align,
 }
@@ -1075,21 +1141,35 @@ fn emit_line(
         segments.push((k, j));
         k = j;
     }
-    // A segment's extent (in visual order its items need not be adjacent).
-    let seg_x = |a: usize, b: usize| {
-        (a..b).fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), k| {
-            let x = xs[k - line.start];
-            (l.min(x), r.max(x + items[k].adv))
-        })
+    // A segment's extents, left to right: in visual order its items need
+    // not be adjacent (another run's right-to-left text can sit between
+    // them), so each stretch of touching items is one extent.
+    let seg_spans = |a: usize, b: usize| {
+        let mut items_x: Vec<(f32, f32)> = (a..b)
+            .map(|k| {
+                let x = xs[k - line.start];
+                (x, x + items[k].adv)
+            })
+            .collect();
+        items_x.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut spans: Vec<(f32, f32)> = Vec::new();
+        for (l, r) in items_x {
+            match spans.last_mut() {
+                Some(last) if l <= last.1 + 0.01 => last.1 = last.1.max(r),
+                _ => spans.push((l, r)),
+            }
+        }
+        spans
     };
     for &(a, b) in &segments {
         if let Some(h) = para.runs[items[a].run].props.highlight {
-            let (xa, xb) = seg_x(a, b);
-            out.decorations.push(Decoration {
-                rect: Rect::from_ltrb(xa, g.top, xb, g.bottom),
-                fill: Fill::Solid(h),
-                behind: true,
-            });
+            for (xa, xb) in seg_spans(a, b) {
+                out.decorations.push(Decoration {
+                    rect: Rect::from_ltrb(xa, g.top, xb, g.bottom),
+                    fill: Fill::Solid(h),
+                    behind: true,
+                });
+            }
         }
     }
 
@@ -1152,16 +1232,18 @@ fn emit_line(
         }
         let m = fonts.metrics(ch.face);
         let size = it.size;
-        let (xa, xb) = seg_x(a, b);
+        let spans = seg_spans(a, b);
         let color = Fill::Solid(props.fill.representative_color().unwrap_or(Rgba::BLACK));
         let base = g.baseline - it.shift;
         let thick = (m.underline_thickness * size).max(0.5);
         let mut push = |y: f32, t: f32| {
-            out.decorations.push(Decoration {
-                rect: Rect::from_ltrb(xa, y - t / 2.0, xb, y + t / 2.0),
-                fill: color.clone(),
-                behind: false,
-            });
+            for &(xa, xb) in &spans {
+                out.decorations.push(Decoration {
+                    rect: Rect::from_ltrb(xa, y - t / 2.0, xb, y + t / 2.0),
+                    fill: color.clone(),
+                    behind: false,
+                });
+            }
         };
         let uy = base + m.underline_pos * size;
         match props.underline {
@@ -1228,6 +1310,8 @@ fn emit_line(
         top: g.top,
         baseline: g.baseline,
         bottom: g.bottom,
+        text_top: g.text_top,
+        text_bottom: g.text_bottom,
         stops,
     });
 }

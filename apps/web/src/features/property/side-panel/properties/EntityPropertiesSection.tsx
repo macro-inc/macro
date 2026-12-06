@@ -41,6 +41,7 @@ import { useTagsQuery } from '@queries/properties/tags';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
 import { Badge, Button, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { ResultAsync } from 'neverthrow';
 import {
@@ -54,6 +55,7 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { EntityDisplayName } from '../../component/EntityDisplayName';
 import {
   type CollectionSaveOutcome,
   EntityCollectionProperty,
@@ -395,7 +397,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     >
       <div class="flex flex-col gap-1 text-xs">
         <Show when={isLoading()}>
-          <SidePanel.Loading />
+          <Skeleton.Section label="Loading properties" count={4} />
         </Show>
 
         <Show
@@ -867,7 +869,11 @@ function SinglePill(props: {
           }
         >
           <span class="shrink-0 flex items-center">{entityDisplay.icon()}</span>
-          <span class="min-w-0 truncate">{entityDisplay.name()}</span>
+          <EntityDisplayName
+            name={entityDisplay.name()}
+            loading={entityDisplay.isLoading()}
+            class="min-w-0"
+          />
         </Show>
       </Show>
       <PropertyNS.Caret />

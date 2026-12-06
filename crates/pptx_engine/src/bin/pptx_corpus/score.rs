@@ -21,6 +21,8 @@ pub struct Args {
     #[arg(long)]
     corpus: Option<PathBuf>,
     /// LibreOffice reference renders (OUT_DIR of scripts/render_references.py).
+    /// Every slide must have one, or the run fails. Without it, only render
+    /// fingerprints are checked.
     #[arg(long)]
     refs: Option<PathBuf>,
     /// Directory for renders, diffs, and report.html.
@@ -91,9 +93,12 @@ fn process(deck: &Deck, refs: Option<&Path>, out: Option<&Path>, width: u32) -> 
             Ok(r) => result.fingerprint = fidelity::fingerprint(&r),
             Err(e) => result.error = Some(e.to_string()),
         }
-        let reference = refs
-            .map(|r| r.join(deck.stem()).join(format!("slide-{:03}.png", i + 1)))
-            .filter(|p| p.exists());
+        let reference = refs.map(|r| r.join(deck.stem()).join(format!("slide-{:03}.png", i + 1)));
+        if let Some(missing) = reference.as_ref().filter(|p| !p.exists())
+            && result.error.is_none()
+        {
+            result.error = Some(format!("no reference render at {}", missing.display()));
+        }
         if let (Some(reference), None) = (reference, &result.error) {
             let scored = (|| -> Result<Score, Box<dyn std::error::Error>> {
                 let ours = pres.render_slide(i, width, fonts)?;
@@ -129,6 +134,11 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
     let root = args.corpus.clone().unwrap_or_else(corpus::default_corpus);
     let baseline_path = root.join("baseline.json");
     let mut baseline = Baseline::load(&baseline_path)?;
+    if let Some(refs) = &args.refs
+        && !refs.is_dir()
+    {
+        return Err(format!("--refs {} is not a directory", refs.display()).into());
+    }
     let decks = corpus::discover(&root, &args.only)?;
     let jobs = args.jobs.unwrap_or_else(corpus::default_jobs);
     let started = Instant::now();
@@ -210,20 +220,44 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
     } else {
         scored.iter().sum::<f32>() / scored.len() as f32
     };
+    let delta_e: Vec<f32> = rows
+        .iter()
+        .filter_map(|r| r.score.map(|s| s.delta_e))
+        .collect();
+    let mean_delta_e = if delta_e.is_empty() {
+        0.0
+    } else {
+        delta_e.iter().sum::<f32>() / delta_e.len() as f32
+    };
     println!(
-        "{} decks, {} slides in {:.1}s; {} scored (mean SSIM {:.4}); {regressions} regressed, {improvements} improved, {changed} changed, {failures} errors",
+        "{} decks, {} slides in {:.1}s; {} scored (mean SSIM {:.4}, mean ΔE {:.2}); {regressions} regressed, {improvements} improved, {changed} changed, {failures} errors",
         results.len(),
         rows.len(),
         started.elapsed().as_secs_f32(),
         scored.len(),
-        mean
+        mean,
+        mean_delta_e
     );
+    let nothing_scored = args.refs.is_some() && scored.is_empty();
+    if nothing_scored {
+        println!("ERROR: --refs given but no slide was scored");
+    }
     if let Some(out) = &args.out {
         report::write(out, &rows)?;
         println!("report: {}", out.join("report.html").display());
     }
 
     if args.update {
+        if nothing_scored {
+            println!("not updating: no slide was scored");
+            return Ok(false);
+        }
+        // Scores against references are recorded whole or not at all: a
+        // missing reference or a failed render would keep stale metrics.
+        if args.refs.is_some() && failures > 0 {
+            println!("not updating: {failures} errors");
+            return Ok(false);
+        }
         if regressions > 0 && !args.accept_regressions {
             println!(
                 "not updating: {regressions} slides regressed (pass --accept-regressions to record them)"
@@ -262,7 +296,7 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         println!("baseline updated: {}", baseline_path.display());
         return Ok(failures == 0);
     }
-    Ok(failures == 0 && regressions == 0 && changed == 0)
+    Ok(failures == 0 && regressions == 0 && changed == 0 && !nothing_scored)
 }
 
 fn round4(v: f32) -> f32 {
@@ -289,3 +323,6 @@ fn reference_version(refs: &Path) -> Option<String> {
     }
     None
 }
+
+#[cfg(test)]
+mod test;

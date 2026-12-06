@@ -18,6 +18,7 @@ import {
 import { get_coparse_api_vpc } from '../../packages/vpc';
 import { EmailAttachmentsBucket } from './attachments-bucket';
 import { EmailFocusWorker } from './focus_worker';
+import { ImapCredentialKey } from './imap_credentials';
 import { EmailPubSubWorkers } from './pubsub_workers';
 import { EmailRefreshHandler } from './refresh_lambda';
 import {
@@ -395,6 +396,19 @@ const emailServiceRole = new aws.iam.Role('email-service-role-2', {
     getKafkaClusterPolicy(),
   ],
 });
+
+// The IMAP engine runs inside the email service and its pubsub workers, which
+// share this role. Doppler's IMAP_CREDENTIAL_KMS_KEY_ID names this alias; the
+// email service refuses to start without it.
+const imapCredentialKey = new ImapCredentialKey('imap-credentials', {
+  role: emailServiceRole,
+  deletionWindowInDays: config.requireNumber(
+    'imap_credential_kms_deletion_window_days'
+  ),
+  tags,
+});
+export const imapCredentialKmsKeyAlias = imapCredentialKey.alias;
+export const imapCredentialKmsKeyArn = imapCredentialKey.keyArn;
 
 let emailAttachmentBucket: EmailAttachmentsBucket;
 if (stack !== 'local') {

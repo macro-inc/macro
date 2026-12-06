@@ -384,3 +384,9 @@ F-078	journey_organise gmail_spam_and_trash_for_several_threads_at_once
 F-078	journey_organise outlook_spam_and_trash_for_several_threads_at_once
 F-197	journey_organise gmail_spam_and_trash_for_several_threads_at_once
 F-197	journey_organise outlook_spam_and_trash_for_several_threads_at_once
+F-199	imap imap_connect_receive_isolate_and_send
+F-200	imap imap_connect_receive_isolate_and_send
+
+# Simulated old-binary activation; real worker sweep and exactly-once Kafka outcome.
+# Parks a real projection, folder stream and reconciliation retry; raw SQL activation simulates an old binary.
+F-017	sync_parked_work_recovery outlook_legacy_activation_recovers_a_parked_message_once

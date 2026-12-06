@@ -4,15 +4,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
+use agent_mailbox::domain::admin::MailboxAdmin;
 use agent_mailbox::domain::arrivals::MailArrivals;
 use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
 use agent_mailbox::domain::service::AgentMailboxService;
+use agent_mailbox::domain::snapshots::MailSnapshots;
 use agent_mailbox::inbound::webhook::webhook_url;
 use agent_mailbox::outbound::broker::BrokerMailEvents;
 use agent_mailbox::outbound::computer_wake::ComputerWakes;
 use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
 use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
+use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository, PgMailSnapshots};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
@@ -32,6 +34,9 @@ pub(crate) type AgentMailboxSvc = AgentMailboxService<
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
     BrokerMailEvents<EmailEventBroker>,
 >;
+
+pub(crate) type MailSnapshotsSvc =
+    MailSnapshots<Arc<AgentMailboxSvc>, PgMailSnapshots, PgMailSnapshots>;
 
 pub(crate) type MailArrivalsSvc = MailArrivals<
     PgAgentMailboxRepository,
@@ -88,6 +93,40 @@ pub(crate) fn agent_mailboxes(
         BrokerMailEvents::new(broker),
         vendor_mode,
     ))
+}
+
+/// Snapshots of agent mail for channel cards, read from the agents' own
+/// mailboxes through `mailboxes`.
+pub(crate) fn mail_snapshots(
+    mailboxes: Arc<AgentMailboxSvc>,
+    db: sqlx::PgPool,
+) -> MailSnapshotsSvc {
+    MailSnapshots::new(
+        mailboxes,
+        PgMailSnapshots::new(db.clone()),
+        PgMailSnapshots::new(db),
+    )
+}
+
+/// The operator's `mail` commands (the teammates control plane's `mail`
+/// area, `POST /internal/admin/mail`) over this environment's mailboxes and
+/// the provider account.
+pub(crate) type MailAdminSvc = MailboxAdmin<Arc<AgentMailboxSvc>, DeadSimple>;
+
+/// The mail admin over `mailboxes` and its own client of the provider.
+pub(crate) fn mail_admin(
+    config: &Config,
+    mailboxes: Arc<AgentMailboxSvc>,
+) -> anyhow::Result<MailAdminSvc> {
+    let owner = MailboxOwner::of(config.environment);
+    let environment = owner.environment().to_owned();
+    let provider = DeadSimple::new(
+        DeadSimpleApiUrl::new()?.as_str(),
+        ApiKey::new(config.deadsimple_api_key.as_ref().to_owned()),
+        owner,
+    )
+    .context("could not build the deadsimple.email client")?;
+    Ok(MailboxAdmin::new(mailboxes, provider, environment))
 }
 
 /// What a webhook check found, as its span records it.

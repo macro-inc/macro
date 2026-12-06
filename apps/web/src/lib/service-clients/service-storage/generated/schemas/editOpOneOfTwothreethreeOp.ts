@@ -10,5 +10,5 @@ export type EditOpOneOfTwothreethreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwothreethreeOp = {
-  editComment: 'editComment',
+  replyComment: 'replyComment',
 } as const;

@@ -8,6 +8,7 @@ import {
   step,
   untrusted,
 } from '../browse.ts';
+import { DangerousAction, dangerMark } from '../danger.ts';
 import type { Driver } from '../driver.ts';
 import { eventLine } from '../events.ts';
 
@@ -455,4 +456,21 @@ test("a step's span says which network the browser runs on, when the image says"
   );
   expect(spans[0]?.fields['browser.exit']).toBe('residential');
   expect(spans[1]?.fields).not.toHaveProperty('browser.exit');
+});
+
+test('a dangerous step is refused, nothing clicked: its span says which danger and that it was refused, never what the control said', async () => {
+  const { spans, trace } = recording();
+  const refused = step(
+    ports(async () => {
+      throw new DangerousAction('payment');
+    }, trace),
+    { kind: 'click', target: { role: 'button', name: 'Pay $49.00' } }
+  );
+  await expect(refused).rejects.toThrow(dangerMark);
+  expect(spans[0]?.fields).toMatchObject({
+    'browser.step': 'click',
+    'browser.danger': 'payment',
+    'computer.outcome': 'refused',
+  });
+  expect(JSON.stringify(spans)).not.toContain('49.00');
 });

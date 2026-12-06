@@ -1,7 +1,8 @@
 //! OpenType shaping of a paragraph's items. Layout builds one item per
 //! character (line breaking, tabs, justification and carets all count
-//! characters); this pass shapes each run of items that share a run, face
-//! and size with [`FontDb::shape`] and writes the result back:
+//! characters); this pass shapes each run of items that share a run, face,
+//! size and script ([`ScriptRun`]: spaces, digits and marks join the
+//! text around them) with [`FontDb::shape`] and writes the result back:
 //!
 //! - the first character of each cluster draws the cluster's glyphs
 //!   ([`Item::parts`]);
@@ -17,8 +18,8 @@
 
 use super::{Item, ItemKind};
 use crate::font::FontDb;
-use crate::font::shaping::{RunDirection, ShapeFeatures};
-use crate::model::text::Paragraph;
+use crate::font::shaping::{RunDirection, ScriptRun, ShapeFeatures};
+use crate::model::text::{Align, Paragraph};
 
 /// Whether an item can join a shaped segment.
 fn shapeable(it: &Item) -> bool {
@@ -29,7 +30,7 @@ fn shapeable(it: &Item) -> bool {
         && (it.glyph.is_some() || it.kind == ItemKind::Space)
 }
 
-/// Shapes every run of items that share a run, face and size.
+/// Shapes every run of items that share a run, face, size and script.
 pub(super) fn shape_items(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) {
     let mut i = 0;
     while i < items.len() {
@@ -39,6 +40,8 @@ pub(super) fn shape_items(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) 
         }
         let face = items[i].choice.map(|c| c.face);
         let (run, size, level) = (items[i].run, items[i].size, items[i].level);
+        let mut script = ScriptRun::default();
+        script.admits(items[i].ch);
         let mut j = i + 1;
         while j < items.len()
             && shapeable(&items[j])
@@ -46,6 +49,7 @@ pub(super) fn shape_items(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) 
             && items[j].choice.map(|c| c.face) == face
             && items[j].size == size
             && items[j].level == level
+            && script.admits(items[j].ch)
         {
             j += 1;
         }
@@ -79,9 +83,13 @@ fn shape_segment(fonts: &FontDb, para: &Paragraph, items: &mut [Item]) {
         offsets.push(text.len() as u32);
         text.push(it.ch);
     }
+    // Letter spacing and distributed alignment place each character on its
+    // own, which a ligature (drawn whole by its first character) can't
+    // follow: leave the optional ones out. Required forms still apply.
+    let spread = props.spacing != 0.0 || para.props.align == Align::Distributed;
     let features = ShapeFeatures {
         kern,
-        ligatures: true,
+        ligatures: !spread,
     };
     let direction = if items[0].level % 2 == 1 {
         RunDirection::RightToLeft

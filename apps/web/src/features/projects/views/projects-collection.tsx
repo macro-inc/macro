@@ -24,7 +24,6 @@ import { compareDateDesc } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import {
   PROPERTY_OPTION_IDS,
@@ -33,6 +32,7 @@ import {
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
+import { ProjectRowsSkeleton } from '../components/project-skeletons';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
 import { useProjectSavedViews } from '../context/project-saved-views-context';
 import {
@@ -512,9 +512,7 @@ export function ProjectsCollection(props: {
           when={ready()}
           fallback={
             <Show when={savedViews?.draft.view().kind === 'loading'}>
-              <p role="status" class="p-4 text-ink-muted">
-                Loading view…
-              </p>
+              <ProjectRowsSkeleton label="Loading view" />
             </Show>
           }
         >
@@ -536,15 +534,7 @@ export function ProjectsCollection(props: {
                 ref={(element) => {
                   grid = element;
                 }}
-                loadingContent={
-                  <div class="grid flex-1 place-items-center text-ink-muted">
-                    <SpinnerIcon
-                      aria-hidden={false}
-                      class="size-5 animate-spin"
-                      aria-label="Loading projects"
-                    />
-                  </div>
-                }
+                loadingContent={<ProjectRowsSkeleton />}
                 errorContent={
                   <div
                     role="alert"

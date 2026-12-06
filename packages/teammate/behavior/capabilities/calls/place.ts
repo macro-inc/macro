@@ -7,11 +7,7 @@
  * call is what rings: its first caller rings every other channel member.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import {
-  MacroUserId,
-  parseUserId,
-  userIdPrefix,
-} from '../../context/user-id.ts';
+import { MacroUserId, userIdOf } from '../../context/user-id.ts';
 import { mention } from '../later/task-text.ts';
 import { finished, mayPlace, type Target } from './arbiter.ts';
 import { elapsed, placedLedgerId } from './config.ts';
@@ -44,9 +40,7 @@ const email = /^[^@\s]+@[^@\s]+$/;
 const userTarget = (who: string): MacroUserId | null => {
   const id = MacroUserId.safeParse(who);
   if (id.success) return id.data;
-  return email.test(who)
-    ? parseUserId(`${userIdPrefix}${who}`, 'target')
-    : null;
+  return email.test(who) ? userIdOf(who, 'target') : null;
 };
 
 /** Macro's message and channel ids are UUIDs; anything else, e.g. a `{id}` copied from a template, would only come back as a 400. */
@@ -65,6 +59,22 @@ export type Order = {
   readonly text: string;
   readonly at: Temporal.Instant;
 };
+
+/** Words after "call" that never name a person. */
+const notAPerson =
+  /^(me|us|you|back|now|later|soon|today|tonight|tomorrow|again|when|if|after|before|once|to|for|and|or|so|in|on|at|the|a|an|it|that|this|about|with|please|asap)\b/i;
+
+/**
+ * Whether a message asks for someone else to be called: "call Bo", "ring
+ * QA Teammate 2", "phone them". "Call me", "call me back" and "let's do a
+ * call" don't. A request like that never makes its author the one to ring.
+ */
+export const namesSomeoneElse = (text: string): boolean =>
+  [...text.matchAll(/\b(?:call|ring|phone|dial)\s+(\S+)/gi)].some(
+    ([, next = '']) =>
+      !notAPerson.test(next) &&
+      (/^[A-Z@<]/.test(next) || /^(him|her|them)\b/i.test(next))
+  );
 
 /** The asker a message proves: its author, if it's recent and talks about calling. */
 export const askedByMessage = (
@@ -218,11 +228,13 @@ export const placeCall = async (
   const held = await ports.lock().catch(() => null);
   try {
     let asked = input.asked ?? null;
+    let order: string | undefined;
     if (input.message !== undefined) {
       const message = await ports.message(
         input.message.channel,
         input.message.id
       );
+      order = message.text;
       asked = askedByMessage(message, now, ports.owner);
       if (asked === null) {
         await ports.rows.add({
@@ -237,6 +249,29 @@ export const placeCall = async (
       }
     }
     const target = await ports.target(input.target);
+    // Asked to call someone else, the agent rings the one who asked: usually
+    // the conversation it was asked in, passed as `who` by mistake.
+    if (
+      asked !== null &&
+      order !== undefined &&
+      target.kind === 'user' &&
+      target.id === asked.id &&
+      namesSomeoneElse(order)
+    ) {
+      await ports.rows.add({
+        ...base,
+        at: now,
+        event: 'refused',
+        asker: asked.id,
+        target: target.id,
+        rule: 'someone-else',
+        why: 'asked to call someone else, not its author',
+      });
+      return no(
+        'someone-else',
+        "They asked you to call someone else, not them: pass that person's Macro id as `who`, never the conversation you were asked in."
+      );
+    }
     const verdict = mayPlace(
       { asked, target, reason: input.reason },
       {

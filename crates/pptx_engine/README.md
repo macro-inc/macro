@@ -57,12 +57,31 @@ The same JSON
 vocabulary is used by the browser editor and by the `EditPresentation` AI
 tool; with the `schema` feature the operations derive JSON Schemas.
 
-Chart edits rewrite the chart part's data caches and the embedded workbook
-PowerPoint's "Edit Data" opens (its data sheet and any table over it; other
-workbook parts keep their bytes). Data and type edits apply to single-plot
-bar, column, line, pie, doughnut, and area charts with cached data (the
-outline's `chart.editable`); new charts are built through the same code and
-come with a generated workbook.
+The embedded workbook PowerPoint's "Edit Data" opens is a chart's data, and
+the chart part's caches are a copy of the cells its formulas name. A data
+edit (`edit/chart_cells.rs`) follows those formulas, series in rows or in
+columns: it writes only the cells whose value changed, grows ranges into
+free cells, puts a new series in the next free row or column, empties the
+cells of removed series and categories, and reads every cache back from the
+cells. Every other cell (formulas, totals, rich text, styles) keeps its
+bytes, and so does every other workbook part except three: the workbook
+part, marked to recalculate on open when it has formulas (the engine
+doesn't evaluate them); `calcChain.xml`, removed when a formula cell is
+overwritten; and a table over the data, whose edges that were the data's
+follow it. Growing into a cell that holds anything, or into another
+series' cells, is refused; a workbook whose named sheet can't be read is
+refused rather than half edited. Charts
+whose series name no cells rewrite the caches and lay the data sheet out
+afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
+give each series' number format and the formats single points override it
+with, and, for a chart whose formulas name one sheet's rows or columns,
+`data`: the embedded workbook, its data sheet and the ranges the chart reads.
+`setChartCells` writes cells of that sheet (formulas with the results the
+editor calculated) and can move those ranges, adding or removing series,
+through the same binding. Data and type edits apply to single-plot bar, column, line, pie,
+doughnut, and area charts with cached data (the outline's
+`chart.editable`); new charts are built through the same code and come with
+a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
@@ -152,7 +171,7 @@ Every edit updates the data model and the cached drawing PowerPoint shows.
 
 The engine lays out Basic Block List, Vertical and Horizontal Bullet List,
 Basic Process, Basic Chevron Process, Basic Cycle, Basic Radial, Hierarchy,
-Organization Chart, Basic Venn, and Basic Pyramid itself (shapes,
+Organization Chart, Table Hierarchy, Basic Venn, and Basic Pyramid itself (shapes,
 connectors, and one autofit font size per text level, colored from the color
 and style definitions). Other layouts, and graphics whose shapes were moved
 or restyled in PowerPoint, keep their drawing: text, colors, and style
@@ -173,6 +192,22 @@ In collaborative mode new part names and slide, shape, and relationship ids are
 random (`opc::IdSource`), so concurrent additions never collide. The corpus
 test checks that every deck renders identically after a round trip through
 the maps.
+
+That is format 1 (`collab::Layout::Shapes`), which a shape's text shares
+whole, so two people typing in one box overwrite each other. Format 2
+(`Layout::Text`, `pptxMeta.format = 2`) moves each slide shape's text body
+into a rich text in `pptxText` (`collab::text_body`: characters with one mark
+per run property, paragraph ends as `\n` carrying the paragraph properties),
+which merges character by character; the shape entry keeps a placeholder.
+Text changes travel as `CollabChange::Text` deltas (counted in UTF-16 units,
+like Loro's JavaScript text). Each shared text keeps the XML it was read from
+and the hash of its content, and writes that XML back while the content is
+unchanged, so the corpus test also checks that format 2 saves the same bytes
+as format 1. The engine reads both formats and refuses newer ones; it writes
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
+web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
+new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
+`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
 
 ### Fonts
 
@@ -229,10 +264,13 @@ sources changed).
   compares fingerprints with `tests/corpus/baseline.json`.
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
-  baseline ratchet, and runs edit round-trip checks over the whole corpus.
-  See [tests/corpus/README.md](tests/corpus/README.md).
+  baseline ratchet, runs edit round-trip checks over the whole corpus, and
+  times open, render, edit and save (`bench`). `just pptx-loop` runs the
+  fidelity checks with the pinned LibreOffice. See
+  [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
-  `apps/web/src/features/block-pptx/browser-test`.
+  `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
+  benchmark there (`bench.config.ts`).
 
 Current state (55 decks, 517 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
@@ -258,8 +296,9 @@ one that differs from PowerPoint (pattern fills, for example).
   edited in a layout the engine lays out. Only the layouts listed under
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
-- Combination, scatter, bubble, stock, surface, and radar charts take
-  formatting edits but not data or type edits.
+- Combination, scatter, bubble, stock, surface, and radar charts take data
+  edits only through their workbook cells, and no type edits. A stock
+  chart keeps its series.
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and

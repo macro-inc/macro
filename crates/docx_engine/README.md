@@ -114,13 +114,15 @@ around them). Native builds compile them in with the `embedded-fonts`
 feature; the wasm build always does. Hosts can register more fonts.
 
 Text is shaped with OpenType (GSUB/GPOS) through `pptx_engine`'s
-`FontDb::shape` (harfrust): each run of characters that share a face and
-size is shaped as one: the first character of each cluster draws the
+`FontDb::shape` (harfrust): each run of characters that share a face, size
+and script (spaces, digits and marks join the script around them) is shaped
+as one: the first character of each cluster draws the
 cluster's glyphs (`Inline::glyph_parts`), and the cluster's width is shared
 over its characters (left to right) or kept by its first (right to left).
 Ligatures and contextual alternates are off, as in Word; kerning follows the
-run's `w:kern`. Fonts measured by an original's width table and symbol
-fonts keep the character-by-character measure, so lines break as in Word.
+run's `w:kern`. Letters an original's width table (Tahoma) covers keep its
+widths, so lines break as in Word; symbol fonts keep the
+character-by-character measure.
 
 ### Right-to-left text
 
