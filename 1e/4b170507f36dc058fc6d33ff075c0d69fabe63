@@ -1,0 +1,85 @@
+services/connect_service/README.md
+  s_3250dacfb2a327::t_6360814b6f423c 12,34,76,78-80,83-84,120-121
+services/connect_service/src/accounts/test.rs
+  s_3250dacfb2a327::t_36b8bb37f24896 33,245,255,259,572-588,806,830
+  s_3250dacfb2a327::t_5e52575ff6daf6 23,538,553-557,559-561
+services/connect_service/src/outbound/vendor.rs
+  s_3250dacfb2a327::t_c8f8f34e6dbc38 38,47-49,54-59
+crates/connect_client/src/test.rs
+  s_3250dacfb2a327::t_c4c4c7ed7fd01b 300,411-412,420
+services/connect_service/src/site/test.rs
+  s_3250dacfb2a327::t_d6d7b24dd3c99c 52
+services/connect_service/src/outbound/account_store.rs
+  s_3250dacfb2a327::t_4f0296dfa9cfb0 13-14,178,184,250-251,283,287
+services/connect_service/src/admin/test.rs
+  s_3250dacfb2a327::t_b90573ece69f9a 1281-1285,1324
+  s_3250dacfb2a327::t_eabd202097206b 878-882,885-886,1277,1327,1331
+crates/connect_client/src/wire.rs
+  s_3250dacfb2a327::t_7be868d5844c77 476,515,606,619,725,758
+  s_3250dacfb2a327::t_5102e32dfc17d4 485
+crates/connect_client/src/lib.rs
+  s_3250dacfb2a327::t_b90573ece69f9a 18-19
+  s_3250dacfb2a327::t_e9a89e3832f5f5 403
+crates/connect_client/AGENTS.md
+  s_3250dacfb2a327::t_ae7a91a4fb26d4 21-22
+services/connect_service/src/main.rs
+  s_3250dacfb2a327::t_e843ff34bac6e8 541
+services/connect_service/src/security/test.rs
+  s_3250dacfb2a327::t_d6d7b24dd3c99c 52-57
+connect/tooling/import/code/patches/0006-leave-out-pricing-and-payment.patch
+  s_3250dacfb2a327::t_9a07602236faac 1-2483
+services/connect_service/src/outbound/admin_store.rs
+  s_3250dacfb2a327::t_d80881677d37b0 48,50,270,275
+connect/tooling/import/code/nopay-allow.tsv
+  s_3250dacfb2a327::t_8620272aa72a51 1-21
+services/connect_service/src/admin.rs
+  s_3250dacfb2a327::t_b90573ece69f9a 499-503
+  s_3250dacfb2a327::t_42f471db0db3bc 248,256,453,492,497,561-565,735-737
+connect/tooling/import/code/run
+  s_3250dacfb2a327::t_9cf8e750e32f60 294-297
+  s_3250dacfb2a327::t_b973fd3767b2d2 61-70,311-341,343-345
+  s_3250dacfb2a327::t_972334a43debe5 13-14,17-18
+  s_3250dacfb2a327::t_8620272aa72a51 58-60,306-310,342
+  s_3250dacfb2a327::t_9763c88584bc18 298,346
+services/connect_service/pages/llms.txt
+  s_3250dacfb2a327::t_ceacfee3542b48 31-32
+  s_3250dacfb2a327::t_5102e32dfc17d4 114
+services/connect_service/src/signup/page.rs
+  s_3250dacfb2a327::t_5102e32dfc17d4 33
+services/connect_service/src/domain/vendor.rs
+  s_3250dacfb2a327::t_cfb3d8e1605c79 2-3,10-11
+crates/connect_integration/src/main.rs
+  s_3250dacfb2a327::t_a16c110814ad4d 29
+services/connect_service/src/email_verification.rs
+  s_3250dacfb2a327::t_5102e32dfc17d4 206-207
+services/connect_service/src/accounts.rs
+  s_3250dacfb2a327::t_9f3a0b3250baef 1-3,14-16,25,411-412,417,427,486
+connect/tooling/import/code/nopay-pattern.txt
+  s_3250dacfb2a327::t_8620272aa72a51 1
+services/connect_service/src/signup.rs
+  s_3250dacfb2a327::t_5102e32dfc17d4 28
+services/connect_service/src/domain/accounts.rs
+  s_3250dacfb2a327::t_422fcc3940456b 224
+  s_3250dacfb2a327::t_fcf4b7b8f88a28 1
+services/connect_service/src/security.rs
+  s_3250dacfb2a327::t_b90573ece69f9a 32
+  s_3250dacfb2a327::t_5102e32dfc17d4 4,21
+services/connect_service/src/signup/test.rs
+  s_3250dacfb2a327::t_5d500ffe135ecd 340,343,367,389,394,581,583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e4b170507f36dc058fc6d33ff075c0d69fabe63",
+  "prompts": {},
+  "sessions": {
+    "s_3250dacfb2a327": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "190b09a3-cdfb-472f-acdc-d1ec77c9f4ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
