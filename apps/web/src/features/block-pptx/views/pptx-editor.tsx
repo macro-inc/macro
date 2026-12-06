@@ -521,12 +521,32 @@ export function PptxEditor() {
 
   const startEditing = async (shape: number, at?: Point, unit?: SelectUnit) => {
     setTableRange(null);
-    await editor.startEditing(shape, at, undefined, unit);
+    const started = editor.startEditing(shape, at, undefined, unit);
+    // Editing begins at once; its text loads after. Keys pressed meanwhile
+    // go to the text, whose commands wait for it and run in order.
+    if (editor.editing()) focusInput();
+    await started;
     focusInput();
   };
   const stopEditing = () => {
     editor.stopEditing();
     focusStage();
+  };
+  /** Keys typed until `start` begins editing go into that text, in order. */
+  const expectText = (start: Promise<unknown>) => {
+    editor.expectEditing(start);
+    focusInput();
+    // No edit began (a failed insert, a table gone): the keyboard goes back.
+    fireAndForget(
+      (async () => {
+        try {
+          await start;
+        } finally {
+          if (!editor.editing()) refocus();
+        }
+      })(),
+      'pptx-editor'
+    );
   };
 
   const toSlide = (e: { clientX: number; clientY: number }): Point => {
@@ -677,6 +697,7 @@ export function PptxEditor() {
     slideSize: () => ({ w: slideW(), h: slideH() }),
     refocus,
     startEditing: (id) => fireAndForget(startEditing(id), 'pptx-editor'),
+    expectText,
     tableTarget,
     slideSelection: selectedSlideIds,
     collaborative: () => !!engine.collaborative,
@@ -797,13 +818,25 @@ export function PptxEditor() {
   };
 
   /** Puts the caret in a cell (in place when the engine lays cells out). */
-  const editCell = async (shape: ShapeOutline, ref: CellRef, at?: Point) => {
+  const editCell = async (
+    shape: ShapeOutline,
+    ref: CellRef,
+    at?: Point,
+    selectAll = false
+  ) => {
     const g = tableGeometry(shape);
     if (!g || readonly()) return;
     const anchor = anchorOf(shape, ref);
     const bounds = cellBox(shape, g, anchor);
     setTableRange(null);
-    await editor.startEditing(shape.id, at, { ref: anchor, bounds });
+    const started = editor.startEditing(shape.id, at, {
+      ref: anchor,
+      bounds,
+      selectAll,
+    });
+    // As in `startEditing`: keys pressed while the cell loads go to it.
+    if (editor.editing()) focusInput();
+    await started;
     if (editor.editing()?.layout) {
       focusInput();
       return;
@@ -820,6 +853,24 @@ export function PptxEditor() {
     });
   };
 
+  /**
+   * Tab while editing text: the next cell in a table, else one outline level
+   * in (Shift: back, out).
+   */
+  const tabKey = (back: boolean) =>
+    editor.inTurn(async () => {
+      if (editor.editing()?.cell) {
+        await tabCell(back ? -1 : 1);
+        return;
+      }
+      const level = commands.paragraphStyle()?.level ?? 0;
+      await editor.formatWith((t, range) =>
+        paragraphCommand(t, range ?? null, {
+          level: Math.max(0, Math.min(8, level + (back ? -1 : 1))),
+        })
+      );
+    });
+
   /** Tab/Shift+Tab between cells; Tab past the last cell adds a row. */
   const tabCell = async (direction: 1 | -1) => {
     const edit = editor.editing();
@@ -827,20 +878,24 @@ export function PptxEditor() {
     if (!edit?.cell || !shape) return;
     const next = nextCell(shape, edit.cell, direction);
     if (next) {
-      await editCell(shape, next);
-      editor.selectAllText();
+      await editCell(shape, next, undefined, true);
       return;
     }
     if (direction < 0) return;
     const slide = session.currentSlide();
     if (!slide) return;
     const rows = shape.table?.rowHeights.length ?? 0;
-    editor.stopEditing();
-    await session.apply([
-      { op: 'insertTableRow', slide: slide.id, shape: shape.id, at: rows },
-    ]);
-    const updated = editor.findShape(shape.id);
-    if (updated) await editCell(updated, { row: rows, col: 0 });
+    const adding = (async () => {
+      editor.stopEditing();
+      await session.apply([
+        { op: 'insertTableRow', slide: slide.id, shape: shape.id, at: rows },
+      ]);
+      const updated = editor.findShape(shape.id);
+      if (updated) await editCell(updated, { row: rows, col: 0 });
+    })();
+    // Keys typed while the row is added go into its first cell.
+    expectText(adding);
+    await adding;
   };
 
   /** The table (and cell) under a point, when a click should go to its cells. */
@@ -1159,21 +1214,22 @@ export function PptxEditor() {
     }
     if (g?.kind === 'frame') {
       const moved = !!editor.drag()?.active;
-      fireAndForget(
-        editor.pointerUp().then(() => {
-          if (moved) return;
-          const shape = editor.findShape(g.shape);
-          if (shape)
-            fireAndForget(editCell(shape, g.from, g.at), 'pptx-editor');
-        }),
-        'pptx-editor'
-      );
+      const released = (async () => {
+        await editor.pointerUp();
+        if (moved) return;
+        const shape = editor.findShape(g.shape);
+        if (shape) await editCell(shape, g.from, g.at);
+      })();
+      // A click puts the caret in the cell: keys typed meanwhile go there.
+      if (!moved) expectText(released);
+      fireAndForget(released, 'pptx-editor');
       return;
     }
     if (g?.kind === 'cells') {
       fireAndForget(editor.pointerUp(), 'pptx-editor');
       if (!g.moved && !editor.editing()?.cell) {
         const shape = editor.findShape(g.shape);
+        // `editCell` takes the keyboard as soon as it starts.
         if (shape) fireAndForget(editCell(shape, g.from, g.at), 'pptx-editor');
       }
       return;
@@ -1301,7 +1357,8 @@ export function PptxEditor() {
     await (redoing ? session.redo() : session.undo());
   };
   const queueStep = (redoing: boolean) => {
-    const next = lastStep.then(() => step(redoing));
+    // In turn with text commands: keys typed before the undo apply first.
+    const next = lastStep.then(() => editor.inTurn(() => step(redoing)));
     lastStep = next.catch(() => {});
     return next;
   };
@@ -1513,13 +1570,9 @@ export function PptxEditor() {
       // Typing on a selected shape replaces its text, as in PowerPoint.
       e.preventDefault();
       const id = list[0].id;
-      fireAndForget(
-        (async () => {
-          await startEditing(id);
-          await editor.typeText(key);
-        })(),
-        'pptx-editor'
-      );
+      fireAndForget(startEditing(id), 'pptx-editor');
+      // Queued now, ahead of any key pressed while editing starts.
+      fireAndForget(editor.typeText(key), 'pptx-editor');
     }
   };
 
@@ -1626,12 +1679,19 @@ export function PptxEditor() {
       painter.cancel();
     } else if (key === 'Escape') {
       handled();
-      const edit = editor.editing();
-      stopEditing();
-      if (edit) editor.select(edit.shape);
-    } else if (key === 'Tab' && editor.editing()?.cell) {
+      // After the keys before it, as they would have run a moment later.
+      fireAndForget(
+        editor.inTurn(async () => {
+          const edit = editor.editing();
+          stopEditing();
+          if (edit) editor.select(edit.shape);
+        }),
+        'pptx-editor'
+      );
+    } else if (key === 'Tab') {
       handled();
-      fireAndForget(tabCell(e.shiftKey ? -1 : 1), 'pptx-editor');
+      // Decided once editing has started: a key can arrive before it has.
+      fireAndForget(tabKey(e.shiftKey), 'pptx-editor');
     } else if (key === 'Enter') {
       handled();
       fireAndForget(
@@ -1663,20 +1723,12 @@ export function PptxEditor() {
         }),
         'pptx-editor'
       );
-    } else if (key === 'Tab') {
-      handled();
-      const level = commands.paragraphStyle()?.level ?? 0;
-      fireAndForget(
-        editor.formatWith((t, range) =>
-          paragraphCommand(t, range ?? null, {
-            level: Math.max(0, Math.min(8, level + (e.shiftKey ? -1 : 1))),
-          })
-        ),
-        'pptx-editor'
-      );
     } else if (mod && key.toLowerCase() === 'a') {
       handled();
-      editor.selectAllText();
+      fireAndForget(
+        editor.inTurn(async () => editor.selectAllText()),
+        'pptx-editor'
+      );
     } else if (sharedShortcut(e)) {
       handled();
     }

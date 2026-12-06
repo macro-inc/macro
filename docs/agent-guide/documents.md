@@ -1275,7 +1275,10 @@ Layout and test hooks:
   (`core/click-count.ts`): pointer events carry no click count. Escape
   stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
   redo that text's own steps in place, keeping the caret in the text; a step
-  that changed anything else ends editing first. Vertical text (Text Direction) is edited in place too: the
+  that changed anything else ends editing first. Keys typed while editing is
+  still starting (right after a double-click, Insert ▸ Text box, or a click
+  into a table cell) land in that text in order, so tests need not wait for
+  the caret before typing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
