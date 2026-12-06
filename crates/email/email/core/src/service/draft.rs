@@ -479,11 +479,8 @@ where
     > {
         let link_id = link.id;
         let primary_name = match link.provider {
-            crate::models::UserProvider::Imap => {
-                self.email_repo.imap_sender_name(link.id).await?
-            }
-            crate::models::UserProvider::Gmail
-            | crate::models::UserProvider::Outlook => None,
+            crate::models::UserProvider::Imap => self.email_repo.imap_sender_name(link.id).await?,
+            crate::models::UserProvider::Gmail | crate::models::UserProvider::Outlook => None,
         };
         let sender = self
             .resolve_sender(link, input.sender_email.as_ref(), primary_name, !is_draft)

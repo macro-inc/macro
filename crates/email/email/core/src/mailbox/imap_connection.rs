@@ -33,9 +33,9 @@ pub struct ImapConnectRequest {
     /// reconnected link's saved name as it is.
     #[serde(
         default,
-        deserialize_with = "crate::domain::models::sender_name::deserialize_optional"
+        deserialize_with = "crate::models::sender_name::deserialize_optional"
     )]
-    #[cfg_attr(feature = "axum", schema(value_type = Option<String>))]
+    #[schema(value_type = Option<String>)]
     pub display_name: Option<crate::models::SenderDisplayName>,
 }
 

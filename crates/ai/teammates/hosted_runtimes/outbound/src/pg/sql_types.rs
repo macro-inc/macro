@@ -2,6 +2,7 @@
 //! domain enum variant for variant, so the core stays free of `sqlx`; the
 //! queries name these types by the same names the domain uses.
 
+use hosted_runtimes_core::image_admin::ImageFamily as DomainImageFamily;
 use hosted_runtimes_core::image_upgrade::ComputerUpgradeState as DomainComputerUpgradeState;
 use hosted_runtimes_core::image_upgrade::UpgradeState as DomainUpgradeState;
 use hosted_runtimes_core::lifecycle::TimerKind as DomainTimerKind;
@@ -164,6 +165,32 @@ impl From<DomainComputerUpgradeState> for ComputerUpgradeState {
             DomainComputerUpgradeState::RolledBack => Self::RolledBack,
             DomainComputerUpgradeState::RollbackFailed => Self::RollbackFailed,
             DomainComputerUpgradeState::Failed => Self::Failed,
+        }
+    }
+}
+
+/// The `image_family` Postgres enum, as [`DomainImageFamily`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "image_family", rename_all = "snake_case")]
+pub(crate) enum ImageFamily {
+    Regular,
+    Agent,
+}
+
+impl From<ImageFamily> for DomainImageFamily {
+    fn from(value: ImageFamily) -> Self {
+        match value {
+            ImageFamily::Regular => Self::Regular,
+            ImageFamily::Agent => Self::Agent,
+        }
+    }
+}
+
+impl From<DomainImageFamily> for ImageFamily {
+    fn from(value: DomainImageFamily) -> Self {
+        match value {
+            DomainImageFamily::Regular => Self::Regular,
+            DomainImageFamily::Agent => Self::Agent,
         }
     }
 }

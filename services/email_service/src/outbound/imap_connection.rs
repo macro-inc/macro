@@ -4,7 +4,7 @@ use email_core::inbox_entitlement::InboxConnectionFacts;
 use email_core::mailbox::imap_connection::*;
 use email_core::models::{SenderDisplayName, UserProvider};
 use imap_engine_core::{
-    inbound::ImapAccounts,
+    inbound_ports::ImapAccounts,
     models::{Binding, ConnectRequest, Discovery, Verification, VerifyRequest},
 };
 use macro_user_id::user_id::MacroUserIdStr;

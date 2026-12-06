@@ -28,7 +28,10 @@ async fn the_saved_imap_name_reaches_drafts_sends_and_the_catalog(
     )
     .execute(&pool)
     .await?;
-    let repo = EmailPgRepo::new(pool);
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(pool)),
+    );
     let expected = SenderDisplayName::parse("Zoë, \"Z\" Ångström")?;
 
     assert_eq!(repo.imap_sender_name(IMAP).await?, expected);

@@ -10,9 +10,8 @@ pub const MAX_SENDER_NAME_CHARS: usize = 100;
 
 /// A trimmed, non-empty sender name with no control or line-breaking
 /// characters, so it can never break out of a header line.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(any(feature = "axum", feature = "schema"), derive(utoipa::ToSchema))]
-#[cfg_attr(any(feature = "axum", feature = "schema"), schema(value_type = String))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(value_type = String)]
 #[serde(transparent)]
 pub struct SenderDisplayName(String);
 

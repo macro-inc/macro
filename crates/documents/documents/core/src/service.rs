@@ -473,11 +473,10 @@ impl<
         let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
             return Ok(None);
         };
-        let blocks =
-            tokio::task::spawn_blocking(move || crate::docx_live::room_blocks(&snapshot))
-                .await
-                .map_err(|e| DocumentError::Internal(e.into()))?
-                .map_err(DocumentError::Internal)?;
+        let blocks = tokio::task::spawn_blocking(move || crate::docx_live::room_blocks(&snapshot))
+            .await
+            .map_err(|e| DocumentError::Internal(e.into()))?
+            .map_err(DocumentError::Internal)?;
         if let Some(blocks) = &blocks {
             tracing::Span::current().record("blocks", blocks.blocks.len());
         }

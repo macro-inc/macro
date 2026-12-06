@@ -1057,9 +1057,9 @@ fn live_paragraphs_chunk_in_order_from_their_first_block() {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]
@@ -1118,9 +1118,9 @@ async fn a_word_room_change_indexes_the_live_paragraphs_by_block(pool: sqlx::PgP
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]
@@ -1146,9 +1146,9 @@ async fn a_word_room_change_without_a_live_copy_leaves_the_index_alone(pool: sql
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]
@@ -1180,9 +1180,9 @@ async fn a_late_conversion_of_a_word_document_with_a_live_copy_indexes_the_live_
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]

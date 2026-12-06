@@ -4,7 +4,7 @@
 
 /// One paragraph of a Word document's live copy: its block id and text.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct LiveWordBlock {
     /// The paragraph's block id, stable while the paragraph exists.
     pub id: String,
@@ -14,7 +14,7 @@ pub struct LiveWordBlock {
 
 /// A Word document's live paragraphs in document order.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct LiveWordBlocks {
     /// Body paragraphs, tables' included, in document order.
     pub blocks: Vec<LiveWordBlock>,

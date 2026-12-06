@@ -9,8 +9,7 @@ use std::future::Future;
 use uuid::Uuid;
 
 /// The engine's server and folder settings, plus the sender name Macro keeps.
-#[derive(Clone, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImapMailboxSettings {
     #[serde(flatten)]
@@ -22,21 +21,20 @@ pub struct ImapMailboxSettings {
 /// A partial edit. Folder fields travel together: send all three to replace
 /// folder routing at `expectedRevision`, or none to leave it. `displayName`
 /// left out keeps the saved name; `null` or a blank string clears it.
-#[derive(serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
+#[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateImapMailboxSettings {
     /// Version returned by the last settings read; required with folder fields.
     pub expected_revision: Option<i64>,
     /// Empty map restores automatic folder routing.
-    #[cfg_attr(feature = "axum", schema(value_type = Option<BTreeMap<String, FolderRole>>))]
+    #[schema(value_type = Option<BTreeMap<String, FolderRole>>)]
     pub role_overrides: Option<BTreeMap<FolderId, FolderRole>>,
     /// Empty set re-enables all folders.
-    #[cfg_attr(feature = "axum", schema(value_type = Option<BTreeSet<String>>))]
+    #[schema(value_type = Option<BTreeSet<String>>)]
     pub excluded_folder_ids: Option<BTreeSet<FolderId>>,
     /// Sender name: a string sets it, `null` or blank clears it, absent keeps it.
     #[serde(default)]
-    #[cfg_attr(feature = "axum", schema(value_type = Option<String>, nullable))]
+    #[schema(value_type = Option<String>, nullable)]
     pub display_name: SenderNameChange,
 }
 

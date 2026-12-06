@@ -66,6 +66,7 @@ mod rollout;
 mod row;
 mod runtime_updates;
 mod search;
+mod sql_types;
 mod usage;
 use row::{ComputerRow, ReservationRow};
 use sql_types::TimerKind;

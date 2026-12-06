@@ -1,12 +1,13 @@
 //! [`ImageCatalog`] in `image_release` and `desired_image`, counting
 //! computers in `hosted_runtime` and upgrades in `image_upgrade`.
 
+use super::sql_types::{ImageFamily, UpgradeState};
 use super::*;
 use hosted_runtimes_core::image_admin::{
-    Actor, Convergence, DesiredImage, ImageCatalog, ImageFamily, ImageRelease, NewImageRelease,
-    OpenUpgrade, PublishRefusal, SetDesiredRefusal, SourceSha,
+    Actor, Convergence, DesiredImage, ImageCatalog, ImageFamily as DomainImageFamily, ImageRelease,
+    NewImageRelease, OpenUpgrade, PublishRefusal, SetDesiredRefusal, SourceSha,
 };
-use hosted_runtimes_core::image_upgrade::{ImageFiles, ImageVersion, UpgradeState};
+use hosted_runtimes_core::image_upgrade::{ImageFiles, ImageVersion};
 
 struct ReleaseRow {
     version: String,
@@ -46,7 +47,7 @@ impl TryFrom<DesiredRow> for DesiredImage {
 
     fn try_from(row: DesiredRow) -> Result<Self, PgComputerError> {
         Ok(Self {
-            family: row.family,
+            family: row.family.into(),
             version: ImageVersion::try_new(&row.version).map_err(corrupt)?,
             set_by: Actor::try_new(&row.set_by).map_err(corrupt)?,
             set_at: row.set_at,
@@ -57,11 +58,11 @@ impl TryFrom<DesiredRow> for DesiredImage {
 impl PgComputerRepo {
     async fn desired_version(
         &self,
-        family: ImageFamily,
+        family: DomainImageFamily,
     ) -> Result<Option<ImageVersion>, PgComputerError> {
         sqlx::query_scalar!(
             r#"SELECT version FROM desired_image WHERE family = $1"#,
-            family as ImageFamily,
+            ImageFamily::from(family) as ImageFamily,
         )
         .fetch_optional(&self.pool)
         .await?
@@ -170,7 +171,7 @@ impl ImageCatalog for PgComputerRepo {
     #[tracing::instrument(name = "computer.desired_image.set", skip_all, fields(%family, image = %version), err)]
     async fn set_desired(
         &self,
-        family: ImageFamily,
+        family: DomainImageFamily,
         expected: Option<&ImageVersion>,
         version: &ImageVersion,
         by: &Actor,
@@ -190,7 +191,7 @@ impl ImageCatalog for PgComputerRepo {
                     ON CONFLICT (family) DO NOTHING
                     RETURNING family AS "family: ImageFamily", version, set_by, set_at
                     "#,
-                    family as ImageFamily,
+                    ImageFamily::from(family) as ImageFamily,
                     version.as_str(),
                     by.as_str(),
                     now,
@@ -207,7 +208,7 @@ impl ImageCatalog for PgComputerRepo {
                     WHERE family = $1 AND version = $2
                     RETURNING family AS "family: ImageFamily", version, set_by, set_at
                     "#,
-                    family as ImageFamily,
+                    ImageFamily::from(family) as ImageFamily,
                     expected.as_str(),
                     version.as_str(),
                     by.as_str(),
@@ -228,12 +229,12 @@ impl ImageCatalog for PgComputerRepo {
     #[tracing::instrument(name = "computer.image_convergence.read", skip_all, fields(%family, image = %version, converged = tracing::field::Empty, drifted = tracing::field::Empty, due = tracing::field::Empty), err)]
     async fn convergence(
         &self,
-        family: ImageFamily,
+        family: DomainImageFamily,
         version: &ImageVersion,
         retry_after: DateTime<Utc>,
         limit: u16,
     ) -> Result<Convergence, PgComputerError> {
-        let agent = family == ImageFamily::Agent;
+        let agent = family == DomainImageFamily::Agent;
         // Live computers of the family on Firecracker hosts (a host with an
         // endpoint) whose guest exists.
         let counts = sqlx::query!(
@@ -322,7 +323,7 @@ impl ImageCatalog for PgComputerRepo {
         Ok(Some(OpenUpgrade {
             id: row.id,
             image: ImageVersion::try_new(&row.image).map_err(corrupt)?,
-            state: row.state,
+            state: row.state.into(),
             computers: u32::try_from(row.computers)?,
             finished: u32::try_from(row.finished)?,
         }))

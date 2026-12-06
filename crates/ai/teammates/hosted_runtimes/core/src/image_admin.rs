@@ -44,11 +44,6 @@ pub const MAX_BY_CHARS: usize = 200;
     strum::EnumString,
     strum::EnumIter,
 )]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "image_family", rename_all = "snake_case")
-)]
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "camelCase")]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]

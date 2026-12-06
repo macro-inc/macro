@@ -209,9 +209,7 @@ where
             },
             from: ContactInfo {
                 email: from.email,
-                name: from
-                    .name
-                    .map(crate::models::SenderDisplayName::into_string),
+                name: from.name.map(crate::models::SenderDisplayName::into_string),
                 photo_url: None,
             },
             parent_message_id,

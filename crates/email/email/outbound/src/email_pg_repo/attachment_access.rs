@@ -59,10 +59,8 @@ impl email_core::mailbox::drafts::content::DraftContentRepository for EmailPgRep
     async fn sender(
         &self,
         link: Uuid,
-    ) -> Result<
-        email_core::mailbox::drafts::content::DraftSender,
-        email_core::mailbox::MailboxError,
-    > {
+    ) -> Result<email_core::mailbox::drafts::content::DraftSender, email_core::mailbox::MailboxError>
+    {
         let row = sqlx::query!(
             r#"
             SELECT
