@@ -110,7 +110,7 @@ import {
 } from '../util/insertAtSavedPoint';
 import { CommentButton } from './CommentButton';
 import { FloatingToolbar, FloatingToolbarSurface } from './FloatingToolbar';
-import { FormatTools } from './FormatTools';
+import { createCompactToolbar, FormatTools } from './FormatTools';
 import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 
 const MENU_ID = 'markdown-popup';
@@ -451,6 +451,8 @@ export function MarkdownPopup(props: {
     setPopupVisible(false);
   };
 
+  const compactToolbar = createCompactToolbar(() => editor);
+
   // Selection actions shared by the desktop and touch toolbars.
   const shouldShowCreateTaskButton = () =>
     Boolean(currentUserId() && selection()?.text);
@@ -752,6 +754,7 @@ export function MarkdownPopup(props: {
                     ? 'Create a task for each checklist item'
                     : 'Create task from snippet'
                 }
+                aria-label={createTaskLabel()}
                 onClick={handleCreateTask}
                 disabled={isConverting()}
               >
@@ -761,7 +764,8 @@ export function MarkdownPopup(props: {
                 >
                   <Spinner size="sm" decorative />
                 </Show>
-                {createTaskLabel()}
+                {/* A narrow column keeps the toolbar on one row. */}
+                <Show when={!compactToolbar()}>{createTaskLabel()}</Show>
               </Toolbar.Button>
             </Show>
             <Show

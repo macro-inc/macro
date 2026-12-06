@@ -103,6 +103,21 @@ import { AlignMenu, ColorMenu } from './TextStyleMenus';
  */
 const COMPACT_TOOLBAR_COLUMN_WIDTH = 560;
 
+/**
+ * Whether the selection toolbar is in its compact layout: the editor column
+ * is narrower than 560px.
+ */
+export function createCompactToolbar(
+  editor: Accessor<LexicalEditor | undefined>
+): Accessor<boolean> {
+  const columnSize = createElementSize(
+    () => editor()?.getRootElement() ?? undefined
+  );
+  return () =>
+    (columnSize.width ?? Number.POSITIVE_INFINITY) <
+    COMPACT_TOOLBAR_COLUMN_WIDTH;
+}
+
 function VerticalBar() {
   return <div class="w-px mx-1 h-full bg-edge"></div>;
 }
@@ -466,9 +481,9 @@ export function FormatTools(props: {
       if (props.withinPopup) {
         setTextStyle(readTextStyle(editor_));
         cleanups.push(
-          editor_.registerUpdateListener(() =>
-            setTextStyle(readTextStyle(editor_))
-          )
+          editor_.registerUpdateListener(() => {
+            setTextStyle(readTextStyle(editor_));
+          })
         );
       }
       cleanups.push(
@@ -908,12 +923,7 @@ export function FormatTools(props: {
   };
 
   if (props.withinPopup) {
-    const columnSize = createElementSize(
-      () => editor()?.getRootElement() ?? undefined
-    );
-    const compact = () =>
-      (columnSize.width ?? Number.POSITIVE_INFINITY) <
-      COMPACT_TOOLBAR_COLUMN_WIDTH;
+    const compact = createCompactToolbar(editor);
     // A closing menu returns focus to the editor, not to its trigger, even
     // when the toolbar mounted after the editor took focus.
     const focusEditor = (event: Event) => {
