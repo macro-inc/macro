@@ -5,7 +5,7 @@ Display-only channel/email translation; `enable-message-translation` defaults of
 ## Map
 
 - `core/translation-nodes.ts` is the node registry and exclusion policy.
-- `primitives/translation-editor.ts` builds Lexical HTML export/import overrides from that registry, parses Markdown on demand with the existing parser, and rebuilds a private state.
+- `primitives/translation-editor.ts` builds registry HTML overrides, resolves citations and parses on demand with shared Markdown utilities, then rebuilds a private state.
 - `primitives/create-message-translation.ts` owns the row's translation; pass it to the timestamp action and body through props, never a translation context or hidden renderer.
 - `primitives/html-target.ts` walks a detached sanitized email copy with one TreeWalker; it serializes translated leaves for the existing email renderer, never changes live shadow DOM.
 - `core/translation-html.ts` only cleans inert reply DOM; `queries/translate-segments.ts` owns the shared character budget and native Range splits.

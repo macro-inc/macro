@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
+
+import type { TranslationTarget } from '@app/features/message-translation/core/translation';
 import { cleanTranslationHtml } from '@app/features/message-translation/core/translation-html';
 import { createTranslation } from '@app/features/message-translation/primitives/create-translation';
 import { htmlTranslationTarget } from '@app/features/message-translation/primitives/html-target';
-import { messageTranslationTarget } from '@app/features/message-translation/primitives/translation-editor';
+import {
+  messageTranslationTarget,
+  prepareMessageTranslation,
+} from '@app/features/message-translation/primitives/translation-editor';
 import {
   blockBatches,
   translationBlocks,
 } from '@app/features/message-translation/queries/translate-segments';
 import { ok } from 'neverthrow';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { splitMarkdownSections } from './markdown-sections';
 
@@ -456,6 +461,89 @@ describe('keyed translation blocks', () => {
     expect(requests).toBe(0);
     expect(errors).toBe(0);
     expect(translation.visible()).toBe(false);
+    dispose();
+  });
+  it('keeps resolved citations as original atoms instead of translating citation tokens', async () => {
+    let state: string | undefined;
+    const source =
+      'Bonjour [[document-mention;00000000-0000-4000-8000-000000000001]] monde';
+    const resolved =
+      'Bonjour <m-document-mention>{"documentId":"00000000-0000-4000-8000-000000000001","blockName":"md","documentName":"Cited document","blockParams":{}}</m-document-mention> monde';
+    const target = await prepareMessageTranslation(
+      source,
+      (value) => {
+        state = value;
+      },
+      async (input) => {
+        expect(input).toBe(source);
+        return resolved;
+      }
+    );
+    expect(target.exclusions.mention.atom).toBe(1);
+    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
+      'document-mention'
+    );
+    expect(target.blocks.map((block) => block.html).join('')).not.toContain(
+      'Cited document'
+    );
+    target.apply(
+      target.blocks.map((block) => block.html.replace('Bonjour', 'Hello'))
+    );
+    expect(state).toContain('Hello');
+    expect(state).toContain('00000000-0000-4000-8000-000000000001');
+    expect(state).toContain('Cited document');
+    expect(state).not.toContain('[[document-mention;');
+  });
+
+  it('ignores a target prepared for a replaced message', async () => {
+    let resolve!: (target: TranslationTarget) => void;
+    const prepared = new Promise<TranslationTarget>((ready) => {
+      resolve = ready;
+    });
+    let requests = 0;
+    let changes = 0;
+    const { translation, setContent, dispose } = createRoot((dispose) => {
+      const [content, setContent] = createSignal('Bonjour');
+      return {
+        dispose,
+        setContent,
+        translation: createTranslation({
+          language: () => 'en',
+          scope: () => 'test',
+          content,
+          sourceLanguage: () => 'fr',
+          surface: 'channel',
+          message: () => ({ type: 'channel', id: 'id' }),
+          target: () => undefined,
+          prepare: () => prepared,
+          translate: async () => {
+            requests++;
+            return ok([]);
+          },
+          onError: () => {
+            changes++;
+          },
+        }),
+      };
+    });
+    const pending = translation.toggle();
+    expect(translation.pending()).toBe(true);
+    setContent('Replacement');
+    expect(translation.pending()).toBe(false);
+    resolve({
+      blocks: [{ key: 'b0', html: '<p k="b0">Bonjour</p>' }],
+      exclusions: {},
+      apply: () => {
+        changes++;
+        return 0;
+      },
+      restore: () => {
+        changes++;
+      },
+    });
+    await pending;
+    expect(requests).toBe(0);
+    expect(changes).toBe(0);
     dispose();
   });
 });

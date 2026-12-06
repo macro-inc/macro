@@ -18,7 +18,10 @@ import { blockBatches } from '../queries/translate-segments';
 
 type TranslationOptions = TranslationCapabilities & {
   target: Accessor<TranslationTarget | undefined>;
-  prepare?: () => TranslationTarget | undefined;
+  prepare?: () =>
+    | TranslationTarget
+    | undefined
+    | Promise<TranslationTarget | undefined>;
   enabled?: Accessor<boolean>;
   content?: Accessor<string>;
   surface: 'channel' | 'email';
@@ -107,9 +110,13 @@ export function createTranslation(options: TranslationOptions) {
           };
           const load = async () => {
             try {
-              target ??= options.prepare?.();
+              if (!target && options.prepare) {
+                const prepared = await operation.span.run(options.prepare);
+                if (!current) return;
+                target = prepared;
+              }
             } catch {
-              fail({ kind: 'unavailable' });
+              if (current) fail({ kind: 'unavailable' });
               return;
             }
             if (!target?.blocks.length) {

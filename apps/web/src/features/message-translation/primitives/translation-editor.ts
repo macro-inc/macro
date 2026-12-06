@@ -1,3 +1,4 @@
+import { replaceCitations } from '@core/component/LexicalMarkdown/citationsUtils';
 import { setEditorStateFromMarkdown } from '@core/component/LexicalMarkdown/utils';
 import { $generateHtmlFromNodes, $generateNodesFromDOM } from '@lexical/html';
 import { $isLinkNode } from '@lexical/link';
@@ -120,6 +121,23 @@ export function createTranslationEditor(exclusions: ExclusionCounts) {
   });
 }
 
+/** Resolve display citations through the same utility as StaticMarkdown. */
+export async function prepareMessageTranslation(
+  markdown: string,
+  onChange: (state: string | undefined) => void,
+  resolveCitations: typeof replaceCitations = replaceCitations
+): Promise<TranslationTarget> {
+  let resolved = markdown;
+  if (markdown.includes('[[')) {
+    try {
+      resolved = await resolveCitations(markdown);
+    } catch {
+      // StaticMarkdown keeps its initial parse when citation resolution fails.
+      resolved = markdown;
+    }
+  }
+  return messageTranslationTarget(resolved, onChange);
+}
 /** Parse once on Translate, using the same Markdown conversion as StaticMarkdown. */
 export function messageTranslationTarget(
   markdown: string,
