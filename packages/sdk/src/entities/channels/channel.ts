@@ -6,13 +6,19 @@ import type {
   ActivityType,
   ApiChannelWithLatest,
   ChannelType,
+  CreateChannelType,
   GetChannelAttachmentsResponses,
   GetChannelParticipantsResponses,
   GetChannelResponses,
   MessageCursor,
   MessageTimelineQuery,
 } from '../../../generated/storage/types.gen';
-import { type RichMessage, toBody } from '../../mentions';
+import {
+  type MentionPart,
+  type RichMessage,
+  toBody,
+  wrapXml,
+} from '../../mentions';
 import { iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { AgentConversation } from '../agent-sessions/conversation';
@@ -252,11 +258,15 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
     return new Channel(client, channel_id);
   }
 
-  /** Create a channel. The caller becomes the owner. */
+  /**
+   * Create a private, team or direct message channel; the caller becomes the
+   * owner. Public channels can't be created.
+   */
   static async create(
     client: MacroClient,
     opts: {
-      type: ChannelType;
+      /** `private`, `team` (with `team`) or `direct_message`. */
+      type: CreateChannelType;
       name?: string;
       /** Participants to add, excluding the owner. */
       participants?: User[];
@@ -280,7 +290,7 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
   /** The channel's display name, resolved from the viewer's perspective. */
   readonly name = this.field('channel_name');
 
-  /** The channel's type (e.g. `public`, `dm`, `private`). */
+  /** The channel's type: `private`, `team`, `direct_message`, or `public` (older channels only). */
   readonly type = this.field('channel_type');
 
   /**
@@ -713,4 +723,21 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
           : {},
       ),
   });
+
+  /**
+   * An inline chip linking to this channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'channel',
+        blockParams: {},
+      }),
+      mention: { entity_type: 'channel', entity_id: this.id },
+    };
+  }
 }

@@ -1,3 +1,4 @@
+import { oneToOnePartnerId } from '@app/features/channels-view/core/teammate-dms';
 import { t } from '@app/lib/i18n';
 import { useChannelParticipants } from '@channel/use-channel-participants';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
@@ -31,11 +32,8 @@ export function useDmScreenHarnessId(
       ? channelId
       : ''
   );
-  const otherParticipant = () => {
-    const ids = participants.ids();
-    if (ids.length !== 2) return undefined;
-    return ids.find((id) => id !== userId());
-  };
+  const otherParticipant = () =>
+    oneToOnePartnerId(participants.ids(), userId());
   return useAgentScreenHarnessId(otherParticipant);
 }
 

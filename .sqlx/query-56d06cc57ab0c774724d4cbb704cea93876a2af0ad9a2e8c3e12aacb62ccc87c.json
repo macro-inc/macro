@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM email_draft_reply_origins o\n        USING email_messages m\n        WHERE o.replying_to_id = $1\n          AND m.id = o.draft_id\n          AND NOT m.is_sent\n          AND (\n              COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)\n              OR EXISTS (\n                  SELECT 1 FROM email_mailbox_drafts d\n                  WHERE d.message_id = m.id AND d.delete_requested\n              )\n          )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "56d06cc57ab0c774724d4cbb704cea93876a2af0ad9a2e8c3e12aacb62ccc87c"
+}
