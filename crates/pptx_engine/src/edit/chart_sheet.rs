@@ -8,9 +8,9 @@
 
 use super::chart::xml_text;
 use super::chart_data::{column_name, number_text};
+use crate::chart::numfmt;
 use crate::error::{Error, Result};
 use crate::opc::Package;
-use crate::render::chart::numfmt;
 use crate::xml::{NodeId, Ns, XmlDoc};
 use nom::branch::alt;
 use nom::bytes::complete::{tag, take_while_m_n, take_while1};

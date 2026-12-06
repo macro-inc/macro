@@ -38,7 +38,10 @@ const isPreviewable = (
 };
 
 type PropertyEntityDisplayResult = {
-  /** Resolved display name for the entity */
+  /**
+   * Resolved display name for the entity; empty (or `loadingName`) while
+   * `isLoading`, so callers draw a `Skeleton.Line` instead of text.
+   */
   name: Accessor<string>;
   /** Native project identity, available only after an authorized read. */
   nativeProjectId: Accessor<string | undefined>;
@@ -135,7 +138,7 @@ export function usePropertyEntityDisplay(
     return !previewItem || previewItem.loading;
   });
 
-  const loadingName = () => options?.loadingName?.() || 'Loading...';
+  const loadingName = () => options?.loadingName?.() ?? '';
 
   const name = createMemo(() =>
     match(entityType())

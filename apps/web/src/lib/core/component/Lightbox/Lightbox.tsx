@@ -2,10 +2,10 @@ import {
   createImageActions,
   ImageActionButtons,
 } from '@core/component/ImageActions';
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import XIcon from '@icon/system/regular/x.svg';
 import { Dialog, useDialogContext } from '@kobalte/core/dialog';
 import { Button, cn } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   type Accessor,
   createEffect,
@@ -109,7 +109,7 @@ export function Lightbox(props: LightboxProps) {
             when={props.src()}
             fallback={
               <div class="flex flex-col items-center justify-center gap-2 size-15 border border-edge bg-surface">
-                <Spinner class="size-4 animate-spin" />
+                <Spinner decorative class="size-4" />
               </div>
             }
           >

@@ -17,7 +17,6 @@ import {
 import Gone from './AccessErrorViews/Gone';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
-import { LoadingBlock } from './LoadingBlock';
 
 export type EntityLoadErrorCode =
   | 'UNAUTHORIZED'
@@ -51,8 +50,8 @@ type EntityLoadGateProps<Data> = {
   loadErrorTitle?: string;
   /** Entity-specific view for `UNAUTHORIZED` and `FORBIDDEN`, such as a way to ask for access. */
   unauthorized?: JSX.Element;
-  /** Keep an entity's loading geometry consistent across its data boundaries. */
-  loadingFallback?: JSX.Element;
+  /** The entity's content skeleton, used across all of its data boundaries. */
+  loadingFallback: JSX.Element;
   children: JSX.Element;
 };
 
@@ -149,7 +148,7 @@ export function EntityLoadGate<Data>(props: EntityLoadGateProps<Data>) {
   const hasData = () => props.result.data() !== undefined;
 
   return (
-    <Suspense fallback={props.loadingFallback ?? <LoadingBlock />}>
+    <Suspense fallback={props.loadingFallback}>
       <Switch
         fallback={
           <div class="flex flex-col items-center justify-center h-full text-lg">
@@ -182,9 +181,7 @@ export function EntityLoadGate<Data>(props: EntityLoadGateProps<Data>) {
             onRetry={props.onRetry}
           />
         </Match>
-        <Match when={props.result.isPending()}>
-          {props.loadingFallback ?? <LoadingBlock />}
-        </Match>
+        <Match when={props.result.isPending()}>{props.loadingFallback}</Match>
         <Match when={hasData()}>{props.children}</Match>
       </Switch>
     </Suspense>

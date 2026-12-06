@@ -1,8 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import Hash from '@icon/system/regular/hash.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import ShareNetwork from '@icon/system/regular/share-network.svg';
 import Users from '@icon/system/regular/users.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
@@ -37,7 +39,7 @@ function DetailPanel(props: { details: Detail[]; summary?: string }) {
 
 function ChannelPreview(props: { channelId: string }) {
   return (
-    <Suspense>
+    <Suspense fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}>
       <ItemPreview
         class="inline-flex align-middle ring-0"
         id={props.channelId}

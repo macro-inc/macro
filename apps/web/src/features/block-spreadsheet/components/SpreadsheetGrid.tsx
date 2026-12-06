@@ -2120,8 +2120,9 @@ export function SpreadsheetGrid(props: {
                                   when={!pending()}
                                   fallback={
                                     // Results are usually figures, so default to the right.
+                                    // One Root per cell would flood screen readers across thousands of cells.
                                     <div
-                                      class="skeleton-shimmer h-2 w-1/2 max-w-16 rounded-full bg-skeleton"
+                                      class="skeleton h-2 w-1/2 max-w-16 rounded-full"
                                       classList={{
                                         'ml-auto':
                                           cell()?.horizontalAlign !== 'left',

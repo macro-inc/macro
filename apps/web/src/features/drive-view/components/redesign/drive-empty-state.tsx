@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import EmptyStateFolderGraphic from '@design/empty-state-folder.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
@@ -10,54 +9,104 @@ import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { Button, EmptyStatePanel } from '@ui';
-import { For, Match, Switch } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { cn } from '@ui/utils/classname';
+import { For, Match, Show, Switch } from 'solid-js';
 import type { DriveViewMode } from '../../core/drive-view-mode';
 
+const ROW_WIDTHS = [
+  '3/5',
+  '1/2',
+  '3/4',
+  '1/2',
+  '2/3',
+  '2/5',
+  '3/5',
+  '2/3',
+] as const;
+
+/** Drive rows or cards while the list loads, at their loaded size. */
 export function DriveContentSkeleton(props: {
   mode: DriveViewMode;
   label?: string;
+  class?: string;
 }) {
   return (
-    <ListSkeleton.Root
-      label={props.label ?? t('drive.loadingMore')}
-      class="flex size-full min-h-0 flex-col p-4"
+    <Skeleton.Root
+      label={props.label ?? t('drive.loadingFiles')}
+      class={cn('flex size-full min-h-0 flex-col p-4', props.class)}
     >
-      <Switch
+      <Show
+        when={props.mode === 'grid'}
         fallback={
           <div class="flex flex-col gap-1">
-            <For each={[62, 48, 74, 55, 68, 42, 58, 70]}>
+            <For each={ROW_WIDTHS}>
               {(width) => (
                 <div class="flex h-11 items-center gap-3 rounded-lg px-3">
-                  <div class="skeleton-shimmer size-5 shrink-0 rounded bg-skeleton" />
-                  <div
-                    class="skeleton-shimmer h-3 rounded-full bg-skeleton"
-                    style={{ width: `${width}%`, 'max-width': '260px' }}
+                  <Skeleton.Box radius="sm" class="size-5" />
+                  <Skeleton.Line width={width} class="max-w-[260px]" />
+                  <Skeleton.Line
+                    size="xs"
+                    width={64}
+                    class="ml-auto hidden sm:flex"
                   />
-                  <div class="ml-auto hidden h-2.5 w-16 rounded-full bg-skeleton skeleton-shimmer sm:block" />
-                  <div class="hidden h-2.5 w-20 rounded-full bg-skeleton skeleton-shimmer md:block" />
+                  <Skeleton.Line size="xs" width={80} class="hidden md:flex" />
                 </div>
               )}
             </For>
           </div>
         }
       >
-        <Match when={props.mode === 'grid'}>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-            <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
-              {() => (
-                <div class="flex flex-col overflow-hidden rounded-xl border border-edge-muted bg-panel">
-                  <div class="skeleton-shimmer h-28 w-full bg-skeleton" />
-                  <div class="flex flex-col gap-2 p-3">
-                    <div class="skeleton-shimmer h-3 w-3/4 rounded-full bg-skeleton" />
-                    <div class="skeleton-shimmer h-2.5 w-1/2 rounded-full bg-skeleton" />
-                  </div>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+          <For each={ROW_WIDTHS}>
+            {() => (
+              <div class="flex flex-col overflow-hidden rounded-xl border border-edge-muted bg-panel">
+                <Skeleton.Box radius="sm" class="h-28 w-full rounded-none" />
+                <div class="flex flex-col p-3">
+                  <Skeleton.Line width="3/4" />
+                  <Skeleton.Line size="xs" width="1/2" />
                 </div>
-              )}
-            </For>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+    </Skeleton.Root>
+  );
+}
+
+/** Trailing rows while the next page of a list loads. */
+export function DriveLoadingMoreRows(props: {
+  count?: number;
+  /** Folder children: shorter rows, indented under their folder. */
+  indent?: number;
+  class?: string;
+}) {
+  return (
+    <Skeleton.Root
+      label={t('drive.loadingMore')}
+      class={cn('flex flex-col', props.class)}
+    >
+      <For each={ROW_WIDTHS.slice(0, props.count ?? 2)}>
+        {(width) => (
+          <div
+            class="flex items-center gap-3 px-3"
+            classList={{
+              'h-11': props.indent === undefined,
+              'h-9': props.indent !== undefined,
+            }}
+            style={
+              props.indent === undefined
+                ? undefined
+                : { 'padding-left': `${props.indent}px` }
+            }
+          >
+            <Skeleton.Box radius="sm" class="size-4" />
+            <Skeleton.Line width={width} class="max-w-[260px]" />
           </div>
-        </Match>
-      </Switch>
-    </ListSkeleton.Root>
+        )}
+      </For>
+    </Skeleton.Root>
   );
 }
 

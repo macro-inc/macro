@@ -2,6 +2,7 @@
 
 pub mod build;
 pub mod chart;
+mod chart_user_shapes;
 pub mod image;
 pub mod label;
 pub mod metafile;
