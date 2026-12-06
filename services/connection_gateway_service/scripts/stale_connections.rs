@@ -262,8 +262,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    println!("\n💡 Usage options:");
-    println!("  - Export to CSV: EXPORT_CSV=1 cargo run --bin stale_connections <table_name>");
+    println!("\n💡 Usage:");
     println!(
         "  - Delete stale connections: DELETE_STALE=1 cargo run --bin stale_connections <table_name>"
     );
