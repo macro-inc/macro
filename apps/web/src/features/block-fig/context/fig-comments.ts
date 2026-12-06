@@ -27,6 +27,8 @@ export interface FigCommentStore {
   threads: Accessor<FigCommentThread[]>;
   /** The person commenting; `undefined` when not signed in. */
   me: Accessor<FigPerson | undefined>;
+  /** Whether the threads are still loading for the first time. */
+  loading?: Accessor<boolean>;
   /** Whether this person may post, reply, and resolve. */
   canComment: Accessor<boolean>;
   /** When this person last read a thread (ms), for unread badges. */

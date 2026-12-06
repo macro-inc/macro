@@ -7,7 +7,23 @@ use crate::domain::{
 
 #[async_trait::async_trait]
 impl ImapAccounts for Engine {
-    async fn discover(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error> {
+    async fn discover(
+        &self,
+        owner: &str,
+        email: &Email<ArcCowStr<'_>>,
+    ) -> Result<Discovery, Error> {
+        if owner.is_empty() {
+            return Err(Error::Invalid);
+        }
+        self.repository
+            .admit_verification(
+                &[verification::discovery_scope(
+                    owner,
+                    &self.verification_key,
+                )?],
+                &[],
+            )
+            .await?;
         self.discover_remote(email).await
     }
     async fn verify(&self, input: VerifyRequest) -> Result<Verification, Error> {

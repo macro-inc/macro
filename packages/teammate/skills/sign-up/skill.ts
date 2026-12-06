@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { skill } from '../../behavior/capabilities/skills/skill.ts';
 import {
   domainOf,
+  expectMailFrom,
   hasField,
   hostOf,
   nameOf,
@@ -32,7 +33,7 @@ const mostPasswordFields = 2;
 
 export const signUp = skill({
   name: 'sign-up',
-  version: 3,
+  version: 5,
   useWhen:
     'Use when you must make a new account on a website for yourself, with your own email address, and confirm that email.',
   input: z.object({
@@ -48,6 +49,11 @@ export const signUp = skill({
   output: z.object({ item: VaultItem }),
   needs: { browser: true, secrets: ['copy', 'write'], mailbox: ['read'] },
   guidance,
+  // Signing up is accepting the site's terms; a payment on it still asks.
+  mandate: ({ site }) => ({
+    kind: 'sign_up',
+    host: new URL(site).hostname.replace(/^www\./, ''),
+  }),
   run: async (s, { site, plan, profile }) => {
     const host = hostOf(site);
     const address = await s.mailbox.address();
@@ -63,6 +69,9 @@ export const signUp = skill({
       kind: 'login' as const,
     };
     const since = s.now();
+    // Before the form is sent: the site's mail may come from a no-reply
+    // sender Macro screens out unless the agent expects it.
+    await expectMailFrom(s, site);
     await s.open(site);
     let step = await reach(
       s,

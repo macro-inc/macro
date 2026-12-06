@@ -4,28 +4,33 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-
+import type { EditOpOneOfOneseventhreeFit } from './editOpOneOfOneseventhreeFit';
 import type { EditOpOneOfOneseventhreeOp } from './editOpOneOfOneseventhreeOp';
-import type { MergeMode } from './mergeMode';
+import type { GeometryPath } from './geometryPath';
 
 /**
- * Merges shapes into new outlines (PowerPoint's Shape Format ▸ Merge
-Shapes), working in slide space with each shape's rotation, flips,
-and group transform. The result takes the formatting, text, and
-effects of the first shape (and its rotation, so its fill and text
-keep their orientation) and replaces the shapes. The result's shape
-ids are reported as created: the first is the first shape's id, which
-the result keeps (`fragment` adds the other pieces as new shapes).
-Lines, connectors, tables, charts, and groups cannot be merged; a
-merge that leaves nothing is an error.
+ * Replaces a shape's outline with custom geometry (PowerPoint's Edit
+Points; a preset shape becomes a freeform). Fill, outline, effects,
+text, rotation, and flips stay. Works on drawn shapes, text boxes,
+placeholders, and pictures (it reshapes their crop outline). The
+text area keeps its place on the slide.
  */
 export type EditOpOneOfOneseventhree = {
-  /** `union`, `combine`, `fragment`, `intersect`, or `subtract`. */
-  mode: MergeMode;
+  /** When true (the default when omitted or null), the shape's box is
+moved and resized to the paths' bounds so the outline stays
+exactly where it is drawn on the slide, as PowerPoint does after
+Edit Points; points may then lie outside the current box. When
+false, the box stays and the paths are drawn in it as given
+(resizing the shape later stretches them). */
+  fit?: EditOpOneOfOneseventhreeFit;
   op: EditOpOneOfOneseventhreeOp;
-  /** Ids of two or more shapes in selection order; the first one's
-formatting wins (and `subtract` cuts the others out of it). */
-  shapes: number[];
+  /** The outline's paths, in shape-local points (see `PathCommand`). */
+  paths: GeometryPath[];
+  /**
+   * Shape id.
+   * @minimum 0
+   */
+  shape: number;
   /**
    * Slide id.
    * @minimum 0
