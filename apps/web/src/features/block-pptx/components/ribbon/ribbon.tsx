@@ -78,6 +78,8 @@ export interface RibbonEnv {
   openFormatPane: (
     section?: 'shape' | 'effects' | 'picture' | 'text' | 'size' | 'background'
   ) => void;
+  /** Whether the format pane is open (a phone shows it as a sheet). */
+  formatPaneOpen: () => boolean;
   /** View ▸ Show: ruler, gridlines, guides, and grid snapping. */
   view: ViewOptionsState;
   /** The Selection Pane (Arrange ▸ Selection Pane, Alt+F10). */

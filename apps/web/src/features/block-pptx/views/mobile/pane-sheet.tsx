@@ -12,8 +12,9 @@ export function SheetPaneFrame(props: PaneFrameProps) {
   return (
     <MobileDrawer
       open
+      // No focus back to the toolbar button: the pane's close hands focus
+      // to the slide, so its next tap edits.
       onOpenChange={(open) => !open && props.onClose()}
-      restoreFocus
     >
       <MobileDrawer.Portal>
         <MobileDrawer.Content
