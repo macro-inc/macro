@@ -112,7 +112,8 @@ type DatabaseEmbed = { databaseId: string; embed: string };
 
 /**
  * An embed's identity: its tracked mention, which collaborative history keeps,
- * or else its node, which Lexical history keeps.
+ * or else its node, which Lexical history keeps. Without a tracked mention, a
+ * card collaborative Undo recreates is not known again, and its database stays.
  */
 const embedIdentity = (key: NodeKey, mentionUuid?: string) =>
   mentionUuid ? `mention:${mentionUuid}` : `node:${key}`;
@@ -221,6 +222,7 @@ export function registerCreatedDatabaseUndo(
       (mutations, { updateTags }) => {
         const removed: DatabaseEmbed[] = [];
         const added: DatabaseEmbed[] = [];
+        const historic = $isHistoryUpdate(updateTags);
         editor.getEditorState().read(() => {
           for (const [key, mutation] of mutations) {
             const before = cards.get(key);
@@ -234,6 +236,10 @@ export function registerCreatedDatabaseUndo(
                     embed: embedIdentity(key, node.getMentionUuid()),
                   }
                 : undefined;
+            // Only history brings a creation back; a pasted copy keeps its
+            // mention but is an embed of its own.
+            if (after && !historic && creations.has(after.embed))
+              after.embed = embedIdentity(key);
             if (
               before?.databaseId === after?.databaseId &&
               before?.embed === after?.embed
@@ -249,7 +255,7 @@ export function registerCreatedDatabaseUndo(
             }
           }
         });
-        if ($isHistoryUpdate(updateTags)) settle(removed, added);
+        if (historic) settle(removed, added);
       },
       { skipInitialization: false }
     ),

@@ -321,6 +321,19 @@ describe('trashing a created database on undo', () => {
     expect(trash).not.toHaveBeenCalled();
   });
 
+  it('keeps the database when Undo removes a pasted copy of its creation card', () => {
+    const { editor, trash, created } = tracked();
+    created.add('db-1', addCard(editor, 'db-1', undefined, 'embed-1'));
+    removeCards(editor);
+    // A pasted copy carries the same tracked mention.
+    addCard(editor, 'db-1', undefined, 'embed-1');
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
   it('keeps the database when Undo of an expand leaves its mention', () => {
     const { editor, trash, created } = tracked();
     created.add('db-1', addCard(editor, 'db-1'));

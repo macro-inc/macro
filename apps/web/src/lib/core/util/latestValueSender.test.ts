@@ -99,4 +99,18 @@ describe('sending the latest value', () => {
     await sender.send('live');
     expect(sent).toEqual(['trashed', 'live']);
   });
+
+  it('answers whether the value asked for is still owed', async () => {
+    const first = deferred();
+    const sender = createLatestValueSender<string>({
+      surface: 'test',
+      send: (value) => (value === 'a' ? first.promise : Promise.resolve(false)),
+    });
+    const replaced = sender.send('a');
+    const failed = sender.send('b');
+    first.settle(true);
+    // 'a' was replaced by 'b', which failed: only 'b' is still owed.
+    expect(await replaced).toBe(true);
+    expect(await failed).toBe(false);
+  });
 });

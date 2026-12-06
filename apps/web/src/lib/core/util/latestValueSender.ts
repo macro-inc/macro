@@ -56,15 +56,18 @@ export function createLatestValueSender<T>(options: {
 
   return {
     /**
-     * Asks for `value`; resolves once this sender is idle again, true when the
-     * value asked for last landed.
+     * Asks for `value`; resolves once this sender is idle again: true when it
+     * landed or a newer value replaced it, false when it is still owed.
      */
-    send: (value: T): Promise<boolean> => {
-      wanted = { value };
-      if (draining) return idle;
-      draining = true;
-      idle = drain();
-      return idle;
+    send: async (value: T): Promise<boolean> => {
+      const request = { value };
+      wanted = request;
+      if (!draining) {
+        draining = true;
+        idle = drain();
+      }
+      const settled = await idle;
+      return settled || wanted !== request;
     },
   };
 }
