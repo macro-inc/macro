@@ -161,11 +161,23 @@ describe('draft attachment persistence', () => {
     expect(await state.persistence.verifyForwarded()).toBe(false);
     expect(state.form.attachments.list()).toEqual([unverified, local]);
 
-    type Draft = NonNullable<Awaited<ReturnType<typeof reload>>>;
     reload.mockResolvedValueOnce({
+      db_id: 'draft',
+      thread_db_id: 'thread',
+      link_id: 'secondary-inbox',
       draft_generation: 0,
+      created_at: '2026-12-06T00:00:00Z',
+      updated_at: '2026-12-06T00:00:00Z',
+      is_draft: true,
+      is_read: true,
+      labels: [],
+      to: [],
+      cc: [],
+      bcc: [],
+      attachments: [],
+      attachments_draft: [],
       attachments_forwarded: [],
-    } as Draft);
+    });
     expect(await state.persistence.verifyForwarded()).toBe(true);
     expect(state.form.attachments.list()).toEqual([local]);
     expect(state.services.addForwardedAttachments).not.toHaveBeenCalled();

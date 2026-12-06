@@ -32,8 +32,6 @@ vi.mock('@service-email/client', () => ({
   },
 }));
 
-vi.mock('@macro-inc/observability', () => ({ Telemetry: { error: vi.fn() } }));
-
 vi.mock('@service-storage/util/uploadToPresignedUrl', () => ({
   uploadToPresignedUrl: uploadToPresignedUrlMock,
 }));
