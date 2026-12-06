@@ -135,6 +135,28 @@ describe('inSubprocess', () => {
     ]);
   });
 
+  test('reads back a main that returned nothing, with what it logged', async () => {
+    const run = inSubprocess({
+      timeoutMs: 1000,
+      run: async () => ({
+        kind: 'exited',
+        code: 0,
+        stdout: resultLine({
+          kind: 'succeeded',
+          output: undefined,
+          logs: '{"posted":3}',
+        }),
+        stderr: '',
+      }),
+    });
+    const result = await run('export const main = ({ log }) => { log(3) }');
+    expect(result).toEqual({
+      kind: 'succeeded',
+      output: undefined,
+      logs: '{"posted":3}',
+    });
+  });
+
   test('passes on a failure the child reports', async () => {
     const failed = { kind: 'failed', error: 'broken', logs: '' } as const;
     const run = inSubprocess({

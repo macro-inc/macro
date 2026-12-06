@@ -1,5 +1,6 @@
 // The account vault's shape, from stack config. Every environment runs the
 // same code; only these values differ (`Pulumi.<stack>.yaml`).
+import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
 
 /** Raft needs a majority, so an even count adds a node without adding tolerance. */
@@ -14,6 +15,16 @@ export type VaultTopology = {
   hostname: string;
   /** A /16, carved into one /24 per zone. Distinct per environment. */
   vpcCidr: string;
+  /**
+   * The disaster-recovery region: the seal and snapshot keys are multi-Region
+   * keys with a replica there, and snapshots replicate to a bucket there.
+   * Fixed at the first deploy: replicas can't move without replacing them.
+   */
+  replicaRegion: string;
+  /** How long Object Lock keeps each Raft snapshot (governance mode). */
+  snapshotRetentionDays: number;
+  /** The main-account legacy vault (`legacy-vault.ts`) still runs beside this one. */
+  legacyVault: boolean;
 };
 
 /**
@@ -78,6 +89,29 @@ export function parseVpcCidr(vpcCidr: string): string {
   return match[1];
 }
 
+/** A region other than the stack's own, such as `us-west-2`. */
+export function parseReplicaRegion(
+  replicaRegion: string,
+  region: string
+): string {
+  if (!/^[a-z]{2}-[a-z]+-\d$/.test(replicaRegion) || replicaRegion === region) {
+    throw new Error(
+      `openbao:replicaRegion must be an AWS region other than ${region}, not ${replicaRegion}`
+    );
+  }
+  return replicaRegion;
+}
+
+/** At least a day (Object Lock's minimum), at most a year. */
+export function parseSnapshotRetentionDays(days: number): number {
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    throw new Error(
+      `openbao:snapshotRetentionDays must be a whole number of days from 1 to 365, not ${days}`
+    );
+  }
+  return days;
+}
+
 /** Node `index` goes to zone `index mod zones`, so three nodes span three zones. */
 export function zoneIndexForNode(index: number, zoneCount: number): number {
   return index % zoneCount;
@@ -104,5 +138,13 @@ export function readTopology(): VaultTopology {
     instanceType: parseInstanceType(config.require('instanceType')),
     hostname: config.require('hostname'),
     vpcCidr,
+    replicaRegion: parseReplicaRegion(
+      config.require('replicaRegion'),
+      aws.config.requireRegion()
+    ),
+    snapshotRetentionDays: parseSnapshotRetentionDays(
+      config.requireNumber('snapshotRetentionDays')
+    ),
+    legacyVault: config.requireBoolean('legacyVault'),
   };
 }
