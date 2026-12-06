@@ -114,7 +114,7 @@ fn text_layout_reports_caret_stops_in_slide_space() {
 fn text_layout_reports_the_text_extent_apart_from_line_spacing() {
     let line = |spacing: &str| {
         let body = format!(
-            r#"<a:p><a:pPr>{spacing}</a:pPr><a:r><a:rPr lang="en-US" sz="2800"/><a:t>Slide Title</a:t></a:r></a:p>"#
+            r#"<a:p><a:pPr>{spacing}</a:pPr><a:r><a:rPr lang="en-US" sz="2800"><a:latin typeface="Arial"/></a:rPr><a:t>Slide Title</a:t></a:r></a:p>"#
         );
         let mut pres = Presentation::open(deck(&[&text_box(
             2, 914_400, 457_200, 5_080_000, 1_270_000, &body,
@@ -138,6 +138,16 @@ fn text_layout_reports_the_text_extent_apart_from_line_spacing() {
     // The font's own ascent, not the line model's full font size, is above
     // the baseline, so the space over capitals matches the space under them.
     assert!(single.baseline - single.text_top < 28.0 - 1.0, "{single:?}");
+    // Exactly: above the tall letters sits as much as below the baseline.
+    let m = fonts().metrics(
+        fonts()
+            .select("Arial", false, false)
+            .expect("the test fonts have an Arial")
+            .face,
+    );
+    let above_caps = single.baseline - single.text_top - m.ascender_top * 28.0;
+    let below = single.text_bottom - single.baseline;
+    assert!((above_caps - below).abs() < 0.01, "{above_caps} vs {below}");
 }
 
 /// A 3 × 2 table without a style at (72 pt, 72 pt) with 120 × 30 pt cells:

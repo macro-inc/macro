@@ -528,6 +528,12 @@ impl Sheet {
     /// keeping its style; creates the cell in order when missing.
     fn put(&mut self, at: CellRef, kind: Option<&str>, content_xml: &str) -> Result<()> {
         self.keep_shared_master(at)?;
+        self.put_unchecked(at, kind, content_xml)
+    }
+
+    /// [`Self::put`] without the shared-formula check: for a write that keeps
+    /// the cell's shared formula.
+    fn put_unchecked(&mut self, at: CellRef, kind: Option<&str>, content_xml: &str) -> Result<()> {
         self.wrote = true;
         self.pin_addresses(at.row);
         let style = self
@@ -581,6 +587,21 @@ impl Sheet {
         self.doc.detach(c);
         self.cells.remove(&at);
         Ok(())
+    }
+
+    /// The range, group, and expression of the shared formula `at` is the
+    /// master of.
+    fn shared_master(&self, at: CellRef) -> Option<(String, String, String)> {
+        let f = self.cells.get(&at).and_then(|&c| kid(&self.doc, c, "f"))?;
+        let doc = &self.doc;
+        if doc.attr(f, "t") != Some("shared") {
+            return None;
+        }
+        Some((
+            doc.attr(f, "ref")?.to_owned(),
+            doc.attr(f, "si")?.to_owned(),
+            doc.text(f),
+        ))
     }
 
     /// Refuses to overwrite the master of a shared formula other cells use:
@@ -757,17 +778,32 @@ impl Sheet {
         formula: &str,
         result: &CellValue,
     ) -> Result<()> {
-        let f = format!("<f>{}</f>", xml_text(formula.trim_start_matches('=')));
-        match result {
-            CellValue::Empty => self.put(at, None, &f),
-            CellValue::Number(v) => self.put(at, None, &format!("{f}<v>{}</v>", number_text(*v))),
-            CellValue::Text(t) => self.put(at, Some("str"), &format!("{f}<v>{}</v>", xml_text(t))),
-            CellValue::Bool(b) => self.put(
-                at,
-                Some("b"),
-                &format!("{f}<v>{}</v>", if *b { 1 } else { 0 }),
+        let text = formula.trim_start_matches('=');
+        // The master of a shared formula keeps it when only its result
+        // changed: the cells that share it read its expression.
+        let shared = self
+            .shared_master(at)
+            .filter(|(_, _, master)| master == text);
+        let f = match &shared {
+            Some((range, si, _)) => format!(
+                "<f t=\"shared\" ref=\"{}\" si=\"{}\">{}</f>",
+                xml_text(range),
+                xml_text(si),
+                xml_text(text)
             ),
-            CellValue::Error(e) => self.put(at, Some("e"), &format!("{f}<v>{}</v>", xml_text(e))),
+            None => format!("<f>{}</f>", xml_text(text)),
+        };
+        let (kind, content) = match result {
+            CellValue::Empty => (None, f),
+            CellValue::Number(v) => (None, format!("{f}<v>{}</v>", number_text(*v))),
+            CellValue::Text(t) => (Some("str"), format!("{f}<v>{}</v>", xml_text(t))),
+            CellValue::Bool(b) => (Some("b"), format!("{f}<v>{}</v>", if *b { 1 } else { 0 })),
+            CellValue::Error(e) => (Some("e"), format!("{f}<v>{}</v>", xml_text(e))),
+        };
+        if shared.is_some() {
+            self.put_unchecked(at, kind, &content)
+        } else {
+            self.put(at, kind, &content)
         }
     }
 
