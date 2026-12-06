@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14374
 title: "fix(crm): reuse open split when opening records from lists and pipelines"
 date: 2026-12-06
 area: "crm"
@@ -34,7 +34,7 @@ source: written
 
 # fix(crm): reuse open split when opening records from lists and pipelines
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-06.
+[#14374](https://github.com/macro-inc/macro/pull/14374), merged 2026-12-06.
 
 ## Symptom
 
