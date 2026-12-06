@@ -1,7 +1,24 @@
 import type { SearchDocumentWire } from '@graphql-cache/index';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { HistoryItem } from '@queries/history/history';
+import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import type { QuickAccessItem } from './types';
 
+/** A missing Status read does not replace any cached property metadata. */
+function mergeStatusProperties(
+  cached: SoupProperty[] | undefined,
+  status: SoupProperty[] | undefined
+): SoupProperty[] | undefined {
+  if (!status) return cached;
+  return [
+    ...(cached ?? []).filter(
+      (property) => property.definition.id !== SYSTEM_PROPERTY_IDS.STATUS
+    ),
+    ...status.filter(
+      (property) => property.definition.id === SYSTEM_PROPERTY_IDS.STATUS
+    ),
+  ];
+}
 /** Refresh optional document grants and properties only for requested task lists. */
 export function historyRowsToMaterialize(
   documents: SearchDocumentWire[],
@@ -39,9 +56,10 @@ export function withRefreshedDocumentPermission(
     data: {
       ...cached.data,
       viewerPermission,
-      properties:
-        properties ??
-        ('properties' in cached.data ? cached.data.properties : undefined),
+      properties: mergeStatusProperties(
+        'properties' in cached.data ? cached.data.properties : undefined,
+        properties
+      ),
     },
   };
 }
@@ -67,11 +85,10 @@ export function documentWithProjectedPermission(
         'viewerPermission' in projected.data
           ? projected.data.viewerPermission
           : undefined,
-      properties:
-        ('properties' in projected.data
-          ? projected.data.properties
-          : undefined) ??
-        ('properties' in cached.data ? cached.data.properties : undefined),
+      properties: mergeStatusProperties(
+        'properties' in cached.data ? cached.data.properties : undefined,
+        'properties' in projected.data ? projected.data.properties : undefined
+      ),
     },
   };
 }

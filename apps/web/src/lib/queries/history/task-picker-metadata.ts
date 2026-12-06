@@ -4,6 +4,7 @@ import {
   type SearchDocumentWire,
   selectRecords,
 } from '@graphql-cache/index';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { GraphqlDocumentQuickAccessPropertiesFragmentDoc } from '@service-storage/graphql/generated/graphql';
@@ -29,7 +30,17 @@ export async function readTaskPickerProperties(
       keys
     );
     for (const { recordKey, record } of records) {
-      propertiesByKey.set(recordKey, mapGraphqlProperties(record.properties));
+      const statuses: SoupProperty[] = [];
+      for (const property of record.properties) {
+        if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
+          continue;
+        const value =
+          property.value?.__typename === 'GraphqlSelectOptionPropertyValue'
+            ? property.value
+            : null;
+        statuses.push(...mapGraphqlProperties([{ ...property, value }]));
+      }
+      propertiesByKey.set(recordKey, statuses);
     }
   } catch {
     // Unavailable optional metadata leaves the task's name row intact.

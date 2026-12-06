@@ -73,7 +73,20 @@ fragment GraphqlDocumentQuickAccessPermission on GraphqlSoupDocument {
 # Optional metadata for task dependency pickers, separate from complete name rows.
 fragment GraphqlDocumentQuickAccessProperties on GraphqlSoupDocument {
 	__typename
-	properties { ...SoupPropertyFields }
+	properties {
+		id
+		propertyDefinitionId
+		displayName
+		dataType
+		isMultiSelect
+		specificEntityType
+		isSystem
+		isMetadata
+		value {
+			__typename
+			... on GraphqlSelectOptionPropertyValue { optionIds }
+		}
+	}
 }
 
 fragment GraphqlChatQuickAccessName on GraphqlSoupChat {

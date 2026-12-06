@@ -2145,6 +2145,25 @@ describe('Quick Access source integration', () => {
         },
       },
     ];
+    const unrelated: SoupProperty = {
+      id: 'reference',
+      definition: {
+        id: 'unrelated',
+        display_name: 'Reference',
+        data_type: 'ENTITY',
+        is_multi_select: false,
+        specific_entity_type: null,
+        is_metadata: false,
+        is_system: false,
+        owner: { scope: 'system' },
+        created_at: '',
+        updated_at: '',
+      },
+      value: { type: 'EntityReference', value: [] },
+    };
+    const cachedHistory = mocks.history[0];
+    if (cachedHistory.type === 'document')
+      cachedHistory.properties = [unrelated, ...mocks.projectedProperties];
     mocks.search.mockResolvedValue({
       documents: [{ ...page(0, 1).documents[0], bucket: 'task' }],
       nextCursor: null,
@@ -2154,16 +2173,7 @@ describe('Quick Access source integration', () => {
     );
     await vi.waitFor(() =>
       expect(list.items()[0]).toMatchObject({
-        data: {
-          properties: [
-            {
-              value: {
-                type: 'SelectOption',
-                value: [PROPERTY_OPTION_IDS.STATUS.CANCELED],
-              },
-            },
-          ],
-        },
+        data: { properties: [unrelated, mocks.projectedProperties?.[0]] },
       })
     );
     const before = list.items()[0];
@@ -2175,7 +2185,7 @@ describe('Quick Access source integration', () => {
     const after = list.items()[0];
     expect(after.kind === 'entity' && after.data).toMatchObject({
       name: 'Historical task',
-      properties: [],
+      properties: [unrelated],
       viewerPermission: { accessLevel: 'VIEW' },
     });
     expect(after.timestamps).toEqual(before.timestamps);
