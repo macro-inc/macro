@@ -13,12 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionId;
-use agent_harness::domain::model::{DORMANT_AFTER, ListedSessions, RuntimeAccessFacts};
-use agent_harness::domain::ports::{
-    ConnectionRecorded, HarnessBindings, HarnessConnection, HarnessPresence, RuntimeAccepts,
-    RuntimeConnectionId,
-};
-use agent_session::domain::model::ReplicaId;
+use agent_session_core::model::ReplicaId;
 use bot_id::BotId;
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -26,6 +21,15 @@ use sqlx::pool::PoolConnection;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Postgres};
 use tracing::Instrument as _;
+use {
+    agent_harness_core::model::DORMANT_AFTER, agent_harness_core::model::ListedSessions,
+    agent_harness_core::model::RuntimeAccessFacts,
+};
+use {
+    agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessBindings,
+    agent_harness_core::ports::HarnessConnection, agent_harness_core::ports::HarnessPresence,
+    agent_harness_core::ports::RuntimeAccepts, agent_harness_core::ports::RuntimeConnectionId,
+};
 
 #[cfg(test)]
 mod test;
@@ -92,14 +96,14 @@ impl PgHarnessBindings {
 
 impl HarnessBindings for PgHarnessBindings {
     async fn harness_for(&self, bot: BotId) -> anyhow::Result<Option<HarnessId>> {
-        use bots::domain::ports::HarnessAssignments;
-        use harnesses::domain::ports::HarnessRepo;
+        use bots_core::ports::HarnessAssignments;
+        use harnesses_core::ports::HarnessRepo;
 
-        let assignment = bots::outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
+        let assignment = bots_outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
         let Some(harness) = assignment.harness_for(bot).await? else {
             return Ok(None);
         };
-        let repo = harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
+        let repo = harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
         Ok(repo.get_harness(harness).await?.map(|harness| harness.id))
     }
 
@@ -139,18 +143,18 @@ impl HarnessBindings for PgHarnessBindings {
         harness: HarnessId,
         acp_sessions: &[SessionId],
     ) -> anyhow::Result<ListedSessions> {
-        use agent_session::domain::ports::RuntimeSessionLookup;
-        use bots::domain::ports::HarnessAssignments;
-        use harnesses::domain::ports::HarnessRepo;
+        use agent_session_core::ports::RuntimeSessionLookup;
+        use bots_core::ports::HarnessAssignments;
+        use harnesses_core::ports::HarnessRepo;
 
-        let repo = harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
+        let repo = harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
         if repo.get_harness(harness).await?.is_none() {
             return Ok(ListedSessions::default());
         }
-        let assignments = bots::outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
+        let assignments = bots_outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
         let bots = assignments.bots_on_harness(harness).await?;
         let sessions =
-            agent_session::outbound::runtime_sessions::PgRuntimeSessions(self.pool.clone());
+            agent_session_outbound::runtime_sessions::PgRuntimeSessions(self.pool.clone());
         let dormant_before = chrono::Utc::now() - DORMANT_AFTER;
         let mut listed = ListedSessions::default();
         for session in sessions

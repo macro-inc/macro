@@ -4,8 +4,8 @@
 use std::num::NonZeroU32;
 use std::process::ExitCode;
 
-use ai_billing::composition::pg_credit_grant_service;
-use ai_billing::domain::CreditGrant;
+use ai_billing_core::CreditGrant;
+use ai_billing_outbound::composition::pg_credit_grant_service;
 use clap::{Parser, Subcommand};
 use macro_env_var::env_var;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -74,7 +74,10 @@ async fn run(cli: Cli) -> Result<(), rootcause::Report> {
         .max_connections(2)
         .connect(&DatabaseUrl::new()?)
         .await?;
-    let service = pg_credit_grant_service(pool);
+    let service = pg_credit_grant_service(
+        pool.clone(),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(pool),
+    );
     let grant = CreditGrant {
         id: grant_id.unwrap_or_else(macro_uuid::generate_uuid_v7),
         amount_cents,

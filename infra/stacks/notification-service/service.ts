@@ -528,7 +528,7 @@ export class NotificationService extends pulumi.ComponentResource {
  * The SES configuration set notification emails are sent through, publishing
  * their send, delivery, bounce and complaint events to CloudWatch counted per
  * notification type (the `notification_type` tag the email adapter sets in
- * `crates/notification/src/outbound/email.rs`).
+ * `crates/notifications/notification/outbound/src/email.rs`).
  *
  * Sends name it once `SES_CONFIGURATION_SET` is in the service's Doppler
  * config, which must happen only after this resource is deployed: SES rejects

@@ -36,7 +36,7 @@ use tool_service::{AuthenticatedToolService, CodeModeSurface};
 
 /// User-scoped code execution.
 pub struct PublicCodeMode {
-    pub service: Arc<dyn agent_code_mode::domain::UserCodeMode>,
+    pub service: Arc<dyn agent_code_mode_core::UserCodeMode>,
 }
 
 /// Browser-based MCP clients Macro has vetted, whose users skip the consent
@@ -57,7 +57,7 @@ const DEFAULT_MCP_ALLOWED_REDIRECT_HOSTS: [&str; 5] = [
 pub async fn router(
     config: &Config,
     secrets: &secretsmanager_client::SecretsManager,
-    tool_context: ai_tools::ToolServiceContext,
+    tool_context: agent_tools::ToolServiceContext,
     db: sqlx::PgPool,
     kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
@@ -66,7 +66,7 @@ pub async fn router(
     code_mode: Option<PublicCodeMode>,
     rollout: crate::anthropic_gateway::brain::BrainRollout,
 ) -> anyhow::Result<axum::Router> {
-    let public_url = macro_service_urls::McpPublicUrl::new()?;
+    let public_url = service_urls::McpPublicUrl::new()?;
     let (auth_proxy, backfill) = build_auth_proxy(
         config,
         secrets,
@@ -79,30 +79,30 @@ pub async fn router(
     // Agent teammates' brains authenticate with their own Macro API key; no
     // one else's user key is accepted here.
     let user_api_keys = Arc::new(agent_keys::AgentUserApiKeys::new(
-        macro_authorization::PgUserApiKeyAuthorizer::new(
-            macro_authorization::PgUserApiKeyAuthorizationRepo::new(db.clone()),
+        macro_authorization_outbound::PgUserApiKeyAuthorizer::new(
+            macro_authorization_outbound::PgUserApiKeyAuthorizationRepo::new(db.clone()),
         ),
         rollout,
     ));
     let analytics = build_analytics(config, db);
-    let item_base_url = macro_service_urls::AppServiceUrl::new()?.to_string();
+    let item_base_url = service_urls::AppServiceUrl::new()?.to_string();
     let static_file_base_url =
-        url::Url::parse(macro_service_urls::StaticFileServiceUrl::new()?.as_ref())?;
+        url::Url::parse(service_urls::StaticFileServiceUrl::new()?.as_ref())?;
     let mcp_public_host = public_url
         .parse_url()?
         .host_str()
         .context("public MCP URL has no host")?
         .to_owned();
-    let service_host = macro_service_urls::McpServiceUrl::new()?
+    let service_host = service_urls::McpServiceUrl::new()?
         .parse_url()?
         .host_str()
         .context("MCP service URL has no host")?
         .to_owned();
     // Built once: the factory runs per request in stateless mode.
-    let tools = ai_tools::tools_for(ai_tools::AiHost::Mcp).toolset;
+    let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp).toolset;
     let code_mode = code_mode.map(|code_mode| {
         Arc::new(CodeModeSurface {
-            tools: Arc::new(agent_code_mode::inbound::toolset::user_toolset()),
+            tools: Arc::new(agent_code_mode_inbound::toolset::user_toolset()),
             service: code_mode.service,
             cognition: tool_context.cognition_tool_context.service.clone(),
         })
@@ -169,7 +169,7 @@ pub async fn router(
 async fn build_auth_proxy(
     config: &Config,
     secretsmanager_client: &secretsmanager_client::SecretsManager,
-    public_url: &macro_service_urls::McpPublicUrl,
+    public_url: &service_urls::McpPublicUrl,
     db: sqlx::PgPool,
     kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
@@ -180,7 +180,7 @@ async fn build_auth_proxy(
     let mcp_public_url = public_url.to_string();
     let mcp_oauth_redirect_uri = format!("{mcp_public_url}/oauth/callback");
     let email_codes = AuthServiceEmailCodes::new(
-        &macro_service_urls::AuthServiceUrl::new()?,
+        &service_urls::AuthServiceUrl::new()?,
         mcp_oauth_redirect_uri.clone(),
     )
     .context("failed to initialize MCP email sign-in")?;
@@ -229,7 +229,7 @@ async fn build_auth_proxy(
         .context("failed to initialize redis client for MCP auth proxy")?;
     let legacy_clients = Arc::new(RedisClientRegistry::new(redis_client.clone()));
     let macro_api_tokens = macro_api_tokens::SignedMacroApiTokens {
-        signer: agent_egress::outbound::macro_mcp::MacroApiTokenSigner::new(
+        signer: agent_egress_outbound::macro_mcp::MacroApiTokenSigner::new(
             db.clone(),
             config.macro_api_token_issuer.as_ref(),
             config.macro_api_token_private_secret_key.as_ref(),
@@ -259,7 +259,7 @@ async fn build_auth_proxy(
     // The ChatGPT MCP server is its own Worker that the broker signs in for.
     let resources = McpResources::new(
         format!("{mcp_public_url}/mcp"),
-        format!("{}/mcp", macro_service_urls::McpChatgptServiceUrl::new()?),
+        format!("{}/mcp", service_urls::McpChatgptServiceUrl::new()?),
     );
     let auth_proxy = McpAuthProxyServiceImpl::new(McpAuthProxyServiceDeps {
         public_url: mcp_public_url,
@@ -294,7 +294,7 @@ fn build_analytics(config: &Config, db: sqlx::PgPool) -> McpAnalytics {
     });
     McpAnalytics::posthog(
         client,
-        entity_access::outbound::PgAccessRepository::new(db),
+        entity_access_outbound::PgAccessRepository::new(db),
         config.environment,
     )
 }

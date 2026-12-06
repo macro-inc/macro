@@ -9,7 +9,7 @@
 //! the bundle and hand it to `teammates_admin runtime publish`, which
 //! releases it at the next patch unless the newest release has the same
 //! archive. The versioning, `main`'s-history and template contract checks
-//! and every write are `hosted_runtimes::domain::runtime_publish`, straight
+//! and every write are `hosted_runtimes_core::runtime_publish`, straight
 //! to the bucket with this workflow's key: control planes only read the
 //! catalog. The workflow commits nothing, writes no database and rolls
 //! nothing out.
