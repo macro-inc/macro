@@ -11,7 +11,6 @@ import {
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { type JSX, Show } from 'solid-js';
 import { useRoutineSuggestionsEnabled } from '../routine-suggestions/queries/routine-suggestions';
-import type { RoutinePromptRenderer } from './components/routine-describe';
 import type { ScheduleDraft } from './core/draft';
 import { clampDescription } from './core/routine-draft';
 import { availableTemplates, newRoutineDraft } from './core/routine-templates';
@@ -20,10 +19,7 @@ import { RoutineAiComposer } from './routine-ai-composer';
 import { RoutineBackgroundDrafts } from './routine-background-drafts';
 import { startRoutineDraft } from './routine-draft-start';
 import { routineContent, routineListSearch } from './routine-navigation';
-import {
-  MobileRoutineCreatorView,
-  MobileRoutinePrompt,
-} from './views/mobile/routine-creator';
+import { MobileRoutineCreatorView } from './views/mobile/routine-creator';
 import { RoutineCreatorView } from './views/routine-creator';
 
 /**
@@ -58,9 +54,6 @@ export function RoutineCreator(
     const asked = clampDescription(description);
     start(asked ? { ...draft, description: asked } : draft);
   };
-  const mobilePrompt: RoutinePromptRenderer = (controls) => (
-    <MobileRoutinePrompt {...controls} onStartFresh={startFresh} />
-  );
 
   const desktopView = (slots: CreatorSlots) => {
     const templates = useFeatureFlag(enableRoutineStarterTemplates);
@@ -91,7 +84,7 @@ export function RoutineCreator(
   const view = (slots: CreatorSlots) => (
     <Show when={isTouchDevice()} fallback={desktopView(slots)}>
       <MobileRoutineCreatorView
-        describe={slots.describe(mobilePrompt)}
+        describe={slots.describe()}
         drafting={slots.drafting}
       />
     </Show>
@@ -101,13 +94,12 @@ export function RoutineCreator(
     <Show
       when={background().enabled}
       fallback={view({
-        describe: (renderPrompt) => (
+        describe: () => (
           <RoutineAiComposer
             apply={apply}
             current={blank}
             defaultModel={defaultModel()}
             decisionsEnabled
-            renderPrompt={renderPrompt}
           />
         ),
       })}
@@ -124,6 +116,6 @@ export function RoutineCreator(
 }
 
 type CreatorSlots = {
-  describe(renderPrompt?: RoutinePromptRenderer): JSX.Element;
+  describe(): JSX.Element;
   drafting?: JSX.Element;
 };

@@ -1,9 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type JSX, Show } from 'solid-js';
-import {
-  RoutineDescribe,
-  type RoutinePromptRenderer,
-} from './components/routine-describe';
+import { RoutineDescribe } from './components/routine-describe';
 import { RoutineDraftProgress } from './components/routine-draft-progress';
 import { RoutineDraftReady } from './components/routine-draft-ready';
 import { useDraftsOnScreen } from './context/drafts-on-screen';
@@ -27,7 +24,7 @@ export type BackgroundDraftSlots = {
   /** A draft under way, in place of the describe box; nothing otherwise. */
   drafting: JSX.Element;
   /** The describe box, with a finished draft waiting above it. */
-  describe(renderPrompt?: RoutinePromptRenderer): JSX.Element;
+  describe(): JSX.Element;
 };
 
 // The describe box is mounted once per request put back in it.
@@ -86,7 +83,7 @@ export function RoutineBackgroundDrafts(props: {
         </Show>
       );
     },
-    describe: (renderPrompt) => (
+    describe: () => (
       <>
         <Show when={describing()?.ready}>
           {(job) => (
@@ -102,7 +99,6 @@ export function RoutineBackgroundDrafts(props: {
           {(restored) => (
             <RoutineDescribe
               onDescribe={dialog.describe}
-              renderPrompt={renderPrompt}
               initialValue={restored.description}
               initialError={restored.error}
             />

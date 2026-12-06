@@ -9,9 +9,6 @@ export default {
   describePlaceholder:
     'Describe what should happen, and when. “When an invoice arrives, label it Finance and make a task to pay it.”',
   draftIt: 'Draft it',
-  whatAndWhen: 'What should happen, and when?',
-  setUpManually: 'Set up manually',
-  draftWithAi: 'Draft with AI',
   draftingRequest: 'Drafting…',
   drafting: 'Drafting routine',
   draftingMany: { other: 'Drafting {{count}} routines' },

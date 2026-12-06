@@ -1585,10 +1585,9 @@ Discover is available. Elsewhere, **Show all templates** expands the preview.
 **Use template** opens the editor with the template's
 steps and schedule. **Start fresh** opens a blank editor.
 
-On touch devices, **New routine** is a compact sheet. Enter what should
-happen and when, then choose **Draft with AI**, or choose **Set up manually**
-to configure the trigger and steps yourself. Tap the field to bring up the
-keyboard. Templates are in the **Discover** tab.
+On touch devices, the floating **Routine** button and the header's **Create
+routine** button open the same AI creation sheet. Describe what should happen
+and when, then choose **Draft it**. Templates are in **Discover**.
 
 Drafting, choosing a template, or setting it up manually opens the new
 routine's page at `/app/routines/new`, as do the list's template cards directly. That page is

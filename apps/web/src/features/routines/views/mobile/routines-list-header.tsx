@@ -2,6 +2,9 @@ import { ViewSidebar } from '@app/components/view-shell';
 import { createMobileListSearch } from '@app/components/view-shell/create-mobile-list-search';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { t } from '@app/lib/i18n';
+import { activeElement } from '@app/signal/focus';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
+import { MobileCreateButton } from '@components/app/mobile/MobileCreateButton';
 import {
   MobileListSearchField,
   useMobileListSearchEscape,
@@ -11,6 +14,8 @@ import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { useAndroidBackNavigation } from '@core/mobile/androidBack';
+import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
+import { isEditableInput } from '@core/util/isEditableInput';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -98,6 +103,26 @@ export function MobileRoutinesListLeading(props: {
     >
       <ViewSidebar.Toggle action="expand" presentation="pill" />
     </Show>
+  );
+}
+
+/** The Routines list opens its composer from the floating New action. */
+export function MobileRoutinesCreateAction(props: { onCreate(): void }) {
+  return (
+    <FloatRegion
+      region="accessory"
+      active={() =>
+        !virtualKeyboardVisible() && !isEditableInput(activeElement())
+      }
+    >
+      <div class="flex justify-end px-(--mobile-chrome-gutter)">
+        <MobileCreateButton
+          label={t('create.routineLabel')}
+          ariaLabel={t('routinesList.newRoutine')}
+          onClick={props.onCreate}
+        />
+      </div>
+    </FloatRegion>
   );
 }
 

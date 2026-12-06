@@ -47,7 +47,10 @@ import {
 } from './routine-navigation';
 import { RoutineNew } from './routine-new';
 import { useRoutineRowMenuActions } from './routine-row-menu-actions';
-import { MobileRoutinesListLeading } from './views/mobile/routines-list-header';
+import {
+  MobileRoutinesCreateAction,
+  MobileRoutinesListLeading,
+} from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
 
 /** Start a draft here, with progress and review in the existing creator. */
@@ -160,7 +163,7 @@ function RoutinesContent() {
       params: { onStart: () => open('new') },
     });
   }
-  /** A template card skips New routine and opens its page already started. */
+  /** Open the editor with its draft filled in from a template. */
   function startFrom(template: RoutineTemplate) {
     startRoutineDraft(
       newRoutineDraft(template, {
@@ -175,41 +178,46 @@ function RoutinesContent() {
       when={selectedId()}
       keyed
       fallback={
-        <RoutinesListView
-          mobileLeading={
-            <MobileRoutinesListLeading
-              fromDrawer={fromWorkspaceDrawer()}
-              onBack={() =>
-                panel.handle.canGoBack()
-                  ? panel.handle.goBack()
-                  : openAgentsPage(layout, 'new')
-              }
-            />
-          }
-          search={isTouchDevice() ? mobileSearch : undefined}
-          source={source}
-          userId={userId}
-          registerSearchFocus={(focus) => (focusSearch = focus)}
-          onCreate={() => create()}
-          onOpen={(id) => open(id)}
-          composer={
-            <RoutinesDraftInput
-              defaultModel={defaultModelForPlan(hasPaidAccess())}
-              onProgress={() => {
-                if (panel.isPanelActive()) create();
-              }}
-              onReview={() => open('new', panel.isPanelActive())}
-            />
-          }
-          templates={
-            starterTemplates().enabled ? featuredTemplates(catalog(), true) : []
-          }
-          onTemplate={startFrom}
-          discover={discover()}
-          tab={listSearch.tab}
-          onTabChange={(tab) => setListSearch({ tab })}
-          menu={menu}
-        />
+        <>
+          <MobileRoutinesCreateAction onCreate={create} />
+          <RoutinesListView
+            mobileLeading={
+              <MobileRoutinesListLeading
+                fromDrawer={fromWorkspaceDrawer()}
+                onBack={() =>
+                  panel.handle.canGoBack()
+                    ? panel.handle.goBack()
+                    : openAgentsPage(layout, 'new')
+                }
+              />
+            }
+            search={isTouchDevice() ? mobileSearch : undefined}
+            source={source}
+            userId={userId}
+            registerSearchFocus={(focus) => (focusSearch = focus)}
+            onCreate={create}
+            onOpen={(id) => open(id)}
+            composer={
+              <RoutinesDraftInput
+                defaultModel={defaultModelForPlan(hasPaidAccess())}
+                onProgress={() => {
+                  if (panel.isPanelActive()) create();
+                }}
+                onReview={() => open('new', panel.isPanelActive())}
+              />
+            }
+            templates={
+              starterTemplates().enabled
+                ? featuredTemplates(catalog(), true)
+                : []
+            }
+            onTemplate={startFrom}
+            discover={discover()}
+            tab={listSearch.tab}
+            onTabChange={(tab) => setListSearch({ tab })}
+            menu={menu}
+          />
+        </>
       }
     >
       {(id) => (
