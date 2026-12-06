@@ -41,6 +41,7 @@ method.
 - An email thread an agent (bot or teammate) links in a message never grants
   the channel access (`shared_by_posting`); a person's post still does.
 - DM invitation emails stay distinct from channel invites; don't merge templates.
+- Channel-message tools keep `MessageError::Contended` as an actionable retry message; never expose database details.
 
 ## Related
 

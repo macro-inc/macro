@@ -628,6 +628,8 @@ pub trait CallRepository: Send + Sync + 'static {
     ///
     /// Refuses with [`CallError::Conflict`] while the call has a live session
     /// (a resumed scheduled meeting): its archive would bring the record back.
+    ///
+    /// Admission contention returns `CallError::Contended` without deleting a row.
     fn delete_call_record(
         &self,
         call_record_id: &Uuid,

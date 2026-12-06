@@ -47,4 +47,4 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   first with an absolute `--state-file`; keep its probe outside the `OFFSET 0`
   fence or stale statistics read every Source row.
 - Realtime sync is `services/sync_service`; discussion comments are the
-  `messages` toolset (only the mark-placing `CommentOnText` lives here).
+  `messages` toolset (only the mark-placing `CommentOnText` lives here); it and the text-comment route keep `MessageError`'s 503 with `Retry-After: 1`.

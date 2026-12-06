@@ -38,5 +38,7 @@ declares topics and dispatches.
   visibility; compose it with primary-backed entity and property access. Filter
   whole private property events, including malformed ones, and keep raw cursors.
 - External chats are excluded from activity ranking and Soup.
+- `ActivityTimeline::read_ids` hydrates at most 200 ids, keeping entity scope and the owner's activity selection.
+- `ActivityReceipt` carries optional timeline sequences; the materializer forwards them to publishers only after storage commits.
 
 Docs: `docs/architecture/agent-activity-correlation.md`.

@@ -35,3 +35,4 @@ round's rules) and `crates/calendar_scheduling`. Without a Google account, use
   on change; sharing changes and uncertain results set `team_ooo_changed`.
 - Reauth notifications ride the shared `LinkManagerQueue` consumed by
   `email_service`; don't add a calendar one.
+- `src/calendar_outbox.rs` also runs the hourly channel change-log prune, even when calendar sync is disabled.

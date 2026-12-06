@@ -34,5 +34,6 @@ Sessions and channel triggers live in `crates/agent_session` and
   `announce_bot_membership` after commit.
 - A new surface or audience that shows a bot's name or picture must be added to
   `bot_audience`, or those viewers miss live updates.
+- Channel webhook message contention returns 503 with `Retry-After: 1` and a safe retry message; other message repository errors a safe 500. Causes stay in server diagnostics.
 
 Docs: [bots guide](../../docs/guides/bots.md).

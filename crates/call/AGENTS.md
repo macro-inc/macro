@@ -33,9 +33,8 @@ never in HTTP handlers.
   (`docs/design/call-chat-in-channel.md`).
 - Decline stops ringing on every device through shared call state. Bot
   identities are `bot|<uuid>`; webhooks never write bot attendance.
-- The owner reads the complete saved sharing policy at `GET /call/record/{call_id}/permissions`, keyed by `call_entities`; `CallRecord` alone does not contain channel or link grants.
-- Sharing edits from a scoped agent session are refused (`refuse_sharing`);
-  new sharing fields join it.
+- `GET /call/record/{call_id}/permissions` gives the owner the full sharing policy (`call_entities`); `CallRecord` lacks channel and link grants.
+- Sharing edits from a scoped agent session are refused (`refuse_sharing`); new sharing fields join it.
 - A channel-less call is standalone (never team-shared) unless imported
   (`CallRecord::imported`, `team_shareable`, `list_reach`). Imports are not in
   `call_records`, so call search (`get_accessible_call_ids` and search
@@ -43,8 +42,9 @@ never in HTTP handlers.
 - `GET /call/{channel_id}` is the legacy get-or-create; new callers use
   `POST /call/{channel_id}` and `POST /call/record/{call_id}/join` (never
   creates). Accept bodyless joins sent with a JSON content type.
+- Archive/delete appends a call-root change per `channel_change_db_utils`.
 
 ## Checks
 
-- `cargo test -p call` (`SQLX_OFFLINE` unset);
-  `just -f crates/call/justfile check` compiles every feature.
+- `cargo test -p call` (`SQLX_OFFLINE` unset); `just -f crates/call/justfile check`
+  compiles every feature.
