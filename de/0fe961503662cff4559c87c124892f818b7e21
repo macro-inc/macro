@@ -1,0 +1,27 @@
+connect/docs/testing.md
+  s_c9693e7a54df1a::t_81e300e43a9e54 113,127,139,141,144,429
+connect/tooling/import/records/edits.tsv
+  s_c9693e7a54df1a::t_81e300e43a9e54 34-41
+connect/docs/autodesk/local-e2e.md
+  s_c9693e7a54df1a::t_81e300e43a9e54 77,431
+connect/submissions/vercel.md
+  s_c9693e7a54df1a::t_81e300e43a9e54 106
+connect/tooling/import/records/paths.tsv
+  s_c9693e7a54df1a::t_81e300e43a9e54 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de0fe961503662cff4559c87c124892f818b7e21",
+  "prompts": {},
+  "sessions": {
+    "s_c9693e7a54df1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d92ae800-9c97-43bd-a05b-85165bedb09a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
