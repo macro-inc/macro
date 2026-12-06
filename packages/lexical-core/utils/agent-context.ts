@@ -166,8 +166,10 @@ export type TaskSnapshot = {
   priority?: string;
   start?: string;
   due?: string;
-  /** Absent when empty. */
+  /** The people assigned; absent when empty. */
   assignees?: ContextPerson[];
+  /** The agent working on the task by itself (its Agent field). */
+  agent?: ContextPerson;
   project?: ProjectRef;
 };
 
@@ -1134,6 +1136,7 @@ function taskNode(task: TaskSnapshot): FxpNode {
             ),
           ]
         : []),
+      ...(task.agent ? [personNode('agent', task.agent)] : []),
       ...(description.trim() ? [el('description', [text(description)])] : []),
     ],
     present({

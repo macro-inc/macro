@@ -410,6 +410,7 @@ async fn a_task_status_change_hands_the_agent_the_task_instead_of_its_ids() {
                 name: "sam@example.com".into(),
                 email: Some("sam@example.com".into()),
             }],
+            agent: None,
             project: None,
         },
         pull_request: None,

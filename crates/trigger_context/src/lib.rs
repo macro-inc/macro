@@ -407,9 +407,12 @@ pub struct TaskSnapshot {
     /// Due date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<DateTime<Utc>>,
-    /// Everyone assigned, people and agents.
+    /// The people assigned.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assignees: Vec<ContextPerson>,
+    /// The agent that works on the task by itself (its Agent field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<ContextPerson>,
     /// The task's project, only when the assigner can see it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectRef>,

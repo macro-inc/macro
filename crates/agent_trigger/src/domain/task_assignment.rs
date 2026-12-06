@@ -297,6 +297,7 @@ async fn assigned_context(
             start: brief.start,
             due: brief.due,
             assignees: named.collect(),
+            agent: None,
             project: brief.project.clone(),
         },
         assigned_by,
