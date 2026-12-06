@@ -67,6 +67,7 @@ export function RoutineStart(props: {
             >
               {(template) => (
                 <CompactRoutineCard
+                  placement="dialog"
                   title={template.title}
                   surface={template.surfaces[0] ?? 'agents'}
                   summary={template.description}

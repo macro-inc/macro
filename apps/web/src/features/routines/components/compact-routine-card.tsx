@@ -1,8 +1,7 @@
-import { cn } from '@ui';
+import { Card, cn } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { RoutineTemplate } from '../core/routine-templates';
-import { RoutineSurface } from './routine-editor';
 import { surfaceLook } from './routine-template-strip';
 
 /** Shared compact card for suggestions and starter templates. */
@@ -12,12 +11,21 @@ export function CompactRoutineCard(
     surface: RoutineTemplate['surfaces'][number];
     summary: string;
     notice?: JSX.Element;
+    placement?: 'dialog';
   }>
 ) {
   const look = () => surfaceLook(props.surface);
+  const inDialog = () => props.placement === 'dialog';
   return (
     <li class="min-w-0">
-      <RoutineSurface class="flex h-full min-w-0 flex-col gap-2 p-3.5">
+      <Card
+        variant={inDialog() ? 'filled' : 'raised'}
+        depth={inDialog() ? 3 : undefined}
+        class={cn(
+          'flex h-full min-w-0 flex-col gap-2 p-3.5',
+          !inDialog() && 'z-[1]'
+        )}
+      >
         <div class="flex min-w-0 items-start gap-2">
           <Dynamic
             component={look().icon}
@@ -37,7 +45,7 @@ export function CompactRoutineCard(
         <div class="mt-auto flex flex-wrap items-center justify-end gap-1.5 pt-1">
           {props.children}
         </div>
-      </RoutineSurface>
+      </Card>
     </li>
   );
 }
