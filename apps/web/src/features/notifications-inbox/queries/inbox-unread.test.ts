@@ -1,4 +1,5 @@
 import {
+  NavigationUnreadUpdatesDocument,
   NotificationInboxUnreadUpdatesDocument,
   NotificationInboxUnreadUpdatesWithoutChatDocument,
 } from '@service-storage/graphql/generated/graphql';
@@ -6,7 +7,7 @@ import { type Client, CombinedError } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeSubject, onEnd, onStart, pipe } from 'wonka';
-import { createInboxUnread } from './inbox-unread';
+import { createInboxUnread, createNavigationUnread } from './inbox-unread';
 
 function setup() {
   const streams: ReturnType<typeof makeSubject<unknown>>[] = [];
@@ -269,4 +270,88 @@ describe('createInboxUnread', () => {
     first.dispose();
     second.dispose();
   });
+});
+
+function setupNavigation() {
+  const streams: ReturnType<typeof makeSubject<unknown>>[] = [];
+  const documents: unknown[] = [];
+  const client = {
+    subscription: (document: unknown) => {
+      const stream = makeSubject<unknown>();
+      streams.push(stream);
+      documents.push(document);
+      return stream.source;
+    },
+  } as unknown as Client;
+  const dispose = { run: () => {} };
+  const counts = createRoot((disposer) => {
+    dispose.run = disposer;
+    return createNavigationUnread({
+      client: () => client,
+      enabled: () => true,
+      onReconnected: () => () => {},
+    });
+  });
+  return { counts, streams, documents, dispose };
+}
+
+describe('createNavigationUnread', () => {
+  it('holds every count from one payload', () => {
+    const { counts, streams, documents, dispose } = setupNavigation();
+    expect(documents).toEqual([NavigationUnreadUpdatesDocument]);
+
+    streams[0].next({
+      data: {
+        navigationUnreadUpdates: {
+          inbox: [{ rowType: 'CHANNEL_MESSAGES', count: 2, chatCount: 2 }],
+          channels: 1,
+          mail: 7,
+        },
+      },
+    });
+    expect(counts()).toEqual({
+      inbox: [
+        {
+          type: 'channel_messages',
+          passwordRequests: false,
+          count: 2,
+          chatCount: 2,
+        },
+      ],
+      channels: 1,
+      mail: 7,
+    });
+
+    // Mail read on another device: the next payload replaces the last.
+    streams[0].next({
+      data: { navigationUnreadUpdates: { inbox: [], channels: 0, mail: 6 } },
+    });
+    expect(counts()).toEqual({ inbox: [], channels: 0, mail: 6 });
+    dispose.run();
+  });
+
+  it.each([
+    'Unknown field "navigationUnreadUpdates" on type "Subscription".',
+    'Cannot query field "navigationUnreadUpdates" on type "Subscription".',
+  ])(
+    'falls back to the inbox rows on a server from before it: %s',
+    (message) => {
+      const { counts, streams, documents, dispose } = setupNavigation();
+
+      streams[0].next(refusal(message));
+      expect(documents).toEqual([
+        NavigationUnreadUpdatesDocument,
+        NotificationInboxUnreadUpdatesDocument,
+      ]);
+      streams[1].next({
+        data: {
+          notificationInboxUnreadUpdates: [{ rowType: 'EMAIL', count: 4 }],
+        },
+      });
+      expect(counts()).toEqual({
+        inbox: [{ type: 'email', passwordRequests: false, count: 4 }],
+      });
+      dispose.run();
+    }
+  );
 });

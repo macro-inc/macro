@@ -1,10 +1,12 @@
 import {
-  type InboxUnreadCount,
   MAIL_ROW_TYPES,
   unreadChatRows,
   unreadRows,
 } from '@app/features/notifications-inbox/core/inbox-unread';
-import { createInboxUnread } from '@app/features/notifications-inbox/queries/inbox-unread';
+import {
+  createNavigationUnread,
+  type NavigationUnreadCounts,
+} from '@app/features/notifications-inbox/queries/inbox-unread';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   enableNavigationUnreadCounts,
@@ -44,25 +46,35 @@ export type NavigationUnreadOptions = {
   alwaysCount?: boolean;
 };
 
-type CountRows = (
-  counts: readonly InboxUnreadCount[],
+type CountSection = (
+  unread: NavigationUnreadCounts,
   options: { passwords: boolean }
 ) => number;
 
-/** The unread notifications inbox rows each section counts. */
-const COUNTED_SECTIONS: Record<string, CountRows> = {
-  home: unreadRows,
-  notifications: unreadRows,
-  channels: unreadChatRows,
-  mail: (counts, options) =>
-    unreadRows(counts, { ...options, rowTypes: MAIL_ROW_TYPES }),
+/**
+ * What each section counts: the row count of the unread list its view
+ * shows. Notifications lists inbox rows. Channels lists conversations and
+ * Mail lists threads, which the server counts from those lists' own
+ * filters; from a server that sends only inbox rows they fall back to the
+ * rows of their kind.
+ */
+const COUNTED_SECTIONS: Record<string, CountSection> = {
+  home: (unread, options) => unreadRows(unread.inbox, options),
+  notifications: (unread, options) => unreadRows(unread.inbox, options),
+  channels: (unread) => unread.channels ?? unreadChatRows(unread.inbox),
+  mail: (unread, options) =>
+    unread.mail ??
+    unreadRows(unread.inbox, { ...options, rowTypes: MAIL_ROW_TYPES }),
 };
 
+const NOTHING_UNREAD: NavigationUnreadCounts = { inbox: [] };
+
 /**
- * Unread rows of the notifications inbox by section, pushed by the server.
- * A dot and its number always agree. They match what the Notifications view
- * lists as unread, except Chat's: those match its own sidebar, which thread
- * replies and reactions leave read. Numbers show only while
+ * What each section holds unread, pushed by the server on one stream. A dot
+ * and its number always agree, and the number is the row count of the
+ * unread list the section's view shows: inbox rows for Notifications,
+ * conversations for Channels, Important threads for Mail. Numbers show only
+ * while
  * `enableNavigationUnreadCounts` is on, or when `alwaysCount` asks for them.
  */
 export function useNavigationUnread(
@@ -70,7 +82,7 @@ export function useNavigationUnread(
 ): NavigationUnread {
   const userId = useUserId();
   const passwordsFlag = useFeatureFlag(enablePasswords);
-  const counts = createInboxUnread({
+  const counts = createNavigationUnread({
     client: getGraphqlSoupClient,
     enabled: () => Boolean(userId()),
     onReconnected: subscribeGraphqlSoupReconnected,
@@ -79,7 +91,7 @@ export function useNavigationUnread(
   const rows = (id: string): number | undefined => {
     const countRows = COUNTED_SECTIONS[id];
     if (!countRows) return undefined;
-    return countRows(counts() ?? [], {
+    return countRows(counts() ?? NOTHING_UNREAD, {
       passwords: !passwordsFlag().loading && passwordsFlag().enabled,
     });
   };

@@ -1,4 +1,5 @@
 import {
+  NavigationUnreadUpdatesDocument,
   type NotificationInboxRowType,
   NotificationInboxUnreadUpdatesDocument,
   NotificationInboxUnreadUpdatesWithoutChatDocument,
@@ -18,32 +19,118 @@ import { toRowType } from './decode';
 const RESUBSCRIBE_DELAY_MS = 3_000;
 
 const CHAT_COUNT_REFUSED = /(?:Cannot query|Unknown) field ["']chatCount["']/;
+const NAVIGATION_REFUSED =
+  /(?:Cannot query|Unknown) field ["']navigationUnreadUpdates["']/;
 
-/** Whether the server is from before `chatCount`. */
-const refusesChatCount = (error: CombinedError): boolean =>
-  error.graphQLErrors.some(({ message }) => CHAT_COUNT_REFUSED.test(message));
+/** Whether one of the error's GraphQL messages matches `refusal`. */
+const refuses = (error: CombinedError, refusal: RegExp): boolean =>
+  error.graphQLErrors.some(({ message }) => refusal.test(message));
+
+type WireCount = {
+  rowType: NotificationInboxRowType;
+  count: number;
+  chatCount?: number;
+};
+
+const toCounts = (payload: readonly WireCount[]): InboxUnreadCount[] =>
+  payload.map((entry) => ({
+    type: toRowType(entry.rowType),
+    passwordRequests: entry.rowType === 'PASSWORD_ACCESS_REQUESTED',
+    count: entry.count,
+    chatCount: entry.chatCount,
+  }));
+
+/** What the navigation shows as unread, pushed by the server. */
+export type NavigationUnreadCounts = {
+  /** The inbox's unread rows by kind: what Notifications counts. */
+  inbox: readonly InboxUnreadCount[];
+  /**
+   * The conversations Chat lists as unread. Undefined from a server that
+   * sends only the inbox's rows.
+   */
+  channels?: number;
+  /**
+   * The threads Mail lists as unread Important. Undefined from a server
+   * that sends only the inbox's rows.
+   */
+  mail?: number;
+};
 
 /**
- * The latest counts each client delivered. urql shares one subscription
- * among every reader of it on a client and replays nothing to a reader that
- * joins later, so a reader mounted after the stream opened would wait for
- * the next change; it starts from these instead.
+ * One way to ask for the counts. A server that refuses it, because it is
+ * from before the document's fields, is asked the next way at once.
  */
-const latestCounts = new WeakMap<Client, readonly InboxUnreadCount[]>();
+type Source<T> = {
+  document: DocumentInput<Record<string, unknown>, Record<string, never>>;
+  /** Whether `error` says the server does not know this document. */
+  refused: (error: CombinedError) => boolean;
+  /** The counts in a payload, undefined when it holds none. */
+  decode: (data: Record<string, unknown> | undefined | null) => T | undefined;
+};
 
-type UnreadUpdatesDocument = DocumentInput<
+const inboxPayload = (
+  data: Record<string, unknown> | undefined | null
+): InboxUnreadCount[] | undefined => {
+  const payload = data?.notificationInboxUnreadUpdates as
+    | readonly WireCount[]
+    | undefined;
+  return payload ? toCounts(payload) : undefined;
+};
+
+/** The inbox's rows, from the newest document a server may know down. */
+const INBOX_SOURCES: readonly Source<readonly InboxUnreadCount[]>[] = [
   {
-    notificationInboxUnreadUpdates: readonly {
-      rowType: NotificationInboxRowType;
-      count: number;
-      chatCount?: number;
-    }[];
+    document:
+      NotificationInboxUnreadUpdatesDocument as Source<never>['document'],
+    refused: (error) => refuses(error, CHAT_COUNT_REFUSED),
+    decode: inboxPayload,
   },
-  Record<string, never>
->;
+  {
+    document:
+      NotificationInboxUnreadUpdatesWithoutChatDocument as Source<never>['document'],
+    refused: () => false,
+    decode: inboxPayload,
+  },
+];
 
 /**
- * The unread rows of the viewer's whole inbox by kind, kept live.
+ * Every navigation count on one stream, then the inbox's rows alone for a
+ * server from before it.
+ */
+const NAVIGATION_SOURCES: readonly Source<NavigationUnreadCounts>[] = [
+  {
+    document: NavigationUnreadUpdatesDocument as Source<never>['document'],
+    refused: (error) => refuses(error, NAVIGATION_REFUSED),
+    decode: (data) => {
+      const payload = data?.navigationUnreadUpdates as
+        | { inbox: readonly WireCount[]; channels: number; mail: number }
+        | undefined;
+      if (!payload) return undefined;
+      return {
+        inbox: toCounts(payload.inbox),
+        channels: payload.channels,
+        mail: payload.mail,
+      };
+    },
+  },
+  ...INBOX_SOURCES.map((source) => ({
+    ...source,
+    decode: (data: Record<string, unknown> | undefined | null) => {
+      const inbox = source.decode(data);
+      return inbox ? { inbox } : undefined;
+    },
+  })),
+];
+
+type UnreadOptions = {
+  client: Accessor<Client>;
+  enabled: Accessor<boolean>;
+  /** Subscribes to transport reconnects, after which changes may be missed. */
+  onReconnected: (listener: () => void) => () => void;
+};
+
+/**
+ * The latest counts of `sources`, kept live.
  *
  * The server sends the current counts when the stream opens and again each
  * time they change, so there is nothing to read first and nothing to merge:
@@ -52,34 +139,36 @@ type UnreadUpdatesDocument = DocumentInput<
  * fetches the counts afresh.
  *
  * The web app can go live before the new server tasks serve, and a server
- * can be rolled back under it. One that refuses `chatCount` is asked for the
- * counts without it, until the next time the stream opens.
+ * can be rolled back under it. One that refuses a source is asked the next,
+ * until the next time the stream opens.
+ *
+ * `latest` holds the counts each client delivered. urql shares one
+ * subscription among every reader of it on a client and replays nothing to
+ * a reader that joins later, so a reader mounted after the stream opened
+ * would wait for the next change; it starts from these instead.
  */
-export function createInboxUnread(options: {
-  client: Accessor<Client>;
-  enabled: Accessor<boolean>;
-  /** Subscribes to transport reconnects, after which changes may be missed. */
-  onReconnected: (listener: () => void) => () => void;
-}): Accessor<readonly InboxUnreadCount[] | undefined> {
-  const [counts, setCounts] = createSignal<readonly InboxUnreadCount[]>();
+function createUnread<T extends object>(
+  options: UnreadOptions,
+  sources: readonly Source<T>[],
+  latest: WeakMap<Client, T>
+): Accessor<T | undefined> {
+  const [counts, setCounts] = createSignal<T>();
 
   const follow = (client: Client) => {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let stopStream: (() => void) | undefined;
 
-    const openStream = (document: UnreadUpdatesDocument) => {
+    const openStream = (index: number) => {
+      const source = sources[index];
       const { unsubscribe } = pipe(
-        client.subscription(document, {}),
+        client.subscription(source.document, {}),
         subscribe((result) => {
           if (result.error) {
-            if (
-              document === NotificationInboxUnreadUpdatesDocument &&
-              refusesChatCount(result.error)
-            ) {
+            if (index + 1 < sources.length && source.refused(result.error)) {
               // Before the refused stream goes: it can be the last one
               // holding the socket open, and a new socket counts as a
-              // reconnect, which would ask for `chatCount` again.
-              openStream(NotificationInboxUnreadUpdatesWithoutChatDocument);
+              // reconnect, which would ask the refused way again.
+              openStream(index + 1);
               unsubscribe();
               return;
             }
@@ -87,16 +176,10 @@ export function createInboxUnread(options: {
             retry = setTimeout(startStream, RESUBSCRIBE_DELAY_MS);
             return;
           }
-          const payload = result.data?.notificationInboxUnreadUpdates;
-          if (!payload) return;
-          const next = payload.map((entry) => ({
-            type: toRowType(entry.rowType),
-            passwordRequests: entry.rowType === 'PASSWORD_ACCESS_REQUESTED',
-            count: entry.count,
-            chatCount: entry.chatCount,
-          }));
-          latestCounts.set(client, next);
-          setCounts(next);
+          const next = source.decode(result.data);
+          if (!next) return;
+          latest.set(client, next);
+          setCounts(() => next);
         })
       );
       stopStream = unsubscribe;
@@ -104,7 +187,7 @@ export function createInboxUnread(options: {
     const startStream = () => {
       clearTimeout(retry);
       stopStream?.();
-      openStream(NotificationInboxUnreadUpdatesDocument);
+      openStream(0);
     };
 
     startStream();
@@ -122,13 +205,35 @@ export function createInboxUnread(options: {
       // Counts belong to the session that read them.
       setCounts(undefined);
       if (!enabled) {
-        latestCounts.delete(client);
+        latest.delete(client);
         return;
       }
-      setCounts(latestCounts.get(client));
+      const known = latest.get(client);
+      setCounts(() => known);
       onCleanup(follow(client));
     })
   );
 
   return counts;
+}
+
+const latestInbox = new WeakMap<Client, readonly InboxUnreadCount[]>();
+const latestNavigation = new WeakMap<Client, NavigationUnreadCounts>();
+
+/** The unread rows of the viewer's whole inbox by kind, kept live. */
+export function createInboxUnread(
+  options: UnreadOptions
+): Accessor<readonly InboxUnreadCount[] | undefined> {
+  return createUnread(options, INBOX_SOURCES, latestInbox);
+}
+
+/**
+ * What the navigation shows as unread beside Notifications, Channels and
+ * Mail, kept live on one stream: a change on this device or another arrives
+ * as one payload holding every count.
+ */
+export function createNavigationUnread(
+  options: UnreadOptions
+): Accessor<NavigationUnreadCounts | undefined> {
+  return createUnread(options, NAVIGATION_SOURCES, latestNavigation);
 }
