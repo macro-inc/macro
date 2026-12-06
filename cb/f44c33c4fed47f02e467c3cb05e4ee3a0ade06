@@ -1,0 +1,19 @@
+crates/connect_core/src/domain/ports.rs
+  s_f9a12e8bfe69d7::t_c6c1a09caf2358 25,42,53,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbf44c33c4fed47f02e467c3cb05e4ee3a0ade06",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
