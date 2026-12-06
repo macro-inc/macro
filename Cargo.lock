@@ -14570,6 +14570,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "metering_core"
+version = "0.1.0"
+dependencies = [
+ "ai_billing",
+ "ai_usage",
+ "chrono",
+ "macro_user_id",
+ "proptest",
+ "strum 0.27.2",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
