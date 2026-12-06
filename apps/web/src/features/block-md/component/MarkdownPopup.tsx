@@ -1,4 +1,5 @@
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
+import { makePersistedState } from '@app/lib/persistence';
 import { useFlow } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { applyAiOps } from '@block-md/ai-edit/applyAiOps';
@@ -40,6 +41,7 @@ import {
   popupPlugin,
   RECOMPUTE_SELECTION_RECT,
 } from '@core/component/LexicalMarkdown/plugins/popup/popupPlugin';
+import { textStylePlugin } from '@core/component/LexicalMarkdown/plugins/text-style/textStylePlugin';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
@@ -64,6 +66,11 @@ import {
   type NodeIdMappings,
 } from '@macro-inc/lexical-core';
 import { $getId } from '@macro-inc/lexical-core/plugins/nodeIdPlugin';
+import {
+  DEFAULT_HIGHLIGHT_COLOR,
+  HIGHLIGHT_COLOR_TOKENS,
+  type HighlightColorToken,
+} from '@macro-inc/lexical-core/textStyle';
 import { Telemetry } from '@macro-inc/observability';
 import { makeResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, SendButton, Spinner, Toolbar } from '@ui';
@@ -87,6 +94,7 @@ import {
   useContext,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { z } from 'zod';
 import type { ComposeTaskSuccess } from '../../task-composer/core/types';
 import { URL_PARAMS } from '../constants';
 import { useMarkdownDocument } from '../context/markdown-document-context';
@@ -106,6 +114,10 @@ import { FormatTools } from './FormatTools';
 import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 
 const MENU_ID = 'markdown-popup';
+/** How long the toolbar waits after a selection settles before it shows. */
+const SHOW_DELAY_MS = 150;
+const LAST_HIGHLIGHT_KEY = 'markdown:last-highlight';
+const LAST_HIGHLIGHT_SCHEMA = z.enum(HIGHLIGHT_COLOR_TOKENS);
 export function MarkdownPopup(props: {
   highlightLayerRef: HTMLDivElement;
   lexicalMapping: NodeIdMappings;
@@ -156,9 +168,14 @@ export function MarkdownPopup(props: {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') cancelAiEdit(blockId);
     };
+    const onPointerUp = () => setMouseSelecting(false);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     onCleanup(() => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     });
   });
 
@@ -166,6 +183,7 @@ export function MarkdownPopup(props: {
   // than mirroring it reactively; an in-flight edit keeps it alive past the
   // popup (see the onCleanup below).
   const setSelectionAndHighlight = (value: EnhancedSelection | null) => {
+    setDismissed(false);
     setSelection(value);
     setAiEditLocation(editor.read(() => $getSelectionLocation()));
   };
@@ -189,8 +207,31 @@ export function MarkdownPopup(props: {
     })
   );
 
-  // The actual control value for showPopup lags.
-  const showPopup = debouncedDependent(popupVisible, 100);
+  // Shift Mod H repeats the last highlight color picked on this device.
+  const [lastHighlight, setLastHighlight] = makePersistedState(
+    createSignal<HighlightColorToken>(DEFAULT_HIGHLIGHT_COLOR),
+    {
+      storages: {
+        restore: () => {
+          const parsed = LAST_HIGHLIGHT_SCHEMA.safeParse(
+            localStorage.getItem(LAST_HIGHLIGHT_KEY)
+          );
+          return parsed.success ? parsed.data : undefined;
+        },
+        write: (token) => localStorage.setItem(LAST_HIGHLIGHT_KEY, token),
+      },
+    }
+  );
+  plugins.use(textStylePlugin({ lastHighlight, setLastHighlight }));
+
+  // The toolbar stays out of the way while the mouse is still selecting, and
+  // Esc puts it away until the selection changes.
+  const [mouseSelecting, setMouseSelecting] = createSignal(false);
+  const [dismissed, setDismissed] = createSignal(false);
+  const wantsPopup = () => popupVisible() && !mouseSelecting() && !dismissed();
+  // Shows once the selection has settled; hides at once.
+  const settled = debouncedDependent(wantsPopup, SHOW_DELAY_MS);
+  const showPopup = () => wantsPopup() && settled();
 
   // Keep the native iOS selection menu from stacking on top of the popup;
   // the popup carries copy/cut/paste itself while suppression is active.
@@ -282,6 +323,12 @@ export function MarkdownPopup(props: {
           });
         }
       }
+    }),
+    registerRootEventListener(editor, 'pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button === 0) setMouseSelecting(true);
+    }),
+    registerRootEventListener(editor, 'keydown', (e) => {
+      if (e.key === 'Escape' && popupVisible()) setDismissed(true);
     }),
     registerRootEventListener(editor, 'focusout', ({ relatedTarget }) => {
       if (relatedTarget && relatedTarget instanceof Node) {
@@ -555,6 +602,13 @@ export function MarkdownPopup(props: {
     setTimeout(() => setLocationCopied(false), 2000);
   };
 
+  // The overflow menu closes on a pick, so a toast confirms the copy.
+  const handleCopyLinkFromMenu = async () => {
+    const location = editor.read(() => $getLocationUrl('md', blockId));
+    if (!location) return;
+    await copyLink(location, { confirm: true });
+  };
+
   const handleInsertComment = () => {
     const created = editor.dispatchCommand(
       CREATE_DRAFT_COMMENT_COMMAND,
@@ -703,36 +757,56 @@ export function MarkdownPopup(props: {
               <Toolbar.Divider />
             </Show>
 
-            <Show when={canEdit()}>
-              <FormatTools withinPopup onRequestLink={handleRequestLink} />
-              <Toolbar.Divider />
-            </Show>
-
-            <Show when={shouldShowTableButton()}>
-              <Toolbar.Button
-                size="sm"
-                tooltip="Convert list to table"
-                onClick={handleConvertListToTable}
-              >
-                <GridIcon class="size-4" />
-                Table
-              </Toolbar.Button>
-              <Toolbar.Divider />
-            </Show>
-            <Show when={ENABLE_MARKDOWN_COMMENTS && canComment()}>
-              <CommentButton onClick={handleInsertComment} />
-            </Show>
-            <Toolbar.Button
-              aria-label="Copy link to snippet"
-              size="icon-sm"
-              onClick={() => fireAndForget(handleShare(), 'markdown-editor')}
-              tooltip="Copy link to snippet"
+            <Show
+              when={canEdit()}
+              fallback={
+                <>
+                  <Show when={ENABLE_MARKDOWN_COMMENTS && canComment()}>
+                    <CommentButton onClick={handleInsertComment} />
+                  </Show>
+                  <Toolbar.Button
+                    aria-label="Copy link to snippet"
+                    size="icon-sm"
+                    onClick={() =>
+                      fireAndForget(handleShare(), 'markdown-editor')
+                    }
+                    tooltip="Copy link to snippet"
+                  >
+                    <Dynamic
+                      component={locationCopied() ? CheckIcon : LinkIcon}
+                      class={
+                        locationCopied() ? 'text-success-ink size-4' : 'size-4'
+                      }
+                    />
+                  </Toolbar.Button>
+                </>
+              }
             >
-              <Dynamic
-                component={locationCopied() ? CheckIcon : LinkIcon}
-                class={locationCopied() ? 'text-success-ink size-4' : 'size-4'}
+              <FormatTools
+                withinPopup
+                onRequestLink={handleRequestLink}
+                onCopyLink={() =>
+                  fireAndForget(handleCopyLinkFromMenu(), 'markdown-editor')
+                }
+                blockActions={
+                  <Show when={shouldShowTableButton()}>
+                    <Toolbar.Button
+                      size="sm"
+                      tooltip="Convert list to table"
+                      onClick={handleConvertListToTable}
+                    >
+                      <GridIcon class="size-4" />
+                      Table
+                    </Toolbar.Button>
+                  </Show>
+                }
+                commentButton={
+                  <Show when={ENABLE_MARKDOWN_COMMENTS && canComment()}>
+                    <CommentButton onClick={handleInsertComment} />
+                  </Show>
+                }
               />
-            </Toolbar.Button>
+            </Show>
           </FloatingToolbarSurface>
         }
       >

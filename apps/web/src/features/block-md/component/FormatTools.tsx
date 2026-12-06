@@ -8,10 +8,16 @@ import {
   UNLINK_COMMAND,
 } from '@core/component/LexicalMarkdown/plugins/';
 import { CREATE_DRAFT_COMMENT_COMMAND } from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
+import {
+  $getTextStyleState,
+  type TextStyleState,
+} from '@core/component/LexicalMarkdown/plugins/text-style/textStyle';
+import { CLEAR_FORMATTING_COMMAND } from '@core/component/LexicalMarkdown/plugins/text-style/textStylePlugin';
 import { editorFocusSignal } from '@core/component/LexicalMarkdown/utils';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
 import type { ValidHotkey } from '@core/hotkey/types';
+import { deepEqual } from '@core/util/compareUtils';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Check from '@icon/system/regular/check-square.svg';
@@ -21,8 +27,10 @@ import CornersIn from '@icon/system/regular/corners-in.svg';
 import CornersOut from '@icon/system/regular/corners-out.svg';
 import DotsThreeLarge from '@icon/system/regular/dots-three.svg';
 import ThreeDots from '@icon/system/regular/dots-three.svg';
+import Eraser from '@icon/system/regular/eraser.svg';
 import MathIcon from '@icon/system/regular/function.svg';
 import Grid from '@icon/system/regular/grid-four.svg';
+import SnippetLinkIcon from '@icon/system/regular/link.svg';
 import BrokenLinkIcon from '@icon/system/regular/link-break.svg';
 import LinkIcon from '@icon/system/regular/link-simple.svg';
 import ListBullets from '@icon/system/regular/list-bullets.svg';
@@ -52,6 +60,7 @@ import {
   $unmergeCell,
 } from '@lexical/table';
 import type { ElementName } from '@macro-inc/lexical-core';
+import { createElementSize } from '@solid-primitives/resize-observer';
 import {
   Button,
   type ButtonSize,
@@ -62,6 +71,7 @@ import {
 } from '@ui';
 import {
   $getSelection,
+  $isRangeSelection,
   COMMAND_PRIORITY_LOW,
   FOCUS_COMMAND,
   FORMAT_TEXT_COMMAND,
@@ -85,6 +95,13 @@ import { useMarkdownDocument } from '../context/markdown-document-context';
 import { CommentButton } from './CommentButton';
 import { MediaSelector } from './MediaSelector';
 import { TableInsert } from './TableInsert';
+import { AlignMenu, ColorMenu } from './TextStyleMenus';
+
+/**
+ * Below this editor column width the selection toolbar moves Underline,
+ * Strikethrough and Code back into its overflow, so it fits one row.
+ */
+const COMPACT_TOOLBAR_COLUMN_WIDTH = 560;
 
 function VerticalBar() {
   return <div class="w-px mx-1 h-full bg-edge"></div>;
@@ -348,6 +365,12 @@ export function FormatTools(props: {
   withinPopup?: boolean;
   size?: ButtonSize;
   onRequestLink?: () => void;
+  /** Selection toolbar: copies a link to the selected snippet. */
+  onCopyLink?: () => void;
+  /** Selection toolbar: contextual block actions after the Body menu. */
+  blockActions?: JSX.Element;
+  /** Selection toolbar: the comment button, after Link. */
+  commentButton?: JSX.Element;
 }) {
   const { permissions, state } = useMarkdownDocument();
   const { md: mdData, error: editorError } = state.editor;
@@ -390,6 +413,18 @@ export function FormatTools(props: {
   });
   const cleanups: Array<() => void> = [];
 
+  // The selection toolbar's color and alignment checks.
+  const [textStyle, setTextStyle] = createSignal<TextStyleState | null>(null, {
+    equals: deepEqual,
+  });
+  const readTextStyle = (currentEditor: LexicalEditor) =>
+    currentEditor.getEditorState().read(() => {
+      const lexicalSelection = $getSelection();
+      return $isRangeSelection(lexicalSelection)
+        ? $getTextStyleState(lexicalSelection)
+        : null;
+    });
+
   function handleLink(e?: MouseEvent | KeyboardEvent) {
     e?.preventDefault();
     e?.stopPropagation();
@@ -428,6 +463,14 @@ export function FormatTools(props: {
     const editor_ = editor();
     if (editor_ !== undefined) {
       cleanups.push(editorFocusSignal(editor_, setEditorHasFocus));
+      if (props.withinPopup) {
+        setTextStyle(readTextStyle(editor_));
+        cleanups.push(
+          editor_.registerUpdateListener(() =>
+            setTextStyle(readTextStyle(editor_))
+          )
+        );
+      }
       cleanups.push(
         editor_.registerCommand(
           FOCUS_COMMAND,
@@ -730,58 +773,73 @@ export function FormatTools(props: {
     'quote',
   ];
 
-  // The inline formats that aren't surfaced as their own buttons, tucked
-  // behind a "..." trigger that opens them as a horizontal row of buttons.
-  const MoreInlineFormats: InlineFormat[] = [
+  // Underline, Strikethrough and Code sit in the selection toolbar unless
+  // its column is narrow; then they join the overflow, ahead of the rest.
+  const PromotedInlineFormats: InlineFormat[] = [
     'underline',
     'strikethrough',
-    'highlight',
     'code',
-    'superscript',
-    'subscript',
   ];
-  const MoreInlineDropdown = () => {
-    const [moreInlineOpen, setMoreInlineOpen] = createSignal(false);
-    return (
-      <Dropdown open={moreInlineOpen()} onOpenChange={setMoreInlineOpen}>
-        <Dropdown.Trigger
-          variant="ghost"
-          size={buttonSize()}
-          tooltip="More formatting"
-          disabled={buttonIsDisabled()}
-          tabIndex={-1}
-        >
-          <DotsThreeLarge class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Dropdown.Trigger>
+  const OverflowInlineFormats: InlineFormat[] = ['superscript', 'subscript'];
+  const PopupOverflowMenu = (overflowProps: { compact: boolean }) => (
+    <Dropdown>
+      <Dropdown.Trigger
+        variant="ghost"
+        size={buttonSize()}
+        aria-label="More"
+        tooltip="More"
+        tabIndex={-1}
+      >
+        <DotsThreeLarge class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+      </Dropdown.Trigger>
+      <Dropdown.Content
+        onCloseAutoFocus={() => {
+          lastFocusedEditor()?.focus();
+        }}
+      >
         <Show when={!buttonIsDisabled()}>
-          <Dropdown.Content
-            onCloseAutoFocus={() => {
-              lastFocusedEditor()?.focus();
-            }}
-          >
-            <Dropdown.Group>
-              <div class="flex items-center gap-1">
-                <For each={MoreInlineFormats}>
-                  {(format) => (
-                    <InlineFormatButton
-                      format={format}
-                      selection={selection}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        inlineFormat(format);
-                      }}
-                      buttonIsDisabled={buttonIsDisabled}
-                    />
-                  )}
-                </For>
-              </div>
-            </Dropdown.Group>
-          </Dropdown.Content>
+          <Dropdown.Group>
+            <For
+              each={
+                overflowProps.compact
+                  ? [...PromotedInlineFormats, ...OverflowInlineFormats]
+                  : OverflowInlineFormats
+              }
+            >
+              {(format) => (
+                <InlineFormatMenuItem
+                  format={format}
+                  selection={selection}
+                  onClick={() => inlineFormat(format)}
+                  buttonIsDisabled={buttonIsDisabled}
+                />
+              )}
+            </For>
+          </Dropdown.Group>
         </Show>
-      </Dropdown>
-    );
-  };
+        <Dropdown.Group>
+          <Show when={props.onCopyLink}>
+            {(onCopyLink) => (
+              <Dropdown.Item onSelect={() => onCopyLink()()}>
+                <SnippetLinkIcon class="size-4 shrink-0" />
+                <span class="flex-1 truncate">Copy link to snippet</span>
+              </Dropdown.Item>
+            )}
+          </Show>
+          <Show when={!buttonIsDisabled()}>
+            <Dropdown.Item
+              onSelect={() =>
+                editor()?.dispatchCommand(CLEAR_FORMATTING_COMMAND, undefined)
+              }
+            >
+              <Eraser class="size-4 shrink-0" />
+              <span class="flex-1 truncate">Clear formatting</span>
+            </Dropdown.Item>
+          </Show>
+        </Dropdown.Group>
+      </Dropdown.Content>
+    </Dropdown>
+  );
 
   // A single "Text" trigger that opens the block-level style menu
   // (paragraph, headings, lists, code, quote), used by the selection popup.
@@ -851,78 +909,101 @@ export function FormatTools(props: {
   };
 
   if (props.withinPopup) {
+    const columnSize = createElementSize(
+      () => editor()?.getRootElement() ?? undefined
+    );
+    const compact = () =>
+      (columnSize.width ?? Number.POSITIVE_INFINITY) <
+      COMPACT_TOOLBAR_COLUMN_WIDTH;
+    const focusEditor = () => {
+      lastFocusedEditor()?.focus();
+    };
+    const InlineButton = (buttonProps: { format: InlineFormat }) => (
+      <InlineFormatButton
+        format={buttonProps.format}
+        selection={selection}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          inlineFormat(buttonProps.format);
+        }}
+        buttonIsDisabled={buttonIsDisabled}
+        size={buttonSize()}
+      />
+    );
     return (
-      <div class="flex h-full items-center gap-1">
-        <Show when={canEdit()}>
-          <InlineFormatButton
-            format="bold"
-            selection={selection}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              inlineFormat('bold');
-            }}
-            buttonIsDisabled={buttonIsDisabled}
-            size={buttonSize()}
-          />
-          <InlineFormatButton
-            format="italic"
-            selection={selection}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              inlineFormat('italic');
-            }}
-            buttonIsDisabled={buttonIsDisabled}
-            size={buttonSize()}
-          />
+      <div class="flex h-full items-center gap-0.5">
+        <TextBlockDropdown />
+        {props.blockActions}
+        <Show when={selection()?.onMergableCells}>
           <Button
             variant="ghost"
             size={buttonSize()}
-            onPointerDown={(e: PointerEvent) => e.preventDefault()}
-            onClick={(e) => {
-              if (!selection()?.hasLinks && props.onRequestLink) {
-                e.preventDefault();
-                e.stopPropagation();
-                props.onRequestLink();
-              } else {
-                handleLink(e);
-              }
-            }}
-            tooltip={selection()?.hasLinks ? 'Remove Link' : 'Insert Link'}
+            tooltip="Merge cells"
+            onClick={handleMergeCells}
             disabled={buttonIsDisabled()}
           >
-            <Dynamic
-              component={selection()?.hasLinks ? BrokenLinkIcon : LinkIcon}
-              class="size-4"
-            />
+            <CornersIn class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
           </Button>
-          <MoreInlineDropdown />
-          <Toolbar.Divider />
-          <TextBlockDropdown />
-          <Show when={selection()?.onMergableCells}>
-            <Button
-              variant="ghost"
-              size={buttonSize()}
-              tooltip="Merge cells"
-              onClick={handleMergeCells}
-              disabled={buttonIsDisabled()}
-            >
-              <CornersIn class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-            </Button>
-          </Show>
-          <Show when={selection()?.onSplittableCells}>
-            <Button
-              variant="ghost"
-              size={buttonSize()}
-              tooltip="Split cell"
-              onClick={handleSplitCell}
-              disabled={buttonIsDisabled()}
-            >
-              <CornersOut class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-            </Button>
-          </Show>
         </Show>
+        <Show when={selection()?.onSplittableCells}>
+          <Button
+            variant="ghost"
+            size={buttonSize()}
+            tooltip="Split cell"
+            onClick={handleSplitCell}
+            disabled={buttonIsDisabled()}
+          >
+            <CornersOut class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+          </Button>
+        </Show>
+        <Toolbar.Divider />
+        <InlineButton format="bold" />
+        <InlineButton format="italic" />
+        <Show when={!compact()}>
+          <For each={PromotedInlineFormats}>
+            {(format) => <InlineButton format={format} />}
+          </For>
+        </Show>
+        <Toolbar.Divider />
+        <ColorMenu
+          editor={editor()}
+          state={textStyle()}
+          disabled={buttonIsDisabled()}
+          onCloseAutoFocus={focusEditor}
+        />
+        <AlignMenu
+          editor={editor()}
+          state={textStyle()}
+          disabled={buttonIsDisabled()}
+          onCloseAutoFocus={focusEditor}
+        />
+        <Toolbar.Divider />
+        <Button
+          variant="ghost"
+          size={buttonSize()}
+          aria-label={selection()?.hasLinks ? 'Remove link' : 'Insert link'}
+          onPointerDown={(e: PointerEvent) => e.preventDefault()}
+          onClick={(e) => {
+            if (!selection()?.hasLinks && props.onRequestLink) {
+              e.preventDefault();
+              e.stopPropagation();
+              props.onRequestLink();
+            } else {
+              handleLink(e);
+            }
+          }}
+          tooltip={selection()?.hasLinks ? 'Remove Link' : 'Insert Link'}
+          disabled={buttonIsDisabled()}
+        >
+          <Dynamic
+            component={selection()?.hasLinks ? BrokenLinkIcon : LinkIcon}
+            class="size-4"
+          />
+        </Button>
+        {props.commentButton}
+        <Toolbar.Divider />
+        <PopupOverflowMenu compact={compact()} />
       </div>
     );
   } else {

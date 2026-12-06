@@ -6,6 +6,7 @@ import {
   computePosition,
   detectOverflow,
   flip,
+  hide,
   type Middleware,
   offset as offsetMiddleware,
   type Placement,
@@ -47,6 +48,11 @@ type PopupPositionerProps = {
    * overflow.
    */
   minSpaceAbove?: number;
+  /**
+   * Hide the popup while its anchor is scrolled out of the clipping area,
+   * instead of pinning it to the area's edge.
+   */
+  hideWhenAnchorHidden?: boolean;
   /** Stacking depth for the floating layer. Defaults to 2. */
   layerDepth?: 0 | 1 | 2 | 3 | 4;
   /** Classes on the positioned container, including its stacking order. */
@@ -87,6 +93,7 @@ function stayAboveUnlessCramped(minSpace: number): Middleware {
 export function PopupPositioner(props: PopupPositionerProps) {
   const [popupRef, setPopupRef] = createSignal<HTMLDivElement>();
   const [position, setPosition] = createSignal({ x: 0, y: 0 });
+  const [anchorHidden, setAnchorHidden] = createSignal(false);
 
   let boundary: Boundary = 'clippingAncestors';
   if (props.useBlockBoundary && isInBlock()) {
@@ -98,7 +105,7 @@ export function PopupPositioner(props: PopupPositionerProps) {
     const ref = popupRef();
     if (!ref) return;
     const minSpaceAbove = props.minSpaceAbove;
-    const { x, y } = await computePosition(props.anchor, ref, {
+    const { x, y, middlewareData } = await computePosition(props.anchor, ref, {
       placement: props.placement ?? 'bottom',
       middleware: [
         offsetMiddleware(props.offset ?? 12),
@@ -112,10 +119,14 @@ export function PopupPositioner(props: PopupPositionerProps) {
           padding: props.shiftPadding ?? 8,
           boundary: props.shiftBoundary ?? boundary,
         }),
+        ...(props.hideWhenAnchorHidden
+          ? [hide({ strategy: 'referenceHidden' })]
+          : []),
       ],
     });
 
     setPosition({ x, y });
+    setAnchorHidden(middlewareData.hide?.referenceHidden ?? false);
   };
 
   createEffect(() => {
@@ -135,6 +146,7 @@ export function PopupPositioner(props: PopupPositionerProps) {
           left: `${position().x}px`,
           top: `${position().y}px`,
           'transform-origin': 'top',
+          visibility: anchorHidden() ? 'hidden' : undefined,
         }}
       >
         {props.children}
