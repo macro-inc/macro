@@ -193,6 +193,66 @@ async fn reads_a_message_with_its_html_body_as_the_provider_sent_it() {
 }
 
 #[tokio::test]
+async fn a_received_message_without_a_scan_verdict_reads_as_high_risk() {
+    let (server, adapter) = adapter().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/inboxes/{}/messages/msg-1", inbox_id().0)))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": {
+                "message_id": "msg-1",
+                "inbox_id": inbox_id().0,
+                "thread_id": "thread-1",
+                "direction": "inbound",
+                "from_email": "someone@example.com",
+                "to": ["nova@example.net"],
+                "subject": "Hello",
+                "text_body": "Hi there.",
+                "created_at": "2026-12-01T16:20:00Z",
+                "headers": {}
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let message = adapter
+        .read_message(&inbox_id(), &ProviderMessageId("msg-1".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(message.injection_risk, InjectionRisk::High);
+}
+
+#[tokio::test]
+async fn a_sent_message_without_a_scan_verdict_reads_as_no_risk() {
+    let (server, adapter) = adapter().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/v1/inboxes/{}/messages/msg-2", inbox_id().0)))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": {
+                "message_id": "msg-2",
+                "inbox_id": inbox_id().0,
+                "thread_id": "thread-1",
+                "direction": "outbound",
+                "from_email": "nova@example.net",
+                "to": ["someone@example.com"],
+                "subject": "Re: Hello",
+                "text_body": "Hello back.",
+                "created_at": "2026-12-01T16:25:00Z",
+                "headers": {}
+            }
+        })))
+        .mount(&server)
+        .await;
+
+    let message = adapter
+        .read_message(&inbox_id(), &ProviderMessageId("msg-2".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(message.injection_risk, InjectionRisk::None);
+}
+
+#[tokio::test]
 async fn deleting_an_inbox_already_gone_succeeds() {
     let (server, adapter) = adapter().await;
     Mock::given(method("DELETE"))
@@ -219,4 +279,56 @@ fn only_the_real_api_is_live() {
         DeadSimple::vendor_mode("http://agent-mailbox-fake-vendor:8080"),
         VendorMode::Fake
     );
+}
+
+/// The listing as the provider sends it now: `message_count` a string.
+#[tokio::test]
+async fn lists_inboxes_whose_counts_come_as_strings_or_numbers() {
+    let (server, adapter) = adapter().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/inboxes"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": {
+                "inboxes": [
+                    {
+                        "inbox_id": "inbox-1",
+                        "email": "nova@example.net",
+                        "local_part": "nova",
+                        "domain": "example.net",
+                        "display_name": "Nova",
+                        "tags": ["macro-env:dev"],
+                        "status": "active",
+                        "message_count": "7",
+                        "created_at": "2026-12-05T14:43:45.291059+00:00",
+                        "updated_at": "2026-12-05T14:43:45.291059+00:00"
+                    },
+                    {"inbox_id": "inbox-2", "tags": [], "message_count": 3},
+                    {"inbox_id": "inbox-3", "message_count": "many"},
+                    {"inbox_id": "inbox-4"}
+                ],
+                "count": 4
+            },
+            "meta": {"timestamp": "2026-12-05T15:12:00Z", "request_id": "req-1"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let listed = adapter.mailboxes().await.unwrap();
+
+    let counts: Vec<_> = listed
+        .iter()
+        .map(|mailbox| (mailbox.id.0.as_str(), mailbox.message_count))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("inbox-1", Some(7)),
+            ("inbox-2", Some(3)),
+            ("inbox-3", None),
+            ("inbox-4", None)
+        ]
+    );
+    assert_eq!(listed[0].owner.as_deref(), Some("dev"));
+    assert!(listed[0].created_at.is_some());
 }

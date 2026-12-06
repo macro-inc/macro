@@ -9,6 +9,7 @@ import cardText from './card.md' with { type: 'text' };
 import {
   byTime,
   dayOf,
+  type Feeling,
   feel,
   isPerson,
   stance,
@@ -17,7 +18,7 @@ import {
   weights,
   words,
 } from './rules.ts';
-import { blank, type Person } from './store.ts';
+import { blank, type Person, type Reflection } from './store.ts';
 
 /** private: this conversation is them and the agent, alone. shared: anywhere else. */
 export type Scope = 'private' | 'shared';
@@ -42,6 +43,13 @@ export const visible = <Item extends { readonly private: boolean }>(
 ): readonly Item[] =>
   scope === 'private' ? items : items.filter((item) => !item.private);
 
+/** The reflection, unless it was written from another stance: it would describe someone the agent has since changed its mind about. */
+export const current = (
+  person: Pick<Person, 'reflection'>,
+  feeling: Feeling
+): Reflection | undefined =>
+  person.reflection?.stance === stance(feeling) ? person.reflection : undefined;
+
 export const card = (
   person: Person,
   scope: Scope,
@@ -65,11 +73,7 @@ export const card = (
   const details = visible(person.details, scope)
     .slice(-maxDetailsShown)
     .map(({ fact }) => `- ${fact}`);
-  // A reflection written before feelings shifted would describe someone the agent has since changed its mind about.
-  const reflection =
-    person.reflection?.stance === stance(feeling)
-      ? person.reflection[scope]
-      : '';
+  const reflection = current(person, feeling)?.[scope] ?? '';
   return [
     `### ${person.name} [${person.id}]`,
     person.events.length > 0 ? words(feeling) : "You don't know them yet.",

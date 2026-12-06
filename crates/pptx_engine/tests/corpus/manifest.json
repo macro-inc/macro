@@ -1,10 +1,10 @@
 {
   "schema": "pptx_engine corpus manifest v1",
   "totals": {
-    "files": 53,
-    "generated": 35,
+    "files": 54,
+    "generated": 36,
     "wild": 18,
-    "bytes": 15266258
+    "bytes": 15644939
   },
   "files": [
     {
@@ -127,6 +127,30 @@
         "shadow",
         "soft-edge",
         "style-refs"
+      ]
+    },
+    {
+      "path": "generated/embedded-fonts.pptx",
+      "kind": "generated",
+      "sha256": "e869b92dfe572c59e967c560648bd5355947a5b09606c3be7bcbfb8efcc35d07",
+      "bytes": 378681,
+      "slides": 3,
+      "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
+      "provenance": "Synthetic deck written by scripts/generate_corpus.py; embeds Lobster, Pacifico and Bungee from Google Fonts (SIL Open Font License 1.1, see scripts/corpus_fonts/); the rest has the same license as this repository.",
+      "description": "Three fonts the renderer does not bundle, embedded in p:embeddedFontLst: Lobster as XOR-encrypted Embedded OpenType (what PowerPoint writes), Pacifico as a plain TrueType file (what Google Slides and most generators write), and Bungee with a restricted-license fsType, which must not be used.",
+      "features": [
+        "4:3",
+        "autofit",
+        "embedded-font",
+        "eot",
+        "fonts",
+        "text"
+      ],
+      "curated_features": [
+        "embedded-font",
+        "eot",
+        "fonts",
+        "text"
       ]
     },
     {

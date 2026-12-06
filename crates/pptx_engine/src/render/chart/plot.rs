@@ -215,8 +215,8 @@ fn union(a: Option<(f64, f64)>, b: Option<(f64, f64)>) -> Option<(f64, f64)> {
 
 /// Label text of category `i` with an axis number format.
 fn category_label(m: &ChartModel, c: &DataRef, i: usize, fmt: Option<&NumFmt>) -> String {
-    if let (true, Some(v), Some(f)) = (c.numeric, c.num(i), fmt.filter(|f| !f.linked)) {
-        return numfmt::format(v, &f.code, m.date1904);
+    if let (true, Some(v), Some(code)) = (c.numeric, c.num(i), fmt.and_then(NumFmt::axis_code)) {
+        return numfmt::format(v, code, m.date1904);
     }
     category_text(m, c, i)
 }
@@ -395,10 +395,10 @@ impl<'m> Plot<'m> {
                 let ax = &mut self.axes[ai];
                 ax.data = data;
                 ax.percent = percent;
-                ax.fmt = match &ax.model.num_fmt {
-                    Some(f) if !f.linked => f.code.clone(),
-                    _ if percent => "0%".into(),
-                    _ => source_fmt.unwrap_or_else(|| "General".into()),
+                ax.fmt = match ax.model.num_fmt.as_ref().and_then(NumFmt::axis_code) {
+                    Some(code) => code.to_owned(),
+                    None if percent => "0%".into(),
+                    None => source_fmt.unwrap_or_else(|| "General".into()),
                 };
                 ax.map = Mapping::Val(Scale {
                     min: 0.0,
@@ -444,14 +444,18 @@ impl<'m> Plot<'m> {
                             m.date1904,
                         )
                     });
-                if date.is_some()
-                    && !matches!(self.axes[ai].model.num_fmt.as_ref(), Some(f) if !f.linked)
-                {
+                let own = self.axes[ai]
+                    .model
+                    .num_fmt
+                    .as_ref()
+                    .and_then(NumFmt::axis_code)
+                    .map(str::to_owned);
+                if let Some(code) = own {
+                    self.axes[ai].fmt = code;
+                } else if date.is_some() {
                     self.axes[ai].fmt = cats
                         .and_then(|c| c.format.clone())
                         .unwrap_or_else(|| "m/d/yyyy".into());
-                } else if let Some(f) = self.axes[ai].model.num_fmt.as_ref().filter(|f| !f.linked) {
-                    self.axes[ai].fmt = f.code.clone();
                 }
                 let outer = match cats {
                     Some(c) if date.is_none() && !self.axes[ai].model.no_multi_level => {

@@ -2,32 +2,125 @@ import { expect, test } from 'bun:test';
 import {
   collide,
   decodeTurn,
-  encodeTurn,
+  encodeEnd,
+  encodeText,
   isAgent,
   mostTurnChars,
+  onText,
   peerTurns,
   turnTimes,
 } from '../peer.ts';
 
-test('a turn goes over the data channel and back; anything else is not a turn', () => {
-  expect(decodeTurn(encodeTurn('Sure, Thursday works.', false))).toEqual({
-    v: 1,
-    type: 'end',
+test("a reply's text and its end go over the data channel and back; anything else is not a turn", () => {
+  expect(
+    decodeTurn(
+      encodeText({ n: 3, heard: 2, text: 'Sure, Thursday works.', done: false })
+    )
+  ).toEqual({
+    v: 2,
+    type: 'text',
+    n: 3,
+    heard: 2,
     text: 'Sure, Thursday works.',
   });
-  expect(decodeTurn(encodeTurn('Bye.', true))).toEqual({
-    v: 1,
-    type: 'end',
+  expect(
+    decodeTurn(encodeText({ n: 4, heard: 3, text: 'Bye.', done: true }))
+  ).toEqual({
+    v: 2,
+    type: 'text',
+    n: 4,
+    heard: 3,
     text: 'Bye.',
     done: true,
   });
-  expect(
-    decodeTurn(encodeTurn('x'.repeat(mostTurnChars + 10), false))?.text
-  ).toHaveLength(mostTurnChars);
+  expect(decodeTurn(encodeEnd(4, true))).toEqual({
+    v: 2,
+    type: 'end',
+    n: 4,
+    done: true,
+  });
+  expect(decodeTurn(encodeEnd(3, false))).toEqual({ v: 2, type: 'end', n: 3 });
+  const long = decodeTurn(
+    encodeText({
+      n: 1,
+      heard: 0,
+      text: 'x'.repeat(mostTurnChars + 10),
+      done: false,
+    })
+  );
+  expect(long?.type === 'text' ? long.text : '').toHaveLength(mostTurnChars);
   expect(decodeTurn(new TextEncoder().encode('not json'))).toBeUndefined();
+  // The turn that only said its end, after playing, is gone: both sides run one runtime.
   expect(
-    decodeTurn(new TextEncoder().encode('{"v":2,"type":"end","text":"x"}'))
+    decodeTurn(new TextEncoder().encode('{"v":1,"type":"end","text":"x"}'))
   ).toBeUndefined();
+});
+
+test('an agent thinks of its answer while the other still speaks, and answers what it is playing once it has played', () => {
+  const [tod, timmy] = ['macro|tod', 'macro|timmy'];
+  const idle = { sent: 2, thinking: false, speaking: false };
+  // Timmy is quiet and Tod's text has Timmy's latest: answer now, audio held for Tod's end.
+  expect(
+    onText(timmy, tod, { heard: 2, text: 'Can you take Thursday?' }, idle)
+  ).toBe('answer');
+  // Timmy is still playing the reply Tod's text answers: answer once it has played.
+  expect(
+    onText(
+      timmy,
+      tod,
+      { heard: 3, text: 'Great, thanks.' },
+      { sent: 3, thinking: false, speaking: true }
+    )
+  ).toBe('after');
+  expect(onText(timmy, tod, { heard: 2, text: '  ' }, idle)).toBe('none');
+  expect(onText(timmy, tod, { heard: 2, text: 'Bye!', done: true }, idle)).toBe(
+    'none'
+  );
+});
+
+test('two texts that crossed are a collision, and exactly one agent answers', () => {
+  const [low, high] = ['macro|a', 'macro|b'];
+  // Each began its text before the other's latest arrived.
+  const steps = [
+    onText(
+      low,
+      high,
+      { heard: 1, text: 'One thing first.' },
+      {
+        sent: 2,
+        thinking: false,
+        speaking: true,
+      }
+    ),
+    onText(
+      high,
+      low,
+      { heard: 1, text: 'Before I forget.' },
+      {
+        sent: 2,
+        thinking: false,
+        speaking: true,
+      }
+    ),
+  ];
+  expect(steps.filter((step) => step !== 'keep')).toEqual(['yield']);
+  // A text that comes while the agent is thinking of its own reply collides too.
+  expect(
+    [
+      onText(
+        low,
+        high,
+        { heard: 2, text: 'And?' },
+        { sent: 2, thinking: true, speaking: false }
+      ),
+      onText(
+        high,
+        low,
+        { heard: 2, text: 'So?' },
+        { sent: 2, thinking: true, speaking: false }
+      ),
+    ].sort()
+  ).toEqual(['keep', 'yield']);
 });
 
 test("only Macro's agent attribute makes someone an agent", () => {
