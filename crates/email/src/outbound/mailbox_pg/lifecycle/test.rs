@@ -101,7 +101,14 @@ async fn user(db: &PgPool, name: &str) -> Uuid {
     id
 }
 async fn shared(db: &PgPool) -> (PgMailboxSync, Uuid, Uuid) {
-    let (repo, link) = super::super::test::fixture(db).await;
+    shared_for_provider(db, crate::domain::models::UserProvider::Outlook).await
+}
+
+async fn shared_for_provider(
+    db: &PgPool,
+    provider: crate::domain::models::UserProvider,
+) -> (PgMailboxSync, Uuid, Uuid) {
+    let (repo, link) = super::super::test::fixture_for_provider(db, provider).await;
     for name in ["shared", "leaving", "remaining"] {
         user(db, name).await;
     }
@@ -288,6 +295,45 @@ async fn a_deleted_credential_holder_without_custody_has_no_binding_to_anothers_
         .unwrap(),
         Some(0)
     );
+}
+
+/// A deleted user who also held a newer provider's credentials keeps the
+/// cleanup of their Gmail and Outlook inboxes: that binding is not read.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_newer_providers_custody_does_not_stop_a_deleted_users_cleanup(db: PgPool) {
+    let (repo, link, _) = held_by_a_delegate(&db).await;
+    sqlx::query("ALTER TYPE email_user_provider_enum ADD VALUE IF NOT EXISTS 'FUTURE_PROVIDER'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let newer = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider)
+         VALUES ($1,'macro|shared@example.com','leaving-owner','newer@example.com','FUTURE_PROVIDER')",
+    )
+    .bind(newer)
+    .execute(&db)
+    .await
+    .unwrap();
+    let leaving = actor("leaving");
+    sqlx::query(
+        "INSERT INTO email_mailbox_custodians(link_id,actor_id,fusionauth_user_id,grant_id,grant_generation,granted_scopes)
+         VALUES ($1,$2,$3,$4,1,'{}')",
+    )
+    .bind(newer)
+    .bind(leaving.macro_id.as_ref())
+    .bind(&leaving.credential_owner)
+    .bind(Uuid::now_v7())
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let bindings = repo
+        .bindings_for_deleted_user("leaving-owner")
+        .await
+        .unwrap();
+    assert!(!bindings.is_empty());
+    assert!(bindings.iter().all(|binding| binding.link_id == link));
 }
 
 /// The owner's own deletion disconnects the inbox whether the deletion
@@ -551,6 +597,7 @@ async fn generation_bumps_delete_superseded_sync_work(db: PgPool) {
         repo.claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
             .await
             .unwrap()
+            .into_lease()
             .is_some()
     );
 
@@ -608,6 +655,7 @@ async fn final_shared_disconnect_freezes_ingestion_and_keeps_revocation_after_ca
         repo.claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
             .await
             .unwrap()
+            .into_lease()
             .is_none()
     );
     sqlx::query!("DELETE FROM email_links WHERE id = $1", link)
@@ -669,6 +717,7 @@ async fn outlook_resync_fences_page_workers_and_never_creates_a_gmail_backfill(d
         .claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
         .await
         .unwrap()
+        .into_lease()
         .unwrap();
     sqlx::query!(
         "UPDATE email_sync_streams SET initial_complete = true,attachments_rechecked=true WHERE link_id = $1",
@@ -758,14 +807,9 @@ async fn outlook_resync_starts_a_new_import_run_once(db: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn gmail_resync_commits_the_backfill_with_durable_publication(db: PgPool) {
-    let (repo, link, _) = shared(&db).await;
-    sqlx::query!(
-        "UPDATE email_links SET provider = 'GMAIL' WHERE id = $1",
-        link
-    )
-    .execute(&db)
-    .await
-    .unwrap();
+    let (repo, link, _) =
+        shared_for_provider(&db, crate::domain::models::UserProvider::Gmail).await;
+
     let service = InboxLifecycleService::new(repo, Effects);
     let first = service.resync(&actor("remaining"), link).await.unwrap();
     assert!(!first.already_in_progress);
@@ -849,6 +893,159 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
         });
     }
     assert_eq!(claimed, ["due", "history"]);
+}
+
+#[test]
+fn every_effect_kind_is_understood() {
+    let effects = [
+        InboxLifecycleEffect::GmailHistory {
+            work: crate::domain::mailbox::gmail_history::HistoryWork::Delete {
+                provider_id: "message".into(),
+            },
+        },
+        InboxLifecycleEffect::CleanupMicrosoftWatches {
+            grant_generation: 1,
+            sync_generation: 1,
+            attempt_ids: Vec::new(),
+            provider_ids: Vec::new(),
+        },
+        InboxLifecycleEffect::RevokeMicrosoftGrant {
+            grant_id: Uuid::nil(),
+            generation: 1,
+            owner: "owner".into(),
+        },
+        InboxLifecycleEffect::DisconnectImap {
+            sync_generation: 1,
+            grant_generation: 1,
+        },
+        InboxLifecycleEffect::DeleteMailbox {
+            reason: DeletionReason::ManuallyDisabled,
+        },
+        InboxLifecycleEffect::GmailBackfill {
+            job_id: Uuid::nil(),
+        },
+        InboxLifecycleEffect::AccessRemoved {
+            viewer: "viewer".into(),
+        },
+    ];
+    // Exhaustive: a new effect kind fails to compile here until it is named,
+    // and the list below must then grow with it.
+    fn named(effect: &InboxLifecycleEffect) -> &'static str {
+        match effect {
+            InboxLifecycleEffect::GmailHistory { .. } => "gmail_history",
+            InboxLifecycleEffect::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
+            InboxLifecycleEffect::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
+            InboxLifecycleEffect::DisconnectImap { .. } => "disconnect_imap",
+            InboxLifecycleEffect::DeleteMailbox { .. } => "delete_mailbox",
+            InboxLifecycleEffect::GmailBackfill { .. } => "gmail_backfill",
+            InboxLifecycleEffect::AccessRemoved { .. } => "access_removed",
+        }
+    }
+    assert_eq!(
+        effects.iter().map(named).collect::<Vec<_>>(),
+        UNDERSTOOD_EFFECT_KINDS
+    );
+    let kinds: Vec<String> = effects
+        .iter()
+        .map(|effect| {
+            serde_json::to_value(effect).unwrap()["kind"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(kinds, UNDERSTOOD_EFFECT_KINDS);
+}
+
+/// A newer binary's effect this one cannot decode.
+async fn queue_unknown_effect(db: &PgPool, link: Uuid) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload,available_at) VALUES($1,$2,$3,now() - interval '2 minutes')",
+        id,
+        link,
+        serde_json::json!({ "kind": "a_future_effect" })
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn effect_claims_never_lease_a_kind_this_binary_does_not_understand(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    let unknown = queue_unknown_effect(&db, link).await;
+    let known = InboxLifecycleEffect::AccessRemoved {
+        viewer: "known".into(),
+    };
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
+        Uuid::now_v7(),
+        link,
+        serde_json::to_value(known).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::AccessRemoved { ref viewer } if viewer == "known"
+    ));
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+    let untouched = sqlx::query!(
+        "SELECT lease_id,attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        unknown
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(untouched.lease_id, None);
+    assert_eq!(untouched.attempts, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mailbox_delete_waits_for_an_effect_this_binary_does_not_understand(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = false,disconnect_requested_at = now() WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let unknown = queue_unknown_effect(&db, link).await;
+    let delete = InboxLifecycleEffect::DeleteMailbox {
+        reason: DeletionReason::ManuallyDisabled,
+    };
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
+        Uuid::now_v7(),
+        link,
+        serde_json::to_value(delete).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    assert!(!repo.ready_for_delete(link).await.unwrap());
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+
+    sqlx::query!(
+        "DELETE FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        unknown
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(repo.ready_for_delete(link).await.unwrap());
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::DeleteMailbox { .. }
+    ));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -943,4 +1140,73 @@ async fn a_disconnect_behind_a_share_locked_link_fails_fast_then_disconnects(db:
     .unwrap();
     assert!(!row.is_sync_active);
     assert!(row.disconnect_requested_at.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_imap_resync_reports_and_preserves_the_provider_pause(db: PgPool) {
+    let (repo, link, _) = shared_for_provider(&db, crate::domain::models::UserProvider::Imap).await;
+
+    sqlx::query!(
+        r#"
+        UPDATE email_sync_streams
+        SET provider_retry_at = now() + interval '1 hour',
+            next_run_at = now() + interval '1 hour',
+            initial_complete = true
+        WHERE link_id = $1
+        "#,
+        link,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_folders (link_id, provider_id, display_name, role, catalog_generation)
+        VALUES ($1, 'folder', 'Inbox', 'inbox', 1), ($1, 'archive', 'Archive', 'archive', 1)
+        "#,
+        link,
+    ).execute(&db).await.unwrap();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_sync_streams (
+            id, link_id, generation, kind, scope_id, initial_complete, provider_retry_at, next_run_at
+        )
+        VALUES ($1, $2, 1, 'mail_folder', 'archive', true, now() + interval '2 hours', now() + interval '2 hours')
+        "#,
+        Uuid::now_v7(),
+        link,
+    ).execute(&db).await.unwrap();
+    let floor = sqlx::query_scalar!(
+        "SELECT provider_retry_at FROM email_sync_streams WHERE link_id = $1 AND scope_id = 'folder'",
+        link,
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(floor.is_some());
+    let service = InboxLifecycleService::new(repo.clone(), Effects);
+    let requested = service.resync(&actor("remaining"), link).await.unwrap();
+    assert_eq!(requested.provider_retry_at, floor);
+    let catalog = sqlx::query!(
+        r#"
+        SELECT provider_retry_at, next_run_at >= provider_retry_at AS "paced!"
+        FROM email_sync_streams
+        WHERE id = $1
+        "#,
+        requested.run_id,
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(catalog.provider_retry_at, floor);
+    assert!(catalog.paced);
+    sqlx::query!(
+        "UPDATE email_sync_streams SET provider_retry_at = NULL, initial_complete = true WHERE link_id = $1 AND scope_id <> 'archive'",
+        link,
+    ).execute(&db).await.unwrap();
+    let ready_inbox = service.resync(&actor("remaining"), link).await.unwrap();
+    assert!(
+        ready_inbox.provider_retry_at.is_none(),
+        "a paused Archive must not claim Inbox is paused"
+    );
 }

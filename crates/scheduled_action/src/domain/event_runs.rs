@@ -188,6 +188,9 @@ pub struct EventActionConfiguration {
     pub revision: ConfigurationRevision,
     pub filters: EventFilters,
     pub activated_at: DateTime<Utc>,
+    /// The routine this one follows, when a routine's run created it: its
+    /// AI spend totals under that one.
+    pub parent_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -300,6 +303,16 @@ impl AuthorizedEventRun {
 }
 
 impl EventActionConfiguration {
+    /// What run `run`'s AI, its condition check's too, is recorded against.
+    pub fn usage(&self, run: ClaimToken) -> ai_usage::RoutineUsage {
+        ai_usage::RoutineUsage {
+            routine_id: self.action_id,
+            root_id: self.parent_id.unwrap_or(self.action_id),
+            run_id: Some(run.as_uuid()),
+            step: None,
+        }
+    }
+
     fn check_pending(&self, pending: &PendingEventRun) -> Result<(), CancellationReason> {
         if !self.enabled {
             return Err(CancellationReason::Disabled);

@@ -1,35 +1,129 @@
 /**
- * The call's voice file, as Macro last committed it. Macro's agent settings
- * commit `config/voice.json` to the agent's repository; the live checkout
- * only gets it at its next pull. So a call fetches the remote's main and
- * reads the file there, and the checkout's copy when it can't.
+ * The voice file, as Macro last committed it: the one reader calls, settings
+ * and About share. Macro's agent settings commit `config/voice.json` to the
+ * agent's repository; the live checkout only gets it at its next pull. So
+ * the file is read on the remote's main: a call fetches it first, so a voice
+ * changed just before the call is the one it speaks with; settings and
+ * About read it as last fetched, with no network on every wake. When the
+ * remote's main can't be read, the checkout's copy is, on a failed span and
+ * with a `problem` saying so.
  */
+import type { Trace } from '../../agent/trace.ts';
+import type { Base } from '../../context/index.ts';
+import { errorClass } from '../../context/log.ts';
 import { settings } from '../heartbeat/config.ts';
-import type { Git } from '../heartbeat/repository.ts';
-import { upstreamRef } from '../heartbeat/repository.ts';
+import {
+  type Git,
+  gitCommand,
+  gitTrustOf,
+  guardRemote,
+  upstreamRef,
+} from '../heartbeat/repository.ts';
 import { voiceFile } from './config.ts';
 
-/** How long a call waits on the fetch before using the checkout's voice. */
-export const voiceFetchMs = 5000;
+/** How long each git command of the read (the fetch, the show) may take. */
+export const voiceGitMs = 5000;
 
-export const currentVoiceFile = async ({
+/** The remote's main as last fetched. */
+const fetchedMain = upstreamRef(settings);
+
+/** `config/voice.json` as read: its text (none when there is no file), and why it isn't the remote main's when it isn't. */
+export type VoiceFileRead = {
+  readonly text: string | undefined;
+  /** Set when the remote's main couldn't be fetched or read. */
+  readonly problem?: string;
+};
+
+/** `config/voice.json` on the remote's main as last fetched: its text, or none when the ref has no such file. */
+type RemoteVoice =
+  | { readonly kind: 'read'; readonly text: string | undefined }
+  | { readonly kind: 'unread'; readonly why: string };
+
+const remoteVoice = async (git: Git): Promise<RemoteVoice> => {
+  const shown = await git(['show', `${fetchedMain}:${voiceFile}`]);
+  if (shown.code === 0) return { kind: 'read', text: shown.stdout };
+  const ref = await git(['rev-parse', '--verify', '--quiet', fetchedMain]);
+  return ref.code === 0
+    ? { kind: 'read', text: undefined }
+    : { kind: 'unread', why: `${fetchedMain} hasn't been fetched` };
+};
+
+/** Why fetching the remote's main failed, or nothing when it didn't. */
+const fetchMain = async (git: Git): Promise<string | undefined> => {
+  try {
+    const { code } = await git([
+      'fetch',
+      '--quiet',
+      settings.remote,
+      settings.main,
+    ]);
+    return code === 0 ? undefined : `the fetch exited ${code}`;
+  } catch (error) {
+    return `the fetch failed: ${errorClass(error)}`;
+  }
+};
+
+export const readVoiceFile = ({
   git,
   readLocal,
+  trace,
+  fetch,
 }: {
+  /** Git in the checkout. */
   readonly git: Git;
+  /** The checkout's copy. */
   readonly readLocal: () => Promise<string | undefined>;
-}): Promise<string | undefined> => {
-  const { remote, main } = settings;
-  try {
-    if ((await git(['fetch', '--quiet', remote, main])).code === 0) {
-      const shown = await git([
-        'show',
-        `${upstreamRef({ remote, main })}:${voiceFile}`,
-      ]);
-      if (shown.code === 0) return shown.stdout;
+  readonly trace: Trace;
+  /** Fetch the remote's main first, as a call does. */
+  readonly fetch: boolean;
+}): Promise<VoiceFileRead> =>
+  trace('agent.voice_read', async (span) => {
+    const unfetched = fetch ? await fetchMain(git) : undefined;
+    span.set(
+      'agent.voice.fetch',
+      fetch ? (unfetched === undefined ? 'done' : 'failed') : 'skipped'
+    );
+    const remote = await remoteVoice(git).catch(
+      (error: unknown): RemoteVoice => ({
+        kind: 'unread',
+        why: `git show failed: ${errorClass(error)}`,
+      })
+    );
+    span.set(
+      'agent.voice.source',
+      remote.kind === 'read' ? 'remote' : 'checkout'
+    );
+    if (remote.kind === 'unread') {
+      span.fail?.('remote_unread');
+      const why =
+        unfetched === undefined ? remote.why : `${unfetched}, ${remote.why}`;
+      return {
+        text: await readLocal(),
+        problem: `${voiceFile}: ${why}, read the checkout's copy, which a voice change reaches only at the next pull`,
+      };
     }
-  } catch {
-    // The checkout's copy, below.
-  }
-  return readLocal();
+    if (unfetched === undefined) return { text: remote.text };
+    span.fail?.('fetch_failed');
+    return {
+      text: remote.text,
+      problem: `${voiceFile}: ${unfetched}, read ${fetchedMain} as last fetched, which may miss a voice change since`,
+    };
+  });
+
+/** Git in the live checkout for the voice file's read, as the heartbeat runs it (`gitCommand`): bounded. */
+export const voiceGit = (base: Base): Git => {
+  const trust = gitTrustOf(base);
+  const run: Git = async (args) => {
+    const { argv, env } = gitCommand(
+      settings.git,
+      base.config.root,
+      args,
+      trust
+    );
+    return base.shell.run(argv, {
+      env: { ...(await base.environment()), ...env },
+      timeoutMs: voiceGitMs,
+    });
+  };
+  return trust === undefined ? run : guardRemote(run, trust);
 };

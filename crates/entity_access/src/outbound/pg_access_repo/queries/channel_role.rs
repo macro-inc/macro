@@ -125,6 +125,28 @@ pub async fn get_channel_role(
     Ok(ChannelRoleResult::NoAccess)
 }
 
+/// The user's role in a channel from their relationship with it: an active
+/// participant's stored role, or `ViewOnly` for a member of a team channel's
+/// team. Unlike [`get_channel_role`], a public channel's open membership
+/// grants nothing here.
+#[tracing::instrument(err, skip(pool, user_id))]
+pub async fn get_channel_relationship_role(
+    pool: &PgPool,
+    channel_id: &Uuid,
+    user_id: &str,
+) -> Result<ChannelRoleResult, sqlx::Error> {
+    let Some(row) = fetch_channel_role_row(pool, channel_id, user_id).await? else {
+        return Ok(ChannelRoleResult::NotFound);
+    };
+    if let Some(role) = row.role.as_deref() {
+        return Ok(ChannelRoleResult::Role(parse_role(role)));
+    }
+    if row.channel_type == "team" && row.is_team_member {
+        return Ok(ChannelRoleResult::ViewOnly);
+    }
+    Ok(ChannelRoleResult::NoAccess)
+}
+
 #[cfg(feature = "explain_binary")]
 #[tracing::instrument(err, skip(pool, user_id))]
 pub async fn explain_channel_access(

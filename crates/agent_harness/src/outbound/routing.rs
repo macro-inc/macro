@@ -105,7 +105,7 @@ where
         session: AgentSessionId,
     ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
         let row = self.sessions.get(session).await?;
-        match AgentKind::for_session(row.bot_id, &row.harness) {
+        match AgentKind::for_session(row.bot_id, &row.harness)? {
             AgentKind::CodexCloud => Ok(self
                 .codex
                 .resume(session)
@@ -127,7 +127,7 @@ where
 
     async fn session_token(&self, session: AgentSessionId) -> Result<Option<String>> {
         let row = self.sessions.get(session).await?;
-        match AgentKind::for_session(row.bot_id, &row.harness) {
+        match AgentKind::for_session(row.bot_id, &row.harness)? {
             AgentKind::CodexCloud => self.codex.session_token(session).await,
             AgentKind::Cursor => self.cursor.session_token(session).await,
             AgentKind::SandboxedCoder | AgentKind::InMemory => {
@@ -139,7 +139,7 @@ where
 
     async fn teardown(&self, session: AgentSessionId) -> Result<()> {
         let row = self.sessions.get(session).await?;
-        match AgentKind::for_session(row.bot_id, &row.harness) {
+        match AgentKind::for_session(row.bot_id, &row.harness)? {
             AgentKind::CodexCloud => self.codex.teardown(session).await,
             AgentKind::Cursor => self.cursor.teardown(session).await,
             AgentKind::SandboxedCoder | AgentKind::InMemory => self.sandbox.teardown(session).await,
@@ -169,7 +169,7 @@ where
 
     async fn resize(&self, session: AgentSessionId, size: SandboxSize) -> Result<()> {
         let row = self.sessions.get(session).await?;
-        match AgentKind::for_session(row.bot_id, &row.harness) {
+        match AgentKind::for_session(row.bot_id, &row.harness)? {
             AgentKind::SandboxedCoder => self.sandbox.resize(session, size).await,
             AgentKind::CodexCloud => Err(HarnessError::Container(
                 "a codex session has no sandbox to resize".to_owned(),

@@ -180,6 +180,9 @@ pub enum Graphic {
         /// VML shape id used by older files to locate the preview image.
         spid: Option<String>,
     },
+    /// Content the engine can't draw (chartEx, slicers...), shown through
+    /// the shapes of its `mc:Fallback` (positioned like the frame's siblings).
+    Fallback(Vec<Shape>),
     /// Unsupported content.
     Unknown,
 }
@@ -485,12 +488,18 @@ pub fn resolve_shape(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Option<Sh
         move |id: &str| rels.target_part(id)
     };
 
-    // Fill: explicit spPr fill anywhere in the chain, else the style matrix.
-    let explicit_fill = chain.iter().find_map(|(p, n)| {
-        let s = sp_pr(&p.doc, *n)?;
-        let resolver = rels_of(p);
-        find_fill(&p.doc, s, &colors, &resolver)
-    });
+    // Fill: the slide background for `useBgFill` (ECMA-376 §19.3.1.43),
+    // else an explicit spPr fill anywhere in the chain, else the style matrix.
+    let background = doc.attr_bool(node, "useBgFill") == Some(true);
+    let explicit_fill = if background {
+        Some(background_fill(ctx))
+    } else {
+        chain.iter().find_map(|(p, n)| {
+            let s = sp_pr(&p.doc, *n)?;
+            let resolver = rels_of(p);
+            find_fill(&p.doc, s, &colors, &resolver)
+        })
+    };
     let fill = explicit_fill.unwrap_or_else(|| {
         style_ref("fillRef")
             .and_then(|(idx, color)| {
@@ -544,7 +553,7 @@ pub fn resolve_shape(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Option<Sh
             let bf = doc.children(node).find(|&c| doc.local(c) == "blipFill");
             ShapeKind::Picture(bf.and_then(|b| parse_blip_fill(doc, b, &colors, &resolver)))
         }
-        "graphicFrame" => ShapeKind::Frame(graphic_of(ctx, part, node)),
+        "graphicFrame" => ShapeKind::Frame(graphic_of(w, part, node)),
         "cxnSp" => ShapeKind::Connector,
         _ => ShapeKind::Shape,
     };
@@ -580,7 +589,8 @@ pub fn resolve_shape(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Option<Sh
     })
 }
 
-fn graphic_of(ctx: &SlideContext, part: &PartRef, node: NodeId) -> Graphic {
+fn graphic_of(w: &WalkCtx<'_>, part: &PartRef, node: NodeId) -> Graphic {
+    let ctx = w.ctx;
     let doc = &part.doc;
     let Some(data) = doc.path(node, Ns::A, &["graphic", "graphicData"]) else {
         return Graphic::Unknown;
@@ -608,19 +618,27 @@ fn graphic_of(ctx: &SlideContext, part: &PartRef, node: NodeId) -> Graphic {
     if uri.ends_with("/ole") {
         return ole_graphic(ctx, part, data);
     }
-    // Other content (chartex, slicers...) usually carries an AlternateContent fallback.
-    if let Some(ac) = doc
+    // Other content (chartex, slicers...) usually carries an AlternateContent
+    // fallback: an OLE object, or shapes and pictures.
+    let Some(branch) = doc
         .children(data)
         .find(|&c| doc.local(c) == "AlternateContent")
-        && let Some(branch) = alternate_content_choice(doc, ac)
-        && let Some(ole) = doc.children(branch).find(|&c| doc.local(c) == "oleObj")
-    {
+        .and_then(|ac| alternate_content_choice(doc, ac))
+    else {
+        return Graphic::Unknown;
+    };
+    if let Some(ole) = doc.children(branch).find(|&c| doc.local(c) == "oleObj") {
         return Graphic::Ole {
             preview: ole_image(ctx, part, ole),
             spid: doc.attr(ole, "spid").map(str::to_owned),
         };
     }
-    Graphic::Unknown
+    let shapes = resolve_tree(w, part, branch);
+    if shapes.is_empty() {
+        Graphic::Unknown
+    } else {
+        Graphic::Fallback(shapes)
+    }
 }
 
 fn ole_graphic(ctx: &SlideContext, part: &PartRef, data: NodeId) -> Graphic {

@@ -19,6 +19,9 @@ Typed publish and consume over Macro's Kafka event topics, ports and adapters
   `agent_verb` from `agent_correlation::context` (omitted when absent). Build
   events inside the request's task, or `agent_correlation::context::capture`
   the work you spawn; otherwise a routine's own writes can re-trigger it.
+- `TopicEvent` requires `event_access::EventAccess` (supertrait, no default):
+  every topic event declares whether it leaves Macro
+  (`crates/event_access/ACCESS_MODEL.md`).
 - Use `NoopMacroEventBroker` in tests and configs without Kafka, never a
   hand-rolled in-memory broker.
 - The default feature `outbound` brings the Kafka adapters; `schema`-only

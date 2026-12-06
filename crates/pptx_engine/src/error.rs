@@ -34,6 +34,17 @@ pub enum Error {
     /// An embedded image could not be decoded.
     #[error("image decode failed: {0}")]
     Image(String),
+    /// The shared presentation uses a newer collaborative layout than this
+    /// engine reads; editing it would corrupt it.
+    #[error(
+        "this presentation was saved by a newer version of Macro (collaborative format {found}, this version reads format {known} at most); reload the page to edit it"
+    )]
+    NewerFormat {
+        /// The layout version the shared maps declare.
+        found: u32,
+        /// The newest layout this engine reads.
+        known: u32,
+    },
 }
 
 /// Convenience alias for engine results.

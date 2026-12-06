@@ -53,7 +53,8 @@ pub struct ExportDocumentResponse {
             (status = 304, body=GenericErrorResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
-            (status = 409, description = "DOCX upload is still processing; retry the export.", body=ErrorResponse),
+            (status = 409, description = "DOCX upload is still processing, or its live export is waiting to be built; retry the export.", body=ErrorResponse),
+            (status = 413, description = "The Word document is too large to export.", body=ErrorResponse),
             (status = 500, body=GenericErrorResponse),
         )
     )]
@@ -79,7 +80,8 @@ pub async fn handler(
         })?;
 
         let presigned_url = match file_type {
-            FileType::Docx => match export_docx(&state, access.entity_access_receipt).await {
+            FileType::Docx => match export_docx(&state, &state, access.entity_access_receipt).await
+            {
                 Ok(DocxExport::Ready(url)) => Ok(url),
                 Ok(DocxExport::Processing) => {
                     return Ok((
@@ -87,6 +89,15 @@ pub async fn handler(
                         [(axum::http::header::RETRY_AFTER, "1")],
                         Json(ErrorResponse {
                             message: "Document is still processing. Please retry shortly.".into(),
+                        }),
+                    )
+                        .into_response());
+                }
+                Ok(DocxExport::TooLarge) => {
+                    return Ok((
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        Json(ErrorResponse {
+                            message: "The document is too large to export.".into(),
                         }),
                     )
                         .into_response());

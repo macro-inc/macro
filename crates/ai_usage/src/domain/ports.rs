@@ -87,6 +87,15 @@ pub enum AiFeature {
     /// An agent session its opener made non-billable: background work the
     /// user didn't ask for turn by turn. Recorded, never billed.
     NonBillableAgentSession,
+    /// Checking an event routine's trigger condition before it runs.
+    RoutineCondition,
+    /// Rewriting a routine's code for a newer SDK before it runs: upkeep
+    /// Macro owes the user, so it is recorded and never billed.
+    RoutineCodeUpgrade,
+    /// A reply draft written by a model the person chose from their plan.
+    EmailDraftReply,
+    /// A reply draft written by the free model. Recorded, never billed.
+    EmailDraftReplyFree,
 }
 
 /// Strip a provider prefix from a routing id, yielding the bare model api id
@@ -281,6 +290,8 @@ pub struct CompletionUsage {
     /// The agent teammate that made the call, when it is billed to `user`
     /// (its creator), if any.
     pub agent_user_id: Option<MacroUserIdStr<'static>>,
+    /// The routine run the completion was part of, if any.
+    pub routine: Option<RoutineUsage>,
     /// Token/audio/credit usage and cost.
     pub cost: Usage,
 }
@@ -338,6 +349,26 @@ pub struct UsageEvent {
     pub agent_session_id: Option<Uuid>,
     /// The agent teammate that made the call, if any.
     pub agent_user_id: Option<MacroUserIdStr<'static>>,
+    /// The routine run the completion was part of, if any.
+    pub routine: Option<RoutineUsage>,
+}
+
+/// The routine, and the run of it, a completion was made for, so a run's
+/// and a routine's spend can be summed. The ids come from one trusted source
+/// (the run's signed token, or the scheduler that runs it), never from a
+/// caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoutineUsage {
+    /// The routine.
+    pub routine_id: Uuid,
+    /// The top-level routine the spend rolls up to: the parent of a
+    /// sub-routine, the routine itself otherwise.
+    pub root_id: Uuid,
+    /// The run, which a condition check shares with the run it decides.
+    /// `None` for upkeep outside any run.
+    pub run_id: Option<Uuid>,
+    /// The program step, by index, when the call is one step's.
+    pub step: Option<u16>,
 }
 
 /// The constant attributes of a logical completion (everything except the model
@@ -362,6 +393,8 @@ pub struct UsageContext {
     /// The agent teammate that made the call, when it is billed to `user`
     /// (its creator).
     pub agent_user_id: Option<MacroUserIdStr<'static>>,
+    /// The routine run the completion is part of.
+    pub routine: Option<RoutineUsage>,
 }
 
 impl UsageContext {
@@ -374,6 +407,7 @@ impl UsageContext {
             agent_api_key_id: None,
             agent_session_id: None,
             agent_user_id: None,
+            routine: None,
         }
     }
 
@@ -386,6 +420,7 @@ impl UsageContext {
             agent_api_key_id: None,
             agent_session_id: None,
             agent_user_id: None,
+            routine: None,
         }
     }
 
@@ -405,6 +440,12 @@ impl UsageContext {
     /// agent that made it.
     pub fn with_agent_user(mut self, agent: MacroUserIdStr<'static>) -> Self {
         self.agent_user_id = Some(agent);
+        self
+    }
+
+    /// Set the routine run the completion is part of.
+    pub fn with_routine(mut self, routine: Option<RoutineUsage>) -> Self {
+        self.routine = routine;
         self
     }
 
@@ -429,6 +470,7 @@ impl UsageContext {
             agent_api_key_id: self.agent_api_key_id,
             agent_session_id: self.agent_session_id,
             agent_user_id: self.agent_user_id,
+            routine: self.routine,
         }
     }
 
@@ -443,6 +485,7 @@ impl UsageContext {
             agent_api_key_id: self.agent_api_key_id,
             agent_session_id: self.agent_session_id,
             agent_user_id: self.agent_user_id,
+            routine: self.routine,
         }
     }
 
@@ -457,6 +500,7 @@ impl UsageContext {
             agent_api_key_id: self.agent_api_key_id,
             agent_session_id: self.agent_session_id,
             agent_user_id: self.agent_user_id,
+            routine: self.routine,
         }
     }
 }

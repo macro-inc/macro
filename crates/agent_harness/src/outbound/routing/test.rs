@@ -515,7 +515,7 @@ async fn codex_routes_all_lifecycle_operations_and_rejects_resize() {
     assert!(sandbox.calls().is_empty());
     assert!(cursor.calls().is_empty());
     assert_eq!(
-        AgentKind::from_harness("codex-cloud"),
+        AgentKind::from_harness(&harness_id::HarnessSlug::CodexCloud),
         AgentKind::CodexCloud
     );
 }

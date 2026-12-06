@@ -125,33 +125,144 @@ async fn set_company_hidden_false_cascades_contacts_visible(pool: PgPool) -> any
     assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(false));
     assert_eq!(fetch_contact_hidden(&pool, alice).await?, Some(false));
     assert_eq!(fetch_contact_hidden(&pool, bob).await?, Some(false));
-    // Un-hide does NOT re-enable email_sync; that's a separate action.
-    assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
+    // Restoring also makes the company eligible for email again.
+    assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(true));
     Ok(())
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn service_set_company_hidden_false_does_not_re_enable_email_sync(
+async fn service_restore_enables_email_sync_and_schedules_consented_history(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    let team_id = Uuid::now_v7();
-    seed_team(&pool, team_id, "macro|owner@test.com").await?;
-    // Start with hidden=true (via service, which also flipped sync off) then un-hide.
-    let company_id = insert_company(&pool, team_id, false, &["acme.com"]).await?;
-    sqlx::query(r#"UPDATE crm_companies SET hidden = TRUE WHERE id = $1"#)
-        .bind(company_id)
-        .execute(&pool)
-        .await?;
-
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    let company = insert_company(&pool, team, false, &["company.example.com"]).await?;
+    let link = insert_email_link(&pool, owner, "owner@example.com").await?;
+    consent_to_mailbox(&pool, team, link).await?;
     let service = CrmServiceImpl::new(
         CompaniesRepositoryImpl::new(pool.clone()),
         NoOpCompanyMetadataResolver,
     );
-    let access = CrmCompanyReceipt::<EditAccessLevel>::dangerously_internal(company_id, team_id);
+    let access = CrmCompanyReceipt::<EditAccessLevel>::dangerously_internal(company, team);
+    service.set_company_hidden(&access, true).await?;
+    sqlx::query!(
+        "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+
     service.set_company_hidden(&access, false).await?;
 
-    assert_eq!(fetch_company_hidden(&pool, company_id).await?, Some(false));
-    // Un-hiding leaves email_sync alone — caller must re-enable it explicitly.
-    assert_eq!(fetch_email_sync(&pool, company_id).await?, Some(false));
+    assert_eq!(fetch_company_hidden(&pool, company).await?, Some(false));
+    assert_eq!(fetch_email_sync(&pool, company).await?, Some(true));
+    let queued = sqlx::query!(
+        "SELECT user_id, requested_at FROM crm_email_backfill_outbox WHERE team_id = $1",
+        team
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].user_id, owner);
+    // A retried restore must not restart the history scan.
+    service.set_company_hidden(&access, false).await?;
+    let requested_at = sqlx::query_scalar!(
+        "SELECT requested_at FROM crm_email_backfill_outbox WHERE team_id = $1 AND user_id = $2",
+        team,
+        owner
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(requested_at, queued[0].requested_at);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn restore_preserves_team_domain_blocks_without_scheduling_history(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    let company = insert_company(
+        &pool,
+        team,
+        true,
+        &["allowed.example.com", "child.blocked.example.com"],
+    )
+    .await?;
+    let link = insert_email_link(&pool, owner, "owner@example.com").await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.set_company_hidden(&team, &company, true).await?;
+    repo.block_domain(&team, "blocked.example.com").await?;
+    sqlx::query!(
+        "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
+
+    repo.set_company_hidden(&team, &company, false).await?;
+
+    assert_eq!(fetch_company_hidden(&pool, company).await?, Some(false));
+    assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_email_backfill_outbox WHERE team_id = $1",
+            team
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
+    let blocks = repo.list_blocked_domains(&team).await?;
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].domain, "blocked.example.com");
+    repo.unblock_domain(&team, "blocked.example.com").await?;
+    repo.block_domain(&team, "child.blocked.example.com")
+        .await?;
+    repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden(&team, &company, false).await?;
+    assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn restore_does_not_grant_consent_or_use_another_teams_blocks(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let other_team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    seed_team(&pool, other_team, "macro|other@example.com").await?;
+    let company = insert_company(&pool, team, true, &["company.example.com"]).await?;
+    insert_email_link(&pool, owner, "owner@example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.block_domain(&other_team, "company.example.com")
+        .await?;
+    repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden(&team, &company, false).await?;
+    assert_eq!(fetch_email_sync(&pool, company).await?, Some(true));
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_email_backfill_outbox WHERE team_id = $1",
+            team
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_email_consent WHERE team_id = $1",
+            team
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
     Ok(())
 }

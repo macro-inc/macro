@@ -216,6 +216,15 @@ impl PropertiesRepo for PropertiesPgRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn get_property_definitions(
+        &self,
+        property_definition_ids: &[Uuid],
+    ) -> Result<Vec<PropertyDefinition>, Self::Err> {
+        property_definition_queries::get_property_definitions(&self.pool, property_definition_ids)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn get_property_definitions_with_options(
         &self,
         property_definition_ids: &[Uuid],

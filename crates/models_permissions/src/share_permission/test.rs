@@ -26,10 +26,10 @@ const TEAM_TEAM: Option<TeamLinkShareDefault> = Some(TeamLinkShareDefault(Some(L
 const TEAM_OFF: Option<TeamLinkShareDefault> = Some(TeamLinkShareDefault(None));
 
 #[test]
-fn document_constructor_without_team_uses_entity_defaults() {
+fn document_constructor_without_team_disables_link_sharing() {
     assert_eq!(
         SharePermissionV2::new_document_share_permission(Some(FileType::Md), None),
-        share(Some(LinkShare::Public), Some(AccessLevel::Edit))
+        share(None, None)
     );
     assert_eq!(
         SharePermissionV2::new_document_share_permission(Some(FileType::Pdf), None),
@@ -38,8 +38,8 @@ fn document_constructor_without_team_uses_entity_defaults() {
 }
 
 #[test]
-fn document_constructor_follows_team_scope_and_keeps_entity_level() {
-    // Md keeps its Edit level; only the scope follows the team preference.
+fn document_constructor_follows_team_scope_at_the_file_type_level() {
+    // Md takes the team scope at Edit.
     assert_eq!(
         SharePermissionV2::new_document_share_permission(Some(FileType::Md), TEAM_TEAM),
         share(Some(LinkShare::Team), Some(AccessLevel::Edit))
@@ -48,7 +48,7 @@ fn document_constructor_follows_team_scope_and_keeps_entity_level() {
         SharePermissionV2::new_document_share_permission(Some(FileType::Md), TEAM_PUBLIC),
         share(Some(LinkShare::Public), Some(AccessLevel::Edit))
     );
-    // Non-md docs have no entity level, so a team scope falls back to View.
+    // Other documents take the team scope at View.
     assert_eq!(
         SharePermissionV2::new_document_share_permission(Some(FileType::Pdf), TEAM_TEAM),
         share(Some(LinkShare::Team), Some(AccessLevel::View))
@@ -72,11 +72,27 @@ fn document_constructor_respects_team_link_share_off() {
 }
 
 #[test]
-fn chat_constructor_without_team_enables_public_view_access() {
+fn chat_constructor_without_team_disables_link_sharing() {
     assert_eq!(
         SharePermissionV2::new_chat_share_permission(None),
-        share(Some(LinkShare::Public), Some(AccessLevel::View))
+        share(None, None)
     );
+}
+
+#[test]
+fn no_entity_is_public_without_a_team_that_chose_public() {
+    for team_default in [None, TEAM_TEAM, TEAM_OFF] {
+        for permission in [
+            SharePermissionV2::new_document_share_permission(Some(FileType::Md), team_default),
+            SharePermissionV2::new_document_share_permission(Some(FileType::Pdf), team_default),
+            SharePermissionV2::new_document_share_permission(None, team_default),
+            SharePermissionV2::new_chat_share_permission(team_default),
+            SharePermissionV2::new_project_share_permission(team_default),
+            SharePermissionV2::new_initiative_share_permission(team_default),
+        ] {
+            assert_ne!(permission.link_share, Some(LinkShare::Public));
+        }
+    }
 }
 
 #[test]
@@ -352,7 +368,7 @@ async fn a_session_that_may_not_share_creates_private_items() {
         }
     }
     assert_eq!(
-        SharePermissionV2::new_chat_share_permission(None),
-        share(Some(LinkShare::Public), Some(AccessLevel::View))
+        SharePermissionV2::new_chat_share_permission(TEAM_TEAM),
+        share(Some(LinkShare::Team), Some(AccessLevel::View))
     );
 }

@@ -75,6 +75,10 @@ async fn open_graphql_subscription_rechecks_crm_access_after_revocation_and_regr
         >::new(service),
     )
     .data(access.clone())
+    .data(
+        Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility)
+            as Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
+    )
     .finish();
     let request = async_graphql::Request::new(
         "subscription { activityUpdates { __typename ... on GraphqlActivityEvent { id } ... on GraphqlActivityInvalidation { refresh } } }",
@@ -238,6 +242,7 @@ async fn session_activity_requires_current_crm_access_but_keeps_an_individual_pi
         let page = agent_session::domain::activity::read(
             &SessionActivity,
             &access,
+            &activity::domain::property_visibility::NoActivityPropertyVisibility,
             &receipt,
             None,
             Some(agent_session::domain::activity::AgentActivityCursor {

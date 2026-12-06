@@ -5,11 +5,11 @@ import { useQueryClient } from '@tanstack/solid-query';
 import type { Result } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import type { AgentRequestDecision } from '../core/types';
-import type {
-  AgentRequestFailure,
-  AgentRequestSource,
+import {
+  type AgentRequestFailure,
+  type AgentRequestSource,
+  invalidateAgentAccessStates,
 } from '../queries/agent-requests';
-import { passwordKeys } from '../queries/keys';
 
 /**
  * Approve, deny and revoke agent access, one decision at a time. Each one,
@@ -42,15 +42,7 @@ export function createAgentDecisions(options: {
       if (result.error === 'stale') setStale(true);
       else setFailed(true);
     }
-    const scopeKey = options.scopeKey();
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: [...passwordKeys.agentRequests._def, scopeKey],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: [...passwordKeys.agentAccess._def, scopeKey],
-      }),
-    ]);
+    await invalidateAgentAccessStates(queryClient, options.scopeKey());
     setBusy(false);
   }
 

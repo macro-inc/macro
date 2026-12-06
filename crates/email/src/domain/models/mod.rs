@@ -13,6 +13,7 @@ pub mod mailbox_operation;
 pub mod message;
 pub mod parsed_message;
 pub mod preview;
+pub mod sender_name;
 pub mod sender_policy;
 pub mod thread;
 
@@ -50,5 +51,6 @@ pub use preview::{
     EmailThreadPreview, EnrichedEmailThreadPreview, GetEmailsRequest, MAX_PREVIEW_PAGE,
     PreviewCursorPage, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
 };
+pub use sender_name::{SenderDisplayName, SenderNameChange};
 pub use sender_policy::SenderPolicy;
 pub use thread::{EmailThreadMetadata, Thread, ThreadRow};

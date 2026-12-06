@@ -9,7 +9,7 @@ import { PasswordAgentErrorCode } from '@service-storage/generated/schemas/passw
 import type { PasswordAgentItemAccess } from '@service-storage/generated/schemas/passwordAgentItemAccess';
 import type { PasswordAgentResolveRequest } from '@service-storage/generated/schemas/passwordAgentResolveRequest';
 import type { PasswordAgentRevokeBody } from '@service-storage/generated/schemas/passwordAgentRevokeBody';
-import { queryOptions } from '@tanstack/solid-query';
+import { type QueryClient, queryOptions } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { match } from 'ts-pattern';
 import { passwordKeys } from './keys';
@@ -82,6 +82,26 @@ export function agentAccessQueryOptions(
       return result.value;
     },
   });
+}
+
+/**
+ * Rereads both lists of agent access states, in the scope `scopeKey` names
+ * or, without one, in every scope: an item's agents (Passwords) and an
+ * agent's items (its teammate sidebar).
+ */
+export function invalidateAgentAccessStates(
+  queryClient: QueryClient,
+  scopeKey?: string
+) {
+  const scope = scopeKey === undefined ? [] : [scopeKey];
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: [...passwordKeys.agentRequests._def, ...scope],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: [...passwordKeys.agentAccess._def, ...scope],
+    }),
+  ]);
 }
 
 const PAGE_LIMIT = 100;

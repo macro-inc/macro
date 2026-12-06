@@ -204,3 +204,31 @@ async fn ownerless_links_are_only_those_whose_owner_account_is_gone(
 
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_removal_sweeps_skip_links_of_a_provider_this_binary_does_not_know(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    // A newer binary's provider; the enum value exists only in this test database.
+    sqlx::query("ALTER TYPE email_user_provider_enum ADD VALUE IF NOT EXISTS 'FUTURE_PROVIDER'")
+        .execute(&pool)
+        .await?;
+    let gmail = Uuid::parse_str("00000000-0000-0000-0000-0000000000c1")?;
+    let newer = Uuid::parse_str("00000000-0000-0000-0000-0000000000c2")?;
+    for (id, provider) in [(gmail, "GMAIL"), (newer, "FUTURE_PROVIDER")] {
+        sqlx::query(
+            "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider,created_at)
+             VALUES ($1,'macro|gone@example.com','credentials',$2,$3::email_user_provider_enum,now() - interval '90 days')",
+        )
+        .bind(id)
+        .bind(format!("{id}@example.com"))
+        .bind(provider)
+        .execute(&pool)
+        .await?;
+    }
+
+    assert_eq!(fetch_ownerless_link_ids(&pool, 100).await?, vec![gmail]);
+    assert_eq!(fetch_unused_link_ids(&pool, 30).await?, vec![gmail]);
+
+    Ok(())
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO imap_location_retirements (link_id, folder_id, uid_validity, rebuild)\n            SELECT link_id, folder_id, uid_validity, true\n            FROM imap_folder_state\n            WHERE link_id = $1\n                AND folder_id = $2\n                AND uid_validity <> 0\n                AND uid_validity = $3\n            ON CONFLICT (link_id, folder_id, uid_validity) DO UPDATE SET\n                rebuild = true,\n                after_uid = 0\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cf5f6f3627efec461e38fa7a955c43ee39dfd80a48d749a69a03eb751f9e5dd8"
+}

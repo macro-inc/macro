@@ -40,7 +40,8 @@ Every non-call wake is one Pi session in the teammate's process
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
-| 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
+| 9 | Secrets access decided since last wake (only when any): `decided-note.md` | `events/handlers/secrets.ts` (`noteAccess`) | template code | small |
+| 10 | `<current_time>`: now in UTC, and in the owner's zone as Macro answers it (`macro.me.ownerTimeZone()`, read again once 5 minutes old, `context/owner-time-zone.ts`); while Macro knows none, to ask the owner once when a time first matters, tell them where to set it (Settings › Calendar › Time zone), set nothing for that time until they answer, then use their answer in that conversation (side runs get the time alone). When Macro can't be read (down, a missing route, an error) and has never answered, the time in UTC alone and no ask: only Macro answering that it knows none means unknown (span `agent.owner_time_zone.read`, outcome `known`, `none` or `unavailable`). Pi's own section, set before every prompt a session is sent (each wake, each run of a job's session, each line of a call, each side run), so a session under way is sent only the changed section and its cache holds | `agent/pi/time.ts`, registered in `context/pi.ts`; text `prompt/current-time.md`, `current-time-unknown.md`, `current-time-utc.md` | this package | 60–130 |
 
 The composed charter (`behavior/prompt/charter.ts`) puts each area's
 `guidance.md` after its own sections (intro to the mention rules) and before
@@ -75,15 +76,15 @@ handed its one script instead (below).
 | Heartbeat stuck check | `stuckChecks` (a tick whose only change is stale work growing; at most 1 an hour, 6 a day, none past 80% of the day's cap; $0.50, 8 turns, 10 min) | `stuckRequest` (notes path, unstick each line or say why it's fine, remind at most daily) + the "Is anything stuck?" section | `capabilities/heartbeat/prompt.ts`, `heartbeat/stuck.ts`, `heartbeat/tick.ts` | 200 + section |
 | Handed-over task (`doLater`, call `hand_off`) | the job runner (`digests`, `started`, `messages`) | "You handed yourself this task earlier…" + task + where to report; on a later run, what was reported and the answer (`jobs/reports.ts` `runRequest`) | `capabilities/later/index.ts:76` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
-| First wake (every new agent's first start; marker `state/memory/identity/introduced` written once the owner has the hello) | `schedules` (`introduce`, `owesOwnerDm`: up to 3 tries, then the fixed `introduce-fallback*.md` hello with no model) | `introduce.md` (nothing described: say you're new and don't know yet what you're for) or `introduce-known.md` (described at invite: say hello by that description); both ask what to take on first, then `introduce-send.md`: the ready `dmOwner` script (`helloScript` over `packagedHello`: package import paths, since the request is stored in the schedule; type-checked against the real `dmOwner` in `identity.test.ts`) to run once with `HELLO` replaced by its words, with nothing looked up first; left unreplaced it fails type-checking, so it never posts | `identity/prompt.ts`, scheduled by `events/handlers/identity.ts`, settled by `events/handlers/heartbeat.ts` (`postedToOwner`, `armTry`) | 180 |
-| Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| First wake (every new agent's first start; marker `state/memory/identity/introduced` written once the owner has the hello) | `schedules` (`introduce`, `owesOwnerDm`: up to 3 tries, then the fixed `introduce-fallback*.md` hello with no model) | `introduce.md` (nothing described: say you're new and don't know yet what you're for) or `introduce-known.md` (described at invite: say hello by that description); both ask what to take on first, then `introduce-send.md`: the ready `dmOwner` script (`helloScript` over `packagedHello`: package import paths, since the request is stored in the schedule; type-checked against the real `dmOwner` in `identity.test.ts`) to run once with `HELLO` replaced by its words, with nothing looked up first; left unreplaced it fails type-checking, so it never posts; filled with one string literal and nothing else it is known checked (`isHelloScript`), so the hello never waits on a cold checker (`agent.script_check.prechecked`, `agent.intro.since_start_ms`) | `identity/prompt.ts`, scheduled by `events/handlers/identity.ts`, settled by `events/handlers/heartbeat.ts` (`postedToOwner`, `armTry`) | 180 |
+| Secrets access decided, or a request card answered, declined or expired (each with the purpose the agent gave; an answer is the item's team, id, kind and version, never a value) | `schedules` (poll), `answers` (the vault's `passwords.credential_request.answered` hint) | `decidedWake`, `answeredWake` (`request-answered-wake.md`, each card's conversation link: tell it what came of it), joined when both. A conversation the wake posted nothing in gets `endedNotice` (`request-ended-notice.md`), the outcome only, no model turn | `capabilities/secrets/access.ts`, `capabilities/secrets/requests.ts`, `events/handlers/secrets.ts` (`pollAccess`, `answeredHint`) | small |
 | Computer handed back (every hand-back; the take-over itself wakes nothing) | `computer` (`controlReturned`) | `returnedWake` (`screen/returned-wake.md`, with `returned-refused.md` when its steps were refused, `returned-asked.md` when it had asked for the take-over through a human check's hand-off, then `returned-carry-on.md`, or `returned-nothing.md`: it may end the run without a word) | `capabilities/screen/wake.ts`, `events/handlers/screen.ts` | small |
 | Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself (the runtime then DMs the owner the owner message, or the reason for a decline, one DM per wake: `tell.ts`); stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
 | Patches after an update | `started` (reason `update`, with patches) | `verify.md`: the new version, each patch's outcome, and what to do (run its test, remove an upstreamed one, rewrite or remove a failed one, report upstream) | `capabilities/patches/boot.ts`, `events/handlers/patches.ts` | 150 + one line a patch |
 | Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never edit the package in place: a real bug in it is a patch for a later run). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
 | Listener message, stop or daily limit | `listeners` | `listener-wake.md` (masked summary in `<untrusted_message>`), `listener-stopped.md`, `listener-capped.md` | `capabilities/credentials/listeners.ts`, `events/handlers/credentials.ts` | 50 + summary (≤1,000 chars) |
 | Listening: heard, name said, or ended on its own | `listening` | `listening/wake-heard.md`, `wake-addressed.md` (transcript in `<untrusted_transcript>`), `wake-ended.md`, `transcription-failed.md` | `capabilities/listening/session.ts`, `events/handlers/listening.ts` | 50–90 + transcript (≤2,000 chars) |
-| Mail arrived in its own mailbox | `mail` | `arrivedWake` (message id and risk only, never content): answer mail written to you, end with one sentence on what you did. A turn that sent no email and nothing to the owner's DM is followed by `unansweredNotice` (`unanswered.md`), a DM to the owner with that sentence, no model turn; a failed turn by `failedNotice` (`failed.md`), and if the owner can't be told, the mail is left unhandled for the next catch-up | `capabilities/mailbox/arrived.md`, `capabilities/mailbox/unanswered.md`, `capabilities/mailbox/failed.md`, `capabilities/mailbox/prompt.ts`, `events/handlers/mailbox.ts` | 190 |
+| Mail arrived in its own mailbox | `mail` | `arrivedWake` (message id and risk only, never content): answer mail written to you, end with one sentence on what you did. The run is held by the `mail-wake` guard (`agent/guards/mail-wake.ts`, a seatbelt that reads tool calls): of the ways to reach people, only `dmOwner` and a reply in this thread are open, and the SDK only reads. Mail the agent expected (`expected` on the arrival, from its own sign-up or sign-in) gets `arrived-expected.md` too, and the guard lets it open that mail's links on the expected domain in the browser and finish the sign-up there. A turn that sent no email and nothing to the owner's DM is followed by `unansweredNotice` (`unanswered.md`), a DM to the owner with that sentence, no model turn; a failed turn by `failedNotice` (`failed.md`), and if the owner can't be told, the mail is left unhandled for the next catch-up | `capabilities/mailbox/arrived.md`, `capabilities/mailbox/unanswered.md`, `capabilities/mailbox/failed.md`, `capabilities/mailbox/prompt.ts`, `events/handlers/mailbox.ts` | 190 |
 
 Mid-run notes: a running job's wake is shown the notes left for the job (a
 message in its thread, a change to its computer) after each tool call, at
@@ -119,6 +120,7 @@ a wake. Its system prompt (`systemAppend`, `brain.ts:138`) replaces Pi's own:
 | 1 | Call rules: "You are {name}, an AI agent, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off and its jobs, hang_up, place_call, other agents, changing voice (~800 tokens) | `calls/rules.md`, `brain.ts:134` |
 | 2 | Who you are: the wake's known/unknown identity text | `brain.ts:145`, `identity/prompt.ts` |
 | 3 | The composed charter, with its `# From Macro, who made you` and `# From your owner` headings | `brain.ts:150` |
+| 4 | `<current_time>`, as every Pi session has it (row 10 above), refreshed before each line | `agent/pi/time.ts` |
 | — | The packaged skills, listed by Pi; nothing else is discovered (`noContextFiles`) | `context/pi.ts` |
 | user | First message: briefing (from a `bin/agent` command) + this call (+ `uninvited.md`, `rejoined.md` when they apply); then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:222,96` |
 
@@ -224,8 +226,8 @@ Paths under `behavior/capabilities/`.
   enforces it.
 - "Never skip a DM or mention" and "one message per reply": checkable after
   the run (the chat handler already knows what was posted).
-- Mention markup recipe (`AGENT.md:84–89`): a `mention()` helper would remove
-  the JSON-in-prose.
+- Mention markup: done. Chips and cards come from the SDK's `msg`, `card`
+  and each item's `toMention()` (`charter/chips.md`), never JSON in prose.
 - Secret hygiene: partly enforced by guards, restated in prose.
 
 **Prompt text from outside the starter agent** (violates the part 2
@@ -280,7 +282,7 @@ packages/starter-agent/
       memory.md             notes, identity, people, stateWhere
       self.md               yours to change (fork, patch, install, experiment), then changing yourself: worktrees, land, packages, muppet
       source.md             your runtime and its source: where it is installed, read it, never edit it, imports, reporting what is wrong
-      owner.md              when you need your owner
+      owner.md              when you need your owner: one list, one bullet per typed danger (confirmWithPeople)
     identity/
       known.md, unknown.md  "Who you are" around identity.md / persona.json
     wakes/                  the request, one per wake kind
@@ -409,7 +411,7 @@ the screen judged; the heartbeat doesn't, so tuning stays there).
 ### Prose that becomes code (follow-ups, not this PR)
 
 Owner-only orders checked on `sender_id` in code; unanswered DM/mention
-detected after a reply run; a `mention()` helper instead of the JSON recipe.
+detected after a reply run; chips and cards from the SDK's `msg` and `card` (done).
 
 ### Tests
 

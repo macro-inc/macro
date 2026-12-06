@@ -65,7 +65,7 @@ where
             return Ok(());
         };
         let session = self.sessions.get_session(session_id).await?;
-        if !AgentKind::for_session(session.bot_id, &session.harness).takes_egress_mcp_servers() {
+        if !AgentKind::for_session(session.bot_id, &session.harness)?.takes_egress_mcp_servers() {
             return Ok(());
         }
         let Some(token) = SandboxEgress::session_token_in(&attached) else {

@@ -10,7 +10,10 @@ use crate::{
 };
 use crate::{
     domain::models::{AccessLevel, CheckFailure, EmailThreadsAccess},
-    outbound::pg_access_repo::{check_failure, queries::SourceIds},
+    outbound::pg_access_repo::{
+        check_failure,
+        queries::{PublicLinks, SourceIds},
+    },
 };
 use futures::future::{join, join_all};
 #[cfg(feature = "explain_binary")]
@@ -74,6 +77,36 @@ pub async fn get_thread_access(
     source_ids: &SourceIds,
     user_id: Option<&MacroUserId<Lowercase<'_>>>,
 ) -> Result<Option<AccessLevel>, sqlx::Error> {
+    thread_access(pool, thread_id, source_ids, user_id, PublicLinks::Grant).await
+}
+
+/// The highest level a signed-in user holds on an email thread through a
+/// relationship with it, as [`get_thread_access`] decides it with
+/// anyone-with-the-link shares left out.
+#[tracing::instrument(err, skip(pool, source_ids, user_id))]
+pub async fn get_thread_relationship_access(
+    pool: &PgPool,
+    thread_id: &Uuid,
+    source_ids: &SourceIds,
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<Option<AccessLevel>, sqlx::Error> {
+    thread_access(
+        pool,
+        thread_id,
+        source_ids,
+        Some(user_id),
+        PublicLinks::Ignore,
+    )
+    .await
+}
+
+async fn thread_access(
+    pool: &PgPool,
+    thread_id: &Uuid,
+    source_ids: &SourceIds,
+    user_id: Option<&MacroUserId<Lowercase<'_>>>,
+    public_links: PublicLinks,
+) -> Result<Option<AccessLevel>, sqlx::Error> {
     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
 
     // Thread-specific: the caller owns the thread's inbox, or a macro_user_links
@@ -108,6 +141,9 @@ pub async fn get_thread_access(
 
     // Check share permission access only
     if source_ids.0.is_empty() {
+        if public_links == PublicLinks::Ignore {
+            return Ok(None);
+        }
         let access_level = sqlx::query_scalar!(
             r#"
             SELECT
@@ -151,7 +187,7 @@ pub async fn get_thread_access(
             FROM "SharePermission" sp
             WHERE sp."linkShareAccessLevel" IS NOT NULL
             AND (
-                sp."linkShare" = 'PUBLIC'
+                (sp."linkShare" = 'PUBLIC' AND $4::boolean)
                 OR (
                     sp."linkShare" = 'TEAM'
                     AND EXISTS (
@@ -180,7 +216,8 @@ pub async fn get_thread_access(
         "#,
         thread_id,
         &source_ids.0,
-        &thread_id_str
+        &thread_id_str,
+        public_links.grants(),
     )
     .fetch_all(pool);
 

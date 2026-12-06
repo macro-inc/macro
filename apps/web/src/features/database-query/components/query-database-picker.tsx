@@ -5,6 +5,7 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Combobox } from '@kobalte/core/combobox';
 import { Popover } from '@kobalte/core/popover';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Tooltip } from '@ui/components/Tooltip';
 import { createSignal, Show } from 'solid-js';
 
@@ -26,13 +27,13 @@ export function QueryDatabasePicker(props: {
       ? (props.databases.find((database) => database.id === props.value)
           ?.name ??
         props.resolvedName ??
-        (props.loading ? 'Loading…' : 'Database unavailable'))
+        (props.loading ? undefined : 'Database unavailable'))
       : (props.resolvedName ?? 'Automatic');
   const description = () =>
     props.value
-      ? `${name()} · All tables`
+      ? `${name() ?? ''} · All tables`
       : props.resolvedName
-        ? `${name()} · Chosen automatically`
+        ? `${name() ?? ''} · Chosen automatically`
         : 'Let AI choose a database';
 
   return (
@@ -53,7 +54,7 @@ export function QueryDatabasePicker(props: {
       >
         <Popover.Trigger
           disabled={props.disabled}
-          aria-label={`Database: ${name()}${!props.value && props.resolvedName ? ' (automatic)' : ''}`}
+          aria-label={`Database: ${name() ?? ''}${!props.value && props.resolvedName ? ' (automatic)' : ''}`}
           class="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-ink-muted outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/50 disabled:opacity-40 data-expanded:bg-hover"
         >
           <Show
@@ -62,7 +63,16 @@ export function QueryDatabasePicker(props: {
           >
             <DatabaseIcon class="size-3.5 shrink-0" />
           </Show>
-          <span class="truncate">{name()}</span>
+          <Show
+            when={name()}
+            fallback={
+              <Skeleton.Root label="Loading databases">
+                <Skeleton.Line size="xs" width={72} />
+              </Skeleton.Root>
+            }
+          >
+            {(shown) => <span class="truncate">{shown()}</span>}
+          </Show>
           <CaretDownIcon class="size-3 shrink-0" />
         </Popover.Trigger>
       </Tooltip>
@@ -171,9 +181,7 @@ function DatabaseChoices(props: {
         class="min-h-0 max-h-64 overflow-y-auto overscroll-contain p-1"
       />
       <Show when={props.loading}>
-        <p role="status" class="px-3 py-2 text-xs text-ink-muted">
-          Loading databases…
-        </p>
+        <Skeleton.List label="Loading databases" count={3} class="p-1" />
       </Show>
       <Show when={!matching().length && !props.loading}>
         <p role="status" class="px-3 py-4 text-center text-xs text-ink-muted">

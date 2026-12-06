@@ -19,13 +19,14 @@ impl NotificationWriter<PgConnection> for PgNotificationStore {
         pending: &'a PendingNotification,
     ) -> NotificationFuture<'a, ()> {
         Box::pin(async move {
-            let event = serde_json::to_value(&pending.notification.event).map_err(storage)?;
+            let (subject_id, payload) = pending.notification.event.clone().into_wire();
+            let event = serde_json::to_value(&payload).map_err(storage)?;
             let at = chrono::DateTime::parse_from_rfc3339(&pending.notification.created_at)
                 .map_err(storage)?;
             sqlx::query!(
                 "INSERT INTO agent_session_notification (id, session_id, kind, subject_id, payload, dedupe_key, wake, created_at, producer_context) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (session_id, dedupe_key) DO NOTHING",
                 pending.notification.id, pending.session_id.as_uuid(), pending.notification.event.kind(),
-                pending.notification.subject_id, event["payload"].clone(), pending.dedupe_key,
+                subject_id, event["payload"].clone(), pending.dedupe_key,
                 pending.wake, at, Json(&pending.producer_context) as _,
             ).execute(transaction).await.map_err(storage)?;
             Ok(())
@@ -132,16 +133,15 @@ impl NotificationStore for PgNotificationStore {
             let decoded: Vec<_> = rows
                 .iter()
                 .map(|row| {
-                    serde_json::from_value(
-                        serde_json::json!({"kind": row.kind, "payload": row.payload}),
-                    )
+                    serde_json::from_value(serde_json::json!({
+                        "id": row.id,
+                        "subjectId": row.subject_id,
+                        "createdAt": row.created_at.to_rfc3339(),
+                        "kind": row.kind,
+                        "payload": row.payload,
+                    }))
                 })
-                .collect::<Vec<
-                    std::result::Result<
-                        agent_runtime_protocol::domain::notification::NotificationEvent,
-                        _,
-                    >,
-                >>();
+                .collect::<Vec<std::result::Result<Notification, _>>>();
             // An older replica must not deliver only part of an already-bound
             // action: its eventual Finished record would consume unseen siblings.
             let quarantine_batch = retry_action.is_some() && decoded.iter().any(Result::is_err);
@@ -161,8 +161,8 @@ impl NotificationStore for PgNotificationStore {
             let mut wake = false;
             let mut notifications = Vec::new();
             let mut producer_contexts = Vec::new();
-            for (row, event) in rows.into_iter().zip(decoded) {
-                if event.is_err() {
+            for (row, notification) in rows.into_iter().zip(decoded) {
+                if notification.is_err() {
                     tracing::warn!(notification_id = %row.id, session_id = %session,
                         "notification payload unavailable to this consumer; retaining for retry");
                     sqlx::query!(
@@ -171,14 +171,8 @@ impl NotificationStore for PgNotificationStore {
                     ).execute(&mut *transaction).await.map_err(storage)?;
                     continue;
                 }
-                let event = event.map_err(storage)?;
                 wake |= row.wake;
-                notifications.push(Notification {
-                    id: row.id,
-                    subject_id: row.subject_id,
-                    created_at: row.created_at.to_rfc3339(),
-                    event,
-                });
+                notifications.push(notification.map_err(storage)?);
                 producer_contexts
                     .push(serde_json::from_value(row.producer_context).unwrap_or_default());
             }

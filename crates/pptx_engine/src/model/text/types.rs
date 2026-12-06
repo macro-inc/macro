@@ -122,6 +122,9 @@ pub struct BodyProps {
     pub autofit: Autofit,
     /// Clip text that overflows the box vertically (`vertOverflow="clip"`/`"ellipsis"`).
     pub clip_overflow: bool,
+    /// Apply the space before the first paragraph and after the last
+    /// (`spcFirstLastPara`); off by default.
+    pub spc_first_last: bool,
 }
 
 impl Default for BodyProps {
@@ -137,6 +140,7 @@ impl Default for BodyProps {
             spc_col: 0.0,
             autofit: Autofit::None,
             clip_overflow: false,
+            spc_first_last: false,
         }
     }
 }

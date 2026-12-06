@@ -254,7 +254,15 @@ try {
       },
       { timeout: 60_000 }
     );
+  // Every page was served, and the checkpoints above saved each exactly once.
+  // A page can be requested again: a foreground cache write (a view's query,
+  // a calendar commit) that lands during a page's hydration supersedes it,
+  // and the backfill refetches that page by design.
   assert.equal(fixture.metadataPagesServed, fixture.expectedMetadataPages);
+  if (fixture.metadataPageRequests > fixture.metadataPagesServed)
+    console.log(
+      `Refetched ${fixture.metadataPageRequests - fixture.metadataPagesServed} superseded metadata page(s)`
+    );
   assert.deepEqual(
     fixture.requests.filter((request) => request.error),
     []

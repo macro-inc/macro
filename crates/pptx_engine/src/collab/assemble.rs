@@ -2,6 +2,7 @@
 
 use super::decompose::{is_rels_part, rels_source, scoped};
 use super::order::sorted_by_key;
+use super::text_layout;
 use super::{Entries, container};
 use crate::edit::slides::PRESENTATION_ORDER;
 use crate::error::Result;
@@ -123,9 +124,10 @@ fn slide_part(entries: &Entries, name: &str, frame: &str) -> Result<Vec<u8>> {
     let tail = doc.child(tree, Ns::P, "extLst");
     for key in keys {
         // A fragment that does not parse is skipped rather than losing the slide.
-        let Ok(fragment) = XmlDoc::parse(shapes[key].as_bytes(), key) else {
+        let Ok(mut fragment) = XmlDoc::parse(shapes[key].as_bytes(), key) else {
             continue;
         };
+        text_layout::join(&mut fragment, key, entries);
         let node = doc.import_verbatim(&fragment, fragment.root());
         match tail {
             Some(tail) => doc.insert_before(tail, node),
@@ -230,8 +232,8 @@ pub(super) fn package(entries: &Entries) -> Result<Vec<u8>> {
 pub(super) fn affected_part(container_name: &str, key: &str, main: &str) -> Option<String> {
     match container_name {
         container::PARTS => Some(key.to_owned()),
-        container::RELS | container::SHAPES | container::SHAPE_ORDER => key
-            .rsplit_once(super::KEY_SEPARATOR)
+        container::RELS | container::SHAPES | container::SHAPE_ORDER | container::TEXT => key
+            .split_once(super::KEY_SEPARATOR)
             .map(|(part, _)| part.to_owned()),
         container::SLIDES | container::SLIDE_ORDER => Some(main.to_owned()),
         _ => None,

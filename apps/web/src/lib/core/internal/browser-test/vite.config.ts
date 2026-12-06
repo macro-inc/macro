@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../../scripts/sandboxed-frame-bundle.ts';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../../../', import.meta.url));
@@ -134,6 +135,7 @@ export default defineConfig({
           return `${directory}/soup-filter-adapters.tsx`;
       },
     },
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     tailwindcss(),
     solid(),
     solidSvg({ defaultAsComponent: true }),
@@ -142,6 +144,10 @@ export default defineConfig({
   resolve: {
     dedupe: ['solid-js'],
     alias: [
+      {
+        find: '@components/app/GlobalAppState',
+        replacement: `${directory}/call-sharing-shell.ts`,
+      },
       {
         find: /^@core\/user$/,
         replacement: `${directory}/calendar-adapters.tsx`,

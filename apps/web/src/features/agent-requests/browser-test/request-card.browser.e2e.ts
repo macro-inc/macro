@@ -268,9 +268,85 @@ test('the owner can decline', async ({ page, isMobile }) => {
   ]);
 });
 
+test('an approval keeps one height in every state, screenshot room reserved', async ({
+  page,
+}) => {
+  await open(page, 'kind=approval&scenario=owner');
+  const height = await rowHeight(page);
+  for (const scenario of ['member', 'approved', 'declined', 'expired']) {
+    await open(page, `kind=approval&scenario=${scenario}`);
+    expect(await rowHeight(page), scenario).toBe(height);
+  }
+  // The frame's height comes from the request, not from the image.
+  const frame = row(page).locator('[data-approval-screenshot]');
+  expect((await frame.boundingBox())?.height).toBeCloseTo(160, 0);
+  // Without a screenshot the card is shorter, and stays one height too.
+  await open(page, 'kind=approval&scenario=owner&screenshot=none');
+  const bare = await rowHeight(page);
+  expect(bare).toBeCloseTo(height - 160 - 8, 0);
+  await open(page, 'kind=approval&scenario=approved&screenshot=none');
+  expect(await rowHeight(page)).toBe(bare);
+});
+
+test('someone the agent asked approves, and the card says who', async ({
+  page,
+}) => {
+  await open(page, 'kind=approval&scenario=owner');
+  await expect(row(page)).toContainText('Asks for your approval');
+  await expect(row(page).locator('[data-approval-danger]')).toHaveText(
+    'Payment'
+  );
+  await expect(row(page).locator('blockquote')).toHaveText(
+    'The domain renewal is in the cart at $120 for a year. Pay with the company card now?'
+  );
+  await expect(
+    row(page).getByRole('img', { name: 'What the agent is about to do' })
+  ).toBeVisible();
+  const height = await rowHeight(page);
+  await row(page).getByRole('button', { name: 'Approve' }).click();
+  await expect(row(page)).toContainText('Approved by Dana Whitfield');
+  expect(await page.evaluate(() => window.calls.approvals)).toEqual([
+    'approval-1',
+  ]);
+  await expect(row(page).getByRole('button')).toHaveCount(0);
+  expect(await rowHeight(page)).toBe(height);
+});
+
+test('an approval can be declined', async ({ page }) => {
+  await open(page, 'kind=approval&scenario=owner');
+  await row(page).getByRole('button', { name: 'Decline' }).click();
+  await expect(row(page)).toContainText('Declined by Dana Whitfield');
+  expect(await page.evaluate(() => window.calls.approvalDeclines)).toEqual([
+    'approval-1',
+  ]);
+});
+
+test('a refused approval keeps the card answerable and says why', async ({
+  page,
+}) => {
+  await open(page, 'kind=approval&scenario=owner&answer=forbidden');
+  await row(page).getByRole('button', { name: 'Approve' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.calls.failures))
+    .toEqual(['Only the people the agent asked can answer']);
+  await expect(
+    row(page).getByRole('button', { name: 'Approve' })
+  ).toBeEnabled();
+});
+
+test('someone the agent did not ask sees the approval read-only', async ({
+  page,
+}) => {
+  await open(page, 'kind=approval&scenario=member');
+  await expect(row(page)).toContainText('Waiting for Dana Whitfield');
+  await expect(row(page).getByRole('button')).toHaveCount(0);
+});
+
 // Screenshots of every state in both themes, for review.
 test('screenshots', async ({ page, isMobile }, info) => {
   test.skip(!SHOTS, 'AGENT_REQUESTS_SCREENSHOT_DIR is not set');
+  // Every state in two themes takes longer than one test's default.
+  test.setTimeout(120_000);
   const directory = SHOTS ?? '';
   mkdirSync(directory, { recursive: true });
   const shot = async (theme: string, name: string) => {
@@ -322,6 +398,19 @@ test('screenshots', async ({ page, isMobile }, info) => {
     }
     await open(page, `theme=${theme}&scenario=owner&need=card`);
     await shot(theme, 'owner-card');
+
+    for (const scenario of ['owner', 'member', 'approved', 'declined']) {
+      await open(page, `theme=${theme}&kind=approval&scenario=${scenario}`);
+      await expect(
+        row(page).getByRole('img', { name: 'What the agent is about to do' })
+      ).toBeVisible();
+      await shot(theme, `approval-${scenario}`);
+    }
+    await open(
+      page,
+      `theme=${theme}&kind=approval&scenario=owner&screenshot=none`
+    );
+    await shot(theme, 'approval-no-screenshot');
 
     await open(page, `theme=${theme}&scenario=owner`);
     await row(page).getByRole('button', { name: 'Choose from vault' }).click();

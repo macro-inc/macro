@@ -787,8 +787,11 @@ where
         .history(history)
         .max_turns(max_turns)
         .max_invalid_tool_call_retries(crate::hook::RIG_INVALID_TOOL_CALL_RETRIES)
-        .add_hook(bridge)
+        // The span hook first: the bridge may retry a turn, and a hook stack
+        // stops at the first hook that does not continue, so the span still
+        // records the reply it threw away.
         .add_hook(ChatSpanHook(telemetry.clone()))
+        .add_hook(bridge)
         .await;
 
     // Drive the rig stream on its own task. The hook emits a tool call the

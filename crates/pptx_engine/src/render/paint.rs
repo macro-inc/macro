@@ -1,10 +1,11 @@
 //! Converts model fills and lines into display-list paints and strokes.
 
-use super::image::{apply_effects, with_border};
+use super::image::{fit, prepare};
+
 use super::scene::{LineCap, LineJoin, Paint, Raster, Stroke};
 use crate::model::color::Rgba;
 use crate::model::fill::{
-    Cap, Fill, Gradient, GradientKind, ImageFill, ImageMode, Join, Line, PathShape,
+    BlipEffect, Cap, Fill, Gradient, GradientKind, ImageFill, ImageMode, Join, Line, PathShape,
 };
 use crate::path::{Affine, Point, Rect};
 use std::sync::Arc;
@@ -13,6 +14,118 @@ use std::sync::Arc;
 pub trait ImageSource {
     /// The decoded picture for an image part, without border.
     fn raster(&mut self, part: &str) -> Option<Arc<Raster>>;
+
+    /// The picture for an image part with `effects` applied and, when
+    /// `bordered`, a transparent pixel around it. Implementations may cache it.
+    /// `halvings` first halves its size that many times (see [`halvings`]).
+    fn prepared(
+        &mut self,
+        part: &str,
+        effects: &[BlipEffect],
+        bordered: bool,
+        halvings: u32,
+    ) -> Option<Arc<Raster>> {
+        let base = self.raster(part)?;
+        if effects.is_empty() && !bordered && halvings == 0 {
+            return Some(base);
+        }
+        Some(Arc::new(prepare(&base, effects, bordered, halvings)))
+    }
+
+    /// The `crop` of the picture for an image part (x, y, width, height in
+    /// its pixels) scaled down to `w` × `h` (see [`fit`]), then `effects`
+    /// and a transparent border. Implementations may cache it.
+    fn fitted(
+        &mut self,
+        part: &str,
+        effects: &[BlipEffect],
+        crop: [f32; 4],
+        size: (u32, u32),
+    ) -> Option<Arc<Raster>> {
+        let base = self.raster(part)?;
+        let small = fit(&base, crop, size.0, size.1);
+        Some(Arc::new(prepare(&small, effects, true, 0)))
+    }
+
+    /// Width and height of the decoded picture for an image part, in pixels.
+    fn size(&mut self, part: &str) -> Option<(u32, u32)> {
+        self.raster(part).map(|r| (r.width, r.height))
+    }
+
+    /// Output pixels per point of the raster being drawn, when known: then
+    /// pictures drawn much smaller than their size are prepared smaller.
+    fn pixels_per_point(&self) -> Option<f32> {
+        None
+    }
+}
+
+/// Below this scale (output pixels per picture pixel) a picture drawn
+/// unrotated is resampled once to its drawn size and then copied, instead
+/// of being filtered from full size on every render.
+const FIT_BELOW: f64 = 0.5;
+
+/// A stretched picture drawn unrotated and downscaled, as a copy of a
+/// version resampled to its exact drawn pixel size, placed on whole device
+/// pixels; `None` when it is rotated, flipped, enlarged, or the raster size
+/// is unknown.
+fn fitted_paint(
+    img: &ImageFill,
+    part: &str,
+    dest: Rect,
+    (sx0, sy0, sx1, sy1): (f32, f32, f32, f32),
+    world: &Affine,
+    images: &mut dyn ImageSource,
+) -> Option<Paint> {
+    let ppp = f64::from(images.pixels_per_point()?);
+    let w = world;
+    if w.b.abs() > 1e-9 || w.c.abs() > 1e-9 || w.a <= 0.0 || w.d <= 0.0 {
+        return None;
+    }
+    if sx1 <= sx0 || sy1 <= sy0 {
+        return None;
+    }
+    let left = (w.a * f64::from(dest.x) + w.e) * ppp;
+    let top = (w.d * f64::from(dest.y) + w.f) * ppp;
+    let right = (w.a * f64::from(dest.right()) + w.e) * ppp;
+    let bottom = (w.d * f64::from(dest.bottom()) + w.f) * ppp;
+    let (x0, y0) = (left.round(), top.round());
+    let (pw, ph) = (
+        (right.round() - x0).max(1.0),
+        (bottom.round() - y0).max(1.0),
+    );
+    let (src_w, src_h) = (f64::from(sx1 - sx0), f64::from(sy1 - sy0));
+    if pw / src_w >= FIT_BELOW || ph / src_h >= FIT_BELOW || pw > 16384.0 || ph > 16384.0 {
+        return None;
+    }
+    let image = images.fitted(
+        part,
+        &img.effects,
+        [sx0, sy0, sx1 - sx0, sy1 - sy0],
+        (pw as u32, ph as u32),
+    )?;
+    // Device pixels back to slide points, past the one-pixel border.
+    let transform = Affine::translate(x0 / ppp, y0 / ppp)
+        .pre_concat(&Affine::scale(1.0 / ppp, 1.0 / ppp))
+        .pre_concat(&Affine::translate(-1.0, -1.0));
+    Some(Paint::Image {
+        image,
+        transform,
+        repeat: false,
+        opacity: 1.0,
+    })
+}
+
+/// Most times a picture is halved before drawing.
+const MAX_HALVINGS: u32 = 10;
+
+/// How many times to halve a picture drawn at `drawn` output pixels per
+/// picture pixel so it stays at least twice as large as drawn (the
+/// sampler's bicubic filter does the rest): none from a quarter size up.
+pub fn halvings(drawn: f32) -> u32 {
+    if !(drawn > 0.0 && drawn < 0.25) {
+        return 0;
+    }
+    ((1.0 / drawn).log2().floor() as u32 - 1).min(MAX_HALVINGS)
 }
 
 /// Points per image pixel for pictures without DPI information (96 DPI).
@@ -87,20 +200,35 @@ fn gradient_paint(g: &Gradient, bbox: Rect, world: &Affine) -> Option<Paint> {
         }
         GradientKind::Path { shape, focus } => {
             // Focus rectangle (fractional insets) → its center in the box.
-            let fx = bbox.x + bbox.w * (focus.l + (1.0 - focus.l - focus.r) / 2.0);
-            let fy = bbox.y + bbox.h * (focus.t + (1.0 - focus.t - focus.b) / 2.0);
+            let (cx, cy) = (
+                focus.l + (1.0 - focus.l - focus.r) / 2.0,
+                focus.t + (1.0 - focus.t - focus.b) / 2.0,
+            );
+            // A focus outside the box (negative insets, as in theme
+            // backgrounds with `t="-80000" b="180000"`) is clamped to the
+            // box's edge, and the circle spans half the box's diagonal, as
+            // LibreOffice draws it. This follows LibreOffice: there is no
+            // PowerPoint reference for it yet, so revisit when there is.
+            let outside = !(0.0..=1.0).contains(&cx) || !(0.0..=1.0).contains(&cy);
+            let fx = bbox.x + bbox.w * cx.clamp(0.0, 1.0);
+            let fy = bbox.y + bbox.h * cy.clamp(0.0, 1.0);
             match shape {
                 PathShape::Circle => {
-                    // A circle around the focus that just reaches the farthest corner.
-                    let r = [
-                        (bbox.x, bbox.y),
-                        (bbox.right(), bbox.y),
-                        (bbox.x, bbox.bottom()),
-                        (bbox.right(), bbox.bottom()),
-                    ]
-                    .iter()
-                    .map(|(x, y)| ((x - fx).powi(2) + (y - fy).powi(2)).sqrt())
-                    .fold(0.0f32, f32::max)
+                    // A circle around the focus that just reaches the farthest
+                    // corner; half the diagonal for a focus outside the box.
+                    let r = if outside {
+                        bbox.w.hypot(bbox.h) / 2.0
+                    } else {
+                        [
+                            (bbox.x, bbox.y),
+                            (bbox.right(), bbox.y),
+                            (bbox.x, bbox.bottom()),
+                            (bbox.right(), bbox.bottom()),
+                        ]
+                        .iter()
+                        .map(|(x, y)| ((x - fx).powi(2) + (y - fy).powi(2)).sqrt())
+                        .fold(0.0f32, f32::max)
+                    }
                     .max(0.01);
                     let t = world
                         .pre_concat(&Affine::translate(f64::from(fx), f64::from(fy)))
@@ -186,12 +314,9 @@ fn image_paint(
     images: &mut dyn ImageSource,
 ) -> Option<Paint> {
     let part = img.part.as_deref()?;
-    let base = images.raster(part)?;
-    let mut raster = (*base).clone();
-    if !img.effects.is_empty() {
-        apply_effects(&mut raster, &img.effects);
-    }
-    let (iw, ih) = (raster.width as f32, raster.height as f32);
+    // The size alone, so a prepared picture already cached decodes nothing.
+    let (iw, ih) = images.size(part)?;
+    let (iw, ih) = (iw as f32, ih as f32);
     match &img.mode {
         ImageMode::Stretch(fill_rect) => {
             let dest = Rect::from_ltrb(
@@ -204,16 +329,28 @@ fn image_paint(
             let (sx0, sy0) = (s.l * iw, s.t * ih);
             let (sx1, sy1) = ((1.0 - s.r) * iw, (1.0 - s.b) * ih);
             let (sw, sh) = ((sx1 - sx0).abs().max(1e-3), (sy1 - sy0).abs().max(1e-3));
-            let bordered = Arc::new(with_border(&raster));
+            if let Some(paint) = fitted_paint(img, part, dest, (sx0, sy0, sx1, sy1), world, images)
+            {
+                return Some(paint);
+            }
+            let level = images.pixels_per_point().map_or(0, |ppp| {
+                let per_pixel = ((dest.w / sw) * (dest.h / sh)).abs().sqrt();
+                halvings(world.mean_scale() as f32 * per_pixel * ppp)
+            });
+            let bordered = images.prepared(part, &img.effects, true, level)?;
+            // A smaller picture's pixels map onto the full one's by `k`.
+            let kx = f64::from(bordered.width.saturating_sub(2).max(1)) / f64::from(iw);
+            let ky = f64::from(bordered.height.saturating_sub(2).max(1)) / f64::from(ih);
             let t = world
                 .pre_concat(&Affine::translate(f64::from(dest.x), f64::from(dest.y)))
                 .pre_concat(&Affine::scale(
                     f64::from(dest.w / sw),
                     f64::from(dest.h / sh),
                 ))
+                .pre_concat(&Affine::scale(1.0 / kx, 1.0 / ky))
                 .pre_concat(&Affine::translate(
-                    -f64::from(sx0) - 1.0,
-                    -f64::from(sy0) - 1.0,
+                    -f64::from(sx0) * kx - 1.0,
+                    -f64::from(sy0) * ky - 1.0,
                 ));
             Some(Paint::Image {
                 image: bordered,
@@ -252,7 +389,7 @@ fn image_paint(
                     f64::from(PT_PER_PX * sy),
                 ));
             Some(Paint::Image {
-                image: Arc::new(raster),
+                image: images.prepared(part, &img.effects, false, 0)?,
                 transform: t,
                 repeat: true,
                 opacity: 1.0,
@@ -416,3 +553,6 @@ pub fn shade_paint(p: Paint, factor: f32, lighten: bool) -> Paint {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod test;

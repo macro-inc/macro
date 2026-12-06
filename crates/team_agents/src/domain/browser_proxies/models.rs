@@ -2,6 +2,7 @@
 //! and the events an agent's Activity shows.
 
 use chrono::{DateTime, Utc};
+use macro_kms::SealedDirect;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -21,17 +22,6 @@ pub struct ProxyCredentials {
     pub password: ProxySecret,
 }
 
-/// A proxy's sign-in as stored: KMS ciphertext bound to the proxy's id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EncryptedProxyCredentials {
-    /// The KMS ciphertext of `username:password`.
-    pub ciphertext: Vec<u8>,
-    /// The KMS key that encrypted it.
-    pub kms_key_id: String,
-    /// The scheme that produced it.
-    pub encryption_version: i16,
-}
-
 /// A proxy as the pool stores it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StoredProxy {
@@ -45,8 +35,8 @@ pub struct StoredProxy {
     pub port: NonZeroU16,
     /// Where its exit IP is.
     pub country: ProxyCountry,
-    /// Its sign-in.
-    pub credentials: EncryptedProxyCredentials,
+    /// Its sign-in: KMS ciphertext bound to the proxy's id.
+    pub credentials: SealedDirect,
     /// When the provider stops serving it, if it said.
     pub expires_at: Option<DateTime<Utc>>,
 }

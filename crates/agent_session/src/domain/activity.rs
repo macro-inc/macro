@@ -33,6 +33,7 @@ pub struct AgentActivityPage {
 pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::EntityAccessService>(
     repository: &R,
     permissions: &A,
+    properties: &dyn activity::domain::property_visibility::ActivityPropertyVisibility,
     access: &EntityAccessReceipt<ViewAccessLevel>,
     correlation_id: Option<Uuid>,
     cursor: Option<AgentActivityCursor>,
@@ -85,11 +86,35 @@ pub async fn read<R: AgentActivityReads, A: entity_access::domain::ports::Entity
             allowed
         };
         if allowed {
-            activities.push(activity::ActivityWireRow::from(record));
+            activities.push(record);
         }
     }
+    use entity_access::domain::models::{BotReceiptScope, EntityAccessAuth};
+    if !matches!(access.auth(), EntityAccessAuth::Internal) {
+        let viewer = access
+            .acting_user_id()
+            .cloned()
+            .map(model_owner::Owner::User)
+            .or_else(|| match access.auth() {
+                EntityAccessAuth::Bot(bot) => match bot.scope() {
+                    BotReceiptScope::Team { team_id } => Some(model_owner::Owner::Team(*team_id)),
+                    _ => None,
+                },
+                _ => None,
+            });
+        activities = activity::domain::property_visibility::filter_property_records(
+            properties,
+            viewer.as_ref(),
+            activities,
+        )
+        .await
+        .map_err(|error| AgentSessionError::Unknown(anyhow::anyhow!(error)))?;
+    }
     Ok(AgentActivityPage {
-        activities,
+        activities: activities
+            .into_iter()
+            .map(activity::ActivityWireRow::from)
+            .collect(),
         next_cursor: page
             .next
             .map(|(occurred_at, id)| AgentActivityCursor { occurred_at, id }),

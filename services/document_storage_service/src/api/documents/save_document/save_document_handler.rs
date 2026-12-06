@@ -25,6 +25,7 @@ use model::{
 use models_permissions::share_permission::access_level::EditAccessLevel;
 
 use super::save::save_document;
+use documents_hex::domain::ports::DocxLiveFlag;
 
 #[derive(serde::Deserialize)]
 pub struct Params {
@@ -45,6 +46,7 @@ pub struct Params {
             (status = 304, body=GenericErrorResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
+            (status = 409, description = "New parts for a Word document edited in Macro: change it through the Word document tools.", body=GenericErrorResponse),
             (status = 500, body=GenericErrorResponse),
         )
     )]
@@ -72,6 +74,12 @@ pub async fn save_document_handler(
             }),
         )
             .into_response();
+    }
+
+    if req.new_bom.is_some()
+        && let Some(refused) = refuse_new_parts(&ctx, &document_id, &document_context).await
+    {
+        return refused;
     }
 
     // Ensure we have a valid file type
@@ -165,4 +173,39 @@ pub async fn save_document_handler(
             presigned_url: None,
         })
         .send(StatusCode::OK)
+}
+
+/// A Word document opened in Macro lives in its room, which new parts would
+/// never reach: they are refused (409) rather than dropped silently. `None`
+/// when the parts may be saved.
+pub(in crate::api) async fn refuse_new_parts(
+    ctx: &ApiContext,
+    document_id: &str,
+    document: &DocumentBasic,
+) -> Option<axum::response::Response> {
+    if document.file_type.as_deref() != Some(FileType::Docx.as_str())
+        || !ctx.docx_live.flag.enabled(&document.owner).await
+    {
+        return None;
+    }
+    match ctx.sync_service_client.exists(document_id).await {
+        Ok(false) => None,
+        Ok(true) => Some(
+            GenericResponse::builder()
+                .message(
+                    "this Word document is edited in Macro; use the Word document tools to change it",
+                )
+                .is_error(true)
+                .send(StatusCode::CONFLICT),
+        ),
+        Err(error) => {
+            tracing::error!(error = ?error, "unable to check for the document's room");
+            Some(
+                GenericResponse::builder()
+                    .message("unable to check whether the document is edited in Macro")
+                    .is_error(true)
+                    .send(StatusCode::INTERNAL_SERVER_ERROR),
+            )
+        }
+    }
 }

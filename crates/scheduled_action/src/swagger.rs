@@ -30,6 +30,11 @@ use crate::inbound::draft_router::__path_draft_routine;
 use crate::inbound::template_router::{
     __path_activate_template, __path_get_template, __path_share_template, __path_unshare_template,
 };
+#[expect(
+    unused_imports,
+    reason = "utoipa path macros require these generated symbols in scope"
+)]
+use crate::inbound::usage_router::{__path_routine_usage, __path_routines_usage, __path_run_usage};
 
 use crate::domain::event_trigger::{
     ActionTrigger, EventFilter, EventFilters, EventName, GithubSelectorInput,
@@ -83,6 +88,9 @@ use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
         crate::inbound::template_router::get_template,
         crate::inbound::template_router::unshare_template,
         crate::inbound::template_router::activate_template,
+        crate::inbound::usage_router::run_usage,
+        crate::inbound::usage_router::routine_usage,
+        crate::inbound::usage_router::routines_usage,
     ),
     components(
         schemas(
@@ -166,6 +174,20 @@ use model_entity::{AppearanceColor, AppearanceIcon, EntityAppearance};
             crate::domain::templates::ShareRoutineTemplate,
             crate::domain::templates::TemplateVariable,
             crate::domain::templates::VariableFill,
+            crate::inbound::usage_router::RunUsageRequest,
+            crate::inbound::usage_router::RoutinesUsageRequest,
+            crate::domain::usage::UsageSource,
+            crate::domain::usage::UsageTotals,
+            crate::domain::usage::RunUsage,
+            crate::domain::usage::RunUsagePart,
+            crate::domain::usage::RoutineUsageSummary,
+            crate::domain::usage::RoutineUsageTotal,
+            crate::domain::usage::ListedRoutineUsage,
+            crate::domain::usage::StepUsage,
+            crate::domain::usage::ModelUsage,
+            crate::domain::usage::DayUsage,
+            crate::domain::usage::RunTotal,
+            crate::domain::usage::RoutinesUsage,
             routine_program::AgentTask,
             routine_program::AgentSelection,
             routine_program::RoutineModelId,

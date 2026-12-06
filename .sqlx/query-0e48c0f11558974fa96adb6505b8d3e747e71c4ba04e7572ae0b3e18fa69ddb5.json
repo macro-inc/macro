@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime computer\n            SET runtime_version = NULL, runtime_bundle = NULL, runtime_digest = NULL\n            FROM agent_runtime_update request\n            WHERE request.id = $1 AND request.lease_holder = $2 AND request.lease_until > now()\n              AND request.outcome IS NULL AND computer.id = request.computer_id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e48c0f11558974fa96adb6505b8d3e747e71c4ba04e7572ae0b3e18fa69ddb5"
+}

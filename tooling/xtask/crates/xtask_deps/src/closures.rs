@@ -33,7 +33,8 @@ mod test;
 const OUTPUT_REL: &str = ".github/workspace-dep-closures.json";
 
 /// The packages `apps/web/justfile` passes to `scripts/cached-wasm-build.sh`,
-/// whose key script refuses a package missing here.
+/// whose key script refuses a package missing here. `sync_service` is the
+/// sync Worker the browser suites run in Miniflare (`build-sync-worker`).
 pub(crate) const WASM_PACKAGES: &[&str] = &[
     "agent_fold",
     "ai_engine",
@@ -45,6 +46,7 @@ pub(crate) const WASM_PACKAGES: &[&str] = &[
     "password_import_wasm",
     "pptx_engine",
     "psd_engine",
+    "sync_service",
 ];
 
 const WASM_TARGET: &str = "wasm32-unknown-unknown";

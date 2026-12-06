@@ -4,10 +4,11 @@ use crate::domain::{
     models::{
         Activity, ActivityType, AddParticipantsRequest, AttachmentEntityReference,
         ChannelAttachmentType, ChannelJoinCodeResponse, ChannelMetadata, ChannelParticipant,
-        ChannelPreview, ChannelPreviewData, ChannelType, CreateEntityMentionOptions, EntityMention,
-        GetOrCreateAction, GetOrCreateChannelResponse, GetOrCreateDmRequest,
-        GetOrCreatePrivateRequest, ParticipantRole, PatchChannelRequest, ReferenceShareResult,
-        ReferencedShareItem, RemoveParticipantsRequest, Sender, WithChannelId,
+        ChannelPreview, ChannelPreviewData, ChannelType, CreateChannelType,
+        CreateEntityMentionOptions, EntityMention, GetOrCreateAction, GetOrCreateChannelResponse,
+        GetOrCreateDmRequest, GetOrCreatePrivateRequest, ParticipantRole, PatchChannelRequest,
+        ReferenceShareResult, ReferencedShareItem, RemoveParticipantsRequest, Sender,
+        WithChannelId,
     },
     ports::{
         ChannelAttachmentsPage, ChannelEventDispatcher, ChannelMessagesErr, ChannelMutationErr,
@@ -215,12 +216,12 @@ where
         on_behalf_of: Option<MacroUserIdStr<'static>>,
         req: crate::domain::models::CreateChannelRequest,
     ) -> Result<crate::domain::models::CreateChannelResponse, ChannelMutationErr> {
-        if req.auto_join_team && req.channel_type != ChannelType::Team {
+        if req.auto_join_team && req.channel_type != CreateChannelType::Team {
             return Err(ChannelMutationErr::BadRequest(
                 "auto-join is only available for team channels".to_string(),
             ));
         }
-        if req.channel_type == ChannelType::Team {
+        if req.channel_type == CreateChannelType::Team {
             let team_id = req.team_id.ok_or_else(|| {
                 ChannelMutationErr::BadRequest("team id missing for team channel type".to_string())
             })?;
@@ -236,20 +237,20 @@ where
             }
         }
 
-        if req.team_id.is_some() && req.channel_type != ChannelType::Team {
+        if req.team_id.is_some() && req.channel_type != CreateChannelType::Team {
             return Err(ChannelMutationErr::BadRequest(
                 "team channels need team channel type".to_string(),
             ));
         }
 
         let org_id = None;
-        if req.participants.is_empty() && req.channel_type != ChannelType::Private {
+        if req.participants.is_empty() && req.channel_type != CreateChannelType::Private {
             return Err(ChannelMutationErr::BadRequest(
                 "participants must be a non-empty list of 'macro|<email>'".to_string(),
             ));
         }
 
-        let channel_type = req.channel_type;
+        let channel_type = ChannelType::from(req.channel_type);
         let channel_name = req.name.clone();
 
         let created_channel = self
@@ -350,7 +351,7 @@ where
             None,
             crate::domain::models::CreateChannelRequest {
                 name: None,
-                channel_type: ChannelType::Private,
+                channel_type: CreateChannelType::Private,
                 team_id: None,
                 auto_join_team: false,
                 participants: req.recipients,
@@ -954,7 +955,7 @@ where
             });
         }
 
-        let channel_type = create_req.channel_type;
+        let channel_type = ChannelType::from(create_req.channel_type);
         let channel_name = create_req.name.clone();
         let owner_sender = ChannelSender::new_from_user(owner_id.clone());
         let created_channel = self

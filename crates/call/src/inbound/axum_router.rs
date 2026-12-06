@@ -16,6 +16,9 @@ pub mod meetings;
 /// The caller's call recording settings.
 pub mod recording_settings;
 
+/// The owner's complete call sharing policy.
+pub mod share_permissions;
+
 /// The owner resuming a live call's stopped recording.
 pub mod resume_recording;
 /// The owner stopping a live call's recording.
@@ -266,6 +269,10 @@ where
         .route(
             "/record/{call_id}/transcript",
             patch(edit_call_transcript_handler::<S, Svc, Auth>),
+        )
+        .route(
+            "/record/{call_id}/permissions",
+            get(share_permissions::get_call_share_permissions_handler::<S, Svc, Auth>),
         )
         .route(
             "/record/{call_id}/share-with-team/toggle",

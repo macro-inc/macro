@@ -404,7 +404,14 @@ pub async fn build(
             &side_effect_clients,
         ),
     )
-    .with_presentation_files(Arc::new(document_files.clone()))
+    .with_presentation_files(
+        Arc::new(document_files.clone()),
+        Arc::new(
+            documents::outbound::static_file_images::StaticFileRenderedImages::new(
+                side_effect_clients.static_files.clone(),
+            ),
+        ),
+    )
     .with_word_document_files(Arc::new(document_files.clone()))
     .with_design_files(Arc::new(document_files.clone()))
     .with_photoshop_files(Arc::new(document_files.clone()))
@@ -590,6 +597,12 @@ pub async fn build(
     // legacy settlement trigger, which remains counted-usage-only and gated by
     // ENABLE_AI_USAGE_BILLING.
     let recorder = ai_usage::with_tracking(recorder, ai_usage::pg_tracking(db.clone()));
+    // What an agent session's or a routine step's code spends through these
+    // endpoints counts toward the session or run its credential proves.
+    let recorder = ai_usage::for_requests(recorder, || ai_usage::RequestAttribution {
+        agent_session_id: agent_correlation::context::current_session(),
+        routine: crate::routine_code::current_run(),
+    });
 
     let decision_classifier = config
         .typesafe_api_key

@@ -84,6 +84,17 @@ pub(super) fn describe_message_event(event: &MessageTopicEvent) -> MessageEventD
             parent: metadata.parent.clone(),
             event_type: "message.attachment_removed",
         },
+        // Reactions are not indexed.
+        MessageTopicEvent::ReactionAdded(metadata) => MessageEventDescription {
+            action: MessageIndexAction::Ignore,
+            parent: metadata.parent.clone(),
+            event_type: "message.reaction_added",
+        },
+        MessageTopicEvent::ReactionRemoved(metadata) => MessageEventDescription {
+            action: MessageIndexAction::Ignore,
+            parent: metadata.parent.clone(),
+            event_type: "message.reaction_removed",
+        },
     }
 }
 

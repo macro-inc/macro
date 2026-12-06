@@ -1,7 +1,7 @@
 use crate::domain::models::{
     AttachmentEntityReference, BotId, BotSenderProfile, ChannelType, ChannelWithParticipants,
-    CreateChannelRequest, CreateEntityMentionOptions, GetChannelsParams, GetChannelsRequest,
-    GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
+    CreateChannelRequest, CreateChannelType, CreateEntityMentionOptions, GetChannelsParams,
+    GetChannelsRequest, GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
 };
 use crate::domain::ports::{ChannelListRepo, ChannelRepo};
 use crate::outbound::pg_channels_repo::PgChannelsRepo;
@@ -938,7 +938,7 @@ async fn create_channel_persists_auto_join_team_and_adds_current_members(pool: P
             None,
             CreateChannelRequest {
                 name: Some("enabled".to_string()),
-                channel_type: ChannelType::Team,
+                channel_type: CreateChannelType::Team,
                 team_id: Some(TEAM_A),
                 auto_join_team: true,
                 participants: HashSet::new(),
@@ -952,7 +952,7 @@ async fn create_channel_persists_auto_join_team_and_adds_current_members(pool: P
             None,
             CreateChannelRequest {
                 name: Some("disabled".to_string()),
-                channel_type: ChannelType::Team,
+                channel_type: CreateChannelType::Team,
                 team_id: Some(TEAM_A),
                 auto_join_team: false,
                 participants: HashSet::new(),
@@ -1034,7 +1034,7 @@ async fn maybe_get_dm_finds_channel_regardless_of_argument_order(pool: Pool<Post
             None,
             CreateChannelRequest {
                 name: None,
-                channel_type: ChannelType::DirectMessage,
+                channel_type: CreateChannelType::DirectMessage,
                 team_id: None,
                 auto_join_team: false,
                 participants: HashSet::from([user_b.clone()]),
@@ -2848,11 +2848,31 @@ async fn attachment_references_returns_channel_reference_for_participant(
     fixtures(path = "../../../fixtures", scripts("channels_repo"))
 )]
 async fn batch_preview_omits_missing_channels(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = repo(pool);
     let missing = Uuid::from_u128(0x00000000_0000_0000_0000_0000000099ff);
-    let rows = repo(pool)
-        .batch_get_channel_previews(&[CH1.to_string(), missing.to_string()], USER_A, None)
+    let rows = repo
+        .batch_get_channel_previews(
+            &[CH1.to_string(), missing.to_string(), "not-a-uuid".into()],
+            USER_A,
+            None,
+        )
         .await?;
-
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].info.id, CH1);
+    // UUID parsing must not make noncanonical strings resolve differently.
+    assert!(
+        repo.batch_get_channel_previews(&[CH1.simple().to_string()], USER_A, None)
+            .await?
+            .is_empty()
+    );
+    let mut large_request: Vec<_> = (0..501)
+        .map(|i| Uuid::from_u128(0x100 + i).to_string())
+        .collect();
+    large_request.insert(0, CH1.to_string());
+    large_request.push(CH1.to_string());
+    let rows = repo
+        .batch_get_channel_previews(&large_request, USER_A, None)
+        .await?;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].info.id, CH1);
     Ok(())
@@ -3167,7 +3187,7 @@ async fn delete_channel_cascades_contacts_backfill_outbox_rows(pool: Pool<Postgr
             None,
             CreateChannelRequest {
                 name: Some("delete-with-outbox".to_string()),
-                channel_type: ChannelType::Private,
+                channel_type: CreateChannelType::Private,
                 team_id: None,
                 auto_join_team: false,
                 participants: HashSet::new(),

@@ -496,6 +496,11 @@ async fn request_span_keeps_credential_and_personal_path_params_out_of_url_path(
             "/internal/recent_messages/macro%7Cfake-user%40example.com?days=30",
             "/internal/recent_messages/{user_id}",
         ),
+        (
+            "/teammates/{agent_user_id}/people/{person_key}",
+            "/teammates/macro%7Cfake-agent%40agents.example.com/people/fake-0123456789ab",
+            "/teammates/{agent_user_id}/people/{person_key}",
+        ),
         // Other path params stay searchable.
         (
             "/documents/{id}/session/{session_code}",

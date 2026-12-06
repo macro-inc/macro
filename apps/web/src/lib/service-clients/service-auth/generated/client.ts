@@ -79,6 +79,7 @@ import type {
   MacroApiTokenResponse,
   MergeGithubPullRequestRequest,
   MergeGithubPullRequestResponse,
+  OwnerTimeZone,
   PasswordlessCallbackParams,
   PasswordlessRequest,
   PasswordlessStartedResponse,
@@ -7184,6 +7185,79 @@ export const reportTeamAgentOnline = async (
     status: res.status,
     headers: res.headers,
   } as reportTeamAgentOnlineResponse;
+};
+
+/**
+ * @summary The time zone of the calling agent's owner (who invited it, or its
+team's owner once that account is gone), as Macro resolves a person's
+zone: their calendar settings' default, else their primary calendar's;
+`timeZone` is `null` when neither names one. With its own credential:
+404 for an account that isn't an agent of its team.
+ */
+export type getTeamAgentOwnerTimeZoneResponse200 = {
+  data: OwnerTimeZone;
+  status: 200;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentOwnerTimeZoneResponseSuccess =
+  getTeamAgentOwnerTimeZoneResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentOwnerTimeZoneResponseError = (
+  | getTeamAgentOwnerTimeZoneResponse401
+  | getTeamAgentOwnerTimeZoneResponse403
+  | getTeamAgentOwnerTimeZoneResponse404
+  | getTeamAgentOwnerTimeZoneResponse500
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentOwnerTimeZoneResponse =
+  | getTeamAgentOwnerTimeZoneResponseSuccess
+  | getTeamAgentOwnerTimeZoneResponseError;
+
+export const getGetTeamAgentOwnerTimeZoneUrl = () => {
+  return `/team_agents/me/owner_time_zone`;
+};
+
+export const getTeamAgentOwnerTimeZone = async (
+  options?: RequestInit
+): Promise<getTeamAgentOwnerTimeZoneResponse> => {
+  const res = await fetch(getGetTeamAgentOwnerTimeZoneUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentOwnerTimeZoneResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentOwnerTimeZoneResponse;
 };
 
 /**

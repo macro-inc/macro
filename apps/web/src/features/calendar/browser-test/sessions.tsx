@@ -2,7 +2,10 @@ import '@fontsource-variable/inter';
 import '../../../index.css';
 import { SessionDetailsOverlay } from '@app/features/calendar-view/session-details';
 import { TaskDragSource } from '@app/features/calendar-view/views/shared/task-drag-source';
+import { TaskDropQuestion } from '@app/features/calendar-view/views/task-drop-question';
+import { planReasonText } from '@app/features/time-tracking/components/plan-text';
 import { formatLength } from '@app/features/time-tracking/core/format-length';
+import { planSpanRefusal } from '@app/features/time-tracking/core/plan-phrase';
 import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -11,7 +14,7 @@ import {
 } from '@queries/calendar/occurrences';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { differenceInMinutes } from 'date-fns';
+import { differenceInMinutes, startOfDay } from 'date-fns';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { render } from 'solid-js/web';
@@ -19,6 +22,8 @@ import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import {
   CalendarGrid,
+  type CalendarGridTaskDrops,
+  type CalendarGridTaskDues,
   type CalendarGridTaskSessions,
 } from '../components/CalendarGrid';
 import { SessionDetails } from '../components/sessions/SessionDetails';
@@ -27,7 +32,6 @@ import {
   blockSpans,
   type CalendarSessionSpan,
   calendarSessionBlocks,
-  droppedSessionSpan,
   plannedTaskIds,
   sessionOfBlockId,
 } from '../core/calendar-session';
@@ -53,6 +57,9 @@ const VIEWS: Record<string, CalendarGridPeriodView> = {
 const VIEW = VIEWS[params.get('view') ?? 'week'] ?? 'timeGridWeek';
 /** `?timer` runs the timer on the task of the block that spans noon. */
 const TIMER = params.has('timer');
+/** `?planFails` refuses every plan a drop sends, as the server can. */
+const PLAN_FAILS = params.has('planFails');
+const HOLD_TASK_READS = params.has('holdTaskReads');
 const TIMER_SECONDS = 754;
 
 type Task = CalendarTask & { canceled: boolean };
@@ -65,6 +72,10 @@ const note = (kind: string, value: unknown) => {
   record[kind].push(value);
 };
 Object.assign(window, { __sessions: record });
+const pendingTaskReads: (() => void)[] = [];
+Object.assign(window, {
+  __releaseTaskRead: () => pendingTaskReads.shift()?.(),
+});
 
 const at = (date: number, hour: number, minute = 0) =>
   new Date(2030, 0, date, hour, minute);
@@ -78,6 +89,8 @@ const TASKS: Task[] = [
 ].map(([id, title]) => ({
   id,
   title,
+  // Calling the printer is due on Friday 4 January, a whole day.
+  due: id === 'task-printer' ? new Date(2030, 0, 4) : undefined,
   timed: false,
   completed: false,
   canceled: false,
@@ -87,8 +100,9 @@ const TASKS: Task[] = [
  * Planned and logged time on tasks over the week of 2 January 2030, beside
  * the calendar's own events, with a Tasks list to drag from. Sessions live in
  * memory: planning, moving, copying, completing, logging and removing change
- * them as the server would, and each is noted in `window.__sessions`.
- * `?view=day|week|month`, `?theme=dark`, `?timer`.
+ * them as the server would, and each is noted in `window.__sessions`. A task
+ * dropped from the list asks the real question, and its due date moves its
+ * flag. `?view=day|week|month`, `?theme=dark`, `?timer`, `?planFails`.
  */
 function Fixture() {
   const [state, setState] = createStore({
@@ -174,7 +188,7 @@ function Fixture() {
     get blocks() {
       return blocks();
     },
-    canPlan: true,
+    canPlan: !params.has('sessionsUnavailable'),
     canComplete: () => true,
     complete: (blockId) => {
       const taskId = byId().get(blockId)?.taskId;
@@ -213,16 +227,18 @@ function Fixture() {
         )
       );
     },
-    plan: (taskId, start) => {
-      const span = droppedSessionSpan(start);
-      note('planned', {
-        taskId,
-        start: span.start.toISOString(),
-        end: span.end.toISOString(),
-      });
-      plan({ taskId, ...span });
-    },
   };
+
+  const dues: CalendarGridTaskDues = {
+    get tasks() {
+      return Object.values(state.tasks).filter((task) => task.due);
+    },
+    isOverdue: () => false,
+    canComplete: () => true,
+    complete: (taskId) => setState('tasks', taskId, 'completed', true),
+    open: (taskId) => note('opened', taskId),
+  };
+  const [drops, setDrops] = createSignal<CalendarGridTaskDrops>();
 
   const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
   const data = useCalendarOccurrenceData({ range });
@@ -258,6 +274,48 @@ function Fixture() {
               />
             )}
           </Show>
+          <TaskDropQuestion
+            capabilities={{
+              task: async (taskId) => {
+                note('readTask', taskId);
+                if (HOLD_TASK_READS) {
+                  await new Promise<void>((resolve) => {
+                    pendingTaskReads.push(resolve);
+                  });
+                }
+                note('readTaskFinished', taskId);
+                return state.tasks[taskId];
+              },
+              plan: async (taskId, span) => {
+                note('planned', {
+                  taskId,
+                  start: span.start.toISOString(),
+                  end: span.end.toISOString(),
+                });
+                if (PLAN_FAILS) return 'Couldn’t plan this time';
+                plan({ taskId, ...span });
+                return undefined;
+              },
+              refusal: (span) => {
+                const reason = planSpanRefusal(span.start, span.end, now());
+                return reason ? planReasonText(reason) : undefined;
+              },
+              setDue: async (task, at, allDay) => {
+                const taskId = task.id;
+                note('due', { taskId, at: at.toISOString(), allDay });
+                setState('tasks', taskId, {
+                  due: allDay ? startOfDay(at) : at,
+                  timed: !allDay,
+                });
+              },
+            }}
+            timeFormat="12-hour"
+            returnFocus={() =>
+              document.querySelector<HTMLElement>('.calendar-view-host') ??
+              undefined
+            }
+            onHandle={setDrops}
+          />
         </aside>
       </Show>
       <div class="min-w-0 flex-1">
@@ -276,7 +334,9 @@ function Fixture() {
             useNarrowEventContent: false,
           }}
           selection={{ color: '#609fe2' }}
+          taskDues={dues}
           taskSessions={binding}
+          taskDrops={drops()}
           onDatesSet={(info) =>
             setRange(createCalendarOccurrenceQueryRange(info.start, info.end))
           }

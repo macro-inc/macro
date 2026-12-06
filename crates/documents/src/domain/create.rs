@@ -120,7 +120,7 @@ impl NewDocumentMetadataBuilder {
         self
     }
 
-    /// Initialize link share to exactly `state` instead of the entity-type default.
+    /// Initialize link share to exactly `state` instead of the owner's team default.
     pub fn initial_link_share(mut self, state: LinkShareState) -> Self {
         self.metadata.initial_link_share = InitialLinkShare::Exact(state);
         self

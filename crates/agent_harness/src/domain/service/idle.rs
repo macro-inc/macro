@@ -223,9 +223,10 @@ where
             // A session whose row is gone is closed whatever ran it: no
             // provider reaps the transport of a session that no longer exists.
             let in_memory = match self.sessions.get_session(session_id).await {
-                Ok(session) => {
-                    AgentKind::for_session(session.bot_id, &session.harness) == AgentKind::InMemory
-                }
+                Ok(session) => match AgentKind::for_session(session.bot_id, &session.harness) {
+                    Ok(kind) => kind == AgentKind::InMemory,
+                    Err(_) => return (IdleRelease::Failed, false),
+                },
                 Err(AgentSessionError::NotFound(_)) => true,
                 Err(error) => {
                     tracing::warn!(error = ?error, %session_id, "could not read an idle session");

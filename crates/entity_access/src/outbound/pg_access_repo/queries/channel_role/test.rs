@@ -356,3 +356,63 @@ async fn team_channel_role_unknown_channel_is_not_found(pool: PgPool) -> anyhow:
     assert_eq!(role, ChannelRoleResult::NotFound);
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("user_team"))
+)]
+async fn relationship_role_never_counts_open_channel_membership(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let stranger = "macro|stranger@elsewhere.test";
+    // Team Alpha's plain member in the fixture.
+    let member = sqlx::query_scalar!(
+        "SELECT user_id FROM team_user WHERE team_id = $1 AND team_role = 'member'",
+        TEAM_ALPHA,
+    )
+    .fetch_one(&pool)
+    .await?;
+    let member = member.as_str();
+
+    for channel_type in ["public", "private", "direct_message"] {
+        let channel_id = Uuid::new_v4();
+        insert_channel(&pool, channel_id, channel_type, None).await?;
+        insert_user_participant(&pool, channel_id, member, "member", false).await?;
+
+        assert_eq!(
+            get_channel_relationship_role(&pool, &channel_id, stranger).await?,
+            ChannelRoleResult::NoAccess,
+            "{channel_type}"
+        );
+        assert_eq!(
+            get_channel_relationship_role(&pool, &channel_id, member).await?,
+            ChannelRoleResult::Role(ParticipantRole::Member),
+            "{channel_type}"
+        );
+    }
+
+    // A public channel still opens to anyone who has it.
+    let public = Uuid::new_v4();
+    insert_channel(&pool, public, "public", None).await?;
+    assert_eq!(
+        get_channel_role(&pool, &public, stranger, None).await?,
+        ChannelRoleResult::Role(ParticipantRole::Member)
+    );
+
+    // A team channel's team still sees it, and departed participants keep only that.
+    let team_channel = Uuid::new_v4();
+    insert_channel(&pool, team_channel, "team", Some(TEAM_ALPHA)).await?;
+    assert_eq!(
+        get_channel_relationship_role(&pool, &team_channel, member).await?,
+        ChannelRoleResult::ViewOnly
+    );
+    assert_eq!(
+        get_channel_relationship_role(&pool, &team_channel, stranger).await?,
+        ChannelRoleResult::NoAccess
+    );
+    assert_eq!(
+        get_channel_relationship_role(&pool, &Uuid::new_v4(), member).await?,
+        ChannelRoleResult::NotFound
+    );
+    Ok(())
+}

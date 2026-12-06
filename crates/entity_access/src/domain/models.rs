@@ -817,6 +817,10 @@ impl CallListReach {
 /// Maximum number of entities accepted by one batched share-provenance lookup.
 pub const MAX_SHARE_PROVENANCE_ENTITIES: usize = 200;
 
+/// The most people outside an editor's team one entity lists as assignee
+/// suggestions.
+pub const MAX_OUTSIDE_TEAM_PEOPLE: u8 = 50;
+
 /// How an entity was shared with a specific viewer, ranked from most direct
 /// (`Direct`) to broadest (`Team`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

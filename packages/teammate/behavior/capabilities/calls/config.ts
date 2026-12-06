@@ -3,6 +3,7 @@
  * rule about what the agent does with a call is in `arbiter.ts`; this file
  * only names places and credentials.
  */
+import { z } from 'zod';
 import type { State } from '../../context/state.ts';
 
 /** The owner of calls' state directories. */
@@ -11,8 +12,22 @@ export const owner = 'calls';
 /** The agent's voice, in its repository: `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings write. */
 export const voiceFile = 'config/voice.json';
 
-/** A placed call is seated under this prefix and its ledger id, because its call id doesn't exist until it rings. */
-export const placePrefix = 'place-';
+const placedPrefix = 'place-';
+
+/** A placed call's seat: `place-<ledger id>`, because its call id doesn't exist until it rings. */
+export const PlacedCallId = z
+  .string()
+  .startsWith(placedPrefix)
+  .brand<'PlacedCallId'>();
+export type PlacedCallId = z.infer<typeof PlacedCallId>;
+
+/** The seat of the placed call with ledger id `id`. */
+export const placedCallId = (id: string): PlacedCallId =>
+  PlacedCallId.parse(`${placedPrefix}${id}`);
+
+/** The ledger id of the placed call `callId` seats, or null when it is a live call's id. */
+export const placedLedgerId = (callId: string): string | null =>
+  callId.startsWith(placedPrefix) ? callId.slice(placedPrefix.length) : null;
 
 /** The capability a call's process runs: `bin/agent joinCall '<json>'`. */
 export const joinCapability = 'joinCall';

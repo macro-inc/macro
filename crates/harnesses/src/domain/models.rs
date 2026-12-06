@@ -129,28 +129,6 @@ pub enum ClaudeMode {
     OwnAccount,
 }
 
-impl ClaudeMode {
-    /// Storage representation.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::MacroCredits => "macro_credits",
-            Self::OwnAccount => "own_account",
-        }
-    }
-}
-
-impl std::str::FromStr for ClaudeMode {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "macro_credits" => Ok(Self::MacroCredits),
-            "own_account" => Ok(Self::OwnAccount),
-            other => Err(format!("unknown claude mode: {other}")),
-        }
-    }
-}
-
 /// What a caller wants to do with a harness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HarnessPermission {
@@ -334,8 +312,14 @@ pub struct HarnessSession {
     pub modified_at: DateTime<Utc>,
 }
 
-/// Persisted pairing state consumed by the domain service.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Persisted pairing state consumed by the domain service; stored as
+/// `harness_pairing_requests.status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+#[cfg_attr(
+    feature = "outbound",
+    sqlx(type_name = "text", rename_all = "snake_case")
+)]
 pub enum PairingStatus {
     /// Waiting for user approval.
     Pending,

@@ -176,7 +176,9 @@ fn first_party_cloud_kinds_own_a_fixed_harness_slug() {
     // corrected from the bot, not from the wrong slug it was handed.
     for (bot, slug) in [(CURSOR_BOT_ID, "cursor"), (CODEX_BOT_ID, "codex-cloud")] {
         assert_eq!(
-            AgentKind::for_session(bot, "opencode").harness_slug(),
+            AgentKind::for_session(bot, "opencode")
+                .unwrap()
+                .harness_slug(),
             Some(slug),
             "{bot:?}"
         );
@@ -359,4 +361,70 @@ fn an_edit_without_a_prompter_reads_as_a_persons() {
         "actor": "macro|owner@example.com",
     }});
     assert_eq!(decoded_prompter(command), PrompterKind::User);
+}
+
+#[test]
+fn a_session_slug_resolves_its_runtime_and_a_blank_one_is_an_error() {
+    let persona = BotId::new_from_uuid(Uuid::from_u128(0xa6e17));
+    assert_eq!(
+        AgentKind::for_session(persona, "cursor"),
+        Ok(AgentKind::Cursor)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "macro-inmem"),
+        Ok(AgentKind::InMemory)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "macrod"),
+        Ok(AgentKind::External)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "opencode"),
+        Ok(AgentKind::External)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "").unwrap_err().to_string(),
+        "blank harness slug \"\""
+    );
+    // A fixed bot's slug is deployment configuration and is not read.
+    assert_eq!(
+        AgentKind::for_session(CODEX_BOT_ID, ""),
+        Ok(AgentKind::CodexCloud)
+    );
+}
+
+/// A sandbox holds the session token and no provider key: opencode's one
+/// provider is pointed at the egress's Anthropic gateway with the token as
+/// its API key, whatever image the sandbox was built from.
+#[test]
+fn the_sandbox_reaches_anthropic_only_through_the_egress_gateway() {
+    let egress = SandboxEgress {
+        base_url: "https://egress.example.test/agent-harness-egress/".to_owned(),
+        session_token: "placeholder-session-credential".to_owned(),
+        mcp_servers: Vec::new(),
+        custom_servers: Vec::new(),
+    };
+    let env: std::collections::BTreeMap<String, String> =
+        egress.environment().into_iter().collect();
+
+    assert_eq!(
+        env[ANTHROPIC_API_KEY_VARIABLE],
+        "placeholder-session-credential"
+    );
+    let opencode: serde_json::Value = serde_json::from_str(&env[OPENCODE_CONFIG_VARIABLE]).unwrap();
+    assert_eq!(
+        opencode,
+        serde_json::json!({"provider": {"anthropic": {"options": {
+            "baseURL": "https://egress.example.test/agent-harness-egress/anthropic/v1",
+        }}}})
+    );
+    assert_eq!(
+        env.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            ANTHROPIC_API_KEY_VARIABLE,
+            EGRESS_URL_VARIABLE,
+            SESSION_TOKEN_VARIABLE,
+            OPENCODE_CONFIG_VARIABLE,
+        ]
+    );
 }

@@ -1,6 +1,7 @@
-//! Hierarchy layouts: Hierarchy and Organization Chart. Trees grow down
-//! from their roots; each parent is centered over its children, and bent
-//! connectors join them.
+//! Hierarchy layouts: Hierarchy and Organization Chart, whose trees grow
+//! down from their roots with each parent centered over its children and
+//! bent connectors joining them, and Table Hierarchy, whose boxes stack
+//! like table cells.
 
 use super::lists::inner_round_rect;
 use super::{Diagram, Geom, Measure, Placed, Sizes, TextBox, TextSource, fit_canvas, node_label};
@@ -280,5 +281,86 @@ pub(super) fn hierarchy(
     }
     let (cw, ch) = canvas_size(&out);
     fit_canvas(&mut out, cw, ch, w, h, f32::MAX);
+    Some(out)
+}
+
+/// Gap between top-level columns, in column widths (`hierarchy4`'s
+/// `sibSpaceOne`: 0.168 of the diagram width, beside columns as wide as
+/// the diagram, before a row is scaled to fit).
+const TABLE_COLUMN_GAP: f32 = 0.168;
+/// Gap between rows, in top-level column widths (`parTransOne`).
+const TABLE_ROW_GAP: f32 = 0.056;
+/// Levels with their own gap (`sibSpaceOne`…`sibSpaceFour`, each half the
+/// one above); deeper levels repeat the fourth.
+const TABLE_GAP_LEVELS: usize = 4;
+
+/// Splits `width` among `count` siblings `gap` of a sibling's width apart:
+/// each sibling's width and the step from one to the next.
+fn share(width: f32, count: usize, gap: f32) -> (f32, f32) {
+    let n = count as f32;
+    let each = width / (n + gap * (n - 1.0));
+    (each, each * (1.0 + gap))
+}
+
+/// Table Hierarchy (`hierarchy4`): no connectors; each node is a rounded
+/// box as wide as its subtree, over its children, which share its width
+/// equally. Every box has the same height, and the rows fill the frame.
+/// Each of the first four rows fits its text at one size, never larger
+/// than the row above's.
+pub(super) fn table_hierarchy(
+    d: &Diagram,
+    w: f32,
+    h: f32,
+    _f: Sizes,
+    _m: &mut dyn Measure,
+) -> Option<Vec<Placed>> {
+    let roots = d.roots();
+    if roots.is_empty() {
+        return Some(Vec::new());
+    }
+    let rows = d.nodes.iter().map(|n| n.depth).max().unwrap_or(1) as f32;
+    let (column, step) = share(w, roots.len(), TABLE_COLUMN_GAP);
+    // A short frame keeps at least half of each row for its boxes.
+    let row_gap = (TABLE_ROW_GAP * column).min(h / rows / 2.0);
+    let row_h = (h - row_gap * (rows - 1.0)) / rows;
+    // The gap between siblings at a depth, in sibling widths.
+    let gap = |depth: usize| TABLE_COLUMN_GAP / 2f32.powi((depth.min(TABLE_GAP_LEVELS) - 1) as i32);
+    let mut out = Vec::new();
+    // (node, left, width) to place, level by level.
+    let mut level: Vec<(usize, f32, f32)> = roots
+        .iter()
+        .enumerate()
+        .map(|(k, &r)| (r, k as f32 * step, column))
+        .collect();
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for &(i, left, width) in &level {
+            let n = &d.nodes[i];
+            let top = (n.depth - 1) as f32 * (row_h + row_gap);
+            let r = Rect::from_xywh(left, top, width, row_h);
+            let mut text = TextBox::new(TextSource::Node(i), inner_round_rect(r, 0.1), 0.3);
+            // `txOne`…`txFour` each fit their own size; deeper rows share
+            // the fourth's.
+            text.group = (n.depth - 1).min(TABLE_GAP_LEVELS - 1);
+            // Only the top row has a style label in the layout definition;
+            // the rows below take PowerPoint's per-depth default.
+            let label = if n.depth == 1 {
+                "node0".to_owned()
+            } else {
+                node_label(n.depth)
+            };
+            out.push(Placed::node("roundRect", r, &label, i, text).adj(&[("adj", 10000)]));
+            let kids = &n.children;
+            let (kid_w, kid_step) = share(width, kids.len(), gap(n.depth + 1));
+            next.extend(
+                kids.iter()
+                    .enumerate()
+                    .map(|(k, &c)| (c, left + k as f32 * kid_step, kid_w)),
+            );
+        }
+        level = next;
+    }
+    // In text-pane order, as the other layouts.
+    out.sort_by_key(|p| p.node);
     Some(out)
 }

@@ -21,6 +21,17 @@ pub trait PartLoader: ImageSource {
     fn part(&mut self, name: &str) -> Option<PartRef>;
     /// A parsed metafile (EMF/WMF) image part, drawn as vectors.
     fn metafile(&mut self, part: &str) -> Option<std::sync::Arc<super::metafile::Metafile>>;
+    /// A drawing laid out by the engine for the SmartArt frame `shape`
+    /// (whose data part is `data_part`),
+    /// when it was saved without PowerPoint's cached drawing.
+    fn laid_out_diagram(
+        &mut self,
+        _ctx: &SlideContext,
+        _shape: u32,
+        _data_part: &str,
+    ) -> Option<PartRef> {
+        None
+    }
 }
 
 /// Which part of a slide to draw. Editors draw a shape being dragged or
@@ -161,6 +172,21 @@ impl Builder<'_> {
             (Fill::Group, Some(g)) => g.clone(),
             (f, _) => f.clone(),
         };
+        // An Office 2016 chart whose fallback is not PowerPoint's own picture
+        // of it (Excel writes a "chart isn't available" text box) is drawn
+        // natively when the engine knows its kind. A picture fallback is
+        // PowerPoint's render of the unedited chart, so it stays.
+        if !matches!(s.kind, ShapeKind::Picture(_))
+            && let Some(chart) = super::chart::chart_ex_behind(s).and_then(|n| self.loader.part(&n))
+        {
+            let bbox = Rect::from_xywh(0.0, 0.0, s.xfrm.w, s.xfrm.h);
+            let mut nodes = Vec::new();
+            super::chart::chart_nodes(self, ctx, &chart, bbox, &world, &mut nodes);
+            if !nodes.is_empty() {
+                wrap_effects(&s.effects, s.xfrm.rect(), parent, nodes, out);
+                return;
+            }
+        }
         let mut nodes: Vec<Node> = Vec::new();
         match &s.kind {
             ShapeKind::Group(children) => {
@@ -207,6 +233,12 @@ impl Builder<'_> {
                     }
                 }
                 self.outline_nodes(s, &geom, &world, &mut nodes);
+            }
+            // Fallback shapes are positioned like the frame, not inside it.
+            ShapeKind::Frame(Graphic::Fallback(shapes)) => {
+                for c in shapes {
+                    self.shape(ctx, c, parent, group_fill, &mut nodes);
+                }
             }
             ShapeKind::Frame(g) => self.graphic(ctx, s, g, &world, &mut nodes),
         }
@@ -383,7 +415,11 @@ impl Builder<'_> {
                 }
             }
             Graphic::Diagram(data_part) => {
-                if let Some(drawing) = self.diagram_drawing(&ctx.slide, data_part.as_deref()) {
+                let drawing = data_part
+                    .as_deref()
+                    .and_then(|data| self.loader.laid_out_diagram(ctx, s.id, data))
+                    .or_else(|| self.diagram_drawing(&ctx.slide, data_part.as_deref()));
+                if let Some(drawing) = drawing {
                     let Some(tree) = drawing
                         .doc
                         .children(drawing.doc.root())
@@ -422,7 +458,7 @@ impl Builder<'_> {
                     None => placeholder_box(&Path::rect(bbox).transform(world), out),
                 }
             }
-            Graphic::Unknown => {}
+            Graphic::Fallback(_) | Graphic::Unknown => {}
         }
     }
 

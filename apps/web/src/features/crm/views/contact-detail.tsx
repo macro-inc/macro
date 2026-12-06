@@ -201,7 +201,7 @@ function ContactContent(props: ContactProps) {
           />
         )}
       />
-      <Suspense>
+      <Suspense fallback={null}>
         <context.RecordActivity
           record={{ type: 'contact', id: props.contactId }}
           order={RECORD_PANEL_ORDER.activity}

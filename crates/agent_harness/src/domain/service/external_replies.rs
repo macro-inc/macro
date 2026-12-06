@@ -148,7 +148,7 @@ where
         };
         let result = async {
             let session = self.sessions.get_session(session_id).await?;
-            if AgentKind::for_session(session.bot_id, &session.harness) != AgentKind::External {
+            if AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External {
                 return Ok::<_, HarnessError>(());
             }
             store

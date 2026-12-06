@@ -140,9 +140,8 @@ where
             .get_session(session)
             .await
             .map_err(HarnessError::Session)?;
-        if self.inmem.is_some()
-            && AgentKind::for_session(row.bot_id, &row.harness) == AgentKind::InMemory
-        {
+        let in_memory = AgentKind::for_session(row.bot_id, &row.harness)? == AgentKind::InMemory;
+        if self.inmem.is_some() && in_memory {
             let bot = self
                 .sessions
                 .session_bot(row.bot_id)
@@ -169,7 +168,7 @@ where
                 acp_session_id: row.acp_session_id,
             })));
         }
-        if AgentKind::for_session(row.bot_id, &row.harness) == AgentKind::InMemory {
+        if in_memory {
             return Err(HarnessError::Container(format!(
                 "session {session} belongs to the in-process bot, which this deployment does not serve"
             )));
