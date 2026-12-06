@@ -28,6 +28,7 @@ import WarningIcon from '@icon/system/regular/warning.svg';
 import { Button, Tabs } from '@ui';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
+import { RibbonSheet } from '../../components/ribbon/controls';
 import { RibbonProvider } from '../../components/ribbon/ribbon';
 
 /**
@@ -86,7 +87,7 @@ function Sheet(props: {
 }
 
 /** A ribbon tab's commands in a sheet, with the ribbon's tabs above them. */
-function RibbonSheet(props: {
+function CommandSheet(props: {
   layout: EditorLayoutProps;
   onClose: () => void;
 }) {
@@ -116,13 +117,10 @@ function RibbonSheet(props: {
       </div>
       <MobileDrawer.ScrollBody>
         <RibbonProvider env={props.layout.env}>
-          <div
-            role="toolbar"
-            aria-label={current()?.label}
-            class="flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-3"
-          >
+          {/* The ribbon's own tab, laid out as tiles in sections. */}
+          <div role="toolbar" aria-label={current()?.label} class="px-3 pb-3">
             <Show when={current()?.id} keyed>
-              {(_id) => current()?.content()}
+              {(_id) => <RibbonSheet>{current()?.content()}</RibbonSheet>}
             </Show>
           </div>
         </RibbonProvider>
@@ -378,7 +376,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         </div>
       </Show>
       <Show when={sheet() === 'ribbon'}>
-        <RibbonSheet layout={props} onClose={() => setSheet(null)} />
+        <CommandSheet layout={props} onClose={() => setSheet(null)} />
       </Show>
       <Show when={sheet() === 'file'}>
         <FileSheet layout={props} onClose={() => setSheet(null)} />
