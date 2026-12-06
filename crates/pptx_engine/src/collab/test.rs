@@ -628,6 +628,31 @@ fn an_upgrade_survives_remote_changes_before_it_is_written() {
     assert_eq!(a.collab_entries(), b.collab_entries());
 }
 
+/// A slide deleted after an upgrade but before it is written leaves
+/// nothing of itself in the maps.
+#[test]
+fn a_slide_deleted_during_an_upgrade_is_removed_from_the_maps() {
+    let (_, mut a, mut b) = peers();
+    let slide = a.slides()[1].id;
+    a.upgrade_collab_layout().unwrap();
+    let changes = edit(
+        &mut a,
+        serde_json::json!([{ "op": "deleteSlide", "slide": slide }]),
+    );
+    let entries = a.collab_entries().unwrap();
+    let gone = "/ppt/slides/slide2.xml";
+    for container in [container::PARTS, container::SHAPES, container::SHAPE_ORDER] {
+        assert!(
+            !entries.keys(container).any(|k| k.starts_with(gone)),
+            "{container} still holds {gone}"
+        );
+    }
+    assert!(entries.text_keys(gone).next().is_none());
+    b.apply_collab_changes(&changes).unwrap();
+    assert_eq!(texts(&mut b), [vec!["Title", "Body"]]);
+    assert_eq!(a.collab_entries(), b.collab_entries());
+}
+
 /// Concurrent edits can leave a shared text that the codec never writes:
 /// empty, or without its final paragraph end. The body stays valid and
 /// nobody owes a change for it.

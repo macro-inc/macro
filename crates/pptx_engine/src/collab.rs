@@ -437,6 +437,10 @@ pub(crate) struct Mirror {
     layout: Layout,
     /// Part identities at the last exchange with the maps.
     synced: HashMap<String, (bool, usize)>,
+    /// Every part is written again at the next exchange (an upgrade to a
+    /// new layout); `synced` still names the parts the maps hold, so parts
+    /// deleted meanwhile are removed from them.
+    rewrite: bool,
 }
 
 /// Collects changes that move the mirror to a new state.
@@ -612,7 +616,7 @@ impl Presentation {
         let mut next = (*mirror).clone();
         next.layout = Layout::Text;
         // Every part is decomposed again, in the new layout.
-        next.synced.clear();
+        next.rewrite = true;
         self.collab = Some(Arc::new(next));
         Ok(())
     }
@@ -644,6 +648,7 @@ impl Presentation {
             entries,
             layout,
             synced,
+            rewrite: false,
         }));
         Ok(pres)
     }
@@ -690,7 +695,7 @@ impl Presentation {
         let mut names: Vec<&String> = current.keys().collect();
         names.sort();
         for name in names {
-            if mirror.synced.get(name) == current.get(name) {
+            if !mirror.rewrite && mirror.synced.get(name) == current.get(name) {
                 continue;
             }
             let parts = decompose::decompose(self, name, mirror.layout)?;
@@ -756,6 +761,7 @@ impl Presentation {
         let mut next = (*mirror).clone();
         next.entries.apply(&changes)?;
         next.synced = current;
+        next.rewrite = false;
         self.collab = Some(Arc::new(next));
         Ok(changes)
     }
