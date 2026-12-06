@@ -7,6 +7,7 @@ import {
   agentRowHint,
   assignedAgentId,
   needsProjectAgentConfirmation,
+  projectAgentWriteAllowed,
   splitAssignees,
   withAtMostOneAgent,
   withOneAgentPicked,
@@ -48,6 +49,8 @@ describe('splitting Assignees into people and the agent', () => {
     expect(assignedAgentId(both)).toBe(BID);
     expect(withPeopleOnly(assignees(BID))).toMatchObject({ value: null });
     expect(assignedAgentId(assignees(DANA))).toBeUndefined();
+    // A legacy value with two agents shows the one the server passes on.
+    expect(assignedAgentId(assignees(BID, DANA, RESEARCH))).toBe(RESEARCH);
   });
 });
 
@@ -129,5 +132,58 @@ describe("confirming a project's new agent", () => {
   it('names the agent a write adds', () => {
     expect(addedAgentId(refs(DANA), refs(DANA, BID))).toBe(BID);
     expect(addedAgentId(refs(BID), refs(BID, DANA))).toBeUndefined();
+  });
+});
+
+describe('a write giving a project a new agent', () => {
+  const ask = (taskCount: number | undefined, answer: boolean) => {
+    const asked: { agentId: string; taskCount: number | undefined }[] = [];
+    return {
+      asked,
+      question: {
+        liveTaskCount: async () => taskCount,
+        confirm: async (agentId: string, count: number | undefined) => {
+          asked.push({ agentId, taskCount: count });
+          return answer;
+        },
+      },
+    };
+  };
+
+  it('goes ahead only when the person confirms, while tasks are in it', async () => {
+    const declined = ask(2, false);
+    expect(
+      await projectAgentWriteAllowed(
+        { before: refs(DANA), after: refs(DANA, BID) },
+        declined.question
+      )
+    ).toBe(false);
+    expect(declined.asked).toEqual([{ agentId: BID, taskCount: 2 }]);
+
+    const accepted = ask(2, true);
+    expect(
+      await projectAgentWriteAllowed(
+        { before: refs(BID), after: refs(RESEARCH) },
+        accepted.question
+      )
+    ).toBe(true);
+  });
+
+  it('goes ahead without asking for an empty project or no new agent', async () => {
+    const empty = ask(0, false);
+    expect(
+      await projectAgentWriteAllowed(
+        { before: [], after: refs(BID) },
+        empty.question
+      )
+    ).toBe(true);
+    const peopleOnly = ask(3, false);
+    expect(
+      await projectAgentWriteAllowed(
+        { before: refs(BID), after: refs(BID, DANA) },
+        peopleOnly.question
+      )
+    ).toBe(true);
+    expect([...empty.asked, ...peopleOnly.asked]).toEqual([]);
   });
 });

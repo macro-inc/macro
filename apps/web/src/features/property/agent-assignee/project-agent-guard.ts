@@ -2,7 +2,7 @@ import { countLiveProjectTasks } from '@app/features/projects/queries/project-li
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { Owner } from 'solid-js';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
-import { addedAgentId, needsProjectAgentConfirmation } from './agent-assignee';
+import { addedAgentId, projectAgentWriteAllowed } from './agent-assignee';
 import { confirmProjectAgent } from './confirm-project-agent';
 
 /**
@@ -30,23 +30,20 @@ export function useProjectAgentGuard(options: {
     before: readonly EntityReference[],
     after: readonly EntityReference[]
   ): Promise<boolean> => {
+    // Names are read now, while the menu that asks is still open.
+    const projectName = project.name();
     const agentId = addedAgentId(before, after);
-    if (!agentId) return true;
-    const names = {
-      agent: options.agentName(agentId),
-      project: project.name(),
-    };
-    const taskCount = await liveTaskCount;
-    const asks = needsProjectAgentConfirmation({
-      host: 'INITIATIVE',
-      before,
-      after,
-      liveTaskCount: taskCount,
-    });
-    if (!asks) return true;
-    return confirmProjectAgent(
-      { agentName: names.agent, projectName: names.project, taskCount },
-      options.owner
+    const agentName = agentId ? options.agentName(agentId) : '';
+    return projectAgentWriteAllowed(
+      { before, after },
+      {
+        liveTaskCount: () => liveTaskCount,
+        confirm: (_agentId, taskCount) =>
+          confirmProjectAgent(
+            { agentName, projectName, taskCount },
+            options.owner
+          ),
+      }
     );
   };
 }

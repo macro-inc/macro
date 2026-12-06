@@ -49,9 +49,13 @@ export function withAtMostOneAgent(ids: readonly string[]): string[] {
   return ids.filter((id) => !isAgentAssigneeId(id) || id === agent);
 }
 
-/** The agent an Assignees value shows apart: its first, if any. */
+/**
+ * The agent an Assignees value shows apart: its last, if any. A value saved
+ * before the one-agent rule can list several; the server passes the last one
+ * on to tasks joining a project, so the pill names that one.
+ */
 export function assignedAgentId(property: Property): string | undefined {
-  return splitAssignees(getEntityValues(property)).agents[0]?.entity_id;
+  return splitAssignees(getEntityValues(property)).agents.at(-1)?.entity_id;
 }
 
 /** The same property holding only its people, for the people pill. */
@@ -129,4 +133,35 @@ export function needsProjectAgentConfirmation(change: {
   if (!addedAgentId(change.before, change.after)) return false;
   // An unknown count still asks: the agent's reach is the point.
   return change.liveTaskCount === undefined || change.liveTaskCount > 0;
+}
+
+/** What asking about a project's new agent needs from outside. */
+export type ProjectAgentQuestion = {
+  /** How many live tasks the project has now; undefined when unknown. */
+  liveTaskCount: () => Promise<number | undefined>;
+  /** Asks the person, naming the agent and the tasks already there. */
+  confirm: (agentId: string, taskCount: number | undefined) => Promise<boolean>;
+};
+
+/**
+ * Whether a write to a project's Assignees may go ahead: one that gives the
+ * project a new agent while live tasks are in it asks first; anything else
+ * goes ahead without asking.
+ */
+export async function projectAgentWriteAllowed(
+  change: {
+    before: readonly EntityReference[];
+    after: readonly EntityReference[];
+  },
+  question: ProjectAgentQuestion
+): Promise<boolean> {
+  const agentId = addedAgentId(change.before, change.after);
+  if (!agentId) return true;
+  const taskCount = await question.liveTaskCount();
+  const asks = needsProjectAgentConfirmation({
+    host: 'INITIATIVE',
+    ...change,
+    liveTaskCount: taskCount,
+  });
+  return asks ? question.confirm(agentId, taskCount) : true;
 }
