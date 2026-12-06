@@ -60,3 +60,27 @@ fn fingerprints_track_layout_changes() {
     assert!(mean > 0.5 && max == 15, "{mean} {max}");
     assert_eq!(fingerprint_distance(&fa, "abc").1, u32::MAX);
 }
+
+#[test]
+fn ciede2000_matches_the_published_test_data() {
+    // Sharma, Wu and Dalal (2005), pairs 1, 7 and 17.
+    for (p, q, want) in [
+        ([50.0, 2.6772, -79.7751], [50.0, 0.0, -82.7485], 2.0425),
+        ([50.0, 0.0, 0.0], [50.0, -1.0, 2.0], 2.3669),
+        ([50.0, 2.5, 0.0], [73.0, 25.0, -18.0], 27.1492),
+    ] {
+        let d = super::ciede2000(p, q);
+        assert!((d - want).abs() < 1e-4, "{p:?} {q:?}: {d} != {want}");
+    }
+}
+
+#[test]
+fn colour_only_differences_show_in_delta_e() {
+    // Pure red and the gray of the same luma: SSIM can't tell them apart.
+    let a = solid(64, 48, [255, 0, 0]);
+    let b = solid(64, 48, [76, 76, 76]);
+    let s = compare(&a, &b);
+    assert!(s.ssim > 0.99, "{s:?}");
+    assert!(s.delta_e > 30.0, "{s:?}");
+    assert_eq!(compare(&a, &a).delta_e, 0.0);
+}
