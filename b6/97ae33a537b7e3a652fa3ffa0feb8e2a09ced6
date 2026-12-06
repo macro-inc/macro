@@ -1,0 +1,45 @@
+crates/connect_store/src/postgres_repository.rs
+  s_30572580766a73::t_77aef3c41c31de 58,60-72,98-99,101,110,112-114,120,122-133,154-177,266-274,303-306,311-321,359-360,371-373,378-388,424-427,429,434-437,439,470
+crates/connect_store/.sqlx/query-01978e6c290f935f10b39c257de7aabd9ab968103e4a2978fad9fb2e7d9a9f46.json
+  s_30572580766a73::t_29d051e1926792 1-93
+crates/connect_store/.sqlx/query-0d7509c3098c5c6eb8ecb45dba87de679f02622fd5f938409c00b71f055e4dd8.json
+  s_30572580766a73::t_2cf26b2b5467b6 1-20
+crates/connect_store/.sqlx/query-23b927510d74e7afe4a86c7683ee3d0f2bfe962d62200b7f799b91e7c0115034.json
+  s_30572580766a73::t_95616fcd32f432 1-28
+crates/connect_store/.sqlx/query-27429f0ef0b41fa88b051b5a88bfaeab11a02529e42e583e6b41c60fcb8c45ce.json
+  s_30572580766a73::t_aeb0f75644b91b 1-16
+crates/connect_store/.sqlx/query-285a51af0d2f353a6def902b2e7cbfbb20692e250097241509b77c82a0b92d63.json
+  s_30572580766a73::t_ea6fb2db35942b 1-16
+crates/connect_store/.sqlx/query-7b0b4521a9c77732cd743fe43ccb7618645749b55e3260fe20bdd64b17f12b2d.json
+  s_30572580766a73::t_5c56c7c687a079 1-59
+crates/connect_store/.sqlx/query-b5a26e94fca0505c477a7323c23c8d5e21496d1283c4da969442d422aabdfbe3.json
+  s_30572580766a73::t_1027aeaefed6e5 1-18
+crates/connect_store/.sqlx/query-bd721748aa15750ccde7b06b54017067d321ebd9f38fd1a8c117b263b299500d.json
+  s_30572580766a73::t_5be9ca7f549fea 1-16
+crates/connect_store/.sqlx/query-c2a65e21037019f05515f883e9081cbc8fa77360f66cb50c3882896bc7d203a8.json
+  s_30572580766a73::t_147680cdf2ae5f 1-34
+crates/connect_store/.sqlx/query-ee5c6062153a4ef59948028bfb72f7575b016f05ed8875a83d829b43e5c40649.json
+  s_30572580766a73::t_8b0db1195e7fdd 1-34
+crates/connect_store/.sqlx/query-f17aec2af67e28bac3d21a150548468b81051fb0e896ef1fa2a84babadbe990d.json
+  s_30572580766a73::t_89d02a6a693a66 1-87
+crates/connect_store/src/admin_store.rs
+  s_30572580766a73::t_fa58beaceb9935 39-50,155-160
+crates/connect_store/src/account_store.rs
+  s_30572580766a73::t_94e4d2433337cd 100-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b697ae33a537b7e3a652fa3ffa0feb8e2a09ced6",
+  "prompts": {},
+  "sessions": {
+    "s_30572580766a73": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff416c9b-04a3-4101-aaca-afaea8d6af89",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
