@@ -140,6 +140,7 @@ const setup = (
     restart: undefined,
     busy: [],
     startedAt: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+    booted: Promise.resolve(undefined),
     restartSaid: new Map(),
     awake: new Map(),
     ...over,

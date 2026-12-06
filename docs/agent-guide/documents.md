@@ -1576,7 +1576,10 @@ Layout and test hooks:
   paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
   duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
   [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes, PageUp/PageDown
+  (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
+  one, or before the first with Shift+Tab, it leaves the stage), F6 and
+  Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
+  (`data-pptx-region`), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).

@@ -9,7 +9,7 @@ use macro_user_id::{email::Email, lowercased::Lowercase, user_id::MacroUserIdStr
 use team_id::TeamId;
 
 use crate::model::{
-    AcceptedTeamInvite, CreateTeamError, DeleteTeamError, DueInviteReminder,
+    AcceptedTeamInvite, AddedTeamMember, CreateTeamError, DeleteTeamError, DueInviteReminder,
     InviteUsersToTeamError, JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome,
     JoinTeamDirectlyError, JoinTeamError, ManageTeamInviteLinkError, PatchTeamCrmSettingsResponse,
     PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
@@ -27,6 +27,14 @@ pub trait TeamRepository<Provider: stripe_provider::StripeTypes>:
     /// Whether the user's membership on the team is an included seat, one the
     /// team subscription never bills. False when the user is not a member.
     fn is_seat_included(
+        &self,
+        team_id: &uuid::Uuid,
+        user_id: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, TeamError>> + Send;
+
+    /// Whether the user is one of the team's agent teammates (a `team_agents`
+    /// row), which leave through the team agents removal, not as members.
+    fn is_team_agent(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
@@ -179,7 +187,8 @@ pub trait TeamRepository<Provider: stripe_provider::StripeTypes>:
     /// Accepts a team invite for a user.
     ///
     /// Returns the accepted member and a snapshot of the invite so the operation can be rolled
-    /// back if a later customer/billing side effect fails.
+    /// back if a later customer/billing side effect fails. An agent account
+    /// (`"User"."isAgent"`) joins on an included seat.
     fn accept_team_invite(
         &self,
         team_invite_id: &uuid::Uuid,
@@ -214,7 +223,7 @@ pub trait TeamRepository<Provider: stripe_provider::StripeTypes>:
     ) -> impl Future<Output = Result<Vec<TeamMember<'_>>, TeamError>> + Send;
 
     /// The members a paying team bills a seat for: everyone, owner included,
-    /// except members whose seat is included (agent teammates).
+    /// except members whose seat is included (agent teammates and agent accounts).
     fn get_billable_team_members(
         &self,
         team_id: &uuid::Uuid,
@@ -376,13 +385,14 @@ pub trait TeamRepository<Provider: stripe_provider::StripeTypes>:
     /// channel membership are handled by the service (see
     /// `TeamService::try_join_team_by_domain`).
     ///
-    /// `seat_included` records a seat the team subscription never bills.
+    /// `seat_included` records a seat the team subscription never bills; an
+    /// agent account (`"User"."isAgent"`) always joins on one.
     fn add_user_to_team(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
         seat_included: bool,
-    ) -> impl Future<Output = Result<Option<TeamMember<'static>>, TeamError>> + Send;
+    ) -> impl Future<Output = Result<Option<AddedTeamMember<'static>>, TeamError>> + Send;
 
     /// Return team ids after `after_team_id`, ordered by id, limited to `limit`.
     fn list_team_ids_after(
@@ -570,8 +580,8 @@ pub trait TeamService<Provider: stripe_provider::StripeTypes>:
     ) -> impl Future<Output = Result<bool, TeamError>> + Send;
 
     /// How many seats the team pays for once it pays: one per member, owner
-    /// included, except included seats (agent teammates). A free team that
-    /// upgrades buys this many seats.
+    /// included, except included seats (agent teammates and agent accounts).
+    /// A free team that upgrades buys this many seats.
     fn billable_seat_count(
         &self,
         team_id: &uuid::Uuid,

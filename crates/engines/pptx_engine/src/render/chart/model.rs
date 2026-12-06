@@ -271,6 +271,15 @@ pub(crate) struct NumFmt {
     pub linked: bool,
 }
 
+impl NumFmt {
+    /// The format an axis shows, when it is not the source data's. A linked
+    /// format keeps the linked cells' format in `formatCode` (PowerPoint
+    /// writes it there), so only a linked "General" defers to the data.
+    pub fn axis_code(&self) -> Option<&str> {
+        (!self.linked || !self.code.eq_ignore_ascii_case("general")).then_some(self.code.as_str())
+    }
+}
+
 /// One series.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SeriesModel {

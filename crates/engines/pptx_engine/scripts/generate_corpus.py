@@ -591,6 +591,93 @@ def deck_text_unicode() -> Deck:
     return d
 
 
+FONT_DIR = SCRIPT_DIR / "corpus_fonts"
+RT_FONT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font"
+
+
+def sfnt_table(font: bytes, tag: bytes) -> int:
+    """Offset of a table in a TrueType file."""
+    count = int.from_bytes(font[4:6], "big")
+    for i in range(count):
+        rec = 12 + 16 * i
+        if font[rec:rec + 4] == tag:
+            return int.from_bytes(font[rec + 8:rec + 12], "big")
+    raise KeyError(tag)
+
+
+def with_fs_type(font: bytes, fs_type: int) -> bytes:
+    """The font with its OS/2 embedding permissions set to `fs_type`."""
+    os2 = sfnt_table(font, b"OS/2")
+    return font[:os2 + 8] + fs_type.to_bytes(2, "big") + font[os2 + 10:]
+
+
+def eot(font: bytes, family: str, xor: bool) -> bytes:
+    """An Embedded OpenType 2.1 file around `font`, as PowerPoint writes .fntdata
+    (https://www.w3.org/submissions/EOT/): uncompressed, optionally XOR-encrypted with 0x50."""
+    import struct
+
+    os2 = sfnt_table(font, b"OS/2")
+    head = sfnt_table(font, b"head")
+    weight = int.from_bytes(font[os2 + 4:os2 + 6], "big")
+    fs_type = int.from_bytes(font[os2 + 8:os2 + 10], "big")
+    panose = font[os2 + 32:os2 + 42]
+    unicode_range = [int.from_bytes(font[os2 + 42 + 4 * i:os2 + 46 + 4 * i], "big") for i in range(4)]
+    code_pages = [int.from_bytes(font[os2 + 78 + 4 * i:os2 + 82 + 4 * i], "big") for i in range(2)]
+    checksum = int.from_bytes(font[head + 8:head + 12], "big")
+    data = bytes(b ^ 0x50 for b in font) if xor else font
+    names = b""
+    for name in (family, "Regular", "Version 1.000", family):
+        encoded = name.encode("utf-16-le")
+        names += struct.pack("<HH", 0, len(encoded)) + encoded
+    names += struct.pack("<HH", 0, 0)  # empty root string
+    fixed_size = 82
+    total = fixed_size - 2 + len(names) + len(data)
+    header = struct.pack(
+        "<IIII10sBBIHH4I2II4I",
+        total, len(data), 0x00020001, 0x10000000 if xor else 0, panose, 1, 0, weight, fs_type, 0x504C,
+        *unicode_range, *code_pages, checksum, 0, 0, 0, 0,
+    )
+    assert len(header) == fixed_size - 2, len(header)
+    return header + names + data
+
+
+def embed_fonts(d: Deck, fonts: list[tuple[str, bytes]]) -> None:
+    """Embed regular faces as `p:embeddedFontLst` entries pointing at .fntdata parts."""
+    pres = d.prs.part
+    entries = ""
+    for n, (typeface, blob) in enumerate(fonts, 1):
+        part = Part(PackURI(f"/ppt/fonts/font{n}.fntdata"), "application/x-fontdata", pres.package, blob)
+        rid = pres.relate_to(part, RT_FONT)
+        entries += f'<p:embeddedFont><p:font typeface="{typeface}" pitchFamily="2" charset="0"/><p:regular r:id="{rid}"/></p:embeddedFont>'
+    root = pres._element
+    root.set("embedTrueTypeFonts", "1")
+    root.set("saveSubsetFonts", "1")
+    root.find(qn("p:notesSz")).addnext(parse(f"<p:embeddedFontLst>{entries}</p:embeddedFontLst>"))
+
+
+def deck_embedded_fonts() -> Deck:
+    d = Deck("embedded-fonts", "Text: fonts embedded in the presentation",
+             "Three fonts the renderer does not bundle, embedded in p:embeddedFontLst: Lobster as XOR-encrypted "
+             "Embedded OpenType (what PowerPoint writes), Pacifico as a plain TrueType file (what Google Slides "
+             "and most generators write), and Bungee with a restricted-license fsType, which must not be used.",
+             ["text", "fonts", "embedded-font", "eot"])
+    lobster = (FONT_DIR / "Lobster-Regular.ttf").read_bytes()
+    pacifico = (FONT_DIR / "Pacifico-Regular.ttf").read_bytes()
+    bungee = (FONT_DIR / "Bungee-Regular.ttf").read_bytes()
+    embed_fonts(d, [("Lobster", eot(lobster, "Lobster", xor=True)),
+                    ("Pacifico", pacifico),
+                    ("Bungee", with_fs_type(bungee, 0x0002))])
+    sample = ["The quick brown fox jumps over the lazy dog", "Sphinx of black quartz, judge my vow!",
+              "0123456789 & (?) $12.50 @ 30%"]
+    for face, how in [("Lobster", "Embedded OpenType, XOR-encrypted (PowerPoint)"),
+                      ("Pacifico", "plain TrueType (Google Slides)"),
+                      ("Bungee", "restricted license: falls back")]:
+        s = d.slide(title=f"Embedded {face}: {how}", title_size=24)
+        s.textbox(0.5, 1.6, 9.0, 1.4, p(r(face, sz=54, latin=face)))
+        s.textbox(0.5, 3.1, 9.0, 3.8, *[p(r(t, sz=28, latin=face), spc_aft=("pts", 10)) for t in sample])
+    return d
+
+
 # =============================================================================
 # Placeholders, inheritance, themes
 # =============================================================================
@@ -2333,6 +2420,7 @@ DECKS = {
     "text-bullets-numbering": deck_text_bullets,
     "text-autofit-vertical-columns": deck_text_autofit,
     "text-unicode": deck_text_unicode,
+    "embedded-fonts": deck_embedded_fonts,
     "placeholders-all-layouts": deck_placeholders,
     "inheritance-master-layout": deck_inheritance,
     "theme-custom-colors-fonts": deck_theme_custom,

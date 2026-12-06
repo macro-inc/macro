@@ -27,7 +27,7 @@ cloudfront_sign = { workspace = true }
 connection_core = { workspace = true, default-features = false  }
 document_id = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-docx_engine = { workspace = true, optional = true }
+docx_engine = { workspace = true, optional = true, features = ["loro"] }
 entity_access_core = { workspace = true, default-features = false }
 entity_access_management_core = { workspace = true, default-features = false,  optional = true }
 entity_kind = { workspace = true }

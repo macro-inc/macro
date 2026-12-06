@@ -243,6 +243,8 @@ impl Presentation {
         ops: &[EditOp],
         fonts: &FontDb,
     ) -> Result<(EditResult, Presentation)> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let before = self.clone();
         match self.run_batch(ops, fonts) {
             Ok(out) => {

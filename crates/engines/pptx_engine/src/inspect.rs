@@ -694,7 +694,7 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
         ShapeKind::Frame(Graphic::Chart(_)) => (ShapeKindName::Chart, None),
         ShapeKind::Frame(Graphic::Diagram(_)) => (ShapeKindName::Diagram, None),
         ShapeKind::Frame(Graphic::Ole { .. }) => (ShapeKindName::Object, None),
-        ShapeKind::Frame(Graphic::Unknown) => (ShapeKindName::Other, None),
+        ShapeKind::Frame(Graphic::Fallback(_) | Graphic::Unknown) => (ShapeKindName::Other, None),
         ShapeKind::Shape => {
             let text_box = doc
                 .path(s.node, Ns::P, &["nvSpPr", "cNvSpPr"])
@@ -818,6 +818,8 @@ impl Presentation {
         index: usize,
         fonts: &FontDb,
     ) -> Result<SlideOutline> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let page = self.page(index)?;
         let ctx = self.page_context(index)?;
         let walk = WalkCtx {
@@ -978,6 +980,8 @@ impl Presentation {
         cell: Option<CellRef>,
         fonts: &FontDb,
     ) -> Result<Option<TextLayoutInfo>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         if let Some(cell) = cell {
             return self.cell_text_layout(index, shape, cell, fonts);
         }

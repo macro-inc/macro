@@ -37,6 +37,14 @@ GENERATED_PROVENANCE = (
     "Synthetic deck written by scripts/generate_corpus.py from code-generated content (no third-party material); "
     "same license as this repository."
 )
+# Generated decks that embed third-party files, with what they embed.
+GENERATED_THIRD_PARTY = {
+    "generated/embedded-fonts.pptx": (
+        "Synthetic deck written by scripts/generate_corpus.py; embeds Lobster, Pacifico and Bungee from Google "
+        "Fonts (SIL Open Font License 1.1, see scripts/corpus_fonts/); the rest has the same license as this "
+        "repository."
+    ),
+}
 FIELD_ORDER = ["path", "kind", "sha256", "bytes", "slides", "generator", "source_url", "retrieved", "provenance",
                "description", "features", "curated_features", "notes"]
 
@@ -78,7 +86,7 @@ def update(generated_info: dict | None = None, add: dict | None = None) -> dict:
             e["slides"] = inv["slides"]
             e["generator"] = generator_string(inv)
             if kind == "generated":
-                e["provenance"] = GENERATED_PROVENANCE
+                e["provenance"] = GENERATED_THIRD_PARTY.get(rel, GENERATED_PROVENANCE)
                 info = (generated_info or {}).get(rel)
                 if info:
                     e["description"] = info["description"]

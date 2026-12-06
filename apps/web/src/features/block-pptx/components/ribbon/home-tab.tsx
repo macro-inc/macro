@@ -65,7 +65,8 @@ import {
   RibbonTextButton,
 } from './controls';
 import { SectionMenu } from './deck-setup-controls';
-import { FontPicker, FontSizePicker } from './font-controls';
+import { FontSizePicker } from './font-controls';
+import { FontPicker } from './font-picker';
 import { useRibbon } from './ribbon';
 import { ShapeGallery } from './shape-gallery';
 import { TextDirectionMenu } from './text-direction';
@@ -510,16 +511,17 @@ export function HomeTab() {
       </RibbonGroup>
       <RibbonGroup label="Font">
         <FontPicker
+          source={env.fontSource}
           value={text() ? f().font : undefined}
           disabled={!text()}
-          recent={env.recentFonts()}
           themeFonts={env.deck()?.themeFonts}
           onPick={(font) => fireAndForget(c.setFont(font), 'pptx-editor')}
+          onDismiss={env.refocus}
         />
         <FontSizePicker
           value={text() ? f().size : undefined}
           disabled={!text()}
-          onPick={(size) => fireAndForget(c.setFontSize(size), 'pptx-editor')}
+          onPick={(size, keepFocus) => c.setFontSize(size, keepFocus)}
         />
         <RibbonButton
           aria-label="Increase font size"

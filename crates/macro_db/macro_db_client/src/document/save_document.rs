@@ -120,12 +120,15 @@ pub async fn save_document(
             .fetch_one(transaction.as_mut())
             .await?;
 
+            let Some(document_bom_parts) = document_bom_parts else {
+                anyhow::bail!("a docx version needs its bom parts");
+            };
             // Create new document bom parts
             let document_bom_parts = insert_bom_parts(
                 &mut transaction,
                 document_id,
                 document_version.id,
-                document_bom_parts.expect("bom parts should be present for docx documents"),
+                document_bom_parts,
             )
             .await?;
             let parts_json: serde_json::Value = serde_json::to_value(document_bom_parts)?;

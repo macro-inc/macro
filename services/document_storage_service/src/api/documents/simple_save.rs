@@ -13,12 +13,10 @@ use axum::{
     response::IntoResponse,
 };
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
-use permissions_types::share_permission::access_level::EditAccessLevel;
-use s3_key::build_cloud_storage_bucket_document_key;
-use serde::Deserialize;
-use shared_types::document::response::DocumentResponseMetadata;
-use shared_types::{
-    document::{DocumentBasic, FileType, FileTypeExt},
+use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use model::document::response::DocumentResponseMetadata;
+use model::{
+    document::{DocumentBasic, FileType, check_simple_save},
     response::{GenericErrorResponse, GenericResponse},
 };
 use {
@@ -78,19 +76,12 @@ pub async fn handler(
         }
     };
 
-    if file_type.is_image() {
-        tracing::error!(file_type=?file_type, "cannot simple save image file");
+    if let Err(refusal) = check_simple_save(file_type) {
+        tracing::warn!(file_type=?file_type, error=%refusal, "refused simple save");
         return GenericResponse::builder()
-            .message("cannot simple save image file")
+            .message(&refusal.to_string())
             .is_error(true)
             .send(StatusCode::BAD_REQUEST);
-    }
-
-    match file_type {
-        FileType::Docx | FileType::Pdf => {
-            tracing::error!(file_type=?file_type, "cannot simple save file of this type");
-        }
-        _ => {}
     }
 
     let file_content = match get_file_content(&mut multipart).await {
