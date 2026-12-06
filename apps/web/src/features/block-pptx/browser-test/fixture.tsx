@@ -10,6 +10,7 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import type {
   CollabEntries,
   DeckOutline,
@@ -322,6 +323,9 @@ function Fixture() {
 }
 
 const params = new URLSearchParams(location.search);
+// `?theme=Macro Light` (or another theme's name) draws the editor in it.
+const theme = params.get('theme');
+if (theme) applyTheme(theme);
 // The app mounts blocks under split-layout's Suspense; a resource the
 // editor reads while it loads would replace the whole block with nothing.
 render(
