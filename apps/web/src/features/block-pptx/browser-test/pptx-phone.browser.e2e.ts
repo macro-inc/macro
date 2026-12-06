@@ -118,7 +118,7 @@ function titleText(page: Page) {
   });
 }
 
-test('on a phone a tap selects, Format opens a sheet, and a double tap types into the shape', async ({
+test('on a phone a tap selects, Format opens a sheet, and a tap types into the shape', async ({
   page,
 }) => {
   await openToEdit(page);
@@ -139,12 +139,10 @@ test('on a phone a tap selects, Format opens a sheet, and a double tap types int
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
 
-  // The shape stays selected; a double tap edits it.
+  // The shape stays selected; a tap on it puts the caret there.
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
   await page.touchscreen.tap(at.x, at.y);
-  await page.touchscreen.tap(at.x, at.y);
-  // A double tap starts editing with the word under it selected.
-  await expect(page.getByTestId('pptx-text-selection')).toBeAttached();
+  await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect.poll(() => titleText(page)).toBe('Q3 FY2024 Earnings Review!');
