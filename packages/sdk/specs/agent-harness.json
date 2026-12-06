@@ -3656,6 +3656,93 @@
         ]
       }
     },
+    "/computers/agents/me/events": {
+      "get": {
+        "tags": ["computers"],
+        "summary": "Read this agent teammate's server events after a seq, waiting for one\nwhen there is none yet.",
+        "operationId": "list_teammate_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Read events after this seq; after the last ack when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Seconds to wait for an event when there is none yet; at most 30, 0\nwhen absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeammateEventPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "500": {
+            "description": "Storage failed"
+          }
+        }
+      }
+    },
+    "/computers/agents/me/events/ack": {
+      "post": {
+        "tags": ["computers"],
+        "summary": "Ack this agent teammate's server events up to a seq.",
+        "operationId": "ack_teammate_events",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckTeammateEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeammateEventsAcked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "The seq was never issued"
+          },
+          "500": {
+            "description": "Storage failed"
+          }
+        }
+      }
+    },
     "/computers/agents/me/next-wake": {
       "put": {
         "tags": ["computers"],
@@ -5032,6 +5119,20 @@
         "type": "string",
         "description": "Ordered from least to most access top -> bottom",
         "enum": ["view", "comment", "edit", "owner"]
+      },
+      "AckTeammateEventsRequest": {
+        "type": "object",
+        "description": "The last event handled.",
+        "required": ["seq"],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every event up to this seq is handled.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "ActivityWireRow": {
         "type": "object",
@@ -7003,6 +7104,17 @@
           }
         }
       },
+      "ComputerControl": {
+        "type": "object",
+        "description": "`computer.control_taken` and `computer.control_returned`.",
+        "required": ["driveId"],
+        "properties": {
+          "driveId": {
+            "type": "string",
+            "description": "The drive: one person's control of the computer, from take to return."
+          }
+        }
+      },
       "ConnectMcpServer": {
         "type": "object",
         "description": "Add a custom MCP server to the user's connections.",
@@ -7827,6 +7939,19 @@
           }
         }
       },
+      "EventsOverflowed": {
+        "type": "object",
+        "description": "`events.overflowed`.",
+        "required": ["fromSeq"],
+        "properties": {
+          "fromSeq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The seq of the first event that was dropped.",
+            "minimum": 0
+          }
+        }
+      },
       "ExecutionActivity": {
         "type": "object",
         "description": "A bounded SDK operation observed during execution; not an authorization or write receipt.",
@@ -8499,8 +8624,58 @@
           }
         }
       },
+      "LoggedEvent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TeammateEvent",
+            "description": "The kind and its payload."
+          },
+          {
+            "type": "object",
+            "required": ["id", "seq", "occurredAt"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUIDv7: what the guest dedupes redelivered events by."
+              },
+              "occurredAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was emitted."
+              },
+              "seq": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Its place in the agent's log; increases in commit order.",
+                "minimum": 0
+              },
+              "traceparent": {
+                "type": ["string", "null"],
+                "description": "The producer's W3C trace context, so handling it joins that trace."
+              }
+            }
+          }
+        ],
+        "description": "One event as the agent's computer reads it."
+      },
       "MacroUserIdStr": {
         "type": "string"
+      },
+      "MailReceived": {
+        "type": "object",
+        "description": "`mail.received`.",
+        "required": ["providerMailboxId", "messageId"],
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "The mail provider's id of the message."
+          },
+          "providerMailboxId": {
+            "type": "string",
+            "description": "The mail provider's id of the agent's mailbox."
+          }
+        }
       },
       "MessageParent": {
         "oneOf": [
@@ -8601,6 +8776,23 @@
           }
         ],
         "description": "The entity whose permissions and lifecycle govern a message."
+      },
+      "MessagePosted": {
+        "type": "object",
+        "description": "`message.posted`.",
+        "required": ["channelId", "messageId"],
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The channel it was posted in."
+          },
+          "messageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The message."
+          }
+        }
       },
       "MessageSuggestions": {
         "type": "object",
@@ -10309,6 +10501,128 @@
         },
         "additionalProperties": false
       },
+      "TeammateEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A message the agent must hear about: in a direct message or a thread\nit is in, or one that mentions it.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["message.posted"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/MessagePosted",
+                "description": "A message the agent must hear about: in a direct message or a thread\nit is in, or one that mentions it."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Mail arrived in the agent's mailbox.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["mail.received"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/MailReceived",
+                "description": "Mail arrived in the agent's mailbox."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person took control of the agent's computer.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["computer.control_taken"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/ComputerControl",
+                "description": "A person took control of the agent's computer."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The person who took control handed the computer back.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["computer.control_returned"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/ComputerControl",
+                "description": "The person who took control handed the computer back."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The agent's payer, out of AI credits when its work was refused, can\nspend again.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["usage.restored"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/UsageRestored",
+                "description": "The agent's payer, out of AI credits when its work was refused, can\nspend again."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The agent left too many events unacked, so later ones were dropped:\nresync every kind from its source of truth (chat history, mail).\nWritten only by the log itself.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["events.overflowed"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/EventsOverflowed",
+                "description": "The agent left too many events unacked, so later ones were dropped:\nresync every kind from its source of truth (chat history, mail).\nWritten only by the log itself."
+              }
+            }
+          }
+        ],
+        "description": "One event in an agent teammate's log, as `{\"kind\": ..., \"payload\": ...}`."
+      },
+      "TeammateEventPage": {
+        "type": "object",
+        "description": "A page of the agent's events.",
+        "required": ["events"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoggedEvent"
+            },
+            "description": "At most 100, oldest first; empty when none came within the wait."
+          }
+        }
+      },
+      "TeammateEventsAcked": {
+        "type": "object",
+        "description": "The agent's cursor after the ack.",
+        "required": ["ackedSeq"],
+        "properties": {
+          "ackedSeq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every event up to this seq is acked; an older ack never lowers it.",
+            "minimum": 0
+          }
+        }
+      },
       "ToolActor": {
         "type": "string",
         "description": "Which authenticated participant's access a tool call requests.",
@@ -10606,6 +10920,18 @@
                 "description": "The explicit team access level. Omit to leave unchanged or pass `null` to disable team\nsharing. Only the actual owner may change this setting; `owner` is not an allowed level."
               }
             ]
+          }
+        }
+      },
+      "UsageRestored": {
+        "type": "object",
+        "description": "`usage.restored`.",
+        "required": ["pauseId"],
+        "properties": {
+          "pauseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The credit pause that closed."
           }
         }
       },

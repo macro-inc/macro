@@ -84,8 +84,9 @@ pub fn hibernation(host_id: HostId, host: &HostName, outcome: HibernationOutcome
         .add(1, &[id, name, KeyValue::new("outcome", outcome)]);
 }
 
-/// What asked a hibernated computer to wake.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+/// What asked a hibernated computer to wake; stored beside a wake request
+/// as its snake_case name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::EnumString)]
 #[strum(serialize_all = "snake_case")]
 pub enum WakeReason {
     /// Its team powered it on or restarted it.
