@@ -5,8 +5,9 @@
  *
  * The remote is the agent's repository in Macro, which its owner can push to
  * too. Every commit on main pulls it with --rebase before pushing, so the
- * owner's edits reach the live checkout and the history stays linear. Code
- * the owner pushes takes effect at the next restart, like a landing's.
+ * owner's edits reach the live checkout and the history stays linear. Once
+ * the owner's code is in, the agent restarts onto it when nothing runs, like
+ * onto a landing (`restartOnHeadMove`).
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { Trace } from '../../agent/trace.ts';

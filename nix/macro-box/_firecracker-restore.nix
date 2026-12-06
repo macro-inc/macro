@@ -104,15 +104,18 @@ in
     };
     systemd.services.macrod-enroll = {
       wantedBy = lib.mkForce [ "macro-person.target" ];
+      partOf = [ "macro-person.target" ];
       requires = [ "macro-home-setup.service" ];
       unitConfig.RequiresMountsFor = "/home";
     };
     systemd.services.macrod = {
       wantedBy = lib.mkForce [ "macro-person.target" ];
+      partOf = [ "macro-person.target" ];
       unitConfig.RequiresMountsFor = "/home";
     };
     systemd.services.harnessd = {
       wantedBy = lib.mkForce [ "macro-person.target" ];
+      partOf = [ "macro-person.target" ];
       requires = [ "macro-home-setup.service" ];
       unitConfig.RequiresMountsFor = "/home";
     };

@@ -10,5 +10,5 @@ export type EditOpOneOfTwofourtwoOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwofourtwoOp = {
-  insertEquation: 'insertEquation',
+  deleteAllComments: 'deleteAllComments',
 } as const;

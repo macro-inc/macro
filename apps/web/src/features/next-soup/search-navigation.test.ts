@@ -2,6 +2,10 @@ import { agentDetailSearchCodec } from '@app/features/block-agent/agent-route';
 import { callDetailSearchCodec } from '@app/features/block-call/call-route';
 import { markdownDetailSearchCodec } from '@app/features/block-md/markdown-route';
 import { pdfDetailSearchCodec } from '@app/features/block-pdf/pdf-route';
+import {
+  decodeDocxSearchNode,
+  wordDetailSearchCodec,
+} from '@app/features/block-write/word-route';
 import { channelsSearchCodec } from '@app/features/channels-view/channels-route';
 import { emailDetailSearchCodec } from '@app/features/email-view/email-route';
 import { replacePaneSearchParams } from '@app/lib/split-router';
@@ -25,6 +29,13 @@ describe('search target URLs', () => {
       searchSnippet: 'one two & 日本語',
       searchRawQuery: 'one two',
     },
+    {
+      type: 'docx',
+      blockId: '12',
+      highlightTerms: ['confidential', 'party'],
+      searchSnippet: 'each party keeps it confidential',
+      searchRawQuery: 'confidential party',
+    },
     { type: 'agent', messageTurn: 0, author: 'agent' },
     { type: 'call_record', callId: 'call', transcriptId: 'segment' },
   ];
@@ -41,6 +52,7 @@ describe('search target URLs', () => {
         email: emailDetailSearchCodec,
         md: markdownDetailSearchCodec,
         pdf: pdfDetailSearchCodec,
+        docx: wordDetailSearchCodec,
         agent: agentDetailSearchCodec,
         call_record: callDetailSearchCodec,
       };
@@ -55,6 +67,13 @@ describe('search target URLs', () => {
           highlightTerms: ['one two', '日本語'],
           snippet: 'one two & 日本語',
           query: 'one two',
+          seek: 'request',
+        });
+      if (location.type === 'docx')
+        expect(parsed.value).toEqual({
+          documentId: 'entity',
+          blockId: '12',
+          query: 'confidential',
           seek: 'request',
         });
       if (location.type === 'agent')
@@ -89,5 +108,20 @@ describe('search target URLs', () => {
     expect(searchLocationTarget('entity', location).params.seek).not.toEqual(
       searchLocationTarget('entity', location).params.seek
     );
+  });
+});
+
+describe('Word search hits', () => {
+  it.each([
+    ['3', { kind: 'page', page: 3 }],
+    ['0', { kind: 'page', page: 0 }],
+    ['block:12', { kind: 'block', blockId: '12' }],
+    ['block:fixture-added', { kind: 'block', blockId: 'fixture-added' }],
+    ['block:', undefined],
+    ['page 3', undefined],
+    ['', undefined],
+    [null, undefined],
+  ] as const)('decodes node %j', (nodeId, expected) => {
+    expect(decodeDocxSearchNode(nodeId)).toEqual(expected);
   });
 });

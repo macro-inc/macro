@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { createSearchParams } from '@app/lib/split-router';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -28,6 +29,8 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { PdfSkeleton } from '../block-pdf/component/PdfSkeleton';
+import { DocxSkeleton } from './components/DocxSkeleton';
 import type { DocxBlockData } from './definition';
 import {
   createDocxDownload,
@@ -45,6 +48,7 @@ import { DocxCommentMargin, DocxDetachedComments } from './views/DocxComments';
 import { DocxEditorView } from './views/DocxEditorView';
 import { DocxHeader } from './views/docx-header';
 import { MobileDocxHeader } from './views/mobile/docx-header';
+import { wordDetailSearch, wordSearchHit } from './word-route';
 
 const DOWNLOAD_FAILURE_SUBTEXT = {
   unavailable: 'common.previewOriginalUnavailable',
@@ -67,6 +71,17 @@ function displayName(userId: string | undefined) {
 /** Production composition of the collaborative DOCX editor. */
 export default function DocxBlock(props: { share?: string }) {
   const documentId = useBlockId();
+  const [wordSearch] = createSearchParams(wordDetailSearch);
+  const searchHit = createMemo(
+    () => wordSearchHit(wordSearch, documentId),
+    undefined,
+    {
+      equals: (a, b) =>
+        a?.seek === b?.seek &&
+        a?.blockId === b?.blockId &&
+        a?.query === b?.query,
+    }
+  );
   const name = useBlockDocumentName('Document');
   const canEdit = useCanEdit();
   const canComment = useCanComment();
@@ -116,7 +131,7 @@ export default function DocxBlock(props: { share?: string }) {
   });
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<DocxSkeleton />}>
       {/* On touch the header floats over the pane, so every state starts below it. */}
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-(--mobile-content-inset-top)">
         <Show
@@ -174,7 +189,7 @@ export default function DocxBlock(props: { share?: string }) {
                 <Match when={state().t === 'not-word'}>
                   {/* The pane already clears the header; the PDF viewer would pad for it again. */}
                   <div class="relative min-h-0 flex-1 touch:[--mobile-content-inset-top:0px]">
-                    <Suspense>
+                    <Suspense fallback={<PdfSkeleton />}>
                       <PdfDetail documentId={documentId} recordsOpen={false} />
                     </Suspense>
                   </div>
@@ -190,9 +205,7 @@ export default function DocxBlock(props: { share?: string }) {
                   </div>
                 </Match>
                 <Match when={!target()}>
-                  <div class="p-6 text-sm text-ink-muted">
-                    Opening document…
-                  </div>
+                  <DocxSkeleton />
                 </Match>
                 <Match when={target()} keyed>
                   {({ doc, original }) => {
@@ -208,6 +221,7 @@ export default function DocxBlock(props: { share?: string }) {
                         displayName={displayName}
                         author={displayName(userId())}
                         documentId={documentId}
+                        searchHit={searchHit}
                         onSelection={session.setSelection}
                         commentRoots={doc ? rootThreads : undefined}
                         margin={(context) => (

@@ -530,6 +530,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -712,6 +713,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -975,6 +977,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -1164,6 +1167,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -1401,6 +1405,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -2351,7 +2356,8 @@
     ],
     "ai_engine": [
       "crates/ai_engine",
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "ai_tools": [
       "crates/activity",
@@ -2427,6 +2433,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -2674,6 +2681,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -2852,6 +2860,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -4163,6 +4172,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -5248,6 +5258,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -6496,6 +6507,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -6708,6 +6720,7 @@
       "crates/filter_ast",
       "crates/firecracker_host_api",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -7023,6 +7036,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -7156,6 +7170,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -7244,6 +7259,7 @@
     ],
     "docx_engine": [
       "crates/docx_engine",
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "docx_unzip_handler": [
@@ -7291,6 +7307,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -7827,6 +7844,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -8891,6 +8909,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -9088,7 +9107,8 @@
       "crates/workspace-hack"
     ],
     "fig_engine": [
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "filter_ast": [
       "crates/filter_ast"
@@ -9124,6 +9144,9 @@
       "crates/pairing_id",
       "crates/pinned_tls",
       "crates/workspace-hack"
+    ],
+    "font_db": [
+      "crates/font_db"
     ],
     "foreign_entity": [
       "crates/agent",
@@ -9372,6 +9395,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -10081,6 +10105,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10257,6 +10282,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10555,6 +10581,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10728,6 +10755,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -10902,6 +10930,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -11123,6 +11152,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -11494,6 +11524,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -11665,6 +11696,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -11831,6 +11863,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -12153,6 +12186,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -12327,6 +12361,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -12909,6 +12944,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -14330,6 +14366,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -15299,6 +15336,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -15542,6 +15580,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -15946,6 +15985,7 @@
       "crates/workspace-hack"
     ],
     "pptx_engine": [
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "predicate-index": [
@@ -16061,6 +16101,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -16273,6 +16314,7 @@
     ],
     "psd_engine": [
       "crates/fig_engine",
+      "crates/font_db",
       "crates/psd_engine"
     ],
     "rate_limit": [
@@ -16727,6 +16769,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -17024,6 +17067,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -17733,6 +17777,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -17888,6 +17933,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -18037,6 +18083,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -18638,6 +18685,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -18952,6 +19000,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/fusionauth",
@@ -19116,6 +19165,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -20646,6 +20696,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/forms",
       "crates/frecency",
@@ -21004,6 +21055,7 @@
       "crates/fig_engine",
       "crates/filter_ast",
       "crates/folds/agent_fold",
+      "crates/font_db",
       "crates/foreign_entity",
       "crates/frecency",
       "crates/genai_telemetry",
@@ -21204,7 +21256,8 @@
     ],
     "ai_engine": [
       "crates/ai_engine",
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "cache-wasm": [
       "crates/bot_id",
@@ -21251,10 +21304,12 @@
     ],
     "docx_engine": [
       "crates/docx_engine",
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "fig_engine": [
-      "crates/fig_engine"
+      "crates/fig_engine",
+      "crates/font_db"
     ],
     "natural_time": [
       "crates/natural_time"
@@ -21264,11 +21319,19 @@
       "crates/password_import_wasm"
     ],
     "pptx_engine": [
+      "crates/font_db",
       "crates/pptx_engine"
     ],
     "psd_engine": [
       "crates/fig_engine",
+      "crates/font_db",
       "crates/psd_engine"
+    ],
+    "sync_service": [
+      "crates/macro_sync_service_jwt",
+      "crates/worker-rs-otel",
+      "services/sync_service",
+      "services/sync_service/bebop-schema"
     ]
   }
 }

@@ -6226,6 +6226,11 @@ type GraphqlEmailLink {
 	"""
 	settings: GraphqlEmailLinkSettings!
 	"""
+	Name in the From header of this inbox's own outgoing mail, when its
+	owner saved one. Only IMAP inboxes have one.
+	"""
+	senderName: String
+	"""
 	Whether this is the owner's primary inbox.
 	"""
 	isPrimary: Boolean!

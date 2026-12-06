@@ -181,3 +181,67 @@ fn reflections_are_blurred() {
     assert!(edge[3] > 0 && edge[3] < 255, "{edge:?}");
     assert!(edge[0] <= edge[3], "premultiplied: {edge:?}");
 }
+
+/// The direct definition of `morph`: every pixel takes the max (or min) of
+/// its square neighborhood, pixels outside the image counting as zero.
+fn naive_morph(a: &[u8], w: usize, h: usize, r: i32, dilate: bool) -> Vec<u8> {
+    let at = |x: i32, y: i32| {
+        if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+            0
+        } else {
+            a[y as usize * w + x as usize]
+        }
+    };
+    let mut out = vec![0u8; a.len()];
+    for y in 0..h as i32 {
+        for x in 0..w as i32 {
+            let mut v = if dilate { 0 } else { 255 };
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    let s = at(x + dx, y + dy);
+                    v = if dilate { v.max(s) } else { v.min(s) };
+                }
+            }
+            out[y as usize * w + x as usize] = v;
+        }
+    }
+    out
+}
+
+#[test]
+fn morph_matches_its_definition() {
+    let mut seed = 0x2545_f491_u32;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed >> 24) as u8
+    };
+    for (w, h) in [(1, 1), (7, 3), (13, 11), (40, 9)] {
+        let a: Vec<u8> = (0..w * h).map(|_| next()).collect();
+        for r in [1, 2, 3, 6, 25] {
+            for dilate in [true, false] {
+                let mut got = a.clone();
+                morph(&mut got, w, h, r as f32, dilate);
+                assert_eq!(
+                    got,
+                    naive_morph(&a, w, h, r, dilate),
+                    "{w}x{h} r={r} dilate={dilate}"
+                );
+            }
+        }
+    }
+}
+
+/// A radius past the image's longest side spans the whole image, so it
+/// matches the definition (and allocates no more than the image needs).
+#[test]
+fn morph_clamps_a_huge_radius() {
+    let (w, h) = (13, 11);
+    let a: Vec<u8> = (0..w * h).map(|i| (i * 37 % 256) as u8).collect();
+    for dilate in [true, false] {
+        let mut got = a.clone();
+        morph(&mut got, w, h, 1.0e9, dilate);
+        assert_eq!(got, naive_morph(&a, w, h, 13, dilate), "dilate={dilate}");
+    }
+}
