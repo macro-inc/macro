@@ -20,38 +20,32 @@ fn user(id: String) -> Result<MacroUserIdStr<'static>, Error> {
         .map_err(|_| Error::Unavailable)
 }
 
-fn status_text(status: StoredRequestStatus) -> &'static str {
-    match status {
-        StoredRequestStatus::Pending => "pending",
-        StoredRequestStatus::Approved => "approved",
-        StoredRequestStatus::Denied => "denied",
-        StoredRequestStatus::Revoked => "revoked",
-    }
+/// A stored state column as its enum. Text no variant names is `Unavailable`,
+/// with a warning naming the column and the text.
+pub(super) fn state_of<State: std::str::FromStr>(
+    column: &'static str,
+    text: &str,
+) -> Result<State, Error> {
+    text.parse().map_err(|_| {
+        tracing::warn!(column, text, "passwords stored state names no variant");
+        Error::Unavailable
+    })
 }
 
-fn status(text: &str) -> Result<StoredRequestStatus, Error> {
-    match text {
-        "pending" => Ok(StoredRequestStatus::Pending),
-        "approved" => Ok(StoredRequestStatus::Approved),
-        "denied" => Ok(StoredRequestStatus::Denied),
-        "revoked" => Ok(StoredRequestStatus::Revoked),
-        _ => Err(Error::Unavailable),
-    }
-}
-
-fn permission_text(permission: Permission) -> &'static str {
-    match permission {
-        Permission::View => "view",
-        Permission::Edit => "edit",
-    }
-}
-
-fn permission(text: &str) -> Result<Permission, Error> {
-    match text {
-        "view" => Ok(Permission::View),
-        "edit" => Ok(Permission::Edit),
-        _ => Err(Error::Unavailable),
-    }
+/// The rows of a listing that decode. One that doesn't is warned about and left
+/// out, so a row a newer release wrote never hides the rest.
+pub(super) fn decodable<Row>(
+    listing: &'static str,
+    rows: impl IntoIterator<Item = Result<Row, Error>>,
+) -> Vec<Row> {
+    rows.into_iter()
+        .filter_map(|row| {
+            row.inspect_err(|error| {
+                tracing::warn!(listing, %error, "passwords stored row undecodable; skipped");
+            })
+            .ok()
+        })
+        .collect()
 }
 
 fn action_text(action: AgentAction) -> Result<String, Error> {
@@ -79,8 +73,8 @@ fn row(
     ) {
         (Some(id), Some(requested), Some(state), Some(updated_at)) => Some(StoredRequest {
             id,
-            permission: permission(&requested)?,
-            status: status(&state)?,
+            permission: state_of("password_agent_access.request_permission", &requested)?,
+            status: state_of("password_agent_access.request_status", &state)?,
             revision: request_revision,
             updated_at,
         }),
@@ -371,8 +365,9 @@ impl AgentRepository for PgRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(database_error)?;
-        rows.into_iter()
-            .map(|stored| {
+        Ok(decodable(
+            "password_agent_access",
+            rows.into_iter().map(|stored| {
                 Ok((
                     ItemId(stored.item_id),
                     row(
@@ -385,8 +380,8 @@ impl AgentRepository for PgRepository {
                         stored.request_updated_at,
                     )?,
                 ))
-            })
-            .collect()
+            }),
+        ))
     }
 
     #[tracing::instrument(skip_all, err, name = "passwords.agent.audit", fields(entry_count = entries.len()))]
@@ -541,7 +536,7 @@ impl AgentRepository for PgRepository {
             request.item.0,
             request.agent.as_ref(),
             request.request_id,
-            permission_text(request.permission)
+            <&str>::from(request.permission)
         )
         .fetch_one(&mut *transaction)
         .await
@@ -683,7 +678,7 @@ impl AgentRepository for PgRepository {
             transition.approved,
             transition.reviewer.as_ref(),
             transition.permission_changed,
-            transition.request_status.map(status_text)
+            transition.request_status.map(<&str>::from)
         )
         .fetch_one(&mut *transaction)
         .await
@@ -741,7 +736,7 @@ impl AgentRepository for PgRepository {
                 item.0,
                 agent,
                 request.id,
-                status_text(new_status),
+                <&str>::from(new_status),
                 transition.record.metadata.name
             )
             .execute(&mut *transaction)
@@ -782,8 +777,9 @@ impl AgentRepository for PgRepository {
         .await
         .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
-        rows.into_iter()
-            .map(|stored| {
+        Ok(decodable(
+            "password_agent_access.pending",
+            rows.into_iter().map(|stored| {
                 Ok(PendingRequest {
                     agent: user(stored.agent_user_id)?,
                     row: row(
@@ -805,8 +801,8 @@ impl AgentRepository for PgRepository {
                         stored.credential_use,
                     )?,
                 })
-            })
-            .collect()
+            }),
+        ))
     }
 
     async fn find_request(
@@ -851,22 +847,33 @@ impl AgentRepository for PgRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(database_error)?;
-        rows.into_iter()
-            .map(|stored| {
+        let mut events = Vec::with_capacity(rows.len());
+        for stored in rows {
+            let id = stored.id;
+            let event = (|| {
                 let reviewers: Vec<String> =
                     serde_json::from_value(stored.reviewers).map_err(|_| Error::Unavailable)?;
-                Ok(AccessEvent {
-                    id: stored.id,
+                Ok::<_, Error>(AccessEvent {
+                    id,
                     team: TeamId(stored.team_id),
                     item: ItemId(stored.item_id),
                     item_name: stored.item_name,
                     agent: user(stored.agent_user_id)?,
                     request_id: stored.request_id,
-                    status: status(&stored.status)?,
+                    status: state_of("password_agent_access_events.status", &stored.status)?,
                     reviewers: reviewers.into_iter().map(user).collect::<Result<_, _>>()?,
                 })
-            })
-            .collect()
+            })();
+            match event {
+                Ok(event) => events.push(event),
+                // An undecodable row backs off instead of holding the batch's head.
+                Err(_) => {
+                    tracing::warn!(event_id = %id, "passwords access event undecodable; deferred");
+                    self.defer(id).await?;
+                }
+            }
+        }
+        Ok(events)
     }
 
     async fn defer(&self, id: Uuid) -> Result<(), Error> {
@@ -917,12 +924,8 @@ impl AgentRepository for PgRepository {
         .map_err(database_error)?;
         stored
             .map(|stored| {
-                let state = match stored.state.as_str() {
-                    "pending" => EnrollmentState::Pending,
-                    "active" => EnrollmentState::Active,
-                    "retired" => EnrollmentState::Retired,
-                    _ => return Err(Error::Unavailable),
-                };
+                let state: EnrollmentState =
+                    state_of("password_totp_enrollments.state", &stored.state)?;
                 Ok((ItemId(stored.item_id), state))
             })
             .transpose()
@@ -946,8 +949,9 @@ impl AgentRepository for PgRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(database_error)?;
-        rows.into_iter()
-            .map(|stored| {
+        Ok(decodable(
+            "password_agent_access.item",
+            rows.into_iter().map(|stored| {
                 Ok((
                     user(stored.agent_user_id)?,
                     row(
@@ -960,8 +964,8 @@ impl AgentRepository for PgRepository {
                         stored.request_updated_at,
                     )?,
                 ))
-            })
-            .collect()
+            }),
+        ))
     }
 
     async fn agent_access(
@@ -1011,8 +1015,9 @@ impl AgentRepository for PgRepository {
         .await
         .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
-        rows.into_iter()
-            .map(|stored| {
+        Ok(decodable(
+            "password_agent_access.agent",
+            rows.into_iter().map(|stored| {
                 let record = decode(
                     stored.metadata,
                     stored.user_id,
@@ -1037,8 +1042,8 @@ impl AgentRepository for PgRepository {
                     })
                     .transpose()?;
                 Ok((record, access))
-            })
-            .collect()
+            }),
+        ))
     }
 
     async fn delivered(&self, id: Uuid) -> Result<(), Error> {
