@@ -63,7 +63,14 @@ once before running it:
 ```
 
 It covers live edits and selections, concurrent edits to one slide, slides
-added at the same time, undo of only your own change, and a late joiner. With
-`document`, `user`, `worker`, `socket`, and `token` query parameters the
-fixture is one collaborator (`collab-fixture.tsx`); `window.pptxFixture.collab`
-exposes the connection status, peers, and shared entries.
+added at the same time, undo of only your own change, a late joiner, and an
+agent's edit to the stored file that no open editor was told about: kept
+whether the deck was open (the next save is refused and brings it in) or not
+(the next person to open it brings it in). With `document`, `user`, `worker`,
+`socket`, and `token` query parameters the fixture is one collaborator
+(`collab-fixture.tsx`); `window.pptxFixture.collab` exposes the connection
+status, peers, shared entries, and the latest stored version's outline.
+`files` points it at a versioned file store (`startFileStore` in
+`sync-server.ts`), which refuses a save based on an older version as the
+storage service does; `externalEdit` then stores a version as an agent's edit
+does, and `autosave=<ms>` saves to it.
