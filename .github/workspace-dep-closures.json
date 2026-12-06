@@ -682,6 +682,7 @@
       "crates/email/email_validator",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -830,6 +831,7 @@
       "crates/email/email_validator",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -997,6 +999,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -1382,6 +1385,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -2035,6 +2039,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -2442,6 +2447,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -2867,6 +2873,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -3258,6 +3265,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -3650,6 +3658,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -4952,6 +4961,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -5905,6 +5915,7 @@
     "ai_engine": [
       "crates/engines/ai_engine_wasm",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine"
     ],
     "ai_tool_annotations": [
@@ -6348,6 +6359,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -8142,6 +8154,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -9065,6 +9078,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -11165,6 +11179,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -11620,6 +11635,7 @@
       "crates/email/reminders/outbound",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -12054,6 +12070,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -12191,6 +12208,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -12301,6 +12319,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -12400,6 +12419,7 @@
       "crates/documents/documents/inbound",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -12529,6 +12549,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -12624,10 +12645,12 @@
     "docx_engine": [
       "crates/engines/docx_engine",
       "crates/engines/docx_engine_wasm",
+      "crates/engines/font_db",
       "crates/engines/pptx_engine"
     ],
     "docx_native_engine": [
       "crates/engines/docx_engine",
+      "crates/engines/font_db",
       "crates/engines/pptx_engine"
     ],
     "docx_unzip_handler": [
@@ -12674,6 +12697,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -14521,6 +14545,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -14697,6 +14722,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -14881,6 +14907,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -15147,10 +15174,12 @@
     ],
     "fig_engine": [
       "crates/engines/fig_engine",
-      "crates/engines/fig_engine_wasm"
+      "crates/engines/fig_engine_wasm",
+      "crates/engines/font_db"
     ],
     "fig_native_engine": [
-      "crates/engines/fig_engine"
+      "crates/engines/fig_engine",
+      "crates/engines/font_db"
     ],
     "filter_ast": [
       "crates/types/primitives/filter_ast"
@@ -15305,6 +15334,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -15375,6 +15405,9 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
       "crates/workspace_hack"
+    ],
+    "font_db": [
+      "crates/engines/font_db"
     ],
     "foreign_entity_core": [
       "crates/entities/access/entity_access",
@@ -15728,6 +15761,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -15808,6 +15842,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -15901,6 +15936,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -17866,6 +17902,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -18729,6 +18766,7 @@
     ],
     "illustrator_engine": [
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine"
     ],
     "image_generation_core": [
@@ -19122,6 +19160,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -19350,6 +19389,7 @@
       "crates/documents/documents/core",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -19637,6 +19677,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -21736,10 +21777,12 @@
       "crates/workspace_hack"
     ],
     "pptx_engine": [
+      "crates/engines/font_db",
       "crates/engines/pptx_engine",
       "crates/engines/pptx_engine_wasm"
     ],
     "pptx_native_engine": [
+      "crates/engines/font_db",
       "crates/engines/pptx_engine"
     ],
     "predicate-index": [
@@ -22147,11 +22190,13 @@
     ],
     "psd_engine": [
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/psd_engine",
       "crates/engines/psd_engine_wasm"
     ],
     "psd_native_engine": [
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/psd_engine"
     ],
     "rate_limit_core": [
@@ -22975,6 +23020,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -23134,6 +23180,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -23325,6 +23372,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -23595,6 +23643,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -24713,6 +24762,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -24873,6 +24923,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -25119,6 +25170,7 @@
       "crates/email/email_utils",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -25908,6 +25960,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -26398,6 +26451,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -26558,6 +26612,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -26723,6 +26778,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -26895,6 +26951,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -28850,6 +28907,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -29028,6 +29086,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -29216,6 +29275,7 @@
       "crates/email/invite_email",
       "crates/engines/docx_engine",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine",
       "crates/engines/pptx_engine",
       "crates/engines/psd_engine",
@@ -29686,6 +29746,7 @@
     "ai_engine": [
       "crates/engines/ai_engine_wasm",
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/illustrator_engine"
     ],
     "cache-wasm": [
@@ -29739,11 +29800,13 @@
     "docx_engine": [
       "crates/engines/docx_engine",
       "crates/engines/docx_engine_wasm",
+      "crates/engines/font_db",
       "crates/engines/pptx_engine"
     ],
     "fig_engine": [
       "crates/engines/fig_engine",
-      "crates/engines/fig_engine_wasm"
+      "crates/engines/fig_engine_wasm",
+      "crates/engines/font_db"
     ],
     "natural_time": [
       "crates/types/primitives/natural_time"
@@ -29753,13 +29816,21 @@
       "crates/passwords/password_import_wasm"
     ],
     "pptx_engine": [
+      "crates/engines/font_db",
       "crates/engines/pptx_engine",
       "crates/engines/pptx_engine_wasm"
     ],
     "psd_engine": [
       "crates/engines/fig_engine",
+      "crates/engines/font_db",
       "crates/engines/psd_engine",
       "crates/engines/psd_engine_wasm"
+    ],
+    "sync_service": [
+      "crates/platform/telemetry/worker_rs_otel",
+      "crates/types/models/macro_sync_service_jwt",
+      "services/sync_service",
+      "services/sync_service/bebop_schema"
     ]
   }
 }

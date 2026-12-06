@@ -10253,7 +10253,6 @@ dependencies = [
  "chrono",
  "cloudfront_sign",
  "connection_core",
- "document_id",
  "document_sub_type",
  "docx_native_engine",
  "entity_access_core",
@@ -10317,7 +10316,6 @@ dependencies = [
  "bot_id",
  "channel_sender",
  "chrono",
- "document_id",
  "document_sub_type",
  "documents_core",
  "documents_outbound",
@@ -10792,6 +10790,7 @@ dependencies = [
  "chrono",
  "email_types",
  "mail-builder",
+ "mailparse",
  "serde",
  "thiserror 2.0.18",
  "tokio",
@@ -12392,9 +12391,9 @@ dependencies = [
 name = "fig_native_engine"
 version = "0.1.0"
 dependencies = [
- "brotli-decompressor",
  "clap",
  "console_error_panic_hook",
+ "font_db",
  "gif",
  "image-webp",
  "miniz_oxide",
@@ -12715,6 +12714,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c92d9081c7ab3bd83ef1eecdfad090f3d966e3ce74106779664114cfe1a6274"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "font_db"
+version = "0.1.0"
+dependencies = [
+ "brotli-decompressor",
+ "miniz_oxide",
+ "skrifa",
 ]
 
 [[package]]
@@ -21502,6 +21510,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "crc32fast",
+ "font_db",
  "gif",
  "js-sys",
  "miniz_oxide",
@@ -21510,6 +21519,7 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "skrifa",
  "thiserror 2.0.18",
  "tiny-skia",
@@ -24211,6 +24221,7 @@ dependencies = [
  "macro_event_topics",
  "macro_middleware",
  "macro_queues",
+ "macro_tower_layers",
  "macro_user_id",
  "mention_utils",
  "messages_core",
@@ -24227,6 +24238,7 @@ dependencies = [
  "psd_native_engine",
  "rand 0.9.4",
  "rdkafka",
+ "reqwest 0.13.4",
  "rootcause",
  "rust-embed",
  "s3_client",
