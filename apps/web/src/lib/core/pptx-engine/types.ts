@@ -236,6 +236,9 @@ export interface ChartSeriesRange {
   x?: string;
   /** A bubble series' sizes. */
   sizes?: string;
+  /** The chart's series this range is for (0-based, plot order), so it keeps
+   * its plot when an earlier series is removed; absent for a new series. */
+  series?: number;
 }
 
 /** A formula's calculated result. */

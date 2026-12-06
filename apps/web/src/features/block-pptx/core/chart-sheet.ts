@@ -97,6 +97,14 @@ function resizeLine(b: Bounds, axis: ChartAxis, count: number): Bounds {
     : { ...b, bottom: b.top + count - 1 };
 }
 
+/** The direction a line runs: its own when it spans several cells (x values
+ * can run across while the values run down), else the chart's. */
+function lineAxis(b: Bounds, axis: ChartAxis): ChartAxis {
+  if (b.right > b.left) return 'rows';
+  if (b.bottom > b.top) return 'columns';
+  return axis;
+}
+
 /** How many categories the chart has. */
 function categoryCount(ranges: ChartDataRanges, axis: ChartAxis): number {
   const b =
@@ -162,7 +170,7 @@ function growAlong(
     series: ranges.series.map((s) => {
       const grow = (a1: string | undefined) => {
         const b = a1 ? rangeBounds(a1) : undefined;
-        return b && boundsA1(resizeLine(b, axis, count + 1));
+        return b && boundsA1(resizeLine(b, lineAxis(b, axis), count + 1));
       };
       return {
         ...s,
@@ -195,9 +203,22 @@ function growAcross(
     axis === 'rows'
       ? { ...b, top: lane, bottom: lane }
       : { ...b, left: lane, right: lane };
+  const values = place(resizeLine(firstValues, axis, count));
+  // A lane another role reads (a scatter series' x values next to its y
+  // values) is an edit of that role, not a new series.
+  if (
+    chartRangeRoles(ranges).some(
+      ({ bounds }) =>
+        bounds.left <= values.right &&
+        values.left <= bounds.right &&
+        bounds.top <= values.bottom &&
+        values.top <= bounds.bottom
+    )
+  )
+    return;
   const series: ChartSeriesRange = {
     ...(lastName ? { name: boundsA1(place(lastName)) } : {}),
-    values: boundsA1(place(resizeLine(firstValues, axis, count))),
+    values: boundsA1(values),
     // A scatter series shares the last one's x values.
     ...(last?.x ? { x: last.x } : {}),
   };
@@ -360,4 +381,13 @@ export function rangesAfterChange(
 
 export function sameRanges(a: ChartDataRanges, b: ChartDataRanges): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The ranges with each series naming the chart series it is, in order: what
+ * the chart holds once they are committed. */
+export function numberSeries(ranges: ChartDataRanges): ChartDataRanges {
+  return {
+    ...ranges,
+    series: ranges.series.map((s, series) => ({ ...s, series })),
+  };
 }

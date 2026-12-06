@@ -115,6 +115,19 @@ describe('chart ranges', () => {
       values: 'D2:D4',
       x: 'A2:A4',
     });
+    // x values running across grow across while the values grow down.
+    const across: ChartDataRanges = {
+      series: [{ x: 'D2:F2', values: 'B2:B4' }],
+    };
+    expect(growRanges(across, { row: 4, column: 1 }).series[0]).toEqual({
+      x: 'D2:G2',
+      values: 'B2:B5',
+    });
+    // Editing x values in the lane after the last series adds none.
+    const xAfter: ChartDataRanges = {
+      series: [{ name: 'B1', x: 'C2:C4', values: 'B2:B4' }],
+    };
+    expect(growRanges(xAfter, { row: 2, column: 2 })).toBe(xAfter);
     // A bubble series needs its sizes' lane too: no series by typing.
     const bubble: ChartDataRanges = {
       series: [{ name: 'B1', x: 'A2:A4', values: 'B2:B4', sizes: 'C2:C4' }],

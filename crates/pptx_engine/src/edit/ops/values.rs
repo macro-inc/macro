@@ -497,7 +497,7 @@ pub struct ChartDataRanges {
 }
 
 /// Where one series' name and values live.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -514,6 +514,12 @@ pub struct ChartSeriesRange {
     /// A bubble series' sizes, as long as its values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sizes: Option<String>,
+    /// The chart's series this range is for (0-based, in plot order), so a
+    /// series keeps its plot and formatting when an earlier one is removed.
+    /// Once any range names one, ranges without it are new series and series
+    /// no range names are removed; with none, series match by position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<u32>,
 }
 
 /// A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
