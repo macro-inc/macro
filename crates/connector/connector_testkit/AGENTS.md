@@ -22,6 +22,11 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
   `todo!()` bodies in `connector_core::service` and `connector_core::catalog`;
   the testkit's own tests and the contract suites must stay green.
 - Every fake secret comes from `Canaries`, so a scan can prove none left the core.
+- What the pipelines must do to satisfy `FakeVendor` (client IDs, secret key
+  names, token request shape, callback parameters) is listed under "What the
+  service must match" in `src/vendor.rs`; change both together.
+- `Transport`'s contract runs on `FakeVendor` in the lib tests
+  (`contracts::transport`), not in `tests/contracts.rs`.
 - No sleeps and no wall clock: time is `ManualClock`, randomness `SeededIds`.
 
 ## Checks
