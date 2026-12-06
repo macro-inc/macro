@@ -78,6 +78,7 @@ impl TryFrom<CreateInitiativeInput> for CreateInitiativeRequest {
                     })
                 })
                 .collect::<async_graphql::Result<_>>()?,
+            parent_folder_id: None,
         })
     }
 }
@@ -206,6 +207,7 @@ impl From<UpdateInitiativeInput> for UpdateInitiativeRequest {
             name: value.name,
             member_ids: value.member_ids,
             share_permission: value.share_permission.map(Into::into),
+            parent_folder_id: None,
         }
     }
 }

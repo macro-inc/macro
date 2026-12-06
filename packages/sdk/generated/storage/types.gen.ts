@@ -6543,6 +6543,10 @@ export type CreateInitiativeRequest = {
      */
     name: string;
     /**
+     * Optional Drive folder (`"Project".id`) to nest this project inside on create.
+     */
+    parentFolderId?: string | null;
+    /**
      * Property values set as the owner within the create. A value the properties
      * service rejects fails the whole create; no initiative is left behind.
      */
@@ -15897,6 +15901,10 @@ export type InitiativeDetail = {
      */
     createdAt: string;
     /**
+     * Backing folder (`"Project".id`) storing files and subfolders for this project.
+     */
+    folderId?: string | null;
+    /**
      * Opaque identifier.
      */
     id: InitiativeId;
@@ -15912,6 +15920,10 @@ export type InitiativeDetail = {
      * Owner of the initiative.
      */
     ownerId: MacroUserIdStr;
+    /**
+     * Parent Drive folder (`"Project".id`) containing this project, if nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Current share permission.
      */
@@ -21208,6 +21220,10 @@ export type Project = {
      * The id of the project
      */
     id: string;
+    /**
+     * The user-facing project (`initiative.id`) backed by this folder, if any.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -29252,6 +29268,11 @@ export type UpdateInitiativeRequest = {
      * Replacement name.
      */
     name?: string | null;
+    /**
+     * Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to
+     * Drive root; `Some(Some(id))` moves into the target folder. Only the owner may send this.
+     */
+    parentFolderId?: string | null;
     sharePermission?: null | UpdateSharePermissionRequestV2;
 };
 

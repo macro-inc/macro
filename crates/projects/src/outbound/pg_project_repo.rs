@@ -67,6 +67,10 @@ async fn register_owned<B: BotFacts>(
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "maps all columns of a Project row"
+)]
 fn map_project(
     id: String,
     name: String,
@@ -75,6 +79,7 @@ fn map_project(
     created_at: Option<chrono::DateTime<chrono::Utc>>,
     updated_at: Option<chrono::DateTime<chrono::Utc>>,
     deleted_at: Option<chrono::DateTime<chrono::Utc>>,
+    initiative_id: Option<uuid::Uuid>,
 ) -> Result<Project, sqlx::Error> {
     Ok(Project {
         id,
@@ -84,6 +89,7 @@ fn map_project(
         created_at,
         updated_at,
         deleted_at,
+        initiative_id,
     })
 }
 
@@ -119,7 +125,8 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 p."userId" AS "user_id",
                 p.name,
                 p."parentId" AS "parent_id",
-                p."deletedAt"::timestamptz AS "deleted_at"
+                p."deletedAt"::timestamptz AS "deleted_at",
+                p.initiative_id
             FROM "Project" p
             WHERE p.id = $1
             "#,
@@ -132,6 +139,7 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 parent_id: row.parent_id,
                 name: row.name,
                 deleted_at: row.deleted_at,
+                initiative_id: row.initiative_id,
             })
         })
         .fetch_optional(&self.pool)
@@ -149,7 +157,8 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 p."parentId" AS "parent_id",
                 p."createdAt"::timestamptz AS "created_at",
                 p."updatedAt"::timestamptz AS "updated_at",
-                p."deletedAt"::timestamptz AS "deleted_at"
+                p."deletedAt"::timestamptz AS "deleted_at",
+                p.initiative_id
             FROM "Project" p
             WHERE p.id = $1 AND p."deletedAt" IS NULL
             "#,
@@ -164,6 +173,7 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 row.created_at,
                 row.updated_at,
                 row.deleted_at,
+                row.initiative_id,
             )
         })
         .fetch_optional(&self.pool)
@@ -181,7 +191,8 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 p."parentId" AS "parent_id",
                 p."createdAt"::timestamptz AS "created_at",
                 p."updatedAt"::timestamptz AS "updated_at",
-                p."deletedAt"::timestamptz AS "deleted_at"
+                p."deletedAt"::timestamptz AS "deleted_at",
+                p.initiative_id
             FROM "UserHistory" history
             INNER JOIN "Project" p
                 ON history."itemId" = p.id AND history."itemType" = 'project'
@@ -201,6 +212,7 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 row.created_at,
                 row.updated_at,
                 row.deleted_at,
+                row.initiative_id,
             )
         })
         .fetch_all(&self.pool)
@@ -232,7 +244,8 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 p."parentId" AS "parent_id",
                 p."createdAt"::timestamptz AS "created_at",
                 p."updatedAt"::timestamptz AS "updated_at",
-                p."deletedAt"::timestamptz AS "deleted_at"
+                p."deletedAt"::timestamptz AS "deleted_at",
+                p.initiative_id
             FROM "Project" p
             WHERE p."deletedAt" IS NULL
                 AND p.id IN (
@@ -254,6 +267,7 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 row.created_at,
                 row.updated_at,
                 row.deleted_at,
+                row.initiative_id,
             )
         })
         .fetch_all(&self.pool)
@@ -274,7 +288,8 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                 p."parentId" AS "parent_id",
                 p."createdAt"::timestamptz AS "created_at",
                 p."updatedAt"::timestamptz AS "updated_at",
-                p."uploadRequestId" AS "upload_request_id"
+                p."uploadRequestId" AS "upload_request_id",
+                p.initiative_id
             FROM "Project" p
             WHERE p."userId" = $1
                 AND p."deletedAt" IS NULL
@@ -294,6 +309,7 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
                     row.created_at,
                     row.updated_at,
                     None,
+                    row.initiative_id,
                 )?,
                 upload_request_id: row.upload_request_id,
             })

@@ -368,6 +368,60 @@ where
             Ok(output)
         })
     }
+    fn edit_folder(
+        &self,
+        auth: EntityAccessAuth,
+        folder_id: uuid::Uuid,
+    ) -> ResourceFuture<'_, EntityAccessReceipt<EditAccessLevel>> {
+        Box::pin(async move {
+            let folder_id_str = folder_id.to_string();
+            let result = match &auth {
+                EntityAccessAuth::Authenticated(user) => {
+                    self.access
+                        .generate_entity_access_receipt::<EditAccessLevel>(
+                            user,
+                            None,
+                            &folder_id_str,
+                            EntityType::Project,
+                        )
+                        .await
+                }
+                EntityAccessAuth::Bot(bot) => {
+                    let scope = match bot.scope() {
+                        BotReceiptScope::User { acting_user } => {
+                            BotAccessScope::user(acting_user.clone())
+                        }
+                        BotReceiptScope::Team { team_id } => {
+                            BotAccessScope::Team { team_id: *team_id }
+                        }
+                        BotReceiptScope::Channel { .. } => {
+                            return Err(InitiativeError::Unauthorized);
+                        }
+                    };
+                    self.access
+                        .generate_bot_entity_access_receipt::<EditAccessLevel>(
+                            bot.bot_id(),
+                            scope,
+                            &folder_id_str,
+                            EntityType::Project,
+                        )
+                        .await
+                }
+                EntityAccessAuth::Unauthenticated => return Err(InitiativeError::Unauthorized),
+                EntityAccessAuth::Internal => EntityAccessReceipt::try_new(
+                    auth,
+                    Entity {
+                        entity_id: folder_id_str,
+                        entity_type: EntityType::Project,
+                    },
+                    EntityPermission::AccessLevel {
+                        access_level: AccessLevel::Owner,
+                    },
+                ),
+            };
+            result.map_err(InitiativeError::from)
+        })
+    }
 }
 
 /// Rejected values are the caller's to fix; anything else is an internal failure.

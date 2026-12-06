@@ -29,6 +29,9 @@ pub struct Project {
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
 
     pub deleted_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The user-facing project (`initiative.id`) backed by this folder, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_id: Option<uuid::Uuid>,
 }
 
 pub struct ProjectWithUploadRequest {
@@ -54,6 +57,8 @@ pub struct BasicProject {
     pub parent_id: Option<String>,
     pub name: String,
     pub deleted_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_id: Option<uuid::Uuid>,
 }
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, ToSchema)]
