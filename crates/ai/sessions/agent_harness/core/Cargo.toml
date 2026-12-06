@@ -1,0 +1,72 @@
+[package]
+edition = "2024"
+name = "agent_harness_core"
+publish = false
+version = "0.1.0"
+
+[features]
+test-utils = ["agent_session_core/test-utils", "bot_id/test-utils"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent-client-protocol = { workspace = true }
+agent_api_keys_core = { workspace = true }
+agent_egress_core = { workspace = true }
+agent_fold_core = { workspace = true, default-features = true }
+agent_runtime_protocol_core = { workspace = true, default-features = true }
+agent_session_core = { workspace = true, default-features = true }
+agent_trigger_core = { workspace = true }
+ai_billing_core = { workspace = true }
+ai_usage_core = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+bots_core = { workspace = true  }
+channels_core = { workspace = true, default-features = true  }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+codex_cloud_agents_core = { workspace = true }
+codex_connection_core = { workspace = true }
+cursor_cloud_agents_core = { workspace = true }
+dashmap = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags_core = { workspace = true }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+harness_id = { workspace = true }
+jev_classifier_core = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+messages_core = { workspace = true, default-features = true, features = ["broker"] }
+model_notifications = { workspace = true }
+model_owner = { workspace = true }
+notification_core = { workspace = true, default-features = true }
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_entity_registry = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+trigger_context = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+bots_core = { workspace = true, features = ["test-utils"] }
+channel_sender = { workspace = true }
+entity_access_core = { workspace = true }
+agent_session_core = {workspace = true, features = ["admission", "schema", "test-utils"]}
+tokio = { workspace = true, features = ["net", "test-util"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+harness_id = { workspace = true, features = ["test-utils"] }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+agent_fold_core = {workspace = true, features = ["test-utils"], default-features = false}

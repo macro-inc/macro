@@ -22,9 +22,9 @@ paths:
   - "apps/web/src/features/dynamic-ui/widgets/List.tsx"
   - "apps/web/src/features/dynamic-ui/widgets/PlainRow.tsx"
   - "apps/web/src/lib/core/component/ItemPreview.tsx"
-  - "crates/dynamic_ui/AGENTS.md"
-  - "crates/dynamic_ui/src/decode.rs"
-  - "crates/dynamic_ui/src/test.rs"
+  - "crates/ai/sessions/dynamic_ui/AGENTS.md"
+  - "crates/ai/sessions/dynamic_ui/src/decode.rs"
+  - "crates/ai/sessions/dynamic_ui/src/test.rs"
 severity: user-facing
 source: written
 ---
@@ -53,7 +53,7 @@ Known limits left as they were: message rows, like every ref Soup does not retur
 
 ## Prevention
 
-`List.test.tsx` renders an items list of a message ref and fails without the dispatch; `core/preview-entity.test.ts` covers `messageTarget`; `core/message-row.test.ts` covers the row's states; `browser-test/messages.browser.e2e.ts` renders the real `ChannelMessageRowView` in every state on desktop and phone; `crates/dynamic_ui/src/test.rs` covers the list validation. A new ref kind the schema accepts needs a row in every widget that shows refs (List, Timeline, Cards).
+`List.test.tsx` renders an items list of a message ref and fails without the dispatch; `core/preview-entity.test.ts` covers `messageTarget`; `core/message-row.test.ts` covers the row's states; `browser-test/messages.browser.e2e.ts` renders the real `ChannelMessageRowView` in every state on desktop and phone; `crates/ai/sessions/dynamic_ui/src/test.rs` covers the list validation. A new ref kind the schema accepts needs a row in every widget that shows refs (List, Timeline, Cards).
 
 ## Prior art
 

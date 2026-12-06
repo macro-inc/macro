@@ -1,5 +1,5 @@
 //! The teammate guest daemon's two routes on an agent computer
-//! (`hosted_runtimes::domain::guest`): the only way the harness reaches it.
+//! (`hosted_runtimes_core::guest`): the only way the harness reaches it.
 //!
 //! - `POST /computers/{computer_id}/guest/claim`, unauthenticated: trades the
 //!   enrollment's one-time secret for the computer credential. 200
@@ -17,7 +17,7 @@
 //!   closes 4401 at the next renewal ([`GUEST_CONNECTION_RENEW_EVERY`]): the
 //!   renewal round checks every held credential, so revocation needs no
 //!   signal between replicas.
-//! - Commands (`hosted_runtimes::domain::guest::command`) reach the replica
+//! - Commands (`hosted_runtimes_core::guest::command`) reach the replica
 //!   holding the socket over the runtime bus ([`ForwardGuestCommand`]); one
 //!   it no longer holds is published undelivered. Each `progress` and
 //!   `outcome` frame is recorded and published before an outcome is acked;
@@ -43,7 +43,7 @@ pub(crate) use bus::{ForwardGuestCommand, RedisGuestCommandBus};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use agent_harness::inbound::runtime_gateway::{DialAdmission, DialBudget, whole_seconds_after};
+use agent_harness_inbound::runtime_gateway::{DialAdmission, DialBudget, whole_seconds_after};
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::header::RETRY_AFTER;
@@ -53,20 +53,18 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use harness_id::HarnessId;
-use hosted_runtimes::domain::enrollment::GuestSecret;
-use hosted_runtimes::domain::guest::command::{
+use hosted_runtimes_core::enrollment::GuestSecret;
+use hosted_runtimes_core::guest::command::{
     GuestCommandBus, GuestCommandService, GuestCommandStore, GuestCommands as _, outcome_kind,
 };
-use hosted_runtimes::domain::guest::{
+use hosted_runtimes_core::guest::{
     GUEST_CONNECTION_RENEW_EVERY, GUEST_HEARTBEAT, GUEST_SILENCE, GuestClaimError, GuestClose,
     GuestConnection, GuestConnectionId, GuestCredential, GuestIdentity, GuestService, GuestStore,
     HELLO_DEADLINE, HarnessReplica, LiveGuest, admit_hello,
 };
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::runtime_admin::DesiredBundle;
-use hosted_runtimes::domain::runtime_update::{
-    BundleIdentity, RunningRuntime, RuntimeUpdateResult,
-};
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::runtime_admin::DesiredBundle;
+use hosted_runtimes_core::runtime_update::{BundleIdentity, RunningRuntime, RuntimeUpdateResult};
 use teammate_guest_protocol::command::{
     AgentOutcome, Capability, GuestCommand, GuestOutcome, HomeCommand, RuntimeCommand,
     RuntimeOutcome, ScreenCommand,
@@ -1129,7 +1127,7 @@ async fn install_desired_runtime<CommandStore: GuestCommandStore, Bus: GuestComm
 pub(crate) async fn deliver_agent<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
     commands: &GuestCommandService<CommandStore, Bus>,
     computer_id: ComputerId,
-    enrollment: &hosted_runtimes::domain::agent::AgentEnrollment,
+    enrollment: &hosted_runtimes_core::agent::AgentEnrollment,
 ) -> bool {
     let envelope = Envelope {
         id: uuid::Uuid::now_v7(),
