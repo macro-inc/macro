@@ -31,13 +31,13 @@ import {
   HISTORY_PUSH_TAG,
   type LexicalEditor,
   type LexicalNode,
-  type NodeKey,
   ParagraphNode,
   SKIP_DOM_SELECTION_TAG,
 } from 'lexical';
 import {
   createEffect,
   createMemo,
+  createSignal,
   createUniqueId,
   For,
   onCleanup,
@@ -170,14 +170,17 @@ export function DraggableBlockMenu(props: {
   const blockName = useMaybeBlockName();
   const menuId = createUniqueId();
   const menuOpen = () => props.active && props.state.menuKeys !== null;
+  const [layoutVersion, refreshLayout] = createSignal(0);
   let pointerStart: { x: number; y: number } | undefined;
   let pointerMoved = false;
-  let pressedKeys: NodeKey[] | undefined;
+  let pressedTarget: ReturnType<typeof getHandleTarget>;
   let restoreFocus = false;
   let handle: HTMLButtonElement | undefined;
+  let menuContent: HTMLElement | undefined;
+  let submenuContent: HTMLElement | undefined;
 
   const menuElement = () => {
-    const key = props.state.menuKeys?.[0];
+    const key = props.state.menuAnchorKey;
     return key ? editor()?.getElementByKey(key) : null;
   };
 
@@ -217,6 +220,14 @@ export function DraggableBlockMenu(props: {
 
     const highlighted = new Set<HTMLElement>();
     const highlight = () => {
+      if (
+        ed
+          .getEditorState()
+          .read(() => $getMenuBlocks(keys).length !== keys.length)
+      ) {
+        invalidateMenu();
+        return;
+      }
       const next = new Set(
         keys.flatMap((key) => {
           const element = ed.getElementByKey(key);
@@ -233,25 +244,53 @@ export function DraggableBlockMenu(props: {
         element.classList.add('md-block-menu-selected');
         highlighted.add(element);
       }
-      if (next.size !== keys.length) closeMenu();
+      if (next.size !== keys.length) invalidateMenu();
+    };
+    const updatePosition = () => {
+      const root = ed.getRootElement();
+      const block = menuElement();
+      if (!root || !block || !root.contains(block)) {
+        invalidateMenu();
+        return;
+      }
+
+      const rect = block.getBoundingClientRect();
+      const viewport = getScrollParentElement(root)?.getBoundingClientRect();
+      const top = Math.max(0, viewport?.top ?? 0);
+      const bottom = Math.min(window.innerHeight, viewport?.bottom ?? Infinity);
+      if (rect.bottom <= top || rect.top >= bottom) {
+        invalidateMenu();
+        return;
+      }
+      refreshLayout((version) => version + 1);
     };
     highlight();
-    const unregister = ed.registerUpdateListener(highlight);
+    updatePosition();
+    const unregister = ed.registerUpdateListener(() => {
+      highlight();
+      if (menuOpen()) updatePosition();
+    });
+    window.addEventListener('scroll', updatePosition, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener('resize', updatePosition);
     onCleanup(() => {
       unregister();
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
       for (const element of highlighted) {
         element.classList.remove('md-block-menu-selected');
       }
     });
   });
 
-  const handlePosition = () => {
+  const handlePosition = createMemo(() => {
+    layoutVersion();
     const elem = menuOpen() ? menuElement() : props.state.hoveredElement;
-    if (!elem) return null;
-
-    const rect = elem.getBoundingClientRect();
     const root = editor()?.getRootElement();
-    if (!root) return null;
+    if (!elem || !root?.contains(elem)) return null;
+    const rect = elem.getBoundingClientRect();
     const rootRect = root.getBoundingClientRect();
 
     const effectiveHeight = Math.min(rect.height, HANDLE_SIZE);
@@ -272,7 +311,20 @@ export function DraggableBlockMenu(props: {
         rootRect.left - columns * (HANDLE_SIZE + HANDLE_GAP)
       ),
     };
-  };
+  });
+
+  const anchorRect = createMemo(() => {
+    const position = handlePosition();
+    const rect = position
+      ? {
+          x: position.left,
+          y: position.top,
+          width: HANDLE_SIZE,
+          height: HANDLE_SIZE,
+        }
+      : menuElement()?.getBoundingClientRect();
+    return () => rect;
+  });
 
   const targetLinePosition = () => {
     const elem = props.state.targetElement;
@@ -292,27 +344,46 @@ export function DraggableBlockMenu(props: {
   };
 
   function closeMenu() {
-    props.setState({ menuKeys: null });
+    props.setState({ menuKeys: null, menuAnchorKey: null });
   }
 
-  function getHandleKeys() {
+  function menuOwnsFocus(element: Element | null) {
+    return (
+      (handle !== undefined && element === handle) ||
+      menuContent?.contains(element) ||
+      submenuContent?.contains(element)
+    );
+  }
+
+  function invalidateMenu() {
+    if (menuOwnsFocus(document.activeElement)) restoreFocus = true;
+    closeMenu();
+  }
+
+  function getHandleTarget() {
     const ed = editor();
     const elem = props.state.hoveredElement;
-    if (!ed?.isEditable() || !elem) return [];
+    if (!ed?.isEditable() || !elem) return undefined;
     return ed.read(() => {
       const node = $getNearestNodeFromDOMNode(elem);
-      return node ? $getBlockMenuKeys(ed, node) : [];
+      if (node)
+        return { keys: $getBlockMenuKeys(ed, node), anchorKey: node.getKey() };
     });
   }
 
-  function selectHandle(keys: NodeKey[]) {
+  function selectHandle(target: ReturnType<typeof getHandleTarget>) {
     if (pointerMoved || props.state.isDragging) return;
     if (menuOpen()) {
       restoreFocus = true;
       closeMenu();
       return;
     }
-    if (keys.length) props.setState({ menuKeys: keys });
+    if (target?.keys.length) {
+      props.setState({
+        menuKeys: target.keys,
+        menuAnchorKey: target.anchorKey,
+      });
+    }
   }
 
   function editBlocks(
@@ -469,11 +540,7 @@ export function DraggableBlockMenu(props: {
           onOpenChange={(open) => {
             if (!open) closeMenu();
           }}
-          getAnchorRect={() =>
-            handlePosition()
-              ? handle?.getBoundingClientRect()
-              : menuElement()?.getBoundingClientRect()
-          }
+          getAnchorRect={anchorRect()}
           placement="bottom-start"
           shift={HANDLE_SIZE / 2}
           modal={false}
@@ -483,12 +550,17 @@ export function DraggableBlockMenu(props: {
             variant="ghost"
             size="icon-xs"
             aria-label={t('markdownEditor.blockActions')}
+            tooltip={{
+              content: t('markdownEditor.blockActions'),
+              shortcut: 'meta+/',
+              disabled: menuOpen() || props.state.isDragging,
+            }}
             aria-haspopup="menu"
             aria-expanded={menuOpen()}
             aria-controls={menuOpen() ? menuId : undefined}
             aria-keyshortcuts={IS_MAC ? 'Meta+/' : 'Control+/'}
             tabIndex={-1}
-            class="draggable-block-menu fixed z-user-highlight size-6 min-h-6 min-w-6 cursor-grab p-0 touch:min-h-6 touch:min-w-6"
+            class="draggable-block-menu fixed z-user-highlight cursor-grab"
             hidden={!handlePosition()}
             style={{
               top: `${handlePosition()?.top ?? 0}px`,
@@ -499,7 +571,7 @@ export function DraggableBlockMenu(props: {
               pointerStart = { x: event.clientX, y: event.clientY };
               pointerMoved = false;
               // A mouse press can move focus to the button before click.
-              pressedKeys = getHandleKeys();
+              pressedTarget = getHandleTarget();
               if (event.pointerType === 'touch') event.preventDefault();
             }}
             onMouseDown={(event: MouseEvent) => {
@@ -529,8 +601,8 @@ export function DraggableBlockMenu(props: {
               )
                 pointerMoved = true;
               pointerStart = undefined;
-              selectHandle(pressedKeys ?? getHandleKeys());
-              pressedKeys = undefined;
+              selectHandle(pressedTarget ?? getHandleTarget());
+              pressedTarget = undefined;
             }}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
@@ -543,14 +615,22 @@ export function DraggableBlockMenu(props: {
 
           <Dropdown.Content
             id={menuId}
+            ref={menuContent}
             aria-label={t('markdownEditor.blockActions')}
-            class="w-[230px]"
+            class="min-w-[230px] max-w-[min(22rem,calc(100vw-1rem))]"
             onEscapeKeyDown={() => {
               restoreFocus = true;
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (restoreFocus && !menuOpen()) editor()?.focus();
+              const focus = document.activeElement;
+              if (
+                restoreFocus &&
+                !menuOpen() &&
+                (focus === document.body || menuOwnsFocus(focus))
+              ) {
+                editor()?.focus();
+              }
               restoreFocus = false;
             }}
           >
@@ -560,11 +640,11 @@ export function DraggableBlockMenu(props: {
                   <Dropdown.SubTrigger>
                     {t('markdownEditor.turnInto')}
                     <CaretRight
-                      class="size-4 text-ink-muted"
+                      class="size-4 shrink-0 text-ink-muted transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
                       aria-hidden="true"
                     />
                   </Dropdown.SubTrigger>
-                  <Dropdown.SubContent>
+                  <Dropdown.SubContent ref={submenuContent}>
                     <Dropdown.GroupFrame>
                       <For each={transforms()}>
                         {(entry) => (

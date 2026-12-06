@@ -27,6 +27,7 @@ export const DRAG_DATA_FORMAT = 'application/x-lexical-drag-block';
 export type DraggableBlockState = {
   hoveredElement: HTMLElement | null;
   menuKeys: NodeKey[] | null;
+  menuAnchorKey: NodeKey | null;
   isDragging: boolean;
   targetElement: HTMLElement | null;
   targetPosition: 'before' | 'after' | null;
@@ -36,6 +37,7 @@ export const createDraggableBlockStore = () => {
   return createStore<DraggableBlockState>({
     hoveredElement: null,
     menuKeys: null,
+    menuAnchorKey: null,
     isDragging: false,
     targetElement: null,
     targetPosition: null,
@@ -82,8 +84,7 @@ function getCollapsedMargins(elem: HTMLElement): {
 }
 
 /**
- * Given a list DOM element, find the `<li>` child closest to clientY. Uses
- * midpoint-distance so there are no dead zones between items.
+ * Find the row under clientY, or the closest row when the pointer is in a gap.
  */
 function $getListItemElement(
   editor: LexicalEditor,
@@ -95,34 +96,24 @@ function $getListItemElement(
 
   let closest: HTMLElement | null = null;
   let closestDist = Infinity;
-  // Track the last "real" item (one with actual content, not just a nesting
-  // wrapper) so we can normalize wrapper hits.
-  let lastRealLi: HTMLElement | null = null;
-  let closestIsWrapper = false;
+  let precedingItem: HTMLElement | null = null;
 
   for (const child of listNode.getChildren()) {
     if (!$isListItemNode(child)) continue;
     const li = editor.getElementByKey(child.getKey());
     if (!li) continue;
 
-    const isWrapper = $isListNestingWrapper(child);
+    if (!$isListNestingWrapper(child)) precedingItem = li;
+    if (!precedingItem) continue;
 
-    const rect = li.getBoundingClientRect();
-    const mid = rect.top + rect.height / 2;
-    const dist = Math.abs(clientY - mid);
-
-    if (!isWrapper) lastRealLi = li;
-
+    const { top, bottom } = li.getBoundingClientRect();
+    const dist = Math.max(top - clientY, clientY - bottom, 0);
     if (dist < closestDist) {
       closestDist = dist;
-      closest = li;
-      closestIsWrapper = isWrapper;
+      closest = precedingItem;
     }
   }
 
-  // If the closest hit is a nesting wrapper, return the preceding real item
-  // instead so the handle targets the logical owner of that nested content.
-  if (closestIsWrapper && lastRealLi) return lastRealLi;
   return closest;
 }
 
@@ -358,6 +349,11 @@ function registerDraggableBlock(
     event.preventDefault();
     event.stopImmediatePropagation();
 
+    if (!editor.isEditable()) {
+      resetState();
+      return;
+    }
+
     const targetBlockElem = getBlockElement(editor, event, true);
     if (!targetBlockElem) {
       resetState();
@@ -573,7 +569,9 @@ function registerDraggableBlock(
         if (menuKeys.length) {
           event.preventDefault();
           event.stopPropagation();
-          if (!event.repeat) setState({ menuKeys });
+          if (!event.repeat) {
+            setState({ menuKeys, menuAnchorKey: menuKeys[0] });
+          }
           return true;
         }
       }
