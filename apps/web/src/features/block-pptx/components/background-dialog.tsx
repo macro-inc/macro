@@ -5,7 +5,6 @@
  * shows the same fields while nothing is selected, as PowerPoint's does.
  */
 
-import { isMobile } from '@core/mobile/isMobile';
 import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
@@ -100,19 +99,18 @@ export function BackgroundDialog(props: {
             Done
           </Button>
         </div>
-        {/* Phones show the dialog as a drawer, closed by its handle. */}
-        <Show when={!isMobile()}>
-          <Button
-            aria-label="Close"
-            tooltip="Close"
-            size="icon-sm"
-            variant="ghost"
-            class="absolute top-3 right-3"
-            onClick={props.onClose}
-          >
-            <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-          </Button>
-        </Show>
+        {/* The shared close button, which a phone's drawer leaves out: it
+            closes by its handle. */}
+        <Dialog.CloseButton
+          as={Button}
+          aria-label="Close"
+          tooltip="Close"
+          size="icon-sm"
+          variant="ghost"
+          class="absolute top-3 right-3"
+        >
+          <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+        </Dialog.CloseButton>
       </div>
     </Dialog>
   );
