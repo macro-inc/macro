@@ -1,16 +1,15 @@
 # github_pull_requests
 
-The pull request model behind agent session changesets and PR review, stored as
-`foreign_entity` records: merge rules for refreshed GitHub data, listing, and the
-changeset/diff path (`changes`). GitHub App auth, webhooks and account linking →
-`crates/github`, which depends on this crate.
+PR models, refresh merge rules, listing, and changeset/diff (`changes`) over
+`foreign_entity` records. `crates/github` depends on this crate and owns GitHub
+App auth, webhooks, and account linking.
 
 ## Recipes
 
 - Typed PR column: `src/domain/models.rs` → `src/outbound/pg_github_pull_request_repo.rs`
-  → the merge rule in `models.rs` that decides how a refresh treats it.
-- Changeset/diff capability: `changes` in `src/domain/service.rs` →
-  `src/outbound/s3_patch_store.rs` → `git_patch` if the diff shape changes.
+  → refresh merge rule in `models.rs`.
+- Changeset/diff: `changes` in `src/domain/service.rs` →
+  `src/outbound/s3_patch_store.rs` → `git_patch` for diff shape changes.
 
 ## Checks
 
@@ -18,10 +17,10 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking �
 
 ## Gotchas
 
-- Sparse refreshes keep omitted values (opening time, default branch, requested
-  reviewers); a supplied empty reviewer list clears requests, and only a confirmed open
-  status clears merge/close attribution, which lives in foreign-entity metadata. Merge
-  settings, auto-merge and the queue are live GitHub reads, never stored.
+- Sparse refreshes keep omitted opening time, default branch, and reviewers;
+  an empty reviewer list clears requests. Only confirmed open status clears
+  foreign-entity merge/close attribution. Merge settings, auto-merge, and the
+  queue are live GitHub reads, never stored.
 - Preserve omitted checks only for matching or unknown incoming heads; a known new head clears omitted checks even when the stored head is absent. Supplied checks replace old runs, and comments merge independently.
 - Code-review stacks are snapshots in `github_pull_request.code_review_stack`. Provider
   reads hold repository-scoped advisory transaction locks on a separate five-connection
@@ -43,6 +42,6 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking �
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub
   account, else the lowest Macro id. Spans record counts, never Macro ids.
-- `claim_review_thread_fetch` reserves a five-second slot; `store_review_threads` fences older snapshots and skips unchanged writes. Materialize the PR's source records before checking installation membership. Keep full discussion on source-authorized detail reads, never Soup listings.
+- `claim_review_thread_fetch` reserves five seconds; `store_review_threads` fences older snapshots and skips no-op writes. Materialize PR source records before checking installation membership. Keep full discussion on source-authorized detail, never Soup listings.
 
 Rules: `.agents/rules/rust/db.md`.
