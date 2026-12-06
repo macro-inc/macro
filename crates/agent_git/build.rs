@@ -37,11 +37,7 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn collect(
-    root: &Path,
-    directory: &Path,
-    files: &mut Vec<(String, bool)>,
-) -> io::Result<()> {
+fn collect(root: &Path, directory: &Path, files: &mut Vec<(String, bool)>) -> io::Result<()> {
     // Watching directories as well as files detects additions and removals.
     println!("cargo:rerun-if-changed={}", directory.display());
     for entry in fs::read_dir(directory)? {
