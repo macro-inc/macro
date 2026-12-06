@@ -34,3 +34,10 @@ is the only place Stripe is called.
   paid user's payer, or +$10 monthly free allowance (capped at +$50,
   `ai_free_allowance_bonus`) for a free user.
 - Operator credit grants go through `tooling/ai_billing_cli`.
+- Live usage (`src/domain/realtime.rs`): a billing write that moves anyone's
+  position announces it after commit (`announce_payer`, `UsageChange::Seat`)
+  on the `ai_usage_changed` NOTIFY channel, or live meters stay stale. Credit
+  grants and invite rewards announce nothing yet. Pushes are computed without
+  settling. Its load bounds (payer-only subscribe, spread first reads, the 5 s
+  teammate gap, `SharedUsageReads`, spread rereads after a missed stretch) are
+  deliberate; keep them when changing what wakes a subscription.

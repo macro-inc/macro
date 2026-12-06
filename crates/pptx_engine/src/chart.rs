@@ -27,16 +27,13 @@ mod pie;
 mod plot;
 mod radar;
 mod series;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "chartEx drawing (MACRO-8007) uses it next")
-)]
 mod statistics;
 mod style;
 mod table;
 #[cfg(test)]
 mod test;
 mod ticks;
+mod tiles;
 mod trend;
 
 use crate::font::FontDb;
@@ -249,6 +246,12 @@ fn draw(m: &ChartModel, bbox: Rect, cv: &mut Canvas<'_>) {
     match m.groups.first() {
         Some(g) if matches!(g.kind, Kind::Pie | Kind::Doughnut) => {
             pie::pie(cv, m, g, avail, manual.map(|(r, _)| r), bbox, &mut labels);
+        }
+        Some(g) if g.kind == Kind::Treemap => {
+            tiles::treemap(cv, m, g, manual.map_or(avail, |(r, _)| r));
+        }
+        Some(g) if g.kind == Kind::Sunburst => {
+            tiles::sunburst(cv, m, g, manual.map_or(avail, |(r, _)| r));
         }
         Some(g) if g.kind == Kind::Radar => {
             radar::radar(cv, m, g, avail, manual.map(|(r, _)| r), bbox, &mut labels);

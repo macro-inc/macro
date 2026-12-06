@@ -720,8 +720,11 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   function cancelDrag() {
-    setDrag(null);
     setGuides(null);
+    // No drag under way (a touch press handed to a word hold, say): the
+    // layers belong to the text being edited and stay.
+    if (!drag()) return;
+    setDrag(null);
     replaceImages({
       backdrop: undefined,
       layer: undefined,

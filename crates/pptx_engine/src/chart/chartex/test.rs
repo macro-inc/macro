@@ -316,18 +316,34 @@ fn bin_edges_show_their_own_digits_within_a_bound() {
 }
 
 #[test]
-fn every_office_2016_fixture_parses_or_falls_back() {
-    // Kinds not drawn yet keep their fallback (`None`).
-    for (xml, drawn) in [
-        (include_str!("fixtures/waterfall.xml"), true),
-        (include_str!("fixtures/clusteredColumn.xml"), true),
-        (include_str!("fixtures/clusteredColumn_pareto.xml"), true),
-        (include_str!("fixtures/funnel.xml"), true),
-        (include_str!("fixtures/boxWhisker.xml"), true),
-        (include_str!("fixtures/treemap.xml"), false),
-        (include_str!("fixtures/sunburst.xml"), false),
+fn a_treemap_nests_its_categories_under_their_regions() {
+    // North: Downtown 30, Airport 20; South: Harbor 25, Mall 15; West 10.
+    let m = model(include_str!("fixtures/treemap.xml")).expect("a treemap");
+    assert_eq!(m.groups[0].kind, super::super::model::Kind::Treemap);
+    let roots = super::super::tiles::roots(&m.groups[0].series[0]);
+    let names: Vec<(&str, f64, usize)> = roots
+        .iter()
+        .map(|n| (n.name.as_str(), n.value, n.children.len()))
+        .collect();
+    assert_eq!(
+        names,
+        [("North", 50.0, 2), ("South", 40.0, 2), ("West", 10.0, 0)]
+    );
+    assert_eq!(roots[0].children[0].name, "Downtown");
+}
+
+#[test]
+fn every_office_2016_fixture_is_drawn_natively() {
+    for xml in [
+        include_str!("fixtures/waterfall.xml"),
+        include_str!("fixtures/clusteredColumn.xml"),
+        include_str!("fixtures/clusteredColumn_pareto.xml"),
+        include_str!("fixtures/funnel.xml"),
+        include_str!("fixtures/boxWhisker.xml"),
+        include_str!("fixtures/treemap.xml"),
+        include_str!("fixtures/sunburst.xml"),
     ] {
-        assert_eq!(model(xml).is_some(), drawn);
+        assert!(model(xml).is_some());
     }
 }
 
@@ -345,6 +361,8 @@ fn shots() {
         ),
         ("funnel", include_str!("fixtures/funnel.xml")),
         ("box-whisker", include_str!("fixtures/boxWhisker.xml")),
+        ("treemap", include_str!("fixtures/treemap.xml")),
+        ("sunburst", include_str!("fixtures/sunburst.xml")),
     ] {
         let bytes = crate::test_support::deck_with_media(
             &[&chart_ex_slide(&crate::test_support::text_box(
