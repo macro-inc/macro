@@ -86,13 +86,16 @@ function wrapsColor(formats: readonly HtmlTagPair[]): boolean {
 
 function wrapWithHtmlTags(
   inner: string,
-  formats: readonly HtmlTagPair[]
+  formats: readonly HtmlTagPair[],
+  inlineCode = false
 ): string {
   // A literal closing tag in the text must not end its own wrapper.
   if (wrapsColor(formats)) {
-    inner = inner
-      .replace(/<\/?(?:span|mark)\b/gi, (tag) => `&#60;${tag.slice(1)}`)
-      .replaceAll('==', '&#61;&#61;');
+    inner = inner.replace(
+      /<\/?(?:span|mark)\b/gi,
+      (tag) => `&#60;${tag.slice(1)}`
+    );
+    if (!inlineCode) inner = inner.replaceAll('==', '&#61;&#61;');
   }
   const openingTags = formats.map(({ openTag }) => openTag).join('');
   const closingTags = formats
@@ -103,13 +106,10 @@ function wrapWithHtmlTags(
   return `${openingTags}${inner}${closingTags}`;
 }
 
-function createHtmlTextFormatImporter({
-  format,
-  openTag,
-}: HtmlTextFormat): TextMatchTransformer {
-  const tag = openTag.slice(1, -1);
-  const regExp = new RegExp(`<${tag}>(.*?)</${tag}>`, 'i');
-
+function createHtmlTextFormatImporter(
+  { format, openTag, closeTag }: HtmlTextFormat,
+  regExp = new RegExp(`${openTag}(.*?)${closeTag}`, 'i')
+): TextMatchTransformer {
   return {
     dependencies: [],
     importRegExp: regExp,
@@ -126,8 +126,8 @@ function createHtmlTextFormatImporter({
 }
 
 /** Imports paired HTML tags into their corresponding Lexical text formats. */
-export const HTML_TEXT_FORMAT_IMPORTERS = HTML_TEXT_FORMATS.map(
-  createHtmlTextFormatImporter
+export const HTML_TEXT_FORMAT_IMPORTERS = HTML_TEXT_FORMATS.map((format) =>
+  createHtmlTextFormatImporter(format)
 );
 
 const COLOR_SPAN_OPEN = /<span((?:[ \t]+data-(?:color|highlight)="[^"\n]*")+)>/;
@@ -162,8 +162,10 @@ const COLOR_SPAN_IMPORTER: TextMatchTransformer = {
 const MARK_FORMAT: HtmlTextFormat = {
   closeTag: '</mark>',
   format: 'highlight',
-  openTag: '<mark>',
+  openTag: '<mark data-highlight="true">',
 };
+
+const HIGHLIGHT_MARK_IMPORTER = createHtmlTextFormatImporter(MARK_FORMAT);
 
 // Attribute assignments contain single equals signs that can interrupt
 // Lexical's delimiter scan for a surrounding ==highlight== run.
@@ -172,10 +174,33 @@ const HIGHLIGHT_RUN = new RegExp(
   'i'
 );
 
+// Mask inline code with the same boundaries Lexical uses for its backtick
+// format. Matching on the mask preserves source offsets and ignores == in code.
+const INLINE_CODE_SPAN = /(^|[^\\`])(`(?:\\`|[^`])+?`)(?!`)/g;
+
+class HighlightRunRegExp extends RegExp {
+  override exec(source: string): RegExpExecArray | null {
+    if (!source.includes('==')) return null;
+    const masked = source.replace(
+      INLINE_CODE_SPAN,
+      (_, prefix: string, code: string) => prefix + 'x'.repeat(code.length)
+    );
+    const match = HIGHLIGHT_RUN.exec(masked);
+    if (!match) return null;
+    const raw = source.slice(match.index, match.index + match[0].length);
+    return Object.assign([raw, raw.slice(2, -2)], {
+      index: match.index,
+      input: source,
+    });
+  }
+}
+
+const highlightRunRegExp = new HighlightRunRegExp(HIGHLIGHT_RUN);
+
 const HIGHLIGHT_RUN_IMPORTER: TextMatchTransformer = {
   dependencies: [],
-  importRegExp: HIGHLIGHT_RUN,
-  regExp: HIGHLIGHT_RUN,
+  importRegExp: highlightRunRegExp,
+  regExp: highlightRunRegExp,
   replace: (node, [, content]) => {
     node.setTextContent(content);
     if (!node.hasFormat('highlight')) node.toggleFormat('highlight');
@@ -253,8 +278,8 @@ function exportStyledInlineCode(
   const [before, after] = markdown.split(placeholder);
   const previous = node.getPreviousSibling();
   const next = node.getNextSibling();
-  const prefix = before.startsWith('`') ? before.slice(1) : before;
-  const suffix = after.endsWith('`') ? after.slice(0, -1) : after;
+  const prefix = before.endsWith('`') ? before.slice(0, -1) : before;
+  const suffix = after.startsWith('`') ? after.slice(1) : after;
   const closePrevious =
     prefix === before &&
     $isTextNode(previous) &&
@@ -266,7 +291,7 @@ function exportStyledInlineCode(
     next.hasFormat('code') &&
     !isStyledInlineCode(next, external);
   const code = node.getTextContent().replaceAll('`', '\\`');
-  const wrappedCode = wrapWithHtmlTags(`\`${code}\``, tags);
+  const wrappedCode = wrapWithHtmlTags(`\`${code}\``, tags, true);
   return `${closePrevious ? '`' : ''}${prefix}${wrappedCode}${suffix}${reopenNext ? '`' : ''}`;
 }
 
@@ -309,6 +334,7 @@ export const HTML_TEXT_FORMAT_TRANSFORMERS = [
   ...HTML_TEXT_FORMAT_IMPORTERS,
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
+  HIGHLIGHT_MARK_IMPORTER,
 ];
 
 export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
@@ -316,5 +342,8 @@ export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
   ...HTML_TEXT_FORMAT_IMPORTERS,
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
-  createHtmlTextFormatImporter(MARK_FORMAT),
+  createHtmlTextFormatImporter(
+    MARK_FORMAT,
+    /<mark(?: data-highlight="true")?>(.*?)<\/mark>/i
+  ),
 ];

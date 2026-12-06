@@ -52,8 +52,8 @@ import { E_REPLY_TARGET_NODE, I_REPLY_TARGET_NODE } from './reply-target';
 import { E_SNAPSHOT_NODE, I_SNAPSHOT_NODE } from './snapshot';
 import { E_TABLE_NODE, I_PIPE_TABLE_NODE, I_TABLE_NODE } from './tables';
 import {
-  IGNORE_TEXT_ALIGNMENT,
-  TEXT_ALIGNMENT_TRANSFORMERS,
+  ESCAPE_LITERAL_ALIGNMENT,
+  TEXT_ALIGNMENT_TRANSFORMER,
 } from './textAlignment';
 import {
   BR_TAG_TO_LINE_BREAK,
@@ -86,7 +86,7 @@ export const INTERNAL_TRANSFORMERS: Transformer[] = [
   I_SNAPSHOT_NODE, // Must be before mentions to avoid matching inner tags in snapshot content
   I_PASTE_NODE, // Must be before mentions to avoid matching inner tags in paste content
   I_HTML_RENDER,
-  ...TEXT_ALIGNMENT_TRANSFORMERS,
+  TEXT_ALIGNMENT_TRANSFORMER,
   PRESERVE_LINES,
   VIDEO_LINK, // Must be before LINK_XML to catch video URLs
   LINK_XML, // Prefer internal xml link to handle []() in link text
@@ -170,7 +170,7 @@ export const EXTERNAL_TRANSFORMERS: Transformer[] = [
   E_WATERMARK,
   E_SNAPSHOT_NODE,
   ...HTML_ENTITY_TRANSFORMERS,
-  IGNORE_TEXT_ALIGNMENT,
+  ESCAPE_LITERAL_ALIGNMENT,
   ...EXTERNAL_CUSTOM_TRANSFORMERS,
   ESCAPED_AUTO_LINK,
   AUTO_LINK,
@@ -188,7 +188,7 @@ export const ALL_TRANSFORMERS: Transformer[] = [
   I_PASTE_NODE, // Must be before mentions to avoid matching inner tags in paste content
   I_HTML_RENDER,
   E_PASTE_NODE,
-  ...TEXT_ALIGNMENT_TRANSFORMERS,
+  TEXT_ALIGNMENT_TRANSFORMER,
   PRESERVE_LINES,
   VIDEO_LINK, // Must be before LINK_XML to catch video URLs
   LINK_XML, // Prefer internal xml link to handle []() in link text

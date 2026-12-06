@@ -60,7 +60,6 @@ import {
   I_THEME_MENTION,
   I_USER_MENTION,
 } from './mentions';
-import { IGNORE_TEXT_ALIGNMENT } from './textAlignment';
 import {
   BR_TAG_TO_LINE_BREAK,
   codeFenceLines,
@@ -176,7 +175,6 @@ const internalTransformersWithinTables: Transformer[] = [
   I_IMAGE_CONSTRAINED,
   IMAGE,
   I_VIDEO,
-  IGNORE_TEXT_ALIGNMENT,
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
   ...STANDARD_TRANSFORMERS,
   UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes
@@ -347,7 +345,6 @@ const tableCellTransformers: Transformer[] = [
   IMAGE,
   I_VIDEO,
   ...HTML_ENTITY_TRANSFORMERS,
-  IGNORE_TEXT_ALIGNMENT,
 ];
 
 const externalTransformersWithinTables: Transformer[] = [

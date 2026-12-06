@@ -196,20 +196,20 @@ describe('text color and highlight Markdown', () => {
       formats: ['highlight'],
       style: '',
       markdown: '==text==',
-      external: '<mark>text</mark>',
+      external: '<mark data-highlight="true">text</mark>',
     },
     {
       formats: ['highlight'],
       style: 'background-color: var(--md-highlight-blue);',
       markdown: '==<span data-highlight="blue">text</span>==',
-      external: '<mark>text</mark>',
+      external: '<mark data-highlight="true">text</mark>',
     },
     {
       formats: ['highlight'],
       style:
         'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
       markdown: '==<span data-color="red" data-highlight="blue">text</span>==',
-      external: '<mark>text</mark>',
+      external: '<mark data-highlight="true">text</mark>',
     },
   ] satisfies (Omit<TextSpec, 'text'> & {
     markdown: string;
@@ -306,11 +306,11 @@ describe('text color and highlight Markdown', () => {
     for (const [transformers, markdown] of [
       [
         INTERNAL_TRANSFORMERS,
-        '`a(`==<span data-color="red">` b\\` &#60;/span> &#61;&#61; `</span>==`)`',
+        '`a(`==<span data-color="red">` b\\` &#60;/span> == `</span>==`)`',
       ],
       [
         EXTERNAL_TRANSFORMERS,
-        '`a(`<mark>` b\\` &#60;/span> &#61;&#61; `</mark>`)`',
+        '`a(`<mark data-highlight="true">` b\\` &#60;/span> == `</mark>`)`',
       ],
     ] as const) {
       expect(exportMarkdown(editor, transformers)).toBe(markdown);
@@ -358,7 +358,7 @@ describe('text color and highlight Markdown', () => {
       ],
     ]);
     expect(exportMarkdown(reloaded, EXTERNAL_TRANSFORMERS)).toBe(
-      '[<mark>label</mark>](https://example.com) [https://example.com/under_score](https://example.com/under_score)'
+      '[<mark data-highlight="true">label</mark>](https://example.com) [https://example.com/under_score](https://example.com/under_score)'
     );
   });
 
@@ -383,6 +383,55 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
+  it.each(['plain', 'b==c'])(
+    'round-trips yellow highlighted code %s',
+    (text) => {
+      const editor = createEditorFromText([
+        { formats: ['code', 'highlight'], text },
+      ]);
+      const internal = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+      expect(internal).toBe(`==\`${text}\`==`);
+      const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
+      expect(external).toBe(`<mark data-highlight="true">\`${text}\`</mark>`);
+
+      for (const [markdown, transformers] of [
+        [internal, INTERNAL_TRANSFORMERS],
+        [external, EXTERNAL_TRANSFORMERS],
+        [external, ALL_TRANSFORMERS],
+      ] as const) {
+        expect(readTextSpecs(importMarkdown(markdown, transformers))).toEqual([
+          { formats: ['code', 'highlight'], text },
+        ]);
+      }
+    }
+  );
+
+  it('skips highlight delimiter candidates inside inline code', () => {
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+    ]) {
+      expect(
+        readTextSpecs(importMarkdown('==a `b==c` d==', transformers))
+      ).toEqual([
+        { formats: ['highlight'], text: 'a ' },
+        { formats: ['code', 'highlight'], text: 'b==c' },
+        { formats: ['highlight'], text: ' d' },
+      ]);
+    }
+  });
+
+  it('preserves a plain highlight through external Markdown copy and combined paste', () => {
+    const editor = createEditorFromText([
+      { formats: ['highlight'], text: 'word' },
+    ]);
+    const copy = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
+    expect(readTextSpecs(importMarkdown(copy, ALL_TRANSFORMERS))).toEqual([
+      { formats: ['highlight'], text: 'word' },
+    ]);
+  });
+
   it('uses the same color and highlight forms inside table cells', () => {
     const editor = importMarkdown(
       '| ==<span data-color="red" data-highlight="blue">cell</span>== |\n| --- |',
@@ -394,7 +443,7 @@ describe('text color and highlight Markdown', () => {
     );
     const reloaded = importMarkdown(internal, INTERNAL_TRANSFORMERS);
     expect(exportMarkdown(reloaded, EXTERNAL_TRANSFORMERS)).toBe(
-      '| <mark>cell</mark> |\n| --- |'
+      '| <mark data-highlight="true">cell</mark> |\n| --- |'
     );
     const external = importMarkdown(
       '| <mark>cell</mark> |\n| --- |',
@@ -479,7 +528,7 @@ describe('block alignment Markdown', () => {
     }
   );
 
-  it('strips alignment metadata from list items, quotes and table cells', () => {
+  it('keeps alignment-like text in list items, quotes and table cells', () => {
     const editor = importMarkdown(
       '- list <!-- align: center -->\n\n> **quote** <!-- align: right -->\n\n| cell <!-- align: center --> |\n| --- |',
       ALL_TRANSFORMERS
@@ -497,13 +546,58 @@ describe('block alignment Markdown', () => {
           })
       )
     ).toEqual([
-      ['list', ''],
+      ['list <!-- align: center -->', ''],
       ['quote', ''],
-      ['cell', ''],
+      [' <!-- align: right -->', ''],
+      ['cell <!-- align: center -->', ''],
     ]);
-    expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(
-      '- list\n\n> **quote**\n\n| cell |\n| --- |'
-    );
+  });
+
+  it.each([
+    ['one <!-- align: center -->**tail**', 'one <!-- align: center -->tail'],
+    ['\\<!-- align: right -->', '<!-- align: right -->'],
+  ])('keeps literal alignment-like paragraph text in %s', (source, visible) => {
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+    ]) {
+      const editor = importMarkdown(source, transformers);
+      expect(editor.read(() => $getRoot().getTextContent())).toBe(visible);
+      expect(editor.getEditorState().toJSON().root.children).toMatchObject([
+        { type: 'paragraph', format: '' },
+      ]);
+    }
+  });
+
+  it('keeps an alignment-like label in pipe table headers', () => {
+    for (const transformers of [ALL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
+      const editor = importMarkdown(
+        '| <!-- align: center --> |\n| --- |',
+        transformers
+      );
+      expect(readTextSpecs(editor)).toEqual([
+        { formats: [], text: '<!-- align: center -->' },
+      ]);
+    }
+  });
+
+  it('escapes literal trailing markers on export', () => {
+    const text = 'Explain <!-- align: center -->';
+    const original = createEditorFromText([{ formats: [], text }]);
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+    ]) {
+      const markdown = exportMarkdown(original, transformers);
+      expect(markdown).toBe('Explain &#60;!-- align: center -->');
+      const reloaded = importMarkdown(markdown, ALL_TRANSFORMERS);
+      expect(readTextSpecs(reloaded)).toEqual([{ formats: [], text }]);
+      expect(reloaded.getEditorState().toJSON().root.children).toMatchObject([
+        { type: 'paragraph', format: '' },
+      ]);
+    }
   });
 
   it('preserves alignment for empty paragraphs and paragraphs with line breaks', () => {

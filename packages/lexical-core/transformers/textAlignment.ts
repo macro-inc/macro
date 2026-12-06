@@ -1,76 +1,114 @@
+import { $isListNode } from '@lexical/list';
 import {
+  CHECK_LIST,
   type ElementTransformer,
   HEADING,
-  type TextMatchTransformer,
+  ORDERED_LIST,
+  QUOTE,
+  UNORDERED_LIST,
 } from '@lexical/markdown';
-import { $isHeadingNode } from '@lexical/rich-text';
-import { $createTextNode, $isParagraphNode } from 'lexical';
+import { $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
+import {
+  $createTextNode,
+  $isParagraphNode,
+  $isRootNode,
+  $isTextNode,
+} from 'lexical';
 import { isStoredTextAlignment, TEXT_ALIGNMENTS } from '../textStyle';
 import type { ConversionOnlyTransformer } from './transformers';
 
 const ALIGNMENT_COMMENT = new RegExp(
-  String.raw` ?<!-- align: (${TEXT_ALIGNMENTS.join('|')}) -->(?=\\?[ \t]*$)`
+  String.raw` ?<!-- align: (${TEXT_ALIGNMENTS.join('|')}) -->(\\?[ \t]*)$`
 );
+const NON_PARAGRAPH_BLOCKS = [QUOTE, CHECK_LIST, ORDERED_LIST, UNORDERED_LIST];
 
-function createTextAlignmentImporter(
-  applyAlignment: boolean
-): ConversionOnlyTransformer<TextMatchTransformer> {
+function alignmentComment(line: string) {
+  const match = ALIGNMENT_COMMENT.exec(line);
+  if (!match || /(?<!\\)(?:\\\\)*\\$/.test(line.slice(0, match.index))) {
+    return null;
+  }
+  return match;
+}
+
+function escapeLiteralAlignment(content: string): string {
+  return content
+    .split('\n')
+    .map((line) => {
+      const marker = alignmentComment(line);
+      if (!marker) return line;
+      return line.slice(0, marker.index) + marker[0].replace('<', '&#60;');
+    })
+    .join('\n');
+}
+
+function createTextAlignmentTransformer(
+  storeAlignment: boolean
+): ConversionOnlyTransformer<ElementTransformer> {
   return {
     conversionOnly: true,
     dependencies: [],
-    importRegExp: ALIGNMENT_COMMENT,
-    regExp: ALIGNMENT_COMMENT,
-    replace: (node, [, alignment]) => {
-      const parent = node.getParent();
-      if (
-        applyAlignment &&
-        ($isParagraphNode(parent) || $isHeadingNode(parent)) &&
-        isStoredTextAlignment(alignment)
-      ) {
-        parent.setFormat(alignment);
-        if ($isParagraphNode(parent) && parent.getChildrenSize() === 1) {
-          // A comment by itself encodes an empty aligned paragraph. Keep it
-          // through the importer's empty-paragraph cleanup.
-          parent.append($createTextNode(''));
-          node.setTextContent('');
-          return node;
-        }
+    export: (node, exportChildren, selection) => {
+      if (!$isParagraphNode(node) && !$isHeadingNode(node)) return null;
+      const alignment = node.getFormatType();
+      const aligned = storeAlignment && isStoredTextAlignment(alignment);
+      if (!aligned && !node.getTextContent().includes('<!-- align: ')) {
+        return null;
       }
-      node.remove();
+
+      const content = $isParagraphNode(node)
+        ? exportChildren(node)
+        : (HEADING.export(node, exportChildren, selection) ?? '');
+      const escaped = escapeLiteralAlignment(content);
+      if (!aligned) return escaped;
+
+      const marker = `<!-- align: ${alignment} -->`;
+      if (!escaped) return `\n${marker}\n`;
+
+      // Keep a hard-break suffix at the end of the first source line.
+      return escaped.replace(
+        /^[^\n]*?(?=\\\n| {2,}\n|\n|$)/,
+        (line) => `${line} ${marker}`
+      );
     },
-    type: 'text-match',
+    // Match without consuming the line. Earlier block transformers and every
+    // inline transformer otherwise see the original source, including escapes.
+    regExp: storeAlignment
+      ? new RegExp(`^(?=.*${ALIGNMENT_COMMENT.source})`)
+      : /$a/,
+    replace: (block, [node], _match, isImport) => {
+      if (!isImport || !$isRootNode(block.getParent()) || !$isTextNode(node)) {
+        return false;
+      }
+
+      const source = node.getTextContent();
+      const marker = alignmentComment(source);
+      if (!marker || !isStoredTextAlignment(marker[1])) return false;
+      const heading = HEADING.regExp.exec(source);
+      const previous = block.getPreviousSibling();
+      if (
+        !heading &&
+        (NON_PARAGRAPH_BLOCKS.some(({ regExp }) => regExp.test(source)) ||
+          (($isListNode(previous) || $isQuoteNode(previous)) &&
+            previous.getTextContentSize() > 0))
+      ) {
+        return false;
+      }
+
+      const content = source.slice(0, marker.index) + marker[2];
+      if (heading) {
+        node.setTextContent(content.slice(heading[0].length));
+        HEADING.replace(block, [node], heading, true);
+        const parent = node.getParent();
+        if ($isHeadingNode(parent)) parent.setFormat(marker[1]);
+      } else {
+        block.setFormat(marker[1]);
+        node.setTextContent(content);
+        if (!content) block.append($createTextNode(''));
+      }
+    },
+    type: 'element',
   };
 }
 
-export const IGNORE_TEXT_ALIGNMENT = createTextAlignmentImporter(false);
-
-const TEXT_ALIGNMENT_EXPORTER: ConversionOnlyTransformer<ElementTransformer> = {
-  conversionOnly: true,
-  dependencies: [],
-  export: (node, exportChildren, selection) => {
-    if (!$isParagraphNode(node) && !$isHeadingNode(node)) return null;
-    const alignment = node.getFormatType();
-    if (!isStoredTextAlignment(alignment)) return null;
-
-    const content = $isParagraphNode(node)
-      ? exportChildren(node)
-      : (HEADING.export(node, exportChildren, selection) ?? '');
-    const marker = `<!-- align: ${alignment} -->`;
-    if (!content) return `\n${marker}\n`;
-
-    // The first line establishes the block before Lexical joins continuation
-    // lines to the same paragraph. Keep any hard-break suffix before its LF.
-    return content.replace(
-      /^[^\n]*?(?=\\\n| {2,}\n|\n|$)/,
-      (line) => `${line} ${marker}`
-    );
-  },
-  regExp: /$a/,
-  replace: () => false,
-  type: 'element',
-};
-
-export const TEXT_ALIGNMENT_TRANSFORMERS = [
-  TEXT_ALIGNMENT_EXPORTER,
-  createTextAlignmentImporter(true),
-];
+export const TEXT_ALIGNMENT_TRANSFORMER = createTextAlignmentTransformer(true);
+export const ESCAPE_LITERAL_ALIGNMENT = createTextAlignmentTransformer(false);
