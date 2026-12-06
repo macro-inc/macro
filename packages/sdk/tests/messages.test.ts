@@ -177,6 +177,36 @@ describe('shared message API contracts', () => {
     warn.mockRestore();
   });
 
+  test('a reaction on a CRM company comment hydrates a discussion comment on that company', async () => {
+    const parent = { type: 'crm_company', id: companyId } as const;
+    const path = `/messages/crm_company/${companyId}`;
+    const requests = serve(() =>
+      Response.json(message({ parent, id: replyId, content: 'Following up' })),
+    );
+    const event = hydrateMessageEvent(macro()._client, {
+      event_type: 'message.reaction_added',
+      metadata: {
+        parent,
+        message_id: replyId,
+        thread_id: rootId,
+        root_id: rootId,
+        actor: 'macro|member@example.com',
+        emoji: '1️⃣',
+        added_at: timestamp,
+      },
+    });
+    if (event?.event_type !== 'message.reaction_added')
+      throw new Error(event?.event_type);
+    expect(event.metadata.emoji).toBe('1️⃣');
+    if (event.target.type !== 'discussion') throw new Error(event.target.type);
+    expect(event.target.threadId).toBe(rootId);
+    expect(event.target.comment.parent).toEqual(parent);
+    await expect(event.target.comment.text()).resolves.toBe('Following up');
+    expect(new URL(requests[0]?.url ?? '').pathname).toBe(
+      `${path}/items/${replyId}`,
+    );
+  });
+
   test('channel posts, lazy reads, edits, reactions, and deletes use message routes', async () => {
     let record = message();
     const path = `/messages/channel/${channelId}`;

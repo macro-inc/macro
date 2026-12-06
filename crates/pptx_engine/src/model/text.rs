@@ -4,6 +4,9 @@
 //! the run/paragraph itself, the shape's own list style, the shape style's
 //! `fontRef`, the layout and master placeholder list styles, the master's
 //! title/body/other text style, and the presentation's default text style.
+//! A placeholder's inherited styles win over its `fontRef`, which only fills
+//! what they leave unset (PowerPoint keeps a styled title in the master's
+//! title color and font).
 
 use super::color::{ColorContext, Rgba, find_color, percent};
 use super::fill::{Effects, Fill, LineProps, find_fill, parse_effects, parse_line};
@@ -447,6 +450,14 @@ fn resolve_inner(
             .is_some(),
     );
 
+    // Where `fontRef` sits among the list styles: after the shape's own, or
+    // for a placeholder after everything it inherits.
+    let font_ref_at = if placeholder.is_some() {
+        lists.len()
+    } else {
+        own_list_count
+    };
+
     let doc = &own_part.doc;
     let mut paragraphs = Vec::new();
     for p in doc.children_named(body_node, Ns::A, "p") {
@@ -458,7 +469,7 @@ fn resolve_inner(
         // Inherited paragraph defaults for this level.
         let mut inherited = PPara::default();
         for (i, (lp, ln)) in lists.iter().enumerate() {
-            if i == own_list_count
+            if i == font_ref_at
                 && let Some(fr) = &font_ref_run
             {
                 inherited.def_rpr.inherit(fr);
@@ -469,7 +480,7 @@ fn resolve_inner(
             }
             inherited.inherit(&props);
         }
-        if lists.len() <= own_list_count
+        if lists.len() <= font_ref_at
             && let Some(fr) = &font_ref_run
         {
             inherited.def_rpr.inherit(fr);

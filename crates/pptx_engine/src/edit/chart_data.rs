@@ -115,7 +115,7 @@ fn unquote(sheet: &str) -> String {
 }
 
 /// The first formula (`c:f`) of a series' name, categories, or values.
-fn first_formula(doc: &XmlDoc, ser: NodeId) -> Option<String> {
+pub(crate) fn first_formula(doc: &XmlDoc, ser: NodeId) -> Option<String> {
     ["tx", "cat", "val"]
         .iter()
         .filter_map(|name| doc.child(ser, Ns::C, name))
@@ -125,7 +125,7 @@ fn first_formula(doc: &XmlDoc, ser: NodeId) -> Option<String> {
 }
 
 /// The cache (or literal) element inside a data reference such as `c:val`.
-fn cache_of(doc: &XmlDoc, data: NodeId) -> Option<NodeId> {
+pub(crate) fn cache_of(doc: &XmlDoc, data: NodeId) -> Option<NodeId> {
     doc.children(data).find_map(|inner| match doc.local(inner) {
         "numLit" | "strLit" => Some(inner),
         "numRef" => doc.child(inner, Ns::C, "numCache"),
@@ -136,7 +136,7 @@ fn cache_of(doc: &XmlDoc, data: NodeId) -> Option<NodeId> {
 }
 
 /// The number format of a numeric data reference, if it has one.
-fn format_code(doc: &XmlDoc, data: NodeId) -> Option<String> {
+pub(crate) fn format_code(doc: &XmlDoc, data: NodeId) -> Option<String> {
     let cache = cache_of(doc, data)?;
     if !matches!(doc.local(cache), "numCache" | "numLit") {
         return None;
@@ -165,7 +165,7 @@ pub(crate) fn number_text(v: f64) -> String {
 }
 
 /// Replaces child `local` of a series with `xml` (or inserts it in schema order).
-fn replace_child(doc: &mut XmlDoc, ser: NodeId, local: &str, xml: &str) -> Result<()> {
+pub(crate) fn replace_child(doc: &mut XmlDoc, ser: NodeId, local: &str, xml: &str) -> Result<()> {
     let new = import_chart_fragment(doc, xml)?;
     match doc.child(ser, Ns::C, local) {
         Some(old) => {
@@ -283,7 +283,12 @@ impl Frame<'_> {
 
 /// A copy of `template` as a new series with index and order `n`, keeping
 /// its formatting but none of its per-point details.
-fn clone_series(doc: &mut XmlDoc, plot: NodeId, template: NodeId, n: i64) -> Result<NodeId> {
+pub(crate) fn clone_series(
+    doc: &mut XmlDoc,
+    plot: NodeId,
+    template: NodeId,
+    n: i64,
+) -> Result<NodeId> {
     let ser = doc.deep_clone(template);
     // Point formatting and trendlines describe the template's data; extensions
     // carry its unique id.
@@ -312,7 +317,7 @@ fn clone_series(doc: &mut XmlDoc, plot: NodeId, template: NodeId, n: i64) -> Res
 }
 
 /// Removes per-point formatting and labels at or past `count` points.
-fn trim_points(doc: &mut XmlDoc, plot: NodeId, count: usize) {
+pub(crate) fn trim_points(doc: &mut XmlDoc, plot: NodeId, count: usize) {
     let beyond = |doc: &XmlDoc, n: NodeId| {
         child_int(doc, n, "idx").is_some_and(|i| i < 0 || i as usize >= count)
     };
@@ -335,6 +340,22 @@ fn trim_points(doc: &mut XmlDoc, plot: NodeId, count: usize) {
             doc.detach(n);
         }
     }
+}
+
+/// The `c:idx`/`c:order` a new series of `plot` takes: past every series of
+/// the plot area.
+pub(crate) fn next_series_index(doc: &XmlDoc, plot: NodeId) -> Result<i64> {
+    let area = doc
+        .parent(plot)
+        .ok_or_else(|| Error::InvalidEdit("the plot is detached".into()))?;
+    Ok(chart::all_series(doc, area)
+        .iter()
+        .flat_map(|&s| [child_int(doc, s, "idx"), child_int(doc, s, "order")])
+        .flatten()
+        .max()
+        .unwrap_or(-1)
+        .max(-1)
+        .saturating_add(1))
 }
 
 /// Rewrites the series of `plot` to show exactly `categories` and `series`.
@@ -362,17 +383,7 @@ pub(crate) fn rewrite(
         categories,
         category_format: category_format.as_deref(),
     };
-    let area = doc
-        .parent(plot)
-        .ok_or_else(|| Error::InvalidEdit("the plot is detached".into()))?;
-    let mut next = chart::all_series(doc, area)
-        .iter()
-        .flat_map(|&s| [child_int(doc, s, "idx"), child_int(doc, s, "order")])
-        .flatten()
-        .max()
-        .unwrap_or(-1)
-        .max(-1)
-        .saturating_add(1);
+    let mut next = next_series_index(doc, plot)?;
     let mut anchor = doc
         .children_named(plot, Ns::C, "ser")
         .last()
