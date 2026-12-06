@@ -25,10 +25,15 @@ pub struct Profile {
     /// `crates/connect_vendor_mock/observations/<app>/<file>` for recorded responses.
     /// At least one of each kind when both exist.
     pub sources: Vec<String>,
+    /// How the vendor publishes its OAuth metadata.
     pub discovery: Discovery,
+    /// How a client gets registered with the vendor.
     pub registration: Registration,
+    /// What the token endpoint issues and how it fails.
     pub token: Token,
+    /// What the user can grant at consent.
     pub scopes: Scopes,
+    /// How the vendor's MCP endpoint or API limits and refuses requests.
     pub api: Api,
     /// The vendor's REST API takes only keys its users create, never an
     /// OAuth token: the registry's `[api_key]`.
@@ -60,13 +65,18 @@ pub struct Discovery {
     pub connection_id: Option<String>,
 }
 
+/// The first MCP request that an unauthenticated client gets a challenge on.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ChallengeOn {
+    /// `initialize` answers 401 with the challenge.
     Initialize,
+    /// Everything but a tokenless `tools/call` answers; that one gets the
+    /// profile's `api.expired_token` response.
     ToolsCall,
 }
 
+/// How a client gets registered with the vendor, and how it authenticates.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Registration {
@@ -103,14 +113,19 @@ pub struct Registration {
     pub registered_grant_types: Option<Vec<String>>,
 }
 
+/// The registry's `client_registration`, as the vendor supports it.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RegistrationKind {
+    /// Dynamic client registration (RFC 7591).
     Dcr,
+    /// A client ID metadata document: the client id is a URL.
     Cimd,
+    /// An OAuth app made at the vendor ahead of time, with a fixed client id.
     OwnApp,
 }
 
+/// What the vendor's token endpoint issues, and how it fails.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Token {
@@ -119,6 +134,7 @@ pub struct Token {
     /// `expires_in` the vendor sends; `None` when tokens don't expire and
     /// the vendor omits it.
     pub access_token_lifetime_seconds: Option<u64>,
+    /// Whether refresh tokens are issued, and whether they rotate.
     pub refresh: Refresh,
     /// Rotating refresh: how long the previous refresh token still works.
     #[serde(default)]
@@ -169,15 +185,18 @@ pub struct Token {
     pub jwt_claims: BTreeMap<String, toml::Value>,
 }
 
+/// The body format of a token response.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ResponseFormat {
+    /// Always JSON.
     Json,
     /// `application/x-www-form-urlencoded` unless the request sends
     /// `Accept: application/json` (GitHub).
     FormUnlessAcceptJson,
 }
 
+/// Whether the vendor issues refresh tokens, and whether they rotate.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Refresh {
@@ -190,14 +209,19 @@ pub enum Refresh {
     Rotating,
 }
 
+/// Whether a token response carries the granted scopes, and in what form.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ScopeInResponse {
+    /// No `scope` field.
     Omitted,
+    /// `scope` separated by spaces, as RFC 6749 has it.
     SpaceSeparated,
+    /// `scope` separated by commas (Slack, GitHub).
     CommaSeparated,
 }
 
+/// How the token endpoint reports an error.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorStyle {
@@ -211,14 +235,17 @@ pub enum ErrorStyle {
     ErrorWith200,
 }
 
+/// One recorded error response of the token endpoint.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ErrorResponse {
+    /// The HTTP status it came with.
     pub status: u16,
     /// Verbatim body, as JSON.
     pub body: toml::Value,
 }
 
+/// What the user can grant at the vendor's consent screen.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Scopes {
@@ -238,39 +265,53 @@ fn default_requested_in() -> String {
     "scope".to_owned()
 }
 
+/// Whether the consent screen lets the user grant less than was asked.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Granted {
+    /// The user grants every requested scope or none.
     AsRequested,
+    /// The user may untick scopes (Google's granular consent).
     UserMayNarrow,
 }
 
+/// How the vendor's MCP endpoint or API limits and refuses requests.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Api {
+    /// The vendor's per-token rate limit; `None` when it documents none.
     pub rate_limit: Option<RateLimit>,
     /// What a request with an expired or revoked access token gets.
     pub expired_token: ErrorWithHeader,
 }
 
+/// A fixed-window rate limit per access token, and the response it answers.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RateLimit {
     /// Requests allowed per window per token before the limit answers.
     pub requests: u32,
+    /// The window's length, on the mock's clock.
     pub window_seconds: u64,
+    /// The limited response's HTTP status.
     pub status: u16,
     /// Headers the limited response carries (name to value; `{seconds}` in a
     /// value is replaced with the time left in the window).
     pub headers: BTreeMap<String, String>,
+    /// The limited response's body, as JSON; `None` is an empty body.
     pub body: Option<toml::Value>,
 }
 
+/// An error response with an optional `WWW-Authenticate` challenge.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ErrorWithHeader {
+    /// The HTTP status.
     pub status: u16,
+    /// The `WWW-Authenticate` value, with vendor URLs rewritten to the mock's
+    /// origin; `None` sends no header.
     pub www_authenticate: Option<String>,
+    /// The body, as JSON; `None` is an empty body.
     pub body: Option<toml::Value>,
 }
 
@@ -288,20 +329,34 @@ pub struct ApiKey {
     pub prefix: String,
 }
 
+/// Why a profile could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum ProfileError {
+    /// The file or directory could not be read.
     #[error("reading {path}: {source}")]
     Read {
+        /// The file or directory.
         path: PathBuf,
+        /// The read error.
         source: std::io::Error,
     },
+    /// The file is not a profile's TOML.
     #[error("parsing {path}: {source}")]
     Parse {
+        /// The file.
         path: PathBuf,
+        /// The parse error.
         source: toml::de::Error,
     },
+    /// The profile parsed, but a value is not backed by its sources or its
+    /// observation.
     #[error("{path}: {reason}")]
-    Invalid { path: PathBuf, reason: String },
+    Invalid {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong, in words.
+        reason: String,
+    },
 }
 
 /// `crates/connect_vendor_mock/profiles/`, from this crate's manifest.

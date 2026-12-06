@@ -1,12 +1,12 @@
 //! `connect-vendor-mocks`: the local stack's mock vendors, one per profile,
 //! until SIGINT or SIGTERM. Writes the [`Manifest`](connect_vendor_mock::Manifest)
-//! that `connect_api` reads from `CONNECT_VENDOR_MOCKS`, and removes it on
-//! the way out. `connect/tooling/local.sh` runs it; by hand:
+//! that Connect (`connect_server`) reads from `CONNECT_VENDOR_MOCKS`, and on
+//! the way out shuts the mocks down and removes it. `connect/tooling/local.sh` runs it; by hand:
 //! `cargo run -p connect_vendor_mock --bin connect-vendor-mocks -- --manifest <path>`.
 //! Profiles and observations are found from the crate's own path, so the
 //! working directory doesn't matter.
 
-use std::{error::Error, fs, path::PathBuf};
+use std::{fs, path::PathBuf, process::ExitCode};
 
 use clap::Parser;
 use connect_vendor_mock::{
@@ -31,13 +31,13 @@ struct Args {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() -> Result<ExitCode, rootcause::Report> {
     let args = Args::parse();
     let profiles = match select_profiles(load_profiles(&profiles_dir())?, &args.app) {
         Ok(profiles) => profiles,
         Err(reason) => {
             eprintln!("connect-vendor-mocks: {reason}");
-            std::process::exit(2);
+            return Ok(ExitCode::from(2));
         }
     };
     let fleet = MockFleet::start(profiles, args.rate_limits).await;
@@ -57,11 +57,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         _ = terminate.recv() => {}
     }
 
+    fleet.shutdown().await;
     match fs::remove_file(&args.manifest) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    drop(fleet);
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }

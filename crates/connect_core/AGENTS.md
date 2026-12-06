@@ -22,5 +22,7 @@ another through (`Grants`, `SlackBots`, `SlackHome`, `Disconnects`).
 ## Gotchas
 
 - `#![deny(missing_docs)]`: document every public item.
+- The ports are held as `Arc<dyn ...>`, hence `#[async_trait]` (CS-60); their
+  signatures are frozen while the store and platform moves are open.
 - `test-support` shortens `vendor::BACKOFF` for tests in other crates; a
   deploy build never enables it.
