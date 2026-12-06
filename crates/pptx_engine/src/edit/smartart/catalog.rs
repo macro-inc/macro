@@ -34,6 +34,8 @@ pub(crate) enum Kind {
     Hierarchy,
     /// Organization Chart.
     OrgChart,
+    /// Table Hierarchy.
+    TableHierarchy,
     /// Basic Venn.
     Venn,
     /// Basic Pyramid.
@@ -117,6 +119,12 @@ pub(crate) const LAYOUTS: &[LayoutInfo] = &[
         kind: Some(Kind::OrgChart),
     },
     LayoutInfo {
+        short: "hierarchy4",
+        name: "Table Hierarchy",
+        categories: &["hierarchy"],
+        kind: Some(Kind::TableHierarchy),
+    },
+    LayoutInfo {
         short: "venn1",
         name: "Basic Venn",
         categories: &["relationship"],
@@ -151,12 +159,6 @@ pub(crate) const LAYOUTS: &[LayoutInfo] = &[
         short: "chevron2",
         name: "Vertical Chevron List",
         categories: &["list", "process"],
-        kind: None,
-    },
-    LayoutInfo {
-        short: "hierarchy4",
-        name: "Table Hierarchy",
-        categories: &["hierarchy"],
         kind: None,
     },
     LayoutInfo {

@@ -1,9 +1,11 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import { announcePresentationChanged } from '@core/pptx-engine/changes';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { usePresentationRenderQuery } from '@queries/presentation-renders/presentation-renders';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   createSignal,
@@ -14,19 +16,13 @@ import {
   Suspense,
 } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import {
+  editPresentationSummary,
+  readPresentationSummary,
+} from './document-tool-summaries';
 import { type SlideImageRef, shownSlides } from './presentation-slides';
 import { Tool } from './Tool';
 import { createToolRenderer, type RenderContext } from './ToolRenderer';
-
-/** Slide count from the first line of a ReadPresentation description. */
-export function describedSlideCount(content: string): number | undefined {
-  const match = /^Presentation: (\d+) slides?/.exec(content);
-  return match ? Number(match[1]) : undefined;
-}
-
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`;
-}
 
 /** One stored render, loaded with the viewer's access to the deck. */
 function SlideImage(props: { documentId: string; image: SlideImageRef }) {
@@ -52,7 +48,11 @@ function SlideImage(props: { documentId: string; image: SlideImageRef }) {
       fallback={
         <Show when={png.isError}>
           <div class="flex items-center gap-2 text-ink-muted text-xs">
-            <span>Couldn't load {shownSlides([props.image])}.</span>
+            <span>
+              {t('aiToolRows.slidesNotLoaded', {
+                slides: shownSlides([props.image]),
+              })}
+            </span>
             <Button
               type="button"
               variant="ghost"
@@ -62,7 +62,7 @@ function SlideImage(props: { documentId: string; image: SlideImageRef }) {
                 fireAndForget(png.refetch(), 'presentation-render')
               }
             >
-              Retry
+              {t('common.retry')}
             </Button>
           </div>
         </Show>
@@ -95,7 +95,8 @@ function SlideImages(props: {
 }
 
 function PresentationToolRow(props: {
-  verb: string;
+  /** What the agent did, translated ("Read presentation"). */
+  action: string;
   documentId: string;
   summary?: string;
   details?: string;
@@ -130,9 +131,10 @@ function PresentationToolRow(props: {
     >
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          {props.verb} <span class="text-ink">presentation</span>{' '}
-          <span class="text-ink-placeholder">·</span>{' '}
-          <Suspense>
+          {props.action} <span class="text-ink-placeholder">·</span>{' '}
+          <Suspense
+            fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+          >
             <ItemPreview
               class="inline-flex align-middle ring-0"
               id={props.documentId}
@@ -159,13 +161,11 @@ export const readPresentationHandler = createToolRenderer({
     const content = () => ctx.response?.data.content;
     const summary = () => {
       const text = content();
-      if (text === undefined) return undefined;
-      const count = describedSlideCount(text);
-      return count === undefined ? 'Read' : plural(count, 'slide');
+      return text === undefined ? undefined : readPresentationSummary(text);
     };
     return (
       <PresentationToolRow
-        verb="Read"
+        action={t('aiToolRows.readPresentation')}
         documentId={ctx.tool.data.documentId}
         summary={summary()}
         details={content()}
@@ -184,14 +184,17 @@ export const editPresentationHandler = createToolRenderer({
   render: (ctx) => {
     const copy = () => !!ctx.tool.data.saveAs;
     const changes = () => ctx.tool.data.operations?.length ?? 0;
-    const summary = () => {
-      if (!ctx.response) return undefined;
-      if (copy() && changes() === 0) return 'Copied';
-      return `${plural(changes(), 'change')} saved`;
+    const summary = () =>
+      ctx.response ? editPresentationSummary(copy(), changes()) : undefined;
+    const action = () => {
+      if (!copy()) return t('aiToolRows.editPresentation');
+      return ctx.response
+        ? t('aiToolRows.createdPresentation')
+        : t('aiToolRows.createPresentation');
     };
     return (
       <PresentationToolRow
-        verb={copy() ? (ctx.response ? 'Created' : 'Create') : 'Edit'}
+        action={action()}
         documentId={ctx.response?.data.documentId ?? ctx.tool.data.documentId}
         summary={summary()}
         details={ctx.response?.data.changedSlides || undefined}
@@ -206,7 +209,11 @@ export const renderPresentationHandler = createToolRenderer({
   name: 'RenderPresentation',
   render: (ctx) => (
     <PresentationToolRow
-      verb={ctx.response ? 'Looked at' : 'Look at'}
+      action={
+        ctx.response
+          ? t('aiToolRows.renderedPresentation')
+          : t('aiToolRows.renderPresentation')
+      }
       documentId={ctx.tool.data.documentId}
       summary={ctx.response ? shownSlides(ctx.response.data.images) : undefined}
       images={ctx.response?.data.images}

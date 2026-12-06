@@ -6,13 +6,13 @@ use super::{ComputerOperator, internal};
 use crate::domain::agent::ComputerAgents;
 use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::Phase;
-use crate::domain::models::ComputerRecord;
 use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::{ComputerRepo, Fleets, Harnesses, OvercommitRepo, SetupNotices};
 use crate::domain::release_rollout::{RolloutAttempt, RolloutBatch, exclusion};
 use crate::domain::runtime_update::{
-    BundleOrigin, GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAdmin,
-    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateRequested, RuntimeUpdates,
+    BundleOrigin, GuestRuntimeUpdate, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAbandoned,
+    RuntimeUpdateAdmin, RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdateRequested, RuntimeUpdateResult, RuntimeUpdates,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -25,7 +25,7 @@ impl<Repo, Machines, Registry, Time, SetupNotifier>
 where
     Repo: ComputerRepo + ComputerAgents + OvercommitRepo + ComputerMoves + RuntimeUpdates,
     Machines: Fleets,
-    Machines::Fleet: GuestRuntimeUpdate,
+    Machines: GuestRuntimeUpdate,
     Registry: Harnesses,
     Time: Clock,
     SetupNotifier: SetupNotices,
@@ -116,9 +116,7 @@ where
                 .await
                 .map_err(internal)?
                 .is_some();
-        let (outcome, from_version, deferred) = if let Some(computer) = running.filter(|_| eligible)
-        {
-            let fleet = self.fleet_for(computer.host).await?;
+        let (result, from_version, deferred) = if running.is_some() && eligible {
             if attempt_deadline.saturating_duration_since(tokio::time::Instant::now())
                 < ATTEMPT - std::time::Duration::from_secs(60)
                 || request.deadline - self.clock.now() < Duration::minutes(20)
@@ -130,7 +128,12 @@ where
             let (progress, mut reported) = tokio::sync::mpsc::unbounded_channel();
             let update = tokio::time::timeout_at(
                 attempt_deadline,
-                fleet.update_guest_runtime(request.computer, request.id, &request.bundle, progress),
+                self.fleet.update_guest_runtime(
+                    request.computer,
+                    request.id,
+                    &request.bundle,
+                    progress,
+                ),
             );
             // Stamp each step as it happens: the restarted agent's online
             // report can arrive before the update finishes. The stamps share
@@ -142,7 +145,7 @@ where
             });
             let (report, _) = tokio::join!(update, stamps);
             let report = report.map_err(internal)?.map_err(internal)?;
-            (report.outcome, report.from_version, false)
+            (report.result, report.from_version, false)
         } else {
             if request.attempted {
                 // The deadline stops new attempts. Let guest recovery finish
@@ -151,17 +154,7 @@ where
                     attempt_deadline
                         .min(tokio::time::Instant::now() + std::time::Duration::from_secs(30)),
                     async {
-                        let host = match record {
-                            ComputerRecord::Healthy(computer) => Some(computer.host),
-                            ComputerRecord::NeedsAttention { host_id, .. } => host_id,
-                        }
-                        .ok_or_else(|| {
-                            ComputerError::Internal(rootcause::report!(
-                                "cannot verify runtime update settlement without a host"
-                            ))
-                        })?;
-                        let fleet = self.fleet_for(host).await?;
-                        fleet
+                        self.fleet
                             .runtime_update_settled(request.computer)
                             .await
                             .map_err(internal)
@@ -194,17 +187,18 @@ where
             // its channel paused or moved on: no try of the guest, which a
             // release rollout defers rather than counts.
             let deferred = outcome == RuntimeUpdateOutcome::Refused && (asleep || request.halted);
-            (outcome, None, deferred)
+            (outcome.into(), None, deferred)
         };
 
         let finished = if deferred {
             self.repo.defer_runtime_update(holder, request.id).await
         } else {
             self.repo
-                .finish_runtime_update(holder, request.id, outcome)
+                .finish_runtime_update(holder, request.id, result)
                 .await
         }
         .map_err(internal)?;
+        let outcome = result.outcome;
         if finished {
             tracing::info!(
                 update_id = %request.id,
@@ -212,6 +206,7 @@ where
                 from_version = from_version.as_deref(),
                 to_version = %request.bundle.version,
                 outcome = outcome.as_ref(),
+                refusal = result.refusal.map(<&str>::from),
                 deferred,
                 "runtime update completed"
             );
@@ -295,7 +290,7 @@ impl<Repo, Machines, Registry, Time, SetupNotifier> RuntimeUpdateAdmin
 where
     Repo: ComputerRepo + ComputerAgents + OvercommitRepo + ComputerMoves + RuntimeUpdates,
     Machines: Fleets,
-    Machines::Fleet: GuestRuntimeUpdate,
+    Machines: GuestRuntimeUpdate,
     Registry: Harnesses,
     Time: Clock,
     SetupNotifier: SetupNotices,
@@ -331,7 +326,40 @@ where
         ))
     }
 
-    async fn outcome(&self, id: uuid::Uuid) -> Result<Option<RuntimeUpdateOutcome>, ComputerError> {
+    async fn outcome(&self, id: uuid::Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
         self.repo.runtime_update_outcome(id).await.map_err(internal)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.abandon", skip_all, fields(update_id = %id, abandoned = tracing::field::Empty), err)]
+    async fn abandon(&self, id: uuid::Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
+        let abandoned = self
+            .repo
+            .abandon_runtime_update(id)
+            .await
+            .map_err(internal)?;
+        let kind = match abandoned {
+            RuntimeUpdateAbandoned::Abandoned => "abandoned",
+            RuntimeUpdateAbandoned::NotFound => "not_found",
+            RuntimeUpdateAbandoned::Settled(_) => "settled",
+            RuntimeUpdateAbandoned::Started => "started",
+        };
+        tracing::Span::current().record("abandoned", kind);
+        Ok(abandoned)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.clear_hold", skip_all, fields(update_id = %id, cleared = tracing::field::Empty), err)]
+    async fn clear_hold(&self, id: uuid::Uuid) -> Result<RuntimeUpdateHoldCleared, ComputerError> {
+        let cleared = self
+            .repo
+            .clear_runtime_update_hold(id)
+            .await
+            .map_err(internal)?;
+        let kind = match cleared {
+            RuntimeUpdateHoldCleared::Cleared => "cleared",
+            RuntimeUpdateHoldCleared::NotFound => "not_found",
+            RuntimeUpdateHoldCleared::NotHeld(_) => "not_held",
+        };
+        tracing::Span::current().record("cleared", kind);
+        Ok(cleared)
     }
 }

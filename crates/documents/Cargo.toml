@@ -24,6 +24,7 @@ purge = [
   "dep:comms_db_client",
 ]
 ai_tools = [
+  "docx_live",
   "dep:ai_billing",
   "dep:base64",
   "dep:ai_engine",
@@ -101,6 +102,7 @@ outbound = [
   "dep:entity_access_db_utils",
   "dep:entity_registry",
   "dep:entity_registry_db_utils",
+  "dep:feature_flags",
   "dep:hex",
   "dep:redis",
   "dep:share_permission_db_utils",
@@ -108,8 +110,11 @@ outbound = [
   "ports",
 ]
 ports = ["dep:shared_entity_registry", "dep:tokio", "dep:tokio-retry"]
+# Reading a Word document's collaborative room: its live .docx and text.
+docx_live = ["dep:docx_engine", "dep:loro"]
 schema = ["dep:utoipa", "macro_user_id/schema", "pptx_engine?/openapi"]
 service = [
+  "docx_live",
   "dep:entity_access_management",
   "dep:foreign_entity",
   "dep:github_pull_requests",
@@ -190,6 +195,7 @@ entity_access_db_utils = { path = "../entity_access_db_utils", optional = true }
 entity_registry = { path = "../entity_registry/entity_registry", optional = true }
 entity_registry_db_utils = { path = "../entity_registry/entity_registry_db_utils", optional = true }
 shared_entity_registry = { path = "../entity_registry/shared_entity_registry", optional = true }
+feature_flags = { path = "../feature_flags", optional = true }
 model_owner = { path = "../model_owner" }
 futures = { workspace = true }
 share_permission_db_utils = { path = "../share_permission_db_utils", optional = true }
@@ -210,7 +216,7 @@ macro_tower_layers = { path = "../macro_tower_layers", optional = true }
 messages = { path = "../messages", optional = true, features = ["ports"] }
 model_file_type = { path = "../model_file_type", optional = true }
 ai_engine = { path = "../ai_engine", optional = true }
-docx_engine = { path = "../docx_engine", optional = true }
+docx_engine = { path = "../docx_engine", optional = true, features = ["loro"] }
 fig_engine = { path = "../fig_engine", optional = true }
 pptx_engine = { path = "../pptx_engine", optional = true, features = ["embedded-fonts", "schema"] }
 psd_engine = { path = "../psd_engine", optional = true }

@@ -13,6 +13,7 @@ import type {
   EditResult,
   EntryChange,
   FindOptions,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -66,6 +67,7 @@ export type PptxRequest =
     })
   /** The bytes of a video or audio clip. */
   | (Base & { kind: 'mediaBytes'; part: string })
+  | (Base & { kind: 'embeddedBytes'; part: string })
   /** The clickable areas of a slide. */
   | (Base & { kind: 'linkRegions'; index: number })
   /** A shape's outline as editable paths (Edit Points). */
@@ -92,6 +94,20 @@ export type PptxRequest =
   | (Base & { kind: 'copySlides'; slides: number[] })
   /** Finds text on every slide; answers `matches`. */
   | (Base & { kind: 'findText'; query: string; options?: FindOptions })
+  /**
+   * Registers a font file for every presentation (no document needed);
+   * answers `fontRegistered` with the faces it added. `key` names the file
+   * (its URL): a file already registered under it is not added again.
+   */
+  | (Base & { kind: 'registerFont'; bytes: ArrayBuffer; key: string })
+  /** The Latin font families the text names; answers `families`. */
+  | (Base & { kind: 'fontFamilies' })
+  /** Every character the text uses, each once; answers `text`. */
+  | (Base & { kind: 'textCharacters' })
+  /** How each family is drawn; answers `fontResolution`. */
+  | (Base & { kind: 'fontResolution'; families: string[] })
+  /** The families the engine substitutes for one (no document needed). */
+  | (Base & { kind: 'fontSubstitutes'; family: string })
   /** Renders linear text as a PNG (no document needed); answers `png`. */
   | (Base & {
       kind: 'renderEquation';
@@ -106,9 +122,29 @@ export type PptxRequest =
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * The step undo would revert, named the same on the redo side once
+   * undone, so the editor can keep notes about it (where the caret was).
+   */
+  undoStep?: number;
+  /** The step redo would re-apply. */
+  redoStep?: number;
 }
 
-export type PptxResponse =
+/**
+ * When the worker received, started, and finished a request, as Unix time in
+ * milliseconds. The worker exports no spans; the page records these under
+ * the request's span.
+ */
+export interface WorkerTiming {
+  receivedAt: number;
+  startedAt: number;
+  finishedAt: number;
+}
+
+export type PptxResponse = PptxAnswer & { timing?: WorkerTiming };
+
+type PptxAnswer =
   | {
       id: number;
       ok: true;
@@ -135,6 +171,7 @@ export type PptxResponse =
       geometry: ShapeGeometryInfo | null;
     }
   | { id: number; ok: true; kind: 'mediaBytes'; bytes: Uint8Array }
+  | { id: number; ok: true; kind: 'embeddedBytes'; bytes: Uint8Array }
   | {
       id: number;
       ok: true;
@@ -162,4 +199,8 @@ export type PptxResponse =
   | { id: number; ok: true; kind: 'clipboard'; payload: ClipboardPayload }
   | { id: number; ok: true; kind: 'matches'; matches: TextMatch[] }
   | { id: number; ok: true; kind: 'png'; bytes: Uint8Array }
+  | { id: number; ok: true; kind: 'fontRegistered'; faces: number }
+  | { id: number; ok: true; kind: 'families'; families: string[] }
+  | { id: number; ok: true; kind: 'text'; text: string }
+  | { id: number; ok: true; kind: 'fontResolution'; fonts: FontResolution[] }
   | { id: number; ok: false; error: string };

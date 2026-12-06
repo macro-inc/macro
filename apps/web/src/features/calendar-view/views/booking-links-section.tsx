@@ -5,7 +5,6 @@ import {
   setSidebarSectionCollapsed,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useScheduling } from '@app/features/scheduling/context/scheduling-context';
 import { createSchedulingOwner } from '@app/features/scheduling/primitives/create-scheduling-owner';
@@ -26,6 +25,7 @@ import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button, CopyButton, MenuLayer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createSignal,
@@ -222,11 +222,19 @@ function BookingLinksContent() {
           <ViewSidebar.Nav aria-label={t('calendar.bookingLinks')}>
             <Switch>
               <Match when={source.loading()}>
-                <ListSkeleton.Root label={t('calendar.loadingBookingLinks')}>
-                  <ListSkeleton.Row>
-                    <ListSkeleton.Bar class="h-4 w-32" />
-                  </ListSkeleton.Row>
-                </ListSkeleton.Root>
+                <Skeleton.Root
+                  label={t('calendar.loadingBookingLinks')}
+                  class="flex flex-col gap-(--sidebar-row-gap)"
+                >
+                  <For each={[128, 104]}>
+                    {(width) => (
+                      <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+                        <Skeleton.Box radius="sm" class="size-3.5" />
+                        <Skeleton.Line width={width} />
+                      </div>
+                    )}
+                  </For>
+                </Skeleton.Root>
               </Match>
               <Match when={source.error()}>
                 <ViewSidebar.Item onClick={source.reload}>

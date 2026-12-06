@@ -3,6 +3,7 @@ import { EntityIcon } from '@core/component/EntityIcon';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Dialog } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Show } from 'solid-js';
 import { useProjectsContext } from '../context/projects-context';
 import { canEditProject } from '../core/project';
@@ -100,9 +101,7 @@ export function ProjectAssignment(props: {
           </For>
         </div>
         <Show when={source.loading()}>
-          <p role="status" class="text-sm text-ink-muted">
-            Loading projects…
-          </p>
+          <Skeleton.List label="Loading projects" count={5} />
         </Show>
         <Show when={source.error()}>
           <p role="alert" class="text-sm text-failure">

@@ -6,6 +6,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::{MailboxRow, PgAgentMailboxError, PgAgentMailboxRepository};
+use crate::domain::expectations::{ExpectedDomain, MailExpectation};
 use crate::domain::models::{
     AgentMailbox, Disposition, IndexedMessage, InjectionRisk, ProviderMailboxId, ProviderMessageId,
     ReceivedMail,
@@ -23,6 +24,7 @@ struct ReceivedRow {
     received_at: DateTime<Utc>,
     injection_risk: String,
     disposition: String,
+    expected_from_domain: Option<String>,
     traceparent: Option<String>,
     published: bool,
 }
@@ -45,10 +47,23 @@ impl TryFrom<ReceivedRow> for ReceivedMail {
                 .disposition
                 .parse::<Disposition>()
                 .map_err(|_| PgAgentMailboxError::Corrupt("disposition"))?,
+            expected_from_domain: expected_domain(row.expected_from_domain)?,
             traceparent: row.traceparent,
             published: row.published,
         })
     }
+}
+
+/// A stored expectation's domain on received mail.
+pub(super) fn expected_domain(
+    stored: Option<String>,
+) -> Result<Option<ExpectedDomain>, PgAgentMailboxError> {
+    stored
+        .map(|domain| {
+            ExpectedDomain::parse(&domain)
+                .map_err(|_| PgAgentMailboxError::Corrupt("expected domain"))
+        })
+        .transpose()
 }
 
 /// A stored verdict.
@@ -94,6 +109,14 @@ impl ArrivalOutbox for PgAgentMailboxRepository {
         row.map(AgentMailbox::try_from).transpose()
     }
 
+    #[tracing::instrument(skip_all, err)]
+    async fn open_expectations(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<MailExpectation>, Self::Err> {
+        self.expectations_open(agent).await
+    }
+
     /// Indexes the message with its wake. A message a walk indexed
     /// first gets its wake here; one the webhook recorded before is left as
     /// it is, and counts as a repeat.
@@ -108,12 +131,13 @@ impl ArrivalOutbox for PgAgentMailboxRepository {
             INSERT INTO agent_mailbox_messages (
                 provider_mailbox_id, message_id, user_id, direction, thread_id,
                 from_address, to_addresses, cc_addresses, subject, preview, text_body, at,
-                injection_risk, disposition, event_id, traceparent
+                injection_risk, disposition, event_id, traceparent, expected_from_domain
             )
-            VALUES ($1, $2, $3, 'inbound', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, 'inbound', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             ON CONFLICT (provider_mailbox_id, message_id) DO UPDATE
             SET injection_risk = EXCLUDED.injection_risk,
                 disposition = EXCLUDED.disposition,
+                expected_from_domain = EXCLUDED.expected_from_domain,
                 event_id = EXCLUDED.event_id,
                 traceparent = EXCLUDED.traceparent,
                 retry_after = now()
@@ -135,6 +159,7 @@ impl ArrivalOutbox for PgAgentMailboxRepository {
             mail.disposition.as_ref(),
             mail.event_id,
             mail.traceparent,
+            mail.expected_from_domain.as_ref().map(ExpectedDomain::as_str),
         )
         .execute(&self.pool)
         .await?;
@@ -170,7 +195,7 @@ impl ArrivalOutbox for PgAgentMailboxRepository {
             RETURNING mail.provider_mailbox_id, mail.message_id, mail.user_id,
                 mail.event_id AS "event_id!",
                 mail.at AS received_at, mail.injection_risk, mail.disposition AS "disposition!",
-                mail.traceparent,
+                mail.expected_from_domain, mail.traceparent,
                 mail.published_at IS NOT NULL AS "published!"
             "#,
             i64::from(limit),

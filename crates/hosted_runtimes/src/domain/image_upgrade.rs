@@ -124,6 +124,14 @@ impl ImageVersion {
     }
 }
 
+impl std::str::FromStr for ImageVersion {
+    type Err = InvalidImageVersion;
+
+    fn from_str(version: &str) -> Result<Self, Self::Err> {
+        Self::try_new(version)
+    }
+}
+
 impl TryFrom<String> for ImageVersion {
     type Error = InvalidImageVersion;
 
@@ -181,6 +189,7 @@ fn image_version(input: &str) -> nom::IResult<&str, ()> {
     strum::Display,
     strum::EnumIter,
 )]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ImageFileName {
     /// The kernel.
     #[serde(rename = "vmlinux")]
@@ -242,10 +251,12 @@ impl From<Sha256> for String {
 
 /// What one file of the image holds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct ImageFile {
     /// Which file.
     pub name: ImageFileName,
     /// SHA-256 of its contents.
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub sha256: Sha256,
     /// Its size.
     pub bytes: u64,
@@ -411,7 +422,7 @@ pub enum ComputerUpgradeState {
     Skipped,
     /// Back on its previous image with macrod connected; finished.
     RolledBack,
-    /// The rollback did not bring macrod back; finished, needs an operator.
+    /// The rollback did not bring the computer's daemon back; finished, needs an operator.
     RollbackFailed,
     /// The host refused, or failed before the computer left its own disk:
     /// it runs its old image; finished.
@@ -676,6 +687,10 @@ pub trait ImageUpgrades: Send + Sync + 'static {
         files: &ImageFiles,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Result<ImageUpgrade, StartUpgradeError>, Self::Err>> + Send;
+
+    /// Every agent teammate's computer that is not being destroyed, oldest
+    /// first: what an operator's rollout to every agent computer names.
+    fn agent_computers(&self) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
     /// Lease the unfinished upgrade for `holder` until `until`, unless
     /// another replica holds it; with its computers.

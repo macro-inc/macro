@@ -103,13 +103,26 @@ pub fn take_transient_images(value: &mut Value) -> Result<Vec<String>, InvalidTr
             let valid = image.get("type").and_then(Value::as_str) == Some("image")
                 && image.get("mediaType").and_then(Value::as_str) == Some("image/png")
                 && data.len() <= MAX_TRANSIENT_IMAGE_BASE64
-                && data.starts_with(PNG_BASE64_PREFIX);
+                && data.starts_with(PNG_BASE64_PREFIX)
+                && is_png_base64(&data);
             valid.then_some(data).ok_or(InvalidTransientMedia::Invalid)
         })
         .collect::<Result<Vec<_>, _>>()?;
     object.insert(TRANSIENT_MEDIA_SHOWN_KEY.to_owned(), data.len().into());
     Ok(data)
 }
+
+/// Whether `data` is well-formed base64 of bytes that start like a PNG, so a
+/// provider never receives an image block it cannot decode.
+fn is_png_base64(data: &str) -> bool {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .is_ok_and(|bytes| bytes.starts_with(PNG_SIGNATURE))
+}
+
+/// How every PNG file starts.
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Removes any transient pixels from a result that leaves the live call,
 /// keeping the count of images in their place.

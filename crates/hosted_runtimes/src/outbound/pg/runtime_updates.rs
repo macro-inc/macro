@@ -29,8 +29,9 @@ fn rollout_batch(
     }
 }
 use crate::domain::runtime_update::{
-    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateDowntime, RuntimeUpdateOutcome,
-    RuntimeUpdateProgress, RuntimeUpdates,
+    BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdate, RuntimeUpdateAbandoned,
+    RuntimeUpdateDowntime, RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress,
+    RuntimeUpdateResult, RuntimeUpdates,
 };
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
@@ -303,8 +304,11 @@ impl RuntimeUpdates for PgComputerRepo {
                        SELECT 1 FROM agent_runtime_update later
                        WHERE later.computer_id = attempt.computer_id
                          AND later.id > attempt.id AND later.outcome = 'applied'
-                   ) AS "superseded!"
+                   ) AS "superseded!",
+                   COALESCE(attempt.finished_at < computer.image_changed_at, false)
+                       AS "before_image!"
             FROM agent_runtime_update attempt
+            JOIN hosted_runtime computer ON computer.id = attempt.computer_id
             WHERE attempt.channel = $1 AND attempt.release_version = $2
             "#,
             channel.as_str(),
@@ -335,8 +339,11 @@ impl RuntimeUpdates for PgComputerRepo {
                        SELECT 1 FROM agent_runtime_update later
                        WHERE later.computer_id = attempt.computer_id
                          AND later.id > attempt.id AND later.outcome = 'applied'
-                   ) AS "superseded!"
+                   ) AS "superseded!",
+                   COALESCE(attempt.finished_at < computer.image_changed_at, false)
+                       AS "before_image!"
             FROM agent_runtime_update attempt
+            JOIN hosted_runtime computer ON computer.id = attempt.computer_id
             WHERE attempt.computer_id = $3
               AND attempt.channel = $1 AND attempt.release_version = $2
             "#,
@@ -353,18 +360,28 @@ impl RuntimeUpdates for PgComputerRepo {
     async fn runtime_update_outcome(
         &self,
         id: Uuid,
-    ) -> Result<Option<RuntimeUpdateOutcome>, PgComputerError> {
-        let outcome =
-            sqlx::query_scalar!("SELECT outcome FROM agent_runtime_update WHERE id = $1", id,)
-                .fetch_one(&self.pool)
-                .await?;
-        outcome
-            .map(|outcome| {
-                outcome.parse().map_err(|_| {
-                    PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+    ) -> Result<Option<RuntimeUpdateResult>, PgComputerError> {
+        let row = sqlx::query!(
+            "SELECT outcome, refusal FROM agent_runtime_update WHERE id = $1",
+            id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        let Some(outcome) = row.outcome else {
+            return Ok(None);
+        };
+        let outcome = outcome
+            .parse()
+            .map_err(|_| PgComputerError::Corrupt("invalid runtime update outcome".to_owned()))?;
+        let refusal = row
+            .refusal
+            .map(|refusal| {
+                refusal.parse().map_err(|_| {
+                    PgComputerError::Corrupt("invalid runtime update refusal".to_owned())
                 })
             })
-            .transpose()
+            .transpose()?;
+        Ok(Some(RuntimeUpdateResult { outcome, refusal }))
     }
 
     async fn claim_runtime_update(
@@ -491,7 +508,7 @@ impl RuntimeUpdates for PgComputerRepo {
         // The first reported source version stays: a retry after a finished
         // swap reads the target as the current selection.
         let updated = match progress {
-            RuntimeUpdateProgress::Replacing(version) => sqlx::query!(
+            RuntimeUpdateProgress::Replacing { from: version } => sqlx::query!(
                 r#"
                 UPDATE agent_runtime_update SET from_version = COALESCE(from_version, $3)
                 WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
@@ -503,7 +520,7 @@ impl RuntimeUpdates for PgComputerRepo {
             .execute(&self.pool)
             .await?
             .rows_affected(),
-            RuntimeUpdateProgress::Fenced => sqlx::query!(
+            RuntimeUpdateProgress::Fenced {} => sqlx::query!(
                 r#"
                 UPDATE agent_runtime_update
                 SET fenced_at = $3, restarted_at = NULL, back_online_at = NULL
@@ -516,7 +533,7 @@ impl RuntimeUpdates for PgComputerRepo {
             .execute(&self.pool)
             .await?
             .rows_affected(),
-            RuntimeUpdateProgress::Restarted => sqlx::query!(
+            RuntimeUpdateProgress::Restarted {} => sqlx::query!(
                 r#"
                 UPDATE agent_runtime_update SET restarted_at = $3, back_online_at = NULL
                 WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
@@ -603,8 +620,9 @@ impl RuntimeUpdates for PgComputerRepo {
         &self,
         holder: Uuid,
         id: Uuid,
-        outcome: RuntimeUpdateOutcome,
+        result: RuntimeUpdateResult,
     ) -> Result<bool, PgComputerError> {
+        let RuntimeUpdateResult { outcome, refusal } = result;
         let mut tx = self.pool.begin().await?;
         // The computer's row first, as starting an update takes it before
         // the one-unsettled-request index: the other order deadlocks with a
@@ -626,13 +644,15 @@ impl RuntimeUpdates for PgComputerRepo {
         let finished = sqlx::query!(
             r#"
             UPDATE agent_runtime_update
-            SET outcome = $3, source_url = NULL, lease_holder = NULL, finished_at = now()
+            SET outcome = $3, refusal = $4, source_url = NULL, lease_holder = NULL,
+                finished_at = now()
             WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
-            RETURNING computer_id, release_version
+            RETURNING computer_id, release_version, version, digest
             "#,
             id,
             holder,
             outcome.as_ref(),
+            refusal.map(<&str>::from),
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -640,26 +660,170 @@ impl RuntimeUpdates for PgComputerRepo {
             return Ok(false);
         };
         // What the computer runs changes with the outcome that changes it,
-        // never later: an applied update records its release, and one with
-        // none (the CLI's bundle) records that it runs no release; after a
-        // failed rollback, what it runs is unknown. (One left for operator
-        // recovery gets a new image, which clears it: `record_image`.)
+        // never later: an applied update records its bundle, and its release
+        // when it was one (the CLI's bundle need not be); after a failed
+        // rollback, what it runs is unknown. (One left for operator recovery
+        // gets a new image, which clears it: `record_image`.)
         let runs = match outcome {
-            RuntimeUpdateOutcome::Applied => Some(finished.release_version),
-            RuntimeUpdateOutcome::RollbackFailed => Some(None),
+            RuntimeUpdateOutcome::Applied => Some((
+                Some(finished.version),
+                Some(finished.digest),
+                finished.release_version,
+            )),
+            RuntimeUpdateOutcome::RollbackFailed => Some((None, None, None)),
             _ => None,
         };
-        if let Some(runs) = runs {
+        if let Some((bundle, digest, release)) = runs {
             sqlx::query!(
-                "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
+                r#"
+                UPDATE hosted_runtime
+                SET runtime_bundle = $2, runtime_digest = $3, runtime_version = $4
+                WHERE id = $1
+                "#,
                 finished.computer_id,
-                runs,
+                bundle,
+                digest,
+                release,
             )
             .execute(&mut *tx)
             .await?;
         }
         tx.commit().await?;
         Ok(true)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.abandon_stored", skip_all, fields(update_id = %id), err)]
+    async fn abandon_runtime_update(
+        &self,
+        id: Uuid,
+    ) -> Result<RuntimeUpdateAbandoned, PgComputerError> {
+        let mut tx = self.pool.begin().await?;
+        // The computer's row first, as finishing an update takes it: what
+        // the computer runs may be forgotten below.
+        let computer = sqlx::query_scalar!(
+            r#"
+            SELECT computer.id FROM hosted_runtime computer
+            JOIN agent_runtime_update request ON request.computer_id = computer.id
+            WHERE request.id = $1
+            FOR UPDATE OF computer
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(computer) = computer else {
+            return Ok(RuntimeUpdateAbandoned::NotFound);
+        };
+        // Under the request's lock, a lease holder's stamps and outcome
+        // wait for this decision, and find the request settled after it.
+        let Some(request) = sqlx::query!(
+            r#"
+            SELECT outcome, lease_holder IS NOT NULL AS "leased!",
+                   (fenced_at IS NOT NULL OR restarted_at IS NOT NULL
+                    OR back_online_at IS NOT NULL OR from_version IS NOT NULL) AS "started!"
+            FROM agent_runtime_update WHERE id = $1
+            FOR UPDATE
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(RuntimeUpdateAbandoned::NotFound);
+        };
+        if let Some(outcome) = request.outcome {
+            let outcome: RuntimeUpdateOutcome = outcome.parse().map_err(|_| {
+                PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+            })?;
+            return Ok(match outcome {
+                RuntimeUpdateOutcome::Abandoned => RuntimeUpdateAbandoned::Abandoned,
+                outcome => RuntimeUpdateAbandoned::Settled(outcome),
+            });
+        }
+        if request.started {
+            return Ok(RuntimeUpdateAbandoned::Started);
+        }
+        sqlx::query!(
+            r#"
+            UPDATE agent_runtime_update
+            SET outcome = 'abandoned', source_url = NULL, lease_holder = NULL,
+                finished_at = now()
+            WHERE id = $1
+            "#,
+            id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        // A lease may have sent it to the guest, whose transaction could
+        // still run after a lost connection: what the computer runs is
+        // unknown until a later update says.
+        if request.leased {
+            sqlx::query!(
+                r#"
+                UPDATE hosted_runtime
+                SET runtime_version = NULL, runtime_bundle = NULL, runtime_digest = NULL
+                WHERE id = $1
+                "#,
+                computer,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(RuntimeUpdateAbandoned::Abandoned)
+    }
+
+    #[tracing::instrument(name = "computer.runtime_update.clear_hold_stored", skip_all, fields(update_id = %id), err)]
+    async fn clear_runtime_update_hold(
+        &self,
+        id: Uuid,
+    ) -> Result<RuntimeUpdateHoldCleared, PgComputerError> {
+        let mut tx = self.pool.begin().await?;
+        // The computer's row first, in the order every runtime update write
+        // takes them, then the request's.
+        let computer = sqlx::query_scalar!(
+            r#"
+            SELECT computer.id FROM hosted_runtime computer
+            JOIN agent_runtime_update request ON request.computer_id = computer.id
+            WHERE request.id = $1
+            FOR UPDATE OF computer
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if computer.is_none() {
+            return Ok(RuntimeUpdateHoldCleared::NotFound);
+        }
+        let Some(request) = sqlx::query!(
+            "SELECT outcome FROM agent_runtime_update WHERE id = $1 FOR UPDATE",
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(RuntimeUpdateHoldCleared::NotFound);
+        };
+        let outcome = request
+            .outcome
+            .map(|outcome| {
+                outcome.parse::<RuntimeUpdateOutcome>().map_err(|_| {
+                    PgComputerError::Corrupt("invalid runtime update outcome".to_owned())
+                })
+            })
+            .transpose()?;
+        if outcome != Some(RuntimeUpdateOutcome::NeedsOperator) {
+            return Ok(RuntimeUpdateHoldCleared::NotHeld(outcome));
+        }
+        // A hold cleared before keeps when it was cleared.
+        sqlx::query!(
+            "UPDATE agent_runtime_update SET cleared_at = now() WHERE id = $1 AND cleared_at IS NULL",
+            id,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(RuntimeUpdateHoldCleared::Cleared)
     }
 
     async fn forget_runtime_version(
@@ -669,7 +833,8 @@ impl RuntimeUpdates for PgComputerRepo {
     ) -> Result<bool, PgComputerError> {
         let forgotten = sqlx::query!(
             r#"
-            UPDATE hosted_runtime computer SET runtime_version = NULL
+            UPDATE hosted_runtime computer
+            SET runtime_version = NULL, runtime_bundle = NULL, runtime_digest = NULL
             FROM agent_runtime_update request
             WHERE request.id = $1 AND request.lease_holder = $2 AND request.lease_until > now()
               AND request.outcome IS NULL AND computer.id = request.computer_id
@@ -693,6 +858,7 @@ struct AttemptRow {
     back_online_at: Option<DateTime<Utc>>,
     deferred: bool,
     superseded: bool,
+    before_image: bool,
 }
 
 impl AttemptRow {
@@ -715,6 +881,27 @@ impl AttemptRow {
             back_online_at: self.back_online_at,
             deferred: self.deferred,
             superseded: self.superseded,
+            before_image: self.before_image,
         })
+    }
+}
+
+impl crate::domain::computer_admin::ComputerRuntimeVersions for PgComputerRepo {
+    type Err = PgComputerError;
+
+    async fn running_runtime(
+        &self,
+        computer: ComputerId,
+    ) -> Result<Option<crate::domain::runtime_update::RunningRuntime>, PgComputerError> {
+        let Some(row) = sqlx::query!(
+            "SELECT runtime_bundle, runtime_digest, runtime_version FROM hosted_runtime WHERE id = $1",
+            computer.as_uuid(),
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        else {
+            return Ok(None);
+        };
+        super::running_runtime(row.runtime_bundle, row.runtime_digest, row.runtime_version)
     }
 }

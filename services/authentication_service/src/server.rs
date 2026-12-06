@@ -677,7 +677,11 @@ async fn run_server() -> anyhow::Result<()> {
             ai_pricing,
         )
         .with_enforcement(config.enable_ai_usage_enforcement)
-        .with_billing(config.enable_ai_usage_billing),
+        .with_billing(config.enable_ai_usage_billing)
+        // Live usage meters hear of every committed billing change.
+        .with_change_publisher(Arc::new(
+            ai_billing::outbound::PgUsageChangePublisher::new(db.clone()),
+        )),
     );
     // The floor under every settlement request: on a schedule, settle
     // everyone who recorded counted usage recently, whose period just closed,
@@ -832,6 +836,19 @@ async fn run_server() -> anyhow::Result<()> {
             ai_billing::outbound::PgUsageReader::new(db.clone()),
         ),
     ));
+    let team_agent_owner_time_zone = Arc::new(
+        team_agents::domain::owner_time_zone::AgentOwnerTimeZones::new(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+            team_agents::outbound::team_membership::TeamsMembership::new(teams_service.clone()),
+            agent_credentials::rollout::PgAgentCreators::new(db.clone()),
+            feature_flags.clone(),
+            team_agents::outbound::calendar_time_zones::CalendarTimeZones(
+                calendar_events::domain::service::CalendarService::new(
+                    calendar_events::outbound::pg::PgCalendarRepository::new(db.clone()),
+                ),
+            ),
+        ),
+    );
     let shown_emails = Arc::new(crate::domain::shown_emails::ShownEmails::new(
         agent_mailbox::outbound::pg::PgAgentMailboxRepository::new(db.clone()),
     ));
@@ -1064,6 +1081,7 @@ async fn run_server() -> anyhow::Result<()> {
             signup_policy,
             rate_limit_service: rate_limit,
             event_broker: macro_event_broker.clone(),
+            email_connection_flags: feature_flags,
             calendar_scope_enabled: config.calendar_scope_enabled,
             google_authorization_url,
             account_link_state_key,
@@ -1086,6 +1104,7 @@ async fn run_server() -> anyhow::Result<()> {
             team_agents_service,
             team_agent_oversight,
             team_agent_own_costs,
+            team_agent_owner_time_zone,
             shown_emails,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
