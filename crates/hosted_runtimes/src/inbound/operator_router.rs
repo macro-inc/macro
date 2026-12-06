@@ -56,7 +56,7 @@ use crate::domain::release_channel::{
     ReleaseChannel, ReleaseChannelError, RuntimeMajor,
 };
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
+    RuntimeBundle, RuntimeRefusal, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -198,6 +198,10 @@ pub struct SettingsView {
     pub pause_on_rollback: bool,
     /// Whether computers with no channel of their own follow this one.
     pub is_default: bool,
+    /// Whether the channel rolls each newer release of its major as it is
+    /// released. Off when a request leaves it out.
+    #[serde(default)]
+    pub follow_newest: bool,
 }
 
 impl SettingsView {
@@ -206,6 +210,7 @@ impl SettingsView {
             batches: settings.batches.percents().to_vec(),
             pause_on_rollback: settings.pause_on_rollback,
             is_default: settings.is_default,
+            follow_newest: settings.follow_newest,
         }
     }
 
@@ -216,6 +221,7 @@ impl SettingsView {
             batches: BatchPlan::try_new(self.batches.clone()).map_err(bad_request)?,
             pause_on_rollback: self.pause_on_rollback,
             is_default: self.is_default,
+            follow_newest: self.follow_newest,
             ..stored.clone()
         })
     }
@@ -361,6 +367,8 @@ pub struct UpdateView {
 pub struct OutcomeView {
     /// `None` while it is pending.
     pub outcome: Option<RuntimeUpdateOutcome>,
+    /// Why the guest refused it, when it did.
+    pub refusal: Option<RuntimeRefusal>,
 }
 
 /// A refused or failed request.
@@ -693,6 +701,9 @@ where
     Updates: RuntimeUpdateAdmin,
     Auth: MacroAuthorizationService,
 {
-    let outcome = state.updates.outcome(id).await?;
-    Ok(Json(OutcomeView { outcome }))
+    let result = state.updates.outcome(id).await?;
+    Ok(Json(OutcomeView {
+        outcome: result.map(|result| result.outcome),
+        refusal: result.and_then(|result| result.refusal),
+    }))
 }

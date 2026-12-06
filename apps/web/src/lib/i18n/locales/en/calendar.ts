@@ -113,7 +113,6 @@ export default {
   turnOffPending: 'Turning off calendar and removing synced events…',
   turnOffConfirm: 'Turn off',
   turnOffConfirming: 'Turning off…',
-  turnOffDone: 'Calendar turned off',
   turnOffFailed: 'Failed to turn off calendar. Please try again.',
   // The sidebar card that asks for another calendar account, or for access
   // an account's calendar lost.
@@ -431,6 +430,13 @@ export default {
   tasksToPlan: 'Tasks to plan',
   noTasksMatch: 'No open tasks match',
   planTask: 'Plan',
+  // A task dropped on a time from the Tasks list: what the drop sets.
+  taskDropChoice: 'Set on this time',
+  taskDropPlan: 'Plan time',
+  taskDropDue: 'Due date',
+  taskDropDueWas: 'Was due {{date}}',
+  taskDropUnavailable: 'Couldn’t load this task. Try again',
+  setDueDate: 'Set due date',
   composerCalendar: 'Calendar',
   chooseCalendar: 'Choose calendar',
   composerRepeats: 'Repeats',

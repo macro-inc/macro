@@ -3,21 +3,42 @@ import {
   chosenEmailRowStyle,
   setEmailRowStyle,
 } from '@app/features/email-view/primitives/email-row-style';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import {
   markEmailReadOnOpen,
   setMarkEmailReadOnOpen,
 } from '@app/preferences/email-read-on-open';
+import { useHasPaidAccess } from '@core/auth/license';
+import {
+  currentModelId,
+  FREE_DEFAULT_MODEL,
+  MODEL_PRETTYNAME,
+  PAID_MODELS,
+} from '@core/component/AI/constant/model';
 import { toast } from '@core/component/Toast/Toast';
+import {
+  enableEmailDraftReply,
+  enableEmailFocus,
+} from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { useUserId } from '@core/context/user';
 import { useEmailLinks } from '@core/email-link';
 import { fireAndForget } from '@core/util/fireAndForget';
+import {
+  useDraftReplySettingsQuery,
+  useSaveDraftReplySettingsMutation,
+} from '@queries/email/draft-reply';
 import { useUpdateEmailSettingsMutation } from '@queries/email/settings';
-import type { Link as EmailLink } from '@service-email/generated/schemas';
+import { queryReadyGate } from '@queries/gate';
+import type {
+  DraftReplySettings,
+  Link as EmailLink,
+} from '@service-email/generated/schemas';
 import { Button, Tabs, ToggleSwitch } from '@ui';
-import { For, Show, Suspense } from 'solid-js';
+import { createMemo, For, Show, Suspense } from 'solid-js';
+import { SettingsSelect } from './components/settings-select';
 import { EmailCard } from './Email';
 import {
   SettingsCard,
@@ -174,7 +195,95 @@ function EmailBehaviorOptions() {
           onChange={setMarkEmailReadOnOpen}
         />
       </SettingsRow>
+      <DraftReplySettingsRows />
     </SettingsCard>
+  );
+}
+
+/** The model option that saves no model: the free model writes, unbilled. */
+const FREE_MODEL_OPTION = 'free';
+
+/**
+ * Draft reply's rows: the model a click drafts with, and drafts written
+ * ahead of time for Focus threads with theirs. The free plan has only the
+ * free model, so it gets no model rows.
+ */
+function DraftReplySettingsRows() {
+  const flag = useFeatureFlag(enableEmailDraftReply);
+  const focus = useFeatureFlag(enableEmailFocus);
+  const paid = useHasPaidAccess();
+  const settings = useDraftReplySettingsQuery(() => flag().enabled);
+  const save = useSaveDraftReplySettingsMutation();
+  const current = () => (queryReadyGate(settings) ? settings.data : undefined);
+  const modelOptions = createMemo(() => [
+    { id: FREE_MODEL_OPTION, name: t('settingsEmail.freeModel') },
+    ...PAID_MODELS.filter((model) => model !== FREE_DEFAULT_MODEL).map(
+      (model) => ({ id: model, name: MODEL_PRETTYNAME[model] })
+    ),
+  ]);
+  // A retired choice shows its replacement, which is what drafts run on.
+  const shownModel = (model: string | null | undefined) => {
+    const current = model ? currentModelId(model) : undefined;
+    return current && modelOptions().some((option) => option.id === current)
+      ? current
+      : FREE_MODEL_OPTION;
+  };
+  const savedModel = (id: string) => (id === FREE_MODEL_OPTION ? null : id);
+  const update = (change: Partial<DraftReplySettings>) => {
+    const base = current();
+    if (!base) return;
+    save.mutate(
+      { ...base, ...change },
+      { onError: () => toast.failure(t('settingsEmail.draftSettingsFailed')) }
+    );
+  };
+
+  return (
+    <Show when={flag().enabled && current()}>
+      {(value) => (
+        <>
+          <Show when={paid()}>
+            <SettingsRow
+              stackOnNarrow
+              label={t('settingsEmail.draftReplyModel')}
+            >
+              <SettingsSelect
+                label={t('settingsEmail.draftReplyModel')}
+                class="w-full @[460px]:w-auto @[460px]:min-w-64 @[460px]:max-w-[22rem]"
+                options={modelOptions()}
+                value={shownModel(value().click_model)}
+                onChange={(id) => update({ click_model: savedModel(id) })}
+              />
+            </SettingsRow>
+          </Show>
+          <Show when={focus().enabled}>
+            <SettingsRow label={t('settingsEmail.draftFocusAhead')}>
+              <ToggleSwitch
+                size="md"
+                label={t('settingsEmail.draftFocusAhead')}
+                labelClass="sr-only"
+                checked={value().ahead_enabled}
+                onChange={(on) => update({ ahead_enabled: on })}
+              />
+            </SettingsRow>
+            <Show when={paid() && value().ahead_enabled}>
+              <SettingsRow
+                stackOnNarrow
+                label={t('settingsEmail.aheadDraftModel')}
+              >
+                <SettingsSelect
+                  label={t('settingsEmail.aheadDraftModel')}
+                  class="w-full @[460px]:w-auto @[460px]:min-w-64 @[460px]:max-w-[22rem]"
+                  options={modelOptions()}
+                  value={shownModel(value().ahead_model)}
+                  onChange={(id) => update({ ahead_model: savedModel(id) })}
+                />
+              </SettingsRow>
+            </Show>
+          </Show>
+        </>
+      )}
+    </Show>
   );
 }
 

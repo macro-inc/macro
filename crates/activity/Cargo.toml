@@ -17,7 +17,6 @@ consumer = [
   "dep:futures",
   "dep:tokio-util",
   "dep:rdkafka",
-  "dep:rootcause",
   "dep:tokio",
   "dep:tracing",
   "macro_event_broker/outbound",
@@ -26,7 +25,6 @@ default = ["consumer", "outbound", "realtime"]
 outbound = ["dep:sqlx", "dep:tracing", "dep:entity_access"]
 realtime = [
   "dep:broadcast",
-  "dep:rootcause",
   "dep:tokio",
   "dep:tokio-retry",
   "dep:tracing",
@@ -54,7 +52,7 @@ model-entity = { path = "../model-entity" }
 model_owner = { path = "../model_owner" }
 rdkafka = { workspace = true, optional = true }
 readonly = { workspace = true }
-rootcause = { workspace = true, optional = true }
+rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

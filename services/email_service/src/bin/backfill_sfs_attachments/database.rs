@@ -26,7 +26,7 @@ pub async fn fetch_sfs_attachments(
         WITH link AS (
             SELECT id
             FROM public.email_links
-            WHERE macro_id = $1
+            WHERE macro_id = $1 AND provider = 'GMAIL'
             LIMIT 1
         )
         SELECT

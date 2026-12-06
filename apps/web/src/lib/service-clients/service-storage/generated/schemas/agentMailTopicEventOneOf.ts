@@ -8,12 +8,12 @@ import type { AgentMailTopicEventOneOfEventType } from './agentMailTopicEventOne
 import type { MailReceivedMetadata } from './mailReceivedMetadata';
 
 /**
- * Mail arrived in an agent teammate's mailbox and passed the screen
-for automated and high-risk mail.
+ * Mail arrived in an agent teammate's mailbox and passed the screen for
+automated and high-risk mail.
  */
 export type AgentMailTopicEventOneOf = {
   event_type: AgentMailTopicEventOneOfEventType;
-  /** Mail arrived in an agent teammate's mailbox and passed the screen
-for automated and high-risk mail. */
+  /** Mail arrived in an agent teammate's mailbox and passed the screen for
+automated and high-risk mail. */
   metadata: MailReceivedMetadata;
 };

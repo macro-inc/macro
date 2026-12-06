@@ -79,6 +79,7 @@ impl ActivityReads for FakeReads {
 
     async fn entity_activity(
         &self,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
         _keys: &[(crate::EntityType, String)],
         _per_entity_limit: u32,
     ) -> Result<EntityActivityMap, Self::Err> {

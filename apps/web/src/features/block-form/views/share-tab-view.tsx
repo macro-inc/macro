@@ -71,7 +71,7 @@ export function ShareTabView(props: {
       );
       return;
     }
-    context.notify.success('Form moved to the trash.');
+    context.announceTrashed(form().id);
     props.onTrashed();
   }
 

@@ -96,7 +96,8 @@ const filled = (value: string, what: string): string => {
  * check` in a fresh worktree of that exact commit, fast-forwards local main
  * (the live tree changes only in the branch's files), writes a row in the
  * merge log, and pushes. Then, when you are supervised, you restart onto the
- * new code (`restarting`): this run ends there.
+ * new code (`restarting`) as soon as no wake, job or call is running, this
+ * run included; within 30 minutes even if one is. Until then the old code runs.
  *
  * Only with a GitHub remote and the AGENT_GITHUB_TOKEN credential is green
  * instead CI's `check` job on the branch's open PR against main, which GitHub
