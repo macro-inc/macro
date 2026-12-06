@@ -351,7 +351,6 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
         .unwrap();
     let changed = repo
         .store_review_threads(
-            99,
             7,
             123,
             &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -379,7 +378,6 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
     let retried_at = now + chrono::Duration::milliseconds(1);
     assert!(
         repo.store_review_threads(
-            99,
             7,
             123,
             &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -405,7 +403,6 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
 
     assert!(
         repo.store_review_threads(
-            100,
             7,
             123,
             &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -422,7 +419,6 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
     );
     assert!(
         repo.store_review_threads(
-            99,
             7,
             123,
             &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -477,7 +473,6 @@ async fn review_threads_are_nullable_shared_and_preserve_newer_fetches(pool: PgP
     assert!(excluded[0].metadata.get("reviewThreads").is_none());
     assert!(excluded[0].metadata.get("comments").is_none());
     repo.store_review_threads(
-        99,
         7,
         123,
         &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -571,7 +566,6 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
     // An older in-flight result cannot overwrite a later slot, even before it completes.
     assert!(
         repo.store_review_threads(
-            99,
             7,
             123,
             &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -595,7 +589,6 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
             .is_none()
     );
     repo.store_review_threads(
-        99,
         7,
         123,
         &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -611,7 +604,6 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
     threads[0].is_resolved = false;
     assert!(
         repo.store_review_threads(
-            99,
             7,
             123,
             &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -646,7 +638,6 @@ async fn review_thread_cooldown_is_atomic_and_newer_fetch_fences_old_results(poo
         .unwrap()
         .unwrap();
     repo.store_review_threads(
-        99,
         7,
         123,
         &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -704,7 +695,6 @@ async fn listing_omits_discussion_for_every_source_of_duplicate_pr_keys(pool: Pg
         }]))
         .unwrap();
     repo.store_review_threads(
-        99,
         7,
         123,
         &crate::domain::models::GithubPullRequestReviewThreads::new(

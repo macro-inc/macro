@@ -1042,7 +1042,6 @@ impl GithubPullRequestRepository for NoPullRequestRows {
         &self,
         _: i64,
         _: i64,
-        _: i64,
         _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {

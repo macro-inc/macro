@@ -79,13 +79,7 @@ impl<
             span.record("thread_count", snapshot.threads().len() as i64);
             span.record("comment_count", snapshot.comments().len() as i64);
             self.pull_request_service
-                .store_review_threads(
-                    repository_id,
-                    number,
-                    installation_id,
-                    &snapshot,
-                    fetched_at,
-                )
+                .store_review_threads(number, installation_id, &snapshot, fetched_at)
                 .await
                 .map_err(|error| GithubError::Internal(error.into()))
         }

@@ -230,7 +230,6 @@ impl GithubPullRequestRepository for StubPullRequestRows {
         &self,
         _: i64,
         _: i64,
-        _: i64,
         _: &crate::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {

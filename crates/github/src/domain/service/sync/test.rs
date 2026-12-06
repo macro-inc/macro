@@ -1395,7 +1395,6 @@ impl GithubPullRequestRepository for NoPullRequestRows {
         &self,
         _: i64,
         _: i64,
-        _: i64,
         _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,
         _: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
@@ -6630,7 +6629,6 @@ impl github_pull_requests::domain::ports::GithubPullRequestService for StackReco
     }
     async fn store_review_threads(
         &self,
-        _: i64,
         _: i64,
         _: i64,
         _: &github_pull_requests::domain::models::GithubPullRequestReviewThreads,

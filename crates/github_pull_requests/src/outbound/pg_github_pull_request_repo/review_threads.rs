@@ -39,15 +39,17 @@ impl PgGithubPullRequestRepo {
         Ok(fetched_at)
     }
 
-    #[tracing::instrument(name = "github.review_threads.persist", skip_all, fields(repository_id, number, thread_count = snapshot.threads().len() as i64), err)]
+    #[tracing::instrument(name = "github.review_threads.persist", skip_all, fields(repository_id = tracing::field::Empty, number, thread_count = snapshot.threads().len() as i64), err)]
     pub(super) async fn store_thread_snapshot(
         &self,
-        repository_id: i64,
         number: i64,
         installation_id: i64,
         snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         fetched_at: DateTime<Utc>,
     ) -> Result<BTreeMap<String, Vec<Uuid>>, sqlx::Error> {
+        let repository_id = i64::try_from(snapshot.repository_id())
+            .map_err(|_| sqlx::Error::Protocol("invalid repository identity".into()))?;
+        tracing::Span::current().record("repository_id", repository_id);
         if repository_id <= 0 || number <= 0 || installation_id <= 0 {
             return Err(sqlx::Error::Protocol(
                 "invalid review-thread snapshot".into(),

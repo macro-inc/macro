@@ -52,7 +52,6 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
     /// Replace a complete snapshot if its fetch start is current; publish changed content after commit.
     fn store_review_threads(
         &self,
-        repository_id: i64,
         number: i64,
         installation_id: i64,
         snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
@@ -162,7 +161,6 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
     /// Replace one identity-verified thread snapshot and return source IDs for publication.
     fn store_review_threads(
         &self,
-        repository_id: i64,
         number: i64,
         installation_id: i64,
         snapshot: &crate::domain::models::GithubPullRequestReviewThreads,

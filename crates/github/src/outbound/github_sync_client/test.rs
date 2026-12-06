@@ -751,6 +751,7 @@ async fn review_thread_errors_distinguish_gone_throttled_and_transient() {
         (429, "RATE_LIMITED", true, false),
         (403, "RATE_LIMITED", true, false),
         (200, "RATE_LIMITED", true, false),
+        (401, "BAD_CREDENTIALS", false, true),
         (404, "NOT_FOUND", false, true),
         (200, "NOT_FOUND", false, true),
         (403, "FORBIDDEN", false, true),

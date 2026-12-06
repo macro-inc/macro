@@ -432,20 +432,13 @@ impl GithubPullRequestRepository for PgGithubPullRequestRepo {
 
     async fn store_review_threads(
         &self,
-        repository_id: i64,
         number: i64,
         installation_id: i64,
         snapshot: &crate::domain::models::GithubPullRequestReviewThreads,
         observed_at: chrono::DateTime<chrono::Utc>,
     ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
-        self.store_thread_snapshot(
-            repository_id,
-            number,
-            installation_id,
-            snapshot,
-            observed_at,
-        )
-        .await
+        self.store_thread_snapshot(number, installation_id, snapshot, observed_at)
+            .await
     }
 
     async fn review_thread_source_visible(

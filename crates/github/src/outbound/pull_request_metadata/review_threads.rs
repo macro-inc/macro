@@ -246,6 +246,7 @@ fn invalid() -> GithubError {
 
 fn snapshot_error(error: GithubError) -> GithubError {
     match error {
+        GithubError::ReauthenticationRequired => GithubError::ReviewThreadUnavailable,
         GithubError::Graphql(failure) => match failure.category {
             GraphqlFailureCategory::NotFound
             | GraphqlFailureCategory::Forbidden

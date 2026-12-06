@@ -50,6 +50,7 @@ async fn read_pages(
                 )
                 .await
                 .map_err(|error| match error {
+                    GithubError::ReauthenticationRequired => GithubError::RepositoryUnavailable,
                     GithubError::Graphql(failure)
                         if matches!(
                             failure.category,

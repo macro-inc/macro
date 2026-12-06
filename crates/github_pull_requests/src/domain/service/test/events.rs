@@ -344,7 +344,6 @@ async fn review_thread_publication_reports_failure_and_skips_unchanged_content()
     assert!(
         failing
             .store_review_threads(
-                42,
                 7,
                 123,
                 &crate::domain::models::GithubPullRequestReviewThreads::new(
@@ -370,7 +369,6 @@ async fn review_thread_publication_reports_failure_and_skips_unchanged_content()
     assert!(
         !next
             .store_review_threads(
-                42,
                 7,
                 123,
                 &crate::domain::models::GithubPullRequestReviewThreads::new(
