@@ -183,6 +183,7 @@ check	pr-ci.yml	web-app/android-native-check	Web App / Android Native Check
 check	pr-ci.yml	web-app/typescript	Web App / Typecheck
 check	pr-ci.yml	web-app/generated-code	Web App / Generated Code Check
 check	pr-ci.yml	web-app/biome-check	Web App / Biome Check
+check	pr-ci.yml	web-app/test-changed	Web App / Test (changed files)
 check	pr-ci.yml	web-app/ios-native-check	Web App / iOS Native Check
 check	pr-ci.yml	analytics-proxy/test	Analytics Proxy / Test
 check	pr-ci.yml	transcription/test	Transcription agent / Test
@@ -257,6 +258,7 @@ check	web-app-check-main.yml	android-native-check	Android Native Check
 check	web-app-check-main.yml	typescript	Typecheck
 check	web-app-check-main.yml	generated-code	Generated Code Check
 check	web-app-check-main.yml	biome-check	Biome Check
+check	web-app-check-main.yml	test-changed	Test (changed files)
 check	web-app-check-main.yml	ios-native-check	iOS Native Check
 check	web-app-tests.yml	path-check	path-check
 check	web-app-tests.yml	test	Test (${{ matrix.shard }}/3)
