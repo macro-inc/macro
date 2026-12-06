@@ -30,12 +30,32 @@ REPO = HERE.parent.parent
 
 
 # Runs left out of every table, with the reason. They stay in results.jsonl.
+# Keys are (session, scenario) or (session, scenario, tool).
 EXCLUDED = {
     ("20261206T045755Z-927061", "env.devshell"): (
         "a harness commit landed between its runs, so runs 2–3 measured the first entry after a new "
         "commit (`nix develop` copies the tree), not an unchanged one; measured again in a later session"
     ),
+    **{
+        ("20261206T132040Z-6b7d2f", s, "bazel"): (
+            "`//...` failed in under a second: a local stack had left a root-owned Caddy data directory under "
+            "infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory"
+        )
+        for s in (
+            "check.clippy",
+            "check.clippy.incr.core",
+            "build.workspace.noop",
+            "test.rust.workspace",
+            "test.rust.workspace.rerun",
+        )
+    },
 }
+
+
+def excluded_why(line: dict) -> str | None:
+    return EXCLUDED.get((line["session"], line["scenario"], line["tool"])) or EXCLUDED.get(
+        (line["session"], line["scenario"])
+    )
 
 
 # Files only Bazel reads. A change to them is not a change to what the current
@@ -111,8 +131,8 @@ def main() -> None:
                 kache[(k["session"], k["scenario"], k["tool"], k["run_index"], k["warmup"])] = k
     order = []
     groups: dict[tuple, list] = defaultdict(list)
-    excluded = [x for x in lines if (x["session"], x["scenario"]) in EXCLUDED]
-    lines = [x for x in lines if (x["session"], x["scenario"]) not in EXCLUDED]
+    excluded = [x for x in lines if excluded_why(x)]
+    lines = [x for x in lines if not excluded_why(x)]
     # A run whose setup failed has no measurement.
     unstarted = [x for x in lines if "wall_s" not in x]
     lines = [x for x in lines if "wall_s" in x]
@@ -255,10 +275,11 @@ def main() -> None:
 
     if excluded:
         print("\nLeft out of the tables (still in results.jsonl):\n")
-        for (session, scenario), why in EXCLUDED.items():
-            n = sum(1 for x in excluded if (x["session"], x["scenario"]) == (session, scenario))
+        for key, why in EXCLUDED.items():
+            n = sum(1 for x in excluded if (x["session"], x["scenario"], x["tool"])[: len(key)] == key)
             if n:
-                print(f"- `{scenario}`, session `{session}`, {n} runs: {why}.")
+                tool = f" ({key[2]})" if len(key) > 2 else ""
+                print(f"- `{key[1]}`{tool}, session `{key[0]}`, {n} runs: {why}.")
 
 
 if __name__ == "__main__":

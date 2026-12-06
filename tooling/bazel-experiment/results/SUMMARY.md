@@ -28,7 +28,7 @@
 | build.workspace.cold.cached | current | cold-kache | 2 | 3.9 min | 78.5 s–6.4 min | 4.3 min | 1.0 GiB | 0 | 40–55 | – | ecbbe189ed3 |
 | build.workspace.noop | current | warm | 3 | 74.8 s | 68.5 s–76.0 s | 68.5 s | 3.4 GiB | 0 | 59–70 | – | ecbbe189ed3 |
 | test.rust.workspace.build | current | warm | 1 | 19.5 min | 19.5 min–19.5 min | 93.6 min | 7.8 GiB | 0 | 30–30 | – | ecbbe189ed3 |
-| footprint.current | current | warm | 1 | 0.0 s | 0.0 s–0.0 s | 0.0 s | 0.0 GiB | 0 | 60–60 | – | ecbbe189ed3 |
+| footprint.current | current | warm | 1 | 0.0 s | 0.0 s–0.0 s | 0.0 s | 0.0 GiB | 0 | 10–10 | – | 1724622ef03 |
 | env.devshell | current | warm | 3 | 7.6 s | 6.4 s–8.2 s | 2.6 s | 0.2 GiB | 0 | 23–25 | – | b64e564971c |
 | env.devshell.dirty | current | incremental | 3 | 37.6 s | 34.4 s–46.2 s | 12.7 s | 0.5 GiB | 0 | 21–27 | – | b64e564971c |
 | build.stack.noop.fixedinput | current | warm | 3 | 2.8 s | 2.5 s–7.7 s | 2.3 s | 0.3 GiB | 0 | 26–26 | – | b64e564971c |
@@ -52,6 +52,10 @@
 | check.web.lint | current | incremental | 1 | 20.3 s | 20.3 s–20.3 s | 2.4 min | 7.9 GiB | 0 | 30–30 | – | 8bf9f035882 |
 | test.web.vitest.shards | bazel | warm | 1 | 0.9 s | 0.9 s–0.9 s | 13.2 s | 0.0 GiB | 3 (failed) | 17–17 | – | 8bf9f035882 |
 | test.web.vitest.shards.incr | bazel | incremental | 1 | 4.6 min | 4.6 min–4.6 min | 85.1 min | 0.0 GiB | 3 (failed) | 17–17 | – | 8bf9f035882 |
+| fresh.stack_build | bazel | fresh-worktree | 1 | 35.9 s | 35.9 s–35.9 s | 3.2 min | 0.0 GiB | 0 | 20–20 | – | 0fd37dd2616 |
+| fresh.run_local | bazel | fresh-worktree | 1 | 3.0 min | 3.0 min–3.0 min | 7.5 min | 0.7 GiB | 0 | 18–18 | – | 0fd37dd2616 |
+| footprint.bazel | bazel | warm | 1 | 0.0 s | 0.0 s–0.0 s | 0.0 s | 0.0 GiB | 0 | 23–23 | – | 1724622ef03 |
+| check.clippy.incr.core | current | incremental | 1 | 2.5 min | 2.5 min–2.5 min | 9.9 min | 6.8 GiB | 0 | 10–10 | – | 08411e203ee |
 
 Warm-up runs (first run of a scenario, recorded but not in the medians):
 
@@ -92,6 +96,8 @@ Head to head (median wall of successful runs; n, commit and median 1-minute load
 | test.rust.crates | 4.1 s <sub>n=3 ecbbe189ed3 load 50</sub> | – | 0.8 s <sub>n=3 0988b3c0d57 load 22</sub> | 0.20× | – |
 | test.rust.incr.core | 3.6 s <sub>n=3 ecbbe189ed3 load 55</sub> | – | 5.5 s <sub>n=1 72116b65e51 load 16</sub> | 1.53× | – |
 | check.web.tsc | 20.8 s <sub>n=3 ecbbe189ed3 load 84</sub> | – | 20.0 s <sub>n=1 8bf9f035882 load 16</sub> | 0.96× | – |
+| fresh.stack_build | 6.8 min <sub>n=2 ecbbe189ed3 load 104</sub> | – | 35.9 s <sub>n=1 0fd37dd2616 load 20</sub> | 0.09× | – |
+| fresh.run_local | 7.1 min <sub>n=1 ecbbe189ed3 load 48</sub> | – | 3.0 min <sub>n=1 0fd37dd2616 load 18</sub> | 0.41× | – |
 | test.web.vitest.shards | 6.3 min **failed** <sub>n=3 b64e564971c load 24</sub> | – | 0.9 s **failed** <sub>n=1 8bf9f035882 load 17</sub> | 0.00× | – |
 | check.web.lint | 20.3 s <sub>n=1 8bf9f035882 load 30</sub> | – | 13.9 s <sub>n=1 8bf9f035882 load 21</sub> | 0.69× | – |
 | test.rust.crates.rerun (bazel) vs test.rust.crates (current)¹ | 4.1 s <sub>n=3 ecbbe189ed3 load 50</sub> | – | 1.2 s <sub>n=3 0988b3c0d57 load 16</sub> | 0.28× | – |
@@ -100,18 +106,23 @@ Head to head (median wall of successful runs; n, commit and median 1-minute load
 ¹ test.rust.crates.rerun (bazel) vs test.rust.crates (current): both run every test: nextest has no result cache, so its warm run is a rerun
 ¹ test.web.vitest.shards.incr (bazel) vs test.web.vitest.shards (current): both run all three shards: Vitest has no result cache, and Bazel's edit invalidates every shard
 
-Scenarios with no bazel counterpart (current only): `env.bun_install.noop`, `build.stack.cold.nocache`, `build.stack.cold.cached`, `test.web.vitest`, `test.web.incr`, `check.fast`, `check.rust`, `check.rust.incr.core`, `check.clippy`, `check.full`, `fresh.worktree_add`, `fresh.devshell`, `fresh.bun_install`, `fresh.stack_build`, `fresh.run_local`, `build.workspace.cold.nocache`, `build.workspace.cold.cached`, `build.workspace.noop`, `test.rust.workspace.build`, `env.devshell`, `env.devshell.dirty`.
+Scenarios with no bazel counterpart (current only): `env.bun_install.noop`, `build.stack.cold.nocache`, `build.stack.cold.cached`, `test.web.vitest`, `test.web.incr`, `check.fast`, `check.rust`, `check.rust.incr.core`, `check.clippy`, `check.full`, `fresh.worktree_add`, `fresh.devshell`, `fresh.bun_install`, `build.workspace.cold.nocache`, `build.workspace.cold.cached`, `build.workspace.noop`, `test.rust.workspace.build`, `env.devshell`, `env.devshell.dirty`, `check.clippy.incr.core`.
 
 Disk footprint (latest record per tool):
 
 | tool | path | on disk | apparent | commit |
 |---|---|---|---|---|
-| current | target | 43.5 GiB | 172.8 GiB | ecbbe189ed3 |
-| current | node_modules_root | 1.5 GiB | 2.5 GiB | ecbbe189ed3 |
-| current | node_modules_sdk | 0.0 GiB | 0.1 GiB | ecbbe189ed3 |
-| current | node_modules_web | 0.0 GiB | 0.1 GiB | ecbbe189ed3 |
-| current | local_deps_cache | 10.0 GiB | 32.3 GiB | ecbbe189ed3 |
-| current | kache store (shared, `kache stats`) | 151.6 GiB | | ecbbe189ed3 |
+| current | target | 62.3 GiB | 218.8 GiB | 1724622ef03 |
+| current | node_modules_root | 1.5 GiB | 2.5 GiB | 1724622ef03 |
+| current | node_modules_sdk | 0.0 GiB | 0.1 GiB | 1724622ef03 |
+| current | node_modules_web | 0.0 GiB | 0.1 GiB | 1724622ef03 |
+| current | local_deps_cache | 10.0 GiB | 32.3 GiB | 1724622ef03 |
+| current | kache store (shared, `kache stats`) | 93.8 GiB | | 1724622ef03 |
+| bazel | output_root_all_worktrees | 34.3 GiB | 112.3 GiB | 1724622ef03 |
+| bazel | disk_cache | 40.1 GiB | 169.6 GiB | 1724622ef03 |
+| bazel | repo_cache | 3.8 GiB | 7.0 GiB | 1724622ef03 |
+| bazel | assembled_binaries | 6.3 GiB | 27.5 GiB | 1724622ef03 |
+| bazel | this worktree's output base | 5.3 GiB | 14.6 GiB | 1724622ef03 |
 
 Runs that never started (no measurement):
 
@@ -120,3 +131,8 @@ Runs that never started (no measurement):
 Left out of the tables (still in results.jsonl):
 
 - `env.devshell`, session `20261206T045755Z-927061`, 3 runs: a harness commit landed between its runs, so runs 2–3 measured the first entry after a new commit (`nix develop` copies the tree), not an unchanged one; measured again in a later session.
+- `check.clippy` (bazel), session `20261206T132040Z-6b7d2f`, 2 runs: `//...` failed in under a second: a local stack had left a root-owned Caddy data directory under infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory.
+- `check.clippy.incr.core` (bazel), session `20261206T132040Z-6b7d2f`, 1 runs: `//...` failed in under a second: a local stack had left a root-owned Caddy data directory under infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory.
+- `build.workspace.noop` (bazel), session `20261206T132040Z-6b7d2f`, 1 runs: `//...` failed in under a second: a local stack had left a root-owned Caddy data directory under infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory.
+- `test.rust.workspace` (bazel), session `20261206T132040Z-6b7d2f`, 2 runs: `//...` failed in under a second: a local stack had left a root-owned Caddy data directory under infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory.
+- `test.rust.workspace.rerun` (bazel), session `20261206T132040Z-6b7d2f`, 1 runs: `//...` failed in under a second: a local stack had left a root-owned Caddy data directory under infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory.
