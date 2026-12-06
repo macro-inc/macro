@@ -1257,8 +1257,12 @@ Layout and test hooks:
   two-headed arrow along its on-screen direction (turned with the shape); the
   stage keeps that cursor while the handle is dragged. A middle-button drag,
   or a left drag while Space is held with the stage focused, pans the zoomed
-  stage (`pptx-stage-host`, grab cursor) without changing the selection.
-  Right-click opens
+  stage (`pptx-stage-host`, grab cursor) without changing the selection. On
+  touch a finger on a shape selects and moves it, handles grow
+  (`pptx-handle-target-<handle>`, up to 44px), two fingers pinch to zoom and
+  pan, one finger dragged outside the shapes pans a zoomed slide or swipes to
+  the next or previous slide, a double tap outside the shapes fits the slide,
+  and a held finger there opens the slide's menu. Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
@@ -1284,6 +1288,11 @@ Layout and test hooks:
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
+  On touch, a double tap edits with the word selected, a finger held on the
+  text being edited selects the word there, a selection shows knobs at its
+  ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
+  it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
+  opened by touch while small on screen is zoomed in on.
 - **Tables**: press a table that isn't selected and drag to move it, or
   release without dragging to type in the clicked cell in place (same
   caret); Tab and
@@ -1457,7 +1466,9 @@ Layout and test hooks:
   only its own setting on each selected shape (a new color keeps the
   transparency; transparency keeps each shape's color), and a margin edit
   keeps each shape's other margins. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell; on phones every
+  Comments and Spelling panes share the same 320px shell and one slot:
+  opening one replaces whichever is open, and closing it leaves the slot
+  empty (`pptx-panes.browser.e2e.ts`); on phones every
   pane opens as a bottom sheet (the fixture's `?phone`).
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
@@ -1793,6 +1804,16 @@ new version (`saveAs` creates an edited copy instead). When an `EditPresentation
 editor of that deck reloads in place and says **Updated with changes made
 elsewhere.** If it holds unsaved edits it keeps them and says the deck also
 changed elsewhere; saving those edits replaces the other version.
+
+Macro AI also looks at slides: `RenderPresentation` renders up to 8 slides
+with the engine into at most two PNGs (one per slide for one or two, two-column
+sheets of four otherwise), and an `EditPresentation` result shows the slides
+it changed the same way (not for `saveAs`). The model sees those images only
+in that turn; the conversation keeps only the stored renders' file ids. Their
+chat tool rows (**Looked at presentation**, **Edit presentation**) expand to
+the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{fileId}`
+with the viewer's access to the deck. SDK programs render with
+`document.renderPresentation({ slides })`.
 
 To exercise the editor without a backend, run the browser fixture from
 `apps/web`:

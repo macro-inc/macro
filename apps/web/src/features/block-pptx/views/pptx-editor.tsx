@@ -14,6 +14,7 @@ import type {
   ChartDataRanges,
   ShapeOutline,
   SlideOutline,
+  TextPos,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
@@ -130,11 +131,14 @@ import {
   type MenuTarget,
   StageMenuItems,
 } from '../components/stage-context-menu';
+import { TextTouchBar } from '../components/text-touch-bar';
 import type { ChartSheetEdit } from '../context/chart-sheet-source';
 import { usePptxEditorContext } from '../context/pptx-editor-context';
 import { selectionAnnouncement, slideName } from '../core/announce';
 import {
   caretSegment,
+  comparePos,
+  orderRange,
   positionAt,
   type SelectUnit,
   selectionQuads,
@@ -207,6 +211,7 @@ import {
 } from '../primitives/create-pptx-shortcuts';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
+import { createRightPane } from '../primitives/create-right-pane';
 import { createSlideEditor } from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
@@ -815,7 +820,7 @@ export function PptxEditor() {
     painter.cancel();
     setSorterRaw(false);
     setFind(null);
-    setAnimationPane(false);
+    rightPane.close('animations');
     setPreviewing(false);
     setCellEdit(null);
     setTableRange(null);
@@ -979,6 +984,32 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  /** Abandons the stage's pointer gesture (a drag, marquee or guide). */
+  const cancelStageGesture = () => {
+    draggedEnd = null;
+    textBoxStart = null;
+    setTextBoxPreview(null);
+    guides.cancel();
+    tableGesture = null;
+    setBorderGuide(null);
+    editor.cancelDrag();
+  };
+  /**
+   * Zooms by `factor` keeping the slide point under the client point (x, y)
+   * where it is. It reads the slide's own place before and after, so the
+   * canvas margins and the centering at fit don't shift it.
+   */
+  const zoomAt = (factor: number, x: number, y: number) => {
+    const before = scale();
+    if (before <= 0) return;
+    const from = stage.getBoundingClientRect();
+    const slideX = (x - from.left) / before;
+    const slideY = (y - from.top) / before;
+    zoomBy(factor);
+    const to = stage.getBoundingClientRect();
+    stageHost.scrollLeft += to.left + slideX * scale() - x;
+    stageHost.scrollTop += to.top + slideY * scale() - y;
+  };
   const pan = createStagePan({
     host: () => stageHost,
     canHoldSpace: () => {
@@ -986,6 +1017,53 @@ export function PptxEditor() {
       // Only the stage itself: Space elsewhere keeps its page meaning.
       const active = document.activeElement;
       return active === stage || active === stageHost;
+    },
+    touch: {
+      // The slide and the background around it, not the panels over it.
+      ownsTarget: (target) =>
+        target === stageHost ||
+        (target instanceof Element &&
+          !!target.closest('[data-stage-canvas]') &&
+          !target.closest('[data-stage-panel]')),
+      stage: () => stage,
+      holdCanvas: () => setMenuTarget({ kind: 'canvas' }),
+      onContent: (e) => {
+        // A handle (or its finger target) is the stage's.
+        if (e.target instanceof SVGElement && e.target.closest('svg'))
+          return true;
+        const slide = session.currentSlide();
+        return !!slide && !!hitTest(slide.shapes, toSlide(e));
+      },
+      zoomed: () =>
+        zoom() !== 'fit' &&
+        (stageHost.scrollWidth > stageHost.clientWidth ||
+          stageHost.scrollHeight > stageHost.clientHeight),
+      zoomAt,
+      fit: () => setZoom('fit'),
+      holdText: (e) => {
+        // A finger held in the text being edited selects the word there
+        // (the slide's menu is for a press outside it). Handles and the
+        // selection's knobs are dragged, not held.
+        const edit = editor.editing();
+        if (!edit?.layout || draggedEnd || e.target instanceof SVGElement)
+          return false;
+        const shape = editor.findShape(edit.shape);
+        const box = edit.bounds ?? (shape && boxOf(shape));
+        const at = toSlide(e);
+        if (!box || !boxContains(box, at, 2)) return false;
+        if (!positionAt(edit.layout, at)) return false;
+        editor.pointerDown(at, { shift: false, clicks: 2 });
+        fireAndForget(editor.pointerUp(), 'pptx-editor');
+        return true;
+      },
+      settle: () => {
+        if (zoom() !== 'fit' && scale() < fitScale()) setZoom('fit');
+      },
+      swipe: (direction) => {
+        const count = session.outline()?.slides.length ?? 0;
+        const to = session.slideIndex() + direction;
+        if (to >= 0 && to < count) editor.goToSlide(to);
+      },
     },
   });
   /** While a handle is dragged, the pointer keeps that handle's cursor. */
@@ -1145,10 +1223,16 @@ export function PptxEditor() {
     setTableRange(null);
     // The second press of a double-click on text starts editing with the
     // word selected while still down, so a drag from it selects by words
-    // instead of moving the shape.
+    // instead of moving the shape. A finger's tap then drag moves the shape,
+    // as on phones and tablets.
     const slide = session.currentSlide();
     const hit =
-      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+      clicks === 2 &&
+      e.pointerType !== 'touch' &&
+      !e.shiftKey &&
+      !toggle &&
+      !readonly() &&
+      !editor.editing()
         ? slide && hitTest(slide.shapes, at)
         : undefined;
     if (
@@ -1204,6 +1288,7 @@ export function PptxEditor() {
   };
 
   const onPointerMove = (e: PointerEvent) => {
+    if (moveSelectionEnd(e)) return;
     const at = toSlide(e);
     if (!stage.hasPointerCapture(e.pointerId)) {
       const index = painter.active() ? undefined : guideUnder(at);
@@ -1253,6 +1338,10 @@ export function PptxEditor() {
   const onPointerUp = (e: PointerEvent) => {
     if (stage.hasPointerCapture(e.pointerId))
       stage.releasePointerCapture(e.pointerId);
+    if (draggedEnd) {
+      draggedEnd = null;
+      return;
+    }
     if (textBoxStart) {
       const box = textBoxFromDrag(textBoxStart, toSlide(e), slideSize());
       textBoxStart = null;
@@ -1324,7 +1413,16 @@ export function PptxEditor() {
     // selected, as in PowerPoint and Google Slides.
     if (hit.textEditable)
       fireAndForget(
-        startEditing(hit.id, at, 'word').then(() => pickEquationAt(at)),
+        (async () => {
+          const slideId = session.currentSlide()?.id;
+          await startEditing(hit.id, at, 'word');
+          // The slide changed while the text box opened: nothing to pick or
+          // zoom to on this one.
+          if (session.currentSlide()?.id !== slideId) return;
+          pickEquationAt(at);
+          // Opened by a finger: a box small on screen is zoomed in on.
+          if (pan.touching()) zoomToText(boxOf(hit));
+        })(),
         'pptx-editor'
       );
   };
@@ -2082,7 +2180,13 @@ export function PptxEditor() {
     },
   };
   session.registerPending(notesTyping.flush);
-  const [pane, setPane] = createSignal<PaneSection | null>(null);
+  /** The one pane right of the slide: Format, Animation, Selection, Comments or Spelling. */
+  const rightPane = createRightPane();
+  const pane = rightPane.format;
+  const setPane = (section: PaneSection | null) =>
+    section === null
+      ? rightPane.close('format')
+      : rightPane.show({ kind: 'format', section });
   const [backgroundDialog, setBackgroundDialog] = createSignal(false);
   /** Opens a Format pane tab, or the Format Background dialog. */
   const openFormatPane = (section?: PaneSection | 'background') => {
@@ -2093,8 +2197,8 @@ export function PptxEditor() {
   // ---- animations -----------------------------------------------------------
 
   const [ribbonTab, setRibbonTab] = createSignal('home');
-  const [animationPane, setAnimationPane] = createSignal(false);
-  const [selectionPane, setSelectionPane] = createSignal(false);
+  const animationPane = () => rightPane.is('animations');
+  const selectionPane = () => rightPane.is('selection');
   // ---- video and audio ------------------------------------------------------
   const mediaUrls = createMediaUrls(engine);
   /** The media shape playing over the stage. */
@@ -2104,14 +2208,7 @@ export function PptxEditor() {
     const shape = editor.selectedShape();
     return shape?.media && !editor.editing() ? shape : undefined;
   };
-  function toggleSelectionPane() {
-    const next = !selectionPane();
-    if (next) {
-      setAnimationPane(false);
-      setPane(null);
-    }
-    setSelectionPane(next);
-  }
+  const toggleSelectionPane = () => rightPane.toggle('selection');
   const [previewing, setPreviewing] = createSignal(false);
   /** The animation picked in the pane, on its slide. */
   const [pickedAnimation, setPickedAnimation] = createSignal<{
@@ -2141,7 +2238,7 @@ export function PptxEditor() {
   };
   const animationEnv = {
     pane: animationPane,
-    togglePane: () => setAnimationPane((v) => !v),
+    togglePane: () => rightPane.toggle('animations'),
     picked,
     pick: (index?: number) => {
       const slide = session.currentSlide();
@@ -2241,21 +2338,12 @@ export function PptxEditor() {
 
   // ---- review: comments and spelling ------------------------------------
 
-  /** Opening the Comments or Spelling pane closes the other task panes. */
-  const makeWayForReview = () => {
-    setPane(null);
-    setAnimationPane(false);
-    setSelectionPane(false);
-  };
   const comments = createComments({
     session,
     editor,
     canEdit: context.canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
-    onShowPane: () => {
-      makeWayForReview();
-      spellingPane.close();
-    },
+    pane: rightPane.slot('comments'),
   });
   const spell = createSpellCheck({
     engine,
@@ -2266,6 +2354,7 @@ export function PptxEditor() {
       context.canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
+    pane: rightPane.slot('spelling'),
     session,
     spell,
     showWord: async (m) => {
@@ -2286,8 +2375,10 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
+    // A pane opened while the dictionary loads keeps the slot.
+    const before = rightPane.pane();
     try {
-      await spellingPane.start();
+      await spellingPane.start(() => rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.
@@ -2298,8 +2389,6 @@ export function PptxEditor() {
   /** Review ▸ Spelling (F7). */
   const openSpelling = () => {
     if (readonly()) return;
-    makeWayForReview();
-    comments.setPaneOpen(false);
     fireAndForget(startSpelling(), 'pptx-spelling');
   };
   /** The misspelled word right-clicked, for the menu's corrections. */
@@ -2532,8 +2621,117 @@ export function PptxEditor() {
             edit.selection.focus
           )
         : undefined,
+      selectionEnds: touchSelectionEnds(),
     };
   };
+
+  // ---- text on touch ---------------------------------------------------------
+
+  /** The selected text's two ends, for the knobs a finger drags (touch only). */
+  const touchSelectionEnds = () => {
+    const edit = editor.editing();
+    if (!pan.touching() || !edit?.layout) return undefined;
+    const { anchor, focus } = edit.selection;
+    if (comparePos(anchor, focus) === 0) return undefined;
+    const [from, to] = orderRange(anchor, focus);
+    const start = caretSegment(edit.layout, from);
+    const end = caretSegment(edit.layout, to);
+    return start && end ? { start, end } : undefined;
+  };
+  /** The end of the selected text a finger is dragging, and the other end. */
+  let draggedEnd: {
+    fixed: TextPos;
+    /**
+     * From the finger to the middle of the dragged end's line (slide points):
+     * the knob sits above or below its line, so the finger is off it.
+     */
+    offsetY: number;
+  } | null = null;
+  const onSelectionEndDown = (which: 'start' | 'end', e: PointerEvent) => {
+    const edit = editor.editing();
+    if (!edit) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const { anchor, focus } = edit.selection;
+    const [from, to] = orderRange(anchor, focus);
+    const line =
+      edit.layout && caretSegment(edit.layout, which === 'start' ? from : to);
+    draggedEnd = {
+      fixed: which === 'start' ? to : from,
+      offsetY: line ? (line[0].y + line[1].y) / 2 - toSlide(e).y : 0,
+    };
+    stage.setPointerCapture(e.pointerId);
+  };
+  /** Moves the dragged end of the selection; returns whether one is dragged. */
+  const moveSelectionEnd = (e: PointerEvent) => {
+    if (!draggedEnd) return false;
+    const layout = editor.editing()?.layout;
+    if (!layout) {
+      draggedEnd = null;
+      return false;
+    }
+    const at = toSlide(e);
+    const pos = positionAt(layout, { x: at.x, y: at.y + draggedEnd.offsetY });
+    if (pos) editor.selectText(draggedEnd.fixed, pos);
+    return true;
+  };
+  /** Zooms in on a text box opened by touch while it shows small on screen. */
+  const zoomToText = (box: Box) => {
+    if (!stageHost) return;
+    const host = stageHost;
+    const wanted = Math.min(
+      (host.clientWidth * 0.9) / box.w,
+      fitScale() * 3,
+      4 * PX_PER_PT
+    );
+    if (scale() * box.w >= host.clientWidth * 0.6 || wanted <= scale()) return;
+    setZoom(wanted / PX_PER_PT);
+    const s = scale();
+    host.scrollLeft =
+      STAGE_MARGIN + (box.x + box.w / 2) * s - host.clientWidth / 2;
+    host.scrollTop = STAGE_MARGIN + box.y * s - host.clientHeight * 0.25;
+  };
+
+  /** The height the on-screen keyboard covers of the stage (CSS px). */
+  const [keyboardInset, setKeyboardInset] = createSignal(0);
+  /**
+   * When the on-screen keyboard (or anything else) shrinks the visible area
+   * while text is edited by touch, scrolls the caret back into view.
+   */
+  const keepCaretInView = () => {
+    if (!stageHost || !stage) return;
+    const hostBox = stageHost.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const bottom = Math.min(
+      hostBox.bottom,
+      viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+    );
+    // The keyboard covers the host's lower part without shrinking it (the
+    // page resizes only the visual viewport): room as tall as it covers lets
+    // even a slide at fit scroll the caret above it.
+    setKeyboardInset(
+      pan.touching() && editor.editing()
+        ? Math.max(0, hostBox.bottom - bottom)
+        : 0
+    );
+    const caret = overlay().caret ?? touchSelectionEnds()?.end;
+    if (!pan.touching() || !caret) return;
+    const stageBox = stage.getBoundingClientRect();
+    const y = stageBox.top + caret[1].y * scale();
+    const margin = 24;
+    if (y > bottom - margin) stageHost.scrollTop += y - (bottom - margin);
+    else if (y < hostBox.top + margin)
+      stageHost.scrollTop -= hostBox.top + margin - y;
+  };
+  onMount(() => {
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', keepCaretInView);
+    window.addEventListener('resize', keepCaretInView);
+    onCleanup(() => {
+      viewport?.removeEventListener('resize', keepCaretInView);
+      window.removeEventListener('resize', keepCaretInView);
+    });
+  });
 
   // Keep the hidden input next to the caret so IME candidate windows appear there.
   const inputPosition = () => {
@@ -3240,7 +3438,7 @@ export function PptxEditor() {
             <div
               ref={stageHost}
               data-testid="pptx-stage-host"
-              class="relative min-h-0 min-w-0 flex-1 overflow-auto bg-inset"
+              class="relative min-h-0 min-w-0 flex-1 touch-none overflow-auto bg-inset"
               style={{ cursor: pan.cursor() }}
               onWheel={(e) => {
                 if (!e.ctrlKey && !e.metaKey) return;
@@ -3273,8 +3471,17 @@ export function PptxEditor() {
                 )}
               </Show>
               <div
+                data-stage-canvas
                 class="flex min-h-full min-w-full items-center justify-center"
                 style={{
+                  // Scroll room under the slide for the keyboard; the slide
+                  // stays centered in the part above it.
+                  'padding-bottom': keyboardInset()
+                    ? `${keyboardInset()}px`
+                    : undefined,
+                  'min-height': keyboardInset()
+                    ? `calc(100% + ${keyboardInset()}px)`
+                    : undefined,
                   width:
                     zoom() === 'fit'
                       ? undefined
@@ -3340,14 +3547,7 @@ export function PptxEditor() {
                         onPointerDown={onPointerDown}
                         onPointerMove={onPointerMove}
                         onPointerUp={onPointerUp}
-                        onPointerCancel={() => {
-                          textBoxStart = null;
-                          setTextBoxPreview(null);
-                          guides.cancel();
-                          tableGesture = null;
-                          setBorderGuide(null);
-                          editor.cancelDrag();
-                        }}
+                        onPointerCancel={cancelStageGesture}
                         onDblClick={onDoubleClick}
                         onKeyDown={onStageKeyDown}
                         // Kobalte's trigger does not call onContextMenu; capture runs first.
@@ -3408,6 +3608,7 @@ export function PptxEditor() {
                           }
                           outlines={overlay().outlines}
                           showHandles={!readonly()}
+                          touch={pan.touching()}
                           rotatable={overlay().rotatable}
                           previews={overlay().previews}
                           marquee={overlay().marquee}
@@ -3416,6 +3617,8 @@ export function PptxEditor() {
                           smartGuides={editor.guides() ?? undefined}
                           caret={overlay().caret}
                           textSelection={overlay().textSelection}
+                          selectionEnds={overlay().selectionEnds}
+                          onSelectionEndDown={onSelectionEndDown}
                           editing={!!editor.editing()}
                           onHandleDown={(kind, handle, e) => {
                             e.stopPropagation();
@@ -3423,6 +3626,37 @@ export function PptxEditor() {
                             editor.handleDown(kind, handle, toSlide(e));
                           }}
                         />
+                        <Show when={overlay().selectionEnds}>
+                          {(ends) => (
+                            <TextTouchBar
+                              // Kept on the slide: about half the bar's width in.
+                              x={Math.min(
+                                Math.max(
+                                  ((ends().start[0].x + ends().end[1].x) / 2) *
+                                    scale(),
+                                  130
+                                ),
+                                Math.max(130, slideW() * scale() - 130)
+                              )}
+                              // Below the top edge, with room for the bar.
+                              y={Math.max(
+                                Math.min(ends().start[0].y, ends().end[0].y) *
+                                  scale(),
+                                56
+                              )}
+                              readonly={readonly()}
+                              onCut={cutCommand}
+                              onCopy={copyCommand}
+                              onPaste={() =>
+                                fireAndForget(
+                                  clipboard.pasteText(),
+                                  'pptx-editor'
+                                )
+                              }
+                              onSelectAll={() => editor.selectAllText()}
+                            />
+                          )}
+                        </Show>
                         <textarea
                           ref={input}
                           data-testid="pptx-text-input"
@@ -3760,14 +3994,7 @@ export function PptxEditor() {
                 </Show>
               </div>
             </div>
-            <Show
-              when={
-                spellingPane.open() &&
-                !selectionPane() &&
-                !animationPane() &&
-                !pane()
-              }
-            >
+            <Show when={spellingPane.open()}>
               <SpellingPane
                 pane={spellingPane}
                 readonly={readonly()}
@@ -3777,16 +4004,7 @@ export function PptxEditor() {
                 }}
               />
             </Show>
-            <Show
-              when={
-                comments.paneOpen() &&
-                !spellingPane.open() &&
-                !selectionPane() &&
-                !animationPane() &&
-                !pane() &&
-                session.currentSlide()
-              }
-            >
+            <Show when={comments.paneOpen() && session.currentSlide()}>
               {(slide) => (
                 <CommentsPane
                   comments={comments}
@@ -3799,14 +4017,7 @@ export function PptxEditor() {
                 />
               )}
             </Show>
-            <Show
-              when={
-                selectionPane() &&
-                !animationPane() &&
-                !pane() &&
-                session.currentSlide()
-              }
-            >
+            <Show when={selectionPane() && session.currentSlide()}>
               {(slide) => (
                 <SelectionPane
                   slide={slide()}
@@ -3831,13 +4042,13 @@ export function PptxEditor() {
                     )
                   }
                   onClose={() => {
-                    setSelectionPane(false);
+                    rightPane.close('selection');
                     refocus();
                   }}
                 />
               )}
             </Show>
-            <Show when={animationPane() && !pane()}>
+            <Show when={animationPane()}>
               <AnimationPane
                 env={env}
                 onSelectShape={(id) => {
@@ -3851,7 +4062,7 @@ export function PptxEditor() {
                   if (top) editor.select(top.id);
                 }}
                 onClose={() => {
-                  setAnimationPane(false);
+                  rightPane.close('animations');
                   refocus();
                 }}
               />

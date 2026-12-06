@@ -104,6 +104,26 @@ test('the Format pane shows effective line values on one control column', async 
   await expect(page.getByTestId('pptx-pane-line-color')).toHaveCount(0);
 });
 
+test('the Text box tab shows the title’s inherited text box and paragraph values', async ({
+  page,
+}) => {
+  await open(page);
+  await formatTitle(page);
+  await pane(page)
+    .getByRole('radio', { name: 'Text box', exact: true })
+    .locator('..')
+    .click();
+  const body = (await title(page))?.body;
+  expect(body).toBeDefined();
+  await expect(page.getByTestId('pptx-pane-anchor')).not.toContainText('—');
+  await expect(page.getByTestId('pptx-pane-autofit')).not.toContainText('—');
+  const format = (await title(page))?.paragraphs?.[0].format;
+  expect(format?.lineSpacing).toBeDefined();
+  await expect(page.getByTestId('pptx-pane-line-spacing')).toHaveValue(
+    String(format?.lineSpacing)
+  );
+});
+
 test('a fill edit keeps the fill settings it does not change', async ({
   page,
 }) => {

@@ -149,6 +149,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const p = src.range?.[0].paragraph ?? 0;
     return src.layout?.styles[p];
   };
+  /** The first and last paragraph the edited text's caret or selection covers. */
+  const editedParagraphs = (): [number, number] | undefined => {
+    if (!editor.editing()) return undefined;
+    const range = editor.formatSource().range;
+    if (!range) return undefined;
+    const [a, b] = [range[0].paragraph, range[1].paragraph];
+    return [Math.min(a, b), Math.max(a, b)];
+  };
   /** Text formatting applies: text is edited, or text shapes or cells are selected. */
   const textActive = () =>
     !!editor.editing() ||
@@ -1676,6 +1684,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     targets,
     setFill,
     setFillEach,
+    editedParagraphs,
     fillColor,
     setLine,
     setLineEach,
